@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>eKYC Form</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-50 font-inter text-gray-800">
+
+  <div class="flex h-screen">
+
+    <!-- Left Icon Sidebar -->
+    <div class="w-16 bg-white border-r flex flex-col items-center py-4 space-y-6">
+      <!-- Logo -->
+      <div class="text-blue-600 font-bold text-xl">A</div>
+
+      <!-- Nav Icons -->
+      <div class="flex-1 flex flex-col space-y-6">
+        <button class="text-gray-500 hover:text-blue-600">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7m-9 2v8m0-8l7 7M5 10l7 7" />
+          </svg>
+        </button>
+
+        <button class="text-gray-500 hover:text-blue-600">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c1.104 0 2 .896 2 2s-.896 2-2 2m0-4v4m0 4h.01" />
+          </svg>
+        </button>
+
+        <button class="text-gray-500 hover:text-blue-600">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h18M3 12h18M3 17h18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- User Avatar -->
+      <div class="mt-auto pb-4">
+        <img src="https://i.pravatar.cc/40" class="rounded-full w-10 h-10" alt="User" />
+      </div>
+    </div>
+
+    <!-- Right Sidebar -->
+    <aside class="w-64 bg-gray-50 border-r overflow-y-auto p-4">
+      <nav class="space-y-6">
+        <div>
+          <h2 class="text-xs font-semibold text-gray-400 uppercase mb-2">Forms</h2>
+          <ul class="space-y-1">
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50 text-blue-600 font-medium">eKYC Form</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Add Product Form</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">New Post Form</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 class="text-xs font-semibold text-gray-400 uppercase mb-2">Components</h2>
+          <ul class="space-y-1">
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Input</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Checkbox</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Radio</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Switch</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 class="text-xs font-semibold text-gray-400 uppercase mb-2">Settings</h2>
+          <ul class="space-y-1">
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Preferences</a></li>
+            <li><a href="#" class="block px-2 py-1 rounded hover:bg-blue-50">Notifications</a></li>
+          </ul>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto p-8">
+
+      <!-- Top Bar -->
+      <header class="flex justify-between items-center mb-8">
+        <h1 class="text-2xl font-semibold">eKYC Form</h1>
+        <div class="flex items-center space-x-4">
+          <input type="text" placeholder="Search here..." class="border px-4 py-2 rounded-lg w-64 focus:ring focus:ring-blue-200" />
+          <span class="text-gray-500">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405M4 4l16 16" />
+            </svg>
+          </span>
+        </div>
+      </header>
+
+      <!-- Form Card -->
+      <section class="bg-white rounded-xl shadow-md p-6">
+        <h2 class="text-lg font-semibold mb-2">Personal Information</h2>
+        <p class="text-gray-500 text-sm mb-6">
+          Please provide your personal information to complete your KYC.
+        </p>
+
+        <!-- Form Fields -->
+        <form class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="text-sm text-gray-600">First Name</label>
+            <input type="text" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" placeholder="Enter First Name" />
+          </div>
+          <div>
+            <label class="text-sm text-gray-600">Last Name</label>
+            <input type="text" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" placeholder="Enter Last Name" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="text-sm text-gray-600">Middle Name (Optional)</label>
+            <input type="text" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" placeholder="Enter Middle Name" />
+          </div>
+          <div>
+            <label class="text-sm text-gray-600">Email</label>
+            <input type="email" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" placeholder="Enter Email" />
+          </div>
+          <div>
+            <label class="text-sm text-gray-600">Phone Number</label>
+            <input type="text" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" placeholder="+91 9876543210" />
+          </div>
+          <div>
+            <label class="text-sm text-gray-600">Gender</label>
+            <select class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200">
+              <option>Select Gender</option>
+              <option>Male</option>
+              <option>Female</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm text-gray-600">Date of Birth</label>
+            <input type="date" class="w-full p-2 border rounded-lg mt-1 focus:ring focus:ring-blue-200" />
+          </div>
+
+          <div class="md:col-span-2 flex justify-end mt-4">
+            <button type="button" class="px-4 py-2 bg-gray-200 rounded-lg mr-2">Cancel</button>
+            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Next</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

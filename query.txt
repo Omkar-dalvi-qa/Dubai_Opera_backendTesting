@@ -1,0 +1,137 @@
+Q1 Creates Ticket Class: “Park Entry” --> this will be silver gold?  ===> yes
+ 
+Q2 model ticket_type {
+    id               String   @id @default(uuid())
+    ticket_class_id  String
+    organization_id  BigInt
+    business_unit_id String?
+    code             String   @unique
+    name             String
+    description      String?
+    valid_from       DateTime?
+    valid_until      DateTime? --- can we remove validity here? cause when linked to schdule it will show up
+
+     ===>Ok i will remove the validity from the ticket_type model
+
+Q3 tax_inclusive   Boolean  @default(true)
+   tax_breakdown   Json?    // per tax component --- should we keep tax table? like Tax + Tax line item
+
+    ===>Added as a comment below the price_card_rate.Also added tax_type with business_unit_tax_type
+
+   {
+  "taxes": [
+    {
+      "name": "GST",
+      "type": "percentage",
+      "rate": 18.0,
+      "amount": 180.00,
+      "code": "GST_18",
+      "description": "Goods and Services Tax @ 18%"
+    },
+    {
+      "name": "Service Tax",
+      "type": "percentage",
+      "rate": 5.0,
+      "amount": 50.00,
+      "code": "ST_5",
+      "description": "Service Tax @ 5%"
+    }
+  ],
+  "total_tax_amount": 230.00,
+  "base_amount": 1000.00,
+  "total_amount": 1230.00,
+  "tax_inclusive": false,
+  "currency": "INR"
+}
+
+Q4 before hand can we define this too :   rules_json       Json?    // Custom logic or constraints per type
+
+ ===>Added as a comment below this was my think when it comes to rule we will be adding to it 
+{
+  "refund": {
+    "allowed": boolean,
+    "conditions": {
+      "max_hours_before_event": number,
+      "max_hours_after_purchase": number,
+      "refund_percentage": number,
+      "fee_percentage": number,
+      "blackout_periods": array
+    },
+    "restrictions": array
+  }
+}
+
+Q5 day_of_the_week 
+   this will be array technically? and just days of week?  ===>yes
+
+Q6 time_slot
+   how do we handle if a slot has a capacity as a whole , eg. silver + gold = 500
+
+    ===> We have qunatity to the ticket_type default_quantity
+
+Q7 for everything do we add the soft delete eg. is_deleted or not required?  ===> I have added is_deleted to all the model
+
+
+Q8 what is ticket_batch 
+Q9 ticket_issue --- is this technically like a transaction table?
+Q11 what is difference : ticket_issue , ticket table
+  ===>
+    1. Event organizer creates a batch:
+   - Batch Number: "BATCH-2024-SUMMER-001"
+   - Ticket Type: "Adult General Admission"
+   - Initial Count: 5000 tickets
+   - Issue Mode: "auto"
+
+    2. System creates 5000 ticket_issue records linked to this batch
+
+    3. As customers purchase:
+    - issued_count increases (e.g., 1250 issued)
+    - remaining_count decreases (e.g., 3750 remaining)
+
+    4. Admin can track:
+    - How many tickets were pre-created
+    - How many are still available
+    - Who created the batch
+    - When it was created
+
+    ticket_issue refers to a ticket that is pre-generated for bulk sales. A ticket represents one that has been sold. The ticket_issue table helps manage bulk sales, especially for tours and travel packages.
+
+Q10 let us define the format for this too :   offer_summary         Json?       // quick summary of all offers applied (for fast API reads)
+
+Q12 design_json     Json?    // WYSIWYG or HTML print config. -- this technically string? with variables?
+===> {
+  "version": "1.0",
+  "paper_width": 80,
+  "paper_type": "THERMAL",
+  "orientation": "PORTRAIT",
+  "elements": [
+    {
+      "type": "text|barcode|qrcode|table|line|image",
+      "content": "...",
+      "alignment": "left|center|right",
+      "bold": boolean,
+      "font_size": number,
+    }
+  ]
+}
+
+Q13 Can we add POS nodes and settings related to that?
+eg. pos user and locking to terminal etc? and terminal table
+====> Added
+
+Q14 terminal i mean is computer  ===> yes
+
+Q15 For Promotions : day of week offer and time of day offer is missing, and time of booking, time of show 
+===> Added
+
+Q16 bank offers need to have card numbers yes added 
+  ===> Added bank_offer_bin_range
+
+Q18 media definition, access code , event calendar ---> These are actual terms in all softwares
+ ===> I have added the table pls do have a Look
+
+Q19 how is timeslot and tickettype understanding
+
+Q20 I like the  correlation, just want to confirm = Business Unit -> Ticket Class (Silver, Gold) --> Ticket Type--> Price Card --> Price Card Rate --> Slot and slots has a correlation with schedule? ===> yes
+
+Q21 1 last thing I remembered, these guys galaxy have a lot of grouping features, eg. Making aggregator groups etc, would want to know what is the use of it

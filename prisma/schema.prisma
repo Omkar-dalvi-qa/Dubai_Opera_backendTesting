@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =======================================================
+// ORGANIZATION STRUCTURE
+// =======================================================
+model organization {
+  id            BigInt   @id @default(autoincrement())
+  name          String
+  code          String?  @unique
+  base_currency String?  @db.Char(3)
+  timezone      String?  @default("UTC")
+  address_line1 String?
+  city          String?
+  country       String?
+  phone_primary String?
+  active        Boolean  @default(true)
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  business_units business_unit[]
+  users          users[]
+  roles          roles[]
+  ticket_classes ticket_class[]
+  ticket_types   ticket_type[]
+  price_cards    price_card[]
+  time_slots     time_slot[]
+}
+
+model business_unit {
+  id              String   @id @default(uuid())
+  organization_id BigInt
+  name            String
+  code            String?
+  description     String?
+  address_line1   String?
+  city            String?
+  country         String?
+  timezone        String?  @default("UTC")
+  phone_primary   String?
+  is_franchise    Boolean  @default(false)
+  active          Boolean  @default(true)
+  is_deleted      Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  organization organization @relation(fields: [organization_id], references: [id])
+  locations     location[]
+  users         users[]
+  roles         roles[]
+  ticket_classes ticket_class[]
+  ticket_types   ticket_type[]
+
+  price_cards    price_card[]
+  time_slots     time_slot[]
+}
+
+model location {
+  id               String   @id @default(uuid())
+  business_unit_id String
+  name             String
+  code             String?
+  city             String?
+  country          String?
+  timezone         String?
+  latitude         Decimal?
+  longitude        Decimal?
+  active           Boolean  @default(true)
+  is_deleted       Boolean  @default(false)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  business_unit business_unit @relation(fields: [business_unit_id], references: [id])
+  sub_locations sub_location[]
+  users         users[]
+}
+
+model sub_location {
+  id          String   @id @default(uuid())
+  location_id String
+  name        String
+  active      Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  location location @relation(fields: [location_id], references: [id])
+}
+
+// =======================================================
+// AGGREGATOR (EXTERNAL SYSTEMS)
+// =======================================================
+model aggregator {
+  id                    String   @id @default(uuid())
+  name                  String   @unique
+  code                  String?  @unique
+  commission_type       String? // PERCENTAGE | FIXED | HYBRID
+  commission_definition Json? // e.g. { "rate": 10, "type": "percent" }
+  api_credentials       Json? // optional public keys etc.
+  integration_details   Json? // custom fields for API
+  support_email         String?
+  support_phone         String?
+  active                Boolean  @default(true)
+  is_deleted            Boolean  @default(false)
+  rate_override_allowed Boolean  @default(false)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  tokens aggregator_token[]
+}
+
+model aggregator_token {
+  id             String    @id @default(uuid())
+  aggregator_id  String
+  token_key      String    @unique
+  token_secret   String
+  valid_from     DateTime  @default(now())
+  valid_until    DateTime?
+  last_used_at   DateTime?
+  ip_restriction String? // Optional CIDR/IP control
+  is_active      Boolean   @default(true)
+  is_deleted     Boolean   @default(false)
+  created_by     String?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+}
+
+// =======================================================
+// USERS (Unified ACL + DDL user_account)
+// =======================================================
+model users {
+  id               String    @id @default(uuid())
+  organization_id  BigInt
+  business_unit_id String?
+  location_id      String?
+  role_id          String?
+  username         String    @unique
+  email            String?
+  mobile           String?
+  first_name       String?
+  last_name        String?
+  password_hash    String
+  is_verified      Boolean   @default(false)
+  is_active        Boolean   @default(true)
+  is_deleted       Boolean   @default(false)
+  meta             Json?
+  last_login       DateTime?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  organization organization  @relation(fields: [organization_id], references: [id])
+  business_unit business_unit? @relation(fields: [business_unit_id], references: [id])
+  location      location?      @relation(fields: [location_id], references: [id])
+  role          roles?         @relation(fields: [role_id], references: [id])
+  audit_logs   audit_log[]
+}
+
+// =======================================================
+// ROLES
+// =======================================================
+model roles {
+  id               String   @id @default(cuid())
+  organization_id  BigInt
+  business_unit_id String?
+  name             String
+  description      String?
+  is_active        Boolean  @default(true)
+  is_deleted       Boolean  @default(false)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  organization     organization       @relation(fields: [organization_id], references: [id])
+  business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
+  role_permissions role_permissions[]
+  role_menu_access role_menu_access[]
+  users            users[]
+}
+
+// =======================================================
+// MODULES (LOGICAL GROUPS)
+// =======================================================
+model modules {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  description String?
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  permissions permissions[]
+  menus       menus[]
+}
+
+// =======================================================
+// MENUS (UI NAVIGATION)
+// =======================================================
+model menus {
+  id           String   @id @default(cuid())
+  module_id    String?
+  parent_id    String?
+  title        String
+  path         String?
+  icon         String?
+  sort_order   Int      @default(0)
+  is_active    Boolean  @default(true)
+  is_deleted   Boolean  @default(false)
+  api_endpoint String?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  module       modules?           @relation(fields: [module_id], references: [id])
+  parent       menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
+  children     menus[]            @relation("MenuToMenu")
+  access_roles role_menu_access[]
+}
+
+// =======================================================
+// PERMISSIONS (API-LEVEL ACTIONS)
+// =======================================================
+model permissions {
+  id          String   @id @default(cuid())
+  module_id   String?
+  code        String   @unique
+  action_type String // read | create | update | delete | approve | export
+  description String?
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  module        modules?           @relation(fields: [module_id], references: [id])
+  role_mappings role_permissions[]
+}
+
+// =======================================================
+// ROLE PERMISSIONS
+// =======================================================
+model role_permissions {
+  id            String    @id @default(cuid())
+  role_id       String
+  permission_id String
+  is_allowed    Boolean   @default(true)
+  valid_from    DateTime?
+  valid_until   DateTime?
+  is_deleted    Boolean   @default(false)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  role       roles       @relation(fields: [role_id], references: [id])
+  permission permissions @relation(fields: [permission_id], references: [id])
+}
+
+// =======================================================
+// ROLE MENU ACCESS (UI VISIBILITY)
+// =======================================================
+model role_menu_access {
+  id            String   @id @default(cuid())
+  role_id       String
+  menu_id       String
+  can_view      Boolean  @default(true)
+  can_access    Boolean  @default(true)
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  role roles @relation(fields: [role_id], references: [id])
+  menu menus @relation(fields: [menu_id], references: [id])
+}
+
+// =======================================================
+// AUDIT LOG (COMPLIANCE)
+// =======================================================
+model audit_log {
+  id         String   @id @default(cuid())
+  user_id    String
+  action     String
+  entity     String?
+  entity_id  String?
+  ip_address String?
+  meta       Json?
+  created_at DateTime @default(now())
+
+  user users @relation(fields: [user_id], references: [id])
+}
+
+// =======================================================
+// TICKETING MODULE
+// =======================================================
+model ticket_class {
+  id               String   @id @default(uuid())
+  business_unit_id String?
+  name             String
+  description      String?
+  is_active        Boolean  @default(true)
+  is_deleted       Boolean  @default(false)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  business_unit business_unit? @relation(fields: [business_unit_id], references: [id])
+}
+
+model ticket_type {
+  id               String    @id @default(uuid())
+  name             String
+  description      String?
+  valid_from       DateTime?
+  refundable       Boolean   @default(false)
+  transferable     Boolean   @default(false)
+  allow_reschedule Boolean   @default(false)
+  default_quantity Int?      @default(1)
+  image_url        String?
+  rules_json       Json? // e.g. { "age_min": 18, "age_max": 65, "max_quantity_per_order": 5, "validation_rules": {...} }
+  is_active        Boolean   @default(true)
+  is_deleted       Boolean   @default(false)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+}
+
+model ticket_type_ticket_class {
+  id            String   @id @default(uuid())
+  ticket_type_id String
+  ticket_class_id String
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  ticket_type ticket_type @relation(fields: [ticket_type_id], references: [id])
+  ticket_class ticket_class @relation(fields: [ticket_class_id], references: [id])
+}
