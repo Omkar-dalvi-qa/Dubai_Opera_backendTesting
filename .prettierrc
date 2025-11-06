@@ -1,6 +1,6 @@
 {
   "semi": true,
-  "trailingComma": "es5",
+  "trailingComma": "all",
   "singleQuote": true,
   "printWidth": 100,
   "tabWidth": 2,
@@ -10,5 +10,6 @@
   "endOfLine": "lf",
   "quoteProps": "as-needed",
   "bracketSameLine": false,
-  "proseWrap": "preserve"
+  "proseWrap": "preserve",
+  "embeddedLanguageFormatting": "auto"
 }
