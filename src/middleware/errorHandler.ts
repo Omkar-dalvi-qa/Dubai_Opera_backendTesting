@@ -40,30 +40,28 @@ export const CustomError = AppError;
  * @param res - Express response object
  * @param next - Express next function
  */
-export function errorHandler(
-  error: Error,
-  req: Request,
-  res: Response,
-  _next: NextFunction
-): void {
+export function errorHandler(error: Error, req: Request, res: Response, _next: NextFunction): void {
   const { statusCode = 500, message, stack } = error as AppError;
 
   // Log error with context
-  logger.error({
-    error: {
-      message,
-      stack: config.IS_DEVELOPMENT ? stack : undefined,
-      statusCode,
-      timestamp: new Date().toISOString(),
+  logger.error(
+    {
+      error: {
+        message,
+        stack: config.IS_DEVELOPMENT ? stack : undefined,
+        statusCode,
+        timestamp: new Date().toISOString(),
+      },
+      request: {
+        method: req.method,
+        url: req.url,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        body: config.IS_DEVELOPMENT ? req.body : undefined,
+      },
     },
-    request: {
-      method: req.method,
-      url: req.url,
-      ip: req.ip,
-      userAgent: req.get('User-Agent'),
-      body: config.IS_DEVELOPMENT ? req.body : undefined,
-    },
-  }, 'Application error occurred');
+    'Application error occurred',
+  );
 
   // Don't leak error details in production
   const isDevelopment = config.IS_DEVELOPMENT;
@@ -74,7 +72,7 @@ export function errorHandler(
     success: false,
     message: errorMessage,
     ...(errorStack && { stack: errorStack }),
-    ...(isDevelopment && { 
+    ...(isDevelopment && {
       timestamp: new Date().toISOString(),
       path: req.path,
     }),

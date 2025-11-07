@@ -2,11 +2,11 @@ import express from 'express';
 import compression from 'compression';
 // Remove unused import
 import { logger } from './config/logger';
-import { 
-  securityMiddleware, 
-  corsMiddleware, 
-  rateLimiterMiddleware, 
-  sanitizationMiddleware 
+import {
+  securityMiddleware,
+  corsMiddleware,
+  rateLimiterMiddleware,
+  sanitizationMiddleware,
 } from './middleware/security';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRoutes } from './modules/common/routes/health';
@@ -48,26 +48,32 @@ app.use((req, res, next) => {
   const { method, url, ip } = req;
   const userAgent = req.get('User-Agent') || '';
 
-  logger.info({
-    method,
-    url,
-    ip,
-    userAgent,
-  }, 'Incoming request');
+  logger.info(
+    {
+      method,
+      url,
+      ip,
+      userAgent,
+    },
+    'Incoming request',
+  );
 
   // Override res.end to log response
   const originalEnd = res.end;
-  res.end = function(this: Response, chunk?: string | Buffer, encoding?: BufferEncoding) {
+  res.end = function (this: Response, chunk?: string | Buffer, encoding?: BufferEncoding) {
     const duration = Date.now() - start;
     const { statusCode } = res;
 
-    logger.info({
-      method,
-      url,
-      statusCode,
-      duration,
-      ip,
-    }, 'Request completed');
+    logger.info(
+      {
+        method,
+        url,
+        statusCode,
+        duration,
+        ip,
+      },
+      'Request completed',
+    );
 
     originalEnd.call(this, chunk, encoding || 'utf8');
   } as any;
@@ -80,9 +86,6 @@ app.use('/health', healthRoutes);
 
 // API routes will be added here
 // app.use('/api/v1/users', userRoutes);
-// app.use('/api/v1/tickets', ticketRoutes);
-// app.use('/api/v1/transactions', transactionRoutes);
-// app.use('/api/v1/offers', offerRoutes);
 
 // 404 handler
 app.use(notFoundHandler);
