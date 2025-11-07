@@ -196,12 +196,18 @@ export type MiddlewareFunction = (req: Request, res: Response, next: () => void)
 export type AsyncMiddlewareFunction = (req: Request, res: Response, next: () => void) => Promise<void>;
 
 /**
- * Request validation schema
+ * Request validation structures
  */
+export type ValidationPrimitive = string | number | boolean | null | Date;
+
+export type ValidationValue = ValidationPrimitive | ValidationValue[] | { [key: string]: ValidationValue };
+
+export type ValidationRecord = { [key: string]: ValidationValue };
+
 export interface ValidationSchema {
-  body?: Record<string, unknown>;
-  query?: Record<string, unknown>;
-  params?: Record<string, unknown>;
+  body?: ValidationRecord;
+  query?: ValidationRecord;
+  params?: ValidationRecord;
 }
 
 // =======================================================

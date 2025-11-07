@@ -10,9 +10,9 @@ A large-scale API-only backend system built with TypeScript, Express.js, Prisma,
 - **Caching**: Redis (ioredis)
 - **Queue**: RabbitMQ (amqplib)
 - **Logger**: Pino + pino-pretty
-- **Config**: dotenv + Zod for type-safe environment variables
+- **Config**: dotenv + Joi for type-safe environment variables
 - **Security**: Helmet, Rate Limiter, CORS
-- **Request Validation**: Zod + express-validator
+- **Request Validation**: Joi + express-validator
 - **Linting**: ESLint + Prettier
 - **Testing**: Jest
 
@@ -126,7 +126,7 @@ npm start
 
 ## 🔧 Configuration
 
-The application uses environment variables for configuration. All variables are validated using Zod schemas for type safety.
+The application uses environment variables for configuration. All variables are validated using Joi schemas for type safety.
 
 ### Required Environment Variables
 
@@ -176,7 +176,7 @@ npm run test:coverage
 - Rate limiting
 - CORS protection
 - Helmet security headers
-- Input validation with Zod
+- Input validation with Joi
 - SQL injection protection with Prisma
 
 ## 📈 Performance Features

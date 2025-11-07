@@ -45,7 +45,7 @@ rules:
     prompt: |
       - Use Express Router for all route definitions.
       - Every route must use async handlers and the standard response pattern.
-      - Validate incoming data with Zod (`src/validators/`).
+      - Validate incoming data with Joi (`src/validators/`).
       - Enforce ACL middleware for route-level access control.
       - Return 401 for invalid tokens, 403 for permission denied.
       - Avoid business logic in routes; call service-layer functions (`src/services/`).

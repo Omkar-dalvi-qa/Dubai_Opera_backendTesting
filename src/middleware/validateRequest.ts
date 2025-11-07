@@ -1,77 +1,100 @@
 import { Request, Response, NextFunction } from 'express';
-import { z, ZodSchema } from 'zod';
+import { Schema, ValidationErrorItem, ValidationOptions } from 'joi';
+import type { ValidationRecord } from '../types';
 import { AppError } from './errorHandler';
 
+const defaultValidationOptions: ValidationOptions = {
+  abortEarly: false,
+  convert: true,
+  stripUnknown: true,
+};
+
+interface RequestSchema<
+  TBody extends ValidationRecord = ValidationRecord,
+  TQuery extends ValidationRecord = ValidationRecord,
+  TParams extends ValidationRecord = ValidationRecord
+> {
+  body?: Schema<TBody>;
+  query?: Schema<TQuery>;
+  params?: Schema<TParams>;
+}
+
+function formatErrorMessages(details: readonly ValidationErrorItem[]): string {
+  const formatted = details.map(detail => {
+    const path = detail.path.join('.') || 'root';
+    return `${path}: ${detail.message.replace(/"/g, "'")}`;
+  });
+
+  return formatted.join(', ');
+}
+
 /**
- * Request validation middleware using Zod schemas
+ * Request validation middleware using Joi schemas
  * Validates request body, query parameters, and route parameters
- * @param schema - Zod schema for validation
+ * @param schema - Joi schema for validation
  * @returns Express middleware function
  */
-export function validateRequest(schema: {
-  body?: ZodSchema;
-  query?: ZodSchema;
-  params?: ZodSchema;
-}) {
+export function validateRequest<
+  TBody extends ValidationRecord = ValidationRecord,
+  TQuery extends ValidationRecord = ValidationRecord,
+  TParams extends ValidationRecord = ValidationRecord
+>(schema: RequestSchema<TBody, TQuery, TParams>) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {
-      // Validate body
       if (schema.body) {
-        req.body = schema.body.parse(req.body);
+        const { value, error } = schema.body.validate(req.body, defaultValidationOptions);
+        if (error) {
+          throw new AppError(`Validation failed: ${formatErrorMessages(error.details)}`, 400);
+        }
+        req.body = value;
       }
 
-      // Validate query
       if (schema.query) {
-        req.query = schema.query.parse(req.query);
+        const { value, error } = schema.query.validate(req.query, defaultValidationOptions);
+        if (error) {
+          throw new AppError(`Validation failed: ${formatErrorMessages(error.details)}`, 400);
+        }
+        req.query = value as typeof req.query;
       }
 
-      // Validate params
       if (schema.params) {
-        req.params = schema.params.parse(req.params);
+        const { value, error } = schema.params.validate(req.params, defaultValidationOptions);
+        if (error) {
+          throw new AppError(`Validation failed: ${formatErrorMessages(error.details)}`, 400);
+        }
+        req.params = value as typeof req.params;
       }
 
       next();
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        const errorMessages = error.errors.map(err => ({
-          field: err.path.join('.'),
-          message: err.message,
-          code: err.code,
-        }));
-
-        throw new AppError(
-          `Validation failed: ${errorMessages.map(e => `${e.field}: ${e.message}`).join(', ')}`,
-          400
-        );
-      }
-      throw error;
+      next(error);
     }
   };
 }
 
 /**
  * Validates request body only
- * @param schema - Zod schema for body validation
+ * @param schema - Joi schema for body validation
  * @returns Express middleware function
  */
-export function validateBody(schema: ZodSchema) {
+export function validateBody<TBody extends ValidationRecord = ValidationRecord>(schema: Schema<TBody>) {
   return validateRequest({ body: schema });
 }
 
 /**
  * Validates query parameters only
- * @param schema - Zod schema for query validation
+ * @param schema - Joi schema for query validation
  * @returns Express middleware function
  */
-export function validateQuery(schema: ZodSchema) {
+export function validateQuery<TQuery extends ValidationRecord = ValidationRecord>(schema: Schema<TQuery>) {
   return validateRequest({ query: schema });
 }
 
 /**
  * Validates route parameters only
- * @param schema - Zod schema for params validation
+ * @param schema - Joi schema for params validation
  * @returns Express middleware function
  */
-export function validateParams(schema: ZodSchema) {
+export function validateParams<TParams extends ValidationRecord = ValidationRecord>(schema: Schema<TParams>) {
   return validateRequest({ params: schema });
 }
