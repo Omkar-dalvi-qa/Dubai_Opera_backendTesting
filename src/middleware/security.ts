@@ -49,22 +49,17 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
     origin: (origin, callback) => {
       // Allow requests with no origin (mobile apps, curl, etc.)
       if (!origin) return callback(null, true);
-      
+
       if (config.CORS_ORIGINS.includes(origin)) {
         return callback(null, true);
       }
-      
+
       logger.warn({ origin }, 'CORS blocked request from unauthorized origin');
       return callback(new Error('Not allowed by CORS'), false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'X-Requested-With',
-      'X-Response-Time',
-    ],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Response-Time'],
     exposedHeaders: ['X-Response-Time'],
     maxAge: 86400, // 24 hours
   })(req, _res, next);
@@ -88,12 +83,15 @@ export function rateLimiterMiddleware(req: Request, _res: Response, next: NextFu
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res) => {
-      logger.warn({
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
-        path: req.path,
-      }, 'Rate limit exceeded');
-      
+      logger.warn(
+        {
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          path: req.path,
+        },
+        'Rate limit exceeded',
+      );
+
       res.status(429).json({
         success: false,
         message: 'Too many requests from this IP, please try again later.',
@@ -117,12 +115,12 @@ export function sanitizationMiddleware(req: Request, _res: Response, next: NextF
   if (req.body && typeof req.body === 'object') {
     req.body = sanitizeObject(req.body);
   }
-  
+
   // Sanitize query parameters
   if (req.query && typeof req.query === 'object') {
     req.query = sanitizeObject(req.query) as any;
   }
-  
+
   next();
 }
 
@@ -142,11 +140,11 @@ function sanitizeObject(obj: unknown): any {
       .replace(/expression\s*\(/gi, '') // Remove CSS expressions
       .trim();
   }
-  
+
   if (Array.isArray(obj)) {
     return obj.map(sanitizeObject);
   }
-  
+
   if (obj && typeof obj === 'object') {
     const sanitized: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj)) {
@@ -154,6 +152,6 @@ function sanitizeObject(obj: unknown): any {
     }
     return sanitized;
   }
-  
+
   return obj;
 }

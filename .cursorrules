@@ -1,219 +1,250 @@
 rules:
-  # =======================================================
-  # GLOBAL PROJECT RULES
-  # =======================================================
-  - name: "Global API Standards"
-    match: ["**/*.ts", "**/*.js"]
-    prompt: |
-      - This is a Node.js + Express REST API project using Prisma ORM with MySQL.
-      - Always use `async/await` with proper try/catch for all DB calls.
-      - Responses must follow the JSON format:
-          { "success": true|false, "message": string, "data": any }
-      - Use centralized error handling middleware (`src/middleware/errorHandler.ts`).
-      - Never expose raw error stacks or SQL queries to clients.
-      - All modules should be written as ES modules with named exports (no default exports).
-      - Logging should use `winston` or a unified logger (`src/utils/logger.ts`).
-      - Sensitive fields (passwords, tokens, secrets) must never be logged or returned.
-      - `any` and `unknown` types are **forbidden**.  Use explicit, meaningful type definitions or interfaces.
 
-  # =======================================================
-  # DATABASE & PRISMA RULES
-  # =======================================================
-  - name: "Prisma + MySQL Rules"
-    match: ["prisma/**/*.prisma"]
-    prompt: |
-      - The database provider is MySQL.
-      - Always maintain the existing schema structure and relations.
-      - Use consistent naming:
-          * Table names = snake_case
-          * Model names = camelCase or PascalCase
-          * Fields = snake_case
-      - Every model must include:
-          created_at DateTime @default(now())
-          updated_at DateTime @updatedAt
-      - Use `@relation` for all foreign keys and ensure relational integrity.
-      - Always include indexes on frequently joined fields (e.g., transaction_id, ticket_type_id).
-      - Enum values (like TransactionStatus, ActionType) must stay in sync with business rules.
-      - Do not remove documentation comments above sections (e.g., // TRANSACTION MODULE).
-      - Do not use @map unless absolutely required for backward compatibility.
+# =======================================================
 
-  # =======================================================
-  # EXPRESS CONTROLLERS & ROUTES
-  # =======================================================
-  - name: "Express Controllers"
-    match: ["src/controllers/**/*.ts", "src/routes/**/*.ts"]
-    prompt: |
-      - Use Express Router for all route definitions.
-      - Every route must use async handlers and the standard response pattern.
-      - Validate incoming data with Joi (`src/validators/`).
-      - Enforce ACL middleware for route-level access control.
-      - Return 401 for invalid tokens, 403 for permission denied.
-      - Avoid business logic in routes; call service-layer functions (`src/services/`).
+# GLOBAL PROJECT RULES
 
-  - name: "Service Layer Standards"
-    match: ["src/services/**/*.ts"]
-    prompt: |
-      - Keep business logic modular and reusable.
-      - Interact with Prisma via a centralized client (`src/lib/prisma.ts`).
-      - Wrap all DB operations in try/catch and throw custom errors.
-      - Always sanitize and validate external inputs.
-      - Handle database transactions using `prisma.$transaction` for multi-table operations.
-      - Prefer returning plain JavaScript objects instead of Prisma entities.
+# =======================================================
 
-  # =======================================================
-  # AUTHENTICATION & ACL
-  # =======================================================
-  - name: "ACL and Auth Rules"
-    match: ["src/middleware/**/*.ts", "src/modules/acl/**/*.ts"]
-    prompt: |
-      - Use JWT for authentication (`Authorization: Bearer <token>`).
-      - Decode JWT and attach user info to `req.user`.
-      - Validate user permissions using `role_permissions` and `role_menu_access` tables.
-      - Use ACL caching for high-frequency checks (e.g., Redis or in-memory).
-      - Never hardcode roles or permissions in code.
-      - Superadmin users bypass ACL but still go through token validation.
+- name: "Global API Standards"
+  match: ["**/*.ts", "**/*.js"]
+  prompt: |
+  - This is a Node.js + Express REST API project using Prisma ORM with MySQL.
+  - Always use `async/await` with proper try/catch for all DB calls.
+  - Responses must follow the JSON format:
+    { "success": true|false, "message": string, "data": any }
+  - Use centralized error handling middleware (`src/middleware/errorHandler.ts`).
+  - Never expose raw error stacks or SQL queries to clients.
+  - All modules should be written as ES modules with named exports (no default exports).
+  - Logging should use `winston` or a unified logger (`src/utils/logger.ts`).
+  - Sensitive fields (passwords, tokens, secrets) must never be logged or returned.
+  - `any` and `unknown` types are **forbidden**. Use explicit, meaningful type definitions or interfaces.
 
-  # =======================================================
-  # AGGREGATOR INTEGRATION
-  # =======================================================
-  - name: "Aggregator Integration Rules"
-    match: ["src/modules/aggregator/**/*.ts"]
-    prompt: |
-      - All aggregator endpoints require token validation via `aggregator_token` table.
-      - Rate limits, quotas, and ticket mapping must follow `aggregator_ticket_map`.
-      - Log all external API calls (requests/responses) to `aggregator_transaction_log`.
-      - Never expose internal system IDs in aggregator responses.
-      - Use consistent payload structure: { "status": "SUCCESS|FAILED", "message": string, "data": any }.
-      - Handle expired tokens gracefully and return 401 with message: "Invalid or expired aggregator token".
+# =======================================================
 
-  # =======================================================
-  # TRANSACTIONS & PAYMENTS
-  # =======================================================
-  - name: "Transaction & Payment Rules"
-    match: ["src/modules/transaction/**/*.ts"]
-    prompt: |
-      - Always record entries in `transaction_master` before processing payments.
-      - Link related entities correctly: transaction_line, transaction_payment, refund.
-      - Use consistent status transitions: PENDING → PAID → REFUNDED/VOID.
-      - Bank offers, promotions, and vouchers should update `offer_application_log`.
-      - Never modify `voucher_master.balance_amount` directly; always use a transaction.
-      - Include metadata (user_id, channel, source) in every transaction.
-      - For refunds, ensure both finance and ticket reversal are atomic.
+# DATABASE & PRISMA RULES
 
-  # =======================================================
-  # OFFERS, PROMOTIONS & VOUCHERS
-  # =======================================================
-  - name: "Offers and Promotions"
-    match: ["src/modules/offers/**/*.ts"]
-    prompt: |
-      - Offer application order of precedence:
-          1. Voucher
-          2. Promotion
-          3. Bank Offer
-      - Log every offer in `offer_application_log` with transaction_id.
-      - Validate voucher expiry and remaining balance before applying.
-      - Use Prisma transactions when updating balances and applying multiple offers.
+# =======================================================
 
-  # =======================================================
-  # PRINTING & DEVICE MANAGEMENT
-  # =======================================================
-  - name: "Printing Rules"
-    match: ["src/modules/printing/**/*.ts"]
-    prompt: |
-      - Use the relationship: printer_device → print_template → print_job.
-      - Print jobs must be queued and retried up to 3 times on failure.
-      - Use different printer types for:
-          * THERMAL = receipts
-          * BOCA = wristbands
-          * VIRTUAL = digital copies
-      - Always link print jobs back to transaction or ticket.
-      - Log all print attempts in `print_job` with status (QUEUED, SUCCESS, FAILED).
+- name: "Prisma + MySQL Rules"
+  match: ["prisma/**/*.prisma"]
+  prompt: |
+  - The database provider is MySQL.
+  - Always maintain the existing schema structure and relations.
+  - Use consistent naming:
+    - Table names = snake_case
+    - Model names = camelCase or PascalCase
+    - Fields = snake_case
+  - Every model must include:
+    created_at DateTime @default(now())
+    updated_at DateTime @updatedAt
+  - Use `@relation` for all foreign keys and ensure relational integrity.
+  - Always include indexes on frequently joined fields (e.g., transaction_id, ticket_type_id).
+  - Enum values (like TransactionStatus, ActionType) must stay in sync with business rules.
+  - Do not remove documentation comments above sections (e.g., // TRANSACTION MODULE).
+  - Do not use @map unless absolutely required for backward compatibility.
 
-  # =======================================================
-  # ACCESS & MEDIA MANAGEMENT
-  # =======================================================
-  - name: "Access Code and Media"
-    match: ["src/modules/access/**/*.ts"]
-    prompt: |
-      - Access codes are generated from `media_definition` ranges.
-      - Validate access code status before granting entry.
-      - Apply re-entry rules based on `access_calendar` and `event_rule`.
-      - Log all scans to `barcode_scan_link`.
-      - Do not reuse expired or voided codes.
+# =======================================================
 
-  # =======================================================
-  # LOGGING, MONITORING & UTILITIES
-  # =======================================================
-  - name: "Logging and Monitoring"
-    match: ["src/utils/**/*.ts"]
-    prompt: |
-      - Use a unified logger with levels: info, warn, error.
-      - Include requestId, userId, and timestamp in every log entry.
-      - Mask sensitive data (tokens, passwords).
-      - Add error tracing for DB and external API calls.
-      - Use `morgan` middleware for HTTP access logs in development.
+# EXPRESS CONTROLLERS & ROUTES
 
-  - name: "Testing Rules"
-    match: ["**/*.spec.ts"]
-    prompt: |
-      - Add integration tests for caching (getCache/setCache/invalidateWithDeps).
-      - Mock Redis in tests (do not hit live Redis).
-      - Test that data invalidation correctly removes dependent keys.
+# =======================================================
 
-  - name: "Debug Rule"
-    match: ["**/*.ts"]
-    prompt: |
-      - Always log "⚙️ Cache rule active" in AI-generated responses when modifying cache or Redis-related logic.
-  - name: "API Backend — Cache & Data Layer"
-    match: ["**/*.ts", "**/*.js"]
-    prompt: |
-      # 🧠 Global Design Principles
-      - The backend is API-only (no HTML, no SSR).
-      - It uses Node.js + Express + Prisma (MySQL) + Redis.
-      - This project supports ~90K transactions/day; performance, caching, and consistency are critical.
+- name: "Express Controllers"
+  match: ["src/controllers/**/*.ts", "src/routes/**/*.ts"]
+  prompt: |
+  - Use Express Router for all route definitions.
+  - Every route must use async handlers and the standard response pattern.
+  - Validate incoming data with Joi (`src/validators/`).
+  - Enforce ACL middleware for route-level access control.
+  - Return 401 for invalid tokens, 403 for permission denied.
+  - Avoid business logic in routes; call service-layer functions (`src/services/`).
 
-      # ⚙️ Caching Strategy (MANDATORY)
-      - Use key-based, relation-aware caching via Redis.
-      - DO NOT use TTL-based or time-expiry caching.
-      - All caches live indefinitely until explicitly invalidated.
-      - Each entity (organization, business_unit, ticket_type, price_card, etc.) has its own deterministic cache key:
-          - Example: "ticket_type:{id}", "price_card:{id}", "organization:{id}"
-      - Implement dependency relationships between cache keys:
-          - e.g. updating `ticket_type:{id}` invalidates `price_card:*` linked to that type.
-      - Cache invalidation is triggered on **mutation events** (create, update, delete).
-      - Cache writes happen after DB commits succeed.
+- name: "Service Layer Standards"
+  match: ["src/services/**/*.ts"]
+  prompt: |
+  - Keep business logic modular and reusable.
+  - Interact with Prisma via a centralized client (`src/lib/prisma.ts`).
+  - Wrap all DB operations in try/catch and throw custom errors.
+  - Always sanitize and validate external inputs.
+  - Handle database transactions using `prisma.$transaction` for multi-table operations.
+  - Prefer returning plain JavaScript objects instead of Prisma entities.
 
-      # 🧱 Implementation Rules
-      - Always import and use a `cache.service.ts` utility with:
-          - getCache(key)
-          - setCache(key, value)
-          - delCache(key)
-          - addDependency(parentKey, childKey)
-          - invalidateWithDeps(key)
-      - All Prisma-based service functions (especially for master data, ACL, aggregator, ticketing, offers) should wrap read logic in cache get/set.
-      - Cache invalidation should occur in the same service where the mutation happens.
-      - For transaction and payment data, do not cache (high churn).
-      - For ACL, aggregator, ticket_type, price_card, offers, and media — use persistent cache with dependency invalidation.
+# =======================================================
 
-      # 🚦 Behavior Rules
-      - When generating new service or controller logic:
-          - Add cache get/set logic automatically.
-          - Add invalidateWithDeps() after update/delete operations.
-      - When generating new models or DB tables:
-          - Add comments suggesting cache key naming conventions.
-      - When generating test data or seeding logic:
-          - Add code to prewarm Redis cache for static masters (organization, roles, permissions, etc.).
-      - Always prefer `await redis.del(key)` and explicit invalidation over `EXPIRE` or `SETEX`.
+# AUTHENTICATION & ACL
 
-      # 🔒 Consistency
-      - Never return stale data from cache after write.
-      - Invalidate all dependent caches upon any data mutation (write/delete).
-      - Maintain Redis reliability as optional: fallback gracefully to DB if Redis unavailable.
+# =======================================================
 
-      # 📈 Performance Checks
-      - For any service generating dynamic data, include cache performance comments or metrics where possible (e.g. "Cache hit rate", "Redis latency").
+- name: "ACL and Auth Rules"
+  match: ["src/middleware/**/*.ts", "src/modules/acl/**/*.ts"]
+  prompt: |
+  - Use JWT for authentication (`Authorization: Bearer <token>`).
+  - Decode JWT and attach user info to `req.user`.
+  - Validate user permissions using `role_permissions` and `role_menu_access` tables.
+  - Use ACL caching for high-frequency checks (e.g., Redis or in-memory).
+  - Never hardcode roles or permissions in code.
+  - Superadmin users bypass ACL but still go through token validation.
 
-      # 💡 Development Tip
-      - When AI generates CRUD or Prisma logic, it must suggest caching patterns by default (e.g. wrap get calls in cache.get / cache.set).
-      - Avoid mixing business logic and cache logic in controllers; keep caching in a dedicated service or middleware.
+# =======================================================
 
+# AGGREGATOR INTEGRATION
+
+# =======================================================
+
+- name: "Aggregator Integration Rules"
+  match: ["src/modules/aggregator/**/*.ts"]
+  prompt: |
+  - All aggregator endpoints require token validation via `aggregator_token` table.
+  - Rate limits, quotas, and ticket mapping must follow `aggregator_ticket_map`.
+  - Log all external API calls (requests/responses) to `aggregator_transaction_log`.
+  - Never expose internal system IDs in aggregator responses.
+  - Use consistent payload structure: { "status": "SUCCESS|FAILED", "message": string, "data": any }.
+  - Handle expired tokens gracefully and return 401 with message: "Invalid or expired aggregator token".
+
+# =======================================================
+
+# TRANSACTIONS & PAYMENTS
+
+# =======================================================
+
+- name: "Transaction & Payment Rules"
+  match: ["src/modules/transaction/**/*.ts"]
+  prompt: |
+  - Always record entries in `transaction_master` before processing payments.
+  - Link related entities correctly: transaction_line, transaction_payment, refund.
+  - Use consistent status transitions: PENDING → PAID → REFUNDED/VOID.
+  - Bank offers, promotions, and vouchers should update `offer_application_log`.
+  - Never modify `voucher_master.balance_amount` directly; always use a transaction.
+  - Include metadata (user_id, channel, source) in every transaction.
+  - For refunds, ensure both finance and ticket reversal are atomic.
+
+# =======================================================
+
+# OFFERS, PROMOTIONS & VOUCHERS
+
+# =======================================================
+
+- name: "Offers and Promotions"
+  match: ["src/modules/offers/**/*.ts"]
+  prompt: |
+  - Offer application order of precedence:
+    1. Voucher
+    2. Promotion
+    3. Bank Offer
+  - Log every offer in `offer_application_log` with transaction_id.
+  - Validate voucher expiry and remaining balance before applying.
+  - Use Prisma transactions when updating balances and applying multiple offers.
+
+# =======================================================
+
+# PRINTING & DEVICE MANAGEMENT
+
+# =======================================================
+
+- name: "Printing Rules"
+  match: ["src/modules/printing/**/*.ts"]
+  prompt: |
+  - Use the relationship: printer_device → print_template → print_job.
+  - Print jobs must be queued and retried up to 3 times on failure.
+  - Use different printer types for:
+    - THERMAL = receipts
+    - BOCA = wristbands
+    - VIRTUAL = digital copies
+  - Always link print jobs back to transaction or ticket.
+  - Log all print attempts in `print_job` with status (QUEUED, SUCCESS, FAILED).
+
+# =======================================================
+
+# ACCESS & MEDIA MANAGEMENT
+
+# =======================================================
+
+- name: "Access Code and Media"
+  match: ["src/modules/access/**/*.ts"]
+  prompt: |
+  - Access codes are generated from `media_definition` ranges.
+  - Validate access code status before granting entry.
+  - Apply re-entry rules based on `access_calendar` and `event_rule`.
+  - Log all scans to `barcode_scan_link`.
+  - Do not reuse expired or voided codes.
+
+# =======================================================
+
+# LOGGING, MONITORING & UTILITIES
+
+# =======================================================
+
+- name: "Logging and Monitoring"
+  match: ["src/utils/**/*.ts"]
+  prompt: |
+  - Use a unified logger with levels: info, warn, error.
+  - Include requestId, userId, and timestamp in every log entry.
+  - Mask sensitive data (tokens, passwords).
+  - Add error tracing for DB and external API calls.
+  - Use `morgan` middleware for HTTP access logs in development.
+
+- name: "Testing Rules"
+  match: ["**/*.spec.ts"]
+  prompt: |
+  - Add integration tests for caching (getCache/setCache/invalidateWithDeps).
+  - Mock Redis in tests (do not hit live Redis).
+  - Test that data invalidation correctly removes dependent keys.
+
+- name: "Debug Rule"
+  match: ["**/*.ts"]
+  prompt: |
+  - Always log "⚙️ Cache rule active" in AI-generated responses when modifying cache or Redis-related logic.
+- name: "API Backend — Cache & Data Layer"
+  match: ["**/*.ts", "**/*.js"]
+  prompt: |
+
+  # 🧠 Global Design Principles
+  - The backend is API-only (no HTML, no SSR).
+  - It uses Node.js + Express + Prisma (MySQL) + Redis.
+  - This project supports ~90K transactions/day; performance, caching, and consistency are critical.
+
+  # ⚙️ Caching Strategy (MANDATORY)
+  - Use key-based, relation-aware caching via Redis.
+  - DO NOT use TTL-based or time-expiry caching.
+  - All caches live indefinitely until explicitly invalidated.
+  - Each entity (organization, business_unit, ticket_type, price_card, etc.) has its own deterministic cache key:
+    - Example: "ticket_type:{id}", "price_card:{id}", "organization:{id}"
+  - Implement dependency relationships between cache keys:
+    - e.g. updating `ticket_type:{id}` invalidates `price_card:*` linked to that type.
+  - Cache invalidation is triggered on **mutation events** (create, update, delete).
+  - Cache writes happen after DB commits succeed.
+
+  # 🧱 Implementation Rules
+  - Always import and use a `cache.service.ts` utility with:
+    - getCache(key)
+    - setCache(key, value)
+    - delCache(key)
+    - addDependency(parentKey, childKey)
+    - invalidateWithDeps(key)
+  - All Prisma-based service functions (especially for master data, ACL, aggregator, ticketing, offers) should wrap read logic in cache get/set.
+  - Cache invalidation should occur in the same service where the mutation happens.
+  - For transaction and payment data, do not cache (high churn).
+  - For ACL, aggregator, ticket_type, price_card, offers, and media — use persistent cache with dependency invalidation.
+
+  # 🚦 Behavior Rules
+  - When generating new service or controller logic:
+    - Add cache get/set logic automatically.
+    - Add invalidateWithDeps() after update/delete operations.
+  - When generating new models or DB tables:
+    - Add comments suggesting cache key naming conventions.
+  - When generating test data or seeding logic:
+    - Add code to prewarm Redis cache for static masters (organization, roles, permissions, etc.).
+  - Always prefer `await redis.del(key)` and explicit invalidation over `EXPIRE` or `SETEX`.
+
+  # 🔒 Consistency
+  - Never return stale data from cache after write.
+  - Invalidate all dependent caches upon any data mutation (write/delete).
+  - Maintain Redis reliability as optional: fallback gracefully to DB if Redis unavailable.
+
+  # 📈 Performance Checks
+  - For any service generating dynamic data, include cache performance comments or metrics where possible (e.g. "Cache hit rate", "Redis latency").
+
+  # 💡 Development Tip
+  - When AI generates CRUD or Prisma logic, it must suggest caching patterns by default (e.g. wrap get calls in cache.get / cache.set).
+  - Avoid mixing business logic and cache logic in controllers; keep caching in a dedicated service or middleware.

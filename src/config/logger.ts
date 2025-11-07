@@ -8,31 +8,36 @@ import { config } from './env';
  */
 const logger = pino({
   level: config.LOG.LEVEL,
-  transport: config.LOG.PRETTY && config.IS_DEVELOPMENT ? {
-    target: 'pino-pretty',
-    options: {
-      colorize: true,
-      translateTime: 'SYS:standard',
-      ignore: 'pid,hostname',
-      singleLine: false,
-    },
-  } : config.IS_PRODUCTION ? {
-    target: 'pino-roll',
-    options: {
-      file: 'logs/app.log',
-      frequency: 'daily',
-      size: '10m',
-      mkdir: true,
-    },
-  } : undefined,
+  transport:
+    config.LOG.PRETTY && config.IS_DEVELOPMENT
+      ? {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:standard',
+            ignore: 'pid,hostname',
+            singleLine: false,
+          },
+        }
+      : config.IS_PRODUCTION
+        ? {
+            target: 'pino-roll',
+            options: {
+              file: 'logs/app.log',
+              frequency: 'daily',
+              size: '10m',
+              mkdir: true,
+            },
+          }
+        : undefined,
   formatters: {
-    level: (label) => {
+    level: label => {
       return { level: label };
     },
   },
   timestamp: pino.stdTimeFunctions.isoTime,
   serializers: {
-    req: (req) => ({
+    req: req => ({
       method: req.method,
       url: req.url,
       headers: {
@@ -41,13 +46,13 @@ const logger = pino({
       },
       remoteAddress: req.remoteAddress,
     }),
-    res: (res) => ({
+    res: res => ({
       statusCode: res.statusCode,
       headers: {
         'content-type': res.headers['content-type'],
       },
     }),
-    err: (err) => ({
+    err: err => ({
       type: err.constructor.name,
       message: err.message,
       stack: err.stack,
@@ -89,15 +94,15 @@ function maskSensitiveData(obj: Record<string, unknown>): Record<string, unknown
     'cookie',
     'session',
   ];
-  
+
   const masked = { ...obj };
-  
+
   for (const key of Object.keys(masked)) {
     if (sensitiveKeys.some(sensitive => key.toLowerCase().includes(sensitive))) {
       masked[key] = '[MASKED]';
     }
   }
-  
+
   return masked;
 }
 

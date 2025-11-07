@@ -30,7 +30,7 @@ export function successResponse<T>(
   res: Response,
   data: T,
   message: string = 'Success',
-  statusCode: number = 200
+  statusCode: number = 200,
 ): Response<ApiResponse<T>> {
   return res.status(statusCode).json({
     success: true,
@@ -52,7 +52,7 @@ export function errorResponse(
   res: Response,
   message: string,
   statusCode: number = 400,
-  data?: Record<string, never>
+  data?: Record<string, never>,
 ): Response<ApiResponse> {
   return res.status(statusCode).json({
     success: false,
@@ -78,10 +78,10 @@ export function paginatedResponse<T>(
   page: number,
   limit: number,
   total: number,
-  message: string = 'Success'
+  message: string = 'Success',
 ): Response<ApiResponse<T[]>> {
   const pages = Math.ceil(total / limit);
-  
+
   return res.status(200).json({
     success: true,
     message,
@@ -106,7 +106,7 @@ export function paginatedResponse<T>(
 export function createdResponse<T>(
   res: Response,
   data: T,
-  message: string = 'Resource created successfully'
+  message: string = 'Resource created successfully',
 ): Response<ApiResponse<T>> {
   return successResponse(res, data, message, 201);
 }
@@ -117,10 +117,7 @@ export function createdResponse<T>(
  * @param message - Success message
  * @returns Express response
  */
-export function noContentResponse(
-  res: Response,
-  message: string = 'No content'
-): Response {
+export function noContentResponse(res: Response, message: string = 'No content'): Response {
   return res.status(204).json({
     success: true,
     message,

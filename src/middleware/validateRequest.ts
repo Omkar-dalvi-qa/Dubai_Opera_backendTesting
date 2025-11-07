@@ -12,7 +12,7 @@ const defaultValidationOptions: ValidationOptions = {
 interface RequestSchema<
   TBody extends ValidationRecord = ValidationRecord,
   TQuery extends ValidationRecord = ValidationRecord,
-  TParams extends ValidationRecord = ValidationRecord
+  TParams extends ValidationRecord = ValidationRecord,
 > {
   body?: Schema<TBody>;
   query?: Schema<TQuery>;
@@ -37,7 +37,7 @@ function formatErrorMessages(details: readonly ValidationErrorItem[]): string {
 export function validateRequest<
   TBody extends ValidationRecord = ValidationRecord,
   TQuery extends ValidationRecord = ValidationRecord,
-  TParams extends ValidationRecord = ValidationRecord
+  TParams extends ValidationRecord = ValidationRecord,
 >(schema: RequestSchema<TBody, TQuery, TParams>) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {
@@ -77,7 +77,9 @@ export function validateRequest<
  * @param schema - Joi schema for body validation
  * @returns Express middleware function
  */
-export function validateBody<TBody extends ValidationRecord = ValidationRecord>(schema: Schema<TBody>) {
+export function validateBody<TBody extends ValidationRecord = ValidationRecord>(
+  schema: Schema<TBody>,
+) {
   return validateRequest({ body: schema });
 }
 
@@ -86,7 +88,9 @@ export function validateBody<TBody extends ValidationRecord = ValidationRecord>(
  * @param schema - Joi schema for query validation
  * @returns Express middleware function
  */
-export function validateQuery<TQuery extends ValidationRecord = ValidationRecord>(schema: Schema<TQuery>) {
+export function validateQuery<TQuery extends ValidationRecord = ValidationRecord>(
+  schema: Schema<TQuery>,
+) {
   return validateRequest({ query: schema });
 }
 
@@ -95,6 +99,8 @@ export function validateQuery<TQuery extends ValidationRecord = ValidationRecord
  * @param schema - Joi schema for params validation
  * @returns Express middleware function
  */
-export function validateParams<TParams extends ValidationRecord = ValidationRecord>(schema: Schema<TParams>) {
+export function validateParams<TParams extends ValidationRecord = ValidationRecord>(
+  schema: Schema<TParams>,
+) {
   return validateRequest({ params: schema });
 }

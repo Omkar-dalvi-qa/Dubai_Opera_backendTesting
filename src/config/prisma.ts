@@ -11,37 +11,41 @@ declare global {
  * Includes slow query logging, connection pooling, and graceful shutdown
  * Implements query-level caching and performance metrics
  */
-const prisma = globalThis.__prisma || new PrismaClient({
-  log: config.IS_DEVELOPMENT ? [
-    {
-      emit: 'event',
-      level: 'query',
+const prisma =
+  globalThis.__prisma ||
+  new PrismaClient({
+    log: config.IS_DEVELOPMENT
+      ? [
+          {
+            emit: 'event',
+            level: 'query',
+          },
+          {
+            emit: 'event',
+            level: 'error',
+          },
+          {
+            emit: 'event',
+            level: 'info',
+          },
+          {
+            emit: 'event',
+            level: 'warn',
+          },
+        ]
+      : [
+          {
+            emit: 'event',
+            level: 'error',
+          },
+        ],
+    datasources: {
+      db: {
+        url: config.DATABASE_URL,
+      },
     },
-    {
-      emit: 'event',
-      level: 'error',
-    },
-    {
-      emit: 'event',
-      level: 'info',
-    },
-    {
-      emit: 'event',
-      level: 'warn',
-    },
-  ] : [
-    {
-      emit: 'event',
-      level: 'error',
-    },
-  ],
-  datasources: {
-    db: {
-      url: config.DATABASE_URL,
-    },
-  },
-  errorFormat: config.IS_DEVELOPMENT ? 'pretty' : 'minimal',
-});
+    errorFormat: config.IS_DEVELOPMENT ? 'pretty' : 'minimal',
+  });
 
 // Performance monitoring - log slow queries (disabled for now due to type issues)
 // prisma.$on('query', (e: any) => {
