@@ -10,6 +10,8 @@ import {
 } from './middleware/security';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRoutes } from './modules/common/routes/health';
+import rolesRoutes from '@/modules/dashboard/roles/roles.route';
+import usersRoutes from '@/modules/dashboard/users/users.route';
 
 /**
  * Express application configuration
@@ -84,8 +86,8 @@ app.use((req, res, next) => {
 // Health check routes (before auth middleware)
 app.use('/health', healthRoutes);
 
-// API routes will be added here
-// app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/users', usersRoutes);
+app.use('/api/v1/roles', rolesRoutes);
 
 // 404 handler
 app.use(notFoundHandler);
