@@ -1,14 +1,52 @@
 import { Router } from 'express';
 import { UsersController } from './users.controller';
+import { validateRequest } from '@/middleware/validateRequest';
+import {
+  getAllUsersQuerySchema,
+  userIdParamsSchema,
+  createUserBodySchema,
+  updateUserBodySchema,
+} from './users.validator';
 
 const usersController = new UsersController();
 
 const router = Router();
 
-router.get('/', usersController.getAllUsers);
-router.get('/:id', usersController.getUserById);
-router.post('/', usersController.createUser);
-router.put('/:id', usersController.updateUser);
-router.delete('/:id', usersController.deleteUser);
+router.get(
+  '/',
+  validateRequest({
+    query: getAllUsersQuerySchema,
+  }),
+  usersController.getAllUsers,
+);
+router.get(
+  '/:id',
+  validateRequest({
+    params: userIdParamsSchema,
+  }),
+  usersController.getUserById,
+);
+router.post(
+  '/',
+  validateRequest({
+    body: createUserBodySchema,
+  }),
+  usersController.createUser,
+);
+router.put(
+  '/:id',
+  validateRequest({
+    params: userIdParamsSchema,
+    body: updateUserBodySchema,
+  }),
+  usersController.updateUser,
+);
+router.delete(
+  '/:id',
+  validateRequest({
+    params: userIdParamsSchema,
+  }),
+  usersController.deleteUser,
+);
 
 export default router;
