@@ -168,7 +168,7 @@ model users {
   business_unit_id String?
   location_id      String?
   role_id          String?
-  username         String    @unique
+  username         String   
   email            String?
   mobile           String?
   first_name       String?
@@ -190,6 +190,8 @@ model users {
   vouchers_issued_to voucher_master[] @relation("VoucherIssuedTo")
   vouchers_issued_by voucher_master[] @relation("VoucherIssuedBy")
   voucher_redemptions voucher_redemption[]
+
+  @@unique([username, is_deleted])
 }
 
 model audit_log {

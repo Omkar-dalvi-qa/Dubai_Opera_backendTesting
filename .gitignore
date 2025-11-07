@@ -101,3 +101,7 @@ Thumbs.db
 
 # Prisma
 prisma/migrations/
+
+# package
+package-lock.json
+yarn.lock
