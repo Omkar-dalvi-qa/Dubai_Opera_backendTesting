@@ -11,6 +11,7 @@ import {
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler';
 import { healthRoutes } from '@/modules/common/routes/health';
 import routes from './routes/index';
+import { responseMiddleware } from '@/middleware/response';
 
 /**
  * Express application configuration
@@ -81,6 +82,9 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// Response middleware
+app.use(responseMiddleware as express.RequestHandler);
 
 // Health check routes (before auth middleware)
 app.use('/health', healthRoutes);

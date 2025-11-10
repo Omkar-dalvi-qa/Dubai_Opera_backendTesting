@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../../config/prisma';
-import { successResponse, errorResponse } from '../../../utils/response';
 import { logger } from '../../../config/logger';
 
 /**
@@ -15,7 +14,13 @@ export const healthController = {
    * @returns Health status response
    */
   async getHealth(_req: Request, res: Response): Promise<void> {
-    successResponse(res, { status: 'ok' }, 'Service is healthy');
+    const healthInfo = {
+      status: 'ok',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+    };
+
+    res.success(healthInfo, 'Server is healthy');
   },
 
   /**
