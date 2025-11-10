@@ -1,5 +1,3 @@
-import { Prisma } from '@prisma/client';
-
 import { prisma } from '../../../config/prisma';
 import {
   AggregatorPayload,
