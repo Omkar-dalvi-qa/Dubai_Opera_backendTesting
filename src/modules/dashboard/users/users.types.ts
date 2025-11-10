@@ -1,6 +1,6 @@
 export interface User {
   id: string;
-  organization_id: string;
+  organization_id: number;
   business_unit_id: string;
   location_id: string;
   role_id: string;
