@@ -3,7 +3,7 @@ import Joi from 'joi';
 const uuidSchema = Joi.string()
   .uuid()
   .allow(null, '')
-  .custom((value) => {
+  .custom(value => {
     if (value === '') {
       return null;
     }
@@ -19,19 +19,17 @@ const bigIntSchema = Joi.string()
     'string.pattern.base': 'must be a valid numeric string',
   });
 
-const optionalBigIntSchema = bigIntSchema
-  .allow(null, '')
-  .custom((value) => {
-    if (value === '') {
-      return null;
-    }
-    return value;
-  });
+const optionalBigIntSchema = bigIntSchema.allow(null, '').custom(value => {
+  if (value === '') {
+    return null;
+  }
+  return value;
+});
 
 const descriptionSchema = Joi.string()
   .max(255)
   .allow(null, '')
-  .custom((value) => {
+  .custom(value => {
     if (value === '') {
       return null;
     }
@@ -59,13 +57,10 @@ export const getAllRolesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at', 'name')
-    .default('created_at')
-    .messages({
-      'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name',
-    }),
+  sortBy: Joi.string().valid('created_at', 'updated_at', 'name').default('created_at').messages({
+    'string.base': 'sortBy must be a string',
+    'any.only': 'sortBy must be one of: created_at, updated_at, name',
+  }),
   sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
@@ -124,4 +119,3 @@ export const updateRoleBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

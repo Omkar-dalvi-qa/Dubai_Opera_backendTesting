@@ -8,10 +8,9 @@ import {
   rateLimiterMiddleware,
   sanitizationMiddleware,
 } from './middleware/security';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
-import { healthRoutes } from './modules/common/routes/health';
-import rolesRoutes from '@/modules/dashboard/roles/roles.route';
-import usersRoutes from '@/modules/dashboard/users/users.route';
+import { errorHandler, notFoundHandler } from '@/middleware/errorHandler';
+import { healthRoutes } from '@/modules/common/routes/health';
+import routes from './routes/index';
 
 /**
  * Express application configuration
@@ -86,8 +85,7 @@ app.use((req, res, next) => {
 // Health check routes (before auth middleware)
 app.use('/health', healthRoutes);
 
-app.use('/api/v1/users', usersRoutes);
-app.use('/api/v1/roles', rolesRoutes);
+app.use('/api/v1', routes);
 
 // 404 handler
 app.use(notFoundHandler);

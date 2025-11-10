@@ -28,4 +28,3 @@ export interface RolePayload {
 }
 
 export type UpdateRolePayload = Partial<RolePayload>;
-

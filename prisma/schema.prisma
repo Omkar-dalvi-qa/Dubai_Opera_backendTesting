@@ -49,7 +49,7 @@ model business_unit {
   is_deleted      Boolean  @default(false)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
-
+  
   organization   organization   @relation(fields: [organization_id], references: [id])
   locations      location[]
   users          users[]
@@ -79,14 +79,12 @@ model location {
   users              users[]
   location_tax_types location_tax_type[]
 }
-
 model location_tax_type {
   id          String   @id @default(uuid())
   location_id String
   tax_type_id String
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
-
   location location @relation(fields: [location_id], references: [id])
   tax_type tax_type @relation(fields: [tax_type_id], references: [id])
 }

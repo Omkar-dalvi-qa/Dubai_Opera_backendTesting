@@ -70,7 +70,7 @@ module.exports = {
     'no-console': 'error', // Disallow use of console.log
     'no-var': 'error', // Enforce let/const instead of var
     'prefer-const': 'error', // Suggest using const for values that never change
-    'curly': 'error', // Require curly braces around all control statements
+    curly: 'error', // Require curly braces around all control statements
     'no-unused-expressions': 'error', // Disallow unused expressions (e.g., `foo && bar()`)
     'no-eval': 'error', // Disallow use of eval() for security reasons
     'no-implied-eval': 'error', // Disallow passing strings to setTimeout or setInterval
@@ -108,7 +108,7 @@ module.exports = {
     'max-depth': ['error', 5], // Limit nested blocks to 5 levels
     'max-lines-per-function': ['error', 200], // Limit lines per function
     'max-params': ['error', 5], // Limit function parameters
-    'complexity': ['error', 10], // Limit cyclomatic complexity
+    complexity: ['error', 10], // Limit cyclomatic complexity
 
     /* ------------------------------
      * JSDoc Rules
