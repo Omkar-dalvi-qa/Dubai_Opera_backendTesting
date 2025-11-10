@@ -1,10 +1,45 @@
 import pino from 'pino';
+import fs from 'fs';
+import path from 'path';
 import { config } from './env';
 
 /**
- * Enterprise-grade logger configuration with daily rotation
- * Provides structured logging with different transports for each environment
- * Includes performance monitoring and security considerations
+ * Generate dynamic log directory and file path
+ * e.g. logs/jan2025/2025-11-10.log
+ */
+function getLogFilePath(): string {
+  const baseDir = path.join(process.cwd(), 'logs');
+
+  // Create month folder (e.g., jan2025)
+  const now = new Date();
+  const monthNames = [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ];
+  const monthFolder = `${monthNames[now.getMonth()]}${now.getFullYear()}`;
+  const monthDir = path.join(baseDir, monthFolder);
+
+  // Ensure directories exist
+  if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir);
+  if (!fs.existsSync(monthDir)) fs.mkdirSync(monthDir);
+
+  // Daily log file (e.g., 2025-11-10.log)
+  const date = now.toISOString().split('T')[0];
+  return path.join(monthDir, `${date}.log`);
+}
+
+/**
+ * Create logger with dynamic daily log rotation inside month folder
  */
 const logger = pino({
   level: config.LOG.LEVEL,
@@ -21,19 +56,16 @@ const logger = pino({
         }
       : config.IS_PRODUCTION
         ? {
-            target: 'pino-roll',
+            target: 'pino/file',
             options: {
-              file: 'logs/app.log',
-              frequency: 'daily',
-              size: '10m',
+              destination: getLogFilePath(),
               mkdir: true,
+              append: true,
             },
           }
         : undefined,
   formatters: {
-    level: label => {
-      return { level: label };
-    },
+    level: label => ({ level: label }),
   },
   timestamp: pino.stdTimeFunctions.isoTime,
   serializers: {
@@ -62,7 +94,6 @@ const logger = pino({
 
 /**
  * Security-aware logger that masks sensitive data
- * Prevents logging of passwords, tokens, and other sensitive information
  */
 export const secureLogger = {
   info: (obj: Record<string, unknown>, msg?: string) => {
@@ -79,11 +110,6 @@ export const secureLogger = {
   },
 };
 
-/**
- * Masks sensitive data in log objects
- * @param obj - Object to mask
- * @returns Object with sensitive data masked
- */
 function maskSensitiveData(obj: Record<string, unknown>): Record<string, unknown> {
   const sensitiveKeys = [
     'password',

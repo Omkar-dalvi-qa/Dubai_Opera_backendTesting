@@ -12,12 +12,11 @@ async function startServer(): Promise<void> {
   try {
     // Connect to database
     await connectDatabase();
-    logger.info('Database connected successfully');
 
     // Start server
     const server = app.listen(config.PORT, () => {
       logger.info(`Server running on port ${config.PORT} in ${config.NODE_ENV} mode`);
-      logger.info('Server running | Redis connected | RabbitMQ ready | Prisma OK');
+      logger.info('Server running | Prisma OK');
     });
 
     // Graceful shutdown handlers
