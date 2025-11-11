@@ -77,6 +77,10 @@ export const responseMiddleware: RequestHandler = (
     return this.status(204).json(buildResponse(true, message));
   };
 
+  res.unauthorized = function (message = 'Unauthorized') {
+    return this.status(401).json(buildResponse(false, message));
+  };
+
   next();
 };
 
@@ -91,6 +95,7 @@ declare global {
       fail(message: string, statusCode?: number, data?: Record<string, unknown>): this;
       created<T>(data: T, message?: string): this;
       noContent(message?: string): this;
+      unauthorized(message?: string): this;
     }
   }
 }
