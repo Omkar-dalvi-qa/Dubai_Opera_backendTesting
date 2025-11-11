@@ -5,7 +5,7 @@ import posRoutes from '@/modules/pos/index';
 
 const router = Router();
 
-router.use('/', dashboardRoutes);
-router.use('/api', posRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/pos', posRoutes);
 
 export default router;
