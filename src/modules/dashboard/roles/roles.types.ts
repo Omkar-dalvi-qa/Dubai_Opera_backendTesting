@@ -20,7 +20,7 @@ export interface GetAllRolesParams {
 }
 
 export interface RolePayload {
-  organization_id: string;
+  organization_id?: string;
   business_unit_id?: string | null;
   name: string;
   description?: string | null;

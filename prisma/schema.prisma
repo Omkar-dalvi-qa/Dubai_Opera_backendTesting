@@ -278,6 +278,8 @@ model users {
   voucherRedemptions voucher_redemption[]
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
+
+  @@unique([username, is_deleted])
 }
 
 model roles {
@@ -285,8 +287,8 @@ model roles {
   name        String
   description String?
 
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
+  organization_id String?
+  organization    organization? @relation(fields: [organization_id], references: [id])
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
@@ -296,6 +298,8 @@ model roles {
 
   users            users[]
   roleMenuAccesses role_menu_access[]
+
+  @@unique([name, organization_id, is_deleted])
 }
 
 enum menuType {
@@ -304,11 +308,9 @@ enum menuType {
 }
 
 model menus {
-  id          String  @id @default(uuid())
-  name        String
-  description String?
+  id String @id @default(uuid())
 
-  path       String?
+  path       String
   label      String?
   icon       String?
   sort_order Int     @default(0)
@@ -324,6 +326,8 @@ model menus {
   created_at       DateTime           @default(now())
   updated_at       DateTime           @updatedAt
   roleMenuAccesses role_menu_access[]
+
+  @@unique([path, is_deleted])
 }
 
 model role_menu_access {
@@ -334,6 +338,7 @@ model role_menu_access {
   role roles @relation(fields: [role_id], references: [id])
   menu menus @relation(fields: [menu_id], references: [id])
 
+  is_allowed Boolean @default(true)
   can_read   Boolean @default(true)
   can_create Boolean @default(true)
   can_update Boolean @default(true)
@@ -343,6 +348,8 @@ model role_menu_access {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+
+  @@unique([role_id, menu_id, is_deleted])
 }
 
 model audit_log {

@@ -4,6 +4,7 @@
  * Replaces all 'any' and 'unknown' types with proper TypeScript interfaces
  */
 
+import { menuType } from '@prisma/client';
 import { Request, Response } from 'express';
 
 // =======================================================
@@ -58,12 +59,20 @@ export interface RabbitMQConnection {
  * RabbitMQ channel interface (compatible with amqplib)
  */
 export interface RabbitMQChannel {
-  assertQueue(queue: string, options: { durable: boolean; arguments?: Record<string, unknown> }): Promise<{ queue: string }>;
-  consume(queue: string, callback: (msg: RabbitMQMessage | null) => Promise<void>): Promise<{ consumerTag: string }>;
+  assertQueue(
+    queue: string,
+    options: { durable: boolean; arguments?: Record<string, unknown> },
+  ): Promise<{ queue: string }>;
+  consume(
+    queue: string,
+    callback: (msg: RabbitMQMessage | null) => Promise<void>,
+  ): Promise<{ consumerTag: string }>;
   ack(msg: RabbitMQMessage): void;
   nack(msg: RabbitMQMessage, allUpTo?: boolean, requeue?: boolean): void;
   sendToQueue(queue: string, content: Buffer, options?: Record<string, unknown>): boolean;
-  checkQueue(queue: string): Promise<{ queue: string; messageCount: number; consumerCount: number }>;
+  checkQueue(
+    queue: string,
+  ): Promise<{ queue: string; messageCount: number; consumerCount: number }>;
   close(): Promise<void>;
 }
 
@@ -193,14 +202,21 @@ export type MiddlewareFunction = (req: Request, res: Response, next: () => void)
 /**
  * Async middleware function type
  */
-export type AsyncMiddlewareFunction = (req: Request, res: Response, next: () => void) => Promise<void>;
+export type AsyncMiddlewareFunction = (
+  req: Request,
+  res: Response,
+  next: () => void,
+) => Promise<void>;
 
 /**
  * Request validation structures
  */
 export type ValidationPrimitive = string | number | boolean | null | Date;
 
-export type ValidationValue = ValidationPrimitive | ValidationValue[] | { [key: string]: ValidationValue };
+export type ValidationValue =
+  | ValidationPrimitive
+  | ValidationValue[]
+  | { [key: string]: ValidationValue };
 
 export type ValidationRecord = { [key: string]: ValidationValue };
 
@@ -217,7 +233,12 @@ export interface ValidationSchema {
 /**
  * Sanitized object structure
  */
-export type SanitizedObject = string | number | boolean | SanitizedObject[] | { [key: string]: SanitizedObject };
+export type SanitizedObject =
+  | string
+  | number
+  | boolean
+  | SanitizedObject[]
+  | { [key: string]: SanitizedObject };
 
 /**
  * Security headers configuration
@@ -391,3 +412,22 @@ export type ErrorResponse = {
  * Generic API response
  */
 export type ApiResponseType<T = Record<string, never>> = SuccessResponse<T> | ErrorResponse;
+
+// =======================================================
+
+export type Menu = {
+  path: string | null;
+  label: string;
+  icon: string;
+  sort_order: number;
+  menu_type?: menuType;
+  parent_id?: string;
+  permissions: {
+    is_allowed: boolean;
+    read: boolean;
+    create: boolean;
+    update: boolean;
+    delete: boolean;
+  };
+  children?: Menu[];
+}
