@@ -173,34 +173,100 @@ model aggregator_product_map {
 // =======================================================
 // USERS (Unified ACL + DDL user_account)
 // =======================================================
-model users {
-  id               String    @id @default(uuid())
-  organization_id  BigInt
-  business_unit_id String?
-  location_id      String?
-  role_id          String?
-  username         String    @unique
-  email            String?
-  mobile           String?
-  first_name       String?
-  last_name        String?
-  password_hash    String
-  is_verified      Boolean   @default(false)
-  is_active        Boolean   @default(true)
-  is_deleted       Boolean   @default(false)
-  meta             Json?
-  last_login       DateTime?
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
+// model users {
+//   id               String    @id @default(uuid())
+//   organization_id  BigInt
+//   business_unit_id String?
+//   location_id      String?
+//   role_id          String?
+//   username         String    @unique
+//   email            String?
+//   mobile           String?
+//   first_name       String?
+//   last_name        String?
+//   password_hash    String
+//   is_verified      Boolean   @default(false)
+//   is_active        Boolean   @default(true)
+//   is_deleted       Boolean   @default(false)
+//   meta             Json?
+//   last_login       DateTime?
+//   created_at       DateTime  @default(now())
+//   updated_at       DateTime  @updatedAt
 
-  organization        organization         @relation(fields: [organization_id], references: [id])
-  business_unit       business_unit?       @relation(fields: [business_unit_id], references: [id])
-  location            location?            @relation(fields: [location_id], references: [id])
-  role                roles?               @relation(fields: [role_id], references: [id])
-  audit_logs          audit_log[]
-  vouchers_issued_to  voucher_master[]     @relation("VoucherIssuedTo")
-  vouchers_issued_by  voucher_master[]     @relation("VoucherIssuedBy")
-  voucher_redemptions voucher_redemption[]
+//   organization        organization         @relation(fields: [organization_id], references: [id])
+//   business_unit       business_unit?       @relation(fields: [business_unit_id], references: [id])
+//   location            location?            @relation(fields: [location_id], references: [id])
+//   role                roles?               @relation(fields: [role_id], references: [id])
+//   audit_logs          audit_log[]
+//   vouchers_issued_to  voucher_master[]     @relation("VoucherIssuedTo")
+//   vouchers_issued_by  voucher_master[]     @relation("VoucherIssuedBy")
+//   voucher_redemptions voucher_redemption[]
+// }
+
+model users {
+  id            String    @id @default(uuid())
+  username      String
+  email         String?
+  mobile        String?
+  first_name    String?
+  last_name     String?
+  password_hash String
+  is_verified   Boolean   @default(false)
+  meta          Json?
+  last_login    DateTime?
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  created_at         DateTime             @default(now())
+  updated_at         DateTime             @updatedAt
+  organization       organization?        @relation(fields: [organizationId], references: [id])
+  organizationId     BigInt?
+  businessUnit       business_unit?       @relation(fields: [business_unitId], references: [id])
+  business_unitId    String?
+  location           location?            @relation(fields: [locationId], references: [id])
+  locationId         String?
+  auditLogs          audit_log[]
+  voucherRedemptions voucher_redemption[]
+  voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
+  voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
+}
+
+model roles {
+  id          String  @id @default(uuid())
+  name        String
+  description String?
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  organization    organization?  @relation(fields: [organizationId], references: [id])
+  organizationId  BigInt?
+  businessUnit    business_unit? @relation(fields: [business_unitId], references: [id])
+  business_unitId String?
+}
+
+model menus {
+  id          String  @id @default(uuid())
+  name        String
+  description String?
+
+  path       String?
+  label      String?
+  icon       String?
+  sort_order Int     @default(0)
+
+  parent_id String?
+  parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
+  children  menus[] @relation("MenuToMenu")
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model audit_log {
@@ -219,115 +285,115 @@ model audit_log {
 // =======================================================
 // ROLES
 // =======================================================
-model roles {
-  id               String   @id @default(cuid())
-  organization_id  BigInt
-  business_unit_id String?
-  name             String
-  description      String?
-  is_active        Boolean  @default(true)
-  is_deleted       Boolean  @default(false)
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
+// model roles {
+//   id               String   @id @default(cuid())
+//   organization_id  BigInt
+//   business_unit_id String?
+//   name             String
+//   description      String?
+//   is_active        Boolean  @default(true)
+//   is_deleted       Boolean  @default(false)
+//   created_at       DateTime @default(now())
+//   updated_at       DateTime @updatedAt
 
-  organization     organization       @relation(fields: [organization_id], references: [id])
-  business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
-  role_permissions role_permissions[]
-  role_menu_access role_menu_access[]
-  users            users[]
-}
+//   organization     organization       @relation(fields: [organization_id], references: [id])
+//   business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
+//   role_permissions role_permissions[]
+//   role_menu_access role_menu_access[]
+//   users            users[]
+// }
 
 // =======================================================
 // MODULES (LOGICAL GROUPS)
 // =======================================================
-model modules {
-  id          String   @id @default(cuid())
-  name        String
-  code        String   @unique
-  description String?
-  is_active   Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+// model modules {
+//   id          String   @id @default(cuid())
+//   name        String
+//   code        String   @unique
+//   description String?
+//   is_active   Boolean  @default(true)
+//   is_deleted  Boolean  @default(false)
+//   created_at  DateTime @default(now())
+//   updated_at  DateTime @updatedAt
 
-  permissions permissions[]
-  menus       menus[]
-}
+//   permissions permissions[]
+//   menus       menus[]
+// }
 
 // =======================================================
 // MENUS (UI NAVIGATION)
 // =======================================================
-model menus {
-  id           String   @id @default(cuid())
-  module_id    String?
-  parent_id    String?
-  title        String
-  path         String?
-  icon         String?
-  sort_order   Int      @default(0)
-  is_active    Boolean  @default(true)
-  is_deleted   Boolean  @default(false)
-  api_endpoint String?
-  created_at   DateTime @default(now())
-  updated_at   DateTime @updatedAt
+// model menus {
+//   id           String   @id @default(cuid())
+//   module_id    String?
+//   parent_id    String?
+//   title        String
+//   path         String?
+//   icon         String?
+//   sort_order   Int      @default(0)
+//   is_active    Boolean  @default(true)
+//   is_deleted   Boolean  @default(false)
+//   api_endpoint String?
+//   created_at   DateTime @default(now())
+//   updated_at   DateTime @updatedAt
 
-  module       modules?           @relation(fields: [module_id], references: [id])
-  parent       menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
-  children     menus[]            @relation("MenuToMenu")
-  access_roles role_menu_access[]
-}
+//   module       modules?           @relation(fields: [module_id], references: [id])
+//   parent       menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
+//   children     menus[]            @relation("MenuToMenu")
+//   access_roles role_menu_access[]
+// }
 
 // =======================================================
 // PERMISSIONS (API-LEVEL ACTIONS)
 // =======================================================
-model permissions {
-  id          String   @id @default(cuid())
-  module_id   String?
-  code        String   @unique
-  action_type String // read | create | update | delete | approve | export
-  description String?
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+// model permissions {
+//   id          String   @id @default(cuid())
+//   module_id   String?
+//   code        String   @unique
+//   action_type String // read | create | update | delete | approve | export
+//   description String?
+//   is_deleted  Boolean  @default(false)
+//   created_at  DateTime @default(now())
+//   updated_at  DateTime @updatedAt
 
-  module        modules?           @relation(fields: [module_id], references: [id])
-  role_mappings role_permissions[]
-}
+//   module        modules?           @relation(fields: [module_id], references: [id])
+//   role_mappings role_permissions[]
+// }
 
 // =======================================================
 // ROLE PERMISSIONS
 // =======================================================
-model role_permissions {
-  id            String    @id @default(cuid())
-  role_id       String
-  permission_id String
-  is_allowed    Boolean   @default(true)
-  valid_from    DateTime?
-  valid_until   DateTime?
-  is_deleted    Boolean   @default(false)
-  created_at    DateTime  @default(now())
-  updated_at    DateTime  @updatedAt
+// model role_permissions {
+//   id            String    @id @default(cuid())
+//   role_id       String
+//   permission_id String
+//   is_allowed    Boolean   @default(true)
+//   valid_from    DateTime?
+//   valid_until   DateTime?
+//   is_deleted    Boolean   @default(false)
+//   created_at    DateTime  @default(now())
+//   updated_at    DateTime  @updatedAt
 
-  role       roles       @relation(fields: [role_id], references: [id])
-  permission permissions @relation(fields: [permission_id], references: [id])
-}
+//   role       roles       @relation(fields: [role_id], references: [id])
+//   permission permissions @relation(fields: [permission_id], references: [id])
+// }
 
 // =======================================================
 // ROLE MENU ACCESS (UI VISIBILITY)
 // =======================================================
-model role_menu_access {
-  id         String   @id @default(cuid())
-  role_id    String
-  menu_id    String
-  can_view   Boolean  @default(true)
-  can_access Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+// model role_menu_access {
+//   id         String   @id @default(cuid())
+//   role_id    String
+//   menu_id    String
+//   can_view   Boolean  @default(true)
+//   can_access Boolean  @default(true)
+//   is_deleted Boolean  @default(false)
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
 
-  role roles @relation(fields: [role_id], references: [id])
-  menu menus @relation(fields: [menu_id], references: [id])
-}
+//   role roles @relation(fields: [role_id], references: [id])
+//   menu menus @relation(fields: [menu_id], references: [id])
+// }
 
 // =======================================================
 // TICKETING MODULE
