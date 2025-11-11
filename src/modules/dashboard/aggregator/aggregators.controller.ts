@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { AggregatorService } from './aggregators.service';
 import { AggregatorPayload, UpdateAggregatorPayload } from './aggregators.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const aggregatorService = new AggregatorService();
 
@@ -32,16 +26,14 @@ export class AggregatorController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         aggregators,
         Number(page),
         Number(limit),
-        Number(total),
-        'Aggregators fetched successfully',
+        Number(total)
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +41,9 @@ export class AggregatorController {
     try {
       const { id } = req.params;
       const aggregator = await aggregatorService.getAggregatorById(String(id));
-      successResponse(res, aggregator, 'Aggregator found successfully');
+      res.success(aggregator, 'Aggregator found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +51,9 @@ export class AggregatorController {
     try {
       const payload: AggregatorPayload = req.body;
       const aggregator = await aggregatorService.createAggregator(payload);
-      createdResponse(res, aggregator, 'Aggregator created successfully');
+      res.created(aggregator, 'Aggregator created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +62,9 @@ export class AggregatorController {
       const { id } = req.params;
       const payload: UpdateAggregatorPayload = req.body;
       const aggregator = await aggregatorService.updateAggregator(String(id), payload);
-      successResponse(res, aggregator, 'Aggregator updated successfully');
+      res.success(aggregator, 'Aggregator updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +72,9 @@ export class AggregatorController {
     try {
       const { id } = req.params;
       const aggregator = await aggregatorService.deleteAggregator(String(id));
-      successResponse(res, aggregator, 'Aggregator deleted successfully');
+      res.success(aggregator, 'Aggregator deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

@@ -1,12 +1,6 @@
 import { Request, Response } from 'express';
 
 import { UsersService } from './users.service';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 import { User } from './users.types';
 
 const usersService = new UsersService();
@@ -32,8 +26,7 @@ export class UsersController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         users,
         Number(page),
         Number(limit),
@@ -41,7 +34,7 @@ export class UsersController {
         'Users fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +42,9 @@ export class UsersController {
     const { id } = req.params;
     try {
       const user = await usersService.getUserById(String(id));
-      successResponse(res, user, 'User found successfully');
+      res.success(user, 'User found successfully');
     } catch (error) {
-      errorResponse(res, 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +52,9 @@ export class UsersController {
     try {
       const userData: User = req.body;
       const user = await usersService.createUser(userData);
-      createdResponse(res, user, 'User created successfully');
+      res.created(user, 'User created successfully');
     } catch (error) {
-      errorResponse(res, 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +63,9 @@ export class UsersController {
       const { id } = req.params;
       const userData: User = req.body;
       const user = await usersService.updateUser(String(id), userData);
-      successResponse(res, user, 'User updated successfully');
+      res.success(user, 'User updated successfully');
     } catch (error) {
-      errorResponse(res, 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +73,9 @@ export class UsersController {
     try {
       const { id } = req.params;
       const user = await usersService.deleteUser(String(id));
-      successResponse(res, user, 'User deleted successfully');
+      res.success(user, 'User deleted successfully');
     } catch (error) {
-      errorResponse(res, 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

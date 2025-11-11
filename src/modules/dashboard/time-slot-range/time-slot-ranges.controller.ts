@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { TimeSlotRangeService } from './time-slot-ranges.service';
 import { TimeSlotRangePayload, UpdateTimeSlotRangePayload } from './time-slot-ranges.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const timeSlotRangeService = new TimeSlotRangeService();
 
@@ -32,8 +26,7 @@ export class TimeSlotRangeController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         timeSlotRanges,
         Number(page),
         Number(limit),
@@ -41,7 +34,7 @@ export class TimeSlotRangeController {
         'Time slot ranges fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +42,9 @@ export class TimeSlotRangeController {
     try {
       const { id } = req.params;
       const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(Number(id));
-      successResponse(res, timeSlotRange, 'Time slot range found successfully');
+      res.success(timeSlotRange, 'Time slot range found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +52,9 @@ export class TimeSlotRangeController {
     try {
       const payload: TimeSlotRangePayload = req.body;
       const timeSlotRange = await timeSlotRangeService.createTimeSlotRange(payload);
-      createdResponse(res, timeSlotRange, 'Time slot range created successfully');
+      res.created(timeSlotRange, 'Time slot range created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +63,9 @@ export class TimeSlotRangeController {
       const { id } = req.params;
       const payload: UpdateTimeSlotRangePayload = req.body;
       const timeSlotRange = await timeSlotRangeService.updateTimeSlotRange(Number(id), payload);
-      successResponse(res, timeSlotRange, 'Time slot range updated successfully');
+      res.success(timeSlotRange, 'Time slot range updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +73,9 @@ export class TimeSlotRangeController {
     try {
       const { id } = req.params;
       const timeSlotRange = await timeSlotRangeService.deleteTimeSlotRange(Number(id));
-      successResponse(res, timeSlotRange, 'Time slot range deleted successfully');
+      res.success(timeSlotRange, 'Time slot range deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

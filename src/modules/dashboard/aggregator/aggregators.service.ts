@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import {
   AggregatorPayload,
@@ -108,9 +109,9 @@ export class AggregatorService {
         name,
         code: code ?? null,
         commission_type: commission_type ?? null,
-        commission_definition: (commission_definition ?? null),
-        api_credentials: (api_credentials ?? null),
-        integration_details: (integration_details ?? null),
+        commission_definition: (commission_definition ?? null) as Prisma.InputJsonValue,
+        api_credentials: (api_credentials ?? null) as Prisma.InputJsonValue,
+        integration_details: (integration_details ?? null) as Prisma.InputJsonValue,
         support_email: support_email ?? null,
         support_phone: support_phone ?? null,
         rate_override_allowed,

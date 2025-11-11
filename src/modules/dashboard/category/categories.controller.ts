@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { CategoryService } from './categories.service';
 import { CategoryPayload, UpdateCategoryPayload } from './categories.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const categoryService = new CategoryService();
 
@@ -32,8 +26,7 @@ export class CategoryController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         categories,
         Number(page),
         Number(limit),
@@ -41,7 +34,7 @@ export class CategoryController {
         'Categories fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +42,9 @@ export class CategoryController {
     try {
       const { id } = req.params;
       const category = await categoryService.getCategoryById(String(id));
-      successResponse(res, category, 'Category found successfully');
+      res.success(category, 'Category found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +52,9 @@ export class CategoryController {
     try {
       const payload: CategoryPayload = req.body;
       const category = await categoryService.createCategory(payload);
-      createdResponse(res, category, 'Category created successfully');
+      res.created(category, 'Category created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +63,9 @@ export class CategoryController {
       const { id } = req.params;
       const payload: UpdateCategoryPayload = req.body;
       const category = await categoryService.updateCategory(String(id), payload);
-      successResponse(res, category, 'Category updated successfully');
+      res.success(category, 'Category updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +73,9 @@ export class CategoryController {
     try {
       const { id } = req.params;
       const category = await categoryService.deleteCategory(String(id));
-      successResponse(res, category, 'Category deleted successfully');
+      res.success(category, 'Category deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

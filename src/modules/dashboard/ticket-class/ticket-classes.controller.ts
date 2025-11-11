@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const ticketClassService = new TicketClassService();
 
@@ -34,8 +28,7 @@ export class TicketClassController {
         business_unit_id: business_unit_id ? String(business_unit_id) : null,
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         ticketClasses,
         Number(page),
         Number(limit),
@@ -43,7 +36,7 @@ export class TicketClassController {
         'Ticket classes fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -51,9 +44,9 @@ export class TicketClassController {
     try {
       const { id } = req.params;
       const ticketClass = await ticketClassService.getTicketClassById(String(id));
-      successResponse(res, ticketClass, 'Ticket class found successfully');
+      res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -61,9 +54,9 @@ export class TicketClassController {
     try {
       const payload: TicketClassPayload = req.body;
       const ticketClass = await ticketClassService.createTicketClass(payload);
-      createdResponse(res, ticketClass, 'Ticket class created successfully');
+      res.created(ticketClass, 'Ticket class created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -72,9 +65,9 @@ export class TicketClassController {
       const { id } = req.params;
       const payload: UpdateTicketClassPayload = req.body;
       const ticketClass = await ticketClassService.updateTicketClass(String(id), payload);
-      successResponse(res, ticketClass, 'Ticket class updated successfully');
+      res.success(ticketClass, 'Ticket class updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -82,9 +75,9 @@ export class TicketClassController {
     try {
       const { id } = req.params;
       const ticketClass = await ticketClassService.deleteTicketClass(String(id));
-      successResponse(res, ticketClass, 'Ticket class deleted successfully');
+      res.success(ticketClass, 'Ticket class deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }
