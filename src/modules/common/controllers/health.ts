@@ -35,8 +35,7 @@ export const healthController = {
       // Check database connection
       await prisma.$queryRaw`SELECT 1`;
 
-      successResponse(
-        res,
+      res.success(
         {
           status: 'ready',
           services: {
@@ -50,7 +49,7 @@ export const healthController = {
       );
     } catch (error) {
       logger.error({ error }, 'Readiness check failed');
-      errorResponse(res, 'Service is not ready', 503);
+      res.fail('Service is not ready', 503);
     }
   },
 
@@ -62,8 +61,7 @@ export const healthController = {
    * @returns Liveness status response
    */
   async getLiveness(_req: Request, res: Response): Promise<void> {
-    successResponse(
-      res,
+    res.success(
       {
         status: 'alive',
         uptime: process.uptime(),
