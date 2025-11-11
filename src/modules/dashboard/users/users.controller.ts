@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 
 import { UsersService } from './users.service';
-import { User } from './users.types';
+import { CreateUserPayload, UpdateUserPayload } from './users.types';
 
 const usersService = new UsersService();
 
@@ -50,7 +50,7 @@ export class UsersController {
 
   async createUser(req: Request, res: Response) {
     try {
-      const userData: User = req.body;
+      const userData: CreateUserPayload = req.body;
       const user = await usersService.createUser(userData);
       res.created(user, 'User created successfully');
     } catch (error) {
@@ -61,7 +61,7 @@ export class UsersController {
   async updateUser(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const userData: User = req.body;
+      const userData: UpdateUserPayload = req.body;
       const user = await usersService.updateUser(String(id), userData);
       res.success(user, 'User updated successfully');
     } catch (error) {

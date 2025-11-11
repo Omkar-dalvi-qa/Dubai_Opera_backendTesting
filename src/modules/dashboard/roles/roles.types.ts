@@ -1,7 +1,6 @@
 export interface Role {
   id: string;
-  organization_id: string;
-  business_unit_id: string | null;
+  organization_id: string | null;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -20,8 +19,7 @@ export interface GetAllRolesParams {
 }
 
 export interface RolePayload {
-  organization_id?: string;
-  business_unit_id?: string | null;
+  organization_id?: string | null;
   name: string;
   description?: string | null;
   is_active?: boolean;

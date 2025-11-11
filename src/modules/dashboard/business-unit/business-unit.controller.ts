@@ -26,7 +26,7 @@ export class BusinessUnitController {
         is_all: Boolean(is_all),
         sortBy: String(sortBy),
         sortOrder: String(sortOrder) as 'asc' | 'desc',
-        organization_id: organization_id ? BigInt(organization_id as string) : undefined,
+        organization_id: organization_id ? String(organization_id) : undefined,
       });
 
       res.paginated(

@@ -6,12 +6,6 @@ const uuidSchema = Joi.string()
     'string.guid': 'must be a valid UUID',
   });
 
-const bigIntSchema = Joi.string()
-  .pattern(/^[0-9]+$/)
-  .messages({
-    'string.pattern.base': 'must be a valid numeric string',
-  });
-
 const stringOrNull = (max?: number) => {
   let schema = Joi.string().allow(null, '').custom(value => {
     if (value === '') {
@@ -65,13 +59,13 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  organization_id: bigIntSchema.optional().messages({
+  organization_id: uuidSchema.optional().messages({
     'string.pattern.base': 'organization_id must be a valid numeric string',
   }),
 }).options({ abortEarly: false });
 
 export const createBusinessUnitBodySchema = Joi.object({
-  organization_id: bigIntSchema.required().messages({
+  organization_id: uuidSchema.required().messages({
     'any.required': 'organization_id is required',
     'string.empty': 'organization_id cannot be empty',
   }),
@@ -98,7 +92,7 @@ export const createBusinessUnitBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
-  organization_id: bigIntSchema.optional().messages({
+  organization_id: uuidSchema.optional().messages({
     'string.pattern.base': 'organization_id must be a valid numeric string',
   }),
   name: Joi.string().min(3).max(255).optional().messages({

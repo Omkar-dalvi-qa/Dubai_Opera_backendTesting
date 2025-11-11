@@ -22,8 +22,7 @@ export class OrganizationsService {
       whereClause.OR = [
         { name: { contains: search, mode: 'insensitive' } },
         { code: { contains: search, mode: 'insensitive' } },
-        { city: { contains: search, mode: 'insensitive' } },
-        { country: { contains: search, mode: 'insensitive' } },
+        { address_line1: { contains: search, mode: 'insensitive' } },
         { phone_primary: { contains: search, mode: 'insensitive' } },
       ];
     }
@@ -52,11 +51,9 @@ export class OrganizationsService {
   }
 
   async getOrganizationById(id: string) {
-    const organizationId = BigInt(id);
-
     const organization = await prisma.organization.findFirst({
       where: {
-        id: organizationId,
+        id,
         is_deleted: false,
       },
     });
@@ -69,7 +66,7 @@ export class OrganizationsService {
   }
 
   async createOrganization(payload: OrganizationPayload) {
-    const { name, code, base_currency, timezone, address_line1, city, country, phone_primary, active = true } = payload;
+    const { name, code, base_currency, timezone, address_line1, phone_primary, active = true } = payload;
 
     if (code) {
       const existingByCode = await prisma.organization.findFirst({
@@ -91,8 +88,6 @@ export class OrganizationsService {
         base_currency: base_currency ?? null,
         timezone: timezone ?? null,
         address_line1: address_line1 ?? null,
-        city: city ?? null,
-        country: country ?? null,
         phone_primary: phone_primary ?? null,
         active,
         is_deleted: false,
@@ -103,11 +98,9 @@ export class OrganizationsService {
   }
 
   async updateOrganization(id: string, payload: UpdateOrganizationPayload) {
-    const organizationId = BigInt(id);
-
     const existingOrganization = await prisma.organization.findFirst({
       where: {
-        id: organizationId,
+        id,
         is_deleted: false,
       },
     });
@@ -120,7 +113,7 @@ export class OrganizationsService {
       if (payload.code) {
         const duplicateCode = await prisma.organization.findFirst({
           where: {
-            id: { not: organizationId },
+            id: { not: id },
             code: payload.code,
             is_deleted: false,
           },
@@ -149,12 +142,6 @@ export class OrganizationsService {
     if (payload.address_line1 !== undefined) {
       updateData.address_line1 = payload.address_line1 ?? null;
     }
-    if (payload.city !== undefined) {
-      updateData.city = payload.city ?? null;
-    }
-    if (payload.country !== undefined) {
-      updateData.country = payload.country ?? null;
-    }
     if (payload.phone_primary !== undefined) {
       updateData.phone_primary = payload.phone_primary ?? null;
     }
@@ -163,7 +150,7 @@ export class OrganizationsService {
     }
 
     const updatedOrganization = await prisma.organization.update({
-      where: { id: organizationId },
+      where: { id },
       data: updateData,
     });
 
@@ -171,11 +158,9 @@ export class OrganizationsService {
   }
 
   async deleteOrganization(id: string) {
-    const organizationId = BigInt(id);
-
     const existingOrganization = await prisma.organization.findFirst({
       where: {
-        id: organizationId,
+        id,
         is_deleted: false,
       },
     });
@@ -185,7 +170,7 @@ export class OrganizationsService {
     }
 
     const deletedOrganization = await prisma.organization.update({
-      where: { id: organizationId },
+      where: { id },
       data: {
         is_deleted: true,
         active: false,

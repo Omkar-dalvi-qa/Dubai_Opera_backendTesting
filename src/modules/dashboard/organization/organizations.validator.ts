@@ -1,9 +1,9 @@
 import Joi from 'joi';
 
-const bigIntSchema = Joi.string()
-  .pattern(/^[0-9]+$/)
+const uuidSchema = Joi.string()
+  .uuid({ version: 'uuidv4' })
   .messages({
-    'string.pattern.base': 'must be a valid numeric string',
+    'string.guid': 'must be a valid UUID',
   });
 
 const stringOrNull = () =>
@@ -31,7 +31,7 @@ const baseCurrencySchema = Joi.string()
   });
 
 export const organizationIdParamsSchema = Joi.object({
-  id: bigIntSchema.required().messages({
+  id: uuidSchema.required().messages({
     'any.required': 'organization id is required',
     'string.empty': 'organization id cannot be empty',
   }),
@@ -95,18 +95,6 @@ export const createOrganizationBodySchema = Joi.object({
     .messages({
       'string.max': 'address_line1 must not exceed 255 characters',
     }),
-  city: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'city must not exceed 100 characters',
-    }),
-  country: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'country must not exceed 100 characters',
-    }),
   phone_primary: stringOrNull()
     .max(50)
     .optional()
@@ -142,18 +130,6 @@ export const updateOrganizationBodySchema = Joi.object({
     .optional()
     .messages({
       'string.max': 'address_line1 must not exceed 255 characters',
-    }),
-  city: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'city must not exceed 100 characters',
-    }),
-  country: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'country must not exceed 100 characters',
     }),
   phone_primary: stringOrNull()
     .max(50)

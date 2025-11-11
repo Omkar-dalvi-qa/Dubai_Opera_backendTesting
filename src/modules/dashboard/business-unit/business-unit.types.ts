@@ -23,7 +23,7 @@ export interface GetAllBusinessUnitsParams {
   is_all: boolean;
   sortBy: string;
   sortOrder: 'asc' | 'desc';
-  organization_id?: BigInt | undefined;
+  organization_id?: string | undefined;
 }
 
 export interface BusinessUnitPayload {

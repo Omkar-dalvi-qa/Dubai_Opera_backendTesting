@@ -5,8 +5,6 @@ export interface Organization {
   base_currency: string | null;
   timezone: string | null;
   address_line1: string | null;
-  city: string | null;
-  country: string | null;
   phone_primary: string | null;
   active: boolean;
   is_deleted: boolean;
@@ -29,8 +27,6 @@ export interface OrganizationPayload {
   base_currency?: string | null;
   timezone?: string | null;
   address_line1?: string | null;
-  city?: string | null;
-  country?: string | null;
   phone_primary?: string | null;
   active?: boolean;
 }

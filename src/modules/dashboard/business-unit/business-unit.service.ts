@@ -84,12 +84,12 @@ export class BusinessUnitService {
       active = true,
     } = payload;
 
-    const organizationIdValue = BigInt(organization_id);
+    
 
     if (code) {
       const duplicateCode = await prisma.business_unit.findFirst({
         where: {
-          organization_id: organizationIdValue,
+          organization_id: organization_id,
           code,
           is_deleted: false,
         },
@@ -102,7 +102,7 @@ export class BusinessUnitService {
 
     const duplicateName = await prisma.business_unit.findFirst({
       where: {
-        organization_id: organizationIdValue,
+        organization_id: organization_id,
         name,
         is_deleted: false,
       },
@@ -114,7 +114,7 @@ export class BusinessUnitService {
 
     const businessUnit = await prisma.business_unit.create({
       data: {
-        organization_id: organizationIdValue,
+        organization_id: organization_id,
         name,
         code: code ?? null,
         description: description ?? null,
@@ -146,7 +146,7 @@ export class BusinessUnitService {
 
     const nextOrganizationId =
       payload.organization_id !== undefined
-        ? BigInt(payload.organization_id)
+        ? String(payload.organization_id)
         : existingBusinessUnit.organization_id;
     const nextName = payload.name ?? existingBusinessUnit.name;
     const nextCode = payload.code ?? existingBusinessUnit.code ?? undefined;

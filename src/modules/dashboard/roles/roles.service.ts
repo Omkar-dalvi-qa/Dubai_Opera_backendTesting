@@ -59,15 +59,14 @@ export class RolesService {
   }
 
   async createRole(payload: RolePayload) {
-    const { organization_id, business_unit_id, name, description, is_active = true } = payload;
-    const organizationIdValue = BigInt(organization_id);
+    const { organization_id, name, description, is_active = true } = payload;
+    const organizationIdValue = organization_id ?? null;
 
     const duplicateRole = await prisma.roles.findFirst({
       where: {
         organization_id: organizationIdValue,
         name,
         is_deleted: false,
-        business_unit_id: business_unit_id ?? null,
       },
     });
 
@@ -78,7 +77,6 @@ export class RolesService {
     const newRole = await prisma.roles.create({
       data: {
         organization_id: organizationIdValue,
-        business_unit_id: business_unit_id ?? null,
         name,
         description: description ?? null,
         is_active,
@@ -102,13 +100,7 @@ export class RolesService {
     }
 
     const nextOrganizationId =
-      payload.organization_id !== undefined
-        ? BigInt(payload.organization_id)
-        : existingRole.organization_id;
-    const nextBusinessUnitId =
-      payload.business_unit_id !== undefined
-        ? payload.business_unit_id
-        : existingRole.business_unit_id;
+      payload.organization_id !== undefined ? payload.organization_id ?? null : existingRole.organization_id;
     const nextName = payload.name ?? existingRole.name;
 
     const duplicateRole = await prisma.roles.findFirst({
@@ -117,7 +109,6 @@ export class RolesService {
         organization_id: nextOrganizationId,
         name: nextName,
         is_deleted: false,
-        business_unit_id: nextBusinessUnitId ?? null,
       },
     });
 
@@ -128,11 +119,7 @@ export class RolesService {
     const updateData: any = {};
 
     if (payload.organization_id !== undefined) {
-      updateData.organization_id = BigInt(payload.organization_id);
-    }
-
-    if (payload.business_unit_id !== undefined) {
-      updateData.business_unit_id = payload.business_unit_id ?? null;
+      updateData.organization_id = payload.organization_id ?? null;
     }
 
     if (payload.name !== undefined) {

@@ -1,10 +1,15 @@
 import Joi from 'joi';
 
-// UUID validation helper (converts empty strings to null)
 const uuidSchema = Joi.string()
-  .uuid()
+  .uuid({ version: 'uuidv4' })
+  .messages({
+    'string.guid': 'must be a valid UUID',
+  });
+
+const nullableUuidSchema = Joi.string()
+  .uuid({ version: 'uuidv4' })
   .allow(null, '')
-  .custom((value) => {
+  .custom(value => {
     if (value === '') {
       return null;
     }
@@ -14,18 +19,20 @@ const uuidSchema = Joi.string()
     'string.guid': 'must be a valid UUID',
   });
 
-// BigInt validation helper (as string since Prisma uses BigInt)
-const bigIntSchema = Joi.string()
-  .pattern(/^\d+$/)
-  .messages({
-    'string.pattern.base': 'must be a valid numeric string',
-  });
+const stringOrNull = () =>
+  Joi.string()
+    .allow(null, '')
+    .custom(value => {
+      if (value === '') {
+        return null;
+      }
+      return value;
+    });
 
-// Email validation (converts empty strings to null)
 const emailSchema = Joi.string()
   .email()
   .allow(null, '')
-  .custom((value) => {
+  .custom(value => {
     if (value === '') {
       return null;
     }
@@ -35,11 +42,10 @@ const emailSchema = Joi.string()
     'string.email': 'must be a valid email address',
   });
 
-// Mobile validation (basic phone number pattern, converts empty strings to null)
 const mobileSchema = Joi.string()
   .pattern(/^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/)
   .allow(null, '')
-  .custom((value) => {
+  .custom(value => {
     if (value === '') {
       return null;
     }
@@ -49,14 +55,12 @@ const mobileSchema = Joi.string()
     'string.pattern.base': 'must be a valid phone number',
   });
 
-// Password validation
 const passwordSchema = Joi.string().min(8).max(128).messages({
   'string.min': 'password must be at least 8 characters long',
   'string.max': 'password must not exceed 128 characters',
   'string.empty': 'password is required',
 });
 
-// Query parameters schema for getAllUsers
 export const getAllUsersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
@@ -88,7 +92,6 @@ export const getAllUsersQuerySchema = Joi.object({
   }),
 });
 
-// Params schema for getUserById, updateUser, deleteUser
 export const userIdParamsSchema = Joi.object({
   id: uuidSchema.required().messages({
     'any.required': 'user id is required',
@@ -96,31 +99,21 @@ export const userIdParamsSchema = Joi.object({
   }),
 });
 
-// Body schema for createUser
 export const createUserBodySchema = Joi.object({
-  organization_id: bigIntSchema.required().messages({
+  organization_id: uuidSchema.required().messages({
     'any.required': 'organization_id is required',
     'string.empty': 'organization_id cannot be empty',
   }),
-  business_unit_id: uuidSchema.optional(),
-  location_id: uuidSchema.optional(),
-  role_id: uuidSchema.optional(),
+  role_id: uuidSchema.required().messages({
+    'any.required': 'role_id is required',
+    'string.empty': 'role_id cannot be empty',
+  }),
   username: Joi.string().min(3).max(50).required().messages({
     'string.base': 'username must be a string',
     'string.min': 'username must be at least 3 characters long',
     'string.max': 'username must not exceed 50 characters',
     'any.required': 'username is required',
     'string.empty': 'username cannot be empty',
-  }),
-  email: emailSchema.optional(),
-  mobile: mobileSchema.optional(),
-  first_name: Joi.string().max(100).allow(null, '').optional().messages({
-    'string.base': 'first_name must be a string',
-    'string.max': 'first_name must not exceed 100 characters',
-  }),
-  last_name: Joi.string().max(100).allow(null, '').optional().messages({
-    'string.base': 'last_name must be a string',
-    'string.max': 'last_name must not exceed 100 characters',
   }),
   password: passwordSchema.required(),
   password_confirm: Joi.string()
@@ -131,6 +124,17 @@ export const createUserBodySchema = Joi.object({
       'any.required': 'password_confirm is required',
       'string.empty': 'password_confirm cannot be empty',
     }),
+  business_unit_id: nullableUuidSchema.optional(),
+  location_id: nullableUuidSchema.optional(),
+  sub_location_id: nullableUuidSchema.optional(),
+  email: emailSchema.optional(),
+  mobile: mobileSchema.optional(),
+  first_name: stringOrNull().max(100).optional().messages({
+    'string.max': 'first_name must not exceed 100 characters',
+  }),
+  last_name: stringOrNull().max(100).optional().messages({
+    'string.max': 'last_name must not exceed 100 characters',
+  }),
   is_verified: Joi.boolean().default(false).messages({
     'boolean.base': 'is_verified must be a boolean',
   }),
@@ -142,28 +146,17 @@ export const createUserBodySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
-// Body schema for updateUser
 export const updateUserBodySchema = Joi.object({
-  organization_id: bigIntSchema.optional().messages({
-    'string.pattern.base': 'organization_id must be a valid numeric string',
+  organization_id: uuidSchema.optional().messages({
+    'string.guid': 'organization_id must be a valid UUID',
   }),
-  business_unit_id: uuidSchema.optional(),
-  location_id: uuidSchema.optional(),
-  role_id: uuidSchema.optional(),
+  role_id: uuidSchema.optional().messages({
+    'string.guid': 'role_id must be a valid UUID',
+  }),
   username: Joi.string().min(3).max(50).optional().messages({
     'string.base': 'username must be a string',
     'string.min': 'username must be at least 3 characters long',
     'string.max': 'username must not exceed 50 characters',
-  }),
-  email: emailSchema.optional(),
-  mobile: mobileSchema.optional(),
-  first_name: Joi.string().max(100).allow(null, '').optional().messages({
-    'string.base': 'first_name must be a string',
-    'string.max': 'first_name must not exceed 100 characters',
-  }),
-  last_name: Joi.string().max(100).allow(null, '').optional().messages({
-    'string.base': 'last_name must be a string',
-    'string.max': 'last_name must not exceed 100 characters',
   }),
   password: passwordSchema.optional(),
   password_confirm: Joi.string()
@@ -179,6 +172,17 @@ export const updateUserBodySchema = Joi.object({
     .messages({
       'any.only': 'password_confirm must match password',
     }),
+  business_unit_id: nullableUuidSchema.optional(),
+  location_id: nullableUuidSchema.optional(),
+  sub_location_id: nullableUuidSchema.optional(),
+  email: emailSchema.optional(),
+  mobile: mobileSchema.optional(),
+  first_name: stringOrNull().max(100).optional().messages({
+    'string.max': 'first_name must not exceed 100 characters',
+  }),
+  last_name: stringOrNull().max(100).optional().messages({
+    'string.max': 'last_name must not exceed 100 characters',
+  }),
   is_verified: Joi.boolean().optional().messages({
     'boolean.base': 'is_verified must be a boolean',
   }),
