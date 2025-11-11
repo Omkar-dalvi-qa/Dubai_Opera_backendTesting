@@ -48,6 +48,9 @@ const logger = pino({
       ? {
           target: 'pino-pretty',
           options: {
+            // destination: getLogFilePath(),
+            // mkdir: true,
+            // append: true,
             colorize: true,
             translateTime: 'SYS:standard',
             ignore: 'pid,hostname',
