@@ -26,9 +26,8 @@ model organization {
   updated_at    DateTime @updatedAt
 
   business_units business_unit[]
-  users          users[]
-  roles          roles[]
-  price_cards    price_card[]
+
+  price_cards price_card[]
 }
 
 model business_unit {
@@ -48,10 +47,9 @@ model business_unit {
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
-  organization   organization   @relation(fields: [organization_id], references: [id])
-  locations      location[]
-  users          users[]
-  roles          roles[]
+  organization organization @relation(fields: [organization_id], references: [id])
+  locations    location[]
+
   ticket_classes ticket_class[]
   price_cards    price_card[]
   promotions     promotion[]
@@ -72,9 +70,9 @@ model location {
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
-  business_unit      business_unit       @relation(fields: [business_unit_id], references: [id])
-  sub_locations      sub_location[]
-  users              users[]
+  business_unit business_unit  @relation(fields: [business_unit_id], references: [id])
+  sub_locations sub_location[]
+
   location_tax_types location_tax_type[]
   products           product[]
 }
@@ -218,18 +216,14 @@ model users {
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
-  created_at         DateTime             @default(now())
-  updated_at         DateTime             @updatedAt
-  organization       organization?        @relation(fields: [organizationId], references: [id])
-  organizationId     BigInt?
-  businessUnit       business_unit?       @relation(fields: [business_unitId], references: [id])
-  business_unitId    String?
-  location           location?            @relation(fields: [locationId], references: [id])
-  locationId         String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
   auditLogs          audit_log[]
   voucherRedemptions voucher_redemption[]
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
+  userRoleMappings   user_role_mapping[]
 }
 
 model roles {
@@ -240,13 +234,9 @@ model roles {
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  organization    organization?  @relation(fields: [organizationId], references: [id])
-  organizationId  BigInt?
-  businessUnit    business_unit? @relation(fields: [business_unitId], references: [id])
-  business_unitId String?
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
+  userRoleMappings user_role_mapping[]
 }
 
 model menus {
@@ -262,6 +252,48 @@ model menus {
   parent_id String?
   parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
   children  menus[] @relation("MenuToMenu")
+
+  is_active        Boolean            @default(true)
+  is_deleted       Boolean            @default(false)
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @updatedAt
+  roleMenuAccesses role_menu_access[]
+}
+
+model user_role_mapping {
+  id      String @id @default(uuid())
+  user_id String
+  role_id String
+
+  user users @relation(fields: [user_id], references: [id])
+  role roles @relation(fields: [role_id], references: [id])
+
+  organization_id  String
+  business_unit_id String?
+  location_id      String?
+  sub_location_id  String?
+
+  is_active        Boolean            @default(true)
+  is_deleted       Boolean            @default(false)
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @updatedAt
+  roleMenuAccesses role_menu_access[]
+
+  @@unique([user_id, role_id, organization_id, business_unit_id, location_id, sub_location_id])
+}
+
+model role_menu_access {
+  id                   String @id @default(uuid())
+  user_role_mapping_id String
+  menu_id              String
+
+  user_role_mapping user_role_mapping @relation(fields: [user_role_mapping_id], references: [id])
+  menu              menus             @relation(fields: [menu_id], references: [id])
+
+  can_read   Boolean @default(true)
+  can_create Boolean @default(true)
+  can_update Boolean @default(true)
+  can_delete Boolean @default(true)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
