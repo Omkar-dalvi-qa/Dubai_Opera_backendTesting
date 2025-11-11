@@ -11,14 +11,13 @@ datasource db {
 // ORGANIZATION STRUCTURE
 // =======================================================
 model organization {
-  id            String   @id @default(uuid())
+  id            String  @id @default(uuid())
   name          String
-  code          String?  @unique
-  base_currency String?  @db.Char(3)
-  timezone      String?  @default("UTC")
+  code          String? @unique
+  base_currency String? @db.Char(3)
+  timezone      String? @default("UTC")
   address_line1 String?
-  city          String?
-  country       String?
+
   phone_primary String?
   active        Boolean  @default(true)
   is_deleted    Boolean  @default(false)
@@ -27,8 +26,50 @@ model organization {
 
   business_units business_unit[]
 
-  price_cards price_card[]
-  users       users[]
+  price_cards                    price_card[]
+  users                          users[]
+  roles                          roles[]
+  organizationCountryCityMappers organization_country_city_mapper[]
+}
+
+model organization_country_city_mapper {
+  id              String       @id @default(uuid())
+  organization_id String
+  country_id      String
+  city_id         String
+  organization    organization @relation(fields: [organization_id], references: [id])
+  country         country      @relation(fields: [country_id], references: [id])
+  city            city         @relation(fields: [city_id], references: [id])
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+}
+
+model country {
+  id       String  @id @default(uuid())
+  name     String
+  code     String  @unique
+  iso_code String?
+
+  is_active                      Boolean                            @default(true)
+  is_deleted                     Boolean                            @default(false)
+  created_at                     DateTime                           @default(now())
+  updated_at                     DateTime                           @updatedAt
+  cities                         city[]
+  organizationCountryCityMappers organization_country_city_mapper[]
+}
+
+model city {
+  id                             String                             @id @default(uuid())
+  name                           String
+  country_id                     String
+  country                        country                            @relation(fields: [country_id], references: [id])
+  is_active                      Boolean                            @default(true)
+  is_deleted                     Boolean                            @default(false)
+  created_at                     DateTime                           @default(now())
+  updated_at                     DateTime                           @updatedAt
+  organizationCountryCityMappers organization_country_city_mapper[]
 }
 
 model business_unit {
@@ -244,6 +285,9 @@ model roles {
   name        String
   description String?
 
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
@@ -252,6 +296,11 @@ model roles {
 
   users            users[]
   roleMenuAccesses role_menu_access[]
+}
+
+enum menuType {
+  dashboard
+  pos
 }
 
 model menus {
@@ -263,6 +312,8 @@ model menus {
   label      String?
   icon       String?
   sort_order Int     @default(0)
+
+  menu_type menuType @default(dashboard)
 
   parent_id String?
   parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
