@@ -2,12 +2,7 @@ import { Request, Response } from 'express';
 
 import { BusinessUnitService } from './business-unit.service';
 import { BusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
+
 
 const businessUnitService = new BusinessUnitService();
 
@@ -34,16 +29,14 @@ export class BusinessUnitController {
         organization_id: organization_id ? BigInt(organization_id as string) : undefined,
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         businessUnits,
         Number(page),
         Number(limit),
-        Number(total),
-        'Business units fetched successfully',
+        Number(total)
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -51,9 +44,9 @@ export class BusinessUnitController {
     try {
       const { id } = req.params;
       const businessUnit = await businessUnitService.getBusinessUnitById(String(id));
-      successResponse(res, businessUnit, 'Business unit found successfully');
+      res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -61,9 +54,9 @@ export class BusinessUnitController {
     try {
       const payload: BusinessUnitPayload = req.body;
       const businessUnit = await businessUnitService.createBusinessUnit(payload);
-      createdResponse(res, businessUnit, 'Business unit created successfully');
+      res.created(businessUnit, 'Business unit created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -72,9 +65,9 @@ export class BusinessUnitController {
       const { id } = req.params;
       const payload: UpdateBusinessUnitPayload = req.body;
       const businessUnit = await businessUnitService.updateBusinessUnit(String(id), payload);
-      successResponse(res, businessUnit, 'Business unit updated successfully');
+      res.success(businessUnit, 'Business unit updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -82,9 +75,9 @@ export class BusinessUnitController {
     try {
       const { id } = req.params;
       const businessUnit = await businessUnitService.deleteBusinessUnit(String(id));
-      successResponse(res, businessUnit, 'Business unit deleted successfully');
+      res.success(businessUnit, 'Business unit deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

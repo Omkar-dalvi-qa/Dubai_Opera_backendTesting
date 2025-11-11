@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { TaxTypeService } from './tax-types.service';
 import { TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const taxTypeService = new TaxTypeService();
 
@@ -32,8 +26,7 @@ export class TaxTypeController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         taxTypes,
         Number(page),
         Number(limit),
@@ -41,7 +34,7 @@ export class TaxTypeController {
         'Tax types fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +42,9 @@ export class TaxTypeController {
     try {
       const { id } = req.params;
       const taxType = await taxTypeService.getTaxTypeById(String(id));
-      successResponse(res, taxType, 'Tax type found successfully');
+      res.success(taxType, 'Tax type found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +52,9 @@ export class TaxTypeController {
     try {
       const payload: TaxTypePayload = req.body;
       const taxType = await taxTypeService.createTaxType(payload);
-      createdResponse(res, taxType, 'Tax type created successfully');
+      res.created(taxType, 'Tax type created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +63,9 @@ export class TaxTypeController {
       const { id } = req.params;
       const payload: UpdateTaxTypePayload = req.body;
       const taxType = await taxTypeService.updateTaxType(String(id), payload);
-      successResponse(res, taxType, 'Tax type updated successfully');
+      res.success(taxType, 'Tax type updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +73,9 @@ export class TaxTypeController {
     try {
       const { id } = req.params;
       const taxType = await taxTypeService.deleteTaxType(String(id));
-      successResponse(res, taxType, 'Tax type deleted successfully');
+      res.success(taxType, 'Tax type deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

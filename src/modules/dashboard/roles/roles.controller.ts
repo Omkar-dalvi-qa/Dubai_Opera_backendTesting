@@ -2,12 +2,6 @@ import { Request, Response } from 'express';
 
 import { RolesService } from './roles.service';
 import { RolePayload, UpdateRolePayload } from './roles.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
 
 const rolesService = new RolesService();
 
@@ -32,8 +26,7 @@ export class RolesController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         roles,
         Number(page),
         Number(limit),
@@ -41,7 +34,7 @@ export class RolesController {
         'Roles fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +42,9 @@ export class RolesController {
     try {
       const { id } = req.params;
       const role = await rolesService.getRoleById(String(id));
-      successResponse(res, role, 'Role found successfully');
+      res.success(role, 'Role found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +52,9 @@ export class RolesController {
     try {
       const rolePayload: RolePayload = req.body;
       const role = await rolesService.createRole(rolePayload);
-      createdResponse(res, role, 'Role created successfully');
+      res.created(role, 'Role created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +63,9 @@ export class RolesController {
       const { id } = req.params;
       const rolePayload: UpdateRolePayload = req.body;
       const role = await rolesService.updateRole(String(id), rolePayload);
-      successResponse(res, role, 'Role updated successfully');
+      res.success(role, 'Role updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +73,9 @@ export class RolesController {
     try {
       const { id } = req.params;
       const role = await rolesService.deleteRole(String(id));
-      successResponse(res, role, 'Role deleted successfully');
+      res.success(role, 'Role deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }

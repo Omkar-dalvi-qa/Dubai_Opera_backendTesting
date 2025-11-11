@@ -2,12 +2,12 @@ import { Request, Response } from 'express';
 
 import { OrganizationsService } from './organizations.service';
 import { OrganizationPayload, UpdateOrganizationPayload } from './organizations.types';
-import {
-  createdResponse,
-  errorResponse,
-  paginatedResponse,
-  successResponse,
-} from '@/utils/response';
+// import {
+//   createdResponse,
+//   errorResponse,
+//   paginatedResponse,
+//   successResponse,
+// } from '@/utils/response';
 
 const organizationsService = new OrganizationsService();
 
@@ -32,8 +32,7 @@ export class OrganizationsController {
         sortOrder: String(sortOrder) as 'asc' | 'desc',
       });
 
-      paginatedResponse(
-        res,
+      res.paginated(
         organizations,
         Number(page),
         Number(limit),
@@ -41,7 +40,7 @@ export class OrganizationsController {
         'Organizations fetched successfully',
       );
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -49,9 +48,9 @@ export class OrganizationsController {
     try {
       const { id } = req.params;
       const organization = await organizationsService.getOrganizationById(String(id));
-      successResponse(res, organization, 'Organization found successfully');
+      res.success(organization, 'Organization found successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -59,9 +58,9 @@ export class OrganizationsController {
     try {
       const payload: OrganizationPayload = req.body;
       const organization = await organizationsService.createOrganization(payload);
-      createdResponse(res, organization, 'Organization created successfully');
+      res.created(organization, 'Organization created successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -70,9 +69,9 @@ export class OrganizationsController {
       const { id } = req.params;
       const payload: UpdateOrganizationPayload = req.body;
       const organization = await organizationsService.updateOrganization(String(id), payload);
-      successResponse(res, organization, 'Organization updated successfully');
+      res.success(organization, 'Organization updated successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -80,9 +79,9 @@ export class OrganizationsController {
     try {
       const { id } = req.params;
       const organization = await organizationsService.deleteOrganization(String(id));
-      successResponse(res, organization, 'Organization deleted successfully');
+      res.success(organization, 'Organization deleted successfully');
     } catch (error) {
-      errorResponse(res, (error as Error).message || 'Internal server error');
+      res.fail((error as Error).message || 'Internal server error');
     }
   }
 }
