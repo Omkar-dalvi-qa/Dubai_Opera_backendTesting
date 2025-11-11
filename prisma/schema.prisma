@@ -8,7 +8,41 @@ datasource db {
 }
 
 // =======================================================
-// ORGANIZATION STRUCTURE
+// ENUMS
+// =======================================================
+enum menuType {
+  dashboard
+  pos
+}
+
+enum DayOfWeek {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+enum ActionType {
+  READ
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+  EXPORT
+}
+
+enum TransactionStatus {
+  PENDING
+  PAID
+  REFUNDED
+  VOID
+}
+
+// =======================================================
+// ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
   id            String  @id @default(uuid())
@@ -17,33 +51,17 @@ model organization {
   base_currency String? @db.Char(3)
   timezone      String? @default("UTC")
   address_line1 String?
-
   phone_primary String?
-  active        Boolean  @default(true)
-  is_deleted    Boolean  @default(false)
+  active        Boolean @default(true)
+  is_deleted    Boolean @default(false)
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
-  business_units business_unit[]
-
+  business_units                 business_unit[]
   price_cards                    price_card[]
   users                          users[]
   roles                          roles[]
   organizationCountryCityMappers organization_country_city_mapper[]
-}
-
-model organization_country_city_mapper {
-  id              String       @id @default(uuid())
-  organization_id String
-  country_id      String
-  city_id         String
-  organization    organization @relation(fields: [organization_id], references: [id])
-  country         country      @relation(fields: [country_id], references: [id])
-  city            city         @relation(fields: [city_id], references: [id])
-  is_active       Boolean      @default(true)
-  is_deleted      Boolean      @default(false)
-  created_at      DateTime     @default(now())
-  updated_at      DateTime     @updatedAt
 }
 
 model country {
@@ -56,6 +74,7 @@ model country {
   is_deleted                     Boolean                            @default(false)
   created_at                     DateTime                           @default(now())
   updated_at                     DateTime                           @updatedAt
+
   cities                         city[]
   organizationCountryCityMappers organization_country_city_mapper[]
 }
@@ -65,11 +84,29 @@ model city {
   name                           String
   country_id                     String
   country                        country                            @relation(fields: [country_id], references: [id])
+
   is_active                      Boolean                            @default(true)
   is_deleted                     Boolean                            @default(false)
   created_at                     DateTime                           @default(now())
   updated_at                     DateTime                           @updatedAt
+
   organizationCountryCityMappers organization_country_city_mapper[]
+}
+
+model organization_country_city_mapper {
+  id              String   @id @default(uuid())
+  organization_id String
+  country_id      String
+  city_id         String
+
+  organization    organization @relation(fields: [organization_id], references: [id])
+  country         country      @relation(fields: [country_id], references: [id])
+  city            city         @relation(fields: [city_id], references: [id])
+
+  is_active       Boolean  @default(true)
+  is_deleted      Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 }
 
 model business_unit {
@@ -91,7 +128,6 @@ model business_unit {
 
   organization organization @relation(fields: [organization_id], references: [id])
   locations    location[]
-
   ticket_classes ticket_class[]
   price_cards    price_card[]
   promotions     promotion[]
@@ -115,21 +151,9 @@ model location {
 
   business_unit business_unit  @relation(fields: [business_unit_id], references: [id])
   sub_locations sub_location[]
-
   location_tax_types location_tax_type[]
   products           product[]
   users              users[]
-}
-
-model location_tax_type {
-  id          String   @id @default(uuid())
-  location_id String
-  tax_type_id String
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-
-  location location @relation(fields: [location_id], references: [id])
-  tax_type tax_type @relation(fields: [tax_type_id], references: [id])
 }
 
 model sub_location {
@@ -149,6 +173,39 @@ model sub_location {
   users                  users[]
 }
 
+// =======================================================
+// TAX & TIME SLOTS
+// =======================================================
+model tax_type {
+  id          String  @id @default(uuid())
+  name        String
+  code        String? @unique
+  description String?
+  value       Decimal
+  type        String // percentage | fixed
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_by String?
+  created_at DateTime @default(now())
+  updated_by String?
+  updated_at DateTime @updatedAt
+
+  location_tax_types     location_tax_type[]
+  sub_location_tax_types sub_location_tax_type[]
+}
+
+model location_tax_type {
+  id          String   @id @default(uuid())
+  location_id String
+  tax_type_id String
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  location location @relation(fields: [location_id], references: [id])
+  tax_type tax_type @relation(fields: [tax_type_id], references: [id])
+}
+
 model sub_location_tax_type {
   id              String   @id @default(uuid())
   sub_location_id String
@@ -160,92 +217,24 @@ model sub_location_tax_type {
   tax_type     tax_type     @relation(fields: [tax_type_id], references: [id])
 }
 
-// =======================================================
-// AGGREGATOR (EXTERNAL SYSTEMS)
-// =======================================================
-model aggregator {
-  id                    String   @id @default(uuid())
-  name                  String   @unique
-  code                  String?  @unique
-  commission_type       String? // PERCENTAGE | FIXED | HYBRID
-  commission_definition Json? // e.g. { "rate": 10, "type": "percent" }
-  api_credentials       Json? // optional public keys etc.
-  integration_details   Json? // custom fields for API
-  support_email         String?
-  support_phone         String?
-  active                Boolean  @default(true)
-  is_deleted            Boolean  @default(false)
-  rate_override_allowed Boolean  @default(false)
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
+model time_slot_range {
+  id         Int    @id @default(autoincrement())
+  name       String
+  start_time String
+  end_time   String
 
-  tokens              aggregator_token[]
-  aggregator_pricings aggregator_pricing[]
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
-  aggregatorProductMaps aggregator_product_map[]
-}
-
-model aggregator_token {
-  id             String    @id @default(uuid())
-  aggregator_id  String
-  token_key      String    @unique
-  token_secret   String
-  valid_from     DateTime  @default(now())
-  valid_until    DateTime?
-  last_used_at   DateTime?
-  ip_restriction String? // Optional CIDR/IP control
-  is_active      Boolean   @default(true)
-  is_deleted     Boolean   @default(false)
-  created_by     String?
-  created_at     DateTime  @default(now())
-  updated_at     DateTime  @updatedAt
-
-  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
-}
-
-model aggregator_product_map {
-  id            String   @id @default(uuid())
-  aggregator_id String
-  product_id    String
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
-
-  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+  price_card_rates price_card_rate[]
+  pricing_rules    pricing_rule[]
 }
 
 // =======================================================
-// USERS (Unified ACL + DDL user_account)
+// USERS & ACL
 // =======================================================
-// model users {
-//   id               String    @id @default(uuid())
-//   organization_id  BigInt
-//   business_unit_id String?
-//   location_id      String?
-//   role_id          String?
-//   username         String    @unique
-//   email            String?
-//   mobile           String?
-//   first_name       String?
-//   last_name        String?
-//   password_hash    String
-//   is_verified      Boolean   @default(false)
-//   is_active        Boolean   @default(true)
-//   is_deleted       Boolean   @default(false)
-//   meta             Json?
-//   last_login       DateTime?
-//   created_at       DateTime  @default(now())
-//   updated_at       DateTime  @updatedAt
-
-//   organization        organization         @relation(fields: [organization_id], references: [id])
-//   business_unit       business_unit?       @relation(fields: [business_unit_id], references: [id])
-//   location            location?            @relation(fields: [location_id], references: [id])
-//   role                roles?               @relation(fields: [role_id], references: [id])
-//   audit_logs          audit_log[]
-//   vouchers_issued_to  voucher_master[]     @relation("VoucherIssuedTo")
-//   vouchers_issued_by  voucher_master[]     @relation("VoucherIssuedBy")
-//   voucher_redemptions voucher_redemption[]
-// }
-
 model users {
   id               String         @id @default(uuid())
   username         String
@@ -270,7 +259,6 @@ model users {
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
-
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -292,7 +280,6 @@ model roles {
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
-
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -302,11 +289,6 @@ model roles {
   @@unique([name, organization_id, is_deleted])
 }
 
-enum menuType {
-  dashboard
-  pos
-}
-
 model menus {
   id String @id @default(uuid())
 
@@ -314,8 +296,7 @@ model menus {
   label      String?
   icon       String?
   sort_order Int     @default(0)
-
-  menu_type menuType @default(dashboard)
+  menu_type  menuType @default(dashboard)
 
   parent_id String?
   parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
@@ -366,120 +347,7 @@ model audit_log {
 }
 
 // =======================================================
-// ROLES
-// =======================================================
-// model roles {
-//   id               String   @id @default(cuid())
-//   organization_id  BigInt
-//   business_unit_id String?
-//   name             String
-//   description      String?
-//   is_active        Boolean  @default(true)
-//   is_deleted       Boolean  @default(false)
-//   created_at       DateTime @default(now())
-//   updated_at       DateTime @updatedAt
-
-//   organization     organization       @relation(fields: [organization_id], references: [id])
-//   business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
-//   role_permissions role_permissions[]
-//   role_menu_access role_menu_access[]
-//   users            users[]
-// }
-
-// =======================================================
-// MODULES (LOGICAL GROUPS)
-// =======================================================
-// model modules {
-//   id          String   @id @default(cuid())
-//   name        String
-//   code        String   @unique
-//   description String?
-//   is_active   Boolean  @default(true)
-//   is_deleted  Boolean  @default(false)
-//   created_at  DateTime @default(now())
-//   updated_at  DateTime @updatedAt
-
-//   permissions permissions[]
-//   menus       menus[]
-// }
-
-// =======================================================
-// MENUS (UI NAVIGATION)
-// =======================================================
-// model menus {
-//   id           String   @id @default(cuid())
-//   module_id    String?
-//   parent_id    String?
-//   title        String
-//   path         String?
-//   icon         String?
-//   sort_order   Int      @default(0)
-//   is_active    Boolean  @default(true)
-//   is_deleted   Boolean  @default(false)
-//   api_endpoint String?
-//   created_at   DateTime @default(now())
-//   updated_at   DateTime @updatedAt
-
-//   module       modules?           @relation(fields: [module_id], references: [id])
-//   parent       menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
-//   children     menus[]            @relation("MenuToMenu")
-//   access_roles role_menu_access[]
-// }
-
-// =======================================================
-// PERMISSIONS (API-LEVEL ACTIONS)
-// =======================================================
-// model permissions {
-//   id          String   @id @default(cuid())
-//   module_id   String?
-//   code        String   @unique
-//   action_type String // read | create | update | delete | approve | export
-//   description String?
-//   is_deleted  Boolean  @default(false)
-//   created_at  DateTime @default(now())
-//   updated_at  DateTime @updatedAt
-
-//   module        modules?           @relation(fields: [module_id], references: [id])
-//   role_mappings role_permissions[]
-// }
-
-// =======================================================
-// ROLE PERMISSIONS
-// =======================================================
-// model role_permissions {
-//   id            String    @id @default(cuid())
-//   role_id       String
-//   permission_id String
-//   is_allowed    Boolean   @default(true)
-//   valid_from    DateTime?
-//   valid_until   DateTime?
-//   is_deleted    Boolean   @default(false)
-//   created_at    DateTime  @default(now())
-//   updated_at    DateTime  @updatedAt
-
-//   role       roles       @relation(fields: [role_id], references: [id])
-//   permission permissions @relation(fields: [permission_id], references: [id])
-// }
-
-// =======================================================
-// ROLE MENU ACCESS (UI VISIBILITY)
-// =======================================================
-// model role_menu_access {
-//   id         String   @id @default(cuid())
-//   role_id    String
-//   menu_id    String
-//   can_view   Boolean  @default(true)
-//   can_access Boolean  @default(true)
-//   is_deleted Boolean  @default(false)
-//   created_at DateTime @default(now())
-//   updated_at DateTime @updatedAt
-
-//   role roles @relation(fields: [role_id], references: [id])
-//   menu menus @relation(fields: [menu_id], references: [id])
-// }
-
-// =======================================================
-// TICKETING MODULE
+// TICKETING CORE
 // =======================================================
 model ticket_class {
   id               String   @id @default(uuid())
@@ -493,7 +361,6 @@ model ticket_class {
 
   business_unit       business_unit?      @relation(fields: [business_unit_id], references: [id])
   ticket_type_classes ticket_type_class[]
-  // pricing_rules pricing_rule[]
   promotions          promotion[]
 }
 
@@ -507,7 +374,7 @@ model ticket_type {
   allow_reschedule Boolean   @default(false)
   default_quantity Int?      @default(1)
   image_url        String?
-  rules_json       Json? // e.g. { "age_min": 18, "age_max": 65, "max_quantity_per_order": 5, "validation_rules": {...} }
+  rules_json       Json?
   is_active        Boolean   @default(true)
   is_deleted       Boolean   @default(false)
   created_at       DateTime  @default(now())
@@ -530,12 +397,11 @@ model ticket_type_class {
 
   ticket_type  ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_class ticket_class @relation(fields: [ticket_class_id], references: [id])
-
   pricingRules pricing_rule[]
 }
 
 // =======================================================
-// PRICING MODULE
+// PRICING & SCHEDULING
 // =======================================================
 model price_card {
   id               String    @id @default(uuid())
@@ -545,10 +411,10 @@ model price_card {
   code             String?
   valid_from       DateTime?
   valid_until      DateTime?
-  currency         String?   @db.Char(3) // Fallback currency if not in price_card_rate
-  priority         Int?      @default(0) // Higher priority = evaluated first when multiple price cards match
-  channel_type     String? // e.g. "online", "counter", "aggregator"
-  conditions       Json? // e.g. date-based, offer rules
+  currency         String?   @db.Char(3)
+  priority         Int?      @default(0)
+  channel_type     String?
+  conditions       Json?
   is_active        Boolean   @default(true)
   is_deleted       Boolean   @default(false)
   created_at       DateTime  @default(now())
@@ -567,7 +433,7 @@ model price_card_rate {
   time_slot_range_id Int
   base_price         Decimal
   tax_inclusive      Boolean  @default(true)
-  tax_breakdown      Json? // per tax component
+  tax_breakdown      Json?
   min_quantity       Int?     @default(1)
   max_quantity       Int?
   is_active          Boolean  @default(true)
@@ -578,73 +444,6 @@ model price_card_rate {
   price_card          price_card           @relation(fields: [price_card_id], references: [id])
   time_slot_range     time_slot_range      @relation(fields: [time_slot_range_id], references: [id])
   aggregator_pricings aggregator_pricing[]
-}
-
-model aggregator_pricing {
-  id                 String    @id @default(uuid())
-  aggregator_id      String
-  price_card_rate_id String
-  rate_override      Decimal? // optional per-price-card custom rate (overrides price_card_rate.base_price)
-  commission_rate    Decimal? // aggregator commission percentage
-  quota_limit        Int? // daily quota at price_card level
-  quota_used         Int?      @default(0)
-  start_date         DateTime?
-  end_date           DateTime?
-  is_active          Boolean   @default(true)
-  is_deleted         Boolean   @default(false)
-  created_at         DateTime  @default(now())
-  updated_at         DateTime  @updatedAt
-
-  aggregator      aggregator      @relation(fields: [aggregator_id], references: [id])
-  price_card_rate price_card_rate @relation(fields: [price_card_rate_id], references: [id])
-
-  @@unique([aggregator_id, price_card_rate_id])
-  @@index([aggregator_id])
-  @@index([price_card_rate_id])
-}
-
-enum DayOfWeek {
-  MON
-  TUE
-  WED
-  THU
-  FRI
-  SAT
-  SUN
-}
-
-model tax_type {
-  id          String  @id @default(uuid())
-  name        String
-  code        String? @unique // e.g. "GST", "VAT", "CGST_SGST"
-  description String?
-  value       Decimal
-  type        String // e.g. "percentage", "fixed"
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_by String?
-  created_at DateTime @default(now())
-  updated_by String?
-  updated_at DateTime @updatedAt
-
-  location_tax_types     location_tax_type[]
-  sub_location_tax_types sub_location_tax_type[]
-}
-
-model time_slot_range {
-  id         Int    @id @default(autoincrement())
-  name       String
-  start_time String
-  end_time   String
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  price_card_rates price_card_rate[]
-  pricing_rules    pricing_rule[]
 }
 
 model pricing_rule {
@@ -658,7 +457,6 @@ model pricing_rule {
   updated_at           DateTime  @updatedAt
 
   time_slot_range   time_slot_range   @relation(fields: [time_slot_range_id], references: [id])
-  // ticket_class ticket_class @relation(fields: [ticket_class_id], references: [id])
   ticket_type_class ticket_type_class @relation(fields: [ticket_type_class_id], references: [id])
   price_card        price_card        @relation(fields: [price_card_id], references: [id])
   schedules         schedule[]
@@ -690,6 +488,9 @@ model schedule_price_override {
   price_card price_card @relation(fields: [price_card_id], references: [id])
 }
 
+// =======================================================
+// PRODUCTS & CATEGORIES
+// =======================================================
 model category {
   id          String   @id @default(uuid())
   name        String
@@ -700,20 +501,6 @@ model category {
   updated_at  DateTime @updatedAt
 
   product_categories product_category[]
-}
-
-model sku {
-  id          String   @id @default(uuid())
-  product_id  String
-  name        String
-  description String?
-  is_active   Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-
-  product      product       @relation(fields: [product_id], references: [id])
-  product_skus product_sku[]
 }
 
 model product {
@@ -735,6 +522,20 @@ model product {
   location           location?          @relation(fields: [location_id], references: [id])
   schedules          schedule[]
   reservation_items  reservation_item[]
+}
+
+model sku {
+  id          String   @id @default(uuid())
+  product_id  String
+  name        String
+  description String?
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  product      product       @relation(fields: [product_id], references: [id])
+  product_skus product_sku[]
 }
 
 model product_sku {
@@ -759,6 +560,9 @@ model product_category {
   category category @relation(fields: [category_id], references: [id])
 }
 
+// =======================================================
+// RESERVATIONS & CUSTOMERS
+// =======================================================
 model customer {
   id         Int      @id @default(autoincrement())
   name       String
@@ -809,26 +613,21 @@ model reservation_item {
   product     product     @relation(fields: [product_id], references: [id])
 }
 
-model transaction_payment {
-  id                     BigInt   @id @default(autoincrement())
-  transaction_id         String
-  payment_mode_id        BigInt?
-  reference_number       String? // external payment ref
-  gateway_name           String? // e.g. "Stripe", "Razorpay"
-  gateway_transaction_id String?
-  amount                 Decimal  @default(0)
-  currency               String?  @db.Char(3)
-  status                 String   @default("INITIATED") // INITIATED, SUCCESS, FAILED, REFUNDED
-  response_code          String?
-  response_message       String?
-  is_deleted             Boolean  @default(false)
-  meta                   Json?
-  created_at             DateTime @default(now())
-  updated_at             DateTime @updatedAt
+// =======================================================
+// PAYMENTS & TRANSACTIONS
+// =======================================================
+model payment_mode {
+  id          BigInt   @id @default(autoincrement())
+  name        String
+  code        String?  @unique
+  description String?
+  active      Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
 
-  transaction  transaction_master    @relation(fields: [transaction_id], references: [id])
-  payment_mode payment_mode?         @relation(fields: [payment_mode_id], references: [id])
-  gateway_logs payment_gateway_log[]
+  payments    transaction_payment[]
+  bank_offers bank_offer[]
 }
 
 model transaction_master {
@@ -860,34 +659,58 @@ model transaction_master {
   terminal               terminal?               @relation(fields: [terminal_id], references: [id])
 }
 
+model transaction_payment {
+  id                     BigInt   @id @default(autoincrement())
+  transaction_id         String
+  payment_mode_id        BigInt?
+  reference_number       String?
+  gateway_name           String?
+  gateway_transaction_id String?
+  amount                 Decimal  @default(0)
+  currency               String?  @db.Char(3)
+  status                 String   @default("INITIATED")
+  response_code          String?
+  response_message       String?
+  is_deleted             Boolean  @default(false)
+  meta                   Json?
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+
+  transaction  transaction_master    @relation(fields: [transaction_id], references: [id])
+  payment_mode payment_mode?         @relation(fields: [payment_mode_id], references: [id])
+  gateway_logs payment_gateway_log[]
+}
+
 model payment_gateway_log {
   id               BigInt   @id @default(autoincrement())
   transaction_id   String
   payment_id       BigInt?
-  request_type     String? // INIT, REFUND, VERIFY
+  request_type     String?
   request_payload  Json?
   response_payload Json?
   response_code    String?
   response_message String?
-  status           String? // SUCCESS, ERROR
+  status           String?
   logged_at        DateTime @default(now())
 
   transaction transaction_master   @relation(fields: [transaction_id], references: [id])
   payment     transaction_payment? @relation(fields: [payment_id], references: [id])
 }
 
+// =======================================================
+// TICKETS & ACCESS
+// =======================================================
 model ticket {
   id             String @id @default(uuid())
   transaction_id String
   schedule_id    String
-
   sub_location_id String?
   serial_number   String    @unique
   qr_code         String?
   issue_date      DateTime  @default(now())
   valid_from      DateTime?
   valid_until     DateTime?
-  status          String    @default("ISSUED") // ISSUED, USED, VOID, REFUNDED
+  status          String    @default("ISSUED")
   remarks         String?
   meta            Json?
   is_deleted      Boolean   @default(false)
@@ -902,53 +725,116 @@ model ticket {
   access_codes       access_code[]
 }
 
-// printer_device → print_template → print_layout_element → print_job
-
-// printer_device
-//  └── print_template
-//        └── print_layout_element
-//  └── print_job
-// transaction / ticket
-//  └── barcode_scan_link
-
-// =======================================================
-// PRINTING AND DEVICE MODULE (PHASE 6)
-// =======================================================
-
-model printer_device {
+model media_definition {
   id                String   @id @default(uuid())
+  organization_id   BigInt?
+  business_unit_id  String?
   name              String
-  device_type       String   @unique // THERMAL | BOCA | RFID | VIRTUAL
-  interface         String? // USB | Bluetooth | Network
-  device_identifier String? // IP / MAC / Serial
-  paper_width_mm    Int?     @default(80)
-  dpi               Int?     @default(203)
-  location_id       String?
-  capabilities      Json? // e.g. { "qr": true, "barcode": true }
-  sort_order        Int?     @default(0) // Ordering for printer selection (lower = higher priority)
+  description       String?
+  media_type        String
+  visual_id_code    String?
+  access_code_start Int?
+  access_code_end   Int?
+  node_number       Int?
+  company_code      String?
+  sequence_start    Int?     @default(11)
+  quantity          Int?
+  plu               String?
+  serial_prefix     String?
+  remarks           String?
   active            Boolean  @default(true)
   is_deleted        Boolean  @default(false)
+  created_by        String?
   created_at        DateTime @default(now())
+  updated_by        String?
   updated_at        DateTime @updatedAt
 
-  print_templates print_template[]
-  print_jobs      print_job[]
-  terminals       terminal_device[]
+  access_codes access_code[]
+
+  @@index([organization_id])
+  @@index([business_unit_id])
+  @@index([media_type])
 }
 
+model access_code {
+  id                String    @id @default(uuid())
+  media_id          String
+  code              String    @unique
+  use_type          String    @default("SINGLE")
+  max_uses          Int?
+  used_count        Int?      @default(0)
+  reentry_allowed   Boolean   @default(false)
+  valid_from        DateTime?
+  valid_until       DateTime?
+  status            String    @default("ACTIVE")
+  is_deleted        Boolean   @default(false)
+  associated_ticket String?
+  ticket_id         String?
+  meta              Json?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  media_definition media_definition  @relation(fields: [media_id], references: [id])
+  ticket           ticket?           @relation(fields: [ticket_id], references: [id])
+  access_calendars access_calendar[]
+
+  @@index([code])
+  @@index([media_id])
+  @@index([status])
+  @@index([ticket_id])
+}
+
+model access_calendar {
+  id                String    @id @default(uuid())
+  access_code_id    String
+  event_rule_id     String?
+  valid_from_date   DateTime?
+  valid_until_date  DateTime?
+  days_of_week      Json?
+  daily_from_time   String?
+  daily_thru_time   String?
+  relative_to_event String?
+  active            Boolean   @default(true)
+  is_deleted        Boolean   @default(false)
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  access_code access_code @relation(fields: [access_code_id], references: [id])
+  event_rule  event_rule? @relation(fields: [event_rule_id], references: [id])
+}
+
+model event_rule {
+  id                 String   @id @default(uuid())
+  name               String
+  event_id           String?
+  valid_hours_before Int?
+  valid_hours_after  Int?
+  applicable_days    Json?
+  notes              String?
+  active             Boolean  @default(true)
+  is_deleted         Boolean  @default(false)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  access_calendars access_calendar[]
+}
+
+// =======================================================
+// DEVICES & PRINTING
+// =======================================================
 model terminal {
   id              String    @id @default(uuid())
   sub_location_id String
   name            String
-  code            String?   @unique // Terminal/POS identifier code
-  terminal_type   String? // POS | KIOSK | MOBILE | TABLET
+  code            String?   @unique
+  terminal_type   String?
   ip_address      String?
   mac_address     String?
   serial_number   String?   @unique
-  status          String    @default("ACTIVE") // ACTIVE | INACTIVE | MAINTENANCE | OFFLINE
+  status          String    @default("ACTIVE")
   last_sync_at    DateTime?
-  api_key         String?   @unique // API key for terminal authentication
-  configuration   Json? // Terminal-specific configuration
+  api_key         String?   @unique
+  configuration   Json?
   active          Boolean   @default(true)
   is_deleted      Boolean   @default(false)
   created_by      String?
@@ -966,13 +852,34 @@ model terminal {
   @@index([status])
 }
 
+model printer_device {
+  id                String   @id @default(uuid())
+  name              String
+  device_type       String   @unique
+  interface         String?
+  device_identifier String?
+  paper_width_mm    Int?     @default(80)
+  dpi               Int?     @default(203)
+  location_id       String?
+  capabilities      Json?
+  sort_order        Int?     @default(0)
+  active            Boolean  @default(true)
+  is_deleted        Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  print_templates print_template[]
+  print_jobs      print_job[]
+  terminals       terminal_device[]
+}
+
 model terminal_device {
   id                String   @id @default(uuid())
   terminal_id       String
   printer_device_id String
-  device_role       String // RECEIPT_PRINTER | WRISTBAND_PRINTER | SCANNER | DISPLAY
-  is_primary        Boolean  @default(false) // Primary device for this role
-  sort_order        Int?     @default(0) // Ordering for scanner/printer selection (lower = higher priority)
+  device_role       String
+  is_primary        Boolean  @default(false)
+  sort_order        Int?     @default(0)
   active            Boolean  @default(true)
   is_deleted        Boolean  @default(false)
   created_at        DateTime @default(now())
@@ -988,12 +895,12 @@ model terminal_device {
 
 model print_template {
   id                String   @id @default(uuid())
-  template_type     String // RECEIPT | WRISTBAND | VOUCHER
+  template_type     String
   name              String
-  device_type       String // THERMAL | BOCA | RFID
+  device_type       String
   printer_device_id String?
-  paper_size        String? // 80MM | A4 | CUSTOM
-  orientation       String? // PORTRAIT | LANDSCAPE
+  paper_size        String?
+  orientation       String?
   design_json       Json?
   preview_image     String?
   created_by        String?
@@ -1010,14 +917,14 @@ model print_template {
 model print_layout_element {
   id            BigInt   @id @default(autoincrement())
   template_id   String
-  element_type  String // TEXT | IMAGE | BARCODE | QR | LINE
+  element_type  String
   x_position    Float?
   y_position    Float?
   width         Float?
   height        Float?
   font_size     Int?
-  alignment     String? // LEFT | CENTER | RIGHT
-  binding_field String? // e.g. "ticket.serial_number"
+  alignment     String?
+  binding_field String?
   format_rule   String?
   is_deleted    Boolean  @default(false)
   created_at    DateTime @default(now())
@@ -1033,9 +940,9 @@ model print_job {
   printer_device_id String?
   template_id       String?
   terminal_id       String?
-  document_type     String // RECEIPT | WRISTBAND | VOUCHER
+  document_type     String
   copies            Int      @default(1)
-  status            String   @default("QUEUED") // QUEUED | SUCCESS | FAILED
+  status            String   @default("QUEUED")
   printed_at        DateTime @default(now())
   error_message     String?
   payload_snapshot  Json?
@@ -1059,36 +966,103 @@ model barcode_scan_link {
   scanned_device String?
   scanned_by     String?
   scanned_at     DateTime @default(now())
-  status         String   @default("LINKED") // LINKED | DUPLICATE | INVALID
+  status         String   @default("LINKED")
 
   ticket      ticket?             @relation(fields: [ticket_id], references: [id])
   transaction transaction_master? @relation(fields: [transaction_id], references: [id])
 }
 
 // =======================================================
-// OFFERS, PROMOTIONS & VOUCHERS (PHASE 8)
-// -------------------------------------------------------
-// Includes:
-//  - bank_offer
-//  - promotion
-//  - voucher_master
-//  - voucher_redemption
-//  - offer_application_log
+// AGGREGATORS & EXTERNAL SYSTEMS
 // =======================================================
+model aggregator {
+  id                    String   @id @default(uuid())
+  name                  String   @unique
+  code                  String?  @unique
+  commission_type       String?
+  commission_definition Json?
+  api_credentials       Json?
+  integration_details   Json?
+  support_email         String?
+  support_phone         String?
+  active                Boolean  @default(true)
+  is_deleted            Boolean  @default(false)
+  rate_override_allowed Boolean  @default(false)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
 
+  tokens              aggregator_token[]
+  aggregator_pricings aggregator_pricing[]
+  aggregatorProductMaps aggregator_product_map[]
+}
+
+model aggregator_token {
+  id             String    @id @default(uuid())
+  aggregator_id  String
+  token_key      String    @unique
+  token_secret   String
+  valid_from     DateTime  @default(now())
+  valid_until    DateTime?
+  last_used_at   DateTime?
+  ip_restriction String?
+  is_active      Boolean   @default(true)
+  is_deleted     Boolean   @default(false)
+  created_by     String?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+}
+
+model aggregator_product_map {
+  id            String   @id @default(uuid())
+  aggregator_id String
+  product_id    String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+}
+
+model aggregator_pricing {
+  id                 String    @id @default(uuid())
+  aggregator_id      String
+  price_card_rate_id String
+  rate_override      Decimal?
+  commission_rate    Decimal?
+  quota_limit        Int?
+  quota_used         Int?      @default(0)
+  start_date         DateTime?
+  end_date           DateTime?
+  is_active          Boolean   @default(true)
+  is_deleted         Boolean   @default(false)
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  aggregator      aggregator      @relation(fields: [aggregator_id], references: [id])
+  price_card_rate price_card_rate @relation(fields: [price_card_rate_id], references: [id])
+
+  @@unique([aggregator_id, price_card_rate_id])
+  @@index([aggregator_id])
+  @@index([price_card_rate_id])
+}
+
+// =======================================================
+// OFFERS, PROMOTIONS & VOUCHERS
+// =======================================================
 model bank_offer {
   id                     String   @id @default(uuid())
   name                   String
   bank_name              String
-  card_network           String? // VISA | MASTERCARD | AMEX
-  payment_mode_id        BigInt? // link to payment_mode (CreditCard, Netbanking)
-  discount_type          String // PERCENTAGE | FLAT
+  card_network           String?
+  payment_mode_id        BigInt?
+  discount_type          String
   discount_value         Decimal  @default(0)
-  max_discount_amount    Decimal? // cap per transaction
-  min_transaction_amount Decimal? // eligible threshold
+  max_discount_amount    Decimal?
+  min_transaction_amount Decimal?
   start_date             DateTime
   end_date               DateTime
-  applicable_days        String? // e.g. "WEEKENDS,MONDAY"
+  applicable_days        String?
   terms_conditions       String?
   active                 Boolean  @default(true)
   is_deleted             Boolean  @default(false)
@@ -1097,16 +1071,16 @@ model bank_offer {
   updated_at             DateTime @updatedAt
 
   payment_mode payment_mode?           @relation(fields: [payment_mode_id], references: [id])
-  offer_logs   offer_application_log[]
+ // offer_logs   offer_application_log[]
   bin_ranges   bank_offer_bin_range[]
 }
 
 model bank_offer_bin_range {
   id            String   @id @default(uuid())
   bank_offer_id String
-  bin_start     String // First 6 digits (BIN start range)
-  bin_end       String? // Last BIN in range (if null, single BIN)
-  card_type     String? // CREDIT | DEBIT | BOTH
+  bin_start     String
+  bin_end       String?
+  card_type     String?
   is_active     Boolean  @default(true)
   is_deleted    Boolean  @default(false)
   created_at    DateTime @default(now())
@@ -1123,25 +1097,25 @@ model promotion {
   code                       String    @unique
   name                       String
   description                String?
-  discount_type              String // PERCENTAGE | FLAT
-  day_of_week                Json? // Array of days: ["MON", "TUE", "WED", etc.] - Days when promotion is valid
-  time_of_day_start          String? // e.g. "09:00" - Start time of day when promotion is valid
-  time_of_day_end            String? // e.g. "18:00" - End time of day when promotion is valid
-  booking_time_from          DateTime? // Minimum booking time (book tickets after this time)
-  booking_time_until         DateTime? // Maximum booking time (book tickets before this time)
-  show_time_from             DateTime? // Minimum show time (promotion valid for shows after this time)
-  show_time_until            DateTime? // Maximum show time (promotion valid for shows before this time)
+  discount_type              String
+  day_of_week                Json?
+  time_of_day_start          String?
+  time_of_day_end            String?
+  booking_time_from          DateTime?
+  booking_time_until         DateTime?
+  show_time_from             DateTime?
+  show_time_until            DateTime?
   discount_value             Decimal   @default(0)
   max_discount_amount        Decimal?
   min_transaction_amount     Decimal?
   start_date                 DateTime
   end_date                   DateTime
-  usage_limit                Int? // total usage
-  per_user_limit             Int? // per user
-  applicable_channel         String? // POS | WEB | AGGREGATOR
-  applicable_bu_id           String? // restrict to business_unit
-  applicable_ticket_type_id  String? // restrict to ticket_type
-  applicable_ticket_class_id String? // restrict to ticket_class
+  usage_limit                Int?
+  per_user_limit             Int?
+  applicable_channel         String?
+  applicable_bu_id           String?
+  applicable_ticket_type_id  String?
+  applicable_ticket_class_id String?
   active                     Boolean   @default(true)
   is_deleted                 Boolean   @default(false)
   created_by                 String?
@@ -1151,7 +1125,7 @@ model promotion {
   business_unit business_unit?          @relation(fields: [applicable_bu_id], references: [id])
   ticket_type   ticket_type?            @relation(fields: [applicable_ticket_type_id], references: [id])
   ticket_class  ticket_class?           @relation(fields: [applicable_ticket_class_id], references: [id])
-  offer_logs    offer_application_log[]
+  //offer_logs    offer_application_log[]
 }
 
 model voucher_master {
@@ -1163,7 +1137,7 @@ model voucher_master {
   valid_until       DateTime
   issued_to_user_id String?
   issued_by_user_id String?
-  status            String   @default("ACTIVE") // ACTIVE | REDEEMED | EXPIRED | CANCELLED
+  status            String   @default("ACTIVE")
   is_deleted        Boolean  @default(false)
   remarks           String?
   created_at        DateTime @default(now())
@@ -1172,7 +1146,7 @@ model voucher_master {
   issued_to_user users?                  @relation("VoucherIssuedTo", fields: [issued_to_user_id], references: [id])
   issued_by_user users?                  @relation("VoucherIssuedBy", fields: [issued_by_user_id], references: [id])
   redemptions    voucher_redemption[]
-  offer_logs     offer_application_log[]
+  //offer_logs     offer_application_log[]
 }
 
 model voucher_redemption {
@@ -1193,155 +1167,21 @@ model voucher_redemption {
 model offer_application_log {
   id              BigInt   @id @default(autoincrement())
   transaction_id  String
-  offer_type      String // BANK | PROMO | VOUCHER
-  reference_id    String? // id of bank_offer/promotion/voucher
+  offer_type      String
+  reference_id    String?
   discount_amount Decimal  @default(0)
   applied_at      DateTime @default(now())
   applied_by      String?
   meta            Json?
 
   transaction transaction_master @relation(fields: [transaction_id], references: [id])
-  bank_offer  bank_offer?        @relation(fields: [reference_id], references: [id], map: "offer_application_log_bank_offer_fkey")
-  promotion   promotion?         @relation(fields: [reference_id], references: [id], map: "offer_application_log_promotion_fkey")
-  voucher     voucher_master?    @relation(fields: [reference_id], references: [id], map: "offer_application_log_voucher_fkey")
+  // bank_offer  bank_offer?        @relation(fields: [reference_id], references: [id])
+  // promotion   promotion?         @relation(fields: [reference_id], references: [id])
+  // voucher     voucher_master?    @relation(fields: [reference_id], references: [id])
 }
 
 // =======================================================
-// ACCESS & MEDIA MANAGEMENT (PHASE 9)
-// -------------------------------------------------------
-// Includes:
-//  - media_definition (Visual_ID_Code table)
-//  - access_code (Access Code rules and linkage)
-//  - access_calendar (Date/Time validity rules)
-//  - event_rule (relative-to-event access windows)
-// =======================================================
-
-model media_definition {
-  id                String   @id @default(uuid())
-  organization_id   BigInt?
-  business_unit_id  String?
-  name              String
-  description       String?
-  media_type        String // e.g. QR, BARCODE, RFID, NFC, WRISTBAND
-  visual_id_code    String? // template or prefix (e.g. "IMG2025")
-  access_code_start Int? // starting sequence
-  access_code_end   Int? // ending sequence
-  node_number       Int? // POS counter or device node
-  company_code      String?
-  sequence_start    Int?     @default(11)
-  quantity          Int? // bulk creation
-  plu               String? // product lookup code
-  serial_prefix     String? // prefix for physical serials
-  remarks           String?
-  active            Boolean  @default(true)
-  is_deleted        Boolean  @default(false)
-  created_by        String?
-  created_at        DateTime @default(now())
-  updated_by        String?
-  updated_at        DateTime @updatedAt
-
-  access_codes access_code[]
-
-  @@index([organization_id])
-  @@index([business_unit_id])
-  @@index([media_type])
-}
-
-model access_code {
-  id                String    @id @default(uuid())
-  media_id          String
-  code              String    @unique
-  use_type          String    @default("SINGLE") // SINGLE | MULTIPLE | UNLIMITED
-  max_uses          Int? // for MULTIPLE type
-  used_count        Int?      @default(0)
-  reentry_allowed   Boolean   @default(false)
-  valid_from        DateTime?
-  valid_until       DateTime?
-  status            String    @default("ACTIVE") // ACTIVE | USED | EXPIRED | VOID
-  is_deleted        Boolean   @default(false)
-  associated_ticket String? // optional link to ticket.serial_number (legacy)
-  ticket_id         String? // optional FK to ticket.id for better tracking
-  meta              Json?
-  created_at        DateTime  @default(now())
-  updated_at        DateTime  @updatedAt
-
-  media_definition media_definition  @relation(fields: [media_id], references: [id])
-  ticket           ticket?           @relation(fields: [ticket_id], references: [id])
-  access_calendars access_calendar[]
-
-  @@index([code])
-  @@index([media_id])
-  @@index([status])
-  @@index([ticket_id])
-}
-
-model access_calendar {
-  id                String    @id @default(uuid())
-  access_code_id    String
-  event_rule_id     String?
-  valid_from_date   DateTime?
-  valid_until_date  DateTime?
-  days_of_week      Json? // e.g. ["Mon","Wed","Fri"]
-  daily_from_time   String? // e.g. "09:00"
-  daily_thru_time   String? // e.g. "18:00"
-  relative_to_event String? // e.g. "EVENT", "DAY_START"
-  active            Boolean   @default(true)
-  is_deleted        Boolean   @default(false)
-  created_at        DateTime  @default(now())
-  updated_at        DateTime  @updatedAt
-
-  access_code access_code @relation(fields: [access_code_id], references: [id])
-  event_rule  event_rule? @relation(fields: [event_rule_id], references: [id])
-}
-
-model event_rule {
-  id                 String   @id @default(uuid())
-  name               String
-  event_id           String? // optional FK if you have event master
-  valid_hours_before Int? // e.g. 2
-  valid_hours_after  Int? // e.g. 10
-  applicable_days    Json? // e.g. ["Sat","Sun"]
-  notes              String?
-  active             Boolean  @default(true)
-  is_deleted         Boolean  @default(false)
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
-
-  access_calendars access_calendar[]
-}
-
-model payment_mode {
-  id          BigInt   @id @default(autoincrement())
-  name        String
-  code        String?  @unique
-  description String?
-  active      Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-
-  payments    transaction_payment[]
-  bank_offers bank_offer[]
-}
-
-enum ActionType {
-  READ
-  CREATE
-  UPDATE
-  DELETE
-  APPROVE
-  EXPORT
-}
-
-enum TransactionStatus {
-  PENDING
-  PAID
-  REFUNDED
-  VOID
-}
-
-// =======================================================
-// EMAIL & SMS TRACKING
+// COMMUNICATION LOGS
 // =======================================================
 model email_log {
   id                  String    @id @default(uuid())
@@ -1355,8 +1195,8 @@ model email_log {
   from_email          String?
   from_name           String?
   reply_to            String?
-  status              String    @default("PENDING") // PENDING | SENT | FAILED | BOUNCED
-  provider            String? // e.g., "SMTP", "SENDGRID", "AWS_SES"
+  status              String    @default("PENDING")
+  provider            String?
   provider_message_id String?
   error_message       String?
   sent_at             DateTime?
@@ -1380,8 +1220,8 @@ model sms_log {
   to_name             String?
   message             String
   from_phone          String?
-  status              String    @default("PENDING") // PENDING | SENT | FAILED | DELIVERED
-  provider            String? // e.g., "TWILIO", "AWS_SNS", "NEXMO"
+  status              String    @default("PENDING")
+  provider            String?
   provider_message_id String?
   error_message       String?
   sent_at             DateTime?
