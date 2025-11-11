@@ -1,15 +1,12 @@
 import express from 'express';
 import compression from 'compression';
-// Remove unused import
-import { logger } from './config/logger';
-import {
-  securityMiddleware,
-  corsMiddleware,
-  rateLimiterMiddleware,
-  sanitizationMiddleware,
-} from './middleware/security';
-import { errorHandler, notFoundHandler } from '@/middleware/errorHandler';
+import { securityMiddleware, corsMiddleware, sanitizationMiddleware } from './middleware/security';
+import { errorHandler } from '@/middleware/errorHandler';
+import { notFoundHandler } from '@/middleware/notFoundHandler';
+import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
+import { apiRateLimiter } from '@/middleware/security';
 import { healthRoutes } from '@/modules/common/routes/health';
+
 import routes from './routes/index';
 import { responseMiddleware } from '@/middleware/response';
 
@@ -22,20 +19,10 @@ const app = express();
 // Security middleware (order matters)
 app.use(securityMiddleware);
 app.use(corsMiddleware);
-app.use(rateLimiterMiddleware);
+app.use(apiRateLimiter);
 
 // Compression middleware
 app.use(compression() as any);
-
-// Response time header middleware
-app.use((_req, res, next) => {
-  const start = Date.now();
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    res.set('X-Response-Time', `${duration}ms`);
-  });
-  next();
-});
 
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
@@ -43,45 +30,6 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Input sanitization
 app.use(sanitizationMiddleware);
-
-// Request logging middleware
-app.use((req, res, next) => {
-  const start = Date.now();
-  const { method, url, ip } = req;
-  const userAgent = req.get('User-Agent') || '';
-
-  logger.info(
-    {
-      method,
-      url,
-      ip,
-      userAgent,
-    },
-    'Incoming request',
-  );
-
-  // Override res.end to log response
-  const originalEnd = res.end;
-  res.end = function (this: Response, chunk?: string | Buffer, encoding?: BufferEncoding) {
-    const duration = Date.now() - start;
-    const { statusCode } = res;
-
-    logger.info(
-      {
-        method,
-        url,
-        statusCode,
-        duration,
-        ip,
-      },
-      'Request completed',
-    );
-
-    originalEnd.call(this, chunk, encoding || 'utf8');
-  } as any;
-
-  next();
-});
 
 // Response middleware
 app.use(responseMiddleware as express.RequestHandler);
@@ -94,7 +42,10 @@ app.use('/api/v1', routes);
 // 404 handler
 app.use(notFoundHandler);
 
-// Global error handler (must be last)
+// Prisma error handler (first)
+app.use(prismaErrorHandler);
+
+// Global error handler
 app.use(errorHandler);
 
 export { app };
