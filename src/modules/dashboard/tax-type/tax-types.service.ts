@@ -1,11 +1,7 @@
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { prisma } from '../../../config/prisma';
-import {
-  GetAllTaxTypesParams,
-  TaxTypePayload,
-  UpdateTaxTypePayload,
-} from './tax-types.types';
+import { GetAllTaxTypesParams, TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
 
 function toDecimal(value: string | number | undefined) {
   if (value === undefined) {
@@ -73,7 +69,7 @@ export class TaxTypeService {
   }
 
   async createTaxType(payload: TaxTypePayload) {
-    const { name, code, description, value, type, is_active = true } = payload;
+    const { name, code, description, type, is_active = true } = payload;
 
     if (code) {
       const duplicateCode = await prisma.tax_type.findFirst({
@@ -104,7 +100,7 @@ export class TaxTypeService {
         name,
         code: code ?? null,
         description: description ?? null,
-        value: toDecimal(value),
+        value: 'test',
         type,
         is_active,
         is_deleted: false,
@@ -208,4 +204,3 @@ export class TaxTypeService {
     return deletedTaxType;
   }
 }
-

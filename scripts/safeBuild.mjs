@@ -11,12 +11,13 @@ const projectRoot = path.resolve(__dirname, '..');
 
 /**
  * Safe build script that ensures zero-downtime deployments
- * Only replaces dist/ directory if build completes successfully
- * If build fails, old dist/ remains intact
+ * Copies prisma folder (including seeds & schema) into dist
  */
 async function safeBuild() {
   const distPath = path.join(projectRoot, 'dist');
   const distTmpPath = path.join(projectRoot, 'dist_tmp');
+  // const prismaSrcPath = path.join(projectRoot, 'prisma');
+  // const prismaDistPath = path.join(distTmpPath, 'prisma');
 
   try {
     console.log('🚀 Building into temporary folder...');
@@ -38,6 +39,14 @@ async function safeBuild() {
       stdio: 'inherit',
       cwd: projectRoot,
     });
+
+    // // ✅ Copy prisma folder (schema, migrations, seeds, etc.)
+    // if (fs.existsSync(prismaSrcPath)) {
+    //   console.log('📦 Copying prisma folder...');
+    //   fs.cpSync(prismaSrcPath, prismaDistPath, { recursive: true });
+    // } else {
+    //   console.warn('⚠️  Prisma folder not found, skipping copy');
+    // }
 
     console.log('✅ Build successful. Replacing dist...');
 

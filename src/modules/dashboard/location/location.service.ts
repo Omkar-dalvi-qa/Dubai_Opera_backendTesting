@@ -1,11 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { prisma } from '../../../config/prisma';
-import {
-  GetAllLocationsParams,
-  LocationPayload,
-  UpdateLocationPayload,
-} from './location.types';
+import { GetAllLocationsParams, LocationPayload, UpdateLocationPayload } from './location.types';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -204,7 +200,7 @@ export class LocationService {
     const updateData: Prisma.locationUpdateInput = {};
 
     if (payload.business_unit_id !== undefined) {
-      updateData.business_unit_id = payload.business_unit_id;
+      // updateData.business_unit_id = payload.business_unit_id;
     }
     if (payload.name !== undefined) {
       updateData.name = payload.name;
@@ -262,4 +258,3 @@ export class LocationService {
     return deletedLocation;
   }
 }
-
