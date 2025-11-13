@@ -10,30 +10,34 @@ export const verifyUserToken = async (
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
-) => {
+): Promise<void> => {
   try {
     const authHeader = req.headers['authorization'];
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Authorization header missing or malformed' });
+      res.unauthorized('Authorization header missing or malformed');
+      return;
     }
 
     const token = authHeader.split(' ')[1];
-
     if (!token) {
-      return res.unauthorized('Token missing');
+      res.unauthorized('Token missing');
+      return;
     }
 
     const secret = process.env['JWT_SECRET'];
-    if (!secret) throw new Error('JWT_SECRET not configured');
-
-    const decoded = jwt.verify(token, secret);
-
-    if (!decoded || typeof decoded !== 'object' || !('id' in decoded)) {
-      return res.unauthorized('Invalid token payload');
+    if (!secret) {
+      res.fail('JWT_SECRET not configured');
+      return;
     }
 
-    const userId = decoded['id'];
+    const decoded = jwt.verify(token, secret);
+    if (!decoded || typeof decoded !== 'object' || !('id' in decoded)) {
+      res.unauthorized('Invalid token payload');
+      return;
+    }
+
+    const userId = (decoded as { id: string }).id;
 
     const user = await prisma.users.findFirst({
       where: { id: userId, is_active: true, is_deleted: false },
@@ -44,63 +48,24 @@ export const verifyUserToken = async (
         mobile: true,
         first_name: true,
         last_name: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        organization: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
+        role: { select: { id: true, name: true } },
+        organization: { select: { id: true, name: true } },
+        business_unit: { select: { id: true, name: true } },
+        location: { select: { id: true, name: true } },
+        sub_location: { select: { id: true, name: true } },
       },
     });
 
     if (!user) {
-      return res.unauthorized('User not found');
+      res.unauthorized('User not found');
+      return;
     }
 
-    const userData = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      mobile: user.mobile,
-      first_name: user.first_name,
-      last_name: user.last_name,
-      role: user.role,
-      organization: user.organization,
-      business_unit: user.business_unit,
-      location: user.location,
-      sub_location: user.sub_location,
-    };
-
-    req.user = userData;
-
+    req.user = user;
     next();
   } catch (error: any) {
     console.error('Auth Middleware Error:', error);
-    return res.unauthorized(error?.message || 'Unauthorized');
+    res.unauthorized(error?.message || 'Unauthorized');
   }
 };
 
