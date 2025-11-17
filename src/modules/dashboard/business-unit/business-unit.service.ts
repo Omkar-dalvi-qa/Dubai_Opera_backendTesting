@@ -81,7 +81,7 @@ export class BusinessUnitService {
       timezone,
       phone_primary,
       is_franchise = false,
-      active = true,
+      is_active = true,
     } = payload;
 
     
@@ -124,7 +124,7 @@ export class BusinessUnitService {
         timezone: timezone ?? null,
         phone_primary: phone_primary ?? null,
         is_franchise,
-        active,
+        is_active: is_active,
         is_deleted: false,
       },
     });
@@ -211,8 +211,8 @@ export class BusinessUnitService {
     if (payload.is_franchise !== undefined) {
       updateData.is_franchise = payload.is_franchise;
     }
-    if (payload.active !== undefined) {
-      updateData.active = payload.active;
+    if (payload.is_active !== undefined) {
+      updateData.is_active = payload.is_active;
     }
 
     const updatedBusinessUnit = await prisma.business_unit.update({
@@ -239,7 +239,7 @@ export class BusinessUnitService {
       where: { id },
       data: {
         is_deleted: true,
-        active: false,
+        is_active: false,
       },
     });
 

@@ -101,8 +101,8 @@ export const createOrganizationBodySchema = Joi.object({
     .messages({
       'string.max': 'phone_primary must not exceed 50 characters',
     }),
-  active: Joi.boolean().default(true).messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 }).options({ abortEarly: false });
 
@@ -137,8 +137,8 @@ export const updateOrganizationBodySchema = Joi.object({
     .messages({
       'string.max': 'phone_primary must not exceed 50 characters',
     }),
-  active: Joi.boolean().optional().messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 })
   .min(1)

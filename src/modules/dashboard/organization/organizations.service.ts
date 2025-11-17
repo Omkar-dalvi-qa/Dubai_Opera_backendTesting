@@ -15,7 +15,7 @@ export class OrganizationsService {
 
     const whereClause: any = {
       is_deleted: false,
-      ...(is_all ? {} : { active: true }),
+      ...(is_all ? {} : { is_active: true }),
     };
 
     if (search) {
@@ -66,7 +66,7 @@ export class OrganizationsService {
   }
 
   async createOrganization(payload: OrganizationPayload) {
-    const { name, code, base_currency, timezone, address_line1, phone_primary, active = true } = payload;
+    const { name, code, base_currency, timezone, address_line1, phone_primary, is_active = true } = payload;
 
     if (code) {
       const existingByCode = await prisma.organization.findFirst({
@@ -89,7 +89,7 @@ export class OrganizationsService {
         timezone: timezone ?? null,
         address_line1: address_line1 ?? null,
         phone_primary: phone_primary ?? null,
-        active,
+        is_active: is_active,
         is_deleted: false,
       },
     });
@@ -145,8 +145,8 @@ export class OrganizationsService {
     if (payload.phone_primary !== undefined) {
       updateData.phone_primary = payload.phone_primary ?? null;
     }
-    if (payload.active !== undefined) {
-      updateData.active = payload.active;
+    if (payload.is_active !== undefined) {
+      updateData.is_active = payload.is_active;
     }
 
     const updatedOrganization = await prisma.organization.update({
@@ -173,7 +173,7 @@ export class OrganizationsService {
       where: { id },
       data: {
         is_deleted: true,
-        active: false,
+        is_active: false,
       },
     });
 

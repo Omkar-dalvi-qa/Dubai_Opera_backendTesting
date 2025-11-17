@@ -8,7 +8,7 @@ export interface Location {
   timezone: string | null;
   latitude: string | null;
   longitude: string | null;
-  active: boolean;
+  is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
@@ -33,7 +33,7 @@ export interface LocationPayload {
   timezone?: string | null;
   latitude?: string | number | null;
   longitude?: string | number | null;
-  active?: boolean;
+  is_active?: boolean;
 }
 
 export type UpdateLocationPayload = Partial<LocationPayload>;

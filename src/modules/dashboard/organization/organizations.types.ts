@@ -6,7 +6,7 @@ export interface Organization {
   timezone: string | null;
   address_line1: string | null;
   phone_primary: string | null;
-  active: boolean;
+  is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
@@ -28,7 +28,7 @@ export interface OrganizationPayload {
   timezone?: string | null;
   address_line1?: string | null;
   phone_primary?: string | null;
-  active?: boolean;
+  is_active?: boolean;
 }
 
 export type UpdateOrganizationPayload = Partial<OrganizationPayload>;

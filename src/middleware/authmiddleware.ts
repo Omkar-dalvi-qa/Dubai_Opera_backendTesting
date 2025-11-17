@@ -82,7 +82,7 @@ export const checkUserPermission = async (
 
       const menu = await prisma.role_menu_access.findFirst({
         where: {
-          role_id: user.role.id,
+          bussiness_unit_role_id: user.role.id,
           menu: {
             path: path,
           },

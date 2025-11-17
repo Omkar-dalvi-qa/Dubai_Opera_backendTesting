@@ -84,7 +84,7 @@ export class LocationService {
       timezone,
       latitude,
       longitude,
-      active = true,
+      is_active = true,
     } = payload;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -134,7 +134,7 @@ export class LocationService {
         timezone: timezone ?? null,
         latitude: toDecimal(latitude),
         longitude: toDecimal(longitude),
-        active,
+        is_active: is_active,
         is_deleted: false,
       },
     });
@@ -223,8 +223,8 @@ export class LocationService {
     if (payload.longitude !== undefined) {
       updateData.longitude = toDecimal(payload.longitude);
     }
-    if (payload.active !== undefined) {
-      updateData.active = payload.active;
+    if (payload.is_active !== undefined) {
+      updateData.is_active = payload.is_active;
     }
 
     const updatedLocation = await prisma.location.update({
@@ -251,7 +251,7 @@ export class LocationService {
       where: { id },
       data: {
         is_deleted: true,
-        active: false,
+        is_active: false,
       },
     });
 

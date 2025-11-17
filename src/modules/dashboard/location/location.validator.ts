@@ -106,8 +106,8 @@ export const createLocationBodySchema = Joi.object({
   timezone: stringOrNull(100).optional(),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
-  active: Joi.boolean().default(true).messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 }).options({ abortEarly: false });
 
@@ -124,8 +124,8 @@ export const updateLocationBodySchema = Joi.object({
   timezone: stringOrNull(100).optional(),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
-  active: Joi.boolean().optional().messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 })
   .min(1)

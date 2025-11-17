@@ -10,7 +10,7 @@ export interface BusinessUnit {
   timezone: string | null;
   phone_primary: string | null;
   is_franchise: boolean;
-  active: boolean;
+  is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
@@ -37,7 +37,7 @@ export interface BusinessUnitPayload {
   timezone?: string | null;
   phone_primary?: string | null;
   is_franchise?: boolean;
-  active?: boolean;
+  is_active?: boolean;
 }
 
 export type UpdateBusinessUnitPayload = Partial<Omit<BusinessUnitPayload, 'organization_id'>> & {

@@ -158,7 +158,6 @@ model roles {
   updated_at DateTime @updatedAt
 
   users                     users[]
-  roleMenuAccesses          role_menu_access[]
   business_unit_role_mapper business_unit_role_mapper[]
 
   @@unique([name, organization_id, is_deleted])
@@ -248,8 +247,6 @@ model role_menu_access {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
-  roles      roles?   @relation(fields: [rolesId], references: [id])
-  rolesId    String?
 
   @@unique([bussiness_unit_role_id, menu_id, is_deleted])
 }

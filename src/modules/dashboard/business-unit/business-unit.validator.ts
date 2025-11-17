@@ -86,8 +86,8 @@ export const createBusinessUnitBodySchema = Joi.object({
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'is_franchise must be a boolean',
   }),
-  active: Joi.boolean().default(true).messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 }).options({ abortEarly: false });
 
@@ -110,8 +110,8 @@ export const updateBusinessUnitBodySchema = Joi.object({
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'is_franchise must be a boolean',
   }),
-  active: Joi.boolean().optional().messages({
-    'boolean.base': 'active must be a boolean',
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 })
   .min(1)

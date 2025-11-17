@@ -56,6 +56,7 @@ export class BusinessUnitController {
       const businessUnit = await businessUnitService.createBusinessUnit(payload);
       res.created(businessUnit, 'Business unit created successfully');
     } catch (error) {
+      console.log("error in createBusinessUnit ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
