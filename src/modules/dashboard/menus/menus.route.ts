@@ -15,17 +15,18 @@ router.post(
 );
 
 router.get(
+  '/:business_unit_id/:role_id',
+  verifyUserToken,
+  menusController.getMenuPermissions,
+);
+
+router.get(
   '/',
   verifyUserToken,
   menusController.getMenusByUser,
 );
 
 
-router.get(
-  '/:business_unit_id/:role_id',
-  verifyUserToken,
-  menusController.getMenuPermissions,
-);
 
 
 
