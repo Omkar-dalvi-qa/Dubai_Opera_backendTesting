@@ -100,7 +100,7 @@ Thumbs.db
 *.sqlite
 
 # Prisma
-prisma/migrations/
+# prisma/migrations/
 
 # package
 package-lock.json

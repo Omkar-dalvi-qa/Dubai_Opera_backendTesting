@@ -8,7 +8,7 @@ export async function seedOrganization(): Promise<string> {
     where: { code: 'ORG-001' },
     update: {
       name: 'Default Organization',
-      active: true,
+      is_active: true,
     },
     create: {
       name: 'Default Organization',
@@ -16,7 +16,7 @@ export async function seedOrganization(): Promise<string> {
       base_currency: 'USD',
       timezone: 'UTC',
       phone_primary: '+1000000000',
-      active: true,
+      is_active: true,
     },
   });
 

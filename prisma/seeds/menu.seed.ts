@@ -62,16 +62,27 @@ const menuSeed: Menu[] = [
 
 async function upsertMenuTree(
   menus: Menu[],
-  roleId: string,
+  businessUnitRoleId: string,
   parentId: string | null = null,
 ): Promise<void> {
   for (const menu of menus) {
     const { permissions, children } = menu;
+
+    // Create or update menu
     const persisted = await prisma.menus.upsert({
-      where: { path_is_deleted: { path: menu?.path ?? '', is_deleted: false } },
-      update: { label: menu.label, icon: menu.icon, sort_order: menu.sort_order },
+      where: {
+        path_is_deleted: {
+          path: menu.path ?? '',
+          is_deleted: false,
+        },
+      },
+      update: {
+        label: menu.label,
+        icon: menu.icon,
+        sort_order: menu.sort_order,
+      },
       create: {
-        path: menu?.path ?? '',
+        path: menu.path ?? '',
         label: menu.label,
         icon: menu.icon,
         sort_order: menu.sort_order,
@@ -80,9 +91,14 @@ async function upsertMenuTree(
       },
     });
 
+    // Attach permissions → business unit role
     await prisma.role_menu_access.upsert({
       where: {
-        role_id_menu_id_is_deleted: { role_id: roleId, menu_id: persisted.id, is_deleted: false },
+        bussiness_unit_role_id_menu_id_is_deleted: {
+          bussiness_unit_role_id: businessUnitRoleId,
+          menu_id: persisted.id,
+          is_deleted: false,
+        },
       },
       update: {
         is_allowed: permissions.is_allowed,
@@ -92,7 +108,7 @@ async function upsertMenuTree(
         can_delete: permissions.delete,
       },
       create: {
-        role_id: roleId,
+        bussiness_unit_role_id: businessUnitRoleId,
         menu_id: persisted.id,
         is_allowed: permissions.is_allowed,
         can_read: permissions.read,
@@ -102,27 +118,29 @@ async function upsertMenuTree(
       },
     });
 
+    // Process children recursively
     if (children?.length) {
-      await upsertMenuTree(children, roleId, persisted.id);
+      await upsertMenuTree(children, businessUnitRoleId, persisted.id);
     }
   }
 }
 
-export async function seedMenus(roleId: string): Promise<void> {
+export async function seedMenus(businessUnitRoleId: string): Promise<void> {
   console.log('📋 Seeding menus...');
-  await upsertMenuTree(menuSeed, roleId);
+  await upsertMenuTree(menuSeed, businessUnitRoleId);
   console.log('✅ Menus seeded successfully.');
 }
 
 if (require.main === module) {
   (async () => {
-    const role = await prisma.roles.findFirst();
-    if (!role) throw new Error('Role must be seeded first.');
-    await seedMenus(role.id);
+    const buRole = await prisma.business_unit_role_mapper.findFirst();
+    if (!buRole) throw new Error('Business Unit Role Mapper must be seeded first.');
+
+    await seedMenus(buRole.id);
   })()
     .then(() => console.log('Menu seeding completed.'))
     .catch(err => {
-      console.error('Menu seeding failed:', err);
+      console.error('❌ Menu seeding failed:', err);
       process.exit(1);
     })
     .finally(async () => await prisma.$disconnect());
