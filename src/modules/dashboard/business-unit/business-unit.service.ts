@@ -182,7 +182,7 @@ export class BusinessUnitService {
     const updateData: any = {};
 
     if (payload.organization_id !== undefined) {
-      updateData.organization_id = BigInt(payload.organization_id);
+      updateData.organization_id = payload.organization_id;
     }
     if (payload.name !== undefined) {
       updateData.name = payload.name;

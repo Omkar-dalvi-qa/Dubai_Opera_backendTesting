@@ -36,6 +36,7 @@ export class LocationController {
         'Locations fetched successfully'
       );
     } catch (error) {
+      console.log("error in getAllLocations ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

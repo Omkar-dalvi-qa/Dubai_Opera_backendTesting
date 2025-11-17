@@ -80,9 +80,24 @@ export const checkUserPermission = async (
         res.unauthorized('User not found');
       }
 
+      const businessUnitRole = await prisma.business_unit_role_mapper.findFirst({
+        where: {
+          business_unit_id: user.business_unit.id,
+          organization_id: user.organization.id,
+          role_id: user.role.id,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+
+      if (!businessUnitRole) {
+        res.unauthorized('Business unit role not found');
+        return;
+      }
+
       const menu = await prisma.role_menu_access.findFirst({
         where: {
-          bussiness_unit_role_id: user.role.id,
+          bussiness_unit_role_id: businessUnitRole.id,
           menu: {
             path: path,
           },

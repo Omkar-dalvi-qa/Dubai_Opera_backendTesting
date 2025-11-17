@@ -20,7 +20,7 @@ export class LocationService {
 
     const whereClause: Prisma.locationWhereInput = {
       is_deleted: false,
-      ...(is_all ? {} : { active: true }),
+      ...(is_all ? {} : { is_active: true }),
     };
 
     if (business_unit_id) {

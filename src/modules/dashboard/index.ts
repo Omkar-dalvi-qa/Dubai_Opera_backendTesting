@@ -12,6 +12,7 @@ import ticketTypeRoutes from '@/modules/dashboard/ticket-type/ticket-types.route
 import taxTypeRoutes from '@/modules/dashboard/tax-type/tax-types.route';
 import timeSlotRangeRoutes from '@/modules/dashboard/time-slot-range/time-slot-ranges.route';
 import usersRoutes from '@/modules/dashboard/users/users.route';
+import menusRoutes from '@/modules/dashboard/menus/menus.route';
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
 router.use('/time-slot-ranges', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
+router.use('/menus', menusRoutes);
 
 export default router;
