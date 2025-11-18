@@ -5,7 +5,7 @@ import { errorHandler } from '@/middleware/errorHandler';
 import { notFoundHandler } from '@/middleware/notFoundHandler';
 import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
 import { apiRateLimiter } from '@/middleware/security';
-import { healthRoutes } from '@/modules/common/routes/health';
+// import { healthRoutes } from '@/modules/common/routes/health';
 
 import routes from './routes/index';
 import { responseMiddleware } from '@/middleware/response';
@@ -35,7 +35,7 @@ app.use(sanitizationMiddleware);
 app.use(responseMiddleware as express.RequestHandler);
 
 // Health check routes (before auth middleware)
-app.use('/health', healthRoutes);
+// app.use('/health', healthRoutes);
 
 app.use('/api/v1', routes);
 

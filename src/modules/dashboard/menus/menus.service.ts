@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import { CreateMenusByBusinessUnitPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { Prisma } from '@prisma/client';
+import { isSuperAdmin } from '@/utils/commonFunctions';
 
 export class MenusService {
   async createMenuPermissions(
@@ -103,7 +104,12 @@ export class MenusService {
     user: AuthenticatedRequest['user'],
   ) {
     return prisma.$transaction(async tx => {
-      const menusRequested = await this.getMenus(user.organization.id, business_unit_id, role_id, tx);
+      const menusRequested = await this.getMenus(
+        user.organization.id,
+        business_unit_id,
+        role_id,
+        tx,
+      );
       const availableMenus = await this.getMenus(
         user.organization.id,
         business_unit_id,
@@ -138,8 +144,17 @@ export class MenusService {
   }
 
   async getMenusByUser(user: AuthenticatedRequest['user']) {
+    const isSuperAdminRole = await isSuperAdmin(user.role.id);
+    if(isSuperAdminRole){
+      return this.getSuperAdminMenus(user.organization.id, user.role.id);
+    }
+
+    if(!user.business_unit){
+      throw new Error('Business unit is required');
+    }
+
     return prisma.$transaction(tx =>
-      this.getMenus(user.organization.id, user.business_unit.id, user.role.id, tx),
+      this.getMenus(user.organization.id, user.business_unit.id ?? null, user.role.id, tx),
     );
   }
 
@@ -203,6 +218,123 @@ export class MenusService {
                 bussiness_unit_role_id: existingBusinessUnitRole.id,
                 is_active: true,
                 is_deleted: false,
+              },
+            },
+          },
+          select: {
+            id: true,
+            path: true,
+            icon: true,
+            sort_order: true,
+            label: true,
+            roleMenuAccesses: {
+              select: {
+                bussiness_unit_role_id: true,
+                is_active: true,
+                is_deleted: false,
+                can_create: true,
+                can_read: true,
+                can_update: true,
+                can_delete: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const transformedMenus = menus
+      .map(menu => {
+        return {
+          key: menu.path,
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
+          ...(menu.children &&
+            menu.children.length > 0 && {
+              children: menu.children
+                .map(child => {
+                  const roleChildAccess = child.roleMenuAccesses?.find(
+                    access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
+                  );
+                  return {
+                    key: child.path,
+                    label: child.label,
+                    icon: child.icon,
+                    sort_order: child.sort_order,
+                    permissions: roleChildAccess ? roleChildAccess : {},
+                  };
+                })
+                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+            }),
+        };
+      })
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+    return transformedMenus;
+  }
+
+  async getSuperAdminMenus(
+    organization_id: string,
+    role_id: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = tx ?? prisma;
+
+    const existingBusinessUnitRole = await db.business_unit_role_mapper.findFirst({
+      where: {
+        organization_id: organization_id,
+        role_id: role_id,
+        is_active: true,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingBusinessUnitRole) {
+      throw new Error('Business unit role not found');
+    }
+
+    const menus = await db.menus.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        parent_id: null,
+        roleMenuAccesses: {
+          some: {
+            bussiness_unit_role_id: existingBusinessUnitRole.id,
+            is_active: true,
+            is_deleted: false,
+            is_allowed: true,
+          },
+        },
+      },
+      select: {
+        id: true,
+        label: true,
+        path: true,
+        icon: true,
+        sort_order: true,
+        roleMenuAccesses: {
+          select: {
+            is_active: true,
+            is_deleted: false,
+            can_create: true,
+            can_read: true,
+            can_update: true,
+            can_delete: true,
+          },
+        },
+        children: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+            roleMenuAccesses: {
+              some: {
+                bussiness_unit_role_id: existingBusinessUnitRole.id,
+                is_active: true,
+                is_deleted: false,
+                is_allowed: true,
               },
             },
           },
