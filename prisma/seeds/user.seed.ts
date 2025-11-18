@@ -8,7 +8,7 @@ export async function seedUser(organization_id: string, role_id: string): Promis
   const hashedPassword = await bcrypt.hash('Super@123', 10);
 
   await prisma.users.upsert({
-    where: { username_is_deleted: { username: 'superadmin', is_deleted: false } },
+    where: { username_organization_id_is_deleted: { username: 'superadmin', organization_id, is_deleted: false } },
     update: {
       first_name: 'Super',
       last_name: 'Admin',

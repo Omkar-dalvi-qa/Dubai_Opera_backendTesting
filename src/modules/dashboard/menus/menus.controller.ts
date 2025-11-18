@@ -13,6 +13,7 @@ export class MenusController {
       const user = await menusService.createMenuPermissions(menusData, req.user);
       res.created(user, 'User created successfully');
     } catch (error) {
+      console.log("error in createMenuPermissions ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -22,6 +23,7 @@ export class MenusController {
       const user = await menusService.getMenusByUser(req.user);
       res.success(user, 'Menus fetched successfully');
     } catch (error) {
+      console.log("error in getMenusByUser ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -36,6 +38,7 @@ export class MenusController {
       );
       res.success(user, 'Menu permissions fetched successfully');
     } catch (error) {
+      console.log("error in getMenuPermissions ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

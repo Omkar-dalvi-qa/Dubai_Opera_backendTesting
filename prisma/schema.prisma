@@ -141,7 +141,7 @@ model users {
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
 
-  @@unique([username, is_deleted], name: "username_is_deleted")
+  @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
 
 model roles {
