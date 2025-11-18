@@ -4,7 +4,6 @@
  * Replaces all 'any' and 'unknown' types with proper TypeScript interfaces
  */
 
-import { menuType } from '@prisma/client';
 import { Request, Response } from 'express';
 
 // =======================================================
@@ -420,7 +419,6 @@ export type Menu = {
   label: string;
   icon: string;
   sort_order: number;
-  menu_type?: menuType;
   parent_id?: string;
   permissions: {
     is_allowed: boolean;

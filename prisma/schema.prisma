@@ -10,10 +10,7 @@ datasource db {
 // =======================================================
 // ENUMS
 // =======================================================
-enum menuType {
-  dashboard
-  pos
-}
+
 
 enum DayOfWeek {
   MON
@@ -214,7 +211,6 @@ model menus {
   label      String?
   icon       String?
   sort_order Int      @default(0)
-  menu_type  menuType @default(dashboard)
 
   parent_id String?
   parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])

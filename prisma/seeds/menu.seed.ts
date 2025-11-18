@@ -1,4 +1,4 @@
-import { menuType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { Menu } from '../../src/types/index';
 
 const prisma = new PrismaClient();
@@ -7,7 +7,7 @@ const menuSeed: Menu[] = [
   {
     path: '/',
     label: 'Dashboard',
-    icon: 'dashboard',
+    icon: 'Airplay',
     sort_order: 1,
     permissions: {
       is_allowed: true,
@@ -20,7 +20,7 @@ const menuSeed: Menu[] = [
   {
     path: 'admin',
     label: 'Admin',
-    icon: 'admin',
+    icon: 'Airplay',
     sort_order: 2,
     permissions: {
       is_allowed: true,
@@ -33,7 +33,7 @@ const menuSeed: Menu[] = [
       {
         path: '/users',
         label: 'Users',
-        icon: 'user',
+        icon: 'Airplay',
         sort_order: 1,
         permissions: {
           is_allowed: true,
@@ -46,7 +46,7 @@ const menuSeed: Menu[] = [
       {
         path: '/roles',
         label: 'Roles',
-        icon: 'role',
+        icon: 'Airplay',
         sort_order: 2,
         permissions: {
           is_allowed: true,
@@ -86,7 +86,6 @@ async function upsertMenuTree(
         label: menu.label,
         icon: menu.icon,
         sort_order: menu.sort_order,
-        menu_type: menu.menu_type ?? menuType.dashboard,
         parent_id: parentId,
       },
     });
