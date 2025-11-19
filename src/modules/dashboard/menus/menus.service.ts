@@ -155,7 +155,7 @@ export class MenusService {
     }
 
     return prisma.$transaction(tx =>
-      this.getMenus(user.organization.id, user.business_unit.id ?? null, user.role.id, tx),
+      this.getMenus(user.organization.id, user.business_unit.id, user.role.id, tx),
     );
   }
 
