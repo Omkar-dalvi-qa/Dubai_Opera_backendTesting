@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 
 import { RolesService } from './roles.service';
 import { RolePayload, UpdateRolePayload } from './roles.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const rolesService = new RolesService();
 
 export class RolesController {
-  async getAllRoles(req: Request, res: Response): Promise<void> {
+  async getAllRoles(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const {
         page = 1,
@@ -17,6 +18,8 @@ export class RolesController {
         sortOrder = 'desc',
       } = req.query;
 
+      const user = req.user;
+
       const { roles, total } = await rolesService.getAllRoles({
         page: Number(page),
         limit: Number(limit),
@@ -24,7 +27,7 @@ export class RolesController {
         is_all: Boolean(is_all),
         sortBy: String(sortBy),
         sortOrder: String(sortOrder) as 'asc' | 'desc',
-      });
+      }, user);
 
       res.paginated(
         roles,

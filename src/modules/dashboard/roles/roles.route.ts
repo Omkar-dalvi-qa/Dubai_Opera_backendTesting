@@ -8,6 +8,7 @@ import {
   updateRoleBodySchema,
 } from './roles.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const rolesController = new RolesController();
 
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllRolesQuerySchema,
   }),

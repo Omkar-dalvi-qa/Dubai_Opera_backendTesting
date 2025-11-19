@@ -1,15 +1,29 @@
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { prisma } from '../../../config/prisma';
 import { GetAllRolesParams, RolePayload, UpdateRolePayload } from './roles.types';
 
 export class RolesService {
-  async getAllRoles(params: GetAllRolesParams) {
+  async getAllRoles(params: GetAllRolesParams, user: AuthenticatedRequest['user']) {
     const { page, limit, search, is_all, sortBy, sortOrder } = params;
+
+    const organizationId = user.organization.id;
+    const businessUnitId = user.business_unit.id;
+    const roleId = user.role.id;
 
     const skip = (Number(page) - 1) * Number(limit);
     const take = Number(limit);
 
     const whereClause: any = {
       is_deleted: false,
+      organization_id: organizationId,
+      ...(businessUnitId ? {
+        business_unit_role_mapper:{
+          some:{
+            business_unit_id: businessUnitId,
+            organization_id: organizationId,
+          }
+        }
+      } : {}),
       ...(is_all ? {} : { is_active: true }),
     };
 
@@ -100,7 +114,9 @@ export class RolesService {
     }
 
     const nextOrganizationId =
-      payload.organization_id !== undefined ? payload.organization_id ?? null : existingRole.organization_id;
+      payload.organization_id !== undefined
+        ? (payload.organization_id ?? null)
+        : existingRole.organization_id;
     const nextName = payload.name ?? existingRole.name;
 
     const duplicateRole = await prisma.roles.findFirst({
