@@ -145,6 +145,7 @@ export class MenusService {
 
   async getMenusByUser(user: AuthenticatedRequest['user']) {
     const isSuperAdminRole = await isSuperAdmin(user.role.id);
+    console.log("isSuperAdminRole ====>",isSuperAdminRole);
     if(isSuperAdminRole){
       return this.getSuperAdminMenus(user.organization.id, user.role.id);
     }
@@ -388,6 +389,8 @@ export class MenusService {
         };
       })
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+      console.log("transformedMenus ====>",transformedMenus);
 
     return transformedMenus;
   }
