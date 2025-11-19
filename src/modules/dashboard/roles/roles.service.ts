@@ -16,14 +16,16 @@ export class RolesService {
     const whereClause: any = {
       is_deleted: false,
       organization_id: organizationId,
-      ...(businessUnitId ? {
-        business_unit_role_mapper:{
-          some:{
-            business_unit_id: businessUnitId,
-            organization_id: organizationId,
+      ...(businessUnitId
+        ? {
+            business_unit_role_mapper: {
+              some: {
+                business_unit_id: businessUnitId,
+                organization_id: organizationId,
+              },
+            },
           }
-        }
-      } : {}),
+        : {}),
       ...(is_all ? {} : { is_active: true }),
     };
 
