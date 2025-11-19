@@ -18,13 +18,13 @@ export class RolesService {
       organization_id: organizationId,
       ...(businessUnitId
         ? {
-            business_unit_role_mapper: {
-              some: {
-                business_unit_id: businessUnitId,
-                organization_id: organizationId,
-              },
+          business_unit_role_mapper: {
+            some: {
+              business_unit_id: businessUnitId,
+              organization_id: organizationId,
             },
-          }
+          },
+        }
         : {}),
       ...(is_all ? {} : { is_active: true }),
     };
@@ -41,7 +41,7 @@ export class RolesService {
       ? sortBy
       : 'created_at';
 
-    const [roles, total] = await prisma.$transaction([
+    const [roles, total] = await Promise.all([
       prisma.roles.findMany({
         skip,
         take,

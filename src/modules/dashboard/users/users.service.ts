@@ -27,7 +27,7 @@ export class UsersService {
     const orderableFields = ['created_at', 'updated_at', 'username', 'email', 'first_name', 'last_name'] as const;
     const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number]) ? sortBy : 'created_at';
 
-    const [users, total] = await prisma.$transaction([
+    const [users, total] = await Promise.all([
       prisma.users.findMany({
         skip,
         take,

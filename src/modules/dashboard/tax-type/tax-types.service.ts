@@ -35,7 +35,7 @@ export class TaxTypeService {
       ? sortBy
       : 'created_at';
 
-    const [taxTypes, total] = await prisma.$transaction([
+    const [taxTypes, total] = await Promise.all([
       prisma.tax_type.findMany({
         skip,
         take,

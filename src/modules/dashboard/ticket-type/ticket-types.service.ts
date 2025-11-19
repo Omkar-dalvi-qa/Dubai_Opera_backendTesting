@@ -51,7 +51,7 @@ export class TicketTypeService {
       ? sortBy
       : 'created_at';
 
-    const [ticketTypes, total] = await prisma.$transaction([
+    const [ticketTypes, total] = await Promise.all([
       prisma.ticket_type.findMany({
         skip,
         take,

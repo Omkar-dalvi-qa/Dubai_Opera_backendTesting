@@ -41,7 +41,7 @@ export class LocationService {
       ? sortBy
       : 'created_at';
 
-    const [locations, total] = await prisma.$transaction([
+    const [locations, total] = await Promise.all([
       prisma.location.findMany({
         skip,
         take,

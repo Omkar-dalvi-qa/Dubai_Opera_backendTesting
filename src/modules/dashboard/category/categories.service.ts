@@ -29,7 +29,7 @@ export class CategoryService {
       ? sortBy
       : 'created_at';
 
-    const [categories, total] = await prisma.$transaction([
+    const [categories, total] = await Promise.all([
       prisma.category.findMany({
         skip,
         take,
