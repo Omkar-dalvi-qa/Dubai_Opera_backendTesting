@@ -1,11 +1,9 @@
 import { Menu } from '@/types';
 
-export interface CreateMenusByBusinessUnitPayload {
+export interface UpdateMenusByBusinessUnitPayload {
   business_unit_id: string;
-  menu_data: {
-    role_id: string;
-    menus: Menu[];
-  }[];
+  role_id: string;
+  menus: Menu[];
 }
 
 export interface MenusPayload {

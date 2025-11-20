@@ -1,7 +1,7 @@
 import {  Response } from 'express';
 
 import { MenusService } from './menus.service';
-import { CreateMenusByBusinessUnitPayload } from './menus.types';
+import { UpdateMenusByBusinessUnitPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const menusService = new MenusService();
@@ -42,7 +42,7 @@ export class MenusController {
   // menu permissions
   async updatePermissions(req: AuthenticatedRequest, res: Response) {
     try {
-      const menusData: CreateMenusByBusinessUnitPayload = req.body;
+      const menusData: UpdateMenusByBusinessUnitPayload = req.body;
       const user = await menusService.updatePermissions(menusData, req.user);
       res.created(user, 'Permissions updated successfully');
     } catch (error) {
