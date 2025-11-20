@@ -10,29 +10,36 @@ export class UsersController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const { users, total } = await usersService.getAllUsers({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
-        is_all: Boolean(is_all) || false,
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        is_all: Boolean(is_all),
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       });
 
-      res.paginated(
-        users,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Users fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          users,
+          'Users fetched successfully'
+        )
+      } else {
+        res.paginated(
+          users,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Users fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

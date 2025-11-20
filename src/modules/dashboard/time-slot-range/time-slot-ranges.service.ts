@@ -30,7 +30,7 @@ export class TimeSlotRangeService {
       ? sortBy
       : 'created_at';
 
-    const [timeSlotRanges, total] = await prisma.$transaction([
+    const [timeSlotRanges, total] = await Promise.all([
       prisma.time_slot_range.findMany({
         skip,
         take,

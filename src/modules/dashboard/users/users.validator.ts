@@ -76,20 +76,23 @@ export const getAllUsersQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'search must be a string',
   }),
-  is_all: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_all must be a boolean',
+  is_all: Joi.string().default(false).messages({
+    'string.base': 'is_all must be a string',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at', 'username', 'email', 'first_name', 'last_name')
+  is_limited: Joi.string().default(false).messages({
+    'string.base': 'is_all must be a string',
+  }),
+  sort: Joi.string()
+    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'username', 'email', 'first_name', 'last_name')
     .default('created_at')
     .messages({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: created_at, updated_at, username, email, first_name, last_name',
     }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
-  }),
+  // sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
+  //   'string.base': 'sortOrder must be a string',
+  //   'any.only': 'sortOrder must be either "asc" or "desc"',
+  // }),
 });
 
 export const userIdParamsSchema = Joi.object({

@@ -36,7 +36,7 @@ export class BusinessUnitService {
       ? sortBy
       : 'created_at';
 
-    const [businessUnits, total] = await prisma.$transaction([
+    const [businessUnits, total] = await Promise.all([
       prisma.business_unit.findMany({
         skip,
         take,
@@ -84,7 +84,7 @@ export class BusinessUnitService {
       is_active = true,
     } = payload;
 
-    
+
 
     if (code) {
       const duplicateCode = await prisma.business_unit.findFirst({

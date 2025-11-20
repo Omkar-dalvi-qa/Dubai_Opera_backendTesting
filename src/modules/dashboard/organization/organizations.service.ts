@@ -32,7 +32,7 @@ export class OrganizationsService {
       ? sortBy
       : 'created_at';
 
-    const [organizations, total] = await prisma.$transaction([
+    const [organizations, total] = await Promise.all([
       prisma.organization.findMany({
         skip,
         take,
