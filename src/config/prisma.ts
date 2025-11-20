@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { config } from './env';
 import { logger } from './logger';
 
@@ -14,6 +15,9 @@ declare global {
 const prisma =
   globalThis.__prisma ||
   new PrismaClient({
+    adapter: new PrismaPg({
+      connectionString: config.DATABASE_URL,
+    }),
     log: config.IS_DEVELOPMENT
       ? [
           {
@@ -39,13 +43,8 @@ const prisma =
             level: 'error',
           },
         ],
-    datasources: {
-      db: {
-        url: config.DATABASE_URL,
-      },
-    },
     errorFormat: config.IS_DEVELOPMENT ? 'pretty' : 'minimal',
-  });
+  } as Prisma.PrismaClientOptions);
 
 // Performance monitoring - log slow queries (disabled for now due to type issues)
 // prisma.$on('query', (e: any) => {
