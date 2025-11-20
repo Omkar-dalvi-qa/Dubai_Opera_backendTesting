@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+// import { PrismaClient } from '@prisma/client';
+// const prisma = new PrismaClient();
+import { prisma } from '../../src/config/prisma';
 
 export async function seedRole(organization_id: string): Promise<string> {
   console.log('👑 Seeding Super Admin role...');

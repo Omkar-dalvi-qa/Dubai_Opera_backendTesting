@@ -1,6 +1,8 @@
 // prisma/seeds/businessUnit.seed.ts
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+// import { PrismaClient } from '@prisma/client';
+// const prisma = new PrismaClient();
+import { prisma } from '../../src/config/prisma';
+
 
 export async function seedBusinessUnits(organization_id: string) {
   console.log('➡️ Creating Business Units...');

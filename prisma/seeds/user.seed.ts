@@ -1,6 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+// import { PrismaClient } from '@prisma/client';
+// const prisma = new PrismaClient();
+import { prisma } from '../../src/config/prisma';
 import bcrypt from 'bcryptjs';
-const prisma = new PrismaClient();
 
 export async function seedUser(organization_id: string, role_id: string): Promise<void> {
   console.log('👤 Seeding Super Admin user...');

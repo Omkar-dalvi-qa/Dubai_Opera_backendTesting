@@ -1,13 +1,13 @@
-import { PrismaClient } from '@prisma/client';
+// import { PrismaClient } from '@prisma/client';
 import { Menu } from '../../src/types/index';
+import { prisma } from '../../src/config/prisma';
 
-const prisma = new PrismaClient();
 
 const menuSeed: Menu[] = [
   {
     path: '/',
     label: 'Dashboard',
-    icon: 'Airplay',
+    icon: 'Layout',
     sort_order: 1,
     permissions: {
       is_allowed: true,
@@ -16,12 +16,172 @@ const menuSeed: Menu[] = [
       update: true,
       delete: true,
     },
+    children: [
+      {
+        path: '/overview',
+        label: 'Overview',
+        icon: 'LayoutDashboard',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/revenue-summary',
+        label: 'Revenue Summary',
+        icon: 'DollarSign',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/slot-utilization',
+        label: 'Slot Utilization',
+        icon: 'CalendarDays',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/booking-summary',
+        label: 'Booking Summary',
+        icon: 'CalendarCheck',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/communication',
+        label: 'Communication',
+        icon: 'MessageSquare',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/shift-summary',
+        label: 'Shift Summary',
+        icon: 'Clock',
+        sort_order: 6,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
   },
   {
-    path: 'admin',
-    label: 'Admin',
-    icon: 'Airplay',
+    path: '/entity',
+    label: 'Entity',
+    icon: 'Database',
     sort_order: 2,
+    permissions: {
+      is_allowed: true,
+      read: true,
+      create: true,
+      update: true,
+      delete: true,
+    },
+    children: [
+      {
+        path: '/organization',
+        label: 'Organization',
+        icon: 'Building',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/business-unit',
+        label: 'Business Unit',
+        icon: 'Briefcase',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/location',
+        label: 'Location',
+        icon: 'MapPin',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/sub-location',
+        label: 'Sub Location',
+        icon: 'Map',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/tax-type',
+        label: 'Tax Type',
+        icon: 'Receipt',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  {
+    path: '/access-control',
+    label: 'Access Control',
+    icon: 'Shield',
+    sort_order: 3,
     permissions: {
       is_allowed: true,
       read: true,
@@ -33,7 +193,7 @@ const menuSeed: Menu[] = [
       {
         path: '/users',
         label: 'Users',
-        icon: 'Airplay',
+        icon: 'Users',
         sort_order: 1,
         permissions: {
           is_allowed: true,
@@ -46,7 +206,48 @@ const menuSeed: Menu[] = [
       {
         path: '/roles',
         label: 'Roles',
-        icon: 'Airplay',
+        icon: 'UserCog',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  {
+    path: '/masters',
+    label: 'Masters',
+    icon: 'Settings',
+    sort_order: 4,
+    permissions: {
+      is_allowed: true,
+      read: true,
+      create: true,
+      update: true,
+      delete: true,
+    },
+    children: [
+      {
+        path: '/country',
+        label: 'Country',
+        icon: 'Globe',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/city',
+        label: 'City',
+        icon: 'Building2',
         sort_order: 2,
         permissions: {
           is_allowed: true,
@@ -59,6 +260,50 @@ const menuSeed: Menu[] = [
     ],
   },
 ];
+
+async function syncMenuTree(
+  menuTree: Menu[],
+  businessUnitRoleId: string,
+) {
+  // 1) Flatten incoming seed paths
+  const seedPaths = new Set<string>();
+  const flatten = (menus: Menu[]) => {
+    for (const m of menus) {
+      seedPaths.add(m.path ?? '');
+      if (m.children) flatten(m.children);
+    }
+  };
+  flatten(menuTree);
+
+  // 2) Fetch all active menus from DB
+  const existingMenus = await prisma.menus.findMany({
+    where: { is_deleted: false },
+    select: { id: true, path: true },
+  });
+
+  // 3) Soft delete menus that are not in seed
+  const menusToDelete = existingMenus.filter(m => !seedPaths.has(m.path));
+
+  if (menusToDelete.length) {
+    const menuIds = menusToDelete.map(m => m.id);
+
+    await prisma.menus.updateMany({
+      where: { id: { in: menuIds } },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    await prisma.role_menu_access.updateMany({
+      where: { menu_id: { in: menuIds } },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    console.log("Deleted menus:", menuIds.length);
+  }
+
+  // 4) Now upsert the full tree
+  await upsertMenuTree(menuTree, businessUnitRoleId, null);
+}
+
 
 async function upsertMenuTree(
   menus: Menu[],
@@ -126,7 +371,8 @@ async function upsertMenuTree(
 
 export async function seedMenus(businessUnitRoleId: string): Promise<void> {
   console.log('📋 Seeding menus...');
-  await upsertMenuTree(menuSeed, businessUnitRoleId);
+  // await upsertMenuTree(menuSeed, businessUnitRoleId);
+  await syncMenuTree(menuSeed, businessUnitRoleId);
   console.log('✅ Menus seeded successfully.');
 }
 

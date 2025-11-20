@@ -4,12 +4,12 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  schemas  = ["public"]
 }
 
 // =======================================================
 // ENUMS
 // =======================================================
-
 
 enum DayOfWeek {
   MON
@@ -107,20 +107,20 @@ model organization_country_city_mapper {
 }
 
 model users {
-  id               String         @id @default(uuid())
-  username         String
-  email            String?
-  mobile           String?
-  first_name       String?
-  last_name        String?
-  password_hash    String
-  is_verified      Boolean        @default(false)
-  meta             Json?
-  last_login       DateTime?
-  role_id          String
-  role             roles          @relation(fields: [role_id], references: [id])
-  organization_id  String
-  organization     organization   @relation(fields: [organization_id], references: [id])
+  id              String       @id @default(uuid())
+  username        String
+  email           String?
+  mobile          String?
+  first_name      String?
+  last_name       String?
+  password_hash   String
+  is_verified     Boolean      @default(false)
+  meta            Json?
+  last_login      DateTime?
+  role_id         String
+  role            roles        @relation(fields: [role_id], references: [id])
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -132,27 +132,26 @@ model users {
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
 
-  userBusinessUnitMaps    user_business_unit_map[]
-  userLocationMaps        user_location_map[]
-  userSubLocationMaps     user_sub_location_map[]
-
+  userBusinessUnitMaps user_business_unit_map[]
+  userLocationMaps     user_location_map[]
+  userSubLocationMaps  user_sub_location_map[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
 
 // 🔹 User ↔ Business Unit Mapping
 model user_business_unit_map {
-  id               String         @id @default(uuid())
-  user_id          String
-  user             users          @relation(fields: [user_id], references: [id])
+  id      String @id @default(uuid())
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
 
   organization_id String
-  organization     organization   @relation(fields: [organization_id], references: [id])
+  organization    organization @relation(fields: [organization_id], references: [id])
 
   business_unit_id String
-  business_unit    business_unit  @relation(fields: [business_unit_id], references: [id])
-  created_at       DateTime       @default(now())
-  updated_at       DateTime       @updatedAt
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
 
   userLocationMaps user_location_map[]
 
@@ -161,18 +160,18 @@ model user_business_unit_map {
 
 // 🔹 User ↔ Location Mapping
 model user_location_map {
-  id           String    @id @default(uuid())
-  user_id      String
-  user         users     @relation(fields: [user_id], references: [id])
+  id      String @id @default(uuid())
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
 
   bu_map_id String
-  bu_map     user_business_unit_map  @relation(fields: [bu_map_id], references: [id])
+  bu_map    user_business_unit_map @relation(fields: [bu_map_id], references: [id])
 
-  location_id  String
-  location     location  @relation(fields: [location_id], references: [id])
+  location_id String
+  location    location @relation(fields: [location_id], references: [id])
 
-  created_at   DateTime  @default(now())
-  updated_at   DateTime  @updatedAt
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   userSubLocationMaps user_sub_location_map[]
 
@@ -181,19 +180,19 @@ model user_location_map {
 
 // 🔹 User ↔ Sub-location Mapping
 model user_sub_location_map {
-  id              String        @id @default(uuid())
-  user_id         String
-  user            users         @relation(fields: [user_id], references: [id])
+  id      String @id @default(uuid())
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
 
   loc_map_id String
-  loc_map     user_location_map  @relation(fields: [loc_map_id], references: [id])
-  
+  loc_map    user_location_map @relation(fields: [loc_map_id], references: [id])
+
   sub_location_id String
-  sub_location    sub_location  @relation(fields: [sub_location_id], references: [id])
-  
-  created_at      DateTime      @default(now())
-  updated_at      DateTime      @updatedAt
-  
+  sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
   @@unique([user_id, loc_map_id, sub_location_id])
 }
 
@@ -237,19 +236,21 @@ model business_unit {
   ticket_classes            ticket_class[]
   price_cards               price_card[]
   promotions                promotion[]
-  userBusinessUnitMaps     user_business_unit_map[]
+  userBusinessUnitMaps      user_business_unit_map[]
   business_unit_role_mapper business_unit_role_mapper[]
 }
 
 model business_unit_role_mapper {
-  id               String @id @default(uuid())
-  business_unit_id String?
-  organization_id  String
-  role_id          String
+  id String @id @default(uuid())
 
-  business_unit business_unit? @relation(fields: [business_unit_id], references: [id])
-  organization  organization  @relation(fields: [organization_id], references: [id])
-  role          roles         @relation(fields: [role_id], references: [id])
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
+  business_unit_id String?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
+
+  role_id String
+  role    roles  @relation(fields: [role_id], references: [id])
 
   is_active        Boolean            @default(true)
   is_deleted       Boolean            @default(false)
@@ -266,7 +267,7 @@ model menus {
   path       String
   label      String?
   icon       String?
-  sort_order Int      @default(0)
+  sort_order Int     @default(0)
 
   parent_id String?
   parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
@@ -282,12 +283,12 @@ model menus {
 }
 
 model role_menu_access {
-  id                     String @id @default(uuid())
+  id                     String  @id @default(uuid())
   bussiness_unit_role_id String?
   menu_id                String
 
   role business_unit_role_mapper? @relation(fields: [bussiness_unit_role_id], references: [id])
-  menu menus                     @relation(fields: [menu_id], references: [id])
+  menu menus                      @relation(fields: [menu_id], references: [id])
 
   is_allowed Boolean @default(true)
   can_read   Boolean @default(true)
