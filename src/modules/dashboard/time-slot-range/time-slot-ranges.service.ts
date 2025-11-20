@@ -4,63 +4,189 @@ import {
   TimeSlotRangePayload,
   UpdateTimeSlotRangePayload,
 } from './time-slot-ranges.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TimeSlotRangeService {
   async getAllTimeSlotRanges(params: GetAllTimeSlotRangesParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'start_time' },
+        { field: 'end_time' },
+      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.time_slot_range,
+    });
 
-    const whereClause: any = {
+    const whereClause = {
+      ...where,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
     };
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { start_time: { contains: search, mode: 'insensitive' } },
-        { end_time: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          start_time: true,
+          end_time: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [timeSlotRanges, total] = await Promise.all([
       prisma.time_slot_range.findMany({
         skip,
         take,
         where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        orderBy,
+        select: selectFields,
       }),
       prisma.time_slot_range.count({ where: whereClause }),
     ]);
 
-    return {
-      timeSlotRanges,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Time Slot Ranges',
+        key: 'time_slot_ranges',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'start_time',
+          title: 'Start Time',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'end_time',
+          title: 'End Time',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: timeSlotRanges,
     };
+
+    return { timeSlotRanges: dataToSend, total };
   }
 
-  async getTimeSlotRangeById(id: number) {
-    const timeSlotRange = await prisma.time_slot_range.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+  async getTimeSlotRangeById(id: string) {
+    let timeSlotRange = {};
+    if (id !== 'new') {
+      const timeSlotRangeData = await prisma.time_slot_range.findFirst({
+        where: { id: Number(id), is_deleted: false },
+      });
 
-    if (!timeSlotRange) {
-      throw new Error('Time slot range not found');
+      if (!timeSlotRangeData) {
+        throw new Error('Time slot range not found');
+      }
+
+      timeSlotRange = {
+        ...timeSlotRangeData,
+      };
     }
 
-    return timeSlotRange;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Time Slot Range',
+        key: 'time_slot_range',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'start_time',
+          label: 'Start Time',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'end_time',
+          label: 'End Time',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: timeSlotRange,
+    };
+
+    return dataToSend;
   }
 
   async createTimeSlotRange(payload: TimeSlotRangePayload) {

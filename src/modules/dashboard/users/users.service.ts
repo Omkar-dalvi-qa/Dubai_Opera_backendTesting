@@ -6,7 +6,6 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class UsersService {
-
   userWithoutPassword = {
     id: true,
     username: true,
@@ -18,7 +17,7 @@ export class UsersService {
     created_at: true,
     updated_at: true,
     role: true,
-  }
+  };
 
   // formatUser = (user: any) => ({
   //   ...user,
@@ -39,9 +38,7 @@ export class UsersService {
         { field: 'first_name' },
         { field: 'last_name' },
       ],
-      filterFields: [
-        { key: 'is_active', field: 'is_active', type: 'boolean' },
-      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -57,9 +54,9 @@ export class UsersService {
 
     const selectFields = is_limited
       ? {
-        id: true,
-        username: true,
-      }
+          id: true,
+          username: true,
+        }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -68,7 +65,7 @@ export class UsersService {
         take,
         where,
         orderBy,
-        select: selectFields
+        select: selectFields,
       }),
       prisma.users.count({ where }),
     ]);
@@ -78,23 +75,162 @@ export class UsersService {
       return rest;
     });
 
-    return { users: safeUsers, total, };
+    const dataToSend = {
+      pageHeader: {
+        title: 'Users',
+        key: 'users',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'username',
+          title: 'Username',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'email',
+          title: 'Email',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'mobile',
+          title: 'Mobile',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'first_name',
+          title: 'First Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'last_name',
+          title: 'Last Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: safeUsers,
+    };
+
+    return { users: dataToSend, total };
   }
 
   async getUserById(id: string) {
-    const user = await prisma.users.findFirst({
-      where: { id, is_deleted: false },
-    });
+    let user = {};
+    if (id !== 'new') {
+      const userData = await prisma.users.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!user) {
-      throw new Error('User not found');
+      if (!userData) {
+        throw new Error('User not found');
+      }
+
+      const { password_hash, ...userResponse } = userData;
+
+      user = {
+        ...userResponse,
+      };
     }
 
-    const { password_hash, ...userResponse } = user;
-
-    return {
-      ...userResponse,
+    const dataToSend = {
+      pageHeader: {
+        title: 'User',
+        key: 'user',
+      },
+      formFields: [
+        {
+          key: 'username',
+          label: 'Username',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'email',
+          label: 'Email',
+          type: 'email',
+          required: true,
+        },
+        {
+          key: 'mobile',
+          label: 'Mobile',
+          type: 'text',
+          required: true,
+          pattern: /^[0-9]{10}$/,
+        },
+        {
+          key: 'first_name',
+          label: 'First Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'last_name',
+          label: 'Last Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: user,
     };
+
+    return dataToSend;
   }
 
   async createUser(payload: CreateUserPayload) {

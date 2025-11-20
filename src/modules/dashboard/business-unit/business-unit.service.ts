@@ -4,69 +4,273 @@ import {
   GetAllBusinessUnitsParams,
   UpdateBusinessUnitPayload,
 } from './business-unit.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class BusinessUnitService {
   async getAllBusinessUnits(params: GetAllBusinessUnitsParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder, organization_id } = params;
+    const { page, limit, search, sort, is_all, is_limited, organization_id } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'code' },
+        { field: 'city' },
+        { field: 'country' },
+        { field: 'phone_primary' },
+      ],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'organization_id', field: 'organization_id', type: 'string' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.business_unit,
+    });
 
-    const whereClause: any = {
+    const where = {
+      ...queryWhere,
       is_deleted: false,
-      ...(is_all ? {} : { active: true }),
+      ...(organization_id ? { organization_id } : {}),
     };
 
-    if (organization_id) {
-      whereClause.organization_id = organization_id;
-    }
-
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { city: { contains: search, mode: 'insensitive' } },
-        { country: { contains: search, mode: 'insensitive' } },
-        { phone_primary: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name', 'code'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          code: true,
+          description: true,
+          address_line1: true,
+          city: true,
+          country: true,
+          timezone: true,
+          phone_primary: true,
+          is_franchise: true,
+          is_active: true,
+          organization_id: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [businessUnits, total] = await Promise.all([
       prisma.business_unit.findMany({
         skip,
         take,
-        where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        where,
+        orderBy,
+        select: selectFields,
       }),
-      prisma.business_unit.count({ where: whereClause }),
+      prisma.business_unit.count({ where }),
     ]);
 
-    return {
-      businessUnits,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Business Units',
+        key: 'business_units',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 200,
+          sortable: false,
+        },
+        {
+          key: 'city',
+          title: 'City',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'country',
+          title: 'Country',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'phone_primary',
+          title: 'Phone',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_franchise',
+          title: 'Franchise',
+          type: 'boolean',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: businessUnits,
     };
+
+    return { businessUnits: dataToSend, total };
   }
 
   async getBusinessUnitById(id: string) {
-    const businessUnit = await prisma.business_unit.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let businessUnit = {};
+    if (id !== 'new') {
+      const businessUnitData = await prisma.business_unit.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!businessUnit) {
-      throw new Error('Business unit not found');
+      if (!businessUnitData) {
+        throw new Error('Business unit not found');
+      }
+
+      businessUnit = {
+        ...businessUnitData,
+      };
     }
 
-    return businessUnit;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Business Unit',
+        key: 'business_unit',
+      },
+      formFields: [
+        {
+          key: 'organization_id',
+          label: 'Organization',
+          type: 'select',
+          required: true,
+        },
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'code',
+          label: 'Code',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'description',
+          label: 'Description',
+          type: 'textarea',
+          required: false,
+        },
+        {
+          key: 'address_line1',
+          label: 'Address',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'city',
+          label: 'City',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'country',
+          label: 'Country',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'timezone',
+          label: 'Timezone',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'phone_primary',
+          label: 'Phone',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'is_franchise',
+          label: 'Franchise',
+          type: 'switch',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: businessUnit,
+    };
+
+    return dataToSend;
   }
 
   async createBusinessUnit(payload: BusinessUnitPayload) {

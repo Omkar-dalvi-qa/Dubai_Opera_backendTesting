@@ -14,8 +14,8 @@ export interface GetAllTicketClassesParams {
   limit: number;
   search: string;
   is_all: boolean;
-  sortBy: string;
-  sortOrder: 'asc' | 'desc';
+  sort: string;
+  is_limited: boolean;
   business_unit_id?: string | null;
 }
 

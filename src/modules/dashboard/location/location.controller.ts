@@ -10,11 +10,11 @@ export class LocationController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
         business_unit_id,
       } = req.query;
 
@@ -23,20 +23,26 @@ export class LocationController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
         business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
       });
 
-      res.paginated(
-        locations,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Locations fetched successfully'
-      );
+      if (is_all) {
+        res.success(
+          locations.data,
+          'Locations fetched successfully'
+        )
+      } else {
+        res.paginated(
+          locations,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Locations fetched successfully',
+        );
+      }
     } catch (error) {
-      console.log("error in getAllLocations ====>",error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

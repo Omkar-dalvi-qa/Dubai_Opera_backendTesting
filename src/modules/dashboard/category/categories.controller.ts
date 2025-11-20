@@ -10,11 +10,11 @@ export class CategoryController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const { categories, total } = await categoryService.getAllCategories({
@@ -22,17 +22,24 @@ export class CategoryController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       });
 
-      res.paginated(
-        categories,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Categories fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          categories.data,
+          'Categories fetched successfully'
+        )
+      } else {
+        res.paginated(
+          categories,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Categories fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

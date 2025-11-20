@@ -11,11 +11,11 @@ export class BusinessUnitController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
         organization_id,
       } = req.query;
 
@@ -24,17 +24,25 @@ export class BusinessUnitController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
         organization_id: organization_id ? String(organization_id) : undefined,
       });
 
-      res.paginated(
-        businessUnits,
-        Number(page),
-        Number(limit),
-        Number(total)
-      );
+      if (is_all) {
+        res.success(
+          businessUnits.data,
+          'Business units fetched successfully'
+        )
+      } else {
+        res.paginated(
+          businessUnits,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Business units fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

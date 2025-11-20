@@ -91,7 +91,7 @@ declare global {
   namespace Express {
     interface Response {
       success<T>(data: T, message?: string, statusCode?: number): this;
-      paginated<T>(data: T[], page: number, limit: number, total: number, message?: string): this;
+      paginated<T>(data: any, page: number, limit: number, total: number, message?: string): this;
       fail(message: string, statusCode?: number, data?: Record<string, unknown>): this;
       created<T>(data: T, message?: string): this;
       noContent(message?: string): this;

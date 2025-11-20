@@ -10,11 +10,11 @@ export class SubLocationController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
         location_id,
       } = req.query;
 
@@ -23,18 +23,25 @@ export class SubLocationController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
         location_id: location_id ? String(location_id) : undefined,
       });
 
-      res.paginated(
-        subLocations,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Sub locations fetched successfully'
-      );
+      if (is_all) {
+        res.success(
+          subLocations.data,
+          'Sub locations fetched successfully'
+        )
+      } else {
+        res.paginated(
+          subLocations,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Sub locations fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

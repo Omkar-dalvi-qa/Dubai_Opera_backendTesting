@@ -1,68 +1,236 @@
-
 import { prisma } from '../../../config/prisma';
 import {
   GetAllOrganizationsParams,
   OrganizationPayload,
   UpdateOrganizationPayload,
 } from './organizations.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class OrganizationsService {
   async getAllOrganizations(params: GetAllOrganizationsParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'code' },
+        { field: 'address_line1' },
+        { field: 'phone_primary' },
+      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.organization,
+    });
 
-    const whereClause: any = {
+    const whereClause = {
+      ...where,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
     };
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { address_line1: { contains: search, mode: 'insensitive' } },
-        { phone_primary: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name', 'code'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          code: true,
+          base_currency: true,
+          timezone: true,
+          address_line1: true,
+          phone_primary: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [organizations, total] = await Promise.all([
       prisma.organization.findMany({
         skip,
         take,
         where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        orderBy,
+        select: selectFields,
       }),
       prisma.organization.count({ where: whereClause }),
     ]);
 
-    return {
-      organizations,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Organizations',
+        key: 'organizations',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'base_currency',
+          title: 'Base Currency',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'timezone',
+          title: 'Timezone',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'address_line1',
+          title: 'Address',
+          type: 'text',
+          width: 200,
+          sortable: false,
+        },
+        {
+          key: 'phone_primary',
+          title: 'Phone',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: organizations,
     };
+
+    return { organizations: dataToSend, total };
   }
 
   async getOrganizationById(id: string) {
-    const organization = await prisma.organization.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let organization = {};
+    if (id !== 'new') {
+      const organizationData = await prisma.organization.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!organization) {
-      throw new Error('Organization not found');
+      if (!organizationData) {
+        throw new Error('Organization not found');
+      }
+
+      organization = {
+        ...organizationData,
+      };
     }
 
-    return organization;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Organization',
+        key: 'organization',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'code',
+          label: 'Code',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'base_currency',
+          label: 'Base Currency',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'timezone',
+          label: 'Timezone',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'address_line1',
+          label: 'Address',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'phone_primary',
+          label: 'Phone',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: organization,
+    };
+
+    return dataToSend;
   }
 
   async createOrganization(payload: OrganizationPayload) {

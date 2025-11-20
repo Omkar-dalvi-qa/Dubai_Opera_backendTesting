@@ -10,11 +10,11 @@ export class TicketClassController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
         business_unit_id,
       } = req.query;
 
@@ -23,18 +23,25 @@ export class TicketClassController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
         business_unit_id: business_unit_id ? String(business_unit_id) : null,
       });
 
-      res.paginated(
-        ticketClasses,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Ticket classes fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          ticketClasses.data,
+          'Ticket classes fetched successfully'
+        )
+      } else {
+        res.paginated(
+          ticketClasses,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Ticket classes fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

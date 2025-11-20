@@ -5,65 +5,255 @@ import {
   GetAllAggregatorsParams,
   UpdateAggregatorPayload,
 } from './aggregators.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class AggregatorService {
   async getAllAggregators(params: GetAllAggregatorsParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'code' },
+        { field: 'commission_type' },
+        { field: 'support_email' },
+        { field: 'support_phone' },
+      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.aggregator,
+    });
 
-    const whereClause: any = {
+    const whereClause = {
+      ...where,
       is_deleted: false,
-      ...(is_all ? {} : { active: true }),
     };
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { commission_type: { contains: search, mode: 'insensitive' } },
-        { support_email: { contains: search, mode: 'insensitive' } },
-        { support_phone: { contains: search, mode: 'insensitive' } },
-      ];
-    }
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          code: true,
+          commission_type: true,
+          commission_definition: true,
+          api_credentials: true,
+          integration_details: true,
+          support_email: true,
+          support_phone: true,
+          rate_override_allowed: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
-    const orderableFields = ['created_at', 'updated_at', 'name', 'code'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
-
-    const [aggregators, total] = await prisma.$transaction([
+    const [aggregators, total] = await Promise.all([
       prisma.aggregator.findMany({
         skip,
         take,
         where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        orderBy,
+        select: selectFields,
       }),
       prisma.aggregator.count({ where: whereClause }),
     ]);
 
-    return {
-      aggregators,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Aggregators',
+        key: 'aggregators',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'commission_type',
+          title: 'Commission Type',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'support_email',
+          title: 'Support Email',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'support_phone',
+          title: 'Support Phone',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'rate_override_allowed',
+          title: 'Rate Override Allowed',
+          type: 'boolean',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: aggregators,
     };
+
+    return { aggregators: dataToSend, total };
   }
 
   async getAggregatorById(id: string) {
-    const aggregator = await prisma.aggregator.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let aggregator = {};
+    if (id !== 'new') {
+      const aggregatorData = await prisma.aggregator.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!aggregator) {
-      throw new Error('Aggregator not found');
+      if (!aggregatorData) {
+        throw new Error('Aggregator not found');
+      }
+
+      aggregator = {
+        ...aggregatorData,
+      };
     }
 
-    return aggregator;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Aggregator',
+        key: 'aggregator',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'code',
+          label: 'Code',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'commission_type',
+          label: 'Commission Type',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'commission_definition',
+          label: 'Commission Definition',
+          type: 'json',
+          required: false,
+        },
+        {
+          key: 'api_credentials',
+          label: 'API Credentials',
+          type: 'json',
+          required: false,
+        },
+        {
+          key: 'integration_details',
+          label: 'Integration Details',
+          type: 'json',
+          required: false,
+        },
+        {
+          key: 'support_email',
+          label: 'Support Email',
+          type: 'email',
+          required: false,
+        },
+        {
+          key: 'support_phone',
+          label: 'Support Phone',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'rate_override_allowed',
+          label: 'Rate Override Allowed',
+          type: 'switch',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: aggregator,
+    };
+
+    return dataToSend;
   }
 
   async createAggregator(payload: AggregatorPayload) {
@@ -115,7 +305,7 @@ export class AggregatorService {
         support_email: support_email ?? null,
         support_phone: support_phone ?? null,
         rate_override_allowed,
-        is_active: active,
+        is_active: active ?? true,
         is_deleted: false,
       },
     });
@@ -195,7 +385,7 @@ export class AggregatorService {
       updateData.rate_override_allowed = payload.rate_override_allowed;
     }
     if (payload.active !== undefined) {
-      updateData.active = payload.active;
+      updateData.is_active = payload.active;
     }
 
     const updatedAggregator = await prisma.aggregator.update({

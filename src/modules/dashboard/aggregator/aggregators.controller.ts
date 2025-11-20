@@ -10,11 +10,11 @@ export class AggregatorController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const { aggregators, total } = await aggregatorService.getAllAggregators({
@@ -22,16 +22,24 @@ export class AggregatorController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       });
 
-      res.paginated(
-        aggregators,
-        Number(page),
-        Number(limit),
-        Number(total)
-      );
+      if (is_all) {
+        res.success(
+          aggregators.data,
+          'Aggregators fetched successfully'
+        )
+      } else {
+        res.paginated(
+          aggregators,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Aggregators fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

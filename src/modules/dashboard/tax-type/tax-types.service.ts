@@ -1,72 +1,225 @@
-
-
 import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
 import { GetAllTaxTypesParams, TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 function toDecimal(value: string | number | undefined) {
   if (value === undefined) {
-    return undefined;
+    throw new Error('Value is required');
   }
   return new Decimal(typeof value === 'string' ? value : value.toString());
 }
 
 export class TaxTypeService {
   async getAllTaxTypes(params: GetAllTaxTypesParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'code' },
+        { field: 'description' },
+      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.tax_type,
+    });
 
-    const whereClause: any = {
+    const whereClause = {
+      ...where,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
     };
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name', 'code'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          code: true,
+          description: true,
+          value: true,
+          type: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [taxTypes, total] = await Promise.all([
       prisma.tax_type.findMany({
         skip,
         take,
         where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        orderBy,
+        select: selectFields,
       }),
       prisma.tax_type.count({ where: whereClause }),
     ]);
 
-    return {
-      taxTypes,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Tax Types',
+        key: 'tax_types',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 200,
+          sortable: false,
+        },
+        {
+          key: 'value',
+          title: 'Value',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'type',
+          title: 'Type',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: taxTypes,
     };
+
+    return { taxTypes: dataToSend, total };
   }
 
   async getTaxTypeById(id: string) {
-    const taxType = await prisma.tax_type.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let taxType = {};
+    if (id !== 'new') {
+      const taxTypeData = await prisma.tax_type.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!taxType) {
-      throw new Error('Tax type not found');
+      if (!taxTypeData) {
+        throw new Error('Tax type not found');
+      }
+
+      taxType = {
+        ...taxTypeData,
+      };
     }
 
-    return taxType;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Tax Type',
+        key: 'tax_type',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'code',
+          label: 'Code',
+          type: 'text',
+          required: false,
+        },
+        {
+          key: 'description',
+          label: 'Description',
+          type: 'textarea',
+          required: false,
+        },
+        {
+          key: 'value',
+          label: 'Value',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'type',
+          label: 'Type',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: taxType,
+    };
+
+    return dataToSend;
   }
 
   async createTaxType(payload: TaxTypePayload) {
@@ -101,7 +254,7 @@ export class TaxTypeService {
         name,
         code: code ?? null,
         description: description ?? null,
-        value: 'test',
+        value: toDecimal(payload.value),
         type,
         is_active,
         is_deleted: false,

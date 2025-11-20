@@ -4,62 +4,174 @@ import {
   GetAllCategoriesParams,
   UpdateCategoryPayload,
 } from './categories.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class CategoryService {
   async getAllCategories(params: GetAllCategoriesParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'description' },
+      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.category,
+    });
 
-    const whereClause: any = {
+    const whereClause = {
+      ...where,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
     };
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          description: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [categories, total] = await Promise.all([
       prisma.category.findMany({
         skip,
         take,
         where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        orderBy,
+        select: selectFields,
       }),
       prisma.category.count({ where: whereClause }),
     ]);
 
-    return {
-      categories,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Categories',
+        key: 'categories',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 200,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: categories,
     };
+
+    return { categories: dataToSend, total };
   }
 
   async getCategoryById(id: string) {
-    const category = await prisma.category.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let category = {};
+    if (id !== 'new') {
+      const categoryData = await prisma.category.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!category) {
-      throw new Error('Category not found');
+      if (!categoryData) {
+        throw new Error('Category not found');
+      }
+
+      category = {
+        ...categoryData,
+      };
     }
 
-    return category;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Category',
+        key: 'category',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'description',
+          label: 'Description',
+          type: 'textarea',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: category,
+    };
+
+    return dataToSend;
   }
 
   async createCategory(payload: CategoryPayload) {

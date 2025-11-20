@@ -6,63 +6,170 @@ import {
   SubLocationPayload,
   UpdateSubLocationPayload,
 } from './sub-location.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class SubLocationService {
   async getAllSubLocations(params: GetAllSubLocationsParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder, location_id } = params;
+    const { page, limit, search, sort, is_all, is_limited, location_id } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+      ],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'location_id', field: 'location_id', type: 'string' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.sub_location,
+    });
 
-    const whereClause: Prisma.sub_locationWhereInput = {
+    const where = {
+      ...queryWhere,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
+      ...(location_id ? { location_id } : {}),
     };
 
-    if (location_id) {
-      whereClause.location_id = location_id;
-    }
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          is_active: true,
+          location_id: true,
+          created_at: true,
+          updated_at: true,
+        };
 
-    if (search) {
-      whereClause.OR = [{ name: { contains: search, mode: 'insensitive' } }];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
-
-    const [subLocations, total] = await prisma.$transaction([
+    const [subLocations, total] = await Promise.all([
       prisma.sub_location.findMany({
         skip,
         take,
-        where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        where,
+        orderBy,
+        select: selectFields,
       }),
-      prisma.sub_location.count({ where: whereClause }),
+      prisma.sub_location.count({ where }),
     ]);
 
-    return {
-      subLocations,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Sub Locations',
+        key: 'sub_locations',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: subLocations,
     };
+
+    return { subLocations: dataToSend, total };
   }
 
   async getSubLocationById(id: string) {
-    const subLocation = await prisma.sub_location.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let subLocation = {};
+    if (id !== 'new') {
+      const subLocationData = await prisma.sub_location.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!subLocation) {
-      throw new Error('Sub location not found');
+      if (!subLocationData) {
+        throw new Error('Sub location not found');
+      }
+
+      subLocation = {
+        ...subLocationData,
+      };
     }
 
-    return subLocation;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Sub Location',
+        key: 'sub_location',
+      },
+      formFields: [
+        {
+          key: 'location_id',
+          label: 'Location',
+          type: 'select',
+          required: true,
+        },
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: subLocation,
+    };
+
+    return dataToSend;
   }
 
   async createSubLocation(payload: SubLocationPayload) {

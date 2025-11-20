@@ -4,66 +4,185 @@ import {
   TicketClassPayload,
   UpdateTicketClassPayload,
 } from './ticket-classes.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TicketClassService {
   async getAllTicketClasses(params: GetAllTicketClassesParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder, business_unit_id } = params;
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'name' },
+        { field: 'description' },
+      ],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.ticket_class,
+    });
 
-    const whereClause: any = {
+    const where = {
+      ...queryWhere,
       is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
+      ...(typeof business_unit_id !== 'undefined' ? { business_unit_id: business_unit_id ?? null } : {}),
     };
 
-    if (typeof business_unit_id !== 'undefined') {
-      whereClause.business_unit_id = business_unit_id ?? null;
-    }
-
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'name'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number])
-      ? sortBy
-      : 'created_at';
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          description: true,
+          is_active: true,
+          business_unit_id: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [ticketClasses, total] = await Promise.all([
       prisma.ticket_class.findMany({
         skip,
         take,
-        where: whereClause,
-        orderBy: {
-          [sortField]: sortOrder,
-        },
+        where,
+        orderBy,
+        select: selectFields,
       }),
-      prisma.ticket_class.count({ where: whereClause }),
+      prisma.ticket_class.count({ where }),
     ]);
 
-    return {
-      ticketClasses,
-      total,
+    const dataToSend = {
+      pageHeader: {
+        title: 'Ticket Classes',
+        key: 'ticket_classes',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 200,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: ticketClasses,
     };
+
+    return { ticketClasses: dataToSend, total };
   }
 
   async getTicketClassById(id: string) {
-    const ticketClass = await prisma.ticket_class.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
-    });
+    let ticketClass = {};
+    if (id !== 'new') {
+      const ticketClassData = await prisma.ticket_class.findFirst({
+        where: { id, is_deleted: false },
+      });
 
-    if (!ticketClass) {
-      throw new Error('Ticket class not found');
+      if (!ticketClassData) {
+        throw new Error('Ticket class not found');
+      }
+
+      ticketClass = {
+        ...ticketClassData,
+      };
     }
 
-    return ticketClass;
+    const dataToSend = {
+      pageHeader: {
+        title: 'Ticket Class',
+        key: 'ticket_class',
+      },
+      formFields: [
+        {
+          key: 'business_unit_id',
+          label: 'Business Unit',
+          type: 'select',
+          required: false,
+        },
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'description',
+          label: 'Description',
+          type: 'textarea',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: ticketClass,
+    };
+
+    return dataToSend;
   }
 
   async createTicketClass(payload: TicketClassPayload) {

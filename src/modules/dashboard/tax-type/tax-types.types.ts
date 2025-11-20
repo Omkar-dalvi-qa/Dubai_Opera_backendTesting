@@ -18,8 +18,8 @@ export interface GetAllTaxTypesParams {
   limit: number;
   search: string;
   is_all: boolean;
-  sortBy: string;
-  sortOrder: 'asc' | 'desc';
+  sort: string;
+  is_limited: boolean;
 }
 
 export interface TaxTypePayload {

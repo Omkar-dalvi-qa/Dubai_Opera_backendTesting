@@ -16,11 +16,11 @@ export class OrganizationsController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const { organizations, total } = await organizationsService.getAllOrganizations({
@@ -28,17 +28,24 @@ export class OrganizationsController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       });
 
-      res.paginated(
-        organizations,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Organizations fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          organizations.data,
+          'Organizations fetched successfully'
+        )
+      } else {
+        res.paginated(
+          organizations,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Organizations fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

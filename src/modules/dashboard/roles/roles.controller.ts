@@ -11,11 +11,11 @@ export class RolesController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const user = req.user;
@@ -25,17 +25,24 @@ export class RolesController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       }, user);
 
-      res.paginated(
-        roles,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Roles fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          roles.data,
+          'Roles fetched successfully'
+        )
+      } else {
+        res.paginated(
+          roles,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Roles fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

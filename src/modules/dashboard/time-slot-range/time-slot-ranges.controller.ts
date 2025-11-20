@@ -10,11 +10,11 @@ export class TimeSlotRangeController {
     try {
       const {
         page = 1,
-        limit = 10,
-        search = '',
-        is_all = false,
-        sortBy = 'created_at',
-        sortOrder = 'desc',
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
       } = req.query;
 
       const { timeSlotRanges, total } = await timeSlotRangeService.getAllTimeSlotRanges({
@@ -22,17 +22,24 @@ export class TimeSlotRangeController {
         limit: Number(limit),
         search: String(search),
         is_all: Boolean(is_all),
-        sortBy: String(sortBy),
-        sortOrder: String(sortOrder) as 'asc' | 'desc',
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
       });
 
-      res.paginated(
-        timeSlotRanges,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Time slot ranges fetched successfully',
-      );
+      if (is_all) {
+        res.success(
+          timeSlotRanges.data,
+          'Time slot ranges fetched successfully'
+        )
+      } else {
+        res.paginated(
+          timeSlotRanges,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Time slot ranges fetched successfully',
+        );
+      }
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }
@@ -41,7 +48,7 @@ export class TimeSlotRangeController {
   async getTimeSlotRangeById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(Number(id));
+      const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(String(id));
       res.success(timeSlotRange, 'Time slot range found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

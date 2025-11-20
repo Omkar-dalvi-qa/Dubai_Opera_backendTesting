@@ -28,7 +28,7 @@ export class UsersController {
 
       if (is_all) {
         res.success(
-          users,
+          users.data,
           'Users fetched successfully'
         )
       } else {

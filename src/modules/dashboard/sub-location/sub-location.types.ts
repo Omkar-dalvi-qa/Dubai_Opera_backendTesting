@@ -13,8 +13,8 @@ export interface GetAllSubLocationsParams {
   limit: number;
   search: string;
   is_all: boolean;
-  sortBy: string;
-  sortOrder: 'asc' | 'desc';
+  sort: string;
+  is_limited: boolean;
   location_id?: string | undefined;
 }
 
