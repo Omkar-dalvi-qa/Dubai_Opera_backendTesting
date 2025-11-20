@@ -8,7 +8,7 @@ export class RolesService {
 
     const organizationId = user.organization.id;
     const businessUnitId = user.business_unit.id;
-    const roleId = user.role.id;
+    // const roleId = user.role.id;
 
     const skip = (Number(page) - 1) * Number(limit);
     const take = Number(limit);

@@ -115,7 +115,7 @@ export class AggregatorService {
         support_email: support_email ?? null,
         support_phone: support_phone ?? null,
         rate_override_allowed,
-        active,
+        is_active: active,
         is_deleted: false,
       },
     });
@@ -222,7 +222,7 @@ export class AggregatorService {
       where: { id },
       data: {
         is_deleted: true,
-        active: false,
+        is_active: false,
       },
     });
 

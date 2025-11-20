@@ -58,6 +58,7 @@ model organization {
   roles                          roles[]
   organizationCountryCityMappers organization_country_city_mapper[]
   business_unit_role_mapper      business_unit_role_mapper[]
+  userBusinessUnitMaps           user_business_unit_map[]
 }
 
 model country {
@@ -120,12 +121,6 @@ model users {
   role             roles          @relation(fields: [role_id], references: [id])
   organization_id  String
   organization     organization   @relation(fields: [organization_id], references: [id])
-  // business_unit_id String?
-  // business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-  // location_id      String?
-  // location         location?      @relation(fields: [location_id], references: [id])
-  // sub_location_id  String?
-  // sub_location     sub_location?  @relation(fields: [sub_location_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -137,56 +132,69 @@ model users {
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
 
+  userBusinessUnitMaps    user_business_unit_map[]
+  userLocationMaps        user_location_map[]
+  userSubLocationMaps     user_sub_location_map[]
+
+
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
 
 // 🔹 User ↔ Business Unit Mapping
 model user_business_unit_map {
-  id               BigInt         @id @default(autoincrement())
+  id               String         @id @default(uuid())
   user_id          String
+  user             users          @relation(fields: [user_id], references: [id])
+
   organization_id String
+  organization     organization   @relation(fields: [organization_id], references: [id])
+
   business_unit_id String
+  business_unit    business_unit  @relation(fields: [business_unit_id], references: [id])
   created_at       DateTime       @default(now())
   updated_at       DateTime       @updatedAt
 
-  user             users          @relation(fields: [user_id], references: [id])
-  organization     organization   @relation(fields: [organization_id], references: [id])
-  business_unit    business_unit  @relation(fields: [business_unit_id], references: [id])
-  @@unique([user_id, organization_id, business_unit_id]) // prevent duplicates
+  userLocationMaps user_location_map[]
+
+  @@unique([user_id, organization_id, business_unit_id])
 }
 
 // 🔹 User ↔ Location Mapping
 model user_location_map {
-  id           BigInt    @id @default(autoincrement())
+  id           String    @id @default(uuid())
   user_id      String
-  business_unit_id String
+  user         users     @relation(fields: [user_id], references: [id])
+
+  bu_map_id String
+  bu_map     user_business_unit_map  @relation(fields: [bu_map_id], references: [id])
+
   location_id  String
+  location     location  @relation(fields: [location_id], references: [id])
 
   created_at   DateTime  @default(now())
   updated_at   DateTime  @updatedAt
 
-  user         users     @relation(fields: [user_id], references: [id])
-  location     location  @relation(fields: [location_id], references: [id])
-  business_unit    business_unit  @relation(fields: [business_unit_id], references: [id])
+  userSubLocationMaps user_sub_location_map[]
 
-  @@unique([user_id, location_id])
+  @@unique([user_id, bu_map_id, location_id])
 }
 
 // 🔹 User ↔ Sub-location Mapping
 model user_sub_location_map {
-  id              BigInt        @id @default(autoincrement())
+  id              String        @id @default(uuid())
   user_id         String
-  location_id String
+  user            users         @relation(fields: [user_id], references: [id])
+
+  loc_map_id String
+  loc_map     user_location_map  @relation(fields: [loc_map_id], references: [id])
+  
   sub_location_id String
+  sub_location    sub_location  @relation(fields: [sub_location_id], references: [id])
   
   created_at      DateTime      @default(now())
   updated_at      DateTime      @updatedAt
-
-  user            users         @relation(fields: [user_id], references: [id])
-  location        location      @relation(fields: [location_id], references: [id])
-  sub_location    sub_location  @relation(fields: [sub_location_id], references: [id])
-
-  @@unique([user_id, sub_location_id])
+  
+  @@unique([user_id, loc_map_id, sub_location_id])
 }
 
 model roles {
@@ -194,8 +202,8 @@ model roles {
   name        String
   description String?
 
-  organization_id String?
-  organization    organization? @relation(fields: [organization_id], references: [id])
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -229,17 +237,17 @@ model business_unit {
   ticket_classes            ticket_class[]
   price_cards               price_card[]
   promotions                promotion[]
-  users                     users[]
+  userBusinessUnitMaps     user_business_unit_map[]
   business_unit_role_mapper business_unit_role_mapper[]
 }
 
 model business_unit_role_mapper {
   id               String @id @default(uuid())
-  business_unit_id String
+  business_unit_id String?
   organization_id  String
   role_id          String
 
-  business_unit business_unit @relation(fields: [business_unit_id], references: [id])
+  business_unit business_unit? @relation(fields: [business_unit_id], references: [id])
   organization  organization  @relation(fields: [organization_id], references: [id])
   role          roles         @relation(fields: [role_id], references: [id])
 
@@ -314,6 +322,7 @@ model location {
   sub_locations      sub_location[]
   location_tax_types location_tax_type[]
   products           product[]
+  userLocationMaps   user_location_map[]
   // users              users[]
 }
 
@@ -331,6 +340,7 @@ model sub_location {
   products               product[]
   tickets                ticket[]
   terminals              terminal[]
+  userSubLocationMaps    user_sub_location_map[]
   // users                  users[]
 }
 
@@ -682,7 +692,7 @@ model reservation_item {
 // PAYMENTS & TRANSACTIONS
 // =======================================================
 model payment_mode {
-  id          BigInt   @id @default(autoincrement())
+  id          String   @id @default(uuid())
   name        String
   code        String?  @unique
   description String?
@@ -725,9 +735,9 @@ model transaction_master {
 }
 
 model transaction_payment {
-  id                     BigInt   @id @default(autoincrement())
+  id                     String   @id @default(uuid())
   transaction_id         String
-  payment_mode_id        BigInt?
+  payment_mode_id        String?
   reference_number       String?
   gateway_name           String?
   gateway_transaction_id String?
@@ -747,9 +757,9 @@ model transaction_payment {
 }
 
 model payment_gateway_log {
-  id               BigInt   @id @default(autoincrement())
+  id               String   @id @default(uuid())
   transaction_id   String
-  payment_id       BigInt?
+  payment_id       String?
   request_type     String?
   request_payload  Json?
   response_payload Json?
@@ -792,7 +802,7 @@ model ticket {
 
 model media_definition {
   id                String   @id @default(uuid())
-  organization_id   BigInt?
+  organization_id   String?
   business_unit_id  String?
   name              String
   description       String?
@@ -980,7 +990,7 @@ model print_template {
 }
 
 model print_layout_element {
-  id            BigInt   @id @default(autoincrement())
+  id            String   @id @default(uuid())
   template_id   String
   element_type  String
   x_position    Float?
@@ -999,7 +1009,7 @@ model print_layout_element {
 }
 
 model print_job {
-  id                BigInt   @id @default(autoincrement())
+  id                String   @id @default(uuid())
   transaction_id    String?
   ticket_id         String?
   printer_device_id String?
@@ -1120,7 +1130,7 @@ model bank_offer {
   name                   String
   bank_name              String
   card_network           String?
-  payment_mode_id        BigInt?
+  payment_mode_id        String?
   discount_type          String
   discount_value         Decimal  @default(0)
   max_discount_amount    Decimal?
@@ -1215,7 +1225,7 @@ model voucher_master {
 }
 
 model voucher_redemption {
-  id                  BigInt   @id @default(autoincrement())
+  id                  String   @id @default(uuid())
   voucher_id          String
   transaction_id      String
   redeemed_amount     Decimal  @default(0)
@@ -1230,7 +1240,7 @@ model voucher_redemption {
 }
 
 model offer_application_log {
-  id              BigInt   @id @default(autoincrement())
+  id              String   @id @default(uuid())
   transaction_id  String
   offer_type      String
   reference_id    String?
@@ -1250,7 +1260,7 @@ model offer_application_log {
 // =======================================================
 model email_log {
   id                  String    @id @default(uuid())
-  organization_id     BigInt?
+  organization_id     String?
   business_unit_id    String?
   to_email            String
   to_name             String?
@@ -1279,7 +1289,7 @@ model email_log {
 
 model sms_log {
   id                  String    @id @default(uuid())
-  organization_id     BigInt?
+  organization_id     String?
   business_unit_id    String?
   to_phone            String
   to_name             String?

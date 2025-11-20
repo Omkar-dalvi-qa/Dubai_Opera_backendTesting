@@ -1,7 +1,11 @@
 import { Prisma } from '@prisma/client';
 
 import { prisma } from '../../../config/prisma';
-import { GetAllSubLocationsParams, SubLocationPayload, UpdateSubLocationPayload } from './sub-location.types';
+import {
+  GetAllSubLocationsParams,
+  SubLocationPayload,
+  UpdateSubLocationPayload,
+} from './sub-location.types';
 
 export class SubLocationService {
   async getAllSubLocations(params: GetAllSubLocationsParams) {
@@ -20,9 +24,7 @@ export class SubLocationService {
     }
 
     if (search) {
-      whereClause.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-      ];
+      whereClause.OR = [{ name: { contains: search, mode: 'insensitive' } }];
     }
 
     const orderableFields = ['created_at', 'updated_at', 'name'] as const;
@@ -64,11 +66,7 @@ export class SubLocationService {
   }
 
   async createSubLocation(payload: SubLocationPayload) {
-    const {
-      location_id,
-      name,
-      is_active = true,
-    } = payload;
+    const { location_id, name, is_active = true } = payload;
 
     const location = await prisma.location.findFirst({
       where: {
@@ -106,6 +104,11 @@ export class SubLocationService {
   }
 
   async updateSubLocation(id: string, payload: UpdateSubLocationPayload) {
+    const { location_id, name, is_active } = payload;
+
+    if (!location_id) {
+      throw new Error('Location ID is required');
+    }
     const existingSubLocation = await prisma.sub_location.findFirst({
       where: {
         id,
@@ -144,21 +147,13 @@ export class SubLocationService {
       throw new Error('Sub location name already exists for this location');
     }
 
-    const updateData: Prisma.sub_locationUpdateInput = {};
-
-    if (payload.location_id !== undefined) {
-      updateData.location_id = payload.location_id;
-    }
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
-    }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
-    }
-
     const updatedSubLocation = await prisma.sub_location.update({
       where: { id },
-      data: updateData,
+      data: {
+        location_id,
+        name: name ?? existingSubLocation.name,
+        is_active: is_active ?? existingSubLocation.is_active,
+      },
     });
 
     return updatedSubLocation;
@@ -187,4 +182,3 @@ export class SubLocationService {
     return deletedSubLocation;
   }
 }
-

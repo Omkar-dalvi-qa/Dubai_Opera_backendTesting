@@ -1,5 +1,6 @@
-import { Decimal } from '@prisma/client/runtime/library';
 
+
+import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
 import { GetAllTaxTypesParams, TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
 

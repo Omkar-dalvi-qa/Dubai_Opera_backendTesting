@@ -1,7 +1,7 @@
-import { Request, Response } from 'express';
+import {  Response } from 'express';
 
 import { MenusService } from './menus.service';
-import { CreateMenusByBusinessUnitPayload, MenusPayload } from './menus.types';
+import { CreateMenusByBusinessUnitPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const menusService = new MenusService();

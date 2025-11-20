@@ -37,24 +37,6 @@ export class AuthService {
             name: true,
           },
         },
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
       },
     });
 

@@ -20,18 +20,7 @@ export interface LoginResponse {
       id: string;
       name: string;
     };
-    business_unit: {
-      id: string;
-      name: string;
-    } | null;
-    location: {
-      id: string;
-      name: string;
-    } | null;
-    sub_location: {
-      id: string;
-      name: string;
-    } | null;
+    
   };
 }
 

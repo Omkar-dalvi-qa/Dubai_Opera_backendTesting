@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { CreateMenusByBusinessUnitPayload, MenusPayload } from './menus.types';
+import { CreateMenusByBusinessUnitPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { Prisma } from '@prisma/client';
 import { isSuperAdmin } from '@/utils/commonFunctions';
