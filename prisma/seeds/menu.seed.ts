@@ -265,6 +265,7 @@ async function syncMenuTree(
   menuTree: Menu[],
   businessUnitRoleId: string,
 ) {
+  console.log('Syncing menu tree...', businessUnitRoleId);
   // 1) Flatten incoming seed paths
   const seedPaths = new Set<string>();
   const flatten = (menus: Menu[]) => {
@@ -378,10 +379,10 @@ export async function seedMenus(businessUnitRoleId: string): Promise<void> {
 
 if (require.main === module) {
   (async () => {
-    const buRole = await prisma.business_unit_role_mapper.findFirst();
-    if (!buRole) throw new Error('Business Unit Role Mapper must be seeded first.');
+    // const buRole = await prisma.business_unit_role_mapper.findFirst();
+    // if (!buRole) throw new Error('Business Unit Role Mapper must be seeded first.');
 
-    await seedMenus(buRole.id);
+    // await seedMenus(buRole.id);
   })()
     .then(() => console.log('Menu seeding completed.'))
     .catch(err => {

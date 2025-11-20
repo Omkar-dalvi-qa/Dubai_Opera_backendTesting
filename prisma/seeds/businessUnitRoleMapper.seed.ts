@@ -40,6 +40,7 @@ export async function seedBusinessUnitRoleMapper(
       role_id,
       is_deleted: false,
       is_active: true,
+      business_unit_id: null,
     },
     select: {
       id: true,
@@ -55,6 +56,7 @@ export async function seedBusinessUnitRoleMapper(
         role_id,
         is_active: true,
         is_deleted: false,
+        business_unit_id: null,
       },
       select: {
         id: true,

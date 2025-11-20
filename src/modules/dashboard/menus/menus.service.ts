@@ -379,6 +379,7 @@ export class MenusService {
     const existingBusinessUnitRole = await db.business_unit_role_mapper.findFirst({
       where: {
         organization_id: organization_id,
+        business_unit_id: null,
         role_id: role_id,
         is_active: true,
         is_deleted: false,
@@ -483,7 +484,7 @@ export class MenusService {
       })
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-    console.log('transformedMenus ====>', transformedMenus);
+    // console.log('transformedMenus ====>', transformedMenus);
 
     return transformedMenus;
   }
