@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { CreateMenusByBusinessUnitPayload } from './menus.types';
+import { CreateMenusByBusinessUnitPayload, MenusPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { Prisma } from '@prisma/client';
 import { isSuperAdmin } from '@/utils/commonFunctions';
@@ -7,21 +7,90 @@ import { isSuperAdmin } from '@/utils/commonFunctions';
 export class MenusService {
   // menu builder
 
-  async getMenus() {
-    return {};
-  }
+  // async getMenus() {
+  //   return {};
+  // }
 
-  async createMenus() {
-    return {};
-  }
+  // async updateMenus(payload: MenusPayload[]) {
+  //   if (payload.length === 0) {
+  //     throw new Error('Menus data is required');
+  //   }
 
-  async updateMenus() {
-    return {};
-  }
+  //   await prisma.$transaction(async tx => {
+  //     const deletemenus = await tx.menus.updateMany({
+  //       data: {
+  //         is_deleted: true,
+  //         is_active: false,
+  //       },
+  //     });
 
-  async deleteMenus() {
-    return {};
-  }
+  //     for (const menu of payload) {
+  //       const { path, label, icon, sort_order, children } = menu;
+
+  //       const parentMenu = await tx.menus.upsert({
+  //         where: {
+  //           path_is_deleted: {
+  //             path: path ?? '',
+  //             is_deleted: false,
+  //           },
+  //         },
+  //         create: {
+  //           path: path ?? '',
+  //           label: label ?? '',
+  //           icon: icon ?? '',
+  //           sort_order: sort_order ?? 0,
+  //           is_active: true,
+  //           is_deleted: false,
+  //           parent_id: null,
+  //         },
+  //         update: {
+  //           label: label ?? '',
+  //           icon: icon ?? '',
+  //           sort_order: sort_order ?? 0,
+  //           is_active: true,
+  //           is_deleted: false,
+  //           parent_id: null,
+  //         },
+  //       });
+
+  //       if (children && children.length > 0) {
+  //         for (const child of children) {
+  //           const { path, label, icon, sort_order } = child;
+  //           const childMenu = await tx.menus.upsert({
+  //             where: {
+  //               path_is_deleted: {
+  //                 path: path ?? '',
+  //                 is_deleted: false,
+  //               },
+  //             },
+  //             create: {
+  //               path: path ?? '',
+  //               label: label ?? '',
+  //               icon: icon ?? '',
+  //               sort_order: sort_order ?? 0,
+  //               parent_id: parentMenu.id,
+  //               is_active: true,
+  //               is_deleted: false,
+  //             },
+  //             update: {
+  //               label: label ?? '',
+  //               icon: icon ?? '',
+  //               sort_order: sort_order ?? 0,
+  //               parent_id: parentMenu.id,
+  //               is_active: true,
+  //               is_deleted: false,
+  //             },
+  //           });
+  //         }
+  //       }
+  //     }
+  //   });
+  //   return {};
+  // }
+
+  // async deleteMenus() {
+  //   return {};
+  // }
 
   // menu permissions
   async updatePermissions(

@@ -227,10 +227,10 @@ model menus {
 
 model role_menu_access {
   id                     String @id @default(uuid())
-  bussiness_unit_role_id String
+  bussiness_unit_role_id String?
   menu_id                String
 
-  role business_unit_role_mapper @relation(fields: [bussiness_unit_role_id], references: [id])
+  role business_unit_role_mapper? @relation(fields: [bussiness_unit_role_id], references: [id])
   menu menus                     @relation(fields: [menu_id], references: [id])
 
   is_allowed Boolean @default(true)

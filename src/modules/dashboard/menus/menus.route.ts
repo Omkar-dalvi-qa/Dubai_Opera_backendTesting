@@ -7,10 +7,9 @@ const menusController = new MenusController();
 const router = Router();
 
 //menu builder
-router.get('/get-menus', verifyUserToken, menusController.getMenus);
-router.post('/create-menus', verifyUserToken, menusController.createMenus);
-router.put('/update-menus', verifyUserToken, menusController.updateMenus);
-router.delete('/delete-menus', verifyUserToken, menusController.deleteMenus);
+// router.get('/get-menus', verifyUserToken, menusController.getMenus);
+// router.put('/update-menus', verifyUserToken, menusController.updateMenus);
+// router.delete('/delete-menus', verifyUserToken, menusController.deleteMenus);
 
 // menu permissions
 router.post('/update-permissions', verifyUserToken, menusController.updatePermissions);
