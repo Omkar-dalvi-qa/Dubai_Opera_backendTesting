@@ -2,45 +2,83 @@ import { Prisma } from '@prisma/client';
 import { GetAllUsersParams, CreateUserPayload, UpdateUserPayload } from './users.types';
 import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class UsersService {
+
+  userWithoutPassword = {
+    id: true,
+    username: true,
+    email: true,
+    mobile: true,
+    first_name: true,
+    last_name: true,
+    is_active: true,
+    created_at: true,
+    updated_at: true,
+    role: true,
+  }
+
+  // formatUser = (user: any) => ({
+  //   ...user,
+  //   createdAt: dayjs.utc(user.createdAt).tz(user.timezone).format("YYYY-MM-DDTHH:mm"),
+  //   updatedAt: dayjs.utc(user.updatedAt).tz(user.timezone).format("YYYY-MM-DDTHH:mm"),
+  // });
+
   async getAllUsers(params: GetAllUsersParams) {
-    const { page, limit, search, is_all, sortBy, sortOrder } = params;
-    const skip = (Number(page) - 1) * Number(limit);
-    const take = Number(limit);
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const whereClause: any = {
-      is_deleted: false,
-      ...(is_all ? {} : { is_active: true }),
-    };
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [
+        { field: 'username' },
+        { field: 'email' },
+        { field: 'mobile' },
+        { field: 'first_name' },
+        { field: 'last_name' },
+      ],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'username', field: 'username' },
+        { key: 'email', field: 'email' },
+        { key: 'mobile', field: 'mobile' },
+        { key: 'first_name', field: 'first_name' },
+        { key: 'last_name', field: 'last_name' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.users,
+    });
 
-    if (search) {
-      whereClause['OR'] = [
-        { username: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { mobile: { contains: search, mode: 'insensitive' } },
-        { first_name: { contains: search, mode: 'insensitive' } },
-        { last_name: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    const orderableFields = ['created_at', 'updated_at', 'username', 'email', 'first_name', 'last_name'] as const;
-    const sortField = orderableFields.includes(sortBy as (typeof orderableFields)[number]) ? sortBy : 'created_at';
+    const selectFields = is_limited
+      ? {
+        id: true,
+        username: true,
+      }
+      : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
       prisma.users.findMany({
         skip,
         take,
-        where: whereClause,
-        orderBy: { [sortField]: sortOrder },
+        where,
+        orderBy,
+        select: selectFields
       }),
-      prisma.users.count({ where: whereClause }),
+      prisma.users.count({ where }),
     ]);
 
-    return {
-      users,
-      total,
-    };
+    const safeUsers = users.map((u: any) => {
+      const { password_hash, ...rest } = u;
+      return rest;
+    });
+
+    return { users: safeUsers, total, };
   }
 
   async getUserById(id: string) {
