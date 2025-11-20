@@ -5,7 +5,26 @@ import type { Prisma } from '@prisma/client';
 import { isSuperAdmin } from '@/utils/commonFunctions';
 
 export class MenusService {
-  async createMenuPermissions(
+  // menu builder
+
+  async getMenus() {
+    return {};
+  }
+
+  async createMenus() {
+    return {};
+  }
+
+  async updateMenus() {
+    return {};
+  }
+
+  async deleteMenus() {
+    return {};
+  }
+
+  // menu permissions
+  async updatePermissions(
     payload: CreateMenusByBusinessUnitPayload,
     user: AuthenticatedRequest['user'],
   ) {
@@ -104,13 +123,13 @@ export class MenusService {
     user: AuthenticatedRequest['user'],
   ) {
     return prisma.$transaction(async tx => {
-      const menusRequested = await this.getMenus(
+      const menusRequested = await this.getMenusByBusinessUnitAndRole(
         user.organization.id,
         business_unit_id,
         role_id,
         tx,
       );
-      const availableMenus = await this.getMenus(
+      const availableMenus = await this.getMenusByBusinessUnitAndRole(
         user.organization.id,
         business_unit_id,
         user.role.id,
@@ -143,23 +162,28 @@ export class MenusService {
     });
   }
 
-  async getMenusByUser(user: AuthenticatedRequest['user']) {
+  async getUserMenus(user: AuthenticatedRequest['user']) {
     const isSuperAdminRole = await isSuperAdmin(user.role.id);
-    console.log("isSuperAdminRole ====>",isSuperAdminRole);
-    if(isSuperAdminRole){
+    console.log('isSuperAdminRole ====>', isSuperAdminRole);
+    if (isSuperAdminRole) {
       return this.getSuperAdminMenus(user.organization.id, user.role.id);
     }
 
-    if(!user.business_unit){
+    if (!user.business_unit) {
       throw new Error('Business unit is required');
     }
 
     return prisma.$transaction(tx =>
-      this.getMenus(user.organization.id, user.business_unit.id, user.role.id, tx),
+      this.getMenusByBusinessUnitAndRole(
+        user.organization.id,
+        user.business_unit.id,
+        user.role.id,
+        tx,
+      ),
     );
   }
 
-  async getMenus(
+  async getMenusByBusinessUnitAndRole(
     organization_id: string,
     business_unit_id: string,
     role_id: string,
@@ -390,7 +414,7 @@ export class MenusService {
       })
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-      console.log("transformedMenus ====>",transformedMenus);
+    console.log('transformedMenus ====>', transformedMenus);
 
     return transformedMenus;
   }
