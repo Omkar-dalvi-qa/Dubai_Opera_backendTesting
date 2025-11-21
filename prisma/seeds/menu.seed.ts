@@ -326,6 +326,7 @@ async function upsertMenuTree(
         label: menu.label,
         icon: menu.icon,
         sort_order: menu.sort_order,
+        parent_id: parentId,
       },
       create: {
         path: menu.path ?? '',

@@ -26,37 +26,33 @@ export const checkUserDataScope = async (userId: string) => {
       userBusinessUnitMaps: {
         select: {
           business_unit_id: true,
-          userLocationMaps: {
-            select: {
-              location_id: true,
-              userSubLocationMaps: {
-                select: {
-                  sub_location_id: true,
-                },
-              },
-            },
-          },
+        },
+      },
+      userLocationMaps: {
+        select: {
+          location_id: true,
+        },
+      },
+      userSubLocationMaps: {
+        select: {
+          sub_location_id: true,
         },
       },
     },
   });
 
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
-  const userDataScope = {
-    organization_id: user?.organization_id,
-    business_unit_id: user?.userBusinessUnitMaps?.map(map => map.business_unit_id),
-    location_id: user?.userBusinessUnitMaps?.map(map =>
-      map.userLocationMaps?.map(loc => loc.location_id).flat(),
-    ),
-    sub_location_id: user?.userBusinessUnitMaps?.map(map =>
-      map.userLocationMaps
-        ?.map(loc => loc.userSubLocationMaps?.map(sub => sub.sub_location_id))
-        .flat(),
-    ),
+  const business_unit_ids = user.userBusinessUnitMaps?.map(bu => bu.business_unit_id) ?? [];
+
+  const location_ids = user.userLocationMaps?.map(loc => loc.location_id) ?? [];
+
+  const sub_location_ids = user.userSubLocationMaps?.map(sub => sub.sub_location_id) ?? [];
+
+  return {
+    organization_id: user.organization_id,
+    business_unit_id: business_unit_ids,
+    location_id: location_ids,
+    sub_location_id: sub_location_ids,
   };
-
-  return userDataScope;
 };

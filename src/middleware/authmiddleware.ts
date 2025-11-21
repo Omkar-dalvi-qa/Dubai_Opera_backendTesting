@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
+import { checkUserDataScope } from '@/utils/commonFunctions';
+import { UserDataScope } from '@/types';
 
 export interface AuthenticatedRequest extends Request {
   user?: any;
@@ -58,7 +60,14 @@ export const verifyUserToken = async (
       return;
     }
 
-    req.user = user;
+    const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+
+    if (!userDataScope) {
+      res.unauthorized('User is not assigned to any organization');
+      return;
+    }
+
+    req.user = { ...user, data_scope: userDataScope };
     next();
   } catch (error: any) {
     console.error('Auth Middleware Error:', error);
