@@ -54,9 +54,9 @@ export class UsersService {
 
     const selectFields = is_limited
       ? {
-        id: true,
-        username: true,
-      }
+          id: true,
+          username: true,
+        }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -242,14 +242,14 @@ export class UsersService {
       mobile,
       first_name,
       last_name,
-      password_hash,
+      password,
       password_confirm,
       is_verified,
       is_active,
       meta,
     } = payload;
 
-    if (password_hash !== password_confirm) {
+    if (password !== password_confirm) {
       throw new Error('Passwords do not match');
     }
 
@@ -264,9 +264,9 @@ export class UsersService {
       throw new Error('User already exists');
     }
 
-    const hashedPassword = await bcrypt.hash(password_hash, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-    const createData: CreateUserPayload = {
+    const createData: any = {
       organization_id,
       role_id,
       username,
@@ -285,7 +285,7 @@ export class UsersService {
 
     const newUser = await prisma.users.create({
       data: createData,
-      select: this.userWithoutPassword
+      select: this.userWithoutPassword,
     });
 
     return newUser;

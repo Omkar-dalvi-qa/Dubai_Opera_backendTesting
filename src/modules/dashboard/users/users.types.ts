@@ -34,7 +34,7 @@ export interface CreateUserPayload {
   organization_id: string;
   role_id: string;
   username: string;
-  password_hash: string;
+  password: string;
   password_confirm?: string;
   email?: string | null;
   mobile?: string | null;

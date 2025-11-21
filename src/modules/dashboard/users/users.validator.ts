@@ -118,9 +118,9 @@ export const createUserBodySchema = Joi.object({
     'any.required': 'username is required',
     'string.empty': 'username cannot be empty',
   }),
-  password_hash: passwordSchema.required(),
+  password: passwordSchema.required(),
   password_confirm: Joi.string()
-    .valid(Joi.ref('password_hash'))
+    .valid(Joi.ref('password'))
     .required()
     .messages({
       'any.only': 'password_confirm must match password',
