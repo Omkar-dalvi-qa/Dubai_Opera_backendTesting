@@ -43,10 +43,14 @@ model organization {
   id                             String                             @id @default(uuid())
   name                           String
   code                           String?                            @unique
+  registration_number            String?
+  description                    String?
+  logo_url                       String?
   base_currency                  String?                            @db.Char(3)
   timezone                       String?                            @default("UTC")
   address_line1                  String?
   phone_primary                  String?
+  email_primary                  String?
   is_active                      Boolean                            @default(true)
   is_deleted                     Boolean                            @default(false)
   created_at                     DateTime                           @default(now())
@@ -58,6 +62,7 @@ model organization {
   organizationCountryCityMappers organization_country_city_mapper[]
   business_unit_role_mapper      business_unit_role_mapper[]
   userBusinessUnitMaps           user_business_unit_map[]
+  organizationTaxTypes           organization_tax_type[]
 }
 
 model country {
@@ -215,16 +220,17 @@ model roles {
 }
 
 model business_unit {
-  id                        String                      @id @default(uuid())
-  organization_id           String
-  name                      String
-  code                      String?
-  description               String?
-  address_line1             String?
-  city                      String?
-  country                   String?
-  timezone                  String?                     @default("UTC")
-  phone_primary             String?
+  id              String  @id @default(uuid())
+  organization_id String
+  name            String
+  code            String?
+  description     String?
+  address_line1   String?
+  city            String?
+  country         String?
+  timezone        String? @default("UTC")
+  phone_primary   String?
+
   is_franchise              Boolean                     @default(false)
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
@@ -237,6 +243,7 @@ model business_unit {
   promotions                promotion[]
   userBusinessUnitMaps      user_business_unit_map[]
   business_unit_role_mapper business_unit_role_mapper[]
+  business_unit_tax_types   business_unit_tax_type[]
 }
 
 model business_unit_role_mapper {
@@ -363,8 +370,34 @@ model tax_type {
   updated_by String?
   updated_at DateTime @updatedAt
 
-  location_tax_types     location_tax_type[]
-  sub_location_tax_types sub_location_tax_type[]
+  location_tax_types      location_tax_type[]
+  sub_location_tax_types  sub_location_tax_type[]
+  organization_tax_types  organization_tax_type[]
+  business_unit_tax_types business_unit_tax_type[]
+
+  @@unique([name, code, is_deleted])
+}
+
+model organization_tax_type {
+  id              String   @id @default(uuid())
+  organization_id String
+  tax_type_id     String
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  organization organization @relation(fields: [organization_id], references: [id])
+  tax_type     tax_type     @relation(fields: [tax_type_id], references: [id])
+}
+
+model business_unit_tax_type {
+  id               String   @id @default(uuid())
+  business_unit_id String
+  tax_type_id      String
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  business_unit business_unit @relation(fields: [business_unit_id], references: [id])
+  tax_type      tax_type      @relation(fields: [tax_type_id], references: [id])
 }
 
 model location_tax_type {
