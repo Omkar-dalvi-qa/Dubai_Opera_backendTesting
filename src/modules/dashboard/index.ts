@@ -13,6 +13,7 @@ import taxTypeRoutes from '@/modules/dashboard/tax-type/tax-types.route';
 import timeSlotRangeRoutes from '@/modules/dashboard/time-slot-range/time-slot-ranges.route';
 import usersRoutes from '@/modules/dashboard/users/users.route';
 import menusRoutes from '@/modules/dashboard/menus/menus.route';
+import countryRoutes from '@/modules/dashboard/country/countries.route';
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use('/tax-types', taxTypeRoutes);
 router.use('/time-slot-ranges', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
+router.use('/countries', countryRoutes);
 
 export default router;

@@ -68,7 +68,7 @@ model organization {
 model country {
   id       String  @id @default(uuid())
   name     String
-  code     String  @unique
+  code     String  
   iso_code String?
 
   is_active  Boolean  @default(true)
@@ -78,6 +78,8 @@ model country {
 
   cities                         city[]
   organizationCountryCityMappers organization_country_city_mapper[]
+
+  @@unique([code, is_deleted])
 }
 
 model city {
