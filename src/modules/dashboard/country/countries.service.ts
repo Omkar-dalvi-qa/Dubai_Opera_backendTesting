@@ -19,11 +19,7 @@ export class CountryService {
 
     const { where, orderBy } = buildPrismaQuery({
       query,
-      searchFields: [
-        { field: 'name' },
-        { field: 'code' },
-        { field: 'iso_code' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'iso_code' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
@@ -34,18 +30,19 @@ export class CountryService {
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
+        { key: 'is_active', field: 'is_active' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.country,
     });
 
-    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-        code: true,
-      }
+          id: true,
+          name: true,
+          code: true,
+        }
       : this.countryWithoutPassword;
 
     const [countries, total] = await Promise.all([
@@ -189,12 +186,7 @@ export class CountryService {
   }
 
   async createCountry(payload: CreateCountryPayload) {
-    const {
-      name,
-      code,
-      iso_code,
-      is_active,
-    } = payload;
+    const { name, code, iso_code, is_active } = payload;
 
     const existingCountry = await prisma.country.findFirst({
       where: {
@@ -222,12 +214,7 @@ export class CountryService {
   }
 
   async updateCountry(id: string, payload: UpdateCountryPayload) {
-    const {
-      name,
-      code,
-      iso_code,
-      is_active,
-    } = payload;
+    const { name, code, iso_code, is_active } = payload;
 
     const existingCountry = await prisma.country.findFirst({
       where: {
@@ -315,4 +302,3 @@ export class CountryService {
     return countryResponse;
   }
 }
-
