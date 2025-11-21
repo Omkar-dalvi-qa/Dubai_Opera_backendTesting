@@ -24,50 +24,47 @@ export class AggregatorService {
       ],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
-        { key: 'created_at', field: 'created_at' },
-        { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
+        { key: 'commission_type', field: 'commission_type' },
+        { key: 'is_active', field: 'is_active' },
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.aggregator,
     });
 
-    const whereClause = {
-      ...where,
-      is_deleted: false,
-    };
-
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          code: true,
-          commission_type: true,
-          commission_definition: true,
-          api_credentials: true,
-          integration_details: true,
-          support_email: true,
-          support_phone: true,
-          rate_override_allowed: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+        commission_type: true,
+        commission_definition: true,
+        api_credentials: true,
+        integration_details: true,
+        support_email: true,
+        support_phone: true,
+        rate_override_allowed: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [aggregators, total] = await Promise.all([
       prisma.aggregator.findMany({
         skip,
         take,
-        where: whereClause,
+        where,
         orderBy,
         select: selectFields,
       }),
-      prisma.aggregator.count({ where: whereClause }),
+      prisma.aggregator.count({ where }),
     ]);
 
     const dataToSend = {

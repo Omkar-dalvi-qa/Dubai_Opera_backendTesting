@@ -1,5 +1,3 @@
-import { Prisma } from '@prisma/client';
-
 import { prisma } from '../../../config/prisma';
 import {
   GetAllSubLocationsParams,
@@ -40,17 +38,17 @@ export class SubLocationService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          is_active: true,
-          location_id: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        is_active: true,
+        location_id: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [subLocations, total] = await Promise.all([
       prisma.sub_location.findMany({

@@ -41,6 +41,7 @@ export class UsersController {
         );
       }
     } catch (error) {
+      console.log("getAllUsers error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -51,6 +52,7 @@ export class UsersController {
       const user = await usersService.getUserById(String(id));
       res.success(user, 'User found successfully');
     } catch (error) {
+      console.log("getUserById error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -61,6 +63,7 @@ export class UsersController {
       const user = await usersService.createUser(userData);
       res.created(user, 'User created successfully');
     } catch (error) {
+      console.log("createUser error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -72,6 +75,7 @@ export class UsersController {
       const user = await usersService.updateUser(String(id), userData);
       res.success(user, 'User updated successfully');
     } catch (error) {
+      console.log("updateUser error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -82,6 +86,7 @@ export class UsersController {
       const user = await usersService.deleteUser(String(id));
       res.success(user, 'User deleted successfully');
     } catch (error) {
+      console.log("deleteUser error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

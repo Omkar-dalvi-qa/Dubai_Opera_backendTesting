@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+
 export interface User {
   id: string;
   organization_id: string;
@@ -32,18 +34,15 @@ export interface CreateUserPayload {
   organization_id: string;
   role_id: string;
   username: string;
-  password: string;
-  password_confirm: string;
-  business_unit_id?: string | null;
-  location_id?: string | null;
-  sub_location_id?: string | null;
+  password_hash: string;
+  password_confirm?: string;
   email?: string | null;
   mobile?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   is_verified?: boolean;
   is_active?: boolean;
-  meta?: Record<string, any> | null;
+  meta?: Record<string, any> | typeof Prisma.JsonNull;
 }
 
 export interface UpdateUserPayload {
