@@ -9,8 +9,12 @@ export class RolesService {
     const { page, limit, search, sort, is_all, is_limited } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const organizationId = user.organization.id;
-    const businessUnitId = user.business_unit.id;
+    const organizationId = user?.organization?.id;
+    const businessUnitId = user?.business_unit?.id;
+
+    if(!organizationId){
+      throw new Error('User is not assigned to any organization');
+    }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },

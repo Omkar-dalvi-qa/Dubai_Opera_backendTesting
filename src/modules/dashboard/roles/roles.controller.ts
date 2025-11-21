@@ -44,6 +44,7 @@ export class RolesController {
         );
       }
     } catch (error) {
+      console.log("getAllRoles error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
