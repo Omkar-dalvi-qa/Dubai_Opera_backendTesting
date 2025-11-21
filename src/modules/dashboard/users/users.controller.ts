@@ -7,26 +7,12 @@ const usersService = new UsersService();
 
 export class UsersController {
   async getAllUsers(req: Request, res: Response): Promise<void> {
+    const { is_all, page, limit } = req.query
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { users, total } = await usersService.getAllUsers(req.query);
 
-      const { users, total } = await usersService.getAllUsers({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-      });
-
-      if (is_all) {
+      const isAll = String(is_all) === "true";
+      if (isAll) {
         res.success(
           users.data,
           'Users fetched successfully'

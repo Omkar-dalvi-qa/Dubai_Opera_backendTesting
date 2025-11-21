@@ -83,16 +83,21 @@ export const getAllUsersQuerySchema = Joi.object({
     'string.base': 'is_all must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'username', 'email', 'first_name', 'last_name')
-    .default('created_at')
+    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'username:asc', 'username:desc', 'email:asc', 'email:desc', 'first_name:asc', 'first_name:desc', 'last_name:asc', 'last_name:desc')
+    .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: created_at, updated_at, username, email, first_name, last_name',
     }),
-  // sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-  //   'string.base': 'sortOrder must be a string',
-  //   'any.only': 'sortOrder must be either "asc" or "desc"',
-  // }),
+  organization_id: Joi.string()
+    .uuid({ version: 'uuidv4' })
+    .allow(null, '')
+    .messages({
+      'string.guid': 'organization_id must be a valid UUID',
+    }),
+  is_active: Joi.string().optional(),
+  created_at_min: Joi.date().optional(),
+  created_at_max: Joi.date().optional(),
 });
 
 export const userIdParamsSchema = Joi.object({

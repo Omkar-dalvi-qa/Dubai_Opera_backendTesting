@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { GetAllUsersParams, CreateUserPayload, UpdateUserPayload } from './users.types';
+import { CreateUserPayload, UpdateUserPayload } from './users.types';
 import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -13,24 +13,18 @@ export class UsersService {
     mobile: true,
     first_name: true,
     last_name: true,
+    organization_id: true,
     is_active: true,
     created_at: true,
     updated_at: true,
     role: true,
   };
 
-  // formatUser = (user: any) => ({
-  //   ...user,
-  //   createdAt: dayjs.utc(user.createdAt).tz(user.timezone).format("YYYY-MM-DDTHH:mm"),
-  //   updatedAt: dayjs.utc(user.updatedAt).tz(user.timezone).format("YYYY-MM-DDTHH:mm"),
-  // });
-
-  async getAllUsers(params: GetAllUsersParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllUsers(query: any) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [
         { field: 'username' },
         { field: 'email' },
@@ -38,7 +32,12 @@ export class UsersService {
         { field: 'first_name' },
         { field: 'last_name' },
       ],
-      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'organization_id', field: 'organization_id', type: 'string' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
+      ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -52,11 +51,12 @@ export class UsersService {
       modelWhereType: prisma.users,
     });
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          username: true,
-        }
+        id: true,
+        username: true,
+      }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
