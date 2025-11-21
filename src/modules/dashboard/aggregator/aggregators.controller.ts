@@ -1,32 +1,18 @@
 import { Request, Response } from 'express';
 
 import { AggregatorService } from './aggregators.service';
-import { AggregatorPayload, UpdateAggregatorPayload } from './aggregators.types';
+import { CreateAggregatorPayload, UpdateAggregatorPayload } from './aggregators.types';
 
 const aggregatorService = new AggregatorService();
 
 export class AggregatorController {
   async getAllAggregators(req: Request, res: Response): Promise<void> {
+    const { is_all, page, limit } = req.query
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { aggregators, total } = await aggregatorService.getAllAggregators(req.query);
 
-      const { aggregators, total } = await aggregatorService.getAllAggregators({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-      });
-
-      if (is_all) {
+      const isAll = String(is_all) === "true";
+      if (isAll) {
         res.success(
           aggregators.data,
           'Aggregators fetched successfully'
@@ -41,47 +27,52 @@ export class AggregatorController {
         );
       }
     } catch (error) {
+      console.log("getAllAggregators error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async getAggregatorById(req: Request, res: Response): Promise<void> {
+  async getAggregatorById(req: Request, res: Response) {
+    const { id } = req.params;
     try {
-      const { id } = req.params;
       const aggregator = await aggregatorService.getAggregatorById(String(id));
       res.success(aggregator, 'Aggregator found successfully');
     } catch (error) {
+      console.log("getAggregatorById error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async createAggregator(req: Request, res: Response): Promise<void> {
+  async createAggregator(req: Request, res: Response) {
     try {
-      const payload: AggregatorPayload = req.body;
-      const aggregator = await aggregatorService.createAggregator(payload);
+      const aggregatorData: CreateAggregatorPayload = req.body;
+      const aggregator = await aggregatorService.createAggregator(aggregatorData);
       res.created(aggregator, 'Aggregator created successfully');
     } catch (error) {
+      console.log("createAggregator error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async updateAggregator(req: Request, res: Response): Promise<void> {
+  async updateAggregator(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const payload: UpdateAggregatorPayload = req.body;
-      const aggregator = await aggregatorService.updateAggregator(String(id), payload);
+      const aggregatorData: UpdateAggregatorPayload = req.body;
+      const aggregator = await aggregatorService.updateAggregator(String(id), aggregatorData);
       res.success(aggregator, 'Aggregator updated successfully');
     } catch (error) {
+      console.log("updateAggregator error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async deleteAggregator(req: Request, res: Response): Promise<void> {
+  async deleteAggregator(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const aggregator = await aggregatorService.deleteAggregator(String(id));
       res.success(aggregator, 'Aggregator deleted successfully');
     } catch (error) {
+      console.log("deleteAggregator error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

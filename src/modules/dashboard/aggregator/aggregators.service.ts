@@ -1,20 +1,20 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import {
-  AggregatorPayload,
-  GetAllAggregatorsParams,
+  CreateAggregatorPayload,
   UpdateAggregatorPayload,
 } from './aggregators.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class AggregatorService {
-  async getAllAggregators(params: GetAllAggregatorsParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+ 
+
+  async getAllAggregators(query: any) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [
         { field: 'name' },
         { field: 'code' },
@@ -22,7 +22,11 @@ export class AggregatorService {
         { field: 'support_email' },
         { field: 'support_phone' },
       ],
-      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
+      ],
       sortFields: [
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
@@ -35,26 +39,13 @@ export class AggregatorService {
       modelWhereType: prisma.aggregator,
     });
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
         id: true,
         name: true,
       }
-      : {
-        id: true,
-        name: true,
-        code: true,
-        commission_type: true,
-        commission_definition: true,
-        api_credentials: true,
-        integration_details: true,
-        support_email: true,
-        support_phone: true,
-        rate_override_allowed: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
-      };
+      : undefined;
 
     const [aggregators, total] = await Promise.all([
       prisma.aggregator.findMany({
@@ -253,7 +244,7 @@ export class AggregatorService {
     return dataToSend;
   }
 
-  async createAggregator(payload: AggregatorPayload) {
+  async createAggregator(payload: CreateAggregatorPayload) {
     const {
       name,
       code,
@@ -263,9 +254,20 @@ export class AggregatorService {
       integration_details,
       support_email,
       support_phone,
-      rate_override_allowed = false,
-      active = true,
+      rate_override_allowed,
+      is_active,
     } = payload;
+
+    const existingAggregator = await prisma.aggregator.findFirst({
+      where: {
+        name,
+        is_deleted: false,
+      },
+    });
+
+    if (existingAggregator) {
+      throw new Error('Aggregator already exists');
+    }
 
     if (code) {
       const duplicateCode = await prisma.aggregator.findFirst({
@@ -280,37 +282,42 @@ export class AggregatorService {
       }
     }
 
-    const duplicateName = await prisma.aggregator.findFirst({
-      where: {
-        name,
-        is_deleted: false,
-      },
+    const createData: any = {
+      name,
+      code: code ?? null,
+      commission_type: commission_type ?? null,
+      commission_definition: (commission_definition ?? null) as Prisma.InputJsonValue,
+      api_credentials: (api_credentials ?? null) as Prisma.InputJsonValue,
+      integration_details: (integration_details ?? null) as Prisma.InputJsonValue,
+      support_email: support_email ?? null,
+      support_phone: support_phone ?? null,
+      rate_override_allowed: rate_override_allowed ?? false,
+      is_active: is_active ?? true,
+      is_deleted: false,
+    };
+
+    const newAggregator = await prisma.aggregator.create({
+      data: createData,
+      select: undefined,
     });
 
-    if (duplicateName) {
-      throw new Error('Aggregator name already exists');
-    }
-
-    const aggregator = await prisma.aggregator.create({
-      data: {
-        name,
-        code: code ?? null,
-        commission_type: commission_type ?? null,
-        commission_definition: (commission_definition ?? null) as Prisma.InputJsonValue,
-        api_credentials: (api_credentials ?? null) as Prisma.InputJsonValue,
-        integration_details: (integration_details ?? null) as Prisma.InputJsonValue,
-        support_email: support_email ?? null,
-        support_phone: support_phone ?? null,
-        rate_override_allowed,
-        is_active: active ?? true,
-        is_deleted: false,
-      },
-    });
-
-    return aggregator;
+    return newAggregator;
   }
 
   async updateAggregator(id: string, payload: UpdateAggregatorPayload) {
+    const {
+      name,
+      code,
+      commission_type,
+      commission_definition,
+      api_credentials,
+      integration_details,
+      support_email,
+      support_phone,
+      rate_override_allowed,
+      is_active,
+    } = payload;
+
     const existingAggregator = await prisma.aggregator.findFirst({
       where: {
         id,
@@ -322,67 +329,74 @@ export class AggregatorService {
       throw new Error('Aggregator not found');
     }
 
-    if (payload.code !== undefined && payload.code !== existingAggregator.code) {
-      if (payload.code) {
-        const duplicateCode = await prisma.aggregator.findFirst({
-          where: {
-            id: { not: id },
-            code: payload.code,
-            is_deleted: false,
-          },
-        });
-
-        if (duplicateCode) {
-          throw new Error('Aggregator code already exists');
-        }
-      }
-    }
-
-    if (payload.name !== undefined && payload.name !== existingAggregator.name) {
+    if (name && name !== existingAggregator.name) {
       const duplicateName = await prisma.aggregator.findFirst({
         where: {
           id: { not: id },
-          name: payload.name,
+          name,
           is_deleted: false,
         },
       });
 
       if (duplicateName) {
-        throw new Error('Aggregator name already exists');
+        throw new Error('Aggregator with the same name already exists');
+      }
+    }
+
+    if (code && code !== existingAggregator.code) {
+      const duplicateCode = await prisma.aggregator.findFirst({
+        where: {
+          id: { not: id },
+          code,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateCode) {
+        throw new Error('Aggregator with the same code already exists');
       }
     }
 
     const updateData: any = {};
 
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
+    if (name !== undefined) {
+      updateData.name = name;
     }
-    if (payload.code !== undefined) {
-      updateData.code = payload.code ?? null;
+
+    if (code !== undefined) {
+      updateData.code = code ?? null;
     }
-    if (payload.commission_type !== undefined) {
-      updateData.commission_type = payload.commission_type ?? null;
+
+    if (commission_type !== undefined) {
+      updateData.commission_type = commission_type ?? null;
     }
-    if (payload.commission_definition !== undefined) {
-      updateData.commission_definition = (payload.commission_definition ?? null);
+
+    if (commission_definition !== undefined) {
+      updateData.commission_definition = (commission_definition ?? null) as Prisma.InputJsonValue;
     }
-    if (payload.api_credentials !== undefined) {
-      updateData.api_credentials = (payload.api_credentials ?? null);
+
+    if (api_credentials !== undefined) {
+      updateData.api_credentials = (api_credentials ?? null) as Prisma.InputJsonValue;
     }
-    if (payload.integration_details !== undefined) {
-      updateData.integration_details = (payload.integration_details ?? null);
+
+    if (integration_details !== undefined) {
+      updateData.integration_details = (integration_details ?? null) as Prisma.InputJsonValue;
     }
-    if (payload.support_email !== undefined) {
-      updateData.support_email = payload.support_email ?? null;
+
+    if (support_email !== undefined) {
+      updateData.support_email = support_email ?? null;
     }
-    if (payload.support_phone !== undefined) {
-      updateData.support_phone = payload.support_phone ?? null;
+
+    if (support_phone !== undefined) {
+      updateData.support_phone = support_phone ?? null;
     }
-    if (payload.rate_override_allowed !== undefined) {
-      updateData.rate_override_allowed = payload.rate_override_allowed;
+
+    if (rate_override_allowed !== undefined) {
+      updateData.rate_override_allowed = rate_override_allowed;
     }
-    if (payload.active !== undefined) {
-      updateData.is_active = payload.active;
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedAggregator = await prisma.aggregator.update({
@@ -390,15 +404,14 @@ export class AggregatorService {
       data: updateData,
     });
 
-    return updatedAggregator;
+    const { is_deleted, ...aggregatorResponse } = updatedAggregator;
+
+    return aggregatorResponse;
   }
 
   async deleteAggregator(id: string) {
     const existingAggregator = await prisma.aggregator.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingAggregator) {
@@ -407,13 +420,12 @@ export class AggregatorService {
 
     const deletedAggregator = await prisma.aggregator.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedAggregator;
+    const { is_deleted, ...aggregatorResponse } = deletedAggregator;
+
+    return aggregatorResponse;
   }
 }
 

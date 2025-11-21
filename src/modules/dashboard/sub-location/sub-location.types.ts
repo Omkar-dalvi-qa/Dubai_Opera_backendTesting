@@ -8,21 +8,15 @@ export interface SubLocation {
   updated_at: Date;
 }
 
-export interface GetAllSubLocationsParams {
-  page: number;
-  limit: number;
-  search: string;
-  is_all: boolean;
-  sort: string;
-  is_limited: boolean;
-  location_id?: string | undefined;
-}
-
-export interface SubLocationPayload {
+export interface CreateSubLocationPayload {
   location_id: string;
   name: string;
   is_active?: boolean;
 }
 
-export type UpdateSubLocationPayload = Partial<SubLocationPayload>;
+export interface UpdateSubLocationPayload {
+  location_id?: string;
+  name?: string;
+  is_active?: boolean;
+}
 

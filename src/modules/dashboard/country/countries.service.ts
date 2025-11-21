@@ -66,7 +66,7 @@ export class CountryService {
         showSearch: true,
         showAdd: true,
         addType: 'page', // drawer,modal,page
-        showDateRangeFilter: false,
+        showDateRangeFilter: true,
         filterBy: [
           {
             key: 'is_active',

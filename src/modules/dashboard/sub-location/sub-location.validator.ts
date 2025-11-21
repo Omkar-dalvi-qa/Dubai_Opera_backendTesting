@@ -1,17 +1,10 @@
 import Joi from 'joi';
 
 const uuidSchema = Joi.string()
-  .uuid()
+  .uuid({ version: 'uuidv4' })
   .messages({
     'string.guid': 'must be a valid UUID',
   });
-
-export const subLocationIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'sub location id is required',
-    'string.empty': 'sub location id cannot be empty',
-  }),
-});
 
 export const getAllSubLocationsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -28,22 +21,31 @@ export const getAllSubLocationsQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'search must be a string',
   }),
-  is_all: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_all must be a boolean',
+  is_all: Joi.string().default(false).messages({
+    'string.base': 'is_all must be a string',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at', 'name')
-    .default('created_at')
+  is_limited: Joi.string().default(false).messages({
+    'string.base': 'is_limited must be a string',
+  }),
+  sort: Joi.string()
+    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc')
+    .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: created_at, updated_at, name',
     }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
-  }),
+  is_active: Joi.string().optional(),
   location_id: uuidSchema.optional(),
-}).options({ abortEarly: false });
+  created_at_min: Joi.date().optional(),
+  created_at_max: Joi.date().optional(),
+});
+
+export const subLocationIdParamsSchema = Joi.object({
+  id: uuidSchema.required().messages({
+    'any.required': 'sub location id is required',
+    'string.empty': 'sub location id cannot be empty',
+  }),
+});
 
 export const createSubLocationBodySchema = Joi.object({
   location_id: uuidSchema.required().messages({

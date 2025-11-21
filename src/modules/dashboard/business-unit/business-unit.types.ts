@@ -16,17 +16,7 @@ export interface BusinessUnit {
   updated_at: Date;
 }
 
-export interface GetAllBusinessUnitsParams {
-  page: number;
-  limit: number;
-  search: string;
-  is_all: boolean;
-  sort: string;
-  is_limited: boolean;
-  organization_id?: string | undefined;
-}
-
-export interface BusinessUnitPayload {
+export interface CreateBusinessUnitPayload {
   organization_id: string;
   name: string;
   code?: string | null;
@@ -40,7 +30,17 @@ export interface BusinessUnitPayload {
   is_active?: boolean;
 }
 
-export type UpdateBusinessUnitPayload = Partial<Omit<BusinessUnitPayload, 'organization_id'>> & {
+export interface UpdateBusinessUnitPayload {
   organization_id?: string;
-};
+  name?: string;
+  code?: string | null;
+  description?: string | null;
+  address_line1?: string | null;
+  city?: string | null;
+  country?: string | null;
+  timezone?: string | null;
+  phone_primary?: string | null;
+  is_franchise?: boolean;
+  is_active?: boolean;
+}
 

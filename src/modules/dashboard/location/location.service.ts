@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { prisma } from '../../../config/prisma';
-import { GetAllLocationsParams, LocationPayload, UpdateLocationPayload } from './location.types';
+import { CreateLocationPayload, UpdateLocationPayload } from './location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -15,9 +15,8 @@ function toDecimal(value: string | number | null | undefined) {
 }
 
 export class LocationService {
-  async getAllLocations(params: GetAllLocationsParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllLocations(query: any, user: AuthenticatedRequest['user']) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { organization, business_unit } = user.data_scope;
 
@@ -25,16 +24,19 @@ export class LocationService {
       throw new Error('User is not assigned to any organization');
     }
 
+    const business_unit_id = query.business_unit_id;
     if (business_unit_id && !business_unit.includes(business_unit_id)) {
       throw new Error('Business unit not found');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'city' }, { field: 'country' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -54,25 +56,13 @@ export class LocationService {
       }),
     };
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
-      : {
-          id: true,
-          name: true,
-          code: true,
-          city: true,
-          country: true,
-          timezone: true,
-          latitude: true,
-          longitude: true,
-          is_active: true,
-          business_unit_id: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+      }
+      : undefined;
 
     const [locations, total] = await Promise.all([
       prisma.location.findMany({
@@ -258,7 +248,7 @@ export class LocationService {
     return dataToSend;
   }
 
-  async createLocation(payload: LocationPayload) {
+  async createLocation(payload: CreateLocationPayload) {
     const {
       business_unit_id,
       name,
@@ -268,7 +258,7 @@ export class LocationService {
       timezone,
       latitude,
       longitude,
-      is_active = true,
+      is_active,
     } = payload;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -280,6 +270,18 @@ export class LocationService {
 
     if (!businessUnit) {
       throw new Error('Business unit not found');
+    }
+
+    const existingLocation = await prisma.location.findFirst({
+      where: {
+        business_unit_id,
+        name,
+        is_deleted: false,
+      },
+    });
+
+    if (existingLocation) {
+      throw new Error('Location already exists');
     }
 
     if (code) {
@@ -296,37 +298,40 @@ export class LocationService {
       }
     }
 
-    const duplicateName = await prisma.location.findFirst({
-      where: {
-        business_unit_id,
-        name,
-        is_deleted: false,
-      },
+    const createData: any = {
+      business_unit_id,
+      name,
+      code: code ?? null,
+      city: city ?? null,
+      country: country ?? null,
+      timezone: timezone ?? null,
+      latitude: toDecimal(latitude),
+      longitude: toDecimal(longitude),
+      is_active: is_active ?? true,
+      is_deleted: false,
+    };
+
+    const newLocation = await prisma.location.create({
+      data: createData,
+      select: undefined,
     });
 
-    if (duplicateName) {
-      throw new Error('Location name already exists for this business unit');
-    }
-
-    const location = await prisma.location.create({
-      data: {
-        business_unit_id,
-        name,
-        code: code ?? null,
-        city: city ?? null,
-        country: country ?? null,
-        timezone: timezone ?? null,
-        latitude: toDecimal(latitude),
-        longitude: toDecimal(longitude),
-        is_active: is_active,
-        is_deleted: false,
-      },
-    });
-
-    return location;
+    return newLocation;
   }
 
   async updateLocation(id: string, payload: UpdateLocationPayload) {
+    const {
+      business_unit_id,
+      name,
+      code,
+      city,
+      country,
+      timezone,
+      latitude,
+      longitude,
+      is_active,
+    } = payload;
+
     const existingLocation = await prisma.location.findFirst({
       where: {
         id,
@@ -338,9 +343,8 @@ export class LocationService {
       throw new Error('Location not found');
     }
 
-    const nextBusinessUnitId = payload.business_unit_id ?? existingLocation.business_unit_id;
-    const nextName = payload.name ?? existingLocation.name;
-    const nextCode = payload.code ?? existingLocation.code ?? undefined;
+    const nextBusinessUnitId = business_unit_id ?? existingLocation.business_unit_id;
+    const nextCode = code ?? existingLocation.code ?? undefined;
 
     const businessUnit = await prisma.business_unit.findFirst({
       where: {
@@ -353,7 +357,22 @@ export class LocationService {
       throw new Error('Business unit not found');
     }
 
-    if (nextCode) {
+    if (name && name !== existingLocation.name) {
+      const duplicateName = await prisma.location.findFirst({
+        where: {
+          id: { not: id },
+          business_unit_id: nextBusinessUnitId,
+          name,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateName) {
+        throw new Error('Location with the same name already exists for this business unit');
+      }
+    }
+
+    if (nextCode && nextCode !== existingLocation.code) {
       const duplicateCode = await prisma.location.findFirst({
         where: {
           id: { not: id },
@@ -364,51 +383,46 @@ export class LocationService {
       });
 
       if (duplicateCode) {
-        throw new Error('Location code already exists for this business unit');
+        throw new Error('Location with the same code already exists for this business unit');
       }
-    }
-
-    const duplicateName = await prisma.location.findFirst({
-      where: {
-        id: { not: id },
-        business_unit_id: nextBusinessUnitId,
-        name: nextName,
-        is_deleted: false,
-      },
-    });
-
-    if (duplicateName) {
-      throw new Error('Location name already exists for this business unit');
     }
 
     const updateData: Prisma.locationUpdateInput = {};
 
-    if (payload.business_unit_id !== undefined) {
-      // updateData.business_unit_id = payload.business_unit_id;
+    if (business_unit_id !== undefined) {
+      // business_unit_id update is commented out in original code
     }
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
+
+    if (name !== undefined) {
+      updateData.name = name;
     }
-    if (payload.code !== undefined) {
-      updateData.code = payload.code ?? null;
+
+    if (code !== undefined) {
+      updateData.code = code ?? null;
     }
-    if (payload.city !== undefined) {
-      updateData.city = payload.city ?? null;
+
+    if (city !== undefined) {
+      updateData.city = city ?? null;
     }
-    if (payload.country !== undefined) {
-      updateData.country = payload.country ?? null;
+
+    if (country !== undefined) {
+      updateData.country = country ?? null;
     }
-    if (payload.timezone !== undefined) {
-      updateData.timezone = payload.timezone ?? null;
+
+    if (timezone !== undefined) {
+      updateData.timezone = timezone ?? null;
     }
-    if (payload.latitude !== undefined) {
-      updateData.latitude = toDecimal(payload.latitude);
+
+    if (latitude !== undefined) {
+      updateData.latitude = toDecimal(latitude);
     }
-    if (payload.longitude !== undefined) {
-      updateData.longitude = toDecimal(payload.longitude);
+
+    if (longitude !== undefined) {
+      updateData.longitude = toDecimal(longitude);
     }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedLocation = await prisma.location.update({
@@ -416,15 +430,14 @@ export class LocationService {
       data: updateData,
     });
 
-    return updatedLocation;
+    const { is_deleted, ...locationResponse } = updatedLocation;
+
+    return locationResponse;
   }
 
   async deleteLocation(id: string) {
     const existingLocation = await prisma.location.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingLocation) {
@@ -433,12 +446,11 @@ export class LocationService {
 
     const deletedLocation = await prisma.location.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedLocation;
+    const { is_deleted, ...locationResponse } = deletedLocation;
+
+    return locationResponse;
   }
 }

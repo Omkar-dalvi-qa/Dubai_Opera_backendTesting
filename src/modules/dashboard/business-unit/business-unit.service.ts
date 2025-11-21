@@ -1,7 +1,6 @@
 import { prisma } from '../../../config/prisma';
 import {
-  BusinessUnitPayload,
-  GetAllBusinessUnitsParams,
+  CreateBusinessUnitPayload,
   UpdateBusinessUnitPayload,
 } from './business-unit.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -9,9 +8,8 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class BusinessUnitService {
-  async getAllBusinessUnits(params: GetAllBusinessUnitsParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited} = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { organization, business_unit } = user.data_scope;
 
@@ -20,7 +18,7 @@ export class BusinessUnitService {
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [
         { field: 'name' },
         { field: 'code' },
@@ -31,6 +29,8 @@ export class BusinessUnitService {
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'organization_id', field: 'organization_id', type: 'string' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -54,27 +54,13 @@ export class BusinessUnitService {
         : {}),
     };
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
-      : {
-          id: true,
-          name: true,
-          code: true,
-          description: true,
-          address_line1: true,
-          city: true,
-          country: true,
-          timezone: true,
-          phone_primary: true,
-          is_franchise: true,
-          is_active: true,
-          organization_id: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+      }
+      : undefined;
 
     const [businessUnits, total] = await Promise.all([
       prisma.business_unit.findMany({
@@ -286,7 +272,7 @@ export class BusinessUnitService {
     return dataToSend;
   }
 
-  async createBusinessUnit(payload: BusinessUnitPayload) {
+  async createBusinessUnit(payload: CreateBusinessUnitPayload) {
     const {
       organization_id,
       name,
@@ -297,11 +283,21 @@ export class BusinessUnitService {
       country,
       timezone,
       phone_primary,
-      is_franchise = false,
-      is_active = true,
+      is_franchise,
+      is_active,
     } = payload;
 
+    const existingBusinessUnit = await prisma.business_unit.findFirst({
+      where: {
+        organization_id: organization_id,
+        name,
+        is_deleted: false,
+      },
+    });
 
+    if (existingBusinessUnit) {
+      throw new Error('Business unit already exists');
+    }
 
     if (code) {
       const duplicateCode = await prisma.business_unit.findFirst({
@@ -317,39 +313,44 @@ export class BusinessUnitService {
       }
     }
 
-    const duplicateName = await prisma.business_unit.findFirst({
-      where: {
-        organization_id: organization_id,
-        name,
-        is_deleted: false,
-      },
+    const createData: any = {
+      organization_id: organization_id,
+      name,
+      code: code ?? null,
+      description: description ?? null,
+      address_line1: address_line1 ?? null,
+      city: city ?? null,
+      country: country ?? null,
+      timezone: timezone ?? null,
+      phone_primary: phone_primary ?? null,
+      is_franchise: is_franchise ?? false,
+      is_active: is_active ?? true,
+      is_deleted: false,
+    };
+
+    const newBusinessUnit = await prisma.business_unit.create({
+      data: createData,
+      select: undefined,
     });
 
-    if (duplicateName) {
-      throw new Error('Business unit name already exists for this organization');
-    }
-
-    const businessUnit = await prisma.business_unit.create({
-      data: {
-        organization_id: organization_id,
-        name,
-        code: code ?? null,
-        description: description ?? null,
-        address_line1: address_line1 ?? null,
-        city: city ?? null,
-        country: country ?? null,
-        timezone: timezone ?? null,
-        phone_primary: phone_primary ?? null,
-        is_franchise,
-        is_active: is_active,
-        is_deleted: false,
-      },
-    });
-
-    return businessUnit;
+    return newBusinessUnit;
   }
 
   async updateBusinessUnit(id: string, payload: UpdateBusinessUnitPayload) {
+    const {
+      organization_id,
+      name,
+      code,
+      description,
+      address_line1,
+      city,
+      country,
+      timezone,
+      phone_primary,
+      is_franchise,
+      is_active,
+    } = payload;
+
     const existingBusinessUnit = await prisma.business_unit.findFirst({
       where: {
         id,
@@ -362,13 +363,28 @@ export class BusinessUnitService {
     }
 
     const nextOrganizationId =
-      payload.organization_id !== undefined
-        ? String(payload.organization_id)
+      organization_id !== undefined
+        ? String(organization_id)
         : existingBusinessUnit.organization_id;
-    const nextName = payload.name ?? existingBusinessUnit.name;
-    const nextCode = payload.code ?? existingBusinessUnit.code ?? undefined;
+    const nextName = name ?? existingBusinessUnit.name;
+    const nextCode = code ?? existingBusinessUnit.code ?? undefined;
 
-    if (nextCode) {
+    if (name && name !== existingBusinessUnit.name) {
+      const duplicateName = await prisma.business_unit.findFirst({
+        where: {
+          id: { not: id },
+          organization_id: nextOrganizationId,
+          name,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateName) {
+        throw new Error('Business unit with the same name already exists for this organization');
+      }
+    }
+
+    if (nextCode && nextCode !== existingBusinessUnit.code) {
       const duplicateCode = await prisma.business_unit.findFirst({
         where: {
           id: { not: id },
@@ -379,57 +395,54 @@ export class BusinessUnitService {
       });
 
       if (duplicateCode) {
-        throw new Error('Business unit code already exists for this organization');
+        throw new Error('Business unit with the same code already exists for this organization');
       }
-    }
-
-    const duplicateName = await prisma.business_unit.findFirst({
-      where: {
-        id: { not: id },
-        organization_id: nextOrganizationId,
-        name: nextName,
-        is_deleted: false,
-      },
-    });
-
-    if (duplicateName) {
-      throw new Error('Business unit name already exists for this organization');
     }
 
     const updateData: any = {};
 
-    if (payload.organization_id !== undefined) {
-      updateData.organization_id = payload.organization_id;
+    if (organization_id !== undefined) {
+      updateData.organization_id = organization_id;
     }
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
+
+    if (name !== undefined) {
+      updateData.name = name;
     }
-    if (payload.code !== undefined) {
-      updateData.code = payload.code ?? null;
+
+    if (code !== undefined) {
+      updateData.code = code ?? null;
     }
-    if (payload.description !== undefined) {
-      updateData.description = payload.description ?? null;
+
+    if (description !== undefined) {
+      updateData.description = description ?? null;
     }
-    if (payload.address_line1 !== undefined) {
-      updateData.address_line1 = payload.address_line1 ?? null;
+
+    if (address_line1 !== undefined) {
+      updateData.address_line1 = address_line1 ?? null;
     }
-    if (payload.city !== undefined) {
-      updateData.city = payload.city ?? null;
+
+    if (city !== undefined) {
+      updateData.city = city ?? null;
     }
-    if (payload.country !== undefined) {
-      updateData.country = payload.country ?? null;
+
+    if (country !== undefined) {
+      updateData.country = country ?? null;
     }
-    if (payload.timezone !== undefined) {
-      updateData.timezone = payload.timezone ?? null;
+
+    if (timezone !== undefined) {
+      updateData.timezone = timezone ?? null;
     }
-    if (payload.phone_primary !== undefined) {
-      updateData.phone_primary = payload.phone_primary ?? null;
+
+    if (phone_primary !== undefined) {
+      updateData.phone_primary = phone_primary ?? null;
     }
-    if (payload.is_franchise !== undefined) {
-      updateData.is_franchise = payload.is_franchise;
+
+    if (is_franchise !== undefined) {
+      updateData.is_franchise = is_franchise;
     }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedBusinessUnit = await prisma.business_unit.update({
@@ -437,15 +450,14 @@ export class BusinessUnitService {
       data: updateData,
     });
 
-    return updatedBusinessUnit;
+    const { is_deleted, ...businessUnitResponse } = updatedBusinessUnit;
+
+    return businessUnitResponse;
   }
 
   async deleteBusinessUnit(id: string) {
     const existingBusinessUnit = await prisma.business_unit.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingBusinessUnit) {
@@ -454,13 +466,12 @@ export class BusinessUnitService {
 
     const deletedBusinessUnit = await prisma.business_unit.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedBusinessUnit;
+    const { is_deleted, ...businessUnitResponse } = deletedBusinessUnit;
+
+    return businessUnitResponse;
   }
 }
 

@@ -14,17 +14,7 @@ export interface Location {
   updated_at: Date;
 }
 
-export interface GetAllLocationsParams {
-  page: number;
-  limit: number;
-  search: string;
-  is_all: boolean;
-  sort: string;
-  is_limited: boolean;
-  business_unit_id?: string | undefined;
-}
-
-export interface LocationPayload {
+export interface CreateLocationPayload {
   business_unit_id: string;
   name: string;
   code?: string | null;
@@ -36,5 +26,15 @@ export interface LocationPayload {
   is_active?: boolean;
 }
 
-export type UpdateLocationPayload = Partial<LocationPayload>;
+export interface UpdateLocationPayload {
+  business_unit_id?: string;
+  name?: string;
+  code?: string | null;
+  city?: string | null;
+  country?: string | null;
+  timezone?: string | null;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
+  is_active?: boolean;
+}
 

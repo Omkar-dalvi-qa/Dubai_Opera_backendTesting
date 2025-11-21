@@ -1,32 +1,18 @@
 import { Request, Response } from 'express';
 
 import { CategoryService } from './categories.service';
-import { CategoryPayload, UpdateCategoryPayload } from './categories.types';
+import { CreateCategoryPayload, UpdateCategoryPayload } from './categories.types';
 
 const categoryService = new CategoryService();
 
 export class CategoryController {
   async getAllCategories(req: Request, res: Response): Promise<void> {
+    const { is_all, page, limit } = req.query
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { categories, total } = await categoryService.getAllCategories(req.query);
 
-      const { categories, total } = await categoryService.getAllCategories({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-      });
-
-      if (is_all) {
+      const isAll = String(is_all) === "true";
+      if (isAll) {
         res.success(
           categories.data,
           'Categories fetched successfully'
@@ -41,47 +27,52 @@ export class CategoryController {
         );
       }
     } catch (error) {
+      console.log("getAllCategories error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async getCategoryById(req: Request, res: Response): Promise<void> {
+  async getCategoryById(req: Request, res: Response) {
+    const { id } = req.params;
     try {
-      const { id } = req.params;
       const category = await categoryService.getCategoryById(String(id));
       res.success(category, 'Category found successfully');
     } catch (error) {
+      console.log("getCategoryById error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async createCategory(req: Request, res: Response): Promise<void> {
+  async createCategory(req: Request, res: Response) {
     try {
-      const payload: CategoryPayload = req.body;
-      const category = await categoryService.createCategory(payload);
+      const categoryData: CreateCategoryPayload = req.body;
+      const category = await categoryService.createCategory(categoryData);
       res.created(category, 'Category created successfully');
     } catch (error) {
+      console.log("createCategory error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async updateCategory(req: Request, res: Response): Promise<void> {
+  async updateCategory(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const payload: UpdateCategoryPayload = req.body;
-      const category = await categoryService.updateCategory(String(id), payload);
+      const categoryData: UpdateCategoryPayload = req.body;
+      const category = await categoryService.updateCategory(String(id), categoryData);
       res.success(category, 'Category updated successfully');
     } catch (error) {
+      console.log("updateCategory error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async deleteCategory(req: Request, res: Response): Promise<void> {
+  async deleteCategory(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const category = await categoryService.deleteCategory(String(id));
       res.success(category, 'Category deleted successfully');
     } catch (error) {
+      console.log("deleteCategory error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

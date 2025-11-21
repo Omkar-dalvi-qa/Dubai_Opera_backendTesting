@@ -1,35 +1,19 @@
 import { Request, Response } from 'express';
 
 import { BusinessUnitService } from './business-unit.service';
-import { BusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
+import { CreateBusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-
 
 const businessUnitService = new BusinessUnitService();
 
 export class BusinessUnitController {
   async getAllBusinessUnits(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { is_all, page, limit } = req.query
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
+      const { businessUnits, total } = await businessUnitService.getAllBusinessUnits(req.query, req.user);
 
-      } = req.query;
-
-      const { businessUnits, total } = await businessUnitService.getAllBusinessUnits({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-      }, req.user);
-
-      if (is_all) {
+      const isAll = String(is_all) === "true";
+      if (isAll) {
         res.success(
           businessUnits.data,
           'Business units fetched successfully'
@@ -44,48 +28,52 @@ export class BusinessUnitController {
         );
       }
     } catch (error) {
+      console.log("getAllBusinessUnits error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async getBusinessUnitById(req: Request, res: Response): Promise<void> {
+  async getBusinessUnitById(req: Request, res: Response) {
+    const { id } = req.params;
     try {
-      const { id } = req.params;
       const businessUnit = await businessUnitService.getBusinessUnitById(String(id));
       res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
+      console.log("getBusinessUnitById error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async createBusinessUnit(req: Request, res: Response): Promise<void> {
+  async createBusinessUnit(req: Request, res: Response) {
     try {
-      const payload: BusinessUnitPayload = req.body;
-      const businessUnit = await businessUnitService.createBusinessUnit(payload);
+      const businessUnitData: CreateBusinessUnitPayload = req.body;
+      const businessUnit = await businessUnitService.createBusinessUnit(businessUnitData);
       res.created(businessUnit, 'Business unit created successfully');
     } catch (error) {
-      console.log("error in createBusinessUnit ====>",error);
+      console.log("createBusinessUnit error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async updateBusinessUnit(req: Request, res: Response): Promise<void> {
+  async updateBusinessUnit(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const payload: UpdateBusinessUnitPayload = req.body;
-      const businessUnit = await businessUnitService.updateBusinessUnit(String(id), payload);
+      const businessUnitData: UpdateBusinessUnitPayload = req.body;
+      const businessUnit = await businessUnitService.updateBusinessUnit(String(id), businessUnitData);
       res.success(businessUnit, 'Business unit updated successfully');
     } catch (error) {
+      console.log("updateBusinessUnit error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async deleteBusinessUnit(req: Request, res: Response): Promise<void> {
+  async deleteBusinessUnit(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const businessUnit = await businessUnitService.deleteBusinessUnit(String(id));
       res.success(businessUnit, 'Business unit deleted successfully');
     } catch (error) {
+      console.log("deleteBusinessUnit error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

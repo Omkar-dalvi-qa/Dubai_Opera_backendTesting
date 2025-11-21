@@ -1,7 +1,7 @@
 import Joi from 'joi';
 
 const uuidSchema = Joi.string()
-  .uuid()
+  .uuid({ version: 'uuidv4' })
   .messages({
     'string.guid': 'must be a valid UUID',
   });
@@ -30,8 +30,8 @@ const decimalSchema = Joi.alternatives()
     'alternatives.types': 'must be a valid number or numeric string',
   });
 
-const stringOrNull = (max?: number) => {
-  let schema = Joi.string()
+const stringOrNull = () =>
+  Joi.string()
     .allow(null, '')
     .custom(value => {
       if (value === '') {
@@ -39,22 +39,6 @@ const stringOrNull = (max?: number) => {
       }
       return value;
     });
-
-  if (max) {
-    schema = schema.max(max).messages({
-      'string.max': `must not exceed ${max} characters`,
-    });
-  }
-
-  return schema;
-};
-
-export const locationIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'location id is required',
-    'string.empty': 'location id cannot be empty',
-  }),
-});
 
 export const getAllLocationsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -71,22 +55,31 @@ export const getAllLocationsQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'search must be a string',
   }),
-  is_all: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_all must be a boolean',
+  is_all: Joi.string().default(false).messages({
+    'string.base': 'is_all must be a string',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at', 'name', 'code')
-    .default('created_at')
+  is_limited: Joi.string().default(false).messages({
+    'string.base': 'is_limited must be a string',
+  }),
+  sort: Joi.string()
+    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc')
+    .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: created_at, updated_at, name, code',
     }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
-  }),
+  is_active: Joi.string().optional(),
   business_unit_id: uuidSchema.optional(),
-}).options({ abortEarly: false });
+  created_at_min: Joi.date().optional(),
+  created_at_max: Joi.date().optional(),
+});
+
+export const locationIdParamsSchema = Joi.object({
+  id: uuidSchema.required().messages({
+    'any.required': 'location id is required',
+    'string.empty': 'location id cannot be empty',
+  }),
+});
 
 export const createLocationBodySchema = Joi.object({
   business_unit_id: uuidSchema.required().messages({
@@ -100,10 +93,18 @@ export const createLocationBodySchema = Joi.object({
     'any.required': 'name is required',
     'string.empty': 'name cannot be empty',
   }),
-  code: stringOrNull(50).optional(),
-  city: stringOrNull(100).optional(),
-  country: stringOrNull(100).optional(),
-  timezone: stringOrNull(100).optional(),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  city: stringOrNull().max(100).optional().messages({
+    'string.max': 'city must not exceed 100 characters',
+  }),
+  country: stringOrNull().max(100).optional().messages({
+    'string.max': 'country must not exceed 100 characters',
+  }),
+  timezone: stringOrNull().max(100).optional().messages({
+    'string.max': 'timezone must not exceed 100 characters',
+  }),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
   is_active: Joi.boolean().default(true).messages({
@@ -118,10 +119,18 @@ export const updateLocationBodySchema = Joi.object({
     'string.min': 'name must be at least 3 characters long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  code: stringOrNull(50).optional(),
-  city: stringOrNull(100).optional(),
-  country: stringOrNull(100).optional(),
-  timezone: stringOrNull(100).optional(),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  city: stringOrNull().max(100).optional().messages({
+    'string.max': 'city must not exceed 100 characters',
+  }),
+  country: stringOrNull().max(100).optional().messages({
+    'string.max': 'country must not exceed 100 characters',
+  }),
+  timezone: stringOrNull().max(100).optional().messages({
+    'string.max': 'timezone must not exceed 100 characters',
+  }),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
   is_active: Joi.boolean().optional().messages({

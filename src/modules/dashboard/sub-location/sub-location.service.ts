@@ -1,7 +1,6 @@
 import { prisma } from '../../../config/prisma';
 import {
-  GetAllSubLocationsParams,
-  SubLocationPayload,
+  CreateSubLocationPayload,
   UpdateSubLocationPayload,
 } from './sub-location.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -9,9 +8,8 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class SubLocationService {
-  async getAllSubLocations(params: GetAllSubLocationsParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited, location_id } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { organization, location } = user.data_scope;
 
@@ -19,16 +17,19 @@ export class SubLocationService {
       throw new Error('User is not assigned to any organization');
     }
 
+    const location_id = query.location_id;
     if (location_id && !location.includes(location_id)) {
       throw new Error('Location not found');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [{ field: 'name' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'location_id', field: 'location_id', type: 'string' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -47,19 +48,13 @@ export class SubLocationService {
         : {}),
     };
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
-      : {
-          id: true,
-          name: true,
-          is_active: true,
-          location_id: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+      }
+      : undefined;
 
     const [subLocations, total] = await Promise.all([
       prisma.sub_location.findMany({
@@ -181,8 +176,12 @@ export class SubLocationService {
     return dataToSend;
   }
 
-  async createSubLocation(payload: SubLocationPayload) {
-    const { location_id, name, is_active = true } = payload;
+  async createSubLocation(payload: CreateSubLocationPayload) {
+    const {
+      location_id,
+      name,
+      is_active,
+    } = payload;
 
     const location = await prisma.location.findFirst({
       where: {
@@ -195,7 +194,7 @@ export class SubLocationService {
       throw new Error('Location not found');
     }
 
-    const duplicateName = await prisma.sub_location.findFirst({
+    const existingSubLocation = await prisma.sub_location.findFirst({
       where: {
         location_id,
         name,
@@ -203,28 +202,32 @@ export class SubLocationService {
       },
     });
 
-    if (duplicateName) {
-      throw new Error('Sub location name already exists for this location');
+    if (existingSubLocation) {
+      throw new Error('Sub location already exists');
     }
 
-    const subLocation = await prisma.sub_location.create({
-      data: {
-        location_id,
-        name,
-        is_active: is_active,
-        is_deleted: false,
-      },
+    const createData: any = {
+      location_id,
+      name,
+      is_active: is_active ?? true,
+      is_deleted: false,
+    };
+
+    const newSubLocation = await prisma.sub_location.create({
+      data: createData,
+      select: undefined,
     });
 
-    return subLocation;
+    return newSubLocation;
   }
 
   async updateSubLocation(id: string, payload: UpdateSubLocationPayload) {
-    const { location_id, name, is_active } = payload;
+    const {
+      location_id,
+      name,
+      is_active,
+    } = payload;
 
-    if (!location_id) {
-      throw new Error('Location ID is required');
-    }
     const existingSubLocation = await prisma.sub_location.findFirst({
       where: {
         id,
@@ -236,8 +239,8 @@ export class SubLocationService {
       throw new Error('Sub location not found');
     }
 
-    const nextLocationId = payload.location_id ?? existingSubLocation.location_id;
-    const nextName = payload.name ?? existingSubLocation.name;
+    const nextLocationId = location_id ?? existingSubLocation.location_id;
+    const nextName = name ?? existingSubLocation.name;
 
     const location = await prisma.location.findFirst({
       where: {
@@ -250,37 +253,48 @@ export class SubLocationService {
       throw new Error('Location not found');
     }
 
-    const duplicateName = await prisma.sub_location.findFirst({
-      where: {
-        id: { not: id },
-        location_id: nextLocationId,
-        name: nextName,
-        is_deleted: false,
-      },
-    });
+    if (name && name !== existingSubLocation.name) {
+      const duplicateName = await prisma.sub_location.findFirst({
+        where: {
+          id: { not: id },
+          location_id: nextLocationId,
+          name,
+          is_deleted: false,
+        },
+      });
 
-    if (duplicateName) {
-      throw new Error('Sub location name already exists for this location');
+      if (duplicateName) {
+        throw new Error('Sub location with the same name already exists for this location');
+      }
+    }
+
+    const updateData: any = {};
+
+    if (location_id !== undefined) {
+      updateData.location_id = location_id;
+    }
+
+    if (name !== undefined) {
+      updateData.name = name;
+    }
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedSubLocation = await prisma.sub_location.update({
       where: { id },
-      data: {
-        location_id,
-        name: name ?? existingSubLocation.name,
-        is_active: is_active ?? existingSubLocation.is_active,
-      },
+      data: updateData,
     });
 
-    return updatedSubLocation;
+    const { is_deleted, ...subLocationResponse } = updatedSubLocation;
+
+    return subLocationResponse;
   }
 
   async deleteSubLocation(id: string) {
     const existingSubLocation = await prisma.sub_location.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingSubLocation) {
@@ -289,12 +303,11 @@ export class SubLocationService {
 
     const deletedSubLocation = await prisma.sub_location.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedSubLocation;
+    const { is_deleted, ...subLocationResponse } = deletedSubLocation;
+
+    return subLocationResponse;
   }
 }

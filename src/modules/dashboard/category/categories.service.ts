@@ -1,24 +1,26 @@
 import { prisma } from '../../../config/prisma';
 import {
-  CategoryPayload,
-  GetAllCategoriesParams,
+  CreateCategoryPayload,
   UpdateCategoryPayload,
 } from './categories.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class CategoryService {
-  async getAllCategories(params: GetAllCategoriesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllCategories(query: any) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [
         { field: 'name' },
         { field: 'description' },
       ],
-      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
+      ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -33,19 +35,13 @@ export class CategoryService {
       is_deleted: false,
     };
 
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
-      : {
-          id: true,
-          name: true,
-          description: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+      }
+      : undefined;
 
     const [categories, total] = await Promise.all([
       prisma.category.findMany({
@@ -174,33 +170,46 @@ export class CategoryService {
     return dataToSend;
   }
 
-  async createCategory(payload: CategoryPayload) {
-    const { name, description, is_active = true } = payload;
+  async createCategory(payload: CreateCategoryPayload) {
+    const {
+      name,
+      description,
+      is_active,
+    } = payload;
 
-    const duplicateName = await prisma.category.findFirst({
+    const existingCategory = await prisma.category.findFirst({
       where: {
         name,
         is_deleted: false,
       },
     });
 
-    if (duplicateName) {
-      throw new Error('Category name already exists');
+    if (existingCategory) {
+      throw new Error('Category already exists');
     }
 
-    const category = await prisma.category.create({
-      data: {
-        name,
-        description: description ?? null,
-        is_active,
-        is_deleted: false,
-      },
+    const createData: any = {
+      name,
+      description: description ?? null,
+      is_active: is_active ?? true,
+      is_deleted: false,
+    };
+
+    const newCategory = await prisma.category.create({
+      data: createData,
+      select: undefined,
     });
 
-    return category;
+    return newCategory;
   }
 
   async updateCategory(id: string, payload: UpdateCategoryPayload) {
+    const {
+      name,
+      description,
+      is_active,
+    } = payload;
+
     const existingCategory = await prisma.category.findFirst({
       where: {
         id,
@@ -212,30 +221,32 @@ export class CategoryService {
       throw new Error('Category not found');
     }
 
-    if (payload.name !== undefined && payload.name !== existingCategory.name) {
+    if (name && name !== existingCategory.name) {
       const duplicateName = await prisma.category.findFirst({
         where: {
           id: { not: id },
-          name: payload.name,
+          name,
           is_deleted: false,
         },
       });
 
       if (duplicateName) {
-        throw new Error('Category name already exists');
+        throw new Error('Category with the same name already exists');
       }
     }
 
     const updateData: any = {};
 
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
+    if (name !== undefined) {
+      updateData.name = name;
     }
-    if (payload.description !== undefined) {
-      updateData.description = payload.description ?? null;
+
+    if (description !== undefined) {
+      updateData.description = description ?? null;
     }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedCategory = await prisma.category.update({
@@ -243,15 +254,14 @@ export class CategoryService {
       data: updateData,
     });
 
-    return updatedCategory;
+    const { is_deleted, ...categoryResponse } = updatedCategory;
+
+    return categoryResponse;
   }
 
   async deleteCategory(id: string) {
     const existingCategory = await prisma.category.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingCategory) {
@@ -260,13 +270,12 @@ export class CategoryService {
 
     const deletedCategory = await prisma.category.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedCategory;
+    const { is_deleted, ...categoryResponse } = deletedCategory;
+
+    return categoryResponse;
   }
 }
 

@@ -8,20 +8,15 @@ export interface Category {
   updated_at: Date;
 }
 
-export interface GetAllCategoriesParams {
-  page: number;
-  limit: number;
-  search: string;
-  is_all: boolean;
-  sort: string;
-  is_limited: boolean;
-}
-
-export interface CategoryPayload {
+export interface CreateCategoryPayload {
   name: string;
   description?: string | null;
   is_active?: boolean;
 }
 
-export type UpdateCategoryPayload = Partial<CategoryPayload>;
+export interface UpdateCategoryPayload {
+  name?: string;
+  description?: string | null;
+  is_active?: boolean;
+}
 
