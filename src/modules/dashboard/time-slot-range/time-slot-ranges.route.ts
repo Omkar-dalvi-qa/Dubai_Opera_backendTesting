@@ -8,6 +8,7 @@ import {
   updateTimeSlotRangeBodySchema,
 } from './time-slot-ranges.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const timeSlotRangeController = new TimeSlotRangeController();
 
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllTimeSlotRangesQuerySchema,
   }),
@@ -23,6 +25,7 @@ router.get(
 
 router.get(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: timeSlotRangeIdParamsSchema,
   }),
@@ -31,6 +34,7 @@ router.get(
 
 router.post(
   '/',
+  verifyUserToken,
   validateRequest({
     body: createTimeSlotRangeBodySchema,
   }),
@@ -39,6 +43,7 @@ router.post(
 
 router.put(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: timeSlotRangeIdParamsSchema,
     body: updateTimeSlotRangeBodySchema,
@@ -48,6 +53,7 @@ router.put(
 
 router.delete(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: timeSlotRangeIdParamsSchema,
   }),

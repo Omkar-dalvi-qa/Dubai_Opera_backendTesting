@@ -1,8 +1,5 @@
 import { prisma } from '../../../config/prisma';
-import {
-  CreateBusinessUnitPayload,
-  UpdateBusinessUnitPayload,
-} from './business-unit.types';
+import { CreateBusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -11,9 +8,11 @@ export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
+    console.log('user=======>', JSON.stringify(user || { not: 'user' }, null, 2));
+
     const { organization, business_unit } = user.data_scope;
 
-    if(!organization){
+    if (!organization) {
       throw new Error('User is not assigned to any organization');
     }
 
@@ -48,18 +47,18 @@ export class BusinessUnitService {
       organization_id: organization,
       ...(business_unit.length > 0
         ? {
-          business_unit_id: { in: business_unit },
-          organization_id: organization,
-        }
+            business_unit_id: { in: business_unit },
+            organization_id: organization,
+          }
         : {}),
     };
 
-    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : undefined;
 
     const [businessUnits, total] = await Promise.all([
@@ -474,4 +473,3 @@ export class BusinessUnitService {
     return businessUnitResponse;
   }
 }
-

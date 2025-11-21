@@ -8,6 +8,7 @@ import {
   updateOrganizationBodySchema,
 } from './organizations.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const organizationsController = new OrganizationsController();
 
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllOrganizationsQuerySchema,
   }),
@@ -23,6 +25,7 @@ router.get(
 
 router.get(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: organizationIdParamsSchema,
   }),
@@ -31,6 +34,7 @@ router.get(
 
 router.post(
   '/',
+  verifyUserToken,
   validateRequest({
     body: createOrganizationBodySchema,
   }),
@@ -39,6 +43,7 @@ router.post(
 
 router.put(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: organizationIdParamsSchema,
     body: updateOrganizationBodySchema,
@@ -48,6 +53,7 @@ router.put(
 
 router.delete(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: organizationIdParamsSchema,
   }),

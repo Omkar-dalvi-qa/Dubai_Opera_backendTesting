@@ -8,6 +8,7 @@ import {
   updateTaxTypeBodySchema,
 } from './tax-types.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const taxTypeController = new TaxTypeController();
 
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllTaxTypesQuerySchema,
   }),
@@ -23,6 +25,7 @@ router.get(
 
 router.get(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: taxTypeIdParamsSchema,
   }),
@@ -31,6 +34,7 @@ router.get(
 
 router.post(
   '/',
+  verifyUserToken,
   validateRequest({
     body: createTaxTypeBodySchema,
   }),
@@ -39,6 +43,7 @@ router.post(
 
 router.put(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: taxTypeIdParamsSchema,
     body: updateTaxTypeBodySchema,
@@ -48,6 +53,7 @@ router.put(
 
 router.delete(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: taxTypeIdParamsSchema,
   }),

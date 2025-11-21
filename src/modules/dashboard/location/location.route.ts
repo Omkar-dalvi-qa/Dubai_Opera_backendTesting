@@ -8,6 +8,7 @@ import {
   updateLocationBodySchema,
 } from './location.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const locationController = new LocationController();
 
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllLocationsQuerySchema,
   }),
@@ -23,6 +25,7 @@ router.get(
 
 router.get(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: locationIdParamsSchema,
   }),
@@ -31,6 +34,7 @@ router.get(
 
 router.post(
   '/',
+  verifyUserToken,
   validateRequest({
     body: createLocationBodySchema,
   }),
@@ -39,6 +43,7 @@ router.post(
 
 router.put(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: locationIdParamsSchema,
     body: updateLocationBodySchema,
@@ -48,6 +53,7 @@ router.put(
 
 router.delete(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: locationIdParamsSchema,
   }),
@@ -55,4 +61,3 @@ router.delete(
 );
 
 export default router;
-

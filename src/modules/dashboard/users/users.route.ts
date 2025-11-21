@@ -7,6 +7,7 @@ import {
   createUserBodySchema,
   updateUserBodySchema,
 } from './users.validator';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const usersController = new UsersController();
 
@@ -14,6 +15,7 @@ const router = Router();
 
 router.get(
   '/',
+  verifyUserToken,
   validateRequest({
     query: getAllUsersQuerySchema,
   }),
@@ -21,6 +23,7 @@ router.get(
 );
 router.get(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: userIdParamsSchema,
   }),
@@ -28,6 +31,7 @@ router.get(
 );
 router.post(
   '/',
+  verifyUserToken,
   validateRequest({
     body: createUserBodySchema,
   }),
@@ -35,6 +39,7 @@ router.post(
 );
 router.put(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: userIdParamsSchema,
     body: updateUserBodySchema,
@@ -43,6 +48,7 @@ router.put(
 );
 router.delete(
   '/:id',
+  verifyUserToken,
   validateRequest({
     params: userIdParamsSchema,
   }),
