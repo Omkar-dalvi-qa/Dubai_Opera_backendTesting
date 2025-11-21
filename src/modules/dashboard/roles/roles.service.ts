@@ -11,20 +11,17 @@ export class RolesService {
 
     const { organization, business_unit } = user.data_scope;
 
-    if(!organization){
+    if (!organization) {
       throw new Error('User is not assigned to any organization');
     }
 
-    if(business_unit_id && !business_unit.includes(business_unit_id)){
+    if (business_unit_id && !business_unit.includes(business_unit_id)) {
       throw new Error('Business unit not found');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [
-        { field: 'name' },
-        { field: 'description' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -41,13 +38,13 @@ export class RolesService {
       organization_id: organization,
       ...(business_unit.length > 0
         ? {
-          business_unit_role_mapper: {
-            some: {
-              business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
-              organization_id: organization,
+            business_unit_role_mapper: {
+              some: {
+                business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+                organization_id: organization,
+              },
             },
-          },
-        }
+          }
         : {}),
     };
 
@@ -81,10 +78,13 @@ export class RolesService {
       pageHeader: {
         title: 'Roles',
         key: 'roles',
+        isCustomComponent: true,
+        componentName: 'RoleListing',
         showSearch: true,
         showAdd: true,
         addType: 'page', // drawer,modal,page
         showDateRangeFilter: false,
+
         filterBy: [
           {
             key: 'is_active',
