@@ -4,6 +4,7 @@ import { prisma } from '../../../config/prisma';
 import { GetAllLocationsParams, LocationPayload, UpdateLocationPayload } from './location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -14,18 +15,23 @@ function toDecimal(value: string | number | null | undefined) {
 }
 
 export class LocationService {
-  async getAllLocations(params: GetAllLocationsParams) {
+  async getAllLocations(params: GetAllLocationsParams, user: AuthenticatedRequest['user']) {
     const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
+    const { organization, business_unit } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
+    if (business_unit_id && !business_unit.includes(business_unit_id)) {
+      throw new Error('Business unit not found');
+    }
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [
-        { field: 'name' },
-        { field: 'code' },
-        { field: 'city' },
-        { field: 'country' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'city' }, { field: 'country' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
@@ -43,7 +49,9 @@ export class LocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(business_unit_id ? { business_unit_id } : {}),
+      ...(business_unit.length > 0 && {
+        business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+      }),
     };
 
     const selectFields = is_limited

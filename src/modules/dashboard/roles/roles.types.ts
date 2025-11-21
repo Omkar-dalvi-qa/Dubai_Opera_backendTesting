@@ -16,6 +16,7 @@ export interface GetAllRolesParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  business_unit_id?: string | undefined;
 }
 
 export interface RolePayload {

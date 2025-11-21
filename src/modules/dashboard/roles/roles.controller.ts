@@ -16,6 +16,7 @@ export class RolesController {
         is_all,
         sort = 'created_at:desc',
         is_limited,
+        business_unit_id,
       } = req.query;
 
       const user = req.user;
@@ -27,6 +28,7 @@ export class RolesController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
       }, user);
 
       if (is_all) {

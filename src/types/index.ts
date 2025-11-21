@@ -431,8 +431,8 @@ export type Menu = {
 }
 
 export type UserDataScope = {
-  organization_id: string;
-  business_unit_id: string[];
-  location_id: string[];
-  sub_location_id: string[];
+  organization: string;
+  business_unit: string[];
+  location: string[];
+  sub_location: string[];
 };

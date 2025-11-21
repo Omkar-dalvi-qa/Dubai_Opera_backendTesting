@@ -6,17 +6,26 @@ import {
 } from './sub-location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class SubLocationService {
-  async getAllSubLocations(params: GetAllSubLocationsParams) {
+  async getAllSubLocations(params: GetAllSubLocationsParams, user: AuthenticatedRequest['user']) {
     const { page, limit, search, sort, is_all, is_limited, location_id } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
+    const { organization, location } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
+    if (location_id && !location.includes(location_id)) {
+      throw new Error('Location not found');
+    }
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [
-        { field: 'name' },
-      ],
+      searchFields: [{ field: 'name' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'location_id', field: 'location_id', type: 'string' },
@@ -33,22 +42,24 @@ export class SubLocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(location_id ? { location_id } : {}),
+      ...(location?.length > 0
+        ? { location_id: location_id ? location_id : { in: location } }
+        : {}),
     };
 
     const selectFields = is_limited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : {
-        id: true,
-        name: true,
-        is_active: true,
-        location_id: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          is_active: true,
+          location_id: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [subLocations, total] = await Promise.all([
       prisma.sub_location.findMany({

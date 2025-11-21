@@ -2,12 +2,13 @@ import { Request, Response } from 'express';
 
 import { BusinessUnitService } from './business-unit.service';
 import { BusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 
 const businessUnitService = new BusinessUnitService();
 
 export class BusinessUnitController {
-  async getAllBusinessUnits(req: Request, res: Response): Promise<void> {
+  async getAllBusinessUnits(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const {
         page = 1,
@@ -16,7 +17,7 @@ export class BusinessUnitController {
         is_all,
         sort = 'created_at:desc',
         is_limited,
-        organization_id,
+
       } = req.query;
 
       const { businessUnits, total } = await businessUnitService.getAllBusinessUnits({
@@ -26,8 +27,7 @@ export class BusinessUnitController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
-        organization_id: organization_id ? String(organization_id) : undefined,
-      });
+      }, req.user);
 
       if (is_all) {
         res.success(

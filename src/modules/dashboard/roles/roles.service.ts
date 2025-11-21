@@ -6,14 +6,17 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class RolesService {
   async getAllRoles(params: GetAllRolesParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    const organizationId = user?.organization?.id;
-    const businessUnitId = user?.business_unit?.id;
+    const { organization, business_unit } = user.data_scope;
 
-    if(!organizationId){
+    if(!organization){
       throw new Error('User is not assigned to any organization');
+    }
+
+    if(business_unit_id && !business_unit.includes(business_unit_id)){
+      throw new Error('Business unit not found');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -35,13 +38,13 @@ export class RolesService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      organization_id: organizationId,
-      ...(businessUnitId
+      organization_id: organization,
+      ...(business_unit.length > 0
         ? {
           business_unit_role_mapper: {
             some: {
-              business_unit_id: businessUnitId,
-              organization_id: organizationId,
+              business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+              organization_id: organization,
             },
           },
         }

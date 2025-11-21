@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 
 import { LocationService } from './location.service';
 import { LocationPayload, UpdateLocationPayload } from './location.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const locationService = new LocationService();
 
 export class LocationController {
-  async getAllLocations(req: Request, res: Response): Promise<void> {
+  async getAllLocations(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const {
         page = 1,
@@ -26,7 +27,7 @@ export class LocationController {
         sort: String(sort),
         is_limited: Boolean(is_limited),
         business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
-      });
+      }, req.user);
 
       if (is_all) {
         res.success(

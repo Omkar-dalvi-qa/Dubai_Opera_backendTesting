@@ -6,11 +6,18 @@ import {
 } from './business-unit.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class BusinessUnitService {
-  async getAllBusinessUnits(params: GetAllBusinessUnitsParams) {
-    const { page, limit, search, sort, is_all, is_limited, organization_id } = params;
+  async getAllBusinessUnits(params: GetAllBusinessUnitsParams, user: AuthenticatedRequest['user']) {
+    const { page, limit, search, sort, is_all, is_limited} = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+
+    const { organization, business_unit } = user.data_scope;
+
+    if(!organization){
+      throw new Error('User is not assigned to any organization');
+    }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
@@ -38,7 +45,13 @@ export class BusinessUnitService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(organization_id ? { organization_id } : {}),
+      organization_id: organization,
+      ...(business_unit.length > 0
+        ? {
+          business_unit_id: { in: business_unit },
+          organization_id: organization,
+        }
+        : {}),
     };
 
     const selectFields = is_limited

@@ -50,9 +50,9 @@ export const checkUserDataScope = async (userId: string) => {
   const sub_location_ids = user.userSubLocationMaps?.map(sub => sub.sub_location_id) ?? [];
 
   return {
-    organization_id: user.organization_id,
-    business_unit_id: business_unit_ids,
-    location_id: location_ids,
-    sub_location_id: sub_location_ids,
+    organization: user.organization_id,
+    business_unit: business_unit_ids,
+    location: location_ids,
+    sub_location: sub_location_ids,
   };
 };
