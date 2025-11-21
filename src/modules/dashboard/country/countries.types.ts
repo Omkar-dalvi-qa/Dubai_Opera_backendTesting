@@ -9,21 +9,17 @@ export interface Country {
   updated_at: Date;
 }
 
-export interface GetAllCountriesParams {
-  page: number;
-  limit: number;
-  search: string;
-  is_all: boolean;
-  sort: string;
-  is_limited: boolean;
-}
-
-export interface CountryPayload {
+export interface CreateCountryPayload {
   name: string;
   code: string;
   iso_code?: string | null;
   is_active?: boolean;
 }
 
-export type UpdateCountryPayload = Partial<CountryPayload>;
+export interface UpdateCountryPayload {
+  name?: string;
+  code?: string;
+  iso_code?: string | null;
+  is_active?: boolean;
+}
 

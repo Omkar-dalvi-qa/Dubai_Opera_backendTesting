@@ -1,32 +1,18 @@
 import { Request, Response } from 'express';
 
 import { CountryService } from './countries.service';
-import { CountryPayload, UpdateCountryPayload } from './countries.types';
+import { CreateCountryPayload, UpdateCountryPayload } from './countries.types';
 
 const countryService = new CountryService();
 
 export class CountryController {
   async getAllCountries(req: Request, res: Response): Promise<void> {
+    const { is_all, page, limit } = req.query
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { countries, total } = await countryService.getAllCountries(req.query);
 
-      const { countries, total } = await countryService.getAllCountries({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-      });
-
-      if (is_all) {
+      const isAll = String(is_all) === "true";
+      if (isAll) {
         res.success(
           countries.data,
           'Countries fetched successfully'
@@ -41,47 +27,52 @@ export class CountryController {
         );
       }
     } catch (error) {
+      console.log("getAllCountries error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async getCountryById(req: Request, res: Response): Promise<void> {
+  async getCountryById(req: Request, res: Response) {
+    const { id } = req.params;
     try {
-      const { id } = req.params;
       const country = await countryService.getCountryById(String(id));
       res.success(country, 'Country found successfully');
     } catch (error) {
+      console.log("getCountryById error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async createCountry(req: Request, res: Response): Promise<void> {
+  async createCountry(req: Request, res: Response) {
     try {
-      const payload: CountryPayload = req.body;
-      const country = await countryService.createCountry(payload);
+      const countryData: CreateCountryPayload = req.body;
+      const country = await countryService.createCountry(countryData);
       res.created(country, 'Country created successfully');
     } catch (error) {
+      console.log("createCountry error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async updateCountry(req: Request, res: Response): Promise<void> {
+  async updateCountry(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const payload: UpdateCountryPayload = req.body;
-      const country = await countryService.updateCountry(String(id), payload);
+      const countryData: UpdateCountryPayload = req.body;
+      const country = await countryService.updateCountry(String(id), countryData);
       res.success(country, 'Country updated successfully');
     } catch (error) {
+      console.log("updateCountry error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async deleteCountry(req: Request, res: Response): Promise<void> {
+  async deleteCountry(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const country = await countryService.deleteCountry(String(id));
       res.success(country, 'Country deleted successfully');
     } catch (error) {
+      console.log("deleteCountry error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

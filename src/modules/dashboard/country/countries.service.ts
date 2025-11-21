@@ -1,21 +1,34 @@
 import { prisma } from '../../../config/prisma';
-import { GetAllCountriesParams, CountryPayload, UpdateCountryPayload } from './countries.types';
+import { CreateCountryPayload, UpdateCountryPayload } from './countries.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class CountryService {
-  async getAllCountries(params: GetAllCountriesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  countryWithoutPassword = {
+    id: true,
+    name: true,
+    code: true,
+    iso_code: true,
+    is_active: true,
+    created_at: true,
+    updated_at: true,
+  };
+
+  async getAllCountries(query: any) {
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [
         { field: 'name' },
         { field: 'code' },
         { field: 'iso_code' },
       ],
-      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
+      ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -26,23 +39,14 @@ export class CountryService {
       modelWhereType: prisma.country,
     });
 
-   
-
-    const selectFields = is_limited
+    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-          code: true,
-        }
-      : {
-          id: true,
-          name: true,
-          code: true,
-          iso_code: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+      }
+      : this.countryWithoutPassword;
 
     const [countries, total] = await Promise.all([
       prisma.country.findMany({
@@ -184,47 +188,47 @@ export class CountryService {
     return dataToSend;
   }
 
-  async createCountry(payload: CountryPayload) {
-    const { name, code, iso_code, is_active = true } = payload;
+  async createCountry(payload: CreateCountryPayload) {
+    const {
+      name,
+      code,
+      iso_code,
+      is_active,
+    } = payload;
 
-    // Check for duplicate code (considering is_deleted)
-    const duplicateCode = await prisma.country.findFirst({
+    const existingCountry = await prisma.country.findFirst({
       where: {
         code,
         is_deleted: false,
       },
     });
 
-    if (duplicateCode) {
-      throw new Error('Country code already exists');
+    if (existingCountry) {
+      throw new Error('Country already exists');
     }
 
-    // Check for duplicate name
-    const duplicateName = await prisma.country.findFirst({
-      where: {
-        name,
-        is_deleted: false,
-      },
-    });
-
-    if (duplicateName) {
-      throw new Error('Country name already exists');
-    }
-
-    const country = await prisma.country.create({
+    const newCountry = await prisma.country.create({
       data: {
         name,
         code,
         iso_code: iso_code ?? null,
-        is_active,
+        is_active: is_active ?? true,
         is_deleted: false,
       },
+      select: this.countryWithoutPassword,
     });
 
-    return country;
+    return newCountry;
   }
 
   async updateCountry(id: string, payload: UpdateCountryPayload) {
+    const {
+      name,
+      code,
+      iso_code,
+      is_active,
+    } = payload;
+
     const existingCountry = await prisma.country.findFirst({
       where: {
         id,
@@ -236,47 +240,50 @@ export class CountryService {
       throw new Error('Country not found');
     }
 
-    if (payload.code !== undefined && payload.code !== existingCountry.code) {
+    if (code && code !== existingCountry.code) {
       const duplicateCode = await prisma.country.findFirst({
         where: {
           id: { not: id },
-          code: payload.code,
+          code,
           is_deleted: false,
         },
       });
 
       if (duplicateCode) {
-        throw new Error('Country code already exists');
+        throw new Error('Country with the same code already exists');
       }
     }
 
-    if (payload.name !== undefined && payload.name !== existingCountry.name) {
+    if (name && name !== existingCountry.name) {
       const duplicateName = await prisma.country.findFirst({
         where: {
           id: { not: id },
-          name: payload.name,
+          name,
           is_deleted: false,
         },
       });
 
       if (duplicateName) {
-        throw new Error('Country name already exists');
+        throw new Error('Country with the same name already exists');
       }
     }
 
     const updateData: any = {};
 
-    if (payload.name !== undefined) {
-      updateData.name = payload.name;
+    if (name !== undefined) {
+      updateData.name = name;
     }
-    if (payload.code !== undefined) {
-      updateData.code = payload.code;
+
+    if (code !== undefined) {
+      updateData.code = code;
     }
-    if (payload.iso_code !== undefined) {
-      updateData.iso_code = payload.iso_code ?? null;
+
+    if (iso_code !== undefined) {
+      updateData.iso_code = iso_code ?? null;
     }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
     }
 
     const updatedCountry = await prisma.country.update({
@@ -284,15 +291,14 @@ export class CountryService {
       data: updateData,
     });
 
-    return updatedCountry;
+    const { is_deleted, ...countryResponse } = updatedCountry;
+
+    return countryResponse;
   }
 
   async deleteCountry(id: string) {
     const existingCountry = await prisma.country.findFirst({
-      where: {
-        id,
-        is_deleted: false,
-      },
+      where: { id, is_deleted: false },
     });
 
     if (!existingCountry) {
@@ -301,13 +307,12 @@ export class CountryService {
 
     const deletedCountry = await prisma.country.update({
       where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      data: { is_deleted: true, is_active: false },
     });
 
-    return deletedCountry;
+    const { is_deleted, ...countryResponse } = deletedCountry;
+
+    return countryResponse;
   }
 }
 
