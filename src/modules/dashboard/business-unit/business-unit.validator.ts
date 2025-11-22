@@ -1,10 +1,8 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
 const stringOrNull = () =>
   Joi.string()
@@ -38,7 +36,16 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'code:asc',
+      'code:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -98,6 +105,11 @@ export const createBusinessUnitBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  roles: Joi.array().items(uuidSchema).required().messages({
+    'array.base': 'roles must be an array',
+    'array.min': 'roles must be at least 1',
+    'any.required': 'roles is required',
+  }),
 }).options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
@@ -136,10 +148,14 @@ export const updateBusinessUnitBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  roles: Joi.array().items(uuidSchema).required().messages({
+    'array.base': 'roles must be an array',
+    'array.min': 'roles must be at least 1',
+    'any.required': 'roles is required',
+  }),
 })
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

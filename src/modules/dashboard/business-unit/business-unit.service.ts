@@ -181,14 +181,33 @@ export class BusinessUnitService {
     if (id !== 'new') {
       const businessUnitData = await prisma.business_unit.findFirst({
         where: { id, is_deleted: false },
+        include: {
+          business_unit_role_mapper: {
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
+        },
       });
 
       if (!businessUnitData) {
         throw new Error('Business unit not found');
       }
 
+      const { business_unit_role_mapper, ...businessUnitDataWithoutRoles } = businessUnitData;
+
       businessUnit = {
-        ...businessUnitData,
+        ...businessUnitDataWithoutRoles,
+        roles: business_unit_role_mapper.map(r => r.role.id),
       };
     }
 
@@ -271,9 +290,8 @@ export class BusinessUnitService {
     return dataToSend;
   }
 
-  async createBusinessUnit(payload: CreateBusinessUnitPayload) {
+  async createBusinessUnit(payload: CreateBusinessUnitPayload, organization_id: string) {
     const {
-      organization_id,
       name,
       code,
       description,
@@ -284,7 +302,33 @@ export class BusinessUnitService {
       phone_primary,
       is_franchise,
       is_active,
+      roles,
     } = payload;
+
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
+    if (roles.length === 0) {
+      throw new Error('At least one role is required');
+    }
+
+    const roleData = await prisma.roles.findMany({
+      where: {
+        id: { in: roles },
+        is_deleted: false,
+        organization_id: organization_id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    for (const role of roles) {
+      if (!roleData.some(r => r.id === role)) {
+        throw new Error(`Invalid role id ${role} provided`);
+      }
+    }
 
     const existingBusinessUnit = await prisma.business_unit.findFirst({
       where: {
@@ -325,6 +369,14 @@ export class BusinessUnitService {
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
+      business_unit_role_mapper: {
+        create: roleData.map(r => ({
+          role_id: r.id,
+          organization_id: organization_id,
+          is_active: true,
+          is_deleted: false,
+        })),
+      },
     };
 
     const newBusinessUnit = await prisma.business_unit.create({
@@ -335,9 +387,12 @@ export class BusinessUnitService {
     return newBusinessUnit;
   }
 
-  async updateBusinessUnit(id: string, payload: UpdateBusinessUnitPayload) {
+  async updateBusinessUnit(
+    id: string,
+    payload: UpdateBusinessUnitPayload,
+    organization_id: string,
+  ) {
     const {
-      organization_id,
       name,
       code,
       description,
@@ -348,7 +403,34 @@ export class BusinessUnitService {
       phone_primary,
       is_franchise,
       is_active,
+      roles,
     } = payload;
+
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
+    if (roles.length === 0) {
+      throw new Error('At least one role is required');
+    }
+
+    const roleData = await prisma.roles.findMany({
+      where: {
+        id: { in: roles },
+        is_deleted: false,
+        organization_id: organization_id,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    for (const role of roles) {
+      if (!roleData.some(r => r.id === role)) {
+        throw new Error(`Invalid role id ${role} provided`);
+      }
+    }
 
     const existingBusinessUnit = await prisma.business_unit.findFirst({
       where: {
@@ -361,48 +443,36 @@ export class BusinessUnitService {
       throw new Error('Business unit not found');
     }
 
-    const nextOrganizationId =
-      organization_id !== undefined
-        ? String(organization_id)
-        : existingBusinessUnit.organization_id;
-    const nextName = name ?? existingBusinessUnit.name;
     const nextCode = code ?? existingBusinessUnit.code ?? undefined;
 
-    if (name && name !== existingBusinessUnit.name) {
-      const duplicateName = await prisma.business_unit.findFirst({
+    // Combined duplication check for name and code
+    if (
+      (name && name !== existingBusinessUnit.name) ||
+      (nextCode && nextCode !== existingBusinessUnit.code)
+    ) {
+      const duplicate = await prisma.business_unit.findFirst({
         where: {
           id: { not: id },
-          organization_id: nextOrganizationId,
-          name,
+          organization_id: organization_id,
+          OR: [
+            name && name !== existingBusinessUnit.name ? { name } : undefined,
+            nextCode && nextCode !== existingBusinessUnit.code ? { code: nextCode } : undefined,
+          ].filter(Boolean) as any, // Ensure only provided fields
           is_deleted: false,
         },
       });
 
-      if (duplicateName) {
-        throw new Error('Business unit with the same name already exists for this organization');
-      }
-    }
-
-    if (nextCode && nextCode !== existingBusinessUnit.code) {
-      const duplicateCode = await prisma.business_unit.findFirst({
-        where: {
-          id: { not: id },
-          organization_id: nextOrganizationId,
-          code: nextCode,
-          is_deleted: false,
-        },
-      });
-
-      if (duplicateCode) {
-        throw new Error('Business unit with the same code already exists for this organization');
+      if (duplicate) {
+        if (name && name !== existingBusinessUnit.name && duplicate.name === name) {
+          throw new Error('Business unit with the same name already exists for this organization');
+        }
+        if (nextCode && nextCode !== existingBusinessUnit.code && duplicate.code === nextCode) {
+          throw new Error('Business unit with the same code already exists for this organization');
+        }
       }
     }
 
     const updateData: any = {};
-
-    if (organization_id !== undefined) {
-      updateData.organization_id = organization_id;
-    }
 
     if (name !== undefined) {
       updateData.name = name;
@@ -448,6 +518,40 @@ export class BusinessUnitService {
       where: { id },
       data: updateData,
     });
+
+    await prisma.business_unit_role_mapper.updateMany({
+      where: {
+        business_unit_id: id,
+        organization_id: organization_id,
+      },
+      data: {
+        is_active: false,
+        is_deleted: true,
+      },
+    });
+
+    for (const role of roleData) {
+      await prisma.business_unit_role_mapper.upsert({
+        where: {
+          business_unit_id_organization_id_role_id: {
+            business_unit_id: id,
+            organization_id: organization_id,
+            role_id: role.id,
+          },
+        },
+        create: {
+          business_unit_id: id,
+          organization_id: organization_id,
+          role_id: role.id,
+          is_active: true,
+          is_deleted: false,
+        },
+        update: {
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+    }
 
     const { is_deleted, ...businessUnitResponse } = updatedBusinessUnit;
 

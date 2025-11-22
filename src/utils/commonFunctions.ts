@@ -1,4 +1,5 @@
 import { prisma } from '@/config/prisma';
+import { UserDataScope } from '@/types';
 
 export const isSuperAdmin = async (role_id: string) => {
   const role = await prisma.roles.findUnique({
@@ -55,4 +56,52 @@ export const checkUserDataScope = async (userId: string) => {
     location: location_ids,
     sub_location: sub_location_ids,
   };
+};
+
+export const isOrganizationUser = (data_scope: UserDataScope) => {
+  const { organization, business_unit, location, sub_location } = data_scope;
+
+  if (
+    organization &&
+    business_unit.length === 0 &&
+    location.length === 0 &&
+    sub_location.length === 0
+  ) {
+    return true;
+  }
+  return false;
+};
+
+export const isBusinessUnitUser = (data_scope: UserDataScope) => {
+  const { organization, business_unit, location, sub_location } = data_scope;
+  if (
+    organization &&
+    business_unit.length > 0 &&
+    location.length === 0 &&
+    sub_location.length === 0
+  ) {
+    return true;
+  }
+  return false;
+};
+
+export const isLocationUser = (data_scope: UserDataScope) => {
+  const { organization, business_unit, location, sub_location } = data_scope;
+  if (
+    organization &&
+    business_unit.length > 0 &&
+    location.length > 0 &&
+    sub_location.length === 0
+  ) {
+    return true;
+  }
+  return false;
+};
+
+export const isSubLocationUser = (data_scope: UserDataScope) => {
+  const { organization, business_unit, location, sub_location } = data_scope;
+  if (organization && business_unit.length > 0 && location.length > 0 && sub_location.length > 0) {
+    return true;
+  }
+  return false;
 };

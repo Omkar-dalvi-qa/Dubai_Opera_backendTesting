@@ -17,7 +17,6 @@ export interface BusinessUnit {
 }
 
 export interface CreateBusinessUnitPayload {
-  organization_id: string;
   name: string;
   code?: string | null;
   description?: string | null;
@@ -28,10 +27,10 @@ export interface CreateBusinessUnitPayload {
   phone_primary?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
+  roles: string[];
 }
 
 export interface UpdateBusinessUnitPayload {
-  organization_id?: string;
   name?: string;
   code?: string | null;
   description?: string | null;
@@ -42,5 +41,6 @@ export interface UpdateBusinessUnitPayload {
   phone_primary?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
+  roles: string[];
 }
 
