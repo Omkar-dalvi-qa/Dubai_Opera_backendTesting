@@ -5,6 +5,7 @@ import { CreateLocationPayload, UpdateLocationPayload } from './location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { isOrganizationUser } from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -56,12 +57,12 @@ export class LocationService {
       }),
     };
 
-    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : undefined;
 
     const [locations, total] = await Promise.all([
@@ -74,6 +75,20 @@ export class LocationService {
       }),
       prisma.location.count({ where }),
     ]);
+
+    const businessUnitOptions = await prisma.business_unit.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        ...(!isOrganizationUser(user.data_scope) && business_unit.length > 0
+          ? { id: { in: business_unit } }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
 
     const dataToSend = {
       pageHeader: {
@@ -99,6 +114,20 @@ export class LocationService {
               },
             ],
           },
+          ...(businessUnitOptions.length > 0
+            ? [
+                {
+                  key: 'business_unit_id',
+                  label: 'Business Unit',
+                  type: 'select',
+                  options:
+                    businessUnitOptions.map(bu => ({
+                      label: bu.name,
+                      value: bu.id,
+                    })) ?? [],
+                },
+              ]
+            : []),
         ],
       },
       tableHeader: [
@@ -165,8 +194,9 @@ export class LocationService {
     return { locations: dataToSend, total };
   }
 
-  async getLocationById(id: string) {
+  async getLocationById(id: string, user: AuthenticatedRequest['user']) {
     let location = {};
+    const { business_unit } = user.data_scope;
     if (id !== 'new') {
       const locationData = await prisma.location.findFirst({
         where: { id, is_deleted: false },
@@ -181,6 +211,20 @@ export class LocationService {
       };
     }
 
+    const businessUnitOptions = await prisma.business_unit.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        ...(!isOrganizationUser(user.data_scope) && business_unit.length > 0
+          ? { id: { in: business_unit } }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Location',
@@ -192,6 +236,10 @@ export class LocationService {
           label: 'Business Unit',
           type: 'select',
           required: true,
+          options: businessUnitOptions.map(bu => ({
+            label: bu.name,
+            value: bu.id,
+          })) ?? [],
         },
         {
           key: 'name',
