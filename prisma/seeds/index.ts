@@ -31,11 +31,7 @@ async function runAllSeeds() {
     const business_unit_ids = await seedBusinessUnits(organization_id);
 
     // 5. Map role → both business units
-    const mapperIds = await seedBusinessUnitRoleMapper(
-      organization_id,
-      roles_ids,
-      business_unit_ids,
-    );
+    await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
 
     const superadmin_mapper_id = await seedSuperAdminBusinessUnitRoleMapper(
       organization_id,

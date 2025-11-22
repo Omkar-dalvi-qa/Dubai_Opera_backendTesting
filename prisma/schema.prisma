@@ -44,7 +44,7 @@ model organization {
   name                           String
   code                           String?                            @unique
   registration_number            String?
-  description                    String? @db.LongText
+  description                    String?                            @db.Text
   logo_url                       String?
   base_currency                  String?                            @db.Char(3)
   timezone                       String?                            @default("UTC")
@@ -68,7 +68,7 @@ model organization {
 model country {
   id       String  @id @default(uuid())
   name     String
-  code     String  
+  code     String
   iso_code String?
 
   is_active  Boolean  @default(true)
