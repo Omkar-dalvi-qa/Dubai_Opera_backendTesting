@@ -234,7 +234,19 @@ export class OrganizationsService {
   }
 
   async createOrganization(payload: OrganizationPayload) {
-    const { name, code, base_currency, timezone, address_line1, phone_primary, is_active = true } = payload;
+    const {
+      name,
+      code,
+      registration_number,
+      description,
+      logo_url,
+      base_currency,
+      timezone,
+      address_line1,
+      phone_primary,
+      email_primary,
+      is_active = true,
+    } = payload;
 
     if (code) {
       const existingByCode = await prisma.organization.findFirst({
@@ -253,10 +265,14 @@ export class OrganizationsService {
       data: {
         name,
         code: code ?? null,
+        registration_number: registration_number ?? null,
+        description: description ?? null,
+        logo_url: logo_url ?? null,
         base_currency: base_currency ?? null,
         timezone: timezone ?? null,
         address_line1: address_line1 ?? null,
         phone_primary: phone_primary ?? null,
+        email_primary: email_primary ?? null,
         is_active: is_active,
         is_deleted: false,
       },
@@ -301,6 +317,15 @@ export class OrganizationsService {
     if (payload.code !== undefined) {
       updateData.code = payload.code ?? null;
     }
+    if (payload.registration_number !== undefined) {
+      updateData.registration_number = payload.registration_number ?? null;
+    }
+    if (payload.description !== undefined) {
+      updateData.description = payload.description ?? null;
+    }
+    if (payload.logo_url !== undefined) {
+      updateData.logo_url = payload.logo_url ?? null;
+    }
     if (payload.base_currency !== undefined) {
       updateData.base_currency = payload.base_currency ?? null;
     }
@@ -315,6 +340,9 @@ export class OrganizationsService {
     }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;
+    }
+    if (payload.email_primary !== undefined) {
+      updateData.email_primary = payload.email_primary ?? null;
     }
 
     const updatedOrganization = await prisma.organization.update({
@@ -348,4 +376,3 @@ export class OrganizationsService {
     return deletedOrganization;
   }
 }
-

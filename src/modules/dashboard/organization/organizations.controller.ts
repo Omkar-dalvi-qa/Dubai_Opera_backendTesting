@@ -1,27 +1,13 @@
 import { Request, Response } from 'express';
-
 import { OrganizationsService } from './organizations.service';
 import { OrganizationPayload, UpdateOrganizationPayload } from './organizations.types';
-// import {
-//   createdResponse,
-//   errorResponse,
-//   paginatedResponse,
-//   successResponse,
-// } from '@/utils/response';
 
 const organizationsService = new OrganizationsService();
 
 export class OrganizationsController {
   async getAllOrganizations(req: Request, res: Response): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
       const { organizations, total } = await organizationsService.getAllOrganizations({
         page: Number(page),
@@ -33,10 +19,7 @@ export class OrganizationsController {
       });
 
       if (is_all) {
-        res.success(
-          organizations.data,
-          'Organizations fetched successfully'
-        )
+        res.success(organizations.data, 'Organizations fetched successfully');
       } else {
         res.paginated(
           organizations,
@@ -92,4 +75,3 @@ export class OrganizationsController {
     }
   }
 }
-

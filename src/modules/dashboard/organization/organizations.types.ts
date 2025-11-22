@@ -24,10 +24,14 @@ export interface GetAllOrganizationsParams {
 export interface OrganizationPayload {
   name: string;
   code?: string | null;
+  registration_number?: string | null;
+  description?: string | null;
+  logo_url?: string | null;
   base_currency?: string | null;
   timezone?: string | null;
   address_line1?: string | null;
   phone_primary?: string | null;
+  email_primary?: string | null;
   is_active?: boolean;
 }
 

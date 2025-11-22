@@ -44,7 +44,7 @@ model organization {
   name                           String
   code                           String?                            @unique
   registration_number            String?
-  description                    String?
+  description                    String? @db.LongText
   logo_url                       String?
   base_currency                  String?                            @db.Char(3)
   timezone                       String?                            @default("UTC")

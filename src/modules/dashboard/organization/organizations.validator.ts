@@ -1,10 +1,8 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
 const stringOrNull = () =>
   Joi.string()
@@ -76,31 +74,28 @@ export const createOrganizationBodySchema = Joi.object({
     'any.required': 'name is required',
     'string.empty': 'name cannot be empty',
   }),
-  code: stringOrNull()
-    .max(50)
-    .optional()
-    .messages({
-      'string.max': 'code must not exceed 50 characters',
-    }),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  description: stringOrNull().optional(),
+  logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
-  timezone: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'timezone must not exceed 100 characters',
-    }),
-  address_line1: stringOrNull()
-    .max(255)
-    .optional()
-    .messages({
-      'string.max': 'address_line1 must not exceed 255 characters',
-    }),
-  phone_primary: stringOrNull()
-    .max(50)
-    .optional()
-    .messages({
-      'string.max': 'phone_primary must not exceed 50 characters',
-    }),
+  timezone: stringOrNull().max(100).optional().messages({
+    'string.max': 'timezone must not exceed 100 characters',
+  }),
+  address_line1: stringOrNull().max(255).optional().messages({
+    'string.max': 'address_line1 must not exceed 255 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().email().max(255).optional().messages({
+    'string.email': 'email_primary must be a valid email address',
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
@@ -112,31 +107,28 @@ export const updateOrganizationBodySchema = Joi.object({
     'string.min': 'name must be at least 3 characters long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  code: stringOrNull()
-    .max(50)
-    .optional()
-    .messages({
-      'string.max': 'code must not exceed 50 characters',
-    }),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  description: stringOrNull().optional(),
+  logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
-  timezone: stringOrNull()
-    .max(100)
-    .optional()
-    .messages({
-      'string.max': 'timezone must not exceed 100 characters',
-    }),
-  address_line1: stringOrNull()
-    .max(255)
-    .optional()
-    .messages({
-      'string.max': 'address_line1 must not exceed 255 characters',
-    }),
-  phone_primary: stringOrNull()
-    .max(50)
-    .optional()
-    .messages({
-      'string.max': 'phone_primary must not exceed 50 characters',
-    }),
+  timezone: stringOrNull().max(100).optional().messages({
+    'string.max': 'timezone must not exceed 100 characters',
+  }),
+  address_line1: stringOrNull().max(255).optional().messages({
+    'string.max': 'address_line1 must not exceed 255 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().email().max(255).optional().messages({
+    'string.email': 'email_primary must be a valid email address',
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
@@ -146,4 +138,3 @@ export const updateOrganizationBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-
