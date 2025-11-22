@@ -5,7 +5,12 @@ import { CreateLocationPayload, UpdateLocationPayload } from './location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { isOrganizationUser } from '@/utils/commonFunctions';
+import {
+  isBusinessUnitUser,
+  isLocationUser,
+  isOrganizationUser,
+  isSubLocationUser,
+} from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -52,9 +57,9 @@ export class LocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(business_unit.length > 0 && {
-        business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
-      }),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
@@ -80,9 +85,9 @@ export class LocationService {
       where: {
         is_deleted: false,
         is_active: true,
-        ...(!isOrganizationUser(user.data_scope) && business_unit.length > 0
-          ? { id: { in: business_unit } }
-          : {}),
+        ...(isBusinessUnitUser(user.data_scope) ? { id: { in: business_unit } } : {}),
+        ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+        ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
       },
       select: {
         id: true,
@@ -195,19 +200,19 @@ export class LocationService {
   }
 
   async getLocationById(id: string, user: AuthenticatedRequest['user']) {
-    let location = {};
-    const { business_unit } = user.data_scope;
+    let locationData = {};
+    const {location, business_unit } = user.data_scope;
     if (id !== 'new') {
-      const locationData = await prisma.location.findFirst({
+      const existingLocation= await prisma.location.findFirst({
         where: { id, is_deleted: false },
       });
 
-      if (!locationData) {
+      if (!existingLocation) {
         throw new Error('Location not found');
       }
 
-      location = {
-        ...locationData,
+      locationData = {
+        ...existingLocation,
       };
     }
 
@@ -215,9 +220,9 @@ export class LocationService {
       where: {
         is_deleted: false,
         is_active: true,
-        ...(!isOrganizationUser(user.data_scope) && business_unit.length > 0
-          ? { id: { in: business_unit } }
-          : {}),
+        ...(isBusinessUnitUser(user.data_scope) ? { id: { in: business_unit } } : {}),
+        ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+        ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
       },
       select: {
         id: true,
@@ -236,10 +241,11 @@ export class LocationService {
           label: 'Business Unit',
           type: 'select',
           required: true,
-          options: businessUnitOptions.map(bu => ({
-            label: bu.name,
-            value: bu.id,
-          })) ?? [],
+          options:
+            businessUnitOptions.map(bu => ({
+              label: bu.name,
+              value: bu.id,
+            })) ?? [],
         },
         {
           key: 'name',

@@ -1,17 +1,20 @@
 import { prisma } from '../../../config/prisma';
-import {
-  CreateSubLocationPayload,
-  UpdateSubLocationPayload,
-} from './sub-location.types';
+import { CreateSubLocationPayload, UpdateSubLocationPayload } from './sub-location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import {
+  isBusinessUnitUser,
+  isLocationUser,
+  isOrganizationUser,
+  isSubLocationUser,
+} from '@/utils/commonFunctions';
 
 export class SubLocationService {
   async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const { organization, location } = user.data_scope;
+    const { organization, location, business_unit, sub_location } = user.data_scope;
 
     if (!organization) {
       throw new Error('User is not assigned to any organization');
@@ -43,17 +46,17 @@ export class SubLocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(location?.length > 0
-        ? { location_id: location_id ? location_id : { in: location } }
-        : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: sub_location } } : {}),
     };
 
-    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : undefined;
 
     const [subLocations, total] = await Promise.all([
@@ -66,6 +69,20 @@ export class SubLocationService {
       }),
       prisma.sub_location.count({ where }),
     ]);
+
+    const locationOptions = await prisma.location.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        ...(isLocationUser(user.data_scope) ? { id: { in: location } } : {}),
+        ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+        ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
 
     const dataToSend = {
       pageHeader: {
@@ -91,6 +108,20 @@ export class SubLocationService {
               },
             ],
           },
+          ...(locationOptions.length > 0
+            ? [
+                {
+                  key: 'location_id',
+                  label: 'Location',
+                  type: 'select',
+                  options:
+                    locationOptions.map(loc => ({
+                      label: loc.name,
+                      value: loc.id,
+                    })) ?? [],
+                },
+              ]
+            : []),
         ],
       },
       tableHeader: [
@@ -129,8 +160,9 @@ export class SubLocationService {
     return { subLocations: dataToSend, total };
   }
 
-  async getSubLocationById(id: string) {
+  async getSubLocationById(id: string, user: AuthenticatedRequest['user']) {
     let subLocation = {};
+    const { location, business_unit } = user.data_scope;
     if (id !== 'new') {
       const subLocationData = await prisma.sub_location.findFirst({
         where: { id, is_deleted: false },
@@ -145,6 +177,20 @@ export class SubLocationService {
       };
     }
 
+    const locationOptions = await prisma.location.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        ...(isLocationUser(user.data_scope) ? { id: { in: location } } : {}),
+        ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+        ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Sub Location',
@@ -156,6 +202,11 @@ export class SubLocationService {
           label: 'Location',
           type: 'select',
           required: true,
+          options:
+            locationOptions.map(loc => ({
+              label: loc.name,
+              value: loc.id,
+            })) ?? [],
         },
         {
           key: 'name',
@@ -177,11 +228,7 @@ export class SubLocationService {
   }
 
   async createSubLocation(payload: CreateSubLocationPayload) {
-    const {
-      location_id,
-      name,
-      is_active,
-    } = payload;
+    const { location_id, name, is_active } = payload;
 
     const location = await prisma.location.findFirst({
       where: {
@@ -222,11 +269,7 @@ export class SubLocationService {
   }
 
   async updateSubLocation(id: string, payload: UpdateSubLocationPayload) {
-    const {
-      location_id,
-      name,
-      is_active,
-    } = payload;
+    const { location_id, name, is_active } = payload;
 
     const existingSubLocation = await prisma.sub_location.findFirst({
       where: {
@@ -240,7 +283,6 @@ export class SubLocationService {
     }
 
     const nextLocationId = location_id ?? existingSubLocation.location_id;
-    const nextName = name ?? existingSubLocation.name;
 
     const location = await prisma.location.findFirst({
       where: {
