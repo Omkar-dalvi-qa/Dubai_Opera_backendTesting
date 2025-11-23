@@ -29,10 +29,17 @@ const baseCurrencySchema = Joi.string()
   });
 
 export const organizationIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'organization id is required',
-    'string.empty': 'organization id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'organization id is required',
+      'string.empty': 'organization id cannot be empty',
+      'alternatives.match': 'organization id must be a valid UUID or "new"',
+    }),
 });
 
 export const getAllOrganizationsQuerySchema = Joi.object({

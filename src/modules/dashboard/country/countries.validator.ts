@@ -50,10 +50,17 @@ export const getAllCountriesQuerySchema = Joi.object({
 });
 
 export const countryIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'country id is required',
-    'string.empty': 'country id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'country id is required',
+      'string.empty': 'country id cannot be empty',
+      'alternatives.match': 'country id must be a valid UUID or "new"',
+    }),
 });
 
 export const createCountryBodySchema = Joi.object({

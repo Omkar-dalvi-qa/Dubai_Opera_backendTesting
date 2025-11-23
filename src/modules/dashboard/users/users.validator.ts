@@ -101,10 +101,17 @@ export const getAllUsersQuerySchema = Joi.object({
 });
 
 export const userIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'user id is required',
-    'string.empty': 'user id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'user id is required',
+      'string.empty': 'user id cannot be empty',
+      'alternatives.match': 'user id must be a valid UUID or "new"',
+    }),
 });
 
 export const createUserBodySchema = Joi.object({

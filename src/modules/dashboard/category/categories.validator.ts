@@ -50,10 +50,17 @@ export const getAllCategoriesQuerySchema = Joi.object({
 });
 
 export const categoryIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'category id is required',
-    'string.empty': 'category id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'category id is required',
+      'string.empty': 'category id cannot be empty',
+      'alternatives.match': 'category id must be a valid UUID or "new"',
+    }),
 });
 
 export const createCategoryBodySchema = Joi.object({

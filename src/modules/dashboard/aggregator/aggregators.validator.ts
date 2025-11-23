@@ -96,10 +96,17 @@ export const getAllAggregatorsQuerySchema = Joi.object({
 });
 
 export const aggregatorIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'aggregator id is required',
-    'string.empty': 'aggregator id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'aggregator id is required',
+      'string.empty': 'aggregator id cannot be empty',
+      'alternatives.match': 'aggregator id must be a valid UUID or "new"',
+    }),
 });
 
 export const createAggregatorBodySchema = Joi.object({

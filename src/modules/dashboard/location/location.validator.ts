@@ -75,10 +75,17 @@ export const getAllLocationsQuerySchema = Joi.object({
 });
 
 export const locationIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'location id is required',
-    'string.empty': 'location id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'location id is required',
+      'string.empty': 'location id cannot be empty',
+      'alternatives.match': 'location id must be a valid UUID or "new"',
+    }),
 });
 
 export const createLocationBodySchema = Joi.object({

@@ -41,10 +41,17 @@ export const getAllSubLocationsQuerySchema = Joi.object({
 });
 
 export const subLocationIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'sub location id is required',
-    'string.empty': 'sub location id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'sub location id is required',
+      'string.empty': 'sub location id cannot be empty',
+      'alternatives.match': 'sub location id must be a valid UUID or "new"',
+    }),
 });
 
 export const createSubLocationBodySchema = Joi.object({

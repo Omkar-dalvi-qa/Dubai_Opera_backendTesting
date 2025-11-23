@@ -60,10 +60,17 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
 });
 
 export const businessUnitIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'business_unit id is required',
-    'string.empty': 'business_unit id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'business_unit id is required',
+      'string.empty': 'business_unit id cannot be empty',
+      'alternatives.match': 'business_unit id must be a valid UUID or "new"',
+    }),
 });
 
 export const createBusinessUnitBodySchema = Joi.object({

@@ -35,13 +35,18 @@ const stringOrNull = (max?: number) => {
 };
 
 export const taxTypeIdParamsSchema = Joi.object({
-  id: Joi.string()
-    .uuid()
+  id: Joi.alternatives()
+    .try(
+      Joi.string().uuid({ version: 'uuidv4' }).messages({
+        'string.guid': 'tax_type id must be a valid UUID',
+      }),
+      Joi.string().valid('new')
+    )
     .required()
     .messages({
-      'string.guid': 'tax_type id must be a valid UUID',
       'any.required': 'tax_type id is required',
       'string.empty': 'tax_type id cannot be empty',
+      'alternatives.match': 'tax_type id must be a valid UUID or "new"',
     }),
 });
 

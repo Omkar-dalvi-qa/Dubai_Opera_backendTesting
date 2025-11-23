@@ -64,10 +64,17 @@ export const getAllRolesQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const roleIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'role id is required',
-    'string.empty': 'role id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      uuidSchema,
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'role id is required',
+      'string.empty': 'role id cannot be empty',
+      'alternatives.match': 'role id must be a valid UUID or "new"',
+    }),
 });
 
 export const createRoleBodySchema = Joi.object({

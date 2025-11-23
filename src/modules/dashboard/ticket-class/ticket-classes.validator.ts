@@ -33,10 +33,19 @@ const stringOrNull = (max?: number) => {
 };
 
 export const ticketClassIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
-    'any.required': 'ticket_class id is required',
-    'string.empty': 'ticket_class id cannot be empty',
-  }),
+  id: Joi.alternatives()
+    .try(
+      Joi.string().uuid({ version: 'uuidv4' }).messages({
+        'string.guid': 'must be a valid UUID',
+      }),
+      Joi.string().valid('new')
+    )
+    .required()
+    .messages({
+      'any.required': 'ticket_class id is required',
+      'string.empty': 'ticket_class id cannot be empty',
+      'alternatives.match': 'ticket_class id must be a valid UUID or "new"',
+    }),
 });
 
 export const getAllTicketClassesQuerySchema = Joi.object({
