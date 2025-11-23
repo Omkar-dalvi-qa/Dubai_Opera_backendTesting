@@ -163,8 +163,34 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/tax-type',
+        path: '/tax-types',
         label: 'Tax Type',
+        icon: 'Receipt',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/ticket-types',
+        label: 'Ticket Type',
+        icon: 'Receipt',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        path: '/ticket-classes',
+        label: 'Ticket Class',
         icon: 'Receipt',
         sort_order: 5,
         permissions: {
