@@ -111,7 +111,7 @@ const menuSeed: Menu[] = [
     },
     children: [
       {
-        path: '/organization',
+        path: '/organizations',
         label: 'Organization',
         icon: 'Building',
         sort_order: 1,
@@ -124,7 +124,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/business-unit',
+        path: '/business-units',
         label: 'Business Unit',
         icon: 'Briefcase',
         sort_order: 2,
@@ -137,7 +137,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/location',
+        path: '/locations',
         label: 'Location',
         icon: 'MapPin',
         sort_order: 3,
@@ -150,7 +150,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/sub-location',
+        path: '/sub-locations',
         label: 'Sub Location',
         icon: 'Map',
         sort_order: 4,
