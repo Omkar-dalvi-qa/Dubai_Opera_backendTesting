@@ -51,12 +51,12 @@ export class UsersService {
       modelWhereType: prisma.users,
     });
 
-    const isLimited = query.is_limited === "true" || query.is_limited === true;
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        username: true,
-      }
+          id: true,
+          username: true,
+        }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -233,9 +233,12 @@ export class UsersService {
     return dataToSend;
   }
 
-  async createUser(payload: CreateUserPayload) {
+  async createUser(payload: CreateUserPayload, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
     const {
-      organization_id,
       role_id,
       username,
       email,
@@ -267,7 +270,7 @@ export class UsersService {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const createData: any = {
-      organization_id,
+      organization_id: organization_id,
       role_id,
       username,
       email,
@@ -291,11 +294,14 @@ export class UsersService {
     return newUser;
   }
 
-  async updateUser(id: string, payload: UpdateUserPayload) {
+  async updateUser(id: string, payload: UpdateUserPayload, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
     const {
       password,
       password_confirm,
-      organization_id,
       business_unit_id,
       location_id,
       sub_location_id,
@@ -339,10 +345,6 @@ export class UsersService {
     }
 
     const updateData: any = {};
-
-    if (organization_id !== undefined) {
-      updateData.organization_id = organization_id;
-    }
 
     if (role_id !== undefined) {
       updateData.role_id = role_id;
@@ -406,7 +408,11 @@ export class UsersService {
     return userResponse;
   }
 
-  async deleteUser(id: string) {
+  async deleteUser(id: string, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
     const existingUser = await prisma.users.findFirst({
       where: { id, is_deleted: false },
     });
@@ -417,7 +423,7 @@ export class UsersService {
 
     const deletedUser = await prisma.users.update({
       where: { id },
-      data: { is_deleted: true, is_active: false },
+      data: { is_deleted: true, is_active: false, organization_id: organization_id },
     });
 
     const { password_hash, ...userResponse } = deletedUser;

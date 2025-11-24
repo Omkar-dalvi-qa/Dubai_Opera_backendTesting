@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 
 import { UsersService } from './users.service';
 import { CreateUserPayload, UpdateUserPayload } from './users.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const usersService = new UsersService();
 
@@ -43,10 +44,11 @@ export class UsersController {
     }
   }
 
-  async createUser(req: Request, res: Response) {
+  async createUser(req: AuthenticatedRequest, res: Response) {
     try {
       const userData: CreateUserPayload = req.body;
-      const user = await usersService.createUser(userData);
+      const organization_id = req.user.organization.id;
+      const user = await usersService.createUser(userData, organization_id);
       res.created(user, 'User created successfully');
     } catch (error) {
       console.log("createUser error:", error);
@@ -54,11 +56,12 @@ export class UsersController {
     }
   }
 
-  async updateUser(req: Request, res: Response) {
+  async updateUser(req: AuthenticatedRequest, res: Response) {
     try {
       const { id } = req.params;
       const userData: UpdateUserPayload = req.body;
-      const user = await usersService.updateUser(String(id), userData);
+      const organization_id = req.user.organization.id;
+      const user = await usersService.updateUser(String(id), userData, organization_id);
       res.success(user, 'User updated successfully');
     } catch (error) {
       console.log("updateUser error:", error);
@@ -66,10 +69,11 @@ export class UsersController {
     }
   }
 
-  async deleteUser(req: Request, res: Response) {
+  async deleteUser(req: AuthenticatedRequest, res: Response) {
     try {
       const { id } = req.params;
-      const user = await usersService.deleteUser(String(id));
+      const organization_id = req.user.organization.id;
+      const user = await usersService.deleteUser(String(id), organization_id);
       res.success(user, 'User deleted successfully');
     } catch (error) {
       console.log("deleteUser error:", error);
