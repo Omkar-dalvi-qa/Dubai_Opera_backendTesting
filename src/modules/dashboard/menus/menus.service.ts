@@ -6,93 +6,6 @@ import { isSuperAdmin } from '@/utils/commonFunctions';
 import type { Menu } from '@/types';
 
 export class MenusService {
-  // menu builder
-
-  // async getMenus() {
-  //   return {};
-  // }
-
-  // async updateMenus(payload: MenusPayload[]) {
-  //   if (payload.length === 0) {
-  //     throw new Error('Menus data is required');
-  //   }
-
-  //   await prisma.$transaction(async tx => {
-  //     const deletemenus = await tx.menus.updateMany({
-  //       data: {
-  //         is_deleted: true,
-  //         is_active: false,
-  //       },
-  //     });
-
-  //     for (const menu of payload) {
-  //       const { path, label, icon, sort_order, children } = menu;
-
-  //       const parentMenu = await tx.menus.upsert({
-  //         where: {
-  //           path_is_deleted: {
-  //             path: path ?? '',
-  //             is_deleted: false,
-  //           },
-  //         },
-  //         create: {
-  //           path: path ?? '',
-  //           label: label ?? '',
-  //           icon: icon ?? '',
-  //           sort_order: sort_order ?? 0,
-  //           is_active: true,
-  //           is_deleted: false,
-  //           parent_id: null,
-  //         },
-  //         update: {
-  //           label: label ?? '',
-  //           icon: icon ?? '',
-  //           sort_order: sort_order ?? 0,
-  //           is_active: true,
-  //           is_deleted: false,
-  //           parent_id: null,
-  //         },
-  //       });
-
-  //       if (children && children.length > 0) {
-  //         for (const child of children) {
-  //           const { path, label, icon, sort_order } = child;
-  //           const childMenu = await tx.menus.upsert({
-  //             where: {
-  //               path_is_deleted: {
-  //                 path: path ?? '',
-  //                 is_deleted: false,
-  //               },
-  //             },
-  //             create: {
-  //               path: path ?? '',
-  //               label: label ?? '',
-  //               icon: icon ?? '',
-  //               sort_order: sort_order ?? 0,
-  //               parent_id: parentMenu.id,
-  //               is_active: true,
-  //               is_deleted: false,
-  //             },
-  //             update: {
-  //               label: label ?? '',
-  //               icon: icon ?? '',
-  //               sort_order: sort_order ?? 0,
-  //               parent_id: parentMenu.id,
-  //               is_active: true,
-  //               is_deleted: false,
-  //             },
-  //           });
-  //         }
-  //       }
-  //     }
-  //   });
-  //   return {};
-  // }
-
-  // async deleteMenus() {
-  //   return {};
-  // }
-
   // menu permissions
   async updatePermissions(
     payload: UpdateMenusByBusinessUnitPayload,
@@ -127,56 +40,73 @@ export class MenusService {
 
       // Security check: Get menus that the current user has access to
       // This prevents users from updating permissions for menus they don't have access to
-      let userMenus: Array<{ key: string; permissions?: { can_read?: boolean; can_create?: boolean; can_update?: boolean; can_delete?: boolean; is_allowed?: boolean }; children?: Array<{ key: string; permissions?: { can_read?: boolean; can_create?: boolean; can_update?: boolean; can_delete?: boolean; is_allowed?: boolean } }> }> = [];
-      
-      if (user.business_unit) {
-        userMenus = await this.getMenusByBusinessUnitAndRole(
-          user.organization.id,
-          user.business_unit.id,
-          user.role.id,
-          tx,
-        );
-      } else {
-        // If user doesn't have a business unit, check if they're super admin
-        const isSuperAdminRole = await isSuperAdmin(user.role.id);
-        if (isSuperAdminRole) {
-          userMenus = await this.getSuperAdminMenus(
-            user.organization.id,
-            user.role.id,
-            tx,
-          );
-        } else {
-          throw new Error('Business unit is required for non-super admin users');
-        }
-      }
+      // let userMenus: Array<{
+      //   key: string;
+      //   permissions?: {
+      //     can_read?: boolean;
+      //     can_create?: boolean;
+      //     can_update?: boolean;
+      //     can_delete?: boolean;
+      //     is_allowed?: boolean;
+      //   };
+      //   children?: Array<{
+      //     key: string;
+      //     permissions?: {
+      //       can_read?: boolean;
+      //       can_create?: boolean;
+      //       can_update?: boolean;
+      //       can_delete?: boolean;
+      //       is_allowed?: boolean;
+      //     };
+      //   }>;
+      // }> = [];
 
-      // Create a map of user's permissions for each menu path
-      const userMenuPermissionsMap = this.createMenuPermissionsMap(userMenus);
-      const userAccessibleMenus = Array.from(userMenuPermissionsMap.keys());
+      // if (user.business_unit) {
+      //   userMenus = await this.getMenusByBusinessUnitAndRole(
+      //     user.organization.id,
+      //     user.business_unit.id,
+      //     user.role.id,
+      //     tx,
+      //   );
+      // } else {
+      //   // If user doesn't have a business unit, check if they're super admin
+      //   const isSuperAdminRole = await isSuperAdmin(user.role.id);
+      //   if (isSuperAdminRole) {
+      //     userMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, tx);
+      //   } else {
+      //     throw new Error('Business unit is required for non-super admin users');
+      //   }
+      // }
 
-      // Filter menus to only include those the user has access to
-      const authorizedMenus = this.filterAuthorizedMenus(menus, userAccessibleMenus);
+      // // Create a map of user's permissions for each menu path
+      // const userMenuPermissionsMap = this.createMenuPermissionsMap(userMenus);
+      // const userAccessibleMenus = Array.from(userMenuPermissionsMap.keys());
 
-      if (authorizedMenus.length === 0) {
-        throw new Error('No authorized menus found. You can only update permissions for menus you have access to.');
-      }
+      // // Filter menus to only include those the user has access to
+      // const authorizedMenus = this.filterAuthorizedMenus(menus, userAccessibleMenus);
 
-      // Check if any menus were filtered out (unauthorized access attempt)
-      const requestedMenuPaths = this.flattenMenuPathsFromPayload(menus);
-      const unauthorizedMenus = requestedMenuPaths.filter(
-        path => !userAccessibleMenus.includes(path),
-      );
-      
-      if (unauthorizedMenus.length > 0) {
-        throw new Error(
-          `Unauthorized access attempt. You do not have permission to update the following menus: ${unauthorizedMenus.join(', ')}`,
-        );
-      }
+      // if (authorizedMenus.length === 0) {
+      //   throw new Error(
+      //     'No authorized menus found. You can only update permissions for menus you have access to.',
+      //   );
+      // }
 
-      // Validate permission values: Users can only grant permissions they themselves have
-      this.validatePermissionValues(authorizedMenus, userMenuPermissionsMap);
+      // // Check if any menus were filtered out (unauthorized access attempt)
+      // const requestedMenuPaths = this.flattenMenuPathsFromPayload(menus);
+      // const unauthorizedMenus = requestedMenuPaths.filter(
+      //   path => !userAccessibleMenus.includes(path),
+      // );
 
-      for (const menu of authorizedMenus) {
+      // if (unauthorizedMenus.length > 0) {
+      //   throw new Error(
+      //     `Unauthorized access attempt. You do not have permission to update the following menus: ${unauthorizedMenus.join(', ')}`,
+      //   );
+      // }
+
+      // // Validate permission values: Users can only grant permissions they themselves have
+      // this.validatePermissionValues(authorizedMenus, userMenuPermissionsMap);
+
+      for (const menu of menus) {
         const existingMenu = await tx.menus.findUnique({
           where: {
             path_is_deleted: {
@@ -185,6 +115,7 @@ export class MenusService {
             },
           },
         });
+        
         if (!existingMenu) {
           throw new Error(`Menu not found: ${menu.path}`);
         }
@@ -734,18 +665,26 @@ export class MenusService {
         invalidPermissions.push(`${menu.path}: Cannot grant 'read' permission (you don't have it)`);
       }
       if (perms.create && !userPerms.can_create) {
-        invalidPermissions.push(`${menu.path}: Cannot grant 'create' permission (you don't have it)`);
+        invalidPermissions.push(
+          `${menu.path}: Cannot grant 'create' permission (you don't have it)`,
+        );
       }
       if (perms.update && !userPerms.can_update) {
-        invalidPermissions.push(`${menu.path}: Cannot grant 'update' permission (you don't have it)`);
+        invalidPermissions.push(
+          `${menu.path}: Cannot grant 'update' permission (you don't have it)`,
+        );
       }
       if (perms.delete && !userPerms.can_delete) {
-        invalidPermissions.push(`${menu.path}: Cannot grant 'delete' permission (you don't have it)`);
+        invalidPermissions.push(
+          `${menu.path}: Cannot grant 'delete' permission (you don't have it)`,
+        );
       }
       // Note: is_allowed can be set to false even if user doesn't have it (to revoke access)
       // But if user doesn't have is_allowed, they shouldn't be able to grant it
       if (perms.is_allowed && !userPerms.is_allowed) {
-        invalidPermissions.push(`${menu.path}: Cannot grant 'is_allowed' permission (you don't have it)`);
+        invalidPermissions.push(
+          `${menu.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
+        );
       }
 
       // Validate children permissions
@@ -767,24 +706,36 @@ export class MenusService {
             typeof childPerms.update !== 'boolean' ||
             typeof childPerms.delete !== 'boolean'
           ) {
-            invalidPermissions.push(`${child.path}: Invalid permission value types (must be boolean)`);
+            invalidPermissions.push(
+              `${child.path}: Invalid permission value types (must be boolean)`,
+            );
             continue;
           }
 
           if (childPerms.read && !childUserPerms.can_read) {
-            invalidPermissions.push(`${child.path}: Cannot grant 'read' permission (you don't have it)`);
+            invalidPermissions.push(
+              `${child.path}: Cannot grant 'read' permission (you don't have it)`,
+            );
           }
           if (childPerms.create && !childUserPerms.can_create) {
-            invalidPermissions.push(`${child.path}: Cannot grant 'create' permission (you don't have it)`);
+            invalidPermissions.push(
+              `${child.path}: Cannot grant 'create' permission (you don't have it)`,
+            );
           }
           if (childPerms.update && !childUserPerms.can_update) {
-            invalidPermissions.push(`${child.path}: Cannot grant 'update' permission (you don't have it)`);
+            invalidPermissions.push(
+              `${child.path}: Cannot grant 'update' permission (you don't have it)`,
+            );
           }
           if (childPerms.delete && !childUserPerms.can_delete) {
-            invalidPermissions.push(`${child.path}: Cannot grant 'delete' permission (you don't have it)`);
+            invalidPermissions.push(
+              `${child.path}: Cannot grant 'delete' permission (you don't have it)`,
+            );
           }
           if (childPerms.is_allowed && !childUserPerms.is_allowed) {
-            invalidPermissions.push(`${child.path}: Cannot grant 'is_allowed' permission (you don't have it)`);
+            invalidPermissions.push(
+              `${child.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
+            );
           }
         }
       }

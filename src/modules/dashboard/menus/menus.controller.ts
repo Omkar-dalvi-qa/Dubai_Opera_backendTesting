@@ -1,4 +1,4 @@
-import {  Response } from 'express';
+import { Response } from 'express';
 
 import { MenusService } from './menus.service';
 import { UpdateMenusByBusinessUnitPayload } from './menus.types';
@@ -7,38 +7,6 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const menusService = new MenusService();
 
 export class MenusController {
-  // menu builder
-  // async getMenus(req: AuthenticatedRequest, res: Response) {
-  //   try {
-  //     const user = await menusService.getMenus();
-  //     res.success(user, 'Menus fetched successfully');
-  //   } catch (error) {
-  //     console.log('error in getMenus ====>', error);
-  //     res.fail((error as Error).message || 'Internal server error');
-  //   }
-  // }
-
-  // async updateMenus(req: AuthenticatedRequest, res: Response) {
-  //   try {
-  //     const menusData: MenusPayload[] = req.body;
-  //     const user = await menusService.updateMenus(menusData);
-  //     res.created(user, 'Menus updated successfully');
-  //   } catch (error) {
-  //     console.log('error in updateMenus ====>', error);
-  //     res.fail((error as Error).message || 'Internal server error');
-  //   }
-  // }
-  // async deleteMenus(req: AuthenticatedRequest, res: Response) {
-  //   try {
-  //     const menusData: any = req.body;
-  //     const user = await menusService.deleteMenus();
-  //     res.created(user, 'Menus deleted successfully');
-  //   } catch (error) {
-  //     console.log('error in deleteMenus ====>', error);
-  //     res.fail((error as Error).message || 'Internal server error');
-  //   }
-  // }
-
   // menu permissions
   async updatePermissions(req: AuthenticatedRequest, res: Response) {
     try {
