@@ -63,7 +63,7 @@ export class BusinessUnitController {
     try {
       const { id } = req.params;
       const businessUnitData: UpdateBusinessUnitPayload = req.body;
-      const organization_id = req.user.organization_id;
+      const organization_id = req.user.data_scope.organization;
       const businessUnit = await businessUnitService.updateBusinessUnit(
         String(id),
         businessUnitData,
