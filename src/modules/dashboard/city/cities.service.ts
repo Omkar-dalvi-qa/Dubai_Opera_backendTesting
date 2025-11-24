@@ -62,6 +62,17 @@ export class CityService {
       prisma.city.count({ where }),
     ]);
 
+    const countryOptions = await prisma.country.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Cities',
@@ -90,7 +101,10 @@ export class CityService {
             key: 'country_id',
             label: 'Country',
             type: 'select',
-            options: [], // This can be populated dynamically from countries API
+            options: countryOptions.map(c => ({
+              label: c.name,
+              value: c.id,
+            })),
           },
         ],
       },
@@ -162,6 +176,17 @@ export class CityService {
       };
     }
 
+    const countryOptions = await prisma.country.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'City',
@@ -179,7 +204,10 @@ export class CityService {
           label: 'Country',
           type: 'select',
           required: true,
-          options: [], // This can be populated dynamically from countries API
+          options: countryOptions.map(c => ({
+            label: c.name,
+            value: c.id,
+          })),
         },
         {
           key: 'is_active',

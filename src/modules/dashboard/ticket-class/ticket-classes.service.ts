@@ -34,7 +34,7 @@ export class TicketClassService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(typeof business_unit_id !== 'undefined' ? { business_unit_id: business_unit_id ?? null } : {}),
+      // ...(typeof business_unit_id !== 'undefined' ? { business_unit_id: business_unit_id ?? null } : {}),
     };
 
     const selectFields = is_limited
