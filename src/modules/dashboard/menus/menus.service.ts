@@ -219,12 +219,14 @@ export class MenusService {
     business_unit_id: string,
     role_id: string,
     user: AuthenticatedRequest['user'],
+    locale: string = "en",
   ) {
     return prisma.$transaction(async tx => {
       const menusRequested = await this.getMenusByBusinessUnitAndRole(
         user.organization.id,
         business_unit_id,
         role_id,
+        locale,
         tx,
       );
 
@@ -233,12 +235,13 @@ export class MenusService {
       let availableMenus = [];
       const isSuperAdminRole = await isSuperAdmin(user.role.id);
       if (isSuperAdminRole) {
-        availableMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, tx);
+        availableMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, locale, tx);
       } else {
         availableMenus = await this.getMenusByBusinessUnitAndRole(
           user.organization.id,
           business_unit_id,
           user.role.id,
+          locale,
           tx,
         );
       }
@@ -282,11 +285,11 @@ export class MenusService {
     });
   }
 
-  async getUserMenus(user: AuthenticatedRequest['user']) {
+  async getUserMenus(user: AuthenticatedRequest['user'], locale: string) {
     const isSuperAdminRole = await isSuperAdmin(user.role.id);
     // console.log('isSuperAdminRole ====>', isSuperAdminRole);
     if (isSuperAdminRole) {
-      return this.getSuperAdminMenus(user.organization.id, user.role.id);
+      return this.getSuperAdminMenus(user.organization.id, user.role.id, locale);
     }
 
     console.log('user.business_unit ====>', user);
@@ -300,6 +303,7 @@ export class MenusService {
         user.organization.id,
         user.data_scope.business_unit[0] ?? '',
         user.role.id,
+        locale,
         tx,
       ),
     );
@@ -309,7 +313,9 @@ export class MenusService {
   async getSuperAdminMenus(
     organization_id: string,
     role_id: string,
+    locale: string,
     tx?: Prisma.TransactionClient,
+
   ) {
     const db = tx ?? prisma;
 
@@ -392,11 +398,48 @@ export class MenusService {
       },
     });
 
+    let allKeys:string[]   = [];
+    menus.forEach(menu => {
+      allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
+      if (menu.children && menu.children.length > 0) {
+        menu.children.forEach(child => {
+          allKeys.push(child.label?.toLowerCase().split(' ').join('-') ?? '');
+        });
+      }
+    });
+
+    console.log('allKeys ====>', allKeys);
+
+    const lang = await db.languages.findUnique({
+      where: {
+        code: locale,
+      },
+    });
+
+    if (!lang) {
+      throw new Error('Language not found');
+    }
+
+    const translations = await db.language_translations.findMany({
+      where: {
+        language_id: lang.id,  
+        key: { in: allKeys },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        key: true,
+        value: true,
+      },
+    });
+
+    console.log('translations ====>', translations);
+
     const transformedMenus = menus
       .map(menu => {
         return {
           key: menu.path,
-          label: menu.label,
+          label: this.getTranslatedLabel(menu.label || '', translations),
           icon: menu.icon,
           sort_order: menu.sort_order,
           permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
@@ -409,7 +452,7 @@ export class MenusService {
                   );
                   return {
                     key: child.path,
-                    label: child.label,
+                    label: this.getTranslatedLabel(child.label || '', translations),
                     icon: child.icon,
                     sort_order: child.sort_order,
                     permissions: roleChildAccess ? roleChildAccess : {},
@@ -426,11 +469,17 @@ export class MenusService {
     return transformedMenus;
   }
 
+ getTranslatedLabel = (label: string, translations: { key: string, value: string }[]) => {
+  const translation = translations.find(translation => translation.key === label.toLowerCase().split(' ').join('-'));
+  return translation ? translation.value : label;
+ }
+
   // helper function to get menus by business unit and role
   async getMenusByBusinessUnitAndRole(
     organization_id: string,
     business_unit_id: string,
     role_id: string,
+    locale: string,
     tx?: Prisma.TransactionClient,
   ) {
     const db = tx ?? prisma;
@@ -520,13 +569,46 @@ export class MenusService {
       },
     });
 
-    // console.log('rolemenus ====>', JSON.stringify(menus,null,2));
+    let allKeys:string[]   = [];
+    menus.forEach(menu => {
+      allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
+      if (menu.children && menu.children.length > 0) {
+        menu.children.forEach(child => {
+          allKeys.push(child.label?.toLowerCase().split(' ').join('-') ?? '');
+        });
+      }
+    });
+
+    console.log('allKeys ====>', allKeys);
+
+    const lang = await db.languages.findUnique({
+      where: {
+        code: locale,
+      },
+    });
+
+    if (!lang) {
+      throw new Error('Language not found');
+    }
+
+    const translations = await db.language_translations.findMany({
+      where: {
+        language_id: lang.id,  
+        key: { in: allKeys },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        key: true,
+        value: true,
+      },
+    });
 
     const transformedMenus = menus
       .map(menu => {
         return {
           key: menu.path,
-          label: menu.label,
+          label: this.getTranslatedLabel(menu.label || '', translations),
           icon: menu.icon,
           sort_order: menu.sort_order,
           permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
@@ -539,7 +621,7 @@ export class MenusService {
                   );
                   return {
                     key: child.path,
-                    label: child.label,
+                    label: this.getTranslatedLabel(child.label || '', translations) || '',
                     icon: child.icon,
                     sort_order: child.sort_order,
                     permissions: roleChildAccess ? roleChildAccess : {},

@@ -36,7 +36,8 @@ export class MenusController {
 
   async getUserMenus(req: AuthenticatedRequest, res: Response) {
     try {
-      const user = await menusService.getUserMenus(req.user);
+      const locale = req.query['lang'] as string || 'en';
+      const user = await menusService.getUserMenus(req.user, locale);
       
       res.success(user, 'Menus fetched successfully');
     } catch (error) {
