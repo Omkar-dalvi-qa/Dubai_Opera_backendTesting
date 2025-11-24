@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 // =======================================================
@@ -34,6 +34,40 @@ enum TransactionStatus {
   PAID
   REFUNDED
   VOID
+}
+
+// =======================================================
+// ENTITIES
+// =======================================================
+
+model languages {
+  id   Int @id @default(autoincrement())
+  name String
+  code String @unique
+
+  is_translated Boolean  @default(false)
+  is_active     Boolean  @default(true)
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@unique([code, is_deleted])
+  languageTranslations language_translations[]
+}
+
+model language_translations {
+  id Int @id @default(autoincrement())
+  language_id Int
+  language languages @relation(fields: [language_id], references: [id])
+  key String
+  value String
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([language_id, key, is_deleted])
 }
 
 // =======================================================
