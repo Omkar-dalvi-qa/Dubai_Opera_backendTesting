@@ -19,8 +19,9 @@ export interface LoginResponse {
     organization: {
       id: string;
       name: string;
-    };
-    
-  };
+      logo_url: string | null;
+    }
+  },
+  mode: string;
 }
 

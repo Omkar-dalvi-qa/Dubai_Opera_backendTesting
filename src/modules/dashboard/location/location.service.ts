@@ -8,7 +8,6 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   isBusinessUnitUser,
   isLocationUser,
-  isOrganizationUser,
   isSubLocationUser,
 } from '@/utils/commonFunctions';
 
@@ -65,9 +64,9 @@ export class LocationService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : undefined;
 
     const [locations, total] = await Promise.all([
@@ -121,17 +120,17 @@ export class LocationService {
           },
           ...(businessUnitOptions.length > 0
             ? [
-                {
-                  key: 'business_unit_id',
-                  label: 'Business Unit',
-                  type: 'select',
-                  options:
-                    businessUnitOptions.map(bu => ({
-                      label: bu.name,
-                      value: bu.id,
-                    })) ?? [],
-                },
-              ]
+              {
+                key: 'business_unit_id',
+                label: 'Business Unit',
+                type: 'select',
+                options:
+                  businessUnitOptions.map(bu => ({
+                    label: bu.name,
+                    value: bu.id,
+                  })) ?? [],
+              },
+            ]
             : []),
         ],
       },
@@ -201,9 +200,9 @@ export class LocationService {
 
   async getLocationById(id: string, user: AuthenticatedRequest['user']) {
     let locationData = {};
-    const {location, business_unit } = user.data_scope;
+    const { location, business_unit } = user.data_scope;
     if (id !== 'new') {
-      const existingLocation= await prisma.location.findFirst({
+      const existingLocation = await prisma.location.findFirst({
         where: { id, is_deleted: false },
       });
 

@@ -9,7 +9,6 @@ export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
     const { username, password } = payload;
 
-    // Find user by username
     const user = await prisma.users.findFirst({
       where: {
         username,
@@ -35,6 +34,7 @@ export class AuthService {
           select: {
             id: true,
             name: true,
+            logo_url: true
           },
         },
       },
@@ -77,6 +77,7 @@ export class AuthService {
     return {
       token,
       user: userResponse,
+      mode: config.NODE_ENV,
     };
   }
 }
