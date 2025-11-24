@@ -3,7 +3,7 @@ import { UpdateMenusByBusinessUnitPayload } from './menus.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { Prisma } from '@prisma/client';
 import { isSuperAdmin } from '@/utils/commonFunctions';
-import type { Menu } from '@/types';
+// import type { Menu } from '@/types';
 
 export class MenusService {
   // menu permissions
@@ -141,7 +141,7 @@ export class MenusService {
 
         // console.log('businessUnitRole ====>', businessUnitRole);
 
-        const roleMenuAccess = await tx.role_menu_access.upsert({
+        await tx.role_menu_access.upsert({
           where: {
             bussiness_unit_role_id_menu_id_is_deleted: {
               bussiness_unit_role_id: businessUnitRole.id,
@@ -553,235 +553,235 @@ export class MenusService {
   }
 
   // Helper function to flatten menu paths from payload Menu structure
-  private flattenMenuPathsFromPayload(menus: Menu[]): string[] {
-    const paths: string[] = [];
-    for (const menu of menus) {
-      if (menu.path) {
-        paths.push(menu.path);
-      }
-      if (menu.children && menu.children.length > 0) {
-        for (const child of menu.children) {
-          if (child.path) {
-            paths.push(child.path);
-          }
-        }
-      }
-    }
-    return paths;
-  }
+  // private flattenMenuPathsFromPayload(menus: Menu[]): string[] {
+  //   const paths: string[] = [];
+  //   for (const menu of menus) {
+  //     if (menu.path) {
+  //       paths.push(menu.path);
+  //     }
+  //     if (menu.children && menu.children.length > 0) {
+  //       for (const child of menu.children) {
+  //         if (child.path) {
+  //           paths.push(child.path);
+  //         }
+  //       }
+  //     }
+  //   }
+  //   return paths;
+  // }
 
-  // Helper function to filter menus to only include authorized ones
-  private filterAuthorizedMenus(menus: Menu[], authorizedPaths: string[]): Menu[] {
-    return menus
-      .filter(menu => menu.path && authorizedPaths.includes(menu.path))
-      .map(menu => {
-        const filteredChildren =
-          menu.children && menu.children.length > 0
-            ? menu.children.filter(child => child.path && authorizedPaths.includes(child.path))
-            : menu.children;
-        return {
-          ...menu,
-          children: filteredChildren,
-        };
-      });
-  }
+  // // Helper function to filter menus to only include authorized ones
+  // private filterAuthorizedMenus(menus: Menu[], authorizedPaths: string[]): Menu[] {
+  //   return menus
+  //     .filter(menu => menu.path && authorizedPaths.includes(menu.path))
+  //     .map(menu => {
+  //       const filteredChildren =
+  //         menu.children && menu.children.length > 0
+  //           ? menu.children.filter(child => child.path && authorizedPaths.includes(child.path))
+  //           : menu.children;
+  //       return {
+  //         ...menu,
+  //         children: filteredChildren,
+  //       };
+  //     });
+  // }
 
-  // Helper function to create a map of menu paths to user's permissions
-  private createMenuPermissionsMap(
-    userMenus: Array<{
-      key: string;
-      permissions?: {
-        can_read?: boolean;
-        can_create?: boolean;
-        can_update?: boolean;
-        can_delete?: boolean;
-        is_allowed?: boolean;
-      };
-      children?: Array<{
-        key: string;
-        permissions?: {
-          can_read?: boolean;
-          can_create?: boolean;
-          can_update?: boolean;
-          can_delete?: boolean;
-          is_allowed?: boolean;
-        };
-      }>;
-    }>,
-  ): Map<
-    string,
-    {
-      can_read: boolean;
-      can_create: boolean;
-      can_update: boolean;
-      can_delete: boolean;
-      is_allowed: boolean;
-    }
-  > {
-    const permissionsMap = new Map<
-      string,
-      {
-        can_read: boolean;
-        can_create: boolean;
-        can_update: boolean;
-        can_delete: boolean;
-        is_allowed: boolean;
-      }
-    >();
+  // // Helper function to create a map of menu paths to user's permissions
+  // private createMenuPermissionsMap(
+  //   userMenus: Array<{
+  //     key: string;
+  //     permissions?: {
+  //       can_read?: boolean;
+  //       can_create?: boolean;
+  //       can_update?: boolean;
+  //       can_delete?: boolean;
+  //       is_allowed?: boolean;
+  //     };
+  //     children?: Array<{
+  //       key: string;
+  //       permissions?: {
+  //         can_read?: boolean;
+  //         can_create?: boolean;
+  //         can_update?: boolean;
+  //         can_delete?: boolean;
+  //         is_allowed?: boolean;
+  //       };
+  //     }>;
+  //   }>,
+  // ): Map<
+  //   string,
+  //   {
+  //     can_read: boolean;
+  //     can_create: boolean;
+  //     can_update: boolean;
+  //     can_delete: boolean;
+  //     is_allowed: boolean;
+  //   }
+  // > {
+  //   const permissionsMap = new Map<
+  //     string,
+  //     {
+  //       can_read: boolean;
+  //       can_create: boolean;
+  //       can_update: boolean;
+  //       can_delete: boolean;
+  //       is_allowed: boolean;
+  //     }
+  //   >();
 
-    for (const menu of userMenus) {
-      if (menu.key && menu.permissions) {
-        permissionsMap.set(menu.key, {
-          can_read: menu.permissions.can_read ?? false,
-          can_create: menu.permissions.can_create ?? false,
-          can_update: menu.permissions.can_update ?? false,
-          can_delete: menu.permissions.can_delete ?? false,
-          is_allowed: menu.permissions.is_allowed ?? false,
-        });
-      }
+  //   for (const menu of userMenus) {
+  //     if (menu.key && menu.permissions) {
+  //       permissionsMap.set(menu.key, {
+  //         can_read: menu.permissions.can_read ?? false,
+  //         can_create: menu.permissions.can_create ?? false,
+  //         can_update: menu.permissions.can_update ?? false,
+  //         can_delete: menu.permissions.can_delete ?? false,
+  //         is_allowed: menu.permissions.is_allowed ?? false,
+  //       });
+  //     }
 
-      if (menu.children && menu.children.length > 0) {
-        for (const child of menu.children) {
-          if (child.key && child.permissions) {
-            permissionsMap.set(child.key, {
-              can_read: child.permissions.can_read ?? false,
-              can_create: child.permissions.can_create ?? false,
-              can_update: child.permissions.can_update ?? false,
-              can_delete: child.permissions.can_delete ?? false,
-              is_allowed: child.permissions.is_allowed ?? false,
-            });
-          }
-        }
-      }
-    }
+  //     if (menu.children && menu.children.length > 0) {
+  //       for (const child of menu.children) {
+  //         if (child.key && child.permissions) {
+  //           permissionsMap.set(child.key, {
+  //             can_read: child.permissions.can_read ?? false,
+  //             can_create: child.permissions.can_create ?? false,
+  //             can_update: child.permissions.can_update ?? false,
+  //             can_delete: child.permissions.can_delete ?? false,
+  //             is_allowed: child.permissions.is_allowed ?? false,
+  //           });
+  //         }
+  //       }
+  //     }
+  //   }
 
-    return permissionsMap;
-  }
+  //   return permissionsMap;
+  // }
 
-  // Helper function to validate that users can only grant permissions they have
-  private validatePermissionValues(
-    menus: Menu[],
-    userPermissionsMap: Map<
-      string,
-      {
-        can_read: boolean;
-        can_create: boolean;
-        can_update: boolean;
-        can_delete: boolean;
-        is_allowed: boolean;
-      }
-    >,
-  ): void {
-    const invalidPermissions: string[] = [];
+  // // Helper function to validate that users can only grant permissions they have
+  // private validatePermissionValues(
+  //   menus: Menu[],
+  //   userPermissionsMap: Map<
+  //     string,
+  //     {
+  //       can_read: boolean;
+  //       can_create: boolean;
+  //       can_update: boolean;
+  //       can_delete: boolean;
+  //       is_allowed: boolean;
+  //     }
+  //   >,
+  // ): void {
+  //   const invalidPermissions: string[] = [];
 
-    for (const menu of menus) {
-      if (!menu.path) continue;
+  //   for (const menu of menus) {
+  //     if (!menu.path) continue;
 
-      const userPerms = userPermissionsMap.get(menu.path);
-      if (!userPerms) {
-        invalidPermissions.push(`${menu.path}: Menu not found in user permissions`);
-        continue;
-      }
+  //     const userPerms = userPermissionsMap.get(menu.path);
+  //     if (!userPerms) {
+  //       invalidPermissions.push(`${menu.path}: Menu not found in user permissions`);
+  //       continue;
+  //     }
 
-      // Validate permission values are booleans
-      const perms = menu.permissions;
-      if (
-        typeof perms.is_allowed !== 'boolean' ||
-        typeof perms.read !== 'boolean' ||
-        typeof perms.create !== 'boolean' ||
-        typeof perms.update !== 'boolean' ||
-        typeof perms.delete !== 'boolean'
-      ) {
-        invalidPermissions.push(`${menu.path}: Invalid permission value types (must be boolean)`);
-        continue;
-      }
+  //     // Validate permission values are booleans
+  //     const perms = menu.permissions;
+  //     if (
+  //       typeof perms.is_allowed !== 'boolean' ||
+  //       typeof perms.read !== 'boolean' ||
+  //       typeof perms.create !== 'boolean' ||
+  //       typeof perms.update !== 'boolean' ||
+  //       typeof perms.delete !== 'boolean'
+  //     ) {
+  //       invalidPermissions.push(`${menu.path}: Invalid permission value types (must be boolean)`);
+  //       continue;
+  //     }
 
-      // Validate: User can only grant permissions they have
-      // If user doesn't have a permission, they cannot grant it to others
-      if (perms.read && !userPerms.can_read) {
-        invalidPermissions.push(`${menu.path}: Cannot grant 'read' permission (you don't have it)`);
-      }
-      if (perms.create && !userPerms.can_create) {
-        invalidPermissions.push(
-          `${menu.path}: Cannot grant 'create' permission (you don't have it)`,
-        );
-      }
-      if (perms.update && !userPerms.can_update) {
-        invalidPermissions.push(
-          `${menu.path}: Cannot grant 'update' permission (you don't have it)`,
-        );
-      }
-      if (perms.delete && !userPerms.can_delete) {
-        invalidPermissions.push(
-          `${menu.path}: Cannot grant 'delete' permission (you don't have it)`,
-        );
-      }
-      // Note: is_allowed can be set to false even if user doesn't have it (to revoke access)
-      // But if user doesn't have is_allowed, they shouldn't be able to grant it
-      if (perms.is_allowed && !userPerms.is_allowed) {
-        invalidPermissions.push(
-          `${menu.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
-        );
-      }
+  //     // Validate: User can only grant permissions they have
+  //     // If user doesn't have a permission, they cannot grant it to others
+  //     if (perms.read && !userPerms.can_read) {
+  //       invalidPermissions.push(`${menu.path}: Cannot grant 'read' permission (you don't have it)`);
+  //     }
+  //     if (perms.create && !userPerms.can_create) {
+  //       invalidPermissions.push(
+  //         `${menu.path}: Cannot grant 'create' permission (you don't have it)`,
+  //       );
+  //     }
+  //     if (perms.update && !userPerms.can_update) {
+  //       invalidPermissions.push(
+  //         `${menu.path}: Cannot grant 'update' permission (you don't have it)`,
+  //       );
+  //     }
+  //     if (perms.delete && !userPerms.can_delete) {
+  //       invalidPermissions.push(
+  //         `${menu.path}: Cannot grant 'delete' permission (you don't have it)`,
+  //       );
+  //     }
+  //     // Note: is_allowed can be set to false even if user doesn't have it (to revoke access)
+  //     // But if user doesn't have is_allowed, they shouldn't be able to grant it
+  //     if (perms.is_allowed && !userPerms.is_allowed) {
+  //       invalidPermissions.push(
+  //         `${menu.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
+  //       );
+  //     }
 
-      // Validate children permissions
-      if (menu.children && menu.children.length > 0) {
-        for (const child of menu.children) {
-          if (!child.path) continue;
+  //     // Validate children permissions
+  //     if (menu.children && menu.children.length > 0) {
+  //       for (const child of menu.children) {
+  //         if (!child.path) continue;
 
-          const childUserPerms = userPermissionsMap.get(child.path);
-          if (!childUserPerms) {
-            invalidPermissions.push(`${child.path}: Child menu not found in user permissions`);
-            continue;
-          }
+  //         const childUserPerms = userPermissionsMap.get(child.path);
+  //         if (!childUserPerms) {
+  //           invalidPermissions.push(`${child.path}: Child menu not found in user permissions`);
+  //           continue;
+  //         }
 
-          const childPerms = child.permissions;
-          if (
-            typeof childPerms.is_allowed !== 'boolean' ||
-            typeof childPerms.read !== 'boolean' ||
-            typeof childPerms.create !== 'boolean' ||
-            typeof childPerms.update !== 'boolean' ||
-            typeof childPerms.delete !== 'boolean'
-          ) {
-            invalidPermissions.push(
-              `${child.path}: Invalid permission value types (must be boolean)`,
-            );
-            continue;
-          }
+  //         const childPerms = child.permissions;
+  //         if (
+  //           typeof childPerms.is_allowed !== 'boolean' ||
+  //           typeof childPerms.read !== 'boolean' ||
+  //           typeof childPerms.create !== 'boolean' ||
+  //           typeof childPerms.update !== 'boolean' ||
+  //           typeof childPerms.delete !== 'boolean'
+  //         ) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Invalid permission value types (must be boolean)`,
+  //           );
+  //           continue;
+  //         }
 
-          if (childPerms.read && !childUserPerms.can_read) {
-            invalidPermissions.push(
-              `${child.path}: Cannot grant 'read' permission (you don't have it)`,
-            );
-          }
-          if (childPerms.create && !childUserPerms.can_create) {
-            invalidPermissions.push(
-              `${child.path}: Cannot grant 'create' permission (you don't have it)`,
-            );
-          }
-          if (childPerms.update && !childUserPerms.can_update) {
-            invalidPermissions.push(
-              `${child.path}: Cannot grant 'update' permission (you don't have it)`,
-            );
-          }
-          if (childPerms.delete && !childUserPerms.can_delete) {
-            invalidPermissions.push(
-              `${child.path}: Cannot grant 'delete' permission (you don't have it)`,
-            );
-          }
-          if (childPerms.is_allowed && !childUserPerms.is_allowed) {
-            invalidPermissions.push(
-              `${child.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
-            );
-          }
-        }
-      }
-    }
+  //         if (childPerms.read && !childUserPerms.can_read) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Cannot grant 'read' permission (you don't have it)`,
+  //           );
+  //         }
+  //         if (childPerms.create && !childUserPerms.can_create) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Cannot grant 'create' permission (you don't have it)`,
+  //           );
+  //         }
+  //         if (childPerms.update && !childUserPerms.can_update) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Cannot grant 'update' permission (you don't have it)`,
+  //           );
+  //         }
+  //         if (childPerms.delete && !childUserPerms.can_delete) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Cannot grant 'delete' permission (you don't have it)`,
+  //           );
+  //         }
+  //         if (childPerms.is_allowed && !childUserPerms.is_allowed) {
+  //           invalidPermissions.push(
+  //             `${child.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
+  //           );
+  //         }
+  //       }
+  //     }
+  //   }
 
-    if (invalidPermissions.length > 0) {
-      throw new Error(
-        `Permission validation failed:\n${invalidPermissions.join('\n')}\n\nYou can only grant permissions that you have access to.`,
-      );
-    }
-  }
+  //   if (invalidPermissions.length > 0) {
+  //     throw new Error(
+  //       `Permission validation failed:\n${invalidPermissions.join('\n')}\n\nYou can only grant permissions that you have access to.`,
+  //     );
+  //   }
+  // }
 }
