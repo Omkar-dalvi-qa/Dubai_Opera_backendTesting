@@ -60,8 +60,7 @@ router.delete(
 );
 
 router.get(
-  '/language-translations',
-  verifyUserToken,
+  '/translated',
   languageController.getLanguageTranslations.bind(languageController),
 );
 
