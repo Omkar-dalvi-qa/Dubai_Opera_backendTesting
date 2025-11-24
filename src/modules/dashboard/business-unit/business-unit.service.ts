@@ -237,7 +237,7 @@ export class BusinessUnitService {
         {
           key: 'roles',
           label: 'Roles',
-          type: 'select',
+          type: 'multi-select',
           required: true,
           options: roles.map(r => ({
             label: r.name,
