@@ -12,6 +12,7 @@ export class AuthController {
       const result = await authService.login(payload);
       res.success(result, 'Login successful');
     } catch (error) {
+      console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
