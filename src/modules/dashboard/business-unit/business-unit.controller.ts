@@ -47,7 +47,7 @@ export class BusinessUnitController {
   async createBusinessUnit(req: AuthenticatedRequest, res: Response) {
     try {
       const businessUnitData: CreateBusinessUnitPayload = req.body;
-      const organization_id = req.user.organization_id;
+      const organization_id = req.user.data_scope.organization;
       const businessUnit = await businessUnitService.createBusinessUnit(
         businessUnitData,
         organization_id,
