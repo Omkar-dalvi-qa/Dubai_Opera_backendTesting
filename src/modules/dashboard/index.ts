@@ -14,6 +14,7 @@ import timeSlotRangeRoutes from '@/modules/dashboard/time-slot-range/time-slot-r
 import usersRoutes from '@/modules/dashboard/users/users.route';
 import menusRoutes from '@/modules/dashboard/menus/menus.route';
 import countryRoutes from '@/modules/dashboard/country/countries.route';
+import cityRoutes from '@/modules/dashboard/city/cities.route';
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use('/time-slot-ranges', timeSlotRangeRoutes);``
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
 router.use('/country', countryRoutes);
+router.use('/city', cityRoutes);
 
 export default router;

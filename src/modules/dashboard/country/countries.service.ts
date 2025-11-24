@@ -4,16 +4,6 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class CountryService {
-  countryWithoutPassword = {
-    id: true,
-    name: true,
-    code: true,
-    iso_code: true,
-    is_active: true,
-    created_at: true,
-    updated_at: true,
-  };
-
   async getAllCountries(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -43,7 +33,7 @@ export class CountryService {
           name: true,
           code: true,
         }
-      : this.countryWithoutPassword;
+      : undefined;
 
     const [countries, total] = await Promise.all([
       prisma.country.findMany({
@@ -207,7 +197,6 @@ export class CountryService {
         is_active: is_active ?? true,
         is_deleted: false,
       },
-      select: this.countryWithoutPassword,
     });
 
     return newCountry;
