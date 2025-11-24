@@ -21,6 +21,7 @@ export class LanguageService {
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
         { key: 'is_active', field: 'is_active' },
+        { key: 'is_translated', field: 'is_translated' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.languages,
