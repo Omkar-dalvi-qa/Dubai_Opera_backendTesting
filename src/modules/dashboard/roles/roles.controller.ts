@@ -21,21 +21,21 @@ export class RolesController {
 
       const user = req.user;
 
-      const { roles, total } = await rolesService.getAllRoles({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-        business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
-      }, user);
+      const { roles, total } = await rolesService.getAllRoles(
+        {
+          page: Number(page),
+          limit: Number(limit),
+          search: String(search),
+          is_all: Boolean(is_all),
+          sort: String(sort),
+          is_limited: Boolean(is_limited),
+          business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
+        },
+        user,
+      );
 
       if (is_all) {
-        res.success(
-          roles.data,
-          'Roles fetched successfully'
-        )
+        res.success(roles.data, 'Roles fetched successfully');
       } else {
         res.paginated(
           roles,
@@ -46,7 +46,7 @@ export class RolesController {
         );
       }
     } catch (error) {
-      console.log("getAllRoles error:", error);
+      console.log('getAllRoles error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -57,6 +57,7 @@ export class RolesController {
       const role = await rolesService.getRoleById(String(id));
       res.success(role, 'Role found successfully');
     } catch (error) {
+      console.log('getRoleById error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -67,6 +68,7 @@ export class RolesController {
       const role = await rolesService.createRole(rolePayload);
       res.created(role, 'Role created successfully');
     } catch (error) {
+      console.log('createRole error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -78,6 +80,7 @@ export class RolesController {
       const role = await rolesService.updateRole(String(id), rolePayload);
       res.success(role, 'Role updated successfully');
     } catch (error) {
+      console.log('updateRole error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -88,6 +91,7 @@ export class RolesController {
       const role = await rolesService.deleteRole(String(id));
       res.success(role, 'Role deleted successfully');
     } catch (error) {
+      console.log('deleteRole error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
