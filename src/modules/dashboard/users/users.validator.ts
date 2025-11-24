@@ -139,7 +139,7 @@ export const createUserBodySchema = Joi.object({
       'any.required': 'password_confirm is required',
       'string.empty': 'password_confirm cannot be empty',
     }),
-  business_unit_id: nullableUuidSchema.optional(),
+  business_unit_id: Joi.array().items(nullableUuidSchema).optional(),
   location_id: nullableUuidSchema.optional(),
   sub_location_id: nullableUuidSchema.optional(),
   email: emailSchema.optional(),
@@ -187,7 +187,7 @@ export const updateUserBodySchema = Joi.object({
     .messages({
       'any.only': 'password_confirm must match password',
     }),
-  business_unit_id: nullableUuidSchema.optional(),
+  business_unit_id: Joi.array().items(nullableUuidSchema).optional(),
   location_id: nullableUuidSchema.optional(),
   sub_location_id: nullableUuidSchema.optional(),
   email: emailSchema.optional(),
