@@ -87,7 +87,7 @@ export class LanguageController {
     }
   }
 
-  async getLanguageTranslations(req: Request, res: Response): Promise<void> {
+  async getLanguageTranslations(_: Request, res: Response): Promise<void> {
     try {
      
       const translations = await languageService.getLanguageTranslations();
