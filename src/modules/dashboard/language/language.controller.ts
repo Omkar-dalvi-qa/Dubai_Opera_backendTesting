@@ -86,4 +86,15 @@ export class LanguageController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getLanguageTranslations(req: Request, res: Response): Promise<void> {
+    try {
+     
+      const translations = await languageService.getLanguageTranslations();
+      res.success(translations, 'Language translations fetched successfully');
+    } catch (error) {
+      console.log('getLanguageTranslations error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

@@ -151,10 +151,10 @@ export class LanguageService {
 
   async getLanguageById(id: string) {
     let language = {};
-    
+
     if (id !== 'new') {
       const languageId = parseInt(id, 10);
-      
+
       if (isNaN(languageId)) {
         throw new Error('Invalid language id');
       }
@@ -251,7 +251,7 @@ export class LanguageService {
 
   async updateLanguage(id: string, payload: UpdateLanguagePayload) {
     const languageId = parseInt(id, 10);
-    
+
     if (isNaN(languageId)) {
       throw new Error('Invalid language id');
     }
@@ -322,7 +322,7 @@ export class LanguageService {
 
   async deleteLanguage(id: string) {
     const languageId = parseInt(id, 10);
-    
+
     if (isNaN(languageId)) {
       throw new Error('Invalid language id');
     }
@@ -348,5 +348,21 @@ export class LanguageService {
 
     return deletedLanguage;
   }
-}
 
+  async getLanguageTranslations() {
+    const translations = await prisma.languages.findMany({
+      where: {
+        is_active: true,
+        is_translated: true,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+    });
+
+    return translations;
+  }
+}

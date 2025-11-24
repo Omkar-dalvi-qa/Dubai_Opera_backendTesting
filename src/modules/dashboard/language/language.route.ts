@@ -59,4 +59,10 @@ router.delete(
   languageController.deleteLanguage.bind(languageController),
 );
 
+router.get(
+  '/language-translations',
+  verifyUserToken,
+  languageController.getLanguageTranslations.bind(languageController),
+);
+
 export default router;
