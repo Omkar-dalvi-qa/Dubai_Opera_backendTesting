@@ -74,10 +74,7 @@ export const businessUnitIdParamsSchema = Joi.object({
 });
 
 export const createBusinessUnitBodySchema = Joi.object({
-  organization_id: uuidSchema.required().messages({
-    'any.required': 'organization_id is required',
-    'string.empty': 'organization_id cannot be empty',
-  }),
+ 
   name: Joi.string().min(3).max(255).required().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
