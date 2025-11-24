@@ -18,6 +18,7 @@ export class UsersService {
     created_at: true,
     updated_at: true,
     role: true,
+    role_id: true,
   };
 
   async getAllUsers(query: any) {
@@ -177,6 +178,11 @@ export class UsersService {
       if (!userData) {
         throw new Error('User not found');
       }
+
+      user = {
+        ...userData,
+        
+      };
 
     }
 
