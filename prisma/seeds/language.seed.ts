@@ -9,25 +9,77 @@ export const seedLanguages = async () => {
     const languages = [
         { name: 'English', code: 'en' },
         { name: 'Arabic', code: 'ar' },
+        { name: 'Spanish', code: 'es' },
+        { name: 'French', code: 'fr' },
+        { name: 'German', code: 'de' },
+        { name: 'Italian', code: 'it' },
+        { name: 'Portuguese', code: 'pt' },
+        { name: 'Russian', code: 'ru' },
+        { name: 'Chinese', code: 'zh' },
+        { name: 'Japanese', code: 'ja' },
+        { name: 'Korean', code: 'ko' },
+        { name: 'Hindi', code: 'hi' },
+        { name: 'Turkish', code: 'tr' },
+        { name: 'Dutch', code: 'nl' },
+        { name: 'Polish', code: 'pl' },
+        { name: 'Swedish', code: 'sv' },
+        { name: 'Norwegian', code: 'no' },
+        { name: 'Danish', code: 'da' },
+        { name: 'Finnish', code: 'fi' },
+        { name: 'Greek', code: 'el' },
+        { name: 'Hebrew', code: 'he' },
+        { name: 'Thai', code: 'th' },
+        { name: 'Vietnamese', code: 'vi' },
+        { name: 'Indonesian', code: 'id' },
+        { name: 'Malay', code: 'ms' },
+        { name: 'Urdu', code: 'ur' },
+        { name: 'Bengali', code: 'bn' },
+        { name: 'Tamil', code: 'ta' },
+        { name: 'Telugu', code: 'te' },
+        { name: 'Marathi', code: 'mr' },
     ];
 
     const languageMap = new Map<string, number>();
+    let createdCount = 0;
+    let updatedCount = 0;
 
     for (const lang of languages) {
-        const upsertedLang = await prisma.languages.upsert({
-            where: { code_is_deleted: { code: lang.code, is_deleted: false } },
-            update: {},
-            create: {
-                name: lang.name,
-                code: lang.code,
-                is_active: true,
-            },
-        });
-        languageMap.set(lang.code, upsertedLang.id);
+        try {
+            const existing = await prisma.languages.findFirst({
+                where: { code: lang.code, is_deleted: false },
+            });
+
+            let upsertedLang;
+            if (existing) {
+                upsertedLang = await prisma.languages.update({
+                    where: { id: existing.id },
+                    data: {
+                        name: lang.name,
+                        is_active: true,
+                    },
+                });
+                updatedCount++;
+            } else {
+                upsertedLang = await prisma.languages.create({
+                    data: {
+                        name: lang.name,
+                        code: lang.code,
+                        is_active: true,
+                    },
+                });
+                createdCount++;
+            }
+            languageMap.set(lang.code, upsertedLang.id);
+        } catch (error) {
+            console.error(`❌ Error seeding language ${lang.code}:`, error);
+        }
     }
+
+    console.log(`   Languages processed: ${createdCount} created, ${updatedCount} updated`);
 
     // 2. Seed Translations
     const localesDir = path.join(__dirname, 'locales');
+    let translationCount = 0;
 
     for (const langCode of languageMap.keys()) {
         const filePath = path.join(localesDir, `${langCode}.json`);
@@ -41,30 +93,35 @@ export const seedLanguages = async () => {
                 console.log(`   Processing translations for ${langCode}...`);
 
                 for (const [key, value] of Object.entries(translations)) {
-                    await prisma.language_translations.upsert({
-                        where: {
-                            language_id_key_is_deleted: {
+                    try {
+                        await prisma.language_translations.upsert({
+                            where: {
+                                language_id_key_is_deleted: {
+                                    language_id: languageId,
+                                    key: key,
+                                    is_deleted: false,
+                                },
+                            },
+                            update: {
+                                value: value as string,
+                            },
+                            create: {
                                 language_id: languageId,
                                 key: key,
-                                is_deleted: false,
+                                value: value as string,
+                                is_active: true,
                             },
-                        },
-                        update: {
-                            value: value as string,
-                        },
-                        create: {
-                            language_id: languageId,
-                            key: key,
-                            value: value as string,
-                            is_active: true,
-                        },
-                    });
+                        });
+                        translationCount++;
+                    } catch (error) {
+                        console.error(`   ❌ Error seeding translation ${key} for ${langCode}:`, error);
+                    }
                 }
             }
         } else {
-            console.warn(`⚠️ Warning: Locale file not found for ${langCode} at ${filePath}`);
+            console.warn(`   ⚠️  Warning: Locale file not found for ${langCode} at ${filePath}`);
         }
     }
 
-    console.log('✅ Languages & Translations seeded successfully!');
+    console.log(`✅ Languages & Translations seeded successfully! (${translationCount} translations processed)`);
 };
