@@ -54,9 +54,9 @@ export class UsersService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          username: true,
-        }
+        id: true,
+        username: true,
+      }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -167,20 +167,17 @@ export class UsersService {
 
   async getUserById(id: string) {
     let user = {};
+
     if (id !== 'new') {
       const userData = await prisma.users.findFirst({
         where: { id, is_deleted: false },
+        select: this.userWithoutPassword
       });
 
       if (!userData) {
         throw new Error('User not found');
       }
 
-      const { password_hash, ...userResponse } = userData;
-
-      user = {
-        ...userResponse,
-      };
     }
 
     const dataToSend = {
@@ -302,9 +299,6 @@ export class UsersService {
     const {
       password,
       password_confirm,
-      business_unit_id,
-      location_id,
-      sub_location_id,
       role_id,
       username,
       email,
@@ -315,6 +309,7 @@ export class UsersService {
       is_active,
       meta,
     } = payload;
+
     if (password !== undefined && password !== password_confirm) {
       throw new Error('Passwords do not match');
     }
@@ -368,18 +363,6 @@ export class UsersService {
 
     if (last_name !== undefined) {
       updateData.last_name = last_name;
-    }
-
-    if (business_unit_id !== undefined) {
-      updateData.business_unit_id = business_unit_id ?? null;
-    }
-
-    if (location_id !== undefined) {
-      updateData.location_id = location_id ?? null;
-    }
-
-    if (sub_location_id !== undefined) {
-      updateData.sub_location_id = sub_location_id ?? null;
     }
 
     if (password !== undefined) {
