@@ -33,10 +33,10 @@ export class SubLocationController {
     }
   }
 
-  async getSubLocationById(req: Request, res: Response) {
+  async getSubLocationById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const subLocation = await subLocationService.getSubLocationById(String(id));
+      const subLocation = await subLocationService.getSubLocationById(String(id), req.user);
       res.success(subLocation, 'Sub location found successfully');
     } catch (error) {
       console.log("getSubLocationById error:", error);

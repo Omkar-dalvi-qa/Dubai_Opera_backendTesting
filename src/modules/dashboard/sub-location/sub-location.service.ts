@@ -6,7 +6,6 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   isBusinessUnitUser,
   isLocationUser,
-  isOrganizationUser,
   isSubLocationUser,
 } from '@/utils/commonFunctions';
 
@@ -14,7 +13,7 @@ export class SubLocationService {
   async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const { organization, location, business_unit, sub_location } = user.data_scope;
+    const { organization, location, business_unit } = user.data_scope;
 
     if (!organization) {
       throw new Error('User is not assigned to any organization');
@@ -45,18 +44,16 @@ export class SubLocationService {
 
     const where = {
       ...queryWhere,
-      is_deleted: false,
-      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
-      ...(isSubLocationUser(user.data_scope) ? { id: { in: sub_location } } : {}),
+
+
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : undefined;
 
     const [subLocations, total] = await Promise.all([
@@ -110,17 +107,17 @@ export class SubLocationService {
           },
           ...(locationOptions.length > 0
             ? [
-                {
-                  key: 'location_id',
-                  label: 'Location',
-                  type: 'select',
-                  options:
-                    locationOptions.map(loc => ({
-                      label: loc.name,
-                      value: loc.id,
-                    })) ?? [],
-                },
-              ]
+              {
+                key: 'location_id',
+                label: 'Location',
+                type: 'select',
+                options:
+                  locationOptions.map(loc => ({
+                    label: loc.name,
+                    value: loc.id,
+                  })) ?? [],
+              },
+            ]
             : []),
         ],
       },
