@@ -52,8 +52,8 @@ export class BusinessUnitService {
       is_deleted: false,
       ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
       ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
-      ...(isLocationUser(user.data_scope) ? { location_id: { in: [] } } : {}),
-      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: [] } } : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: ['__NO_VALUE__'] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: ['__NO_VALUE__'] } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
@@ -226,6 +226,10 @@ export class BusinessUnitService {
       pageHeader: {
         title: 'Business Unit',
         key: 'business_unit',
+      },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
       },
       formFields: [
         // {
