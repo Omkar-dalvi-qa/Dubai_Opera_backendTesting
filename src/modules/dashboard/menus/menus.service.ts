@@ -291,14 +291,14 @@ export class MenusService {
 
     console.log('user.business_unit ====>', user);
 
-    if (!user.business_unit || user.business_unit.length === 0) {
+    if (!user.data_scope.business_unit || user.data_scope.business_unit.length === 0) {
       throw new Error('Business unit is required');
     }
 
     return prisma.$transaction(tx =>
       this.getMenusByBusinessUnitAndRole(
         user.organization.id,
-        user.business_unit[0] ?? '',
+        user.data_scope.business_unit[0] ?? '',
         user.role.id,
         tx,
       ),
