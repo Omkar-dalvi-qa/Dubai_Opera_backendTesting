@@ -115,7 +115,7 @@ export class MenusService {
             },
           },
         });
-        
+
         if (!existingMenu) {
           throw new Error(`Menu not found: ${menu.path}`);
         }
@@ -222,29 +222,50 @@ export class MenusService {
         role_id,
         tx,
       );
-      const availableMenus = await this.getMenusByBusinessUnitAndRole(
-        user.organization.id,
-        business_unit_id,
-        user.role.id,
-        tx,
-      );
 
-      const filteredRequestedMenus = menusRequested.filter(menu =>
-        availableMenus.some(availableMenu => availableMenu.key === menu.key),
-      );
+      console.log('menusRequested ====>', menusRequested);
 
-      const validMenus = filteredRequestedMenus.map(menu => {
-        const availableMenu = availableMenus.find(availableMenu => availableMenu.key === menu.key);
+      let availableMenus = [];
+      const isSuperAdminRole = await isSuperAdmin(user.role.id);
+      if (isSuperAdminRole) {
+        availableMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, tx);
+      } else {
+        availableMenus = await this.getMenusByBusinessUnitAndRole(
+          user.organization.id,
+          business_unit_id,
+          user.role.id,
+          tx,
+        );
+      }
+
+      console.log('availableMenus ====>', availableMenus);
+
+      const validMenus = availableMenus.map(menu => {
+        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
         return {
           ...menu,
-          permissions: availableMenu?.permissions,
-          ...(availableMenu?.children &&
-            availableMenu?.children.length > 0 && {
-              children: availableMenu?.children.map(child => {
-                const menu = filteredRequestedMenus.find(menu => menu.key === child.key);
+          permissions: requestedMenu?.permissions ?? {
+            is_allowed: false,
+            read: false,
+            create: false,
+            update: false,
+            delete: false,
+          },
+          ...(menu?.children &&
+            menu?.children.length > 0 && {
+              children: menu?.children.map(child => {
+                const requestedChild = requestedMenu?.children?.find(
+                  requestedChild => requestedChild.key === child.key,
+                );
                 return {
                   ...child,
-                  permissions: menu?.permissions,
+                  permissions: requestedChild?.permissions ?? {
+                    is_allowed: false,
+                    read: false,
+                    create: false,
+                    update: false,
+                    delete: false,
+                  },
                 };
               }),
             }),
@@ -274,124 +295,6 @@ export class MenusService {
         tx,
       ),
     );
-  }
-
-  // helper function to get menus by business unit and role
-  async getMenusByBusinessUnitAndRole(
-    organization_id: string,
-    business_unit_id: string,
-    role_id: string,
-    tx?: Prisma.TransactionClient,
-  ) {
-    const db = tx ?? prisma;
-
-    const existingBusinessUnitRole = await db.business_unit_role_mapper.findUnique({
-      where: {
-        business_unit_id_organization_id_role_id: {
-          business_unit_id: business_unit_id,
-          organization_id: organization_id,
-          role_id: role_id,
-        },
-      },
-    });
-
-    if (!existingBusinessUnitRole) {
-      throw new Error('Business unit role not found');
-    }
-
-    const menus = await db.menus.findMany({
-      where: {
-        is_active: true,
-        is_deleted: false,
-        parent_id: null,
-        roleMenuAccesses: {
-          some: {
-            bussiness_unit_role_id: existingBusinessUnitRole.id,
-            is_active: true,
-            is_deleted: false,
-          },
-        },
-      },
-      select: {
-        id: true,
-        label: true,
-        path: true,
-        icon: true,
-        sort_order: true,
-        roleMenuAccesses: {
-          select: {
-            is_active: true,
-            is_deleted: false,
-            can_create: true,
-            can_read: true,
-            can_update: true,
-            can_delete: true,
-          },
-        },
-        children: {
-          where: {
-            is_active: true,
-            is_deleted: false,
-            roleMenuAccesses: {
-              some: {
-                bussiness_unit_role_id: existingBusinessUnitRole.id,
-                is_active: true,
-                is_deleted: false,
-              },
-            },
-          },
-          select: {
-            id: true,
-            path: true,
-            icon: true,
-            sort_order: true,
-            label: true,
-            roleMenuAccesses: {
-              select: {
-                bussiness_unit_role_id: true,
-                is_active: true,
-                is_deleted: false,
-                can_create: true,
-                can_read: true,
-                can_update: true,
-                can_delete: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const transformedMenus = menus
-      .map(menu => {
-        return {
-          key: menu.path,
-          label: menu.label,
-          icon: menu.icon,
-          sort_order: menu.sort_order,
-          permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
-          ...(menu.children &&
-            menu.children.length > 0 && {
-              children: menu.children
-                .map(child => {
-                  const roleChildAccess = child.roleMenuAccesses?.find(
-                    access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
-                  );
-                  return {
-                    key: child.path,
-                    label: child.label,
-                    icon: child.icon,
-                    sort_order: child.sort_order,
-                    permissions: roleChildAccess ? roleChildAccess : {},
-                  };
-                })
-                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
-            }),
-        };
-      })
-      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
-    return transformedMenus;
   }
 
   // helper function to get super admin menus
@@ -511,6 +414,124 @@ export class MenusService {
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
     // console.log('transformedMenus ====>', transformedMenus);
+
+    return transformedMenus;
+  }
+
+  // helper function to get menus by business unit and role
+  async getMenusByBusinessUnitAndRole(
+    organization_id: string,
+    business_unit_id: string,
+    role_id: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = tx ?? prisma;
+
+    const existingBusinessUnitRole = await db.business_unit_role_mapper.findUnique({
+      where: {
+        business_unit_id_organization_id_role_id: {
+          business_unit_id: business_unit_id,
+          organization_id: organization_id,
+          role_id: role_id,
+        },
+      },
+    });
+
+    if (!existingBusinessUnitRole) {
+      throw new Error('Business unit role not found');
+    }
+
+    const menus = await db.menus.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        parent_id: null,
+        roleMenuAccesses: {
+          some: {
+            bussiness_unit_role_id: existingBusinessUnitRole.id,
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        label: true,
+        path: true,
+        icon: true,
+        sort_order: true,
+        roleMenuAccesses: {
+          select: {
+            is_active: true,
+            is_deleted: false,
+            can_create: true,
+            can_read: true,
+            can_update: true,
+            can_delete: true,
+          },
+        },
+        children: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+            roleMenuAccesses: {
+              some: {
+                bussiness_unit_role_id: existingBusinessUnitRole.id,
+                is_active: true,
+                is_deleted: false,
+              },
+            },
+          },
+          select: {
+            id: true,
+            path: true,
+            icon: true,
+            sort_order: true,
+            label: true,
+            roleMenuAccesses: {
+              select: {
+                bussiness_unit_role_id: true,
+                is_active: true,
+                is_deleted: false,
+                can_create: true,
+                can_read: true,
+                can_update: true,
+                can_delete: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const transformedMenus = menus
+      .map(menu => {
+        return {
+          key: menu.path,
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
+          ...(menu.children &&
+            menu.children.length > 0 && {
+              children: menu.children
+                .map(child => {
+                  const roleChildAccess = child.roleMenuAccesses?.find(
+                    access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
+                  );
+                  return {
+                    key: child.path,
+                    label: child.label,
+                    icon: child.icon,
+                    sort_order: child.sort_order,
+                    permissions: roleChildAccess ? roleChildAccess : {},
+                  };
+                })
+                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+            }),
+        };
+      })
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
     return transformedMenus;
   }
