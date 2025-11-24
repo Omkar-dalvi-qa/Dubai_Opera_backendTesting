@@ -43,7 +43,7 @@ export interface CreateUserPayload {
   is_verified?: boolean;
   is_active?: boolean;
   meta?: Record<string, any> | typeof Prisma.JsonNull;
-  business_unit_id?: string | null;
+  business_unit_id?: string[] | null;
 }
 
 export interface UpdateUserPayload {
@@ -52,7 +52,7 @@ export interface UpdateUserPayload {
   username?: string;
   password?: string;
   password_confirm?: string;
-  business_unit_id?: string | null;
+  business_unit_id?: string[] | null;
   location_id?: string | null;
   sub_location_id?: string | null;
   email?: string | null;

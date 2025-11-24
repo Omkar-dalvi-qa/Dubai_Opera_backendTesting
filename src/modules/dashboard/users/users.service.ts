@@ -55,9 +55,9 @@ export class UsersService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        username: true,
-      }
+          id: true,
+          username: true,
+        }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -172,7 +172,14 @@ export class UsersService {
     if (id !== 'new') {
       const userData = await prisma.users.findFirst({
         where: { id, is_deleted: false },
-        select: this.userWithoutPassword
+        select: {
+          ...this.userWithoutPassword,
+          userBusinessUnitMaps: {
+            select: {
+              business_unit_id: true,
+            },
+          },
+        },
       });
 
       if (!userData) {
@@ -181,9 +188,8 @@ export class UsersService {
 
       user = {
         ...userData,
-        
+        business_unit_id: userData.userBusinessUnitMaps.map(bu => bu.business_unit_id),
       };
-
     }
 
     const roleOptions = await prisma.roles.findMany({
@@ -219,7 +225,6 @@ export class UsersService {
           label: 'Mobile',
           type: 'text',
           required: true,
-
         },
         {
           key: 'first_name',
@@ -246,7 +251,7 @@ export class UsersService {
         {
           key: 'business_unit_id',
           label: 'Business Unit',
-          type: 'select',
+          type: 'multi-select',
           required: true,
           options: businessUnitOptions.map(bu => ({
             label: bu.name,
@@ -326,12 +331,13 @@ export class UsersService {
       password_hash: hashedPassword,
       is_verified: is_verified ?? false,
       is_active: is_active ?? true,
-      userBusinessUnitMaps:{
-        create: {
-          organization_id: organization_id,
-          business_unit_id: business_unit_id,
-        },
-      }
+      userBusinessUnitMaps: {
+        create:
+          business_unit_id?.map(bu => ({
+            organization_id: organization_id,
+            business_unit_id: bu,
+          })) ?? [],
+      },
     };
 
     if (meta !== undefined) {
@@ -440,10 +446,11 @@ export class UsersService {
     if (business_unit_id !== undefined) {
       updateData.userBusinessUnitMaps = {
         deleteMany: {},
-        create: {
-          organization_id: organization_id,
-          business_unit_id: business_unit_id,
-        },
+        create:
+          business_unit_id?.map(bu => ({
+            organization_id: organization_id,
+            business_unit_id: bu,
+          })) ?? [],
       };
     }
     const updatedUser = await prisma.users.update({
