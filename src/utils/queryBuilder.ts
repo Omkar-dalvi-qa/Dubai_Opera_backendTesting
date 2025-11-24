@@ -207,7 +207,7 @@ export const buildPrismaQuery = <T>({
     }
 
     if (orderBy.length === 0) {
-        orderBy = [{ created_at: "desc" }, { createdAt: "desc" }];
+        orderBy = [{ created_at: "desc" }];
     }
 
     // ------------------------
