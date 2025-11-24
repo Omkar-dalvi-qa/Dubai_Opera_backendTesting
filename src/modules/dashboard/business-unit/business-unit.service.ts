@@ -3,6 +3,12 @@ import { CreateBusinessUnitPayload, UpdateBusinessUnitPayload } from './business
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import {
+  isBusinessUnitUser,
+  isLocationUser,
+  isOrganizationUser,
+  isSubLocationUser,
+} from '@/utils/commonFunctions';
 
 export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
@@ -44,13 +50,10 @@ export class BusinessUnitService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      organization_id: organization,
-      ...(business_unit.length > 0
-        ? {
-            business_unit_id: { in: business_unit },
-            organization_id: organization,
-          }
-        : {}),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: [] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: [] } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
