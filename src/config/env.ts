@@ -28,7 +28,7 @@ const envSchema = Joi.object<EnvVars>({
   JWT_EXPIRES_IN: Joi.string().default('7d'),
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('30d'),
   CORS_ORIGINS: Joi.string().min(1).default('http://localhost:3000'),
-  RATE_LIMIT_MAX_REQUESTS: Joi.number().integer().min(1).max(1000).default(100),
+  RATE_LIMIT_MAX_REQUESTS: Joi.number().integer().min(1).max(10000).default(100),
   RATE_LIMIT_WINDOW_MS: Joi.number().integer().min(60000).default(60000),
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'debug').default('info'),
   LOG_PRETTY: Joi.boolean().truthy('true').falsy('false').default(true),
