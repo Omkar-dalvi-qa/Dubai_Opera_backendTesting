@@ -3,31 +3,74 @@
 // const prisma = new PrismaClient();
 import { prisma } from '../../src/config/prisma';
 
-
 export async function seedBusinessUnits(organization_id: string) {
-  console.log('➡️ Creating Business Units...');
+  console.log('➡️ Seeding Business Units...');
 
-  const bu1 = await prisma.business_unit.create({
-    data: {
-      organization_id,
+  const businessUnits = [
+    {
       name: 'First Business Unit',
       code: 'FIRST-BU',
       city: 'New York',
       country: 'USA',
     },
-  });
-
-  const bu2 = await prisma.business_unit.create({
-    data: {
-      organization_id,
+    {
       name: 'Second Business Unit',
       code: 'SEC-BU',
       city: 'Los Angeles',
       country: 'USA',
     },
-  });
+  ];
 
-  console.log('✅ Created 2 Business Units');
+  const businessUnitIds: string[] = [];
+  let createdCount = 0;
+  let updatedCount = 0;
 
-  return [bu1.id, bu2.id];
+  for (const bu of businessUnits) {
+    try {
+      const existing = await prisma.business_unit.findFirst({
+        where: {
+          organization_id,
+          code: bu.code,
+          is_deleted: false,
+        },
+      });
+
+      let businessUnit;
+      if (existing) {
+        businessUnit = await prisma.business_unit.update({
+          where: { id: existing.id },
+          data: {
+            name: bu.name,
+            city: bu.city,
+            country: bu.country,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+        updatedCount++;
+      } else {
+        businessUnit = await prisma.business_unit.create({
+          data: {
+            organization_id,
+            name: bu.name,
+            code: bu.code,
+            city: bu.city,
+            country: bu.country,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+        createdCount++;
+      }
+      businessUnitIds.push(businessUnit.id);
+    } catch (error) {
+      console.error(`❌ Error seeding business unit ${bu.code}:`, error);
+    }
+  }
+
+  console.log(
+    `✅ Business Units seeded successfully! (Created: ${createdCount}, Updated: ${updatedCount})`,
+  );
+
+  return businessUnitIds;
 }
