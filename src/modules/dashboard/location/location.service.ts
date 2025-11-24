@@ -385,6 +385,8 @@ export class LocationService {
       is_active,
     } = payload;
 
+    console.log("payload", business_unit_id);
+
     const existingLocation = await prisma.location.findFirst({
       where: {
         id,
@@ -396,12 +398,12 @@ export class LocationService {
       throw new Error('Location not found');
     }
 
-    const nextBusinessUnitId = business_unit_id ?? existingLocation.business_unit_id;
+    // const nextBusinessUnitId = business_unit_id 
     const nextCode = code ?? existingLocation.code ?? undefined;
 
     const businessUnit = await prisma.business_unit.findFirst({
       where: {
-        id: nextBusinessUnitId,
+        id: business_unit_id,
         is_deleted: false,
       },
     });
@@ -414,7 +416,7 @@ export class LocationService {
       const duplicateName = await prisma.location.findFirst({
         where: {
           id: { not: id },
-          business_unit_id: nextBusinessUnitId,
+          business_unit_id: business_unit_id,
           name,
           is_deleted: false,
         },
@@ -429,7 +431,7 @@ export class LocationService {
       const duplicateCode = await prisma.location.findFirst({
         where: {
           id: { not: id },
-          business_unit_id: nextBusinessUnitId,
+          business_unit_id: business_unit_id,
           code: nextCode,
           is_deleted: false,
         },
@@ -440,10 +442,10 @@ export class LocationService {
       }
     }
 
-    const updateData: Prisma.locationUpdateInput = {};
+    const updateData: any = {};
 
     if (business_unit_id !== undefined) {
-      // business_unit_id update is commented out in original code
+      updateData.business_unit_id = business_unit_id;
     }
 
     if (name !== undefined) {

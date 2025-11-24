@@ -60,6 +60,7 @@ export class UsersController {
     try {
       const { id } = req.params;
       const userData: UpdateUserPayload = req.body;
+      console.log("userData====>", req.body);
       const organization_id = req.user.organization.id;
       const user = await usersService.updateUser(String(id), userData, organization_id);
       res.success(user, 'User updated successfully');

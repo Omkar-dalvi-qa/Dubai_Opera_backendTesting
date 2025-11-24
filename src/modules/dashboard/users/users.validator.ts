@@ -188,8 +188,8 @@ export const updateUserBodySchema = Joi.object({
       'any.only': 'password_confirm must match password',
     }),
   business_unit_id: Joi.array().items(nullableUuidSchema).optional(),
-  location_id: nullableUuidSchema.optional(),
-  sub_location_id: nullableUuidSchema.optional(),
+  // location_id: nullableUuidSchema.optional(),
+  // sub_location_id: nullableUuidSchema.optional(),
   email: emailSchema.optional(),
   mobile: mobileSchema.optional(),
   first_name: stringOrNull().max(100).optional().messages({
@@ -207,6 +207,11 @@ export const updateUserBodySchema = Joi.object({
   meta: Joi.object().allow(null).optional().messages({
     'object.base': 'meta must be an object',
   }),
+  data_scope: Joi.array().items(Joi.object({
+    business_unit: nullableUuidSchema.required(),
+    location: nullableUuidSchema.required(),
+    sub_location: nullableUuidSchema.required(),
+  })).optional(),
 })
   .min(1)
   .messages({

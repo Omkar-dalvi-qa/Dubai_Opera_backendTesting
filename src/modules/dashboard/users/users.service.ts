@@ -17,7 +17,12 @@ export class UsersService {
     is_active: true,
     created_at: true,
     updated_at: true,
-    role: true,
+    role: {
+      select:{
+        id: true,
+        name: true,
+      }
+    },
     role_id: true,
   };
 
@@ -176,7 +181,19 @@ export class UsersService {
           ...this.userWithoutPassword,
           userBusinessUnitMaps: {
             select: {
+              id: true,
               business_unit_id: true,
+              userLocationMaps: {
+                select: {
+                  id: true,
+                  location_id: true,
+                  userSubLocationMaps: {
+                    select: {
+                      sub_location_id: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -186,9 +203,45 @@ export class UsersService {
         throw new Error('User not found');
       }
 
+      // Build data_scope array from hierarchical mappings
+      const data_scope: { business_unit: string; location: string; sub_location: string }[] = [];
+
+      for (const buMap of userData.userBusinessUnitMaps) {
+        if (buMap.userLocationMaps.length === 0) {
+          // Business unit without locations
+          data_scope.push({
+            business_unit: buMap.business_unit_id,
+            location: '',
+            sub_location: '',
+          });
+        } else {
+          for (const locMap of buMap.userLocationMaps) {
+            if (locMap.userSubLocationMaps.length === 0) {
+              // Location without sub-locations
+              data_scope.push({
+                business_unit: buMap.business_unit_id,
+                location: locMap.location_id,
+                sub_location: '',
+              });
+            } else {
+              // Location with sub-locations
+              for (const subLocMap of locMap.userSubLocationMaps) {
+                data_scope.push({
+                  business_unit: buMap.business_unit_id,
+                  location: locMap.location_id,
+                  sub_location: subLocMap.sub_location_id,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // Remove nested mapping properties and add data_scope
+      const { userBusinessUnitMaps, ...userWithoutMaps } = userData;
       user = {
-        ...userData,
-        business_unit_id: userData.userBusinessUnitMaps.map(bu => bu.business_unit_id),
+        ...userWithoutMaps,
+        data_scope,
       };
     }
 
@@ -202,81 +255,109 @@ export class UsersService {
       select: { id: true, name: true },
     });
 
+    const locationOptions = await prisma.location.findMany({
+      where: { is_deleted: false, is_active: true },
+      select: { id: true, name: true, business_unit_id: true },
+    });
+
+    const subLocationOptions = await prisma.sub_location.findMany({
+      where: { is_deleted: false, is_active: true },
+      select: { id: true, name: true, location_id: true },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'User',
         key: 'user',
+        isCustomComponent: true,
+        componentName: 'UserForm',
       },
-      formFields: [
-        {
-          key: 'username',
-          label: 'Username',
-          type: 'text',
-          required: true,
-        },
-        {
-          key: 'email',
-          label: 'Email',
-          type: 'email',
-          required: true,
-        },
-        {
-          key: 'mobile',
-          label: 'Mobile',
-          type: 'text',
-          required: true,
-        },
-        {
-          key: 'first_name',
-          label: 'First Name',
-          type: 'text',
-          required: true,
-        },
-        {
-          key: 'last_name',
-          label: 'Last Name',
-          type: 'text',
-          required: true,
-        },
-        {
-          key: 'role_id',
-          label: 'Role',
-          type: 'select',
-          required: true,
-          options: roleOptions.map(role => ({
-            label: role.name,
-            value: role.id,
-          })),
-        },
-        {
-          key: 'business_unit_id',
-          label: 'Business Unit',
-          type: 'multi-select',
-          required: true,
-          options: businessUnitOptions.map(bu => ({
-            label: bu.name,
-            value: bu.id,
-          })),
-        },
-        {
-          key: 'password',
-          label: 'Password',
-          type: 'password',
-          required: true,
-        },
-        {
-          key: 'password_confirm',
-          label: 'Confirm Password',
-          type: 'password',
-          required: true,
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
+      // formFields: [
+      //   {
+      //     key: 'username',
+      //     label: 'Username',
+      //     type: 'text',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'email',
+      //     label: 'Email',
+      //     type: 'email',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'mobile',
+      //     label: 'Mobile',
+      //     type: 'text',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'first_name',
+      //     label: 'First Name',
+      //     type: 'text',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'last_name',
+      //     label: 'Last Name',
+      //     type: 'text',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'role_id',
+      //     label: 'Role',
+      //     type: 'select',
+      //     required: true,
+      //     options: roleOptions.map(role => ({
+      //       label: role.name,
+      //       value: role.id,
+      //     })),
+      //   },
+      //   {
+      //     key: 'data_scope',
+      //     label: 'Data Scope',
+      //     type: 'data-scope',
+      //     required: true,
+      //     options: {
+      //       businessUnits: businessUnitOptions.map(bu => ({
+      //         label: bu.name,
+      //         value: bu.id,
+      //       })),
+      //       locations: locationOptions.map(loc => ({
+      //         label: loc.name,
+      //         value: loc.id,
+      //         business_unit_id: loc.business_unit_id,
+      //       })),
+      //       subLocations: subLocationOptions.map(subLoc => ({
+      //         label: subLoc.name,
+      //         value: subLoc.id,
+      //         location_id: subLoc.location_id,
+      //       })),
+      //     },
+      //   },
+      //   {
+      //     key: 'password',
+      //     label: 'Password',
+      //     type: 'password',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'password_confirm',
+      //     label: 'Confirm Password',
+      //     type: 'password',
+      //     required: true,
+      //   },
+      //   {
+      //     key: 'is_active',
+      //     label: 'Status',
+      //     type: 'switch',
+      //     required: true,
+      //   },
+      // ],
+      roleOptions,
+      businessUnitOptions,
+      locationOptions,
+      subLocationOptions,
       values: user,
     };
 
@@ -300,7 +381,7 @@ export class UsersService {
       is_verified,
       is_active,
       meta,
-      business_unit_id,
+      data_scope,
     } = payload;
 
     if (password !== password_confirm) {
@@ -331,25 +412,56 @@ export class UsersService {
       password_hash: hashedPassword,
       is_verified: is_verified ?? false,
       is_active: is_active ?? true,
-      userBusinessUnitMaps: {
-        create:
-          business_unit_id?.map(bu => ({
-            organization_id: organization_id,
-            business_unit_id: bu,
-          })) ?? [],
-      },
     };
 
     if (meta !== undefined) {
       createData.meta = meta ?? Prisma.JsonNull;
     }
 
-    const newUser = await prisma.users.create({
-      data: createData,
-      select: this.userWithoutPassword,
+    const transaction = await prisma.$transaction(async tx => {
+      const newUser = await tx.users.create({
+        data: createData,
+        select: this.userWithoutPassword,
+      });
+
+      if (data_scope?.length) {
+        for (const scope of data_scope) {
+          if (!scope.business_unit) continue;
+
+          const buMap = await tx.user_business_unit_map.create({
+            data: {
+              user_id: newUser.id,
+              organization_id,
+              business_unit_id: scope.business_unit,
+            },
+          });
+
+          if (!scope.location) continue;
+
+          const locMap = await tx.user_location_map.create({
+            data: {
+              user_id: newUser.id,
+              bu_map_id: buMap.id,
+              location_id: scope.location,
+            },
+          });
+
+          if (scope.sub_location) {
+            await tx.user_sub_location_map.create({
+              data: {
+                user_id: newUser.id,
+                loc_map_id: locMap.id,
+                sub_location_id: scope.sub_location,
+              },
+            });
+          }
+        }
+      }
+
+      return newUser;
     });
 
-    return newUser;
+    return transaction;
   }
 
   async updateUser(id: string, payload: UpdateUserPayload, organization_id: string) {
@@ -369,8 +481,10 @@ export class UsersService {
       is_verified,
       is_active,
       meta,
-      business_unit_id,
+      data_scope,
     } = payload;
+
+    console.log("data_scope333", password, payload);
 
     if (password !== undefined && password !== password_confirm) {
       throw new Error('Passwords do not match');
@@ -443,24 +557,73 @@ export class UsersService {
       updateData.meta = meta ?? Prisma.JsonNull;
     }
 
-    if (business_unit_id !== undefined) {
-      updateData.userBusinessUnitMaps = {
-        deleteMany: {},
-        create:
-          business_unit_id?.map(bu => ({
-            organization_id: organization_id,
-            business_unit_id: bu,
-          })) ?? [],
-      };
-    }
-    const updatedUser = await prisma.users.update({
-      where: { id },
-      data: updateData,
+    // Use transaction to handle data_scope updates atomically
+    const transaction = await prisma.$transaction(async tx => {
+      // Update user basic information
+      const updatedUser = await tx.users.update({
+        where: { id },
+        data: updateData,
+        select: this.userWithoutPassword,
+      });
+
+      console.log("data_scope222", data_scope);
+
+      // Handle data_scope if provided (replaces business_unit_id logic)
+      if (data_scope && data_scope.length > 0) {
+        console.log("data_scope111", data_scope);
+        // Delete all existing mappings for this user
+        await tx.user_sub_location_map.deleteMany({
+          where: { user_id: id },
+        });
+
+        await tx.user_location_map.deleteMany({
+          where: { user_id: id },
+        });
+
+        await tx.user_business_unit_map.deleteMany({
+          where: { user_id: id },
+        });
+
+        // Create new mappings based on data_scope
+        if (data_scope?.length) {
+          for (const scope of data_scope) {
+            if (!scope.business_unit) continue;
+
+            const buMap = await tx.user_business_unit_map.create({
+              data: {
+                user_id: id,
+                organization_id,
+                business_unit_id: scope.business_unit,
+              },
+            });
+
+            if (!scope.location) continue;
+
+            const locMap = await tx.user_location_map.create({
+              data: {
+                user_id: id,
+                bu_map_id: buMap.id,
+                location_id: scope.location,
+              },
+            });
+
+            if (scope.sub_location) {
+              await tx.user_sub_location_map.create({
+                data: {
+                  user_id: id,
+                  loc_map_id: locMap.id,
+                  sub_location_id: scope.sub_location,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      return updatedUser;
     });
 
-    const { password_hash, ...userResponse } = updatedUser;
-
-    return userResponse;
+    return transaction;
   }
 
   async deleteUser(id: string, organization_id: string) {

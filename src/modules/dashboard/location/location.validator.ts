@@ -75,6 +75,7 @@ export const getAllLocationsQuerySchema = Joi.object({
 });
 
 export const locationIdParamsSchema = Joi.object({
+
   id: Joi.alternatives()
     .try(
       uuidSchema,
