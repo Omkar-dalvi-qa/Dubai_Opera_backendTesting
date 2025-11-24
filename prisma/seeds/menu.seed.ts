@@ -5,7 +5,7 @@ import { prisma } from '../../src/config/prisma';
 
 const menuSeed: Menu[] = [
   {
-    path: 'dashboard',
+    key: 'dashboard',
     label: 'Dashboard',
     icon: 'Layout',
     sort_order: 1,
@@ -18,7 +18,7 @@ const menuSeed: Menu[] = [
     },
     children: [
       {
-        path: '/overview',
+        key: '/overview',
         label: 'Overview',
         icon: 'LayoutDashboard',
         sort_order: 1,
@@ -31,7 +31,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/revenue-summary',
+        key: '/revenue-summary',
         label: 'Revenue Summary',
         icon: 'DollarSign',
         sort_order: 2,
@@ -44,7 +44,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/slot-utilization',
+        key: '/slot-utilization',
         label: 'Slot Utilization',
         icon: 'CalendarDays',
         sort_order: 3,
@@ -57,7 +57,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/booking-summary',
+        key: '/booking-summary',
         label: 'Booking Summary',
         icon: 'CalendarCheck',
         sort_order: 4,
@@ -70,7 +70,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/communication',
+        key: '/communication',
         label: 'Communication',
         icon: 'MessageSquare',
         sort_order: 5,
@@ -83,7 +83,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/shift-summary',
+        key: '/shift-summary',
         label: 'Shift Summary',
         icon: 'Clock',
         sort_order: 6,
@@ -98,7 +98,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: 'entity',
+    key: 'entity',
     label: 'Entity',
     icon: 'Database',
     sort_order: 2,
@@ -111,7 +111,7 @@ const menuSeed: Menu[] = [
     },
     children: [
       {
-        path: '/organizations',
+        key: '/organizations',
         label: 'Organization',
         icon: 'Building',
         sort_order: 1,
@@ -124,7 +124,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/business-units',
+        key: '/business-units',
         label: 'Business Unit',
         icon: 'Briefcase',
         sort_order: 2,
@@ -137,7 +137,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/locations',
+        key: '/locations',
         label: 'Location',
         icon: 'MapPin',
         sort_order: 3,
@@ -150,7 +150,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/sub-locations',
+        key: '/sub-locations',
         label: 'Sub Location',
         icon: 'Map',
         sort_order: 4,
@@ -163,7 +163,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/tax-types',
+        key: '/tax-types',
         label: 'Tax Type',
         icon: 'Receipt',
         sort_order: 5,
@@ -176,7 +176,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/ticket-types',
+        key: '/ticket-types',
         label: 'Ticket Type',
         icon: 'Receipt',
         sort_order: 5,
@@ -189,7 +189,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/ticket-classes',
+        key: '/ticket-classes',
         label: 'Ticket Class',
         icon: 'Receipt',
         sort_order: 5,
@@ -204,7 +204,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: 'access-control',
+    key: 'access-control',
     label: 'Access Control',
     icon: 'Shield',
     sort_order: 3,
@@ -217,7 +217,7 @@ const menuSeed: Menu[] = [
     },
     children: [
       {
-        path: '/users',
+        key: '/users',
         label: 'Users',
         icon: 'Users',
         sort_order: 1,
@@ -230,7 +230,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/roles',
+        key: '/roles',
         label: 'Roles',
         icon: 'UserCog',
         sort_order: 2,
@@ -245,7 +245,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: 'masters',
+    key: 'masters',
     label: 'Masters',
     icon: 'Settings',
     sort_order: 4,
@@ -258,7 +258,7 @@ const menuSeed: Menu[] = [
     },
     children: [
       {
-        path: '/country',
+        key: '/country',
         label: 'Country',
         icon: 'Globe',
         sort_order: 1,
@@ -271,7 +271,7 @@ const menuSeed: Menu[] = [
         },
       },
       {
-        path: '/city',
+        key: '/city',
         label: 'City',
         icon: 'Building2',
         sort_order: 2,
@@ -292,11 +292,11 @@ async function syncMenuTree(
   businessUnitRoleId: string,
 ) {
   console.log('Syncing menu tree...', businessUnitRoleId);
-  // 1) Flatten incoming seed paths
-  const seedPaths = new Set<string>();
+  // 1) Flatten incoming seed keys
+  const seedkeys = new Set<string>();
   const flatten = (menus: Menu[]) => {
     for (const m of menus) {
-      seedPaths.add(m.path ?? '');
+      seedkeys.add(m.key ?? '');
       if (m.children) flatten(m.children);
     }
   };
@@ -309,7 +309,7 @@ async function syncMenuTree(
   });
 
   // 3) Soft delete menus that are not in seed
-  const menusToDelete = existingMenus.filter(m => !seedPaths.has(m.path));
+  const menusToDelete = existingMenus.filter(m => !seedkeys.has(m.path));
 
   if (menusToDelete.length) {
     const menuIds = menusToDelete.map(m => m.id);
@@ -344,7 +344,7 @@ async function upsertMenuTree(
     const persisted = await prisma.menus.upsert({
       where: {
         path_is_deleted: {
-          path: menu.path ?? '',
+          path: menu.key ?? '',
           is_deleted: false,
         },
       },
@@ -355,7 +355,7 @@ async function upsertMenuTree(
         parent_id: parentId,
       },
       create: {
-        path: menu.path ?? '',
+        path: menu.key ?? '',
         label: menu.label,
         icon: menu.icon,
         sort_order: menu.sort_order,

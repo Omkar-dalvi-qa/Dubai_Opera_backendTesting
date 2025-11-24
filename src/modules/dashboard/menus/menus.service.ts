@@ -111,14 +111,14 @@ export class MenusService {
         const existingMenu = await tx.menus.findUnique({
           where: {
             path_is_deleted: {
-              path: menu.path ?? '',
+              path: menu.key ?? '',
               is_deleted: false,
             },
           },
         });
 
         if (!existingMenu) {
-          throw new Error(`Menu not found: ${menu.path}`);
+          throw new Error(`Menu not found: ${menu.key}`);
         }
 
         const businessUnitRole = await tx.business_unit_role_mapper.upsert({
@@ -175,13 +175,13 @@ export class MenusService {
             const existingChildMenu = await tx.menus.findUnique({
               where: {
                 path_is_deleted: {
-                  path: childMenu.path ?? '',
+                  path: childMenu.key ?? '',
                   is_deleted: false,
                 },
               },
             });
             if (!existingChildMenu) {
-              throw new Error(`Child menu not found: ${childMenu.path}`);
+              throw new Error(`Child menu not found: ${childMenu.key}`);
             }
 
             await tx.role_menu_access.upsert({

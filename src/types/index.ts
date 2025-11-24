@@ -415,7 +415,7 @@ export type ApiResponseType<T = Record<string, never>> = SuccessResponse<T> | Er
 // =======================================================
 
 export type Menu = {
-  path: string | null;
+  key: string | null;
   label: string;
   icon: string;
   sort_order: number;
