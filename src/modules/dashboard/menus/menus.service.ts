@@ -474,6 +474,7 @@ export class MenusService {
           },
           select: {
             // bussiness_unit_role_id:true,
+            is_allowed: true,
             is_active: true,
             is_deleted: false,
             can_create: true,
@@ -503,6 +504,7 @@ export class MenusService {
             roleMenuAccesses: {
               select: {
                 bussiness_unit_role_id: true,
+                is_allowed: true,
                 is_active: true,
                 is_deleted: false,
                 can_create: true,
