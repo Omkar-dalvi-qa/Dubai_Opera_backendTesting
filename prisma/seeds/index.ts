@@ -10,6 +10,7 @@ import {
   seedBusinessUnitRoleMapper,
 } from './businessUnitRoleMapper.seed';
 import { seedCountries } from './country.seed';
+import { seedLanguages } from './language.seed';
 
 // const prisma = new PrismaClient();
 
@@ -39,6 +40,8 @@ async function runAllSeeds() {
     );
 
     await seedMenus(superadmin_mapper_id);
+
+    await seedLanguages();
 
     await seedCountries();
 
