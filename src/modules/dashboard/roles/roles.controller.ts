@@ -62,10 +62,10 @@ export class RolesController {
     }
   }
 
-  async createRole(req: Request, res: Response): Promise<void> {
+  async createRole(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const rolePayload: RolePayload = req.body;
-      const role = await rolesService.createRole(rolePayload);
+      const role = await rolesService.createRole(rolePayload, req.user.organization.id);
       res.created(role, 'Role created successfully');
     } catch (error) {
       console.log('createRole error:', error);
@@ -73,11 +73,11 @@ export class RolesController {
     }
   }
 
-  async updateRole(req: Request, res: Response): Promise<void> {
+  async updateRole(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const rolePayload: UpdateRolePayload = req.body;
-      const role = await rolesService.updateRole(String(id), rolePayload);
+      const role = await rolesService.updateRole(String(id), rolePayload, req.user.organization.id);
       res.success(role, 'Role updated successfully');
     } catch (error) {
       console.log('updateRole error:', error);
@@ -85,10 +85,11 @@ export class RolesController {
     }
   }
 
-  async deleteRole(req: Request, res: Response): Promise<void> {
+  async deleteRole(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const role = await rolesService.deleteRole(String(id));
+      const organization_id = req.user.organization.id;
+      const role = await rolesService.deleteRole(String(id), organization_id);
       res.success(role, 'Role deleted successfully');
     } catch (error) {
       console.log('deleteRole error:', error);

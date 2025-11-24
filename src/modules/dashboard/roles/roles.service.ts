@@ -193,13 +193,16 @@ export class RolesService {
     return dataToSend;
   }
 
-  async createRole(payload: RolePayload) {
-    const { organization_id, name, description, is_active = true } = payload;
-    const organizationIdValue = organization_id ?? null;
+  async createRole(payload: RolePayload, organization_id: string) {
+    const {  name, description, is_active = true } = payload;
+
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
 
     const duplicateRole = await prisma.roles.findFirst({
       where: {
-        organization_id: organizationIdValue,
+        organization_id: organization_id,
         name,
         is_deleted: false,
       },
@@ -211,7 +214,7 @@ export class RolesService {
 
     const newRole = await prisma.roles.create({
       data: {
-        organization_id: organizationIdValue,
+        organization_id: organization_id,
         name,
         description: description ?? null,
         is_active,
@@ -222,7 +225,11 @@ export class RolesService {
     return newRole;
   }
 
-  async updateRole(id: string, payload: UpdateRolePayload) {
+  async updateRole(id: string, payload: UpdateRolePayload, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
     const existingRole = await prisma.roles.findFirst({
       where: {
         id,
@@ -234,16 +241,12 @@ export class RolesService {
       throw new Error('Role not found');
     }
 
-    const nextOrganizationId =
-      payload.organization_id !== undefined
-        ? (payload.organization_id ?? null)
-        : existingRole.organization_id;
     const nextName = payload.name ?? existingRole.name;
 
     const duplicateRole = await prisma.roles.findFirst({
       where: {
         id: { not: id },
-        organization_id: nextOrganizationId,
+        organization_id: organization_id,
         name: nextName,
         is_deleted: false,
       },
@@ -254,10 +257,6 @@ export class RolesService {
     }
 
     const updateData: any = {};
-
-    if (payload.organization_id !== undefined) {
-      updateData.organization_id = payload.organization_id ?? null;
-    }
 
     if (payload.name !== undefined) {
       updateData.name = payload.name;
@@ -279,11 +278,16 @@ export class RolesService {
     return updatedRole;
   }
 
-  async deleteRole(id: string) {
+  async deleteRole(id: string, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+
     const existingRole = await prisma.roles.findFirst({
       where: {
         id,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
