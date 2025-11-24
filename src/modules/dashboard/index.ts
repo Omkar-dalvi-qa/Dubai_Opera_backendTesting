@@ -16,6 +16,7 @@ import menusRoutes from '@/modules/dashboard/menus/menus.route';
 import countryRoutes from '@/modules/dashboard/country/countries.route';
 import cityRoutes from '@/modules/dashboard/city/cities.route';
 import translationRoutes from '@/modules/dashboard/translation/translation.route';
+import uploadRoutes from '@/modules/dashboard/upload/upload.route';
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use('/menus', menusRoutes);
 router.use('/country', countryRoutes);
 router.use('/city', cityRoutes);
 router.use('/translations', translationRoutes);
+router.use('/upload', uploadRoutes);
 
 export default router;

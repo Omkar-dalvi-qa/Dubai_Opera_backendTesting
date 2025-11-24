@@ -1,5 +1,6 @@
 import express from 'express';
 import compression from 'compression';
+import path from 'path';
 import { securityMiddleware, corsMiddleware, sanitizationMiddleware } from './middleware/security';
 import { errorHandler } from '@/middleware/errorHandler';
 import { notFoundHandler } from '@/middleware/notFoundHandler';
@@ -33,6 +34,9 @@ app.use(sanitizationMiddleware);
 
 // Response middleware
 app.use(responseMiddleware as express.RequestHandler);
+
+// Serve static files from public folder
+app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
 
 // Health check routes (before auth middleware)
 // app.use('/health', healthRoutes);
