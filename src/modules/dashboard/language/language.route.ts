@@ -23,6 +23,11 @@ router.get(
 );
 
 router.get(
+  '/translated',
+  languageController.getLanguageTranslations.bind(languageController),
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({
@@ -59,9 +64,6 @@ router.delete(
   languageController.deleteLanguage.bind(languageController),
 );
 
-router.get(
-  '/translated',
-  languageController.getLanguageTranslations.bind(languageController),
-);
+
 
 export default router;
