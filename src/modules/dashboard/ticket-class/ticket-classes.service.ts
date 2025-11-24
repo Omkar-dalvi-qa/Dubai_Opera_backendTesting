@@ -132,7 +132,7 @@ export class TicketClassService {
     return { ticketClasses: dataToSend, total };
   }
 
-  async getTicketClassById(id: string) {
+  async getTicketClassById(id: string, organization_id: string) {
     let ticketClass = {};
     if (id !== 'new') {
       const ticketClassData = await prisma.ticket_class.findFirst({
@@ -148,6 +148,18 @@ export class TicketClassService {
       };
     }
 
+    const businessUnitOptions = await prisma.business_unit.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        organization_id: organization_id,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Ticket Class',
@@ -159,6 +171,10 @@ export class TicketClassService {
           label: 'Business Unit',
           type: 'select',
           required: false,
+          options: businessUnitOptions.map(bu => ({
+            label: bu.name,
+            value: bu.id,
+          })),
         },
         {
           key: 'name',

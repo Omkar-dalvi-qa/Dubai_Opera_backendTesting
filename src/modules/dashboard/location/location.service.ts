@@ -29,7 +29,7 @@ export class LocationService {
       throw new Error('User is not assigned to any organization');
     }
 
-    const business_unit_id = query.business_unit_id;
+    const business_unit_id = query.business_unit_id ?? null;
     // if (business_unit_id && !business_unit.includes(business_unit_id)) {
     //   throw new Error('Business unit not found');
     // }
@@ -56,7 +56,7 @@ export class LocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: business_unit_id ? business_unit_id : { in: business_unit } } : {}),
       ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
     };

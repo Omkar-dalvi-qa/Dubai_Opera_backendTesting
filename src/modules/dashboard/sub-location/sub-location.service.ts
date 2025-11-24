@@ -3,11 +3,7 @@ import { CreateSubLocationPayload, UpdateSubLocationPayload } from './sub-locati
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import {
-  isBusinessUnitUser,
-  isLocationUser,
-  isSubLocationUser,
-} from '@/utils/commonFunctions';
+import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
 
 export class SubLocationService {
   async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
@@ -19,10 +15,10 @@ export class SubLocationService {
       throw new Error('User is not assigned to any organization');
     }
 
-    const location_id = query.location_id;
-    if (location_id && !location.includes(location_id)) {
-      throw new Error('Location not found');
-    }
+    const location_id = query.location_id ?? null;
+    // if (location_id && !location.includes(location_id)) {
+    //   throw new Error('Location not found');
+    // }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query,
@@ -44,16 +40,19 @@ export class SubLocationService {
 
     const where = {
       ...queryWhere,
-
-
+      ...(isBusinessUnitUser(user.data_scope)
+        ? { location_id: location_id ? location_id : { in: location } }
+        : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: location_id ? location_id : { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : undefined;
 
     const [subLocations, total] = await Promise.all([
@@ -107,17 +106,17 @@ export class SubLocationService {
           },
           ...(locationOptions.length > 0
             ? [
-              {
-                key: 'location_id',
-                label: 'Location',
-                type: 'select',
-                options:
-                  locationOptions.map(loc => ({
-                    label: loc.name,
-                    value: loc.id,
-                  })) ?? [],
-              },
-            ]
+                {
+                  key: 'location_id',
+                  label: 'Location',
+                  type: 'select',
+                  options:
+                    locationOptions.map(loc => ({
+                      label: loc.name,
+                      value: loc.id,
+                    })) ?? [],
+                },
+              ]
             : []),
         ],
       },

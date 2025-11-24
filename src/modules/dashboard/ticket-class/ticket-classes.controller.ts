@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 
 import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const ticketClassService = new TicketClassService();
 
@@ -47,10 +48,10 @@ export class TicketClassController {
     }
   }
 
-  async getTicketClassById(req: Request, res: Response): Promise<void> {
+  async getTicketClassById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const ticketClass = await ticketClassService.getTicketClassById(String(id));
+      const ticketClass = await ticketClassService.getTicketClassById(String(id), req.user.organization_id);
       res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

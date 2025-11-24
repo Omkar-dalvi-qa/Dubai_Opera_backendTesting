@@ -179,7 +179,7 @@ export class BusinessUnitService {
     return { businessUnits: dataToSend, total };
   }
 
-  async getBusinessUnitById(id: string) {
+  async getBusinessUnitById(id: string, organization_id: string) {
     let businessUnit = {};
     if (id !== 'new') {
       const businessUnitData = await prisma.business_unit.findFirst({
@@ -214,17 +214,35 @@ export class BusinessUnitService {
       };
     }
 
+    const roles = await prisma.roles.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        organization_id: organization_id,
+      },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Business Unit',
         key: 'business_unit',
       },
       formFields: [
+        // {
+        //   key: 'organization_id',
+        //   label: 'Organization',
+        //   type: 'select',
+        //   required: true,
+        // },
         {
-          key: 'organization_id',
-          label: 'Organization',
+          key: 'roles',
+          label: 'Roles',
           type: 'select',
           required: true,
+          options: roles.map(r => ({
+            label: r.name,
+            value: r.id,
+          })),
         },
         {
           key: 'name',
