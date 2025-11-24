@@ -37,6 +37,7 @@ export class MenusController {
   async getUserMenus(req: AuthenticatedRequest, res: Response) {
     try {
       const user = await menusService.getUserMenus(req.user);
+      
       res.success(user, 'Menus fetched successfully');
     } catch (error) {
       console.log('error in getMenusByUser ====>', error);
