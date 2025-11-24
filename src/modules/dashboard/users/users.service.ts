@@ -218,6 +218,18 @@ export class UsersService {
           required: true,
         },
         {
+          key: 'password',
+          label: 'Password',
+          type: 'password',
+          required: true,
+        },
+        {
+          key: 'password_confirm',
+          label: 'Confirm Password',
+          type: 'password',
+          required: true,
+        },
+        {
           key: 'is_active',
           label: 'Status',
           type: 'switch',
