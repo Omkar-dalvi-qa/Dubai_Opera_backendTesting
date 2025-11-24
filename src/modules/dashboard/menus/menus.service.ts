@@ -246,7 +246,7 @@ export class MenusService {
       // console.log('availableMenus ====>', availableMenus);
 
       const validMenus = availableMenus.map(menu => {
-        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.path === menu.path);
+        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
         // console.log('requestedMenu ====>', requestedMenu);
         return {
           ...menu,
@@ -261,7 +261,7 @@ export class MenusService {
             menu?.children.length > 0 && {
               children: menu?.children.map(child => {
                 const requestedChild = requestedMenu?.children?.find(
-                  requestedChild => requestedChild.path === child.path,
+                  requestedChild => requestedChild.key === child.key,
                 );
                 return {
                   ...child,
@@ -393,7 +393,7 @@ export class MenusService {
     const transformedMenus = menus
       .map(menu => {
         return {
-          path: menu.path,
+          key: menu.path,
           label: menu.label,
           icon: menu.icon,
           sort_order: menu.sort_order,
@@ -406,7 +406,7 @@ export class MenusService {
                     access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
                   );
                   return {
-                    path: child.path,
+                    key: child.path,
                     label: child.label,
                     icon: child.icon,
                     sort_order: child.sort_order,
@@ -474,6 +474,7 @@ export class MenusService {
           },
           select: {
             // bussiness_unit_role_id:true,
+            is_allowed: true,
             is_active: true,
             is_deleted: false,
             can_create: true,
@@ -503,6 +504,7 @@ export class MenusService {
             roleMenuAccesses: {
               select: {
                 bussiness_unit_role_id: true,
+                is_allowed: true,
                 is_active: true,
                 is_deleted: false,
                 can_create: true,
@@ -521,7 +523,7 @@ export class MenusService {
     const transformedMenus = menus
       .map(menu => {
         return {
-          path: menu.path,
+          key: menu.path,
           label: menu.label,
           icon: menu.icon,
           sort_order: menu.sort_order,
@@ -534,7 +536,7 @@ export class MenusService {
                     access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
                   );
                   return {
-                    path: child.path,
+                    key: child.path,
                     label: child.label,
                     icon: child.icon,
                     sort_order: child.sort_order,
