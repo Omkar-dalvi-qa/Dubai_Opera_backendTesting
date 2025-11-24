@@ -5,7 +5,7 @@ import { prisma } from '../../src/config/prisma';
 
 const menuSeed: Menu[] = [
   {
-    path: '/',
+    path: 'dashboard',
     label: 'Dashboard',
     icon: 'Layout',
     sort_order: 1,
@@ -98,7 +98,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: '/entity',
+    path: 'entity',
     label: 'Entity',
     icon: 'Database',
     sort_order: 2,
@@ -204,7 +204,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: '/access-control',
+    path: 'access-control',
     label: 'Access Control',
     icon: 'Shield',
     sort_order: 3,
@@ -245,7 +245,7 @@ const menuSeed: Menu[] = [
     ],
   },
   {
-    path: '/masters',
+    path: 'masters',
     label: 'Masters',
     icon: 'Settings',
     sort_order: 4,

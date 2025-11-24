@@ -30,9 +30,9 @@ export class LocationService {
     }
 
     const business_unit_id = query.business_unit_id;
-    if (business_unit_id && !business_unit.includes(business_unit_id)) {
-      throw new Error('Business unit not found');
-    }
+    // if (business_unit_id && !business_unit.includes(business_unit_id)) {
+    //   throw new Error('Business unit not found');
+    // }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query,
@@ -295,7 +295,7 @@ export class LocationService {
           required: true,
         },
       ],
-      values: location,
+      values: locationData,
     };
 
     return dataToSend;
