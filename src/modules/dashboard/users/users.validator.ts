@@ -115,10 +115,10 @@ export const userIdParamsSchema = Joi.object({
 });
 
 export const createUserBodySchema = Joi.object({
-  organization_id: uuidSchema.required().messages({
-    'any.required': 'organization_id is required',
-    'string.empty': 'organization_id cannot be empty',
-  }),
+  // organization_id: uuidSchema.required().messages({
+  //   'any.required': 'organization_id is required',
+  //   'string.empty': 'organization_id cannot be empty',
+  // }),
   role_id: uuidSchema.required().messages({
     'any.required': 'role_id is required',
     'string.empty': 'role_id cannot be empty',
@@ -162,9 +162,9 @@ export const createUserBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateUserBodySchema = Joi.object({
-  organization_id: uuidSchema.optional().messages({
-    'string.guid': 'organization_id must be a valid UUID',
-  }),
+  // organization_id: uuidSchema.optional().messages({
+  //   'string.guid': 'organization_id must be a valid UUID',
+  // }),
   role_id: uuidSchema.optional().messages({
     'string.guid': 'role_id must be a valid UUID',
   }),

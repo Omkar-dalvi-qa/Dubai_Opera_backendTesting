@@ -180,6 +180,11 @@ export class UsersService {
 
     }
 
+    const roleOptions = await prisma.roles.findMany({
+      where: { is_deleted: false, is_active: true },
+      select: { id: true, name: true },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'User',
@@ -203,7 +208,7 @@ export class UsersService {
           label: 'Mobile',
           type: 'text',
           required: true,
-          pattern: /^[0-9]{10}$/,
+
         },
         {
           key: 'first_name',
@@ -216,6 +221,16 @@ export class UsersService {
           label: 'Last Name',
           type: 'text',
           required: true,
+        },
+        {
+          key: 'role_id',
+          label: 'Role',
+          type: 'select',
+          required: true,
+          options: roleOptions.map(role => ({
+            label: role.name,
+            value: role.id,
+          })),
         },
         {
           key: 'password',
