@@ -18,9 +18,7 @@ export class UploadController {
       const fileData = await uploadService.processUploadedFile(req.file);
       
       res.created(
-        {
-          file: fileData,
-        },
+        fileData,
         'Image uploaded successfully',
       );
     } catch (error) {
@@ -45,9 +43,7 @@ export class UploadController {
       );
 
       res.created(
-        {
-          files: uploadedFiles,
-        },
+        uploadedFiles,
         `${uploadedFiles.length} image(s) uploaded successfully`,
       );
     } catch (error) {

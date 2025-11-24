@@ -518,7 +518,7 @@ export class MenusService {
       },
     });
 
-    console.log('rolemenus ====>', JSON.stringify(menus,null,2));
+    // console.log('rolemenus ====>', JSON.stringify(menus,null,2));
 
     const transformedMenus = menus
       .map(menu => {
