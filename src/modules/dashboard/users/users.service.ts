@@ -191,6 +191,11 @@ export class UsersService {
       select: { id: true, name: true },
     });
 
+    const businessUnitOptions = await prisma.business_unit.findMany({
+      where: { is_deleted: false, is_active: true },
+      select: { id: true, name: true },
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'User',
@@ -239,6 +244,16 @@ export class UsersService {
           })),
         },
         {
+          key: 'business_unit_id',
+          label: 'Business Unit',
+          type: 'select',
+          required: true,
+          options: businessUnitOptions.map(bu => ({
+            label: bu.name,
+            value: bu.id,
+          })),
+        },
+        {
           key: 'password',
           label: 'Password',
           type: 'password',
@@ -280,6 +295,7 @@ export class UsersService {
       is_verified,
       is_active,
       meta,
+      business_unit_id,
     } = payload;
 
     if (password !== password_confirm) {
@@ -310,6 +326,12 @@ export class UsersService {
       password_hash: hashedPassword,
       is_verified: is_verified ?? false,
       is_active: is_active ?? true,
+      userBusinessUnitMaps:{
+        create: {
+          organization_id: organization_id,
+          business_unit_id: business_unit_id,
+        },
+      }
     };
 
     if (meta !== undefined) {
@@ -341,6 +363,7 @@ export class UsersService {
       is_verified,
       is_active,
       meta,
+      business_unit_id,
     } = payload;
 
     if (password !== undefined && password !== password_confirm) {
@@ -414,6 +437,15 @@ export class UsersService {
       updateData.meta = meta ?? Prisma.JsonNull;
     }
 
+    if (business_unit_id !== undefined) {
+      updateData.userBusinessUnitMaps = {
+        deleteMany: {},
+        create: {
+          organization_id: organization_id,
+          business_unit_id: business_unit_id,
+        },
+      };
+    }
     const updatedUser = await prisma.users.update({
       where: { id },
       data: updateData,
