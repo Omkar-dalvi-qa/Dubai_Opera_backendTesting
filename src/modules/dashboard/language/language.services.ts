@@ -1,53 +1,352 @@
-import { prisma } from "@/config/prisma";
-import { getPaginationOptions } from "@/utils/pagination";
-import { buildPrismaQuery } from "@/utils/queryBuilder";
+import { prisma } from '@/config/prisma';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { GetAllLanguagesParams, LanguagePayload, UpdateLanguagePayload } from './language.types';
 
 export class LanguageService {
+  async getAllLanguages(params: GetAllLanguagesParams) {
+    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    async getLanguages(query: any) {
-        const { skip, take } = getPaginationOptions(query, 10);
+    const { where, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [{ field: 'name' }, { field: 'code' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'is_translated', field: 'is_translated', type: 'boolean' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
+        { key: 'is_active', field: 'is_active' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.languages,
+    });
 
-        const { where, orderBy } = buildPrismaQuery({
-            query,
-            searchFields: [{ field: 'name' }, { field: 'name' }, { field: 'name' }],
-            filterFields: [
-                { key: 'is_active', field: 'is_active', type: 'boolean' },
-                { key: 'is_translated', field: 'is_translated', type: 'boolean' },
-                { key: 'created_at_min', field: 'created_at', type: 'date' },
-                { key: 'created_at_max', field: 'created_at', type: 'date' },
+    const whereClause = {
+      ...where,
+      is_deleted: false,
+    };
+
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+          code: true,
+        }
+      : {
+          id: true,
+          name: true,
+          code: true,
+          is_translated: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
+
+    const [languages, total] = await Promise.all([
+      prisma.languages.findMany({
+        skip,
+        take,
+        where: whereClause,
+        orderBy,
+        select: selectFields,
+      }),
+      prisma.languages.count({ where: whereClause }),
+    ]);
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Languages',
+        key: 'languages',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
             ],
-            sortFields: [
-                { key: 'created_at', field: 'created_at' },
-                { key: 'updated_at', field: 'updated_at' },
-                { key: 'name', field: 'name' },
-                { key: 'code', field: 'code' },
-                { key: 'is_active', field: 'is_active' },
+          },
+          {
+            key: 'is_translated',
+            label: 'Translated',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Translated',
+                value: true,
+              },
+              {
+                label: 'Not Translated',
+                value: false,
+              },
             ],
-            defaultSort: { key: 'created_at', sortOrder: 'desc' },
-            modelWhereType: prisma.languages,
-        });
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'is_translated',
+          title: 'Translated',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: languages,
+    };
 
-        const isLimited = query.is_limited === 'true' || query.is_limited === true;
-        const selectFields = isLimited
-            ? {
-                id: true,
-                name: true,
-                code: true,
-            }
-            : undefined;
+    return { languages: dataToSend, total };
+  }
 
-        const [languages, total] = await Promise.all([
-            prisma.languages.findMany({
-                skip,
-                take,
-                where,
-                orderBy,
-                select: selectFields,
-            }),
-            prisma.languages.count({ where }),
-        ]);
+  async getLanguageById(id: string) {
+    let language = {};
+    
+    if (id !== 'new') {
+      const languageId = parseInt(id, 10);
+      
+      if (isNaN(languageId)) {
+        throw new Error('Invalid language id');
+      }
 
-        return { languages, total };
+      const languageData = await prisma.languages.findFirst({
+        where: { id: languageId, is_deleted: false },
+      });
+
+      if (!languageData) {
+        throw new Error('Language not found');
+      }
+
+      language = {
+        ...languageData,
+      };
     }
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Language',
+        key: 'language',
+      },
+      formFields: [
+        {
+          key: 'name',
+          label: 'Name',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'code',
+          label: 'Code',
+          type: 'text',
+          required: true,
+        },
+        {
+          key: 'is_translated',
+          label: 'Translated',
+          type: 'switch',
+          required: false,
+        },
+        {
+          key: 'is_active',
+          label: 'Status',
+          type: 'switch',
+          required: true,
+        },
+      ],
+      values: language,
+    };
+
+    return dataToSend;
+  }
+
+  async createLanguage(payload: LanguagePayload) {
+    const { name, code, is_translated = false, is_active = true } = payload;
+
+    // Check for duplicate code
+    const duplicateCode = await prisma.languages.findFirst({
+      where: {
+        code,
+        is_deleted: false,
+      },
+    });
+
+    if (duplicateCode) {
+      throw new Error('Language code already exists');
+    }
+
+    // Check for duplicate name
+    const duplicateName = await prisma.languages.findFirst({
+      where: {
+        name,
+        is_deleted: false,
+      },
+    });
+
+    if (duplicateName) {
+      throw new Error('Language name already exists');
+    }
+
+    const language = await prisma.languages.create({
+      data: {
+        name,
+        code,
+        is_translated,
+        is_active,
+        is_deleted: false,
+      },
+    });
+
+    return language;
+  }
+
+  async updateLanguage(id: string, payload: UpdateLanguagePayload) {
+    const languageId = parseInt(id, 10);
+    
+    if (isNaN(languageId)) {
+      throw new Error('Invalid language id');
+    }
+
+    const existingLanguage = await prisma.languages.findFirst({
+      where: {
+        id: languageId,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingLanguage) {
+      throw new Error('Language not found');
+    }
+
+    // Check for duplicate code if code is being updated
+    if (payload.code !== undefined && payload.code !== existingLanguage.code) {
+      const duplicateCode = await prisma.languages.findFirst({
+        where: {
+          id: { not: languageId },
+          code: payload.code,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateCode) {
+        throw new Error('Language code already exists');
+      }
+    }
+
+    // Check for duplicate name if name is being updated
+    if (payload.name !== undefined && payload.name !== existingLanguage.name) {
+      const duplicateName = await prisma.languages.findFirst({
+        where: {
+          id: { not: languageId },
+          name: payload.name,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateName) {
+        throw new Error('Language name already exists');
+      }
+    }
+
+    const updateData: any = {};
+
+    if (payload.name !== undefined) {
+      updateData.name = payload.name;
+    }
+    if (payload.code !== undefined) {
+      updateData.code = payload.code;
+    }
+    if (payload.is_translated !== undefined) {
+      updateData.is_translated = payload.is_translated;
+    }
+    if (payload.is_active !== undefined) {
+      updateData.is_active = payload.is_active;
+    }
+
+    const updatedLanguage = await prisma.languages.update({
+      where: { id: languageId },
+      data: updateData,
+    });
+
+    return updatedLanguage;
+  }
+
+  async deleteLanguage(id: string) {
+    const languageId = parseInt(id, 10);
+    
+    if (isNaN(languageId)) {
+      throw new Error('Invalid language id');
+    }
+
+    const existingLanguage = await prisma.languages.findFirst({
+      where: {
+        id: languageId,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingLanguage) {
+      throw new Error('Language not found');
+    }
+
+    const deletedLanguage = await prisma.languages.update({
+      where: { id: languageId },
+      data: {
+        is_deleted: true,
+        is_active: false,
+      },
+    });
+
+    return deletedLanguage;
+  }
 }
 

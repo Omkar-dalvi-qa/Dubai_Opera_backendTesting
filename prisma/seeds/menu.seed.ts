@@ -283,6 +283,32 @@ const menuSeed: Menu[] = [
           delete: true,
         },
       },
+      {
+        key: '/languages',
+        label: 'Languages',
+        icon: 'Globe',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/currencies',
+        label: 'Currencies',
+        icon: 'Currency',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
 ];
