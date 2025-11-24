@@ -200,7 +200,7 @@ export class LocationService {
 
   async getLocationById(id: string, user: AuthenticatedRequest['user']) {
     let locationData = {};
-    const { location, business_unit } = user.data_scope;
+    const {  business_unit } = user.data_scope;
     if (id !== 'new') {
       const existingLocation = await prisma.location.findFirst({
         where: { id, is_deleted: false },

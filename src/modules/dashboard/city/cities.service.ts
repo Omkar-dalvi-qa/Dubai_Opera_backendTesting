@@ -48,6 +48,14 @@ export class CityService {
           id: true,
           name: true,
           country_id: true,
+
+          country: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
         }
       : this.citySelectFields;
 
@@ -72,6 +80,8 @@ export class CityService {
         name: true,
       },
     });
+
+    const transform = cities.map(c => ({ ...c, country: c.country.name }));
 
     const dataToSend = {
       pageHeader: {
@@ -145,7 +155,7 @@ export class CityService {
           sortable: true,
         },
       ],
-      data: cities,
+      data: transform,
     };
 
     return { cities: dataToSend, total };
