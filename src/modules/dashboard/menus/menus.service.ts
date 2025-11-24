@@ -107,6 +107,7 @@ export class MenusService {
       // this.validatePermissionValues(authorizedMenus, userMenuPermissionsMap);
 
       for (const menu of menus) {
+        // console.log('menu ====>', menu);
         const existingMenu = await tx.menus.findUnique({
           where: {
             path_is_deleted: {
@@ -138,7 +139,9 @@ export class MenusService {
           },
         });
 
-        await tx.role_menu_access.upsert({
+        // console.log('businessUnitRole ====>', businessUnitRole);
+
+        const roleMenuAccess = await tx.role_menu_access.upsert({
           where: {
             bussiness_unit_role_id_menu_id_is_deleted: {
               bussiness_unit_role_id: businessUnitRole.id,
@@ -163,6 +166,8 @@ export class MenusService {
             can_delete: menu.permissions.delete,
           },
         });
+
+        // console.log('roleMenuAccess ====>', roleMenuAccess);
 
         // Process children menus if they exist
         if (menu.children && menu.children.length > 0) {
@@ -223,7 +228,7 @@ export class MenusService {
         tx,
       );
 
-      console.log('menusRequested ====>', menusRequested);
+      // console.log('menusRequested ====>', menusRequested);
 
       let availableMenus = [];
       const isSuperAdminRole = await isSuperAdmin(user.role.id);
@@ -238,10 +243,11 @@ export class MenusService {
         );
       }
 
-      console.log('availableMenus ====>', availableMenus);
+      // console.log('availableMenus ====>', availableMenus);
 
       const validMenus = availableMenus.map(menu => {
-        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
+        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.path === menu.path);
+        // console.log('requestedMenu ====>', requestedMenu);
         return {
           ...menu,
           permissions: requestedMenu?.permissions ?? {
@@ -255,7 +261,7 @@ export class MenusService {
             menu?.children.length > 0 && {
               children: menu?.children.map(child => {
                 const requestedChild = requestedMenu?.children?.find(
-                  requestedChild => requestedChild.key === child.key,
+                  requestedChild => requestedChild.path === child.path,
                 );
                 return {
                   ...child,
@@ -278,7 +284,7 @@ export class MenusService {
 
   async getUserMenus(user: AuthenticatedRequest['user']) {
     const isSuperAdminRole = await isSuperAdmin(user.role.id);
-    console.log('isSuperAdminRole ====>', isSuperAdminRole);
+    // console.log('isSuperAdminRole ====>', isSuperAdminRole);
     if (isSuperAdminRole) {
       return this.getSuperAdminMenus(user.organization.id, user.role.id);
     }
@@ -387,7 +393,7 @@ export class MenusService {
     const transformedMenus = menus
       .map(menu => {
         return {
-          key: menu.path,
+          path: menu.path,
           label: menu.label,
           icon: menu.icon,
           sort_order: menu.sort_order,
@@ -400,7 +406,7 @@ export class MenusService {
                     access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
                   );
                   return {
-                    key: child.path,
+                    path: child.path,
                     label: child.label,
                     icon: child.icon,
                     sort_order: child.sort_order,
@@ -446,13 +452,13 @@ export class MenusService {
         is_active: true,
         is_deleted: false,
         parent_id: null,
-        roleMenuAccesses: {
-          some: {
-            bussiness_unit_role_id: existingBusinessUnitRole.id,
-            is_active: true,
-            is_deleted: false,
-          },
-        },
+        // roleMenuAccesses: {
+        //   some: {
+        //     bussiness_unit_role_id: existingBusinessUnitRole.id,
+        //     is_active: true,
+        //     is_deleted: false,
+        //   },
+        // },
       },
       select: {
         id: true,
@@ -461,7 +467,13 @@ export class MenusService {
         icon: true,
         sort_order: true,
         roleMenuAccesses: {
+          where: {
+            bussiness_unit_role_id: existingBusinessUnitRole.id,
+            is_active: true,
+            is_deleted: false,
+          },
           select: {
+            // bussiness_unit_role_id:true,
             is_active: true,
             is_deleted: false,
             can_create: true,
@@ -504,10 +516,12 @@ export class MenusService {
       },
     });
 
+    console.log('rolemenus ====>', JSON.stringify(menus,null,2));
+
     const transformedMenus = menus
       .map(menu => {
         return {
-          key: menu.path,
+          path: menu.path,
           label: menu.label,
           icon: menu.icon,
           sort_order: menu.sort_order,
@@ -520,7 +534,7 @@ export class MenusService {
                     access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
                   );
                   return {
-                    key: child.path,
+                    path: child.path,
                     label: child.label,
                     icon: child.icon,
                     sort_order: child.sort_order,
