@@ -219,7 +219,7 @@ export class MenusService {
     business_unit_id: string,
     role_id: string,
     user: AuthenticatedRequest['user'],
-    locale: string = "en",
+    locale: string = 'en',
   ) {
     return prisma.$transaction(async tx => {
       const menusRequested = await this.getMenusByBusinessUnitAndRole(
@@ -235,7 +235,12 @@ export class MenusService {
       let availableMenus = [];
       const isSuperAdminRole = await isSuperAdmin(user.role.id);
       if (isSuperAdminRole) {
-        availableMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, locale, tx);
+        availableMenus = await this.getSuperAdminMenus(
+          user.organization.id,
+          user.role.id,
+          locale,
+          tx,
+        );
       } else {
         availableMenus = await this.getMenusByBusinessUnitAndRole(
           user.organization.id,
@@ -249,31 +254,31 @@ export class MenusService {
       // console.log('availableMenus ====>', availableMenus);
 
       const validMenus = availableMenus.map(menu => {
-        const requestedMenu = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
+        const requestedMenu:any = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
         // console.log('requestedMenu ====>', requestedMenu);
         return {
           ...menu,
-          permissions: requestedMenu?.permissions ?? {
-            is_allowed: false,
-            read: false,
-            create: false,
-            update: false,
-            delete: false,
+          permissions: {
+            is_allowed: requestedMenu?.permissions?.is_allowed ?? false,
+            read: requestedMenu?.permissions?.can_read ?? false,
+            create: requestedMenu?.permissions?.can_create ?? false,
+            update: requestedMenu?.permissions?.can_update ?? false,
+            delete: requestedMenu?.permissions?.can_delete ?? false,
           },
           ...(menu?.children &&
             menu?.children.length > 0 && {
               children: menu?.children.map(child => {
                 const requestedChild = requestedMenu?.children?.find(
-                  requestedChild => requestedChild.key === child.key,
+                  (requestedChild:any) => requestedChild.key === child.key,
                 );
                 return {
                   ...child,
-                  permissions: requestedChild?.permissions ?? {
-                    is_allowed: false,
-                    read: false,
-                    create: false,
-                    update: false,
-                    delete: false,
+                  permissions: {
+                    is_allowed: requestedChild?.permissions?.is_allowed ?? false,
+                    read: requestedChild?.permissions?.can_read ?? false,
+                    create: requestedChild?.permissions?.can_create ?? false,
+                    update: requestedChild?.permissions?.can_update ?? false,
+                    delete: requestedChild?.permissions?.can_delete ?? false,
                   },
                 };
               }),
@@ -315,7 +320,6 @@ export class MenusService {
     role_id: string,
     locale: string,
     tx?: Prisma.TransactionClient,
-
   ) {
     const db = tx ?? prisma;
 
@@ -398,7 +402,7 @@ export class MenusService {
       },
     });
 
-    let allKeys:string[]   = [];
+    let allKeys: string[] = [];
     menus.forEach(menu => {
       allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
       if (menu.children && menu.children.length > 0) {
@@ -422,7 +426,7 @@ export class MenusService {
 
     const translations = await db.language_translations.findMany({
       where: {
-        language_id: lang.id,  
+        language_id: lang.id,
         key: { in: allKeys },
         is_deleted: false,
         is_active: true,
@@ -469,10 +473,12 @@ export class MenusService {
     return transformedMenus;
   }
 
- getTranslatedLabel = (label: string, translations: { key: string, value: string }[]) => {
-  const translation = translations.find(translation => translation.key === label.toLowerCase().split(' ').join('-'));
-  return translation ? translation.value : label;
- }
+  getTranslatedLabel = (label: string, translations: { key: string; value: string }[]) => {
+    const translation = translations.find(
+      translation => translation.key === label.toLowerCase().split(' ').join('-'),
+    );
+    return translation ? translation.value : label;
+  };
 
   // helper function to get menus by business unit and role
   async getMenusByBusinessUnitAndRole(
@@ -569,7 +575,7 @@ export class MenusService {
       },
     });
 
-    let allKeys:string[]   = [];
+    let allKeys: string[] = [];
     menus.forEach(menu => {
       allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
       if (menu.children && menu.children.length > 0) {
@@ -593,7 +599,7 @@ export class MenusService {
 
     const translations = await db.language_translations.findMany({
       where: {
-        language_id: lang.id,  
+        language_id: lang.id,
         key: { in: allKeys },
         is_deleted: false,
         is_active: true,
