@@ -156,24 +156,31 @@ export class CurrencyService {
         title: 'Currency',
         key: 'currency',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'US Dollar',
         },
         {
           key: 'code',
           label: 'Code',
           type: 'text',
           required: true,
+          placeholder: 'USD',
         },
         {
           key: 'symbol',
           label: 'Symbol',
           type: 'text',
           required: true,
+          placeholder: '$',
         },
         {
           key: 'is_active',

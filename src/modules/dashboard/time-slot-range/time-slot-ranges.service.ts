@@ -157,24 +157,31 @@ export class TimeSlotRangeService {
         title: 'Time Slot Range',
         key: 'time_slot_range',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Morning Slot',
         },
         {
           key: 'start_time',
           label: 'Start Time',
           type: 'text',
           required: true,
+          placeholder: '09:00',
         },
         {
           key: 'end_time',
           label: 'End Time',
           type: 'text',
           required: true,
+          placeholder: '12:00',
         },
         {
           key: 'is_active',

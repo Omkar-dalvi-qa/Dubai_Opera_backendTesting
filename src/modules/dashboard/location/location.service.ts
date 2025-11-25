@@ -234,12 +234,17 @@ export class LocationService {
         title: 'Location',
         key: 'location',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'business_unit_id',
           label: 'Business Unit',
           type: 'select',
           required: true,
+          placeholder: 'Select business unit',
           options:
             businessUnitOptions.map(bu => ({
               label: bu.name,
@@ -251,42 +256,49 @@ export class LocationService {
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Downtown Office',
         },
         {
           key: 'code',
           label: 'Code',
           type: 'text',
           required: false,
+          placeholder: 'DT',
         },
         {
           key: 'city',
           label: 'City',
           type: 'text',
           required: false,
+          placeholder: 'New York',
         },
         {
           key: 'country',
           label: 'Country',
           type: 'text',
           required: false,
+          placeholder: 'United States',
         },
         {
           key: 'timezone',
           label: 'Timezone',
           type: 'text',
           required: false,
+          placeholder: 'America/New_York',
         },
         {
           key: 'latitude',
           label: 'Latitude',
           type: 'text',
           required: false,
+          placeholder: '40.7128',
         },
         {
           key: 'longitude',
           label: 'Longitude',
           type: 'text',
           required: false,
+          placeholder: '-74.0060',
         },
         {
           key: 'is_active',

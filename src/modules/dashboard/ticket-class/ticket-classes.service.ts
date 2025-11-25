@@ -165,12 +165,17 @@ export class TicketClassService {
         title: 'Ticket Class',
         key: 'ticket_class',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'business_unit_id',
           label: 'Business Unit',
           type: 'select',
           required: false,
+          placeholder: 'Select business unit',
           options: businessUnitOptions.map(bu => ({
             label: bu.name,
             value: bu.id,
@@ -181,12 +186,14 @@ export class TicketClassService {
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'VIP',
         },
         {
           key: 'description',
           label: 'Description',
           type: 'textarea',
           required: false,
+          placeholder: 'VIP ticket class with premium benefits',
         },
         {
           key: 'is_active',

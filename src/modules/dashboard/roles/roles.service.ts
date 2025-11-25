@@ -167,18 +167,24 @@ export class RolesService {
         title: 'Role',
         key: 'role',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Admin',
         },
         {
           key: 'description',
           label: 'Description',
           type: 'textarea',
           required: false,
+          placeholder: 'Manages user permissions and system settings',
         },
         {
           key: 'is_active',

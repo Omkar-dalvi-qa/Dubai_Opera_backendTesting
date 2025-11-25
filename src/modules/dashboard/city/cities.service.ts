@@ -202,18 +202,24 @@ export class CityService {
         title: 'City',
         key: 'city',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'New York',
         },
         {
           key: 'country_id',
           label: 'Country',
           type: 'select',
           required: true,
+          placeholder: 'Select country',
           options: countryOptions.map(c => ({
             label: c.name,
             value: c.id,

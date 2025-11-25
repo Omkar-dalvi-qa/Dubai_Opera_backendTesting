@@ -144,18 +144,24 @@ export class CategoryService {
         title: 'Category',
         key: 'category',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Conferences',
         },
         {
           key: 'description',
           label: 'Description',
           type: 'textarea',
           required: false,
+          placeholder: 'Professional conferences and seminars',
         },
         {
           key: 'is_active',

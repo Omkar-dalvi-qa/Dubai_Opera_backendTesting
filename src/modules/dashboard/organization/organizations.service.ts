@@ -183,42 +183,52 @@ export class OrganizationsService {
         title: 'Organization',
         key: 'organization',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Acme Corporation',
         },
         {
           key: 'code',
           label: 'Code',
           type: 'text',
           required: false,
+          placeholder: 'ACME',
         },
         {
           key: 'base_currency',
           label: 'Base Currency',
           type: 'text',
           required: false,
+          placeholder: 'USD',
         },
         {
           key: 'timezone',
           label: 'Timezone',
           type: 'text',
           required: false,
+          placeholder: 'America/New_York',
         },
         {
           key: 'address_line1',
           label: 'Address',
           type: 'text',
           required: false,
+          placeholder: '123 Main Street',
         },
         {
           key: 'phone_primary',
           label: 'Phone',
           type: 'text',
           required: false,
+          placeholder: '+1234567890',
         },
         {
           key: 'is_active',

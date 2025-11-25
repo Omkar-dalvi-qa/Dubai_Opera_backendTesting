@@ -192,12 +192,17 @@ export class SubLocationService {
         title: 'Sub Location',
         key: 'sub_location',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'location_id',
           label: 'Location',
           type: 'select',
           required: true,
+          placeholder: 'Select location',
           options:
             locationOptions.map(loc => ({
               label: loc.name,
@@ -209,6 +214,7 @@ export class SubLocationService {
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'Building A',
         },
         {
           key: 'is_active',

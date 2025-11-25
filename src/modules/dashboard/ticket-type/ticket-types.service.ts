@@ -197,18 +197,24 @@ export class TicketTypeService {
         title: 'Ticket Type',
         key: 'ticket_type',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'General Admission',
         },
         {
           key: 'description',
           label: 'Description',
           type: 'textarea',
           required: false,
+          placeholder: 'Standard admission ticket for the event',
         },
         {
           key: 'valid_from',
@@ -239,12 +245,14 @@ export class TicketTypeService {
           label: 'Default Quantity',
           type: 'number',
           required: false,
+          placeholder: '1',
         },
         {
           key: 'image_url',
           label: 'Image URL',
           type: 'text',
           required: false,
+          placeholder: 'https://example.com/image.jpg',
         },
         {
           key: 'is_active',

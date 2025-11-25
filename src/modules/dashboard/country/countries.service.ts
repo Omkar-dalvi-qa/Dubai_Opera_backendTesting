@@ -143,24 +143,31 @@ export class CountryService {
         title: 'Country',
         key: 'country',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'United States',
         },
         {
           key: 'code',
           label: 'Code',
           type: 'text',
           required: true,
+          placeholder: 'US',
         },
         {
           key: 'iso_code',
           label: 'ISO Code',
           type: 'text',
           required: false,
+          placeholder: 'USA',
         },
         {
           key: 'is_active',

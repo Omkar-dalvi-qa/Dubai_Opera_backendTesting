@@ -178,18 +178,24 @@ export class LanguageService {
         title: 'Language',
         key: 'language',
       },
+      formLayout: {
+        type: 'grid',
+        columns: 2,
+      },
       formFields: [
         {
           key: 'name',
           label: 'Name',
           type: 'text',
           required: true,
+          placeholder: 'English',
         },
         {
           key: 'code',
           label: 'Code',
           type: 'text',
           required: true,
+          placeholder: 'en',
         },
         {
           key: 'is_translated',
