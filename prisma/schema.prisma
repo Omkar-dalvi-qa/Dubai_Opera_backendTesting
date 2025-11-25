@@ -303,6 +303,23 @@ model users {
   assigned_user            support_ticket_assignments[] @relation("AssignedUser")
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
+  passwordResetTokens password_reset_token[]
+}
+
+model password_reset_token {
+  id         String   @id @default(uuid())
+  user_id    String
+  token      String   @unique
+  expires_at DateTime
+  is_used    Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([user_id])
+  @@index([expires_at])
 }
 
 // 🔹 User ↔ Business Unit Mapping

@@ -1,0 +1,119 @@
+import nodemailer from 'nodemailer';
+import { config } from '@/config/env';
+import { prisma } from '@/config/prisma';
+
+interface EmailOptions {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}
+
+class EmailService {
+  private transporter: nodemailer.Transporter;
+
+  constructor() {
+    this.transporter = nodemailer.createTransport({
+      host: config.SMTP.HOST,
+      port: config.SMTP.PORT,
+      secure: config.SMTP.SECURE,
+      auth: {
+        user: config.SMTP.USER,
+        pass: config.SMTP.PASS,
+      },
+    });
+  }
+
+  /**
+   * Send an email
+   */
+  async sendEmail(options: EmailOptions): Promise<void> {
+    try {
+      const mailOptions = {
+        from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
+        to: options.to,
+        subject: options.subject,
+        html: options.html,
+        text: options.text || options.html.replace(/<[^>]*>/g, ''),
+      };
+
+      const info = await this.transporter.sendMail(mailOptions);
+
+      // Log email to database
+      await prisma.email_log.create({
+        data: {
+          to_email: options.to,
+          subject: options.subject,
+          body_html: options.html,
+          body_text: options.text || options.html.replace(/<[^>]*>/g, ''),
+          from_email: config.SMTP.FROM_EMAIL,
+          from_name: config.SMTP.FROM_NAME,
+          status: 'SENT',
+          provider: 'SMTP',
+          provider_message_id: info.messageId,
+          sent_at: new Date(),
+        },
+      });
+    } catch (error) {
+      // Log failed email to database
+      await prisma.email_log.create({
+        data: {
+          to_email: options.to,
+          subject: options.subject,
+          body_html: options.html,
+          body_text: options.text || options.html.replace(/<[^>]*>/g, ''),
+          from_email: config.SMTP.FROM_EMAIL,
+          from_name: config.SMTP.FROM_NAME,
+          status: 'FAILED',
+          provider: 'SMTP',
+          error_message: error instanceof Error ? error.message : 'Unknown error',
+        },
+      });
+
+      throw error;
+    }
+  }
+
+  /**
+   * Send password reset email
+   */
+  async sendPasswordResetEmail(email: string, resetToken: string, userName?: string): Promise<void> {
+    const resetUrl = `${config.FRONTEND_URL}/reset-password?token=${resetToken}`;
+    const subject = 'Password Reset Request';
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Password Reset</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <div style="background-color: #f4f4f4; padding: 20px; border-radius: 5px;">
+            <h2 style="color: #333;">Password Reset Request</h2>
+            <p>Hello ${userName || 'User'},</p>
+            <p>We received a request to reset your password. Click the button below to reset your password:</p>
+            <div style="text-align: center; margin: 30px 0;">
+              <a href="${resetUrl}" style="background-color: #007bff; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block;">Reset Password</a>
+            </div>
+            <p>Or copy and paste this link into your browser:</p>
+            <p style="word-break: break-all; color: #007bff;">${resetUrl}</p>
+            <p><strong>This link will expire in 1 hour.</strong></p>
+            <p>If you didn't request a password reset, please ignore this email. Your password will remain unchanged.</p>
+            <hr style="border: none; border-top: 1px solid #ddd; margin: 20px 0;">
+            <p style="font-size: 12px; color: #666;">This is an automated message, please do not reply to this email.</p>
+          </div>
+        </body>
+      </html>
+    `;
+
+    await this.sendEmail({
+      to: email,
+      subject,
+      html,
+    });
+  }
+}
+
+export const emailService = new EmailService();
+

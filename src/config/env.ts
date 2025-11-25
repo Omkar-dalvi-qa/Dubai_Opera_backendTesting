@@ -18,6 +18,14 @@ interface EnvVars {
   LOG_PRETTY: boolean;
   BCRYPT_ROUNDS: number;
   CACHE_TTL: number;
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  SMTP_SECURE: boolean;
+  SMTP_USER: string;
+  SMTP_PASS: string;
+  SMTP_FROM_EMAIL: string;
+  SMTP_FROM_NAME: string;
+  FRONTEND_URL: string;
 }
 
 const envSchema = Joi.object<EnvVars>({
@@ -34,6 +42,14 @@ const envSchema = Joi.object<EnvVars>({
   LOG_PRETTY: Joi.boolean().truthy('true').falsy('false').default(true),
   BCRYPT_ROUNDS: Joi.number().integer().min(10).max(15).default(12),
   CACHE_TTL: Joi.number().integer().min(0).default(0),
+  SMTP_HOST: Joi.string().min(1).required(),
+  SMTP_PORT: Joi.number().integer().min(1).max(65535).default(587),
+  SMTP_SECURE: Joi.boolean().truthy('true').falsy('false').default(false),
+  SMTP_USER: Joi.string().min(1).required(),
+  SMTP_PASS: Joi.string().min(1).required(),
+  SMTP_FROM_EMAIL: Joi.string().email().required(),
+  SMTP_FROM_NAME: Joi.string().min(1).default('Nuvio Events'),
+  FRONTEND_URL: Joi.string().uri().required(),
 })
   .prefs({ abortEarly: false, convert: true })
   .unknown(true);
@@ -86,6 +102,20 @@ export const config = {
 
   // Cache
   CACHE_TTL: env.CACHE_TTL,
+
+  // SMTP
+  SMTP: {
+    HOST: env.SMTP_HOST,
+    PORT: env.SMTP_PORT,
+    SECURE: env.SMTP_SECURE,
+    USER: env.SMTP_USER,
+    PASS: env.SMTP_PASS,
+    FROM_EMAIL: env.SMTP_FROM_EMAIL,
+    FROM_NAME: env.SMTP_FROM_NAME,
+  },
+
+  // Frontend
+  FRONTEND_URL: env.FRONTEND_URL,
 } as const;
 
 export type Config = typeof config;

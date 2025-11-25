@@ -25,3 +25,20 @@ export interface LoginResponse {
   mode: string;
 }
 
+export interface ForgotPasswordPayload {
+  email_or_username: string;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  password: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+}
+

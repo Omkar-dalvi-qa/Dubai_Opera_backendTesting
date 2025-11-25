@@ -41,7 +41,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')
 // Health check routes (before auth middleware)
 // app.use('/health', healthRoutes);
 
-app.use('/api/v1', routes);
+app.use('/endpoint/v1', routes);
 
 // 404 handler
 app.use(notFoundHandler);

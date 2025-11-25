@@ -1,9 +1,18 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid';
 
 import { prisma } from '@/config/prisma';
 import { config } from '@/config/env';
-import { LoginPayload, LoginResponse } from './auth.types';
+import { emailService } from '@/utils/email.service';
+import {
+  LoginPayload,
+  LoginResponse,
+  ForgotPasswordPayload,
+  ForgotPasswordResponse,
+  ResetPasswordPayload,
+  ResetPasswordResponse,
+} from './auth.types';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -78,6 +87,151 @@ export class AuthService {
       token,
       user: userResponse,
       mode: config.NODE_ENV,
+    };
+  }
+
+  async forgotPassword(payload: ForgotPasswordPayload): Promise<ForgotPasswordResponse> {
+    const { email_or_username } = payload;
+
+    // Find user by email or username
+    const user = await prisma.users.findFirst({
+      where: {
+        OR: [
+          { email: email_or_username, is_deleted: false },
+          { username: email_or_username, is_deleted: false },
+        ],
+      },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        first_name: true,
+        last_name: true,
+        is_active: true,
+      },
+    });
+
+    // Don't reveal if user exists or not (security best practice)
+    if (!user) {
+      return {
+        message: 'If an account exists with that email or username, a password reset link has been sent.',
+      };
+    }
+
+    // Check if user is active
+    if (!user.is_active) {
+      throw new Error('Account is inactive. Please contact administrator');
+    }
+
+    // Check if user has an email
+    if (!user.email) {
+      throw new Error('No email address associated with this account. Please contact administrator');
+    }
+
+    // Invalidate any existing reset tokens for this user
+    await prisma.password_reset_token.updateMany({
+      where: {
+        user_id: user.id,
+        is_used: false,
+      },
+      data: {
+        is_used: true,
+      },
+    });
+
+    // Generate reset token
+    const resetToken = uuidv4();
+    const expiresAt = new Date();
+    expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiration
+
+    // Create reset token record
+    await prisma.password_reset_token.create({
+      data: {
+        user_id: user.id,
+        token: resetToken,
+        expires_at: expiresAt,
+      },
+    });
+
+    console.log('resetToken ====>', resetToken);
+
+    // Send password reset email
+    const userName = user.first_name || user.username;
+    await emailService.sendPasswordResetEmail(user.email, resetToken, userName);
+
+    return {
+      message: 'If an account exists with that email or username, a password reset link has been sent.',
+    };
+  }
+
+  async resetPassword(payload: ResetPasswordPayload): Promise<ResetPasswordResponse> {
+    const { token, password } = payload;
+
+    // Find the reset token
+    const resetTokenRecord = await prisma.password_reset_token.findUnique({
+      where: {
+        token,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            is_active: true,
+            is_deleted: true,
+          },
+        },
+      },
+    });
+
+    if (!resetTokenRecord) {
+      throw new Error('Invalid or expired reset token');
+    }
+
+    // Check if token is already used
+    if (resetTokenRecord.is_used) {
+      throw new Error('This reset token has already been used');
+    }
+
+    // Check if token has expired
+    if (new Date() > resetTokenRecord.expires_at) {
+      throw new Error('Reset token has expired. Please request a new password reset');
+    }
+
+    // Check if user is active
+    if (!resetTokenRecord.user.is_active) {
+      throw new Error('Account is inactive. Please contact administrator');
+    }
+
+    // Check if user is deleted
+    if (resetTokenRecord.user.is_deleted) {
+      throw new Error('Account not found');
+    }
+
+    // Hash the new password
+    const passwordHash = await bcrypt.hash(password, config.BCRYPT_ROUNDS);
+
+    // Update user password and mark token as used (transaction)
+    await prisma.$transaction([
+      prisma.users.update({
+        where: {
+          id: resetTokenRecord.user_id,
+        },
+        data: {
+          password_hash: passwordHash,
+        },
+      }),
+      prisma.password_reset_token.update({
+        where: {
+          id: resetTokenRecord.id,
+        },
+        data: {
+          is_used: true,
+        },
+      }),
+    ]);
+
+    return {
+      message: 'Password has been reset successfully. You can now login with your new password.',
     };
   }
 }

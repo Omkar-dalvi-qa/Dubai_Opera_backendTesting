@@ -1,7 +1,11 @@
 import { Request, Response } from 'express';
 
 import { AuthService } from './auth.service';
-import { LoginPayload } from './auth.types';
+import {
+  LoginPayload,
+  ForgotPasswordPayload,
+  ResetPasswordPayload,
+} from './auth.types';
 
 const authService = new AuthService();
 
@@ -14,6 +18,30 @@ export class AuthController {
     } catch (error) {
       console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async forgotPassword(req: Request, res: Response): Promise<void> {
+    try {
+      const payload: ForgotPasswordPayload = req.body;
+      const result = await authService.forgotPassword(payload);
+      res.success(result, result.message);
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error', 500);
+    }
+  }
+
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    try {
+      const payload: ResetPasswordPayload = req.body;
+      const result = await authService.resetPassword(payload);
+      res.success(result, result.message);
+    } catch (error) {
+      console.log('error ====>', error);
+      const errorMessage = (error as Error).message || 'Internal server error';
+      const statusCode = errorMessage.includes('Invalid') || errorMessage.includes('expired') || errorMessage.includes('already been used') ? 400 : 500;
+      res.fail(errorMessage, statusCode);
     }
   }
 }

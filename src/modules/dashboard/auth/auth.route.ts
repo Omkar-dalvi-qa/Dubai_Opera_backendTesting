@@ -1,7 +1,11 @@
 import { Router } from 'express';
 
 import { AuthController } from './auth.controller';
-import { loginBodySchema } from './auth.validator';
+import {
+  loginBodySchema,
+  forgotPasswordBodySchema,
+  resetPasswordBodySchema,
+} from './auth.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 
 const authController = new AuthController();
@@ -14,6 +18,22 @@ router.post(
     body: loginBodySchema,
   }),
   authController.login,
+);
+
+router.post(
+  '/forgot-password',
+  validateRequest({
+    body: forgotPasswordBodySchema,
+  }),
+  authController.forgotPassword,
+);
+
+router.post(
+  '/reset-password',
+  validateRequest({
+    body: resetPasswordBodySchema,
+  }),
+  authController.resetPassword,
 );
 
 export default router;
