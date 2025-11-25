@@ -49,6 +49,14 @@ model currency{
   is_deleted Boolean @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+
+  organizations organization[]
+
+  transactionMasters transaction_master[]
+
+  priceCards price_card[]
+
+  transactionPayments transaction_payment[]
 }
 
 model languages {
@@ -91,7 +99,9 @@ model organization {
   registration_number            String?
   description                    String?                            @db.Text
   logo_url                       String?
-  base_currency                  String?                            @db.Char(3)
+  // base_currency                  String?                            @db.Char(3)
+  currency_id                    String?
+  currency                       currency?                          @relation(fields: [currency_id], references: [id])
   timezone                       String?                            @default("UTC")
   address_line1                  String?
   phone_primary                  String?
@@ -566,7 +576,8 @@ model price_card {
   code             String?
   valid_from       DateTime?
   valid_until      DateTime?
-  currency         String?   @db.Char(3)
+  currency_id      String?
+  currency         currency? @relation(fields: [currency_id], references: [id])
   priority         Int?      @default(0)
   channel_type     String?
   conditions       Json?
@@ -791,7 +802,9 @@ model transaction_master {
   payment_method   String
   payment_status   String
   payment_amount   Decimal
-  payment_currency String
+  // payment_currency String
+  currency_id      String?
+  currency         currency? @relation(fields: [currency_id], references: [id])
   payment_date     DateTime
   payment_notes    String?
   meta             Json?
@@ -822,7 +835,8 @@ model transaction_payment {
   gateway_name           String?
   gateway_transaction_id String?
   amount                 Decimal  @default(0)
-  currency               String?  @db.Char(3)
+  currency_id            String?
+  currency               currency? @relation(fields: [currency_id], references: [id])
   status                 String   @default("INITIATED")
   response_code          String?
   response_message       String?
