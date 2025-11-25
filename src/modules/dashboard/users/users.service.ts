@@ -245,25 +245,25 @@ export class UsersService {
       };
     }
 
-    const roleOptions = await prisma.roles.findMany({
-      where: { is_deleted: false, is_active: true },
-      select: { id: true, name: true },
-    });
+    // const roleOptions = await prisma.roles.findMany({
+    //   where: { is_deleted: false, is_active: true },
+    //   select: { id: true, name: true },
+    // });
 
-    const businessUnitOptions = await prisma.business_unit.findMany({
-      where: { is_deleted: false, is_active: true },
-      select: { id: true, name: true },
-    });
+    // const businessUnitOptions = await prisma.business_unit.findMany({
+    //   where: { is_deleted: false, is_active: true },
+    //   select: { id: true, name: true },
+    // });
 
-    const locationOptions = await prisma.location.findMany({
-      where: { is_deleted: false, is_active: true },
-      select: { id: true, name: true, business_unit_id: true },
-    });
+    // const locationOptions = await prisma.location.findMany({
+    //   where: { is_deleted: false, is_active: true },
+    //   select: { id: true, name: true, business_unit_id: true },
+    // });
 
-    const subLocationOptions = await prisma.sub_location.findMany({
-      where: { is_deleted: false, is_active: true },
-      select: { id: true, name: true, location_id: true },
-    });
+    // const subLocationOptions = await prisma.sub_location.findMany({
+    //   where: { is_deleted: false, is_active: true },
+    //   select: { id: true, name: true, location_id: true },
+    // });
 
     const dataToSend = {
       pageHeader: {
@@ -354,10 +354,10 @@ export class UsersService {
       //     required: true,
       //   },
       // ],
-      roleOptions,
-      businessUnitOptions,
-      locationOptions,
-      subLocationOptions,
+      // roleOptions,
+      // businessUnitOptions,
+      // locationOptions,
+      // subLocationOptions,
       values: user,
     };
 
