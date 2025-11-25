@@ -21,6 +21,7 @@ router.get(
   }),
   usersController.getAllUsers,
 );
+
 router.get(
   '/:id',
   verifyUserToken,
@@ -29,6 +30,7 @@ router.get(
   }),
   usersController.getUserById,
 );
+
 router.post(
   '/',
   verifyUserToken,

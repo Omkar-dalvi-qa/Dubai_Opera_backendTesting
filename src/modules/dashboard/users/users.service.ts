@@ -18,13 +18,24 @@ export class UsersService {
     created_at: true,
     updated_at: true,
     role: {
-      select:{
+      select: {
         id: true,
         name: true,
       }
     },
     role_id: true,
-  };
+    userExpertiseMappers: {
+      select: {
+        expertise: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          }
+        }
+      }
+    },
+  }
 
   async getAllUsers(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
@@ -60,9 +71,9 @@ export class UsersService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          username: true,
-        }
+        id: true,
+        username: true,
+      }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -382,6 +393,7 @@ export class UsersService {
       is_active,
       meta,
       data_scope,
+      expertise,
     } = payload;
 
     if (password !== password_confirm) {
@@ -423,6 +435,42 @@ export class UsersService {
         data: createData,
         select: this.userWithoutPassword,
       });
+
+      if (expertise?.length) {
+        for (const exp of expertise) {
+
+          const expSlug = exp.trim().toLowerCase().replaceAll(" ", "-");
+
+          const updatedExpertise = await tx.expertise.upsert({
+            where: {
+              slug: expSlug,
+            },
+            create: {
+              name: exp,
+              slug: expSlug,
+            },
+            update: {
+              name: exp,
+              slug: expSlug,
+            },
+          });
+
+          await tx.user_expertise_mapper.upsert({
+            where: {
+              user_id_expertise_id_is_deleted: {
+                user_id: newUser.id,
+                expertise_id: updatedExpertise.id,
+                is_deleted: false,
+              },
+            },
+            create: {
+              user_id: newUser.id,
+              expertise_id: updatedExpertise.id,
+            },
+            update: {},
+          });
+        }
+      }
 
       if (data_scope?.length) {
         for (const scope of data_scope) {
@@ -481,6 +529,7 @@ export class UsersService {
       is_verified,
       is_active,
       meta,
+      expertise,
       data_scope,
     } = payload;
 
@@ -567,6 +616,49 @@ export class UsersService {
       });
 
       console.log("data_scope222", data_scope);
+
+      if (expertise) {
+        const uniqueExpertise = [...new Set(expertise)];
+
+        await tx.user_expertise_mapper.updateMany({
+          where: {
+            user_id: id,
+            expertise: {
+              slug: {
+                notIn: uniqueExpertise.map(exp =>
+                  exp.trim().toLowerCase().replaceAll(" ", "-")
+                )
+              }
+            }
+          },
+          data: { is_deleted: true },
+        });
+
+        for (const exp of uniqueExpertise) {
+          const expSlug = exp.trim().toLowerCase().replaceAll(" ", "-");
+
+          const updatedExpertise = await tx.expertise.upsert({
+            where: { slug: expSlug },
+            create: { name: exp, slug: expSlug },
+            update: { name: exp },
+          });
+
+          await tx.user_expertise_mapper.upsert({
+            where: {
+              user_id_expertise_id_is_deleted: {
+                user_id: id,
+                expertise_id: updatedExpertise.id,
+                is_deleted: false,
+              },
+            },
+            create: {
+              user_id: id,
+              expertise_id: updatedExpertise.id,
+            },
+            update: {},
+          });
+        }
+      }
 
       // Handle data_scope if provided (replaces business_unit_id logic)
       if (data_scope && data_scope.length > 0) {

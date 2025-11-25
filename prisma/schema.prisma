@@ -101,29 +101,86 @@ model language_translations {
 }
 
 model support_tickets {
-  id          String                @id @default(uuid())
+  id          String                       @id @default(uuid())
   title       String
   description String
-  status      SupportTicketStatus   @default(OPEN)
-  priority    SupportTicketPriority @default(LOW)
+  status      SupportTicketStatus          @default(OPEN)
+  priority    SupportTicketPriority        @default(LOW)
   type        String
-  is_active   Boolean               @default(true)
-  is_deleted  Boolean               @default(false)
-  created_at  DateTime              @default(now())
-  updated_at  DateTime              @updatedAt
+  user_id     String
+  is_active   Boolean                      @default(true)
+  is_deleted  Boolean                      @default(false)
+  created_at  DateTime                     @default(now())
+  updated_at  DateTime                     @updatedAt
+  tags        support_ticket_tags[]
+  comments    support_ticket_comments[]
+  attachments support_ticket_attachments[]
+
+  user                     users                        @relation(fields: [user_id], references: [id])
+  supportTicketAssignments support_ticket_assignments[]
+}
+
+model support_ticket_tags {
+  id                String   @id @default(uuid())
+  support_ticket_id String
+  tag               String
+  is_deleted        Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  support_ticket support_tickets @relation(fields: [support_ticket_id], references: [id])
+}
+
+model support_ticket_comments {
+  id                String   @id @default(uuid())
+  support_ticket_id String
+  user_id           String
+  comment           String
+  is_deleted        Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  support_ticket support_tickets @relation(fields: [support_ticket_id], references: [id])
+  user           users           @relation(fields: [user_id], references: [id])
+}
+
+model support_ticket_attachments {
+  id                String   @id @default(uuid())
+  support_ticket_id String
+  file_url          String
+  is_deleted        Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  support_ticket support_tickets @relation(fields: [support_ticket_id], references: [id])
+}
+
+model support_ticket_assignments {
+  id                String   @id @default(uuid())
+  support_ticket_id String
+  assigned_user_id  String
+  assigned_by       String?
+  is_auto_assigned  Boolean  @default(false)
+  is_active         Boolean  @default(true)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  support_ticket   support_tickets @relation(fields: [support_ticket_id], references: [id])
+  assigned_user    users           @relation("AssignedUser", fields: [assigned_user_id], references: [id])
+  assigned_by_user users?          @relation("AssignedByUser", fields: [assigned_by], references: [id])
+  users            users?          @relation(fields: [usersId], references: [id])
+  usersId          String?
 }
 
 model expertise {
   id                   String                  @id @default(uuid())
   name                 String
-  slug                 String
+  slug                 String                  @unique
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
   created_at           DateTime                @default(now())
   updated_at           DateTime                @updatedAt
   userExpertiseMappers user_expertise_mapper[]
-
-  @@unique([slug, is_deleted])
 }
 
 model user_expertise_mapper {
@@ -131,6 +188,7 @@ model user_expertise_mapper {
   user_id      String
   expertise_id String
   is_active    Boolean  @default(true)
+  is_temporary Boolean  @default(false)
   is_deleted   Boolean  @default(false)
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
@@ -234,10 +292,15 @@ model users {
   voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
   voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
 
-  userBusinessUnitMaps user_business_unit_map[]
-  userLocationMaps     user_location_map[]
-  userSubLocationMaps  user_sub_location_map[]
-  userExpertiseMappers user_expertise_mapper[]
+  userBusinessUnitMaps     user_business_unit_map[]
+  userLocationMaps         user_location_map[]
+  userSubLocationMaps      user_sub_location_map[]
+  userExpertiseMappers     user_expertise_mapper[]
+  supportTicketComments    support_ticket_comments[]
+  supportTickets           support_tickets[]
+  supportTicketAssignments support_ticket_assignments[]
+  assigned_by_user         support_ticket_assignments[] @relation("AssignedByUser")
+  assigned_user            support_ticket_assignments[] @relation("AssignedUser")
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
