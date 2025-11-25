@@ -56,6 +56,8 @@ export class SupportTicketService {
                 is_active: true,
                 created_at: true,
                 updated_at: true,
+                comments: true,
+                attachments: true,
             };
 
         console.log("where", where);
@@ -159,37 +161,102 @@ export class SupportTicketService {
     }
 
     async getSupportTicketById(id: string | undefined) {
-        const supportTicket = await prisma.support_tickets.findUnique({ where: { id } });
+        const supportTicket = await prisma.support_tickets.findUnique({
+            where: { id },
+            include: {
+                comments: {
+                    where: { is_deleted: false },
+                    include: { user: true },
+                    orderBy: { created_at: 'asc' }
+                },
+                attachments: {
+                    where: { is_deleted: false }
+                }
+            }
+        });
         if (!supportTicket) {
             throw new Error('Support ticket not found');
         }
         return supportTicket;
     }
 
-    async createSupportTicket(payload: support_ticketsCreateInput) {
-        const { title, description, status = 'OPEN', priority = 'LOW', type } = payload;
+    async createSupportTicket({ userId, title, description, status = 'OPEN', priority = 'LOW', type, comments = [], attachments = [] }: support_ticketsCreateInput) {
 
-        //I have doubt how we will find if user has already created a support ticket for a issue.
+        const createData: any = {
+            title,
+            description,
+            status,
+            priority,
+            type,
+            user_id: userId,
+        };
 
-        // const existingSupportTicket = await prisma.support_tickets.findUnique({ where: { title } });
-        // if (existingSupportTicket) {
-        //     throw new Error('Support ticket already exists');
-        // }
+        if (comments.length > 0) {
+            createData.comments = {
+                create: comments.map((text: string) => ({
+                    user_id: userId,
+                    comment: text,
+                })),
+            };
+        }
 
-        const supportTicket = await prisma.support_tickets.create({ data: { title, description, status, priority, type } });
+        if (attachments.length > 0) {
+            createData.attachments = {
+                create: attachments.map((url: string) => ({
+                    file_url: url,
+                })),
+            };
+        }
+
+        const supportTicket = await prisma.support_tickets.create({
+            data: createData,
+            include: {
+                comments: true,
+                attachments: true,
+            },
+        });
+
         return supportTicket;
 
     }
 
-    async updateSupportTicket(id: string | undefined, data: support_ticketsUpdateInput) {
-        const existingSupportTicket = await prisma.support_tickets.findUnique({ where: { id } });
+    async updateSupportTicket(id: string, userId: string, { title, description, status, priority, type, comments = [], attachments = [] }: support_ticketsUpdateInput) {
+        const existing = await prisma.support_tickets.findUnique({ where: { id } });
+        if (!existing) throw new Error('Support ticket not found');
 
-        if (!existingSupportTicket) {
-            throw new Error('Support ticket not found');
-        }
+        const data: any = {};
 
-        const supportTicket = await prisma.support_tickets.update({ where: { id }, data });
-        return supportTicket;
+        if (title !== undefined) data.title = title;
+        if (description !== undefined) data.description = description;
+        if (status !== undefined) data.status = status;
+        if (priority !== undefined) data.priority = priority;
+        if (type !== undefined) data.type = type;
+
+        const updated = await prisma.support_tickets.update({
+            where: { id },
+            data: {
+                ...data,
+                comments: {
+                    create: comments.map((text: string) => ({
+                        user_id: userId,
+                        comment: text,
+                    })),
+                },
+                attachments: {
+                    create: attachments.map((url: string) => ({
+                        file_url: url,
+                    })),
+                },
+                updated_at: new Date(),
+            },
+            include: {
+                _count: {
+                    select: { comments: true, attachments: true },
+                },
+            }
+        });
+
+        return updated;
     }
 
     async deleteSupportTicket(id: string | undefined) {
@@ -201,5 +268,38 @@ export class SupportTicketService {
 
         const supportTicket = await prisma.support_tickets.update({ where: { id }, data: { is_active: false, is_deleted: true } });
         return supportTicket;
+    }
+
+    async assignTicket(ticketId: string, assignedUserId: string, assignedBy: string) {
+        const ticket = await prisma.support_tickets.findUnique({ where: { id: ticketId } });
+
+        if (!ticket) throw new Error("Support ticket not found");
+
+        // Mark old assignments inactive
+        await prisma.support_ticket_assignments.updateMany({
+            where: { support_ticket_id: ticketId, is_active: true },
+            data: { is_active: false }
+        });
+
+        // Create new assignment
+        const assignment = await prisma.support_ticket_assignments.create({
+            data: {
+                support_ticket_id: ticketId,
+                assigned_user_id: assignedUserId,
+                assigned_by: assignedBy, // Only manual assignment
+                is_auto_assigned: false,
+            },
+        });
+
+        // Update ticket status
+        await prisma.support_tickets.update({
+            where: { id: ticketId },
+            data: {
+                status: 'ASSIGNED',
+                updated_at: new Date(),
+            },
+        });
+
+        return assignment;
     }
 }

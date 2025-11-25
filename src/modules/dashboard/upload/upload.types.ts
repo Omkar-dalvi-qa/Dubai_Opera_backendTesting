@@ -5,6 +5,7 @@ export interface UploadedFile {
   size: number;
   path: string;
   url: string;
+  file_url?: string;
 }
 
 export interface UploadImageResponse {

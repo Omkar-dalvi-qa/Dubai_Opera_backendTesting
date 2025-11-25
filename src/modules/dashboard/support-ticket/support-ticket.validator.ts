@@ -1,7 +1,3 @@
-//validator for CRUD of support ticket
-// refer @model support_tickets for column details
-// refer @enum SupportTicketStatus, SupportTicketPriority for status & priority values
-
 import Joi from "joi";
 
 export const createSupportTicketSchema = Joi.object({
@@ -10,7 +6,27 @@ export const createSupportTicketSchema = Joi.object({
     status: Joi.string().valid("OPEN", "CLOSED", "IN_PROGRESS", "RESOLVED", "ASSIGNED").optional(),
     priority: Joi.string().valid("LOW", "MEDIUM", "HIGH").optional(),
     type: Joi.string().required(),
-})
+    comments: Joi.alternatives()
+        .try(
+            Joi.string(),
+            Joi.array().items(Joi.string())
+        )
+        .optional(),
+}).unknown(true);
+
+export const updateSupportTicketSchema = Joi.object({
+    title: Joi.string().optional(),
+    description: Joi.string().optional(),
+    status: Joi.string().valid("OPEN", "CLOSED", "IN_PROGRESS", "RESOLVED", "ASSIGNED").optional(),
+    priority: Joi.string().valid("LOW", "MEDIUM", "HIGH").optional(),
+    type: Joi.string().optional(),
+    comments: Joi.alternatives()
+        .try(
+            Joi.string(),
+            Joi.array().items(Joi.string())
+        )
+        .optional(),
+}).unknown(true);
 
 export const idParamsSchema = Joi.object({
     id: Joi.string().uuid({ version: 'uuidv4' })
@@ -58,3 +74,7 @@ export const getAllSupportTicketsQuerySchema = Joi.object({
     priority: Joi.string().optional(),
     type: Joi.string().optional(),
 })
+
+export const assignTicketSchema = Joi.object({
+    assigned_user_id: Joi.string().uuid({ version: 'uuidv4' }).required(),
+}).unknown(true);
