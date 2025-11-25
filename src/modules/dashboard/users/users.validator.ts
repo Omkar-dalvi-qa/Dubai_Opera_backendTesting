@@ -159,6 +159,7 @@ export const createUserBodySchema = Joi.object({
   meta: Joi.object().allow(null).optional().messages({
     'object.base': 'meta must be an object',
   }),
+  expertise: Joi.array().optional(),
 }).options({ abortEarly: false });
 
 export const updateUserBodySchema = Joi.object({

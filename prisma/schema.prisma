@@ -116,14 +116,12 @@ model support_tickets {
 model expertise {
   id                   String                  @id @default(uuid())
   name                 String
-  slug                 String
+  slug                 String                  @unique
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
   created_at           DateTime                @default(now())
   updated_at           DateTime                @updatedAt
   userExpertiseMappers user_expertise_mapper[]
-
-  @@unique([slug, is_deleted])
 }
 
 model user_expertise_mapper {

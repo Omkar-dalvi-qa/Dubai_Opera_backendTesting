@@ -38,21 +38,21 @@ export class OrganizationsService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          code: true,
-          base_currency: true,
-          timezone: true,
-          address_line1: true,
-          phone_primary: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+        base_currency: true,
+        timezone: true,
+        address_line1: true,
+        phone_primary: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [organizations, total] = await Promise.all([
       prisma.organization.findMany({
@@ -250,7 +250,6 @@ export class OrganizationsService {
       registration_number,
       description,
       logo_url,
-      base_currency,
       timezone,
       address_line1,
       phone_primary,
@@ -278,7 +277,6 @@ export class OrganizationsService {
         registration_number: registration_number ?? null,
         description: description ?? null,
         logo_url: logo_url ?? null,
-        base_currency: base_currency ?? null,
         timezone: timezone ?? null,
         address_line1: address_line1 ?? null,
         phone_primary: phone_primary ?? null,
