@@ -36,17 +36,31 @@ enum TransactionStatus {
   VOID
 }
 
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+  RESOLVED
+  ASSIGNED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 // =======================================================
 // ENTITIES
 // =======================================================
 
-model currency{
-  id String @id @default(uuid())
-  name String
-  code String @unique
-  symbol String
-  is_active Boolean @default(true)
-  is_deleted Boolean @default(false)
+model currency {
+  id         String   @id @default(uuid())
+  name       String
+  code       String   @unique
+  symbol     String
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -87,6 +101,47 @@ model language_translations {
   updated_at DateTime @updatedAt
 
   @@unique([language_id, key, is_deleted])
+}
+
+model support_tickets {
+  id          String                @id @default(uuid())
+  title       String
+  description String
+  status      SupportTicketStatus   @default(OPEN)
+  priority    SupportTicketPriority @default(LOW)
+  type        String
+  is_active   Boolean               @default(true)
+  is_deleted  Boolean               @default(false)
+  created_at  DateTime              @default(now())
+  updated_at  DateTime              @updatedAt
+}
+
+model expertise {
+  id                   String                  @id @default(uuid())
+  name                 String
+  slug                 String
+  is_active            Boolean                 @default(true)
+  is_deleted           Boolean                 @default(false)
+  created_at           DateTime                @default(now())
+  updated_at           DateTime                @updatedAt
+  userExpertiseMappers user_expertise_mapper[]
+
+  @@unique([slug, is_deleted])
+}
+
+model user_expertise_mapper {
+  id           String   @id @default(uuid())
+  user_id      String
+  expertise_id String
+  is_active    Boolean  @default(true)
+  is_deleted   Boolean  @default(false)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  user      users     @relation(fields: [user_id], references: [id])
+  expertise expertise @relation(fields: [expertise_id], references: [id])
+
+  @@unique([user_id, expertise_id, is_deleted])
 }
 
 // =======================================================
@@ -196,6 +251,7 @@ model users {
   userBusinessUnitMaps user_business_unit_map[]
   userLocationMaps     user_location_map[]
   userSubLocationMaps  user_sub_location_map[]
+  userExpertiseMappers user_expertise_mapper[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -797,23 +853,23 @@ model payment_mode {
 }
 
 model transaction_master {
-  id               String   @id @default(uuid())
-  reservation_id   Int?
-  payment_method   String
-  payment_status   String
-  payment_amount   Decimal
+  id             String    @id @default(uuid())
+  reservation_id Int?
+  payment_method String
+  payment_status String
+  payment_amount Decimal
   // payment_currency String
-  currency_id      String?
-  currency         currency? @relation(fields: [currency_id], references: [id])
-  payment_date     DateTime
-  payment_notes    String?
-  meta             Json?
-  is_active        Boolean  @default(true)
-  is_deleted       Boolean  @default(false)
-  created_by       String?
-  created_at       DateTime @default(now())
-  updated_by       String?
-  updated_at       DateTime @updatedAt
+  currency_id    String?
+  currency       currency? @relation(fields: [currency_id], references: [id])
+  payment_date   DateTime
+  payment_notes  String?
+  meta           Json?
+  is_active      Boolean   @default(true)
+  is_deleted     Boolean   @default(false)
+  created_by     String?
+  created_at     DateTime  @default(now())
+  updated_by     String?
+  updated_at     DateTime  @updatedAt
 
   reservation            reservation?            @relation(fields: [reservation_id], references: [id])
   terminal_id            String?
@@ -828,22 +884,22 @@ model transaction_master {
 }
 
 model transaction_payment {
-  id                     String   @id @default(uuid())
+  id                     String    @id @default(uuid())
   transaction_id         String
   payment_mode_id        String?
   reference_number       String?
   gateway_name           String?
   gateway_transaction_id String?
-  amount                 Decimal  @default(0)
+  amount                 Decimal   @default(0)
   currency_id            String?
   currency               currency? @relation(fields: [currency_id], references: [id])
-  status                 String   @default("INITIATED")
+  status                 String    @default("INITIATED")
   response_code          String?
   response_message       String?
-  is_deleted             Boolean  @default(false)
+  is_deleted             Boolean   @default(false)
   meta                   Json?
-  created_at             DateTime @default(now())
-  updated_at             DateTime @updatedAt
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
 
   transaction  transaction_master    @relation(fields: [transaction_id], references: [id])
   payment_mode payment_mode?         @relation(fields: [payment_mode_id], references: [id])
