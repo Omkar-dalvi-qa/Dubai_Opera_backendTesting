@@ -34,19 +34,19 @@ export class LanguageService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-          code: true,
-        }
+        id: true,
+        name: true,
+        code: true,
+      }
       : {
-          id: true,
-          name: true,
-          code: true,
-          is_translated: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+        is_translated: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [languages, total] = await Promise.all([
       prisma.languages.findMany({
