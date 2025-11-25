@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { LanguageService } from './language.services';
+import { LanguageService } from './language.service';
 import { LanguagePayload, UpdateLanguagePayload } from './language.types';
 
 const languageService = new LanguageService();
@@ -89,7 +89,7 @@ export class LanguageController {
 
   async getLanguageTranslations(_: Request, res: Response): Promise<void> {
     try {
-     
+
       const translations = await languageService.getLanguageTranslations();
       res.success(translations, 'Language translations fetched successfully');
     } catch (error) {
