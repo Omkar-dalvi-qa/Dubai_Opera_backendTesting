@@ -64,12 +64,9 @@ model currency {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  organizations organization[]
-
-  transactionMasters transaction_master[]
-
-  priceCards price_card[]
-
+  organizations       organization[]
+  transactionMasters  transaction_master[]
+  priceCards          price_card[]
   transactionPayments transaction_payment[]
 }
 
@@ -148,31 +145,37 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                             String                             @id @default(uuid())
-  name                           String
-  code                           String?                            @unique
-  registration_number            String?
-  description                    String?                            @db.Text
-  logo_url                       String?
-  // base_currency                  String?                            @db.Char(3)
-  currency_id                    String?
-  currency                       currency?                          @relation(fields: [currency_id], references: [id])
-  timezone                       String?                            @default("UTC")
-  address_line1                  String?
-  phone_primary                  String?
-  email_primary                  String?
-  is_active                      Boolean                            @default(true)
-  is_deleted                     Boolean                            @default(false)
-  created_at                     DateTime                           @default(now())
-  updated_at                     DateTime                           @updatedAt
-  business_units                 business_unit[]
-  price_cards                    price_card[]
-  users                          users[]
-  roles                          roles[]
-  organizationCountryCityMappers organization_country_city_mapper[]
-  business_unit_role_mapper      business_unit_role_mapper[]
-  userBusinessUnitMaps           user_business_unit_map[]
-  organizationTaxTypes           organization_tax_type[]
+  id                  String  @id @default(uuid())
+  name                String
+  description         String? @db.Text
+  logo_url            String?
+  code                String? @unique
+  registration_number String?
+  phone_primary       String?
+  email_primary       String?
+
+  currency_id String?
+  currency    currency? @relation(fields: [currency_id], references: [id])
+  timezone    String?
+
+  country_id    String?
+  country       country? @relation(fields: [country_id], references: [id])
+  city_id       String?
+  city          city?    @relation(fields: [city_id], references: [id])
+  address_line1 String?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  business_units            business_unit[]
+  price_cards               price_card[]
+  users                     users[]
+  roles                     roles[]
+  business_unit_role_mapper business_unit_role_mapper[]
+  userBusinessUnitMaps      user_business_unit_map[]
+  organizationTaxTypes      organization_tax_type[]
 }
 
 model country {
@@ -186,8 +189,8 @@ model country {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  cities                         city[]
-  organizationCountryCityMappers organization_country_city_mapper[]
+  cities        city[]
+  organizations organization[]
 
   @@unique([code, is_deleted])
 }
@@ -198,28 +201,11 @@ model city {
   country_id String
   country    country @relation(fields: [country_id], references: [id])
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  organizationCountryCityMappers organization_country_city_mapper[]
-}
-
-model organization_country_city_mapper {
-  id              String @id @default(uuid())
-  organization_id String
-  country_id      String
-  city_id         String
-
-  organization organization @relation(fields: [organization_id], references: [id])
-  country      country      @relation(fields: [country_id], references: [id])
-  city         city         @relation(fields: [city_id], references: [id])
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active     Boolean        @default(true)
+  is_deleted    Boolean        @default(false)
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+  organizations organization[]
 }
 
 model users {
