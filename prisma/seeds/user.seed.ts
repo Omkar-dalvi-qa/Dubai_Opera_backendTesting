@@ -5,10 +5,10 @@ import bcrypt from 'bcryptjs';
 
 const other_users = [
   {
-    username: 'santosh03',
+    username: 'santosh',
     first_name: 'Santosh',
-    last_name: 'Kumar',
-    email: 'santosh@gmail.com',
+    last_name: 'Bhagat',
+    email: 'sb@enpointe.io',
     is_active: true,
   },
   {
@@ -20,7 +20,7 @@ const other_users = [
     is_active: true,
   },
   {
-    username: 'manav03',
+    username: 'manav',
     first_name: 'Manav',
     last_name: 'Rathod',
     email: 'manav@gmail.com',
