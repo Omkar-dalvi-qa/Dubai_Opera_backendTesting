@@ -217,7 +217,6 @@ model organization {
   city_id                   String?
   city                      city?                       @relation(fields: [city_id], references: [id])
   address_line1             String?
-  is_smtp_enabled           Boolean                     @default(false)
   smtp_host                 String?
   smtp_port                 String?
   smtp_username             String?
