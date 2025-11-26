@@ -9,7 +9,6 @@ const other_users = [
     first_name: 'Santosh',
     last_name: 'Kumar',
     email: 'santosh@gmail.com',
-    password: 'Super@123',
     is_active: true,
   },
   {
@@ -17,7 +16,7 @@ const other_users = [
     first_name: 'Santosh',
     last_name: 'Kumar',
     email: 'farhad@gmail.com',
-    password: 'Super@123',
+
     is_active: true,
   },
   {
@@ -25,7 +24,7 @@ const other_users = [
     first_name: 'Manav',
     last_name: 'Rathod',
     email: 'manav@gmail.com',
-    password: 'Super@123',
+
     is_active: true,
   },
 ];
@@ -78,13 +77,13 @@ export async function seedUser(organization_id: string, role_id: string): Promis
       },
       update: {
         ...user,
-        password_hash: await bcrypt.hash(user.password, 10),
+        password_hash: await bcrypt.hash('Super@123', 10),
         organization_id,
         role_id,
       },
       create: {
         ...user,
-        password_hash: await bcrypt.hash(user.password, 10),
+        password_hash: await bcrypt.hash('Super@123', 10),
         organization_id,
         role_id,
       },
