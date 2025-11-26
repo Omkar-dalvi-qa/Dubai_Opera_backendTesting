@@ -12,6 +12,7 @@ import {
 import { seedCountries, seedCities } from './country.seed';
 import { seedLanguages } from './language.seed';
 import { seedCurrencies } from './currency.seed';
+import { seedTimezone } from './timezone.seed';
 
 // const prisma = new PrismaClient();
 
@@ -24,7 +25,10 @@ async function runAllSeeds() {
     await seedCurrencies();
 
     await seedCountries();
+
     await seedCities();
+
+    await seedTimezone();
 
     // Get USA country and New York city for organization and business units
     const usaCountry = await prisma.country.findFirst({

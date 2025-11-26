@@ -3,6 +3,7 @@ import { prisma } from '../../../config/prisma';
 import { GetAllTaxTypesParams, TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { $Enums } from '@prisma/client';
 
 function toDecimal(value: string | number | undefined) {
   if (value === undefined) {
@@ -41,20 +42,20 @@ export class TaxTypeService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          code: true,
-          description: true,
-          value: true,
-          type: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+        description: true,
+        value: true,
+        type: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [taxTypes, total] = await Promise.all([
       prisma.tax_type.findMany({
@@ -264,7 +265,7 @@ export class TaxTypeService {
         code: code ?? null,
         description: description ?? null,
         value: toDecimal(payload.value),
-        type,
+        type: type as $Enums.TaxType,
         is_active,
         is_deleted: false,
       },

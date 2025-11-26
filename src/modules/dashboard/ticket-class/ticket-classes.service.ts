@@ -9,7 +9,7 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TicketClassService {
   async getAllTicketClasses(params: GetAllTicketClassesParams) {
-    const { page, limit, search, sort, is_all, is_limited} = params;
+    const { page, limit, search, sort, is_all, is_limited } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -39,18 +39,18 @@ export class TicketClassService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          description: true,
-          is_active: true,
-          business_unit_id: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        description: true,
+        is_active: true,
+        business_unit_id: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [ticketClasses, total] = await Promise.all([
       prisma.ticket_class.findMany({
@@ -211,8 +211,6 @@ export class TicketClassService {
   async createTicketClass(payload: TicketClassPayload) {
     const { business_unit_id, name, description, is_active = true } = payload;
 
-    let businessUnitIdValue: string | null = null;
-
     if (business_unit_id) {
       const businessUnit = await prisma.business_unit.findFirst({
         where: {
@@ -224,13 +222,10 @@ export class TicketClassService {
       if (!businessUnit) {
         throw new Error('Business unit not found');
       }
-
-      businessUnitIdValue = business_unit_id;
     }
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
-        business_unit_id: businessUnitIdValue,
         name,
         is_deleted: false,
       },
@@ -242,7 +237,6 @@ export class TicketClassService {
 
     const ticketClass = await prisma.ticket_class.create({
       data: {
-        business_unit_id: businessUnitIdValue,
         name,
         description: description ?? null,
         is_active,
@@ -266,7 +260,7 @@ export class TicketClassService {
     }
 
     let nextBusinessUnitId =
-      payload.business_unit_id !== undefined ? payload.business_unit_id ?? null : existingTicketClass.business_unit_id;
+      payload.business_unit_id !== undefined ? payload.business_unit_id ?? null : null;
 
     if (payload.business_unit_id !== undefined) {
       if (payload.business_unit_id) {
@@ -290,7 +284,6 @@ export class TicketClassService {
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
         id: { not: id },
-        business_unit_id: nextBusinessUnitId,
         name: nextName,
         is_deleted: false,
       },
