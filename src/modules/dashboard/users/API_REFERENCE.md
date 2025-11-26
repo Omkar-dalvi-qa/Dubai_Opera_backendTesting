@@ -386,6 +386,262 @@ DELETE /api/v1/users/123e4567-e89b-12d3-a456-426614174000
 
 ---
 
+### 6. Get Menu Bookmarks
+
+**GET** `/api/v1/users/bookmarks`
+
+Retrieves the authenticated user's bookmarked menu items. Returns an array of menu paths similar to localStorage format.
+
+#### Route/Path
+```
+GET /api/v1/users/bookmarks
+```
+
+#### Method
+```
+GET
+```
+
+#### Authentication
+Requires authentication token in the Authorization header.
+
+#### Headers
+```
+Authorization: Bearer <token>
+```
+
+#### Response
+
+##### Success (200 OK)
+```json
+{
+  "success": true,
+  "message": "Bookmarks fetched successfully",
+  "data": {
+    "bookmarks": [
+      "/reservations",
+      "/reservations/new",
+      "/customers",
+      "/customers/new"
+    ]
+  },
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (401 Unauthorized)
+```json
+{
+  "success": false,
+  "message": "Unauthorized",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (404 Not Found - User Not Found)
+```json
+{
+  "success": false,
+  "message": "User not found",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (500 Internal Server Error)
+```json
+{
+  "success": false,
+  "message": "Internal server error",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+#### Example Request
+```bash
+curl -X GET http://localhost:3000/api/v1/users/bookmarks \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+#### Notes
+- Returns bookmarks ordered by `sort_order` (ascending)
+- Returns an empty array `[]` if user has no bookmarks
+- Bookmarks are stored as menu paths (e.g., "/reservations", "/customers/new")
+- Format is similar to localStorage for easy frontend integration
+
+---
+
+### 7. Update Menu Bookmarks
+
+**PUT** `/api/v1/users/bookmarks`
+
+Updates the authenticated user's bookmarked menu items. Replaces all existing bookmarks with the provided array.
+
+#### Route/Path
+```
+PUT /api/v1/users/bookmarks
+```
+
+#### Method
+```
+PUT
+```
+
+#### Authentication
+Requires authentication token in the Authorization header.
+
+#### Headers
+```
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+#### Payload
+```json
+{
+  "bookmarks": [
+    "/reservations",
+    "/reservations/new",
+    "/customers",
+    "/customers/new"
+  ]
+}
+```
+
+| Field | Type | Required | Description | Constraints |
+|-------|------|----------|-------------|-------------|
+| `bookmarks` | array of strings | Yes | Array of menu paths to bookmark | Each bookmark must be a non-empty string. Array cannot be empty. |
+
+#### Response
+
+##### Success (200 OK)
+```json
+{
+  "success": true,
+  "message": "Bookmarks updated successfully",
+  "data": {
+    "bookmarks": [
+      "/reservations",
+      "/reservations/new",
+      "/customers",
+      "/customers/new"
+    ]
+  },
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (400 Bad Request - Validation Error)
+```json
+{
+  "success": false,
+  "message": "Validation failed: bookmarks: bookmarks is required",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (400 Bad Request - Empty Bookmark)
+```json
+{
+  "success": false,
+  "message": "Validation failed: bookmarks: each bookmark must not be empty",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (401 Unauthorized)
+```json
+{
+  "success": false,
+  "message": "Unauthorized",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (404 Not Found - User Not Found)
+```json
+{
+  "success": false,
+  "message": "User not found",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+##### Error (500 Internal Server Error)
+```json
+{
+  "success": false,
+  "message": "Internal server error",
+  "timestamp": "2024-01-01T00:00:00.000Z"
+}
+```
+
+#### Example Request
+```bash
+curl -X PUT http://localhost:3000/api/v1/users/bookmarks \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "bookmarks": [
+      "/reservations",
+      "/reservations/new",
+      "/customers",
+      "/customers/new"
+    ]
+  }'
+```
+
+#### Notes
+- **Replaces all existing bookmarks**: The operation is atomic - all old bookmarks are deleted and replaced with the new ones
+- **Duplicate handling**: Duplicate menu paths in the array are automatically removed while preserving order
+- **Order preservation**: The order of bookmarks in the array is preserved (first item gets `sort_order=0`, second gets `sort_order=1`, etc.)
+- **Empty array**: You can pass an empty array `[]` to clear all bookmarks
+- **Format compatibility**: The format matches localStorage for easy migration from frontend localStorage to database storage
+- **Transaction safety**: Uses database transactions to ensure atomicity
+
+#### Example: Clearing All Bookmarks
+```json
+{
+  "bookmarks": []
+}
+```
+
+#### Example: Single Bookmark
+```json
+{
+  "bookmarks": [
+    "/reservations"
+  ]
+}
+```
+
+#### Example: Multiple Bookmarks with Duplicates (Duplicates Removed)
+```json
+{
+  "bookmarks": [
+    "/reservations",
+    "/reservations",
+    "/reservations/new",
+    "/customers",
+    "/customers",
+    "/customers/new"
+  ]
+}
+```
+
+**Result:** Duplicates are removed, final bookmarks will be:
+```json
+{
+  "bookmarks": [
+    "/reservations",
+    "/reservations/new",
+    "/customers",
+    "/customers/new"
+  ]
+}
+```
+
+---
+
 ## Query Builder Features
 
 The Users API uses a flexible query builder that supports:

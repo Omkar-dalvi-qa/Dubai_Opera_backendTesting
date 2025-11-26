@@ -426,7 +426,7 @@ const menuSeed: MenuGroup[] = [
     sort_order: 3,
     menus: [
       {
-        key: '/ticket-class',
+        key: '/ticket-classes',
         label: 'Ticket Class',
         icon: 'Receipt',
         sort_order: 1,

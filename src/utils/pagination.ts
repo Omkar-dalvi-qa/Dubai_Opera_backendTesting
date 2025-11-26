@@ -10,7 +10,7 @@ export const getPaginationOptions = (query: any, defaultPageSize: number) => {
     }
 
     const page = Math.max(parseInt(query.page, 10) || 1, 1);
-    const pageSize = Math.min(Math.max(parseInt(query.pageSize, 10) || defaultPageSize, 1), 100);
+    const pageSize = Math.min(Math.max(parseInt(query.limit, 10) || defaultPageSize, 1), 100);
 
     return {
         take: pageSize,

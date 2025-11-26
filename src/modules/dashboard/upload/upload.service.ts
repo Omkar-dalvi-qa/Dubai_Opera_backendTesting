@@ -43,7 +43,24 @@ export class UploadService {
       throw new Error('File size exceeds 5MB limit.');
     }
 
-    const file_type = file.mimetype.split('/')[0];
+    let file_type = '';
+    if (file.mimetype.startsWith('image/')) {
+      file_type = 'image';
+    } else if (file.mimetype === 'application/pdf') {
+      file_type = 'pdf';
+    } else if (
+      file.mimetype === 'application/msword' ||
+      file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ) {
+      file_type = 'doc';
+    } else if (
+      file.mimetype === 'application/vnd.ms-excel' ||
+      file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ) {
+      file_type = 'excel';
+    } else {
+      file_type = 'other';
+    }
     // Generate file URL
     const fileUrl = `/uploads/${file_type}/${file.filename}`;
 
