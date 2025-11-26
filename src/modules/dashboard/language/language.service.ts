@@ -213,7 +213,7 @@ export class LanguageService {
       values: language,
     };
 
-    return dataToSend;
+    return language;
   }
 
   async createLanguage(payload: LanguagePayload) {
