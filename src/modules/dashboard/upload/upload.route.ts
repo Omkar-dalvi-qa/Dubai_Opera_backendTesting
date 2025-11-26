@@ -8,9 +8,9 @@ const uploadController = new UploadController();
 
 // Single image upload
 router.post(
-  '/image',
+  '/file',
   verifyUserToken,
-  upload.single('image'),
+  upload.single('file') as any,
   uploadController.uploadImage.bind(uploadController)
 );
 
@@ -18,7 +18,7 @@ router.post(
 router.post(
   '/images',
   verifyUserToken,
-  upload.array('images', 10),
+  upload.array('images', 10) as any,
   uploadController.uploadMultipleImages.bind(uploadController)
 );
 

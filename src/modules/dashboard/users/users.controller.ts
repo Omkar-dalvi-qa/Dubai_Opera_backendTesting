@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 
 import { UsersService } from './users.service';
-import { CreateUserPayload, UpdateUserPayload } from './users.types';
+import { CreateUserPayload, UpdateUserPayload, UpdateBookmarkPayload } from './users.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const usersService = new UsersService();
@@ -78,6 +78,29 @@ export class UsersController {
       res.success(user, 'User deleted successfully');
     } catch (error) {
       console.log("deleteUser error:", error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getBookmark(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const userId = req.user.id;
+      const bookmarks = await usersService.getBookmark(userId);
+      res.success(bookmarks, 'Bookmarks fetched successfully');
+    } catch (error) {
+      console.log("getBookmark error:", error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateBookmark(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const userId = req.user.id;
+      const payload: UpdateBookmarkPayload = req.body;
+      const bookmarks = await usersService.updateBookmark(userId, payload);
+      res.success(bookmarks, 'Bookmarks updated successfully');
+    } catch (error) {
+      console.log("updateBookmark error:", error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

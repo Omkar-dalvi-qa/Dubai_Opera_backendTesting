@@ -6,6 +6,7 @@ import {
   userIdParamsSchema,
   createUserBodySchema,
   updateUserBodySchema,
+  updateBookmarkBodySchema,
 } from './users.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
@@ -22,6 +23,31 @@ router.get(
   usersController.getAllUsers,
 );
 
+router.post(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    body: createUserBodySchema,
+  }),
+  usersController.createUser,
+);
+
+// Menu Bookmarks - Must be before /:id routes to avoid route conflicts
+router.get(
+  '/bookmarks',
+  verifyUserToken,
+  usersController.getBookmark,
+);
+
+router.put(
+  '/bookmarks',
+  verifyUserToken,
+  validateRequest({
+    body: updateBookmarkBodySchema,
+  }),
+  usersController.updateBookmark,
+);
+
 router.get(
   '/:id',
   verifyUserToken,
@@ -31,14 +57,6 @@ router.get(
   usersController.getUserById,
 );
 
-router.post(
-  '/',
-  verifyUserToken,
-  validateRequest({
-    body: createUserBodySchema,
-  }),
-  usersController.createUser,
-);
 router.put(
   '/:id',
   verifyUserToken,
@@ -48,6 +66,7 @@ router.put(
   }),
   usersController.updateUser,
 );
+
 router.delete(
   '/:id',
   verifyUserToken,

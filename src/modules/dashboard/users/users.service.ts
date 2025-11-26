@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { CreateUserPayload, UpdateUserPayload } from './users.types';
+import { CreateUserPayload, UpdateUserPayload, GetBookmarkResponse, UpdateBookmarkPayload } from './users.types';
 import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -739,5 +739,84 @@ export class UsersService {
     const { password_hash, ...userResponse } = deletedUser;
 
     return userResponse;
+  }
+
+  async getBookmark(userId: string): Promise<GetBookmarkResponse> {
+    // Verify user exists and is active
+    const user = await prisma.users.findFirst({
+      where: {
+        id: userId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    // Get all bookmarks for the user, ordered by sort_order
+    const bookmarks = await prisma.user_menu_bookmark.findMany({
+      where: {
+        user_id: userId,
+      },
+      orderBy: {
+        sort_order: 'asc',
+      },
+      select: {
+        menu_path: true,
+      },
+    });
+
+    // Extract menu paths into an array (similar to localStorage format)
+    const bookmarkPaths = bookmarks.map(bookmark => bookmark.menu_path);
+
+    return {
+      bookmarks: bookmarkPaths,
+    };
+  }
+
+  async updateBookmark(userId: string, payload: UpdateBookmarkPayload): Promise<GetBookmarkResponse> {
+    const { bookmarks } = payload;
+
+    // Verify user exists and is active
+    const user = await prisma.users.findFirst({
+      where: {
+        id: userId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    // Use transaction to ensure atomicity
+    await prisma.$transaction(async (tx) => {
+      // Delete all existing bookmarks for the user
+      await tx.user_menu_bookmark.deleteMany({
+        where: {
+          user_id: userId,
+        },
+      });
+
+      // Remove duplicates while preserving order (similar to localStorage behavior)
+      const uniqueBookmarks = Array.from(new Set(bookmarks));
+
+      // Create new bookmarks with sort_order based on array index
+      if (uniqueBookmarks.length > 0) {
+        await tx.user_menu_bookmark.createMany({
+          data: uniqueBookmarks.map((menuPath, index) => ({
+            user_id: userId,
+            menu_path: menuPath,
+            sort_order: index,
+          })),
+        });
+      }
+    });
+
+    // Return updated bookmarks
+    return this.getBookmark(userId);
   }
 }

@@ -51,6 +51,14 @@ export interface CreateUserPayload {
   }[];
 }
 
+export interface GetBookmarkResponse {
+  bookmarks: string[];
+}
+
+export interface UpdateBookmarkPayload {
+  bookmarks: string[];
+}
+
 export interface UpdateUserPayload {
   organization_id?: string;
   role_id?: string;
@@ -74,4 +82,12 @@ export interface UpdateUserPayload {
     location: string;
     sub_location: string;
   }[];
+}
+
+export interface GetBookmarkResponse {
+  bookmarks: string[];
+}
+
+export interface UpdateBookmarkPayload {
+  bookmarks: string[];
 }

@@ -304,6 +304,7 @@ model users {
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
   passwordResetTokens password_reset_token[]
+  menuBookmarks user_menu_bookmark[]
 }
 
 model password_reset_token {
@@ -465,6 +466,21 @@ model menus {
   roleMenuAccesses role_menu_access[]
 
   @@unique([path, is_deleted])
+}
+
+model user_menu_bookmark {
+  id         String   @id @default(uuid())
+  user_id    String
+  menu_path  String
+  sort_order Int      @default(0)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, menu_path])
+  @@index([user_id])
+  @@index([user_id, sort_order])
 }
 
 model role_menu_access {

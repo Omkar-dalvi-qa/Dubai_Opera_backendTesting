@@ -25,7 +25,14 @@ export class UploadService {
     }
 
     // Validate file type
-    const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+    const allowedMimeTypes = [
+      'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp',
+      'application/pdf',
+      'application/msword', // doc
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // docx
+      'application/vnd.ms-excel', // xls
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' // xlsx
+    ];
     if (!allowedMimeTypes.includes(file.mimetype)) {
       throw new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.');
     }
@@ -36,8 +43,9 @@ export class UploadService {
       throw new Error('File size exceeds 5MB limit.');
     }
 
+    const file_type = file.mimetype.split('/')[0];
     // Generate file URL
-    const fileUrl = `/uploads/images/${file.filename}`;
+    const fileUrl = `/uploads/${file_type}/${file.filename}`;
 
     return {
       filename: file.filename,
