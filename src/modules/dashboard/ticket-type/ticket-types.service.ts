@@ -264,7 +264,7 @@ export class TicketTypeService {
       values: ticketType,
     };
 
-    return dataToSend;
+    return ticketType;
   }
 
   async createTicketType(payload: TicketTypePayload) {

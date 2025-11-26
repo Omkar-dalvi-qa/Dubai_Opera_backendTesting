@@ -144,7 +144,7 @@ export class TicketClassService {
       }
 
       ticketClass = {
-        ...ticketClassData,
+        ...ticketClassData
       };
     }
 
@@ -205,7 +205,7 @@ export class TicketClassService {
       values: ticketClass,
     };
 
-    return dataToSend;
+    return ticketClass;
   }
 
   async createTicketClass(payload: TicketClassPayload) {

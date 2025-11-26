@@ -582,8 +582,8 @@ const menuSeed: MenuGroup[] = [
         ],
       },
       {
-        key: '/tax-type',
-        label: 'Tax Type',
+        key: '/tax-types',
+        label: 'Tax Types',
         icon: 'Receipt',
         sort_order: 3,
         permissions: {
