@@ -182,7 +182,9 @@ export class CityService {
       }
 
       city = {
-        ...cityData,
+        name: cityData.name,
+        country_id: cityData.country_id,
+        is_active: cityData.is_active,
       };
     }
 
@@ -235,7 +237,7 @@ export class CityService {
       values: city,
     };
 
-    return dataToSend;
+    return city;
   }
 
   async createCity(payload: CreateCityPayload) {

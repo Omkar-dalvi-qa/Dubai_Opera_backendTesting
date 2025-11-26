@@ -38,7 +38,7 @@ router.use('/time-slot-ranges', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
-router.use('/city', cityRoutes);
+router.use('/cities', cityRoutes);
 router.use('/translations', translationRoutes);
 router.use('/languages', languageRoutes);
 router.use('/currencies', currencyRoutes);
