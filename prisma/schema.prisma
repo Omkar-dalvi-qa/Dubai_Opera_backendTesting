@@ -217,6 +217,12 @@ model organization {
   city_id                   String?
   city                      city?                       @relation(fields: [city_id], references: [id])
   address_line1             String?
+  smtp_host                 String?
+  smtp_port                 String?
+  smtp_username             String?
+  smtp_password             String?
+  smtp_from_email           String?
+  smtp_from_name            String?
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
   created_at                DateTime                    @default(now())
@@ -234,7 +240,7 @@ model timezone {
   id            String          @id @default(uuid())
   name          String          @unique
   abbreviation  String
-  isDST         Boolean
+  is_dst        Boolean
   is_active     Boolean         @default(true)
   is_deleted    Boolean         @default(false)
   created_at    DateTime        @default(now())

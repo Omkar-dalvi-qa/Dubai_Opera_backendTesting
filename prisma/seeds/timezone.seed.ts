@@ -10,18 +10,18 @@ export async function seedTimezone(): Promise<void> {
         const zone = moment.tz(name);
 
         const abbreviation = zone.format("z") || "N/A";
-        const isDST = zone.isDST();
+        const is_dst = zone.isDST();
 
         await prisma.timezone.upsert({
             where: { name },
             update: {
                 abbreviation,
-                isDST,
+                is_dst,
             },
             create: {
                 name,
                 abbreviation,
-                isDST,
+                is_dst,
                 is_active: true,
                 is_deleted: false,
             },

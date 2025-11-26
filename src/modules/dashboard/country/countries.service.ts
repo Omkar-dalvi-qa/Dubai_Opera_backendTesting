@@ -54,6 +54,7 @@ export class CountryService {
         showAdd: true,
         addType: 'page', // drawer,modal,page
         showDateRangeFilter: true,
+        is_all_records: true,
         filterBy: [
           {
             key: 'is_active',
@@ -127,6 +128,14 @@ export class CountryService {
     if (id !== 'new') {
       const countryData = await prisma.country.findFirst({
         where: { id, is_deleted: false },
+        include: {
+          cities: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
       });
 
       if (!countryData) {
@@ -134,52 +143,62 @@ export class CountryService {
       }
 
       country = {
-        ...countryData,
+        // ...countryData
+        name: countryData.name,
+        code: countryData.code,
+        iso_code: countryData.iso_code,
+        is_active: countryData.is_active,
+        created_at: countryData.created_at,
+        updated_at: countryData.updated_at,
+        cities: countryData.cities.map(city => ({
+          id: city.id,
+          name: city.name,
+        })),
       };
     }
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Country',
-        key: 'country',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'United States',
-        },
-        {
-          key: 'code',
-          label: 'Code',
-          type: 'text',
-          required: true,
-          placeholder: 'US',
-        },
-        {
-          key: 'iso_code',
-          label: 'ISO Code',
-          type: 'text',
-          required: false,
-          placeholder: 'USA',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: country,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Country',
+    //     key: 'country',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'United States',
+    //     },
+    //     {
+    //       key: 'code',
+    //       label: 'Code',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'US',
+    //     },
+    //     {
+    //       key: 'iso_code',
+    //       label: 'ISO Code',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'USA',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: country,
+    // };
 
-    return dataToSend;
+    return country;
   }
 
   async createCountry(payload: CreateCountryPayload) {
