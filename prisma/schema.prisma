@@ -55,15 +55,14 @@ enum SupportTicketPriority {
 // =======================================================
 
 model currency {
-  id         String   @id @default(uuid())
-  name       String
-  code       String   @unique
-  symbol     String
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id                  String                @id @default(uuid())
+  name                String
+  code                String                @unique
+  symbol              String
+  is_active           Boolean               @default(true)
+  is_deleted          Boolean               @default(false)
+  created_at          DateTime              @default(now())
+  updated_at          DateTime              @updatedAt
   organizations       organization[]
   transactionMasters  transaction_master[]
   priceCards          price_card[]
@@ -71,10 +70,9 @@ model currency {
 }
 
 model languages {
-  id   Int    @id @default(autoincrement())
-  name String
-  code String @unique
-
+  id                   Int                     @id @default(autoincrement())
+  name                 String
+  code                 String                  @unique
   is_translated        Boolean                 @default(false)
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
@@ -91,11 +89,10 @@ model language_translations {
   language    languages @relation(fields: [language_id], references: [id])
   key         String
   value       String
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active   Boolean   @default(true)
+  is_deleted  Boolean   @default(false)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
 
   @@unique([language_id, key, is_deleted])
 }
@@ -203,30 +200,26 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                  String  @id @default(uuid())
-  name                String
-  description         String? @db.Text
-  logo_url            String?
-  code                String? @unique
-  registration_number String?
-  phone_primary       String?
-  email_primary       String?
-
-  currency_id String?
-  currency    currency? @relation(fields: [currency_id], references: [id])
-  timezone    String?
-
-  country_id    String?
-  country       country? @relation(fields: [country_id], references: [id])
-  city_id       String?
-  city          city?    @relation(fields: [city_id], references: [id])
-  address_line1 String?
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id                        String                      @id @default(uuid())
+  name                      String
+  description               String?                     @db.Text
+  logo_url                  String?
+  code                      String?                     @unique
+  registration_number       String?
+  phone_primary             String?
+  email_primary             String?
+  currency_id               String?
+  currency                  currency?                   @relation(fields: [currency_id], references: [id])
+  timezone                  String?
+  country_id                String?
+  country                   country?                    @relation(fields: [country_id], references: [id])
+  city_id                   String?
+  city                      city?                       @relation(fields: [city_id], references: [id])
+  address_line1             String?
+  is_active                 Boolean                     @default(true)
+  is_deleted                Boolean                     @default(false)
+  created_at                DateTime                    @default(now())
+  updated_at                DateTime                    @updatedAt
   business_units            business_unit[]
   price_cards               price_card[]
   users                     users[]
@@ -237,61 +230,59 @@ model organization {
 }
 
 model country {
-  id       String  @id @default(uuid())
-  name     String
-  code     String
-  iso_code String?
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id            String          @id @default(uuid())
+  name          String
+  code          String
+  iso_code      String?
+  is_active     Boolean         @default(true)
+  is_deleted    Boolean         @default(false)
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
   cities        city[]
   organizations organization[]
+  businessUnits business_unit[]
+  locations     location[]
 
   @@unique([code, is_deleted])
 }
 
 model city {
-  id         String  @id @default(uuid())
-  name       String
-  country_id String
-  country    country @relation(fields: [country_id], references: [id])
-
-  is_active     Boolean        @default(true)
-  is_deleted    Boolean        @default(false)
-  created_at    DateTime       @default(now())
-  updated_at    DateTime       @updatedAt
+  id            String          @id @default(uuid())
+  name          String
+  country_id    String
+  country       country         @relation(fields: [country_id], references: [id])
+  is_active     Boolean         @default(true)
+  is_deleted    Boolean         @default(false)
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
   organizations organization[]
+  businessUnits business_unit[]
+  locations     location[]
 }
 
 model users {
-  id              String       @id @default(uuid())
-  username        String
-  email           String?
-  mobile          String?
-  first_name      String?
-  last_name       String?
-  password_hash   String
-  is_verified     Boolean      @default(false)
-  meta            Json?
-  last_login      DateTime?
-  role_id         String
-  role            roles        @relation(fields: [role_id], references: [id])
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  auditLogs          audit_log[]
-  voucherRedemptions voucher_redemption[]
-  voucherMasters     voucher_master[]     @relation("VoucherIssuedTo")
-  voucherIssuedBy    voucher_master[]     @relation("VoucherIssuedBy")
-
+  id                       String                       @id @default(uuid())
+  username                 String
+  email                    String?
+  mobile                   String?
+  first_name               String?
+  last_name                String?
+  password_hash            String
+  is_verified              Boolean                      @default(false)
+  meta                     Json?
+  last_login               DateTime?
+  role_id                  String
+  role                     roles                        @relation(fields: [role_id], references: [id])
+  organization_id          String
+  organization             organization                 @relation(fields: [organization_id], references: [id])
+  is_active                Boolean                      @default(true)
+  is_deleted               Boolean                      @default(false)
+  created_at               DateTime                     @default(now())
+  updated_at               DateTime                     @updatedAt
+  auditLogs                audit_log[]
+  voucherRedemptions       voucher_redemption[]
+  voucherMasters           voucher_master[]             @relation("VoucherIssuedTo")
+  voucherIssuedBy          voucher_master[]             @relation("VoucherIssuedBy")
   userBusinessUnitMaps     user_business_unit_map[]
   userLocationMaps         user_location_map[]
   userSubLocationMaps      user_sub_location_map[]
@@ -301,10 +292,10 @@ model users {
   supportTicketAssignments support_ticket_assignments[]
   assigned_by_user         support_ticket_assignments[] @relation("AssignedByUser")
   assigned_user            support_ticket_assignments[] @relation("AssignedUser")
+  passwordResetTokens      password_reset_token[]
+  menuBookmarks            user_menu_bookmark[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
-  passwordResetTokens password_reset_token[]
-  menuBookmarks user_menu_bookmark[]
 }
 
 model password_reset_token {
@@ -323,76 +314,60 @@ model password_reset_token {
   @@index([expires_at])
 }
 
-// 🔹 User ↔ Business Unit Mapping
 model user_business_unit_map {
-  id      String @id @default(uuid())
-  user_id String
-  user    users  @relation(fields: [user_id], references: [id])
-
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
-
+  id               String              @id @default(uuid())
+  user_id          String
+  user             users               @relation(fields: [user_id], references: [id])
+  organization_id  String
+  organization     organization        @relation(fields: [organization_id], references: [id])
   business_unit_id String
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-  created_at       DateTime      @default(now())
-  updated_at       DateTime      @updatedAt
-
+  business_unit    business_unit       @relation(fields: [business_unit_id], references: [id])
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
   userLocationMaps user_location_map[]
 
   @@unique([user_id, organization_id, business_unit_id])
 }
 
-// 🔹 User ↔ Location Mapping
 model user_location_map {
-  id      String @id @default(uuid())
-  user_id String
-  user    users  @relation(fields: [user_id], references: [id])
-
-  bu_map_id String
-  bu_map    user_business_unit_map @relation(fields: [bu_map_id], references: [id])
-
-  location_id String
-  location    location @relation(fields: [location_id], references: [id])
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id                  String                  @id @default(uuid())
+  user_id             String
+  user                users                   @relation(fields: [user_id], references: [id])
+  bu_map_id           String
+  bu_map              user_business_unit_map  @relation(fields: [bu_map_id], references: [id])
+  location_id         String
+  location            location                @relation(fields: [location_id], references: [id])
+  created_at          DateTime                @default(now())
+  updated_at          DateTime                @updatedAt
   userSubLocationMaps user_sub_location_map[]
 
   @@unique([user_id, bu_map_id, location_id])
 }
 
-// 🔹 User ↔ Sub-location Mapping
 model user_sub_location_map {
-  id      String @id @default(uuid())
-  user_id String
-  user    users  @relation(fields: [user_id], references: [id])
-
-  loc_map_id String
-  loc_map    user_location_map @relation(fields: [loc_map_id], references: [id])
-
+  id              String            @id @default(uuid())
+  user_id         String
+  user            users             @relation(fields: [user_id], references: [id])
+  loc_map_id      String
+  loc_map         user_location_map @relation(fields: [loc_map_id], references: [id])
   sub_location_id String
-  sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  sub_location    sub_location      @relation(fields: [sub_location_id], references: [id])
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
 
   @@unique([user_id, loc_map_id, sub_location_id])
 }
 
 model roles {
-  id          String  @id @default(uuid())
-  name        String
-  description String?
-
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id                        String                      @id @default(uuid())
+  name                      String
+  description               String?
+  organization_id           String
+  organization              organization                @relation(fields: [organization_id], references: [id])
+  is_active                 Boolean                     @default(true)
+  is_deleted                Boolean                     @default(false)
+  created_at                DateTime                    @default(now())
+  updated_at                DateTime                    @updatedAt
   users                     users[]
   business_unit_role_mapper business_unit_role_mapper[]
 
@@ -400,25 +375,26 @@ model roles {
 }
 
 model business_unit {
-  id              String  @id @default(uuid())
-  organization_id String
-  name            String
-  code            String?
-  description     String?
-  address_line1   String?
-  city            String?
-  country         String?
-  timezone        String? @default("UTC")
-  phone_primary   String?
-
+  id                        String                      @id @default(uuid())
+  organization_id           String
+  organization              organization                @relation(fields: [organization_id], references: [id])
+  name                      String
+  code                      String?
+  description               String?
+  phone_primary             String?
+  email_primary             String?
+  country_id                String?
+  country                   country?                    @relation(fields: [country_id], references: [id])
+  city_id                   String?
+  city                      city?                       @relation(fields: [city_id], references: [id])
+  address_line1             String?
+  timezone                  String?
   is_franchise              Boolean                     @default(false)
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
   created_at                DateTime                    @default(now())
   updated_at                DateTime                    @updatedAt
-  organization              organization                @relation(fields: [organization_id], references: [id])
   locations                 location[]
-  ticket_classes            ticket_class[]
   price_cards               price_card[]
   promotions                promotion[]
   userBusinessUnitMaps      user_business_unit_map[]
@@ -427,17 +403,13 @@ model business_unit {
 }
 
 model business_unit_role_mapper {
-  id String @id @default(uuid())
-
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
-
+  id               String             @id @default(uuid())
+  organization_id  String
+  organization     organization       @relation(fields: [organization_id], references: [id])
   business_unit_id String?
-  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-
-  role_id String
-  role    roles  @relation(fields: [role_id], references: [id])
-
+  business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
+  role_id          String
+  role             roles              @relation(fields: [role_id], references: [id])
   is_active        Boolean            @default(true)
   is_deleted       Boolean            @default(false)
   created_at       DateTime           @default(now())
@@ -448,17 +420,14 @@ model business_unit_role_mapper {
 }
 
 model menus {
-  id String @id @default(uuid())
-
-  path       String
-  label      String?
-  icon       String?
-  sort_order Int     @default(0)
-
-  parent_id String?
-  parent    menus?  @relation("MenuToMenu", fields: [parent_id], references: [id])
-  children  menus[] @relation("MenuToMenu")
-
+  id               String             @id @default(uuid())
+  path             String
+  label            String?
+  icon             String?
+  sort_order       Int                @default(0)
+  parent_id        String?
+  parent           menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
+  children         menus[]            @relation("MenuToMenu")
   is_active        Boolean            @default(true)
   is_deleted       Boolean            @default(false)
   created_at       DateTime           @default(now())
@@ -484,87 +453,92 @@ model user_menu_bookmark {
 }
 
 model role_menu_access {
-  id                     String  @id @default(uuid())
+  id                     String                     @id @default(uuid())
   bussiness_unit_role_id String?
   menu_id                String
-
-  role business_unit_role_mapper? @relation(fields: [bussiness_unit_role_id], references: [id])
-  menu menus                      @relation(fields: [menu_id], references: [id])
-
-  is_allowed Boolean @default(true)
-  can_read   Boolean @default(true)
-  can_create Boolean @default(true)
-  can_update Boolean @default(true)
-  can_delete Boolean @default(true)
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  role                   business_unit_role_mapper? @relation(fields: [bussiness_unit_role_id], references: [id])
+  menu                   menus                      @relation(fields: [menu_id], references: [id])
+  is_allowed             Boolean                    @default(true)
+  can_read               Boolean                    @default(true)
+  can_create             Boolean                    @default(true)
+  can_update             Boolean                    @default(true)
+  can_delete             Boolean                    @default(true)
+  is_active              Boolean                    @default(true)
+  is_deleted             Boolean                    @default(false)
+  created_at             DateTime                   @default(now())
+  updated_at             DateTime                   @updatedAt
 
   @@unique([bussiness_unit_role_id, menu_id, is_deleted])
 }
 
 model location {
-  id               String   @id @default(uuid())
-  business_unit_id String
-  name             String
-  code             String?
-  city             String?
-  country          String?
-  timezone         String?
-  latitude         Decimal?
-  longitude        Decimal?
-  is_active        Boolean  @default(true)
-  is_deleted       Boolean  @default(false)
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
-
-  business_unit      business_unit       @relation(fields: [business_unit_id], references: [id])
-  sub_locations      sub_location[]
-  location_tax_types location_tax_type[]
-  products           product[]
-  userLocationMaps   user_location_map[]
-  // users              users[]
+  id                  String              @id @default(uuid())
+  business_unit_id    String
+  business_unit       business_unit       @relation(fields: [business_unit_id], references: [id])
+  name                String
+  description         String?
+  code                String?
+  registration_number String?
+  phone_primary       String?
+  email_primary       String?
+  country_id          String?
+  country             country?            @relation(fields: [country_id], references: [id])
+  city_id             String?
+  city                city?               @relation(fields: [city_id], references: [id])
+  timezone            String?
+  latitude            Decimal?
+  longitude           Decimal?
+  is_active           Boolean             @default(true)
+  is_deleted          Boolean             @default(false)
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @updatedAt
+  sub_locations       sub_location[]
+  location_tax_types  location_tax_type[]
+  products            product[]
+  userLocationMaps    user_location_map[]
 }
 
 model sub_location {
-  id          String   @id @default(uuid())
-  location_id String
-  name        String
-  is_active   Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-
+  id                     String                  @id @default(uuid())
+  location_id            String
   location               location                @relation(fields: [location_id], references: [id])
+  name                   String
+  description            String?
+  code                   String?
+  registration_number    String?
+  phone_primary          String?
+  email_primary          String?
+  is_active              Boolean                 @default(true)
+  is_deleted             Boolean                 @default(false)
+  created_at             DateTime                @default(now())
+  updated_at             DateTime                @updatedAt
   sub_location_tax_types sub_location_tax_type[]
   products               product[]
   tickets                ticket[]
   terminals              terminal[]
   userSubLocationMaps    user_sub_location_map[]
-  // users                  users[]
 }
 
 // =======================================================
 // TAX & TIME SLOTS
 // =======================================================
 
+enum TaxType {
+  PERCENTAGE
+  FIXED
+}
+
 model tax_type {
-  id          String  @id @default(uuid())
-  name        String
-  code        String? @unique
-  description String?
-  value       Decimal
-  type        String // percentage | fixed
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_by String?
-  created_at DateTime @default(now())
-  updated_by String?
-  updated_at DateTime @updatedAt
-
+  id                      String                   @id @default(uuid())
+  name                    String
+  code                    String?
+  description             String?
+  value                   Decimal
+  type                    TaxType
+  is_active               Boolean                  @default(true)
+  is_deleted              Boolean                  @default(false)
+  created_at              DateTime                 @default(now())
+  updated_at              DateTime                 @updatedAt
   location_tax_types      location_tax_type[]
   sub_location_tax_types  sub_location_tax_type[]
   organization_tax_types  organization_tax_type[]
@@ -574,60 +548,62 @@ model tax_type {
 }
 
 model organization_tax_type {
-  id              String   @id @default(uuid())
+  id              String       @id @default(uuid())
   organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
   tax_type_id     String
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
-
-  organization organization @relation(fields: [organization_id], references: [id])
-  tax_type     tax_type     @relation(fields: [tax_type_id], references: [id])
+  tax_type        tax_type     @relation(fields: [tax_type_id], references: [id])
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
 }
 
 model business_unit_tax_type {
-  id               String   @id @default(uuid())
+  id               String        @id @default(uuid())
   business_unit_id String
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
   tax_type_id      String
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
-
-  business_unit business_unit @relation(fields: [business_unit_id], references: [id])
-  tax_type      tax_type      @relation(fields: [tax_type_id], references: [id])
+  tax_type         tax_type      @relation(fields: [tax_type_id], references: [id])
+  is_active        Boolean       @default(true)
+  is_deleted       Boolean       @default(false)
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
 }
 
 model location_tax_type {
   id          String   @id @default(uuid())
   location_id String
+  location    location @relation(fields: [location_id], references: [id])
   tax_type_id String
+  tax_type    tax_type @relation(fields: [tax_type_id], references: [id])
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
-
-  location location @relation(fields: [location_id], references: [id])
-  tax_type tax_type @relation(fields: [tax_type_id], references: [id])
 }
 
 model sub_location_tax_type {
-  id              String   @id @default(uuid())
+  id              String       @id @default(uuid())
   sub_location_id String
+  sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
   tax_type_id     String
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
-
-  sub_location sub_location @relation(fields: [sub_location_id], references: [id])
-  tax_type     tax_type     @relation(fields: [tax_type_id], references: [id])
+  tax_type        tax_type     @relation(fields: [tax_type_id], references: [id])
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
 }
 
 model time_slot_range {
-  id         Int    @id @default(autoincrement())
-  name       String
-  start_time String
-  end_time   String
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id               Int               @id @default(autoincrement())
+  name             String
+  start_time       String
+  end_time         String
+  is_active        Boolean           @default(true)
+  is_deleted       Boolean           @default(false)
+  created_at       DateTime          @default(now())
+  updated_at       DateTime          @updatedAt
   price_card_rates price_card_rate[]
   pricing_rules    pricing_rule[]
 }
@@ -653,78 +629,71 @@ model audit_log {
 // TICKETING CORE
 // =======================================================
 model ticket_class {
-  id               String   @id @default(uuid())
-  business_unit_id String?
-  name             String
-  description      String?
-  is_active        Boolean  @default(true)
-  is_deleted       Boolean  @default(false)
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
-
-  business_unit       business_unit?      @relation(fields: [business_unit_id], references: [id])
+  id                  String              @id @default(uuid())
+  name                String //gold, silver
+  description         String?
+  is_active           Boolean             @default(true)
+  is_deleted          Boolean             @default(false)
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @updatedAt
   ticket_type_classes ticket_type_class[]
   promotions          promotion[]
 }
 
 model ticket_type {
-  id               String    @id @default(uuid())
-  name             String
-  description      String?
-  valid_from       DateTime?
-  refundable       Boolean   @default(false)
-  transferable     Boolean   @default(false)
-  allow_reschedule Boolean   @default(false)
-  default_quantity Int?      @default(1)
-  image_url        String?
-  rules_json       Json?
-  is_active        Boolean   @default(true)
-  is_deleted       Boolean   @default(false)
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
-
+  id                  String              @id @default(uuid())
+  name                String // adult, child, senior
+  description         String?
+  image_url           String?
+  valid_from          DateTime?
+  default_quantity    Int?                @default(1)
+  refundable          Boolean             @default(false)
+  transferable        Boolean             @default(false)
+  allow_reschedule    Boolean             @default(false)
+  rules_json          Json?
+  is_active           Boolean             @default(true)
+  is_deleted          Boolean             @default(false)
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @updatedAt
   ticket_type_classes ticket_type_class[]
   promotions          promotion[]
 }
 
 model ticket_type_class {
-  id              String @id @default(uuid())
+  id              String         @id @default(uuid())
   ticket_type_id  String
+  ticket_type     ticket_type    @relation(fields: [ticket_type_id], references: [id])
   ticket_class_id String
+  ticket_class    ticket_class   @relation(fields: [ticket_class_id], references: [id])
   capacity        Int?
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  ticket_type  ticket_type    @relation(fields: [ticket_type_id], references: [id])
-  ticket_class ticket_class   @relation(fields: [ticket_class_id], references: [id])
-  pricingRules pricing_rule[]
+  is_active       Boolean        @default(true)
+  is_deleted      Boolean        @default(false)
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+  pricingRules    pricing_rule[]
 }
 
 // =======================================================
 // PRICING & SCHEDULING
 // =======================================================
 model price_card {
-  id               String    @id @default(uuid())
-  organization_id  String
-  business_unit_id String?
-  name             String
-  code             String?
-  valid_from       DateTime?
-  valid_until      DateTime?
-  currency_id      String?
-  currency         currency? @relation(fields: [currency_id], references: [id])
-  priority         Int?      @default(0)
-  channel_type     String?
-  conditions       Json?
-  is_active        Boolean   @default(true)
-  is_deleted       Boolean   @default(false)
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
-
+  id                       String                    @id @default(uuid())
+  organization_id          String
   organization             organization              @relation(fields: [organization_id], references: [id])
+  business_unit_id         String?
+  name                     String
+  code                     String?
+  valid_from               DateTime?
+  valid_until              DateTime?
+  currency_id              String?
+  currency                 currency?                 @relation(fields: [currency_id], references: [id])
+  priority                 Int?                      @default(0)
+  channel_type             String?
+  conditions               Json?
+  is_active                Boolean                   @default(true)
+  is_deleted               Boolean                   @default(false)
+  created_at               DateTime                  @default(now())
+  updated_at               DateTime                  @updatedAt
   business_unit            business_unit?            @relation(fields: [business_unit_id], references: [id])
   price_card_rates         price_card_rate[]
   schedule_price_overrides schedule_price_override[]
@@ -732,38 +701,36 @@ model price_card {
 }
 
 model price_card_rate {
-  id                 String   @id @default(uuid())
-  price_card_id      String
-  time_slot_range_id Int
-  base_price         Decimal
-  tax_inclusive      Boolean  @default(true)
-  tax_breakdown      Json?
-  min_quantity       Int?     @default(1)
-  max_quantity       Int?
-  is_active          Boolean  @default(true)
-  is_deleted         Boolean  @default(false)
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
-
+  id                  String               @id @default(uuid())
+  price_card_id       String
+  time_slot_range_id  Int
+  base_price          Decimal
+  tax_inclusive       Boolean              @default(true)
+  tax_breakdown       Json?
+  min_quantity        Int?                 @default(1)
+  max_quantity        Int?
+  is_active           Boolean              @default(true)
+  is_deleted          Boolean              @default(false)
+  created_at          DateTime             @default(now())
+  updated_at          DateTime             @updatedAt
   price_card          price_card           @relation(fields: [price_card_id], references: [id])
   time_slot_range     time_slot_range      @relation(fields: [time_slot_range_id], references: [id])
   aggregator_pricings aggregator_pricing[]
 }
 
 model pricing_rule {
-  id                   Int       @id @default(autoincrement())
+  id                   Int               @id @default(autoincrement())
   day_of_week          DayOfWeek
   time_slot_range_id   Int
   ticket_type_class_id String
   price_card_id        String
   color                String?
-  created_at           DateTime  @default(now())
-  updated_at           DateTime  @updatedAt
-
-  time_slot_range   time_slot_range   @relation(fields: [time_slot_range_id], references: [id])
-  ticket_type_class ticket_type_class @relation(fields: [ticket_type_class_id], references: [id])
-  price_card        price_card        @relation(fields: [price_card_id], references: [id])
-  schedules         schedule[]
+  created_at           DateTime          @default(now())
+  updated_at           DateTime          @updatedAt
+  time_slot_range      time_slot_range   @relation(fields: [time_slot_range_id], references: [id])
+  ticket_type_class    ticket_type_class @relation(fields: [ticket_type_class_id], references: [id])
+  price_card           price_card        @relation(fields: [price_card_id], references: [id])
+  schedules            schedule[]
 }
 
 model schedule {
