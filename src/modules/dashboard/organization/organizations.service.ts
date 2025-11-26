@@ -250,7 +250,7 @@ export class OrganizationsService {
       registration_number,
       description,
       logo_url,
-      timezone,
+      timezone_id,
       address_line1,
       phone_primary,
       email_primary,
@@ -277,7 +277,7 @@ export class OrganizationsService {
         registration_number: registration_number ?? null,
         description: description ?? null,
         logo_url: logo_url ?? null,
-        timezone: timezone ?? null,
+        timezone_id: timezone_id ?? null,
         address_line1: address_line1 ?? null,
         phone_primary: phone_primary ?? null,
         email_primary: email_primary ?? null,
@@ -337,8 +337,8 @@ export class OrganizationsService {
     if (payload.base_currency !== undefined) {
       updateData.base_currency = payload.base_currency ?? null;
     }
-    if (payload.timezone !== undefined) {
-      updateData.timezone = payload.timezone ?? null;
+    if (payload.timezone_id !== undefined) {
+      updateData.timezone_id = payload.timezone_id ?? null;
     }
     if (payload.address_line1 !== undefined) {
       updateData.address_line1 = payload.address_line1 ?? null;
