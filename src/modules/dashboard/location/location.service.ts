@@ -318,9 +318,9 @@ export class LocationService {
       business_unit_id,
       name,
       code,
-      city,
-      country,
-      timezone,
+      city_id,
+      country_id,
+      timezone_id,
       latitude,
       longitude,
       is_active,
@@ -367,9 +367,9 @@ export class LocationService {
       business_unit_id,
       name,
       code: code ?? null,
-      city: city ?? null,
-      country: country ?? null,
-      timezone: timezone ?? null,
+      city_id: city_id ?? null,
+      country_id: country_id ?? null,
+      timezone_id: timezone_id ?? null,
       latitude: toDecimal(latitude),
       longitude: toDecimal(longitude),
       is_active: is_active ?? true,
@@ -389,9 +389,9 @@ export class LocationService {
       business_unit_id,
       name,
       code,
-      city,
-      country,
-      timezone,
+      city_id,
+      country_id,
+      timezone_id,
       latitude,
       longitude,
       is_active,
@@ -468,16 +468,16 @@ export class LocationService {
       updateData.code = code ?? null;
     }
 
-    if (city !== undefined) {
-      updateData.city = city ?? null;
+    if (city_id !== undefined) {
+      updateData.city_id = city_id ?? null;
     }
 
-    if (country !== undefined) {
-      updateData.country = country ?? null;
+    if (country_id !== undefined) {
+      updateData.country_id = country_id ?? null;
     }
 
-    if (timezone !== undefined) {
-      updateData.timezone = timezone ?? null;
+    if (timezone_id !== undefined) {
+      updateData.timezone_id = timezone_id ?? null;
     }
 
     if (latitude !== undefined) {

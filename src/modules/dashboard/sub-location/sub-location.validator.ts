@@ -1,11 +1,18 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
+const stringOrNull = () =>
+  Joi.string()
+    .allow(null, '')
+    .custom(value => {
+      if (value === '') {
+        return null;
+      }
+      return value;
+    });
 export const getAllSubLocationsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
@@ -28,7 +35,14 @@ export const getAllSubLocationsQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -41,17 +55,11 @@ export const getAllSubLocationsQuerySchema = Joi.object({
 });
 
 export const subLocationIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'sub location id is required',
-      'string.empty': 'sub location id cannot be empty',
-      'alternatives.match': 'sub location id must be a valid UUID or "new"',
-    }),
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'sub location id is required',
+    'string.empty': 'sub location id cannot be empty',
+    'alternatives.match': 'sub location id must be a valid UUID or "new"',
+  }),
 });
 
 export const createSubLocationBodySchema = Joi.object({
@@ -69,6 +77,21 @@ export const createSubLocationBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  description: stringOrNull().max(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
+  }),
+  registration_number: stringOrNull().max(50).optional().messages({
+    'string.max': 'registration_number must not exceed 50 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
 }).options({ abortEarly: false });
 
 export const updateSubLocationBodySchema = Joi.object({
@@ -81,10 +104,24 @@ export const updateSubLocationBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  code: stringOrNull().max(50).optional().messages({
+    'string.max': 'code must not exceed 50 characters',
+  }),
+  description: stringOrNull().max(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
+  }),
+  registration_number: stringOrNull().max(50).optional().messages({
+    'string.max': 'registration_number must not exceed 50 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
 })
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

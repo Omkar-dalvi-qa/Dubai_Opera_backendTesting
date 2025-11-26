@@ -158,7 +158,9 @@ export class RolesService {
       }
 
       role = {
-        ...roleData,
+        name: roleData.name,
+        description: roleData.description,
+        is_active: roleData.is_active,
       };
     }
 
@@ -196,11 +198,11 @@ export class RolesService {
       values: role,
     };
 
-    return dataToSend;
+    return role;
   }
 
   async createRole(payload: RolePayload, organization_id: string) {
-    const {  name, description, is_active = true } = payload;
+    const { name, description, is_active = true } = payload;
 
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');

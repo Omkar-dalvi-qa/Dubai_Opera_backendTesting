@@ -91,14 +91,14 @@ export const createBusinessUnitBodySchema = Joi.object({
   address_line1: stringOrNull().max(255).optional().messages({
     'string.max': 'address_line1 must not exceed 255 characters',
   }),
-  city: stringOrNull().max(100).optional().messages({
-    'string.max': 'city must not exceed 100 characters',
+  city_id: uuidSchema.optional().messages({
+    'string.guid': 'city_id must be a valid UUID',
   }),
-  country: stringOrNull().max(100).optional().messages({
-    'string.max': 'country must not exceed 100 characters',
+  country_id: uuidSchema.optional().messages({
+    'string.guid': 'country_id must be a valid UUID',
   }),
-  timezone: stringOrNull().max(100).optional().messages({
-    'string.max': 'timezone must not exceed 100 characters',
+  timezone_id: uuidSchema.optional().messages({
+    'string.guid': 'timezone_id must be a valid UUID',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
@@ -117,9 +117,6 @@ export const createBusinessUnitBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
-  organization_id: uuidSchema.optional().messages({
-    'string.guid': 'organization_id must be a valid UUID',
-  }),
   name: Joi.string().min(3).max(255).optional().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -134,14 +131,14 @@ export const updateBusinessUnitBodySchema = Joi.object({
   address_line1: stringOrNull().max(255).optional().messages({
     'string.max': 'address_line1 must not exceed 255 characters',
   }),
-  city: stringOrNull().max(100).optional().messages({
-    'string.max': 'city must not exceed 100 characters',
+  city_id: uuidSchema.optional().messages({
+    'string.guid': 'city_id must be a valid UUID',
   }),
-  country: stringOrNull().max(100).optional().messages({
-    'string.max': 'country must not exceed 100 characters',
+  country_id: uuidSchema.optional().messages({
+    'string.guid': 'country_id must be a valid UUID',
   }),
-  timezone: stringOrNull().max(100).optional().messages({
-    'string.max': 'timezone must not exceed 100 characters',
+  timezone_id: uuidSchema.optional().messages({
+    'string.guid': 'timezone_id must be a valid UUID',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',

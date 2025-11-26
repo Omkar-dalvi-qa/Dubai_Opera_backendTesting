@@ -21,9 +21,9 @@ export interface CreateBusinessUnitPayload {
   code?: string | null;
   description?: string | null;
   address_line1?: string | null;
-  city?: string | null;
-  country?: string | null;
-  timezone?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
+  timezone_id?: string | null;
   phone_primary?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
@@ -35,9 +35,9 @@ export interface UpdateBusinessUnitPayload {
   code?: string | null;
   description?: string | null;
   address_line1?: string | null;
-  city?: string | null;
-  country?: string | null;
-  timezone?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
+  timezone_id?: string | null;
   phone_primary?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;

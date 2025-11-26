@@ -76,7 +76,6 @@ export interface UpdateUserPayload {
   is_active?: boolean;
   meta?: Record<string, any> | null;
   expertise?: string[];
-
   data_scope?: {
     business_unit: string;
     location: string;

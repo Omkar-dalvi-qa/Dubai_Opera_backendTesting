@@ -5,7 +5,7 @@ import { TypeMappingService } from './type-mappings.service';
 const typeMappingService = new TypeMappingService();
 
 export class TypeMappingController {
-  async getAllTypeMappings(req: Request, res: Response): Promise<void> {
+  async getAllTypeMappings(_req: Request, res: Response): Promise<void> {
     try {
       const typeMappings = await typeMappingService.getAllTypeMappings();
 

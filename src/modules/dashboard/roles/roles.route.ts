@@ -20,6 +20,7 @@ router.get(
   validateRequest({
     query: getAllRolesQuerySchema,
   }),
+  verifyUserToken,
   rolesController.getAllRoles,
 );
 
@@ -28,6 +29,7 @@ router.get(
   validateRequest({
     params: roleIdParamsSchema,
   }),
+  verifyUserToken,
   rolesController.getRoleById,
 );
 
@@ -36,6 +38,7 @@ router.post(
   validateRequest({
     body: createRoleBodySchema,
   }),
+  verifyUserToken,
   rolesController.createRole,
 );
 
@@ -45,6 +48,7 @@ router.put(
     params: roleIdParamsSchema,
     body: updateRoleBodySchema,
   }),
+  verifyUserToken,
   rolesController.updateRole,
 );
 
@@ -53,6 +57,7 @@ router.delete(
   validateRequest({
     params: roleIdParamsSchema,
   }),
+  verifyUserToken,
   rolesController.deleteRole,
 );
 

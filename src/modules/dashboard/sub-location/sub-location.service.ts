@@ -43,7 +43,9 @@ export class SubLocationService {
       ...(isBusinessUnitUser(user.data_scope)
         ? { location_id: location_id ? location_id : { in: location } }
         : {}),
-      ...(isLocationUser(user.data_scope) ? { location_id: location_id ? location_id : { in: location } } : {}),
+      ...(isLocationUser(user.data_scope)
+        ? { location_id: location_id ? location_id : { in: location } }
+        : {}),
       ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
     };
 
@@ -230,7 +232,16 @@ export class SubLocationService {
   }
 
   async createSubLocation(payload: CreateSubLocationPayload) {
-    const { location_id, name, is_active } = payload;
+    const {
+      location_id,
+      name,
+      is_active,
+      code,
+      description,
+      registration_number,
+      phone_primary,
+      email_primary,
+    } = payload;
 
     const location = await prisma.location.findFirst({
       where: {
@@ -258,6 +269,11 @@ export class SubLocationService {
     const createData: any = {
       location_id,
       name,
+      code: code ?? null,
+      description: description ?? null,
+      registration_number: registration_number ?? null,
+      phone_primary: phone_primary ?? null,
+      email_primary: email_primary ?? null,
       is_active: is_active ?? true,
       is_deleted: false,
     };
@@ -271,7 +287,16 @@ export class SubLocationService {
   }
 
   async updateSubLocation(id: string, payload: UpdateSubLocationPayload) {
-    const { location_id, name, is_active } = payload;
+    const {
+      location_id,
+      name,
+      is_active,
+      code,
+      description,
+      registration_number,
+      phone_primary,
+      email_primary,
+    } = payload;
 
     const existingSubLocation = await prisma.sub_location.findFirst({
       where: {
@@ -320,6 +345,26 @@ export class SubLocationService {
 
     if (name !== undefined) {
       updateData.name = name;
+    }
+
+    if (code !== undefined) {
+      updateData.code = code;
+    }
+
+    if (description !== undefined) {
+      updateData.description = description;
+    }
+
+    if (registration_number !== undefined) {
+      updateData.registration_number = registration_number;
+    }
+
+    if (phone_primary !== undefined) {
+      updateData.phone_primary = phone_primary;
+    }
+
+    if (email_primary !== undefined) {
+      updateData.email_primary = email_primary;
     }
 
     if (is_active !== undefined) {
