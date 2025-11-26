@@ -54,6 +54,7 @@ export class CountryService {
         showAdd: true,
         addType: 'page', // drawer,modal,page
         showDateRangeFilter: true,
+        is_all_records: true,
         filterBy: [
           {
             key: 'is_active',
