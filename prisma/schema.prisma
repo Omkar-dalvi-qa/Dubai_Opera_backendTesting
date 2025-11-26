@@ -419,8 +419,22 @@ model business_unit_role_mapper {
   @@unique([business_unit_id, organization_id, role_id])
 }
 
+model menu_group {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  sort_order  Int      @default(0)
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  menus       menus[]
+}
+
 model menus {
   id               String             @id @default(uuid())
+  menu_group_id    String
+  menu_group       menu_group         @relation(fields: [menu_group_id], references: [id])
   path             String
   label            String?
   icon             String?

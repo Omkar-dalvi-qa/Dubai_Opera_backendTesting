@@ -414,6 +414,13 @@ export type ApiResponseType<T = Record<string, never>> = SuccessResponse<T> | Er
 
 // =======================================================
 
+export type MenuGroup = {
+  name: string;
+  description: string;
+  sort_order: number;
+  menus: Menu[];
+};
+
 export type Menu = {
   key: string | null;
   label: string;
@@ -428,7 +435,7 @@ export type Menu = {
     delete: boolean;
   };
   children?: Menu[];
-}
+};
 
 export type UserDataScope = {
   organization: string;

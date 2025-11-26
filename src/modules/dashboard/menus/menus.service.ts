@@ -38,74 +38,6 @@ export class MenusService {
         throw new Error('Role not found');
       }
 
-      // Security check: Get menus that the current user has access to
-      // This prevents users from updating permissions for menus they don't have access to
-      // let userMenus: Array<{
-      //   key: string;
-      //   permissions?: {
-      //     can_read?: boolean;
-      //     can_create?: boolean;
-      //     can_update?: boolean;
-      //     can_delete?: boolean;
-      //     is_allowed?: boolean;
-      //   };
-      //   children?: Array<{
-      //     key: string;
-      //     permissions?: {
-      //       can_read?: boolean;
-      //       can_create?: boolean;
-      //       can_update?: boolean;
-      //       can_delete?: boolean;
-      //       is_allowed?: boolean;
-      //     };
-      //   }>;
-      // }> = [];
-
-      // if (user.business_unit) {
-      //   userMenus = await this.getMenusByBusinessUnitAndRole(
-      //     user.organization.id,
-      //     user.business_unit.id,
-      //     user.role.id,
-      //     tx,
-      //   );
-      // } else {
-      //   // If user doesn't have a business unit, check if they're super admin
-      //   const isSuperAdminRole = await isSuperAdmin(user.role.id);
-      //   if (isSuperAdminRole) {
-      //     userMenus = await this.getSuperAdminMenus(user.organization.id, user.role.id, tx);
-      //   } else {
-      //     throw new Error('Business unit is required for non-super admin users');
-      //   }
-      // }
-
-      // // Create a map of user's permissions for each menu path
-      // const userMenuPermissionsMap = this.createMenuPermissionsMap(userMenus);
-      // const userAccessibleMenus = Array.from(userMenuPermissionsMap.keys());
-
-      // // Filter menus to only include those the user has access to
-      // const authorizedMenus = this.filterAuthorizedMenus(menus, userAccessibleMenus);
-
-      // if (authorizedMenus.length === 0) {
-      //   throw new Error(
-      //     'No authorized menus found. You can only update permissions for menus you have access to.',
-      //   );
-      // }
-
-      // // Check if any menus were filtered out (unauthorized access attempt)
-      // const requestedMenuPaths = this.flattenMenuPathsFromPayload(menus);
-      // const unauthorizedMenus = requestedMenuPaths.filter(
-      //   path => !userAccessibleMenus.includes(path),
-      // );
-
-      // if (unauthorizedMenus.length > 0) {
-      //   throw new Error(
-      //     `Unauthorized access attempt. You do not have permission to update the following menus: ${unauthorizedMenus.join(', ')}`,
-      //   );
-      // }
-
-      // // Validate permission values: Users can only grant permissions they themselves have
-      // this.validatePermissionValues(authorizedMenus, userMenuPermissionsMap);
-
       for (const menu of menus) {
         // console.log('menu ====>', menu);
         const existingMenu = await tx.menus.findUnique({
@@ -251,42 +183,62 @@ export class MenusService {
         );
       }
 
-      // console.log('availableMenus ====>', availableMenus);
+      // Flatten menus from requested groups for lookup
+      const requestedMenusMap = new Map<string, any>();
+      menusRequested.forEach((group: any) => {
+        group.menus?.forEach((menu: any) => {
+          requestedMenusMap.set(menu.key, menu);
+        });
+      });
 
-      const validMenus = availableMenus.map(menu => {
-        const requestedMenu:any = menusRequested.find(requestedMenu => requestedMenu.key === menu.key);
-        // console.log('requestedMenu ====>', requestedMenu);
-        return {
-          ...menu,
-          permissions: {
-            is_allowed: requestedMenu?.permissions?.is_allowed ?? false,
-            read: requestedMenu?.permissions?.can_read ?? false,
-            create: requestedMenu?.permissions?.can_create ?? false,
-            update: requestedMenu?.permissions?.can_update ?? false,
-            delete: requestedMenu?.permissions?.can_delete ?? false,
-          },
-          ...(menu?.children &&
-            menu?.children.length > 0 && {
-              children: menu?.children.map(child => {
-                const requestedChild = requestedMenu?.children?.find(
-                  (requestedChild:any) => requestedChild.key === child.key,
-                );
-                return {
-                  ...child,
-                  permissions: {
-                    is_allowed: requestedChild?.permissions?.is_allowed ?? false,
-                    read: requestedChild?.permissions?.can_read ?? false,
-                    create: requestedChild?.permissions?.can_create ?? false,
-                    update: requestedChild?.permissions?.can_update ?? false,
-                    delete: requestedChild?.permissions?.can_delete ?? false,
-                  },
-                };
+      // Process menu groups and merge permissions
+      const validMenuGroups = availableMenus.map((group: any) => {
+        const menus = group.menus.map((menu: any) => {
+          const requestedMenu = requestedMenusMap.get(menu.key);
+          return {
+            ...menu,
+            permissions: {
+              is_allowed:
+                requestedMenu?.permissions?.is_allowed ?? menu.permissions?.is_allowed ?? false,
+              read: requestedMenu?.permissions?.read ?? menu.permissions?.read ?? false,
+              create: requestedMenu?.permissions?.create ?? menu.permissions?.create ?? false,
+              update: requestedMenu?.permissions?.update ?? menu.permissions?.update ?? false,
+              delete: requestedMenu?.permissions?.delete ?? menu.permissions?.delete ?? false,
+            },
+            ...(menu?.children &&
+              menu?.children.length > 0 && {
+                children: menu.children.map((child: any) => {
+                  const requestedChild = requestedMenu?.children?.find(
+                    (requestedChild: any) => requestedChild.key === child.key,
+                  );
+                  return {
+                    ...child,
+                    permissions: {
+                      is_allowed:
+                        requestedChild?.permissions?.is_allowed ??
+                        child.permissions?.is_allowed ??
+                        false,
+                      read: requestedChild?.permissions?.read ?? child.permissions?.read ?? false,
+                      create:
+                        requestedChild?.permissions?.create ?? child.permissions?.create ?? false,
+                      update:
+                        requestedChild?.permissions?.update ?? child.permissions?.update ?? false,
+                      delete:
+                        requestedChild?.permissions?.delete ?? child.permissions?.delete ?? false,
+                    },
+                  };
+                }),
               }),
-            }),
+          };
+        });
+
+        return {
+          ...group,
+          menus,
         };
       });
 
-      return validMenus;
+      return validMenuGroups;
     });
   }
 
@@ -357,10 +309,20 @@ export class MenusService {
         path: true,
         icon: true,
         sort_order: true,
+        menu_group: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            sort_order: true,
+          },
+        },
         roleMenuAccesses: {
           select: {
+            bussiness_unit_role_id: true,
             is_active: true,
             is_deleted: false,
+            is_allowed: true,
             can_create: true,
             can_read: true,
             can_update: true,
@@ -391,6 +353,7 @@ export class MenusService {
                 bussiness_unit_role_id: true,
                 is_active: true,
                 is_deleted: false,
+                is_allowed: true,
                 can_create: true,
                 can_read: true,
                 can_update: true,
@@ -403,7 +366,12 @@ export class MenusService {
     });
 
     let allKeys: string[] = [];
+    const menuGroupNames = new Set<string>();
+
     menus.forEach(menu => {
+      if (menu.menu_group?.name) {
+        menuGroupNames.add(menu.menu_group.name.toLowerCase().split(' ').join('-'));
+      }
       allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
       if (menu.children && menu.children.length > 0) {
         menu.children.forEach(child => {
@@ -411,6 +379,9 @@ export class MenusService {
         });
       }
     });
+
+    // Add menu group names to translation keys
+    allKeys.push(...Array.from(menuGroupNames));
 
     console.log('allKeys ====>', allKeys);
 
@@ -439,38 +410,74 @@ export class MenusService {
 
     console.log('translations ====>', translations);
 
-    const transformedMenus = menus
-      .map(menu => {
-        return {
-          key: menu.path,
-          label: this.getTranslatedLabel(menu.label || '', translations),
-          icon: menu.icon,
-          sort_order: menu.sort_order,
-          permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
-          ...(menu.children &&
-            menu.children.length > 0 && {
-              children: menu.children
-                .map(child => {
-                  const roleChildAccess = child.roleMenuAccesses?.find(
-                    access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
-                  );
-                  return {
-                    key: child.path,
-                    label: this.getTranslatedLabel(child.label || '', translations),
-                    icon: child.icon,
-                    sort_order: child.sort_order,
-                    permissions: roleChildAccess ? roleChildAccess : {},
-                  };
-                })
-                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
-            }),
-        };
-      })
+    // Group menus by menu_group
+    const menuGroupsMap = new Map<string, any>();
+
+    menus.forEach(menu => {
+      const groupId = menu.menu_group?.id || '';
+      const groupName = menu.menu_group?.name || '';
+      const groupDescription = menu.menu_group?.description || '';
+      const groupSortOrder = menu.menu_group?.sort_order || 0;
+
+      if (!menuGroupsMap.has(groupId)) {
+        menuGroupsMap.set(groupId, {
+          name: groupName,
+          description: groupDescription,
+          sort_order: groupSortOrder,
+          menus: [],
+        });
+      }
+
+      const menuGroup = menuGroupsMap.get(groupId);
+      const roleAccess = menu.roleMenuAccesses?.[0];
+
+      menuGroup.menus.push({
+        key: menu.path,
+        label: this.getTranslatedLabel(menu.label || '', translations),
+        icon: menu.icon,
+        sort_order: menu.sort_order,
+        permissions: {
+          is_allowed: roleAccess?.is_allowed ?? false,
+          read: roleAccess?.can_read ?? false,
+          create: roleAccess?.can_create ?? false,
+          update: roleAccess?.can_update ?? false,
+          delete: roleAccess?.can_delete ?? false,
+        },
+        ...(menu.children &&
+          menu.children.length > 0 && {
+            children: menu.children
+              .map(child => {
+                const roleChildAccess = child.roleMenuAccesses?.[0];
+                return {
+                  key: child.path,
+                  label: this.getTranslatedLabel(child.label || '', translations),
+                  icon: child.icon,
+                  sort_order: child.sort_order,
+                  permissions: {
+                    is_allowed: roleChildAccess?.is_allowed ?? false,
+                    read: roleChildAccess?.can_read ?? false,
+                    create: roleChildAccess?.can_create ?? false,
+                    update: roleChildAccess?.can_update ?? false,
+                    delete: roleChildAccess?.can_delete ?? false,
+                  },
+                };
+              })
+              .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+          }),
+      });
+    });
+
+    // Sort menus within each group and convert to array, apply translations to group names
+    const menuGroups = Array.from(menuGroupsMap.values())
+      .map(group => ({
+        name: this.getTranslatedLabel(group.name, translations),
+        description: group.description,
+        sort_order: group.sort_order,
+        menus: group.menus.sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+      }))
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-    // console.log('transformedMenus ====>', transformedMenus);
-
-    return transformedMenus;
+    return menuGroups;
   }
 
   getTranslatedLabel = (label: string, translations: { key: string; value: string }[]) => {
@@ -509,13 +516,6 @@ export class MenusService {
         is_active: true,
         is_deleted: false,
         parent_id: null,
-        // roleMenuAccesses: {
-        //   some: {
-        //     bussiness_unit_role_id: existingBusinessUnitRole.id,
-        //     is_active: true,
-        //     is_deleted: false,
-        //   },
-        // },
       },
       select: {
         id: true,
@@ -523,6 +523,14 @@ export class MenusService {
         path: true,
         icon: true,
         sort_order: true,
+        menu_group: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            sort_order: true,
+          },
+        },
         roleMenuAccesses: {
           where: {
             bussiness_unit_role_id: existingBusinessUnitRole.id,
@@ -530,7 +538,6 @@ export class MenusService {
             is_deleted: false,
           },
           select: {
-            // bussiness_unit_role_id:true,
             is_allowed: true,
             is_active: true,
             is_deleted: false,
@@ -576,7 +583,12 @@ export class MenusService {
     });
 
     let allKeys: string[] = [];
+    const menuGroupNames = new Set<string>();
+
     menus.forEach(menu => {
+      if (menu.menu_group?.name) {
+        menuGroupNames.add(menu.menu_group.name.toLowerCase().split(' ').join('-'));
+      }
       allKeys.push(menu.label?.toLowerCase().split(' ').join('-') ?? '');
       if (menu.children && menu.children.length > 0) {
         menu.children.forEach(child => {
@@ -584,6 +596,9 @@ export class MenusService {
         });
       }
     });
+
+    // Add menu group names to translation keys
+    allKeys.push(...Array.from(menuGroupNames));
 
     console.log('allKeys ====>', allKeys);
 
@@ -610,268 +625,75 @@ export class MenusService {
       },
     });
 
-    const transformedMenus = menus
-      .map(menu => {
-        return {
-          key: menu.path,
-          label: this.getTranslatedLabel(menu.label || '', translations),
-          icon: menu.icon,
-          sort_order: menu.sort_order,
-          permissions: menu.roleMenuAccesses?.length > 0 ? menu.roleMenuAccesses[0] : {},
-          ...(menu.children &&
-            menu.children.length > 0 && {
-              children: menu.children
-                .map(child => {
-                  const roleChildAccess = child.roleMenuAccesses?.find(
-                    access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
-                  );
-                  return {
-                    key: child.path,
-                    label: this.getTranslatedLabel(child.label || '', translations) || '',
-                    icon: child.icon,
-                    sort_order: child.sort_order,
-                    permissions: roleChildAccess ? roleChildAccess : {},
-                  };
-                })
-                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
-            }),
-        };
-      })
+    // Group menus by menu_group
+    const menuGroupsMap = new Map<string, any>();
+
+    menus.forEach(menu => {
+      const groupId = menu.menu_group?.id || '';
+      const groupName = menu.menu_group?.name || '';
+      const groupDescription = menu.menu_group?.description || '';
+      const groupSortOrder = menu.menu_group?.sort_order || 0;
+
+      if (!menuGroupsMap.has(groupId)) {
+        menuGroupsMap.set(groupId, {
+          name: groupName,
+          description: groupDescription,
+          sort_order: groupSortOrder,
+          menus: [],
+        });
+      }
+
+      const menuGroup = menuGroupsMap.get(groupId);
+      const roleAccess = menu.roleMenuAccesses?.[0];
+
+      menuGroup.menus.push({
+        key: menu.path,
+        label: this.getTranslatedLabel(menu.label || '', translations),
+        icon: menu.icon,
+        sort_order: menu.sort_order,
+        permissions: {
+          is_allowed: roleAccess?.is_allowed ?? false,
+          read: roleAccess?.can_read ?? false,
+          create: roleAccess?.can_create ?? false,
+          update: roleAccess?.can_update ?? false,
+          delete: roleAccess?.can_delete ?? false,
+        },
+        ...(menu.children &&
+          menu.children.length > 0 && {
+            children: menu.children
+              .map(child => {
+                const roleChildAccess = child.roleMenuAccesses?.find(
+                  access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
+                );
+                return {
+                  key: child.path,
+                  label: this.getTranslatedLabel(child.label || '', translations) || '',
+                  icon: child.icon,
+                  sort_order: child.sort_order,
+                  permissions: {
+                    is_allowed: roleChildAccess?.is_allowed ?? false,
+                    read: roleChildAccess?.can_read ?? false,
+                    create: roleChildAccess?.can_create ?? false,
+                    update: roleChildAccess?.can_update ?? false,
+                    delete: roleChildAccess?.can_delete ?? false,
+                  },
+                };
+              })
+              .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+          }),
+      });
+    });
+
+    // Sort menus within each group and convert to array, apply translations to group names
+    const menuGroups = Array.from(menuGroupsMap.values())
+      .map(group => ({
+        name: this.getTranslatedLabel(group.name, translations),
+        description: group.description,
+        sort_order: group.sort_order,
+        menus: group.menus.sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+      }))
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-    return transformedMenus;
+    return menuGroups;
   }
-
-  // Helper function to flatten menu paths from payload Menu structure
-  // private flattenMenuPathsFromPayload(menus: Menu[]): string[] {
-  //   const paths: string[] = [];
-  //   for (const menu of menus) {
-  //     if (menu.path) {
-  //       paths.push(menu.path);
-  //     }
-  //     if (menu.children && menu.children.length > 0) {
-  //       for (const child of menu.children) {
-  //         if (child.path) {
-  //           paths.push(child.path);
-  //         }
-  //       }
-  //     }
-  //   }
-  //   return paths;
-  // }
-
-  // // Helper function to filter menus to only include authorized ones
-  // private filterAuthorizedMenus(menus: Menu[], authorizedPaths: string[]): Menu[] {
-  //   return menus
-  //     .filter(menu => menu.path && authorizedPaths.includes(menu.path))
-  //     .map(menu => {
-  //       const filteredChildren =
-  //         menu.children && menu.children.length > 0
-  //           ? menu.children.filter(child => child.path && authorizedPaths.includes(child.path))
-  //           : menu.children;
-  //       return {
-  //         ...menu,
-  //         children: filteredChildren,
-  //       };
-  //     });
-  // }
-
-  // // Helper function to create a map of menu paths to user's permissions
-  // private createMenuPermissionsMap(
-  //   userMenus: Array<{
-  //     key: string;
-  //     permissions?: {
-  //       can_read?: boolean;
-  //       can_create?: boolean;
-  //       can_update?: boolean;
-  //       can_delete?: boolean;
-  //       is_allowed?: boolean;
-  //     };
-  //     children?: Array<{
-  //       key: string;
-  //       permissions?: {
-  //         can_read?: boolean;
-  //         can_create?: boolean;
-  //         can_update?: boolean;
-  //         can_delete?: boolean;
-  //         is_allowed?: boolean;
-  //       };
-  //     }>;
-  //   }>,
-  // ): Map<
-  //   string,
-  //   {
-  //     can_read: boolean;
-  //     can_create: boolean;
-  //     can_update: boolean;
-  //     can_delete: boolean;
-  //     is_allowed: boolean;
-  //   }
-  // > {
-  //   const permissionsMap = new Map<
-  //     string,
-  //     {
-  //       can_read: boolean;
-  //       can_create: boolean;
-  //       can_update: boolean;
-  //       can_delete: boolean;
-  //       is_allowed: boolean;
-  //     }
-  //   >();
-
-  //   for (const menu of userMenus) {
-  //     if (menu.key && menu.permissions) {
-  //       permissionsMap.set(menu.key, {
-  //         can_read: menu.permissions.can_read ?? false,
-  //         can_create: menu.permissions.can_create ?? false,
-  //         can_update: menu.permissions.can_update ?? false,
-  //         can_delete: menu.permissions.can_delete ?? false,
-  //         is_allowed: menu.permissions.is_allowed ?? false,
-  //       });
-  //     }
-
-  //     if (menu.children && menu.children.length > 0) {
-  //       for (const child of menu.children) {
-  //         if (child.key && child.permissions) {
-  //           permissionsMap.set(child.key, {
-  //             can_read: child.permissions.can_read ?? false,
-  //             can_create: child.permissions.can_create ?? false,
-  //             can_update: child.permissions.can_update ?? false,
-  //             can_delete: child.permissions.can_delete ?? false,
-  //             is_allowed: child.permissions.is_allowed ?? false,
-  //           });
-  //         }
-  //       }
-  //     }
-  //   }
-
-  //   return permissionsMap;
-  // }
-
-  // // Helper function to validate that users can only grant permissions they have
-  // private validatePermissionValues(
-  //   menus: Menu[],
-  //   userPermissionsMap: Map<
-  //     string,
-  //     {
-  //       can_read: boolean;
-  //       can_create: boolean;
-  //       can_update: boolean;
-  //       can_delete: boolean;
-  //       is_allowed: boolean;
-  //     }
-  //   >,
-  // ): void {
-  //   const invalidPermissions: string[] = [];
-
-  //   for (const menu of menus) {
-  //     if (!menu.path) continue;
-
-  //     const userPerms = userPermissionsMap.get(menu.path);
-  //     if (!userPerms) {
-  //       invalidPermissions.push(`${menu.path}: Menu not found in user permissions`);
-  //       continue;
-  //     }
-
-  //     // Validate permission values are booleans
-  //     const perms = menu.permissions;
-  //     if (
-  //       typeof perms.is_allowed !== 'boolean' ||
-  //       typeof perms.read !== 'boolean' ||
-  //       typeof perms.create !== 'boolean' ||
-  //       typeof perms.update !== 'boolean' ||
-  //       typeof perms.delete !== 'boolean'
-  //     ) {
-  //       invalidPermissions.push(`${menu.path}: Invalid permission value types (must be boolean)`);
-  //       continue;
-  //     }
-
-  //     // Validate: User can only grant permissions they have
-  //     // If user doesn't have a permission, they cannot grant it to others
-  //     if (perms.read && !userPerms.can_read) {
-  //       invalidPermissions.push(`${menu.path}: Cannot grant 'read' permission (you don't have it)`);
-  //     }
-  //     if (perms.create && !userPerms.can_create) {
-  //       invalidPermissions.push(
-  //         `${menu.path}: Cannot grant 'create' permission (you don't have it)`,
-  //       );
-  //     }
-  //     if (perms.update && !userPerms.can_update) {
-  //       invalidPermissions.push(
-  //         `${menu.path}: Cannot grant 'update' permission (you don't have it)`,
-  //       );
-  //     }
-  //     if (perms.delete && !userPerms.can_delete) {
-  //       invalidPermissions.push(
-  //         `${menu.path}: Cannot grant 'delete' permission (you don't have it)`,
-  //       );
-  //     }
-  //     // Note: is_allowed can be set to false even if user doesn't have it (to revoke access)
-  //     // But if user doesn't have is_allowed, they shouldn't be able to grant it
-  //     if (perms.is_allowed && !userPerms.is_allowed) {
-  //       invalidPermissions.push(
-  //         `${menu.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
-  //       );
-  //     }
-
-  //     // Validate children permissions
-  //     if (menu.children && menu.children.length > 0) {
-  //       for (const child of menu.children) {
-  //         if (!child.path) continue;
-
-  //         const childUserPerms = userPermissionsMap.get(child.path);
-  //         if (!childUserPerms) {
-  //           invalidPermissions.push(`${child.path}: Child menu not found in user permissions`);
-  //           continue;
-  //         }
-
-  //         const childPerms = child.permissions;
-  //         if (
-  //           typeof childPerms.is_allowed !== 'boolean' ||
-  //           typeof childPerms.read !== 'boolean' ||
-  //           typeof childPerms.create !== 'boolean' ||
-  //           typeof childPerms.update !== 'boolean' ||
-  //           typeof childPerms.delete !== 'boolean'
-  //         ) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Invalid permission value types (must be boolean)`,
-  //           );
-  //           continue;
-  //         }
-
-  //         if (childPerms.read && !childUserPerms.can_read) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Cannot grant 'read' permission (you don't have it)`,
-  //           );
-  //         }
-  //         if (childPerms.create && !childUserPerms.can_create) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Cannot grant 'create' permission (you don't have it)`,
-  //           );
-  //         }
-  //         if (childPerms.update && !childUserPerms.can_update) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Cannot grant 'update' permission (you don't have it)`,
-  //           );
-  //         }
-  //         if (childPerms.delete && !childUserPerms.can_delete) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Cannot grant 'delete' permission (you don't have it)`,
-  //           );
-  //         }
-  //         if (childPerms.is_allowed && !childUserPerms.is_allowed) {
-  //           invalidPermissions.push(
-  //             `${child.path}: Cannot grant 'is_allowed' permission (you don't have it)`,
-  //           );
-  //         }
-  //       }
-  //     }
-  //   }
-
-  //   if (invalidPermissions.length > 0) {
-  //     throw new Error(
-  //       `Permission validation failed:\n${invalidPermissions.join('\n')}\n\nYou can only grant permissions that you have access to.`,
-  //     );
-  //   }
-  // }
 }
