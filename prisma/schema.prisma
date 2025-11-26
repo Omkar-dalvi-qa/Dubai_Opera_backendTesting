@@ -210,12 +210,19 @@ model organization {
   email_primary             String?
   currency_id               String?
   currency                  currency?                   @relation(fields: [currency_id], references: [id])
-  timezone                  String?
+  timezone_id               String?
+  timezone                  timezone?                   @relation(fields: [timezone_id], references: [id])
   country_id                String?
   country                   country?                    @relation(fields: [country_id], references: [id])
   city_id                   String?
   city                      city?                       @relation(fields: [city_id], references: [id])
   address_line1             String?
+  smtp_host                 String?
+  smtp_port                 String?
+  smtp_username             String?
+  smtp_password             String?
+  smtp_from_email           String?
+  smtp_from_name            String?
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
   created_at                DateTime                    @default(now())
@@ -227,6 +234,20 @@ model organization {
   business_unit_role_mapper business_unit_role_mapper[]
   userBusinessUnitMaps      user_business_unit_map[]
   organizationTaxTypes      organization_tax_type[]
+}
+
+model timezone {
+  id            String          @id @default(uuid())
+  name          String          @unique
+  abbreviation  String
+  is_dst        Boolean
+  is_active     Boolean         @default(true)
+  is_deleted    Boolean         @default(false)
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
+  organizations organization[]
+  businessUnits business_unit[]
+  locations     location[]
 }
 
 model country {
@@ -388,7 +409,8 @@ model business_unit {
   city_id                   String?
   city                      city?                       @relation(fields: [city_id], references: [id])
   address_line1             String?
-  timezone                  String?
+  timezone_id               String?
+  timezone                  timezone?                   @relation(fields: [timezone_id], references: [id])
   is_franchise              Boolean                     @default(false)
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
@@ -499,7 +521,8 @@ model location {
   country             country?            @relation(fields: [country_id], references: [id])
   city_id             String?
   city                city?               @relation(fields: [city_id], references: [id])
-  timezone            String?
+  timezone_id         String?
+  timezone            timezone?           @relation(fields: [timezone_id], references: [id])
   latitude            Decimal?
   longitude           Decimal?
   is_active           Boolean             @default(true)

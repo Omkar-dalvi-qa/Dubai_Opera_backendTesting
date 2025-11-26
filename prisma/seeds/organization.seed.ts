@@ -7,6 +7,15 @@ export async function seedOrganization(
 ): Promise<string> {
   console.log('🏢 Seeding organization...');
 
+  const timezone = await prisma.timezone.findFirst({
+    where: { name: 'UTC', is_deleted: false },
+    select: { id: true },
+  });
+
+  if (!timezone) {
+    throw new Error('Required timezone not found. Please run timezone seed first.');
+  }
+
   const org = await prisma.organization.upsert({
     where: { code: 'ORG-001' },
     update: {
@@ -15,6 +24,10 @@ export async function seedOrganization(
       country_id,
       city_id,
       currency_id,
+      timezone_id: timezone.id,
+      phone_primary: '+1000000000',
+      email_primary: 'default@organization.com',
+      address_line1: '123 Main St',
     },
     create: {
       name: 'Default Organization',
@@ -22,8 +35,10 @@ export async function seedOrganization(
       currency_id,
       country_id,
       city_id,
-      timezone: 'UTC',
+      timezone_id: timezone.id,
       phone_primary: '+1000000000',
+      email_primary: 'default@organization.com',
+      address_line1: '123 Main St',
       is_active: true,
     },
   });

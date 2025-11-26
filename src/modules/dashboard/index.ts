@@ -20,7 +20,8 @@ import uploadRoutes from '@/modules/dashboard/upload/upload.route';
 import languageRoutes from '@/modules/dashboard/language/language.route';
 import currencyRoutes from '@/modules/dashboard/currency/currency.route';
 import supportTicketRoute from '@/modules/dashboard/support-ticket/support-ticket.route';
-
+import settingsRoute from '@/modules/dashboard/settings/settings.route';
+import timezoneRoute from '@/modules/dashboard/timezone/timezone.route';
 const router = Router();
 
 router.use('/auth', authRoutes);
@@ -44,5 +45,7 @@ router.use('/languages', languageRoutes);
 router.use('/currencies', currencyRoutes);
 router.use('/upload', uploadRoutes);
 router.use('/support-tickets', supportTicketRoute);
+router.use('/settings', settingsRoute);
+router.use('/timezones', timezoneRoute);
 
 export default router;
