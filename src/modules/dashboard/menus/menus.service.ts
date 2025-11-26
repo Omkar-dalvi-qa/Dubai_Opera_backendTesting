@@ -383,7 +383,7 @@ export class MenusService {
     // Add menu group names to translation keys
     allKeys.push(...Array.from(menuGroupNames));
 
-    console.log('allKeys ====>', allKeys);
+    // console.log('allKeys ====>', allKeys);
 
     const lang = await db.languages.findUnique({
       where: {

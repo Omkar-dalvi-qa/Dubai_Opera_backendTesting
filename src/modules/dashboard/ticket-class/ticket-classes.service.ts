@@ -47,7 +47,6 @@ export class TicketClassService {
         name: true,
         description: true,
         is_active: true,
-        business_unit_id: true,
         created_at: true,
         updated_at: true,
       };

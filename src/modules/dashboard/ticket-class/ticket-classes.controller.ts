@@ -44,6 +44,7 @@ export class TicketClassController {
         );
       }
     } catch (error) {
+      console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
