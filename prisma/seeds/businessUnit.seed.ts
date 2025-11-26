@@ -3,21 +3,23 @@
 // const prisma = new PrismaClient();
 import { prisma } from '../../src/config/prisma';
 
-export async function seedBusinessUnits(organization_id: string) {
+export async function seedBusinessUnits(
+  organization_id: string,
+  country_id: string,
+  city_ids: string[],
+) {
   console.log('➡️ Seeding Business Units...');
 
   const businessUnits = [
     {
       name: 'First Business Unit',
       code: 'FIRST-BU',
-      city: 'New York',
-      country: 'USA',
+      city_id: city_ids[0],
     },
     {
       name: 'Second Business Unit',
       code: 'SEC-BU',
-      city: 'Los Angeles',
-      country: 'USA',
+      city_id: city_ids[1],
     },
   ];
 
@@ -41,8 +43,8 @@ export async function seedBusinessUnits(organization_id: string) {
           where: { id: existing.id },
           data: {
             name: bu.name,
-            city: bu.city,
-            country: bu.country,
+            country_id,
+            city_id: bu.city_id,
             is_active: true,
             is_deleted: false,
           },
@@ -54,8 +56,8 @@ export async function seedBusinessUnits(organization_id: string) {
             organization_id,
             name: bu.name,
             code: bu.code,
-            city: bu.city,
-            country: bu.country,
+            country_id,
+            city_id: bu.city_id,
             is_active: true,
             is_deleted: false,
           },

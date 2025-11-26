@@ -9,7 +9,7 @@ import {
   seedSuperAdminBusinessUnitRoleMapper,
   seedBusinessUnitRoleMapper,
 } from './businessUnitRoleMapper.seed';
-import { seedCountries } from './country.seed';
+import { seedCountries, seedCities } from './country.seed';
 import { seedLanguages } from './language.seed';
 import { seedCurrencies } from './currency.seed';
 
@@ -19,8 +19,49 @@ async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
 
   try {
+    await seedLanguages();
+
+    await seedCurrencies();
+
+    await seedCountries();
+    await seedCities();
+
+    // Get USA country and New York city for organization and business units
+    const usaCountry = await prisma.country.findFirst({
+      where: { code: 'USA', is_deleted: false },
+    });
+
+    const newYorkCity = await prisma.city.findFirst({
+      where: {
+        name: 'New York',
+        country_id: usaCountry?.id,
+        is_deleted: false,
+      },
+    });
+
+    const losAngelesCity = await prisma.city.findFirst({
+      where: {
+        name: 'Los Angeles',
+        country_id: usaCountry?.id,
+        is_deleted: false,
+      },
+    });
+
+    // Get USD currency
+    const usdCurrency = await prisma.currency.findFirst({
+      where: { code: 'USD', is_deleted: false },
+    });
+
+    if (!usaCountry || !newYorkCity || !usdCurrency) {
+      throw new Error('Required seed data (USA country, New York city, or USD currency) not found');
+    }
+
     // 1. Create organization
-    const organization_id = await seedOrganization();
+    const organization_id = await seedOrganization(
+      usaCountry.id,
+      newYorkCity.id,
+      usdCurrency.id,
+    );
 
     // 2. Create base role (Admin)
     const superadmin_role_id = await seedSuperAdminRole(organization_id);
@@ -30,7 +71,14 @@ async function runAllSeeds() {
     await seedUser(organization_id, superadmin_role_id);
 
     // 4. Create TWO business units
-    const business_unit_ids = await seedBusinessUnits(organization_id);
+    if (!losAngelesCity) {
+      throw new Error('Los Angeles city not found');
+    }
+    const business_unit_ids = await seedBusinessUnits(
+      organization_id,
+      usaCountry.id,
+      [newYorkCity.id, losAngelesCity.id],
+    );
 
     // 5. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
@@ -41,12 +89,6 @@ async function runAllSeeds() {
     );
 
     await seedMenus(superadmin_mapper_id);
-
-    await seedLanguages();
-
-    await seedCurrencies();
-
-    await seedCountries();
 
     console.log('\n✅ All seeds completed successfully!');
   } catch (error) {
