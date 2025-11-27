@@ -1,7 +1,6 @@
 import express from 'express';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 import { SettingsController } from './settings.controller';
-import { idParamsSchema } from '../support-ticket/support-ticket.validator';
 import { updateSettingsBodySchema } from './settings.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import upload from '@/middleware/imageUpload';
