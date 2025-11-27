@@ -234,6 +234,8 @@ model organization {
   business_unit_role_mapper business_unit_role_mapper[]
   userBusinessUnitMaps      user_business_unit_map[]
   organizationTaxTypes      organization_tax_type[]
+  ticketClasses             ticket_class[]
+  ticketTypes               ticket_type[]
 }
 
 model timezone {
@@ -672,7 +674,10 @@ model audit_log {
 // TICKETING CORE
 // =======================================================
 model ticket_class {
-  id                  String              @id @default(uuid())
+  id String @id @default(uuid())
+
+  organization_id     String
+  organization        organization        @relation(fields: [organization_id], references: [id])
   name                String //gold, silver
   description         String?
   is_active           Boolean             @default(true)
@@ -681,10 +686,14 @@ model ticket_class {
   updated_at          DateTime            @updatedAt
   ticket_type_classes ticket_type_class[]
   promotions          promotion[]
+
+  @@unique([name, organization_id, is_deleted])
 }
 
 model ticket_type {
   id                  String              @id @default(uuid())
+  organization_id     String
+  organization        organization        @relation(fields: [organization_id], references: [id])
   name                String // adult, child, senior
   description         String?
   image_url           String?
@@ -699,32 +708,36 @@ model ticket_type {
   updated_at          DateTime            @updatedAt
   ticket_type_classes ticket_type_class[]
   promotions          promotion[]
+
+  @@unique([name, organization_id, is_deleted])
 }
 
 model ticket_type_class {
-  id              String         @id @default(uuid())
+  id              String       @id @default(uuid())
   ticket_type_id  String
-  ticket_type     ticket_type    @relation(fields: [ticket_type_id], references: [id])
+  ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_class_id String
-  ticket_class    ticket_class   @relation(fields: [ticket_class_id], references: [id])
+  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
-  color           String?
+  color String?
 
-  capacity        Int?
+  capacity         Int?
   business_unit_id String?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  location_id     String?
-  location        location?      @relation(fields: [location_id], references: [id])
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
 
   sub_location_id String?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  is_active       Boolean        @default(true)
-  is_deleted      Boolean        @default(false)
-  created_at      DateTime       @default(now())
-  updated_at      DateTime       @updatedAt
-  pricingRules    pricing_rule[]
+  is_active    Boolean        @default(true)
+  is_deleted   Boolean        @default(false)
+  created_at   DateTime       @default(now())
+  updated_at   DateTime       @updatedAt
+  pricingRules pricing_rule[]
+
+  @@unique([ticket_type_id, ticket_class_id, business_unit_id, location_id, sub_location_id, is_deleted], name: "ticket_type_class_unique")
 }
 
 // =======================================================

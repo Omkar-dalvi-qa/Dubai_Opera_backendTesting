@@ -427,7 +427,7 @@ const menuSeed: MenuGroup[] = [
     menus: [
       {
         key: '/ticket-classes',
-        label: 'Ticket Class',
+        label: 'Ticket Classes',
         icon: 'Receipt',
         sort_order: 1,
         permissions: {
@@ -439,8 +439,8 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
-        key: 'ticket-type',
-        label: 'Ticket Type',
+        key: 'ticket-types',
+        label: 'Ticket Types',
         icon: 'Ticket',
         sort_order: 2,
         permissions: {
@@ -452,8 +452,8 @@ const menuSeed: MenuGroup[] = [
         },
         children: [
           {
-            key: '/ticket-type',
-            label: 'Ticket Type',
+            key: '/ticket-types',
+            label: 'Ticket Types',
             icon: 'Ticket',
             sort_order: 1,
             permissions: {

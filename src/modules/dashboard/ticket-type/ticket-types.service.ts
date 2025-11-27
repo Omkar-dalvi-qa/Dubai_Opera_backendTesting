@@ -29,17 +29,17 @@ function toJsonValue(value: any) {
 }
 
 export class TicketTypeService {
-  async getAllTicketTypes(params: GetAllTicketTypesParams) {
+  async getAllTicketTypes(params: GetAllTicketTypesParams, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+
     const { page, limit, search, sort, is_all, is_limited } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [
-        { field: 'name' },
-        { field: 'description' },
-        { field: 'image_url' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'description' }, { field: 'image_url' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -53,6 +53,7 @@ export class TicketTypeService {
     const whereClause = {
       ...where,
       is_deleted: false,
+      organization_id: organization_id,
     };
 
     const selectFields = is_limited
@@ -68,7 +69,6 @@ export class TicketTypeService {
           refundable: true,
           transferable: true,
           allow_reschedule: true,
-          default_quantity: true,
           image_url: true,
           is_active: true,
           created_at: true,
@@ -176,11 +176,15 @@ export class TicketTypeService {
     return { ticketTypes: dataToSend, total };
   }
 
-  async getTicketTypeById(id: string) {
+  async getTicketTypeById(id: string, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+
     let ticketType = {};
     if (id !== 'new') {
       const ticketTypeData = await prisma.ticket_type.findFirst({
-        where: { id, is_deleted: false },
+        where: { id, is_deleted: false, organization_id: organization_id },
       });
 
       if (!ticketTypeData) {
@@ -241,13 +245,6 @@ export class TicketTypeService {
           required: false,
         },
         {
-          key: 'default_quantity',
-          label: 'Default Quantity',
-          type: 'number',
-          required: false,
-          placeholder: '1',
-        },
-        {
           key: 'image_url',
           label: 'Image URL',
           type: 'text',
@@ -267,7 +264,7 @@ export class TicketTypeService {
     return ticketType;
   }
 
-  async createTicketType(payload: TicketTypePayload) {
+  async createTicketType(payload: TicketTypePayload, organization_id: string) {
     const {
       name,
       description,
@@ -275,16 +272,20 @@ export class TicketTypeService {
       refundable = false,
       transferable = false,
       allow_reschedule = false,
-      default_quantity,
       image_url,
       rules_json,
       is_active = true,
     } = payload;
 
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+
     const duplicateName = await prisma.ticket_type.findFirst({
       where: {
         name,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -300,22 +301,27 @@ export class TicketTypeService {
         refundable,
         transferable,
         allow_reschedule,
-        default_quantity: default_quantity ?? null,
         image_url: image_url ?? null,
         rules_json: toJsonValue(rules_json),
         is_active,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
     return ticketType;
   }
 
-  async updateTicketType(id: string, payload: UpdateTicketTypePayload) {
+  async updateTicketType(id: string, payload: UpdateTicketTypePayload, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+
     const existingTicketType = await prisma.ticket_type.findFirst({
       where: {
         id,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -329,6 +335,7 @@ export class TicketTypeService {
           id: { not: id },
           name: payload.name,
           is_deleted: false,
+          organization_id: organization_id,
         },
       });
 
@@ -357,9 +364,6 @@ export class TicketTypeService {
     if (payload.allow_reschedule !== undefined) {
       updateData.allow_reschedule = payload.allow_reschedule;
     }
-    if (payload.default_quantity !== undefined) {
-      updateData.default_quantity = payload.default_quantity ?? null;
-    }
     if (payload.image_url !== undefined) {
       updateData.image_url = payload.image_url ?? null;
     }
@@ -378,11 +382,16 @@ export class TicketTypeService {
     return updatedTicketType;
   }
 
-  async deleteTicketType(id: string) {
+  async deleteTicketType(id: string, organization_id: string) {
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+
     const existingTicketType = await prisma.ticket_type.findFirst({
       where: {
         id,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -401,4 +410,3 @@ export class TicketTypeService {
     return deletedTicketType;
   }
 }
-

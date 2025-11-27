@@ -8,16 +8,13 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TicketClassService {
-  async getAllTicketClasses(params: GetAllTicketClassesParams) {
+  async getAllTicketClasses(params: GetAllTicketClassesParams, organization_id: string) {
     const { page, limit, search, sort, is_all, is_limited } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [
-        { field: 'name' },
-        { field: 'description' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
@@ -34,22 +31,23 @@ export class TicketClassService {
     const where = {
       ...queryWhere,
       is_deleted: false,
+      organization_id: organization_id,
       // ...(typeof business_unit_id !== 'undefined' ? { business_unit_id: business_unit_id ?? null } : {}),
     };
 
     const selectFields = is_limited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : {
-        id: true,
-        name: true,
-        description: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          description: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [ticketClasses, total] = await Promise.all([
       prisma.ticket_class.findMany({
@@ -135,7 +133,7 @@ export class TicketClassService {
     let ticketClass = {};
     if (id !== 'new') {
       const ticketClassData = await prisma.ticket_class.findFirst({
-        where: { id, is_deleted: false },
+        where: { id, is_deleted: false, organization_id: organization_id },
       });
 
       if (!ticketClassData) {
@@ -143,7 +141,7 @@ export class TicketClassService {
       }
 
       ticketClass = {
-        ...ticketClassData
+        ...ticketClassData,
       };
     }
 
@@ -207,7 +205,7 @@ export class TicketClassService {
     return ticketClass;
   }
 
-  async createTicketClass(payload: TicketClassPayload) {
+  async createTicketClass(payload: TicketClassPayload, organization_id: string) {
     const { business_unit_id, name, description, is_active = true } = payload;
 
     if (business_unit_id) {
@@ -215,6 +213,7 @@ export class TicketClassService {
         where: {
           id: business_unit_id,
           is_deleted: false,
+          organization_id: organization_id,
         },
       });
 
@@ -227,6 +226,7 @@ export class TicketClassService {
       where: {
         name,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -240,17 +240,19 @@ export class TicketClassService {
         description: description ?? null,
         is_active,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
     return ticketClass;
   }
 
-  async updateTicketClass(id: string, payload: UpdateTicketClassPayload) {
+  async updateTicketClass(id: string, payload: UpdateTicketClassPayload, organization_id: string) {
     const existingTicketClass = await prisma.ticket_class.findFirst({
       where: {
         id,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -259,7 +261,7 @@ export class TicketClassService {
     }
 
     let nextBusinessUnitId =
-      payload.business_unit_id !== undefined ? payload.business_unit_id ?? null : null;
+      payload.business_unit_id !== undefined ? (payload.business_unit_id ?? null) : null;
 
     if (payload.business_unit_id !== undefined) {
       if (payload.business_unit_id) {
@@ -267,6 +269,7 @@ export class TicketClassService {
           where: {
             id: payload.business_unit_id,
             is_deleted: false,
+            organization_id: organization_id,
           },
         });
 
@@ -285,6 +288,7 @@ export class TicketClassService {
         id: { not: id },
         name: nextName,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -315,11 +319,12 @@ export class TicketClassService {
     return updatedTicketClass;
   }
 
-  async deleteTicketClass(id: string) {
+  async deleteTicketClass(id: string, organization_id: string) {
     const existingTicketClass = await prisma.ticket_class.findFirst({
       where: {
         id,
         is_deleted: false,
+        organization_id: organization_id,
       },
     });
 
@@ -338,4 +343,3 @@ export class TicketClassService {
     return deletedTicketClass;
   }
 }
-

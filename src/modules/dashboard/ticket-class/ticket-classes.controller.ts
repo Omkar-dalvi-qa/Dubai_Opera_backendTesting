@@ -7,7 +7,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const ticketClassService = new TicketClassService();
 
 export class TicketClassController {
-  async getAllTicketClasses(req: Request, res: Response): Promise<void> {
+  async getAllTicketClasses(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const {
         page = 1,
@@ -19,21 +19,23 @@ export class TicketClassController {
         business_unit_id,
       } = req.query;
 
-      const { ticketClasses, total } = await ticketClassService.getAllTicketClasses({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-        business_unit_id: business_unit_id ? String(business_unit_id) : null,
-      });
+      const organization_id = req.user.data_scope.organization;
+
+      const { ticketClasses, total } = await ticketClassService.getAllTicketClasses(
+        {
+          page: Number(page),
+          limit: Number(limit),
+          search: String(search),
+          is_all: Boolean(is_all),
+          sort: String(sort),
+          is_limited: Boolean(is_limited),
+          business_unit_id: business_unit_id ? String(business_unit_id) : null,
+        },
+        organization_id,
+      );
 
       if (is_all) {
-        res.success(
-          ticketClasses.data,
-          'Ticket classes fetched successfully'
-        )
+        res.success(ticketClasses.data, 'Ticket classes fetched successfully');
       } else {
         res.paginated(
           ticketClasses,
@@ -52,38 +54,46 @@ export class TicketClassController {
   async getTicketClassById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const ticketClass = await ticketClassService.getTicketClassById(String(id), req.user.organization_id);
+      const organization_id = req.user.data_scope.organization;
+      const ticketClass = await ticketClassService.getTicketClassById(String(id), organization_id);
       res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async createTicketClass(req: Request, res: Response): Promise<void> {
+  async createTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload: TicketClassPayload = req.body;
-      const ticketClass = await ticketClassService.createTicketClass(payload);
+      const organization_id = req.user.data_scope.organization;
+      const ticketClass = await ticketClassService.createTicketClass(payload, organization_id);
       res.created(ticketClass, 'Ticket class created successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async updateTicketClass(req: Request, res: Response): Promise<void> {
+  async updateTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateTicketClassPayload = req.body;
-      const ticketClass = await ticketClassService.updateTicketClass(String(id), payload);
+      const organization_id = req.user.data_scope.organization;
+      const ticketClass = await ticketClassService.updateTicketClass(
+        String(id),
+        payload,
+        organization_id,
+      );
       res.success(ticketClass, 'Ticket class updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 
-  async deleteTicketClass(req: Request, res: Response): Promise<void> {
+  async deleteTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const ticketClass = await ticketClassService.deleteTicketClass(String(id));
+      const organization_id = req.user.data_scope.organization;
+      const ticketClass = await ticketClassService.deleteTicketClass(String(id), organization_id);
       res.success(ticketClass, 'Ticket class deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

@@ -32,10 +32,6 @@ async function runAllSeeds() {
 
     await seedTimezone();
 
-    await seedTicketClasses();
-
-    await seedTicketTypes();
-
     // Get USA country and New York city for organization and business units
     const usaCountry = await prisma.country.findFirst({
       where: { code: 'USA', is_deleted: false },
@@ -67,11 +63,11 @@ async function runAllSeeds() {
     }
 
     // 1. Create organization
-    const organization_id = await seedOrganization(
-      usaCountry.id,
-      newYorkCity.id,
-      usdCurrency.id,
-    );
+    const organization_id = await seedOrganization(usaCountry.id, newYorkCity.id, usdCurrency.id);
+
+    await seedTicketClasses(organization_id);
+
+    await seedTicketTypes(organization_id);
 
     // 2. Create base role (Admin)
     const superadmin_role_id = await seedSuperAdminRole(organization_id);
@@ -84,11 +80,10 @@ async function runAllSeeds() {
     if (!losAngelesCity) {
       throw new Error('Los Angeles city not found');
     }
-    const business_unit_ids = await seedBusinessUnits(
-      organization_id,
-      usaCountry.id,
-      [newYorkCity.id, losAngelesCity.id],
-    );
+    const business_unit_ids = await seedBusinessUnits(organization_id, usaCountry.id, [
+      newYorkCity.id,
+      losAngelesCity.id,
+    ]);
 
     // 5. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);

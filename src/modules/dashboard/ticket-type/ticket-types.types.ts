@@ -6,14 +6,13 @@ export interface TicketType {
   refundable: boolean;
   transferable: boolean;
   allow_reschedule: boolean;
-  default_quantity: number | null;
   image_url: string | null;
   rules_json: Record<string, unknown> | null;
   is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
-}
+} 
 
 export interface GetAllTicketTypesParams {
   page: number;
@@ -31,11 +30,9 @@ export interface TicketTypePayload {
   refundable?: boolean;
   transferable?: boolean;
   allow_reschedule?: boolean;
-  default_quantity?: number | null;
   image_url?: string | null;
   rules_json?: Record<string, unknown> | null;
   is_active?: boolean;
 }
 
 export type UpdateTicketTypePayload = Partial<TicketTypePayload>;
-

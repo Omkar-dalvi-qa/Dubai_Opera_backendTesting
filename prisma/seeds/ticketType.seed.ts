@@ -4,7 +4,6 @@ const ticketTypes = [
   {
     name: 'Adult',
     description: 'Standard adult ticket',
-    default_quantity: 1,
     refundable: true,
     transferable: true,
     allow_reschedule: true,
@@ -14,7 +13,6 @@ const ticketTypes = [
   {
     name: 'Child',
     description: 'Ticket for children (typically ages 3-12)',
-    default_quantity: 1,
     refundable: true,
     transferable: false,
     allow_reschedule: true,
@@ -24,7 +22,6 @@ const ticketTypes = [
   {
     name: 'Senior',
     description: 'Ticket for senior citizens (typically 65+)',
-    default_quantity: 1,
     refundable: true,
     transferable: true,
     allow_reschedule: true,
@@ -34,7 +31,6 @@ const ticketTypes = [
   {
     name: 'Infant',
     description: 'Ticket for infants (typically under 3 years)',
-    default_quantity: 1,
     refundable: true,
     transferable: false,
     allow_reschedule: true,
@@ -44,7 +40,6 @@ const ticketTypes = [
   {
     name: 'Student',
     description: 'Ticket for students with valid ID',
-    default_quantity: 1,
     refundable: true,
     transferable: false,
     allow_reschedule: true,
@@ -61,13 +56,13 @@ async function upsertTicketType(data: {
   description?: string | null;
   image_url?: string | null;
   valid_from?: Date | null;
-  default_quantity?: number | null;
   refundable?: boolean;
   transferable?: boolean;
   allow_reschedule?: boolean;
   rules_json?: any;
   is_active?: boolean;
   is_deleted?: boolean;
+  organization_id: string;
 }) {
   const existing = await prisma.ticket_type.findFirst({
     where: {
@@ -83,7 +78,6 @@ async function upsertTicketType(data: {
         description: data.description,
         image_url: data.image_url,
         valid_from: data.valid_from,
-        default_quantity: data.default_quantity,
         refundable: data.refundable,
         transferable: data.transferable,
         allow_reschedule: data.allow_reschedule,
@@ -98,19 +92,19 @@ async function upsertTicketType(data: {
         description: data.description,
         image_url: data.image_url,
         valid_from: data.valid_from,
-        default_quantity: data.default_quantity,
         refundable: data.refundable ?? false,
         transferable: data.transferable ?? false,
         allow_reschedule: data.allow_reschedule ?? false,
         rules_json: data.rules_json,
         is_active: data.is_active ?? true,
         is_deleted: data.is_deleted ?? false,
+        organization_id: data.organization_id,
       },
     });
   }
 }
 
-export async function seedTicketTypes() {
+export async function seedTicketTypes(organization_id: string) {
   console.log('🎟️ Seeding Ticket Types...');
   const createdTicketTypes: string[] = [];
 
@@ -118,12 +112,12 @@ export async function seedTicketTypes() {
     const ticketTypeData = await upsertTicketType({
       name: ticketType.name,
       description: ticketType.description,
-      default_quantity: ticketType.default_quantity,
       refundable: ticketType.refundable,
       transferable: ticketType.transferable,
       allow_reschedule: ticketType.allow_reschedule,
       is_active: ticketType.is_active,
       is_deleted: ticketType.is_deleted,
+      organization_id: organization_id,
     });
 
     createdTicketTypes.push(ticketTypeData.id);
@@ -136,7 +130,11 @@ export async function seedTicketTypes() {
 if (require.main === module) {
   (async () => {
     try {
-      await seedTicketTypes();
+      const organization = await prisma.organization.findFirst({
+        where: { is_deleted: false, is_active: true },
+      });
+      if (!organization) throw new Error('Organization must be seeded first.');
+      await seedTicketTypes(organization.id);
       console.log('Ticket Type seeding completed.');
     } catch (err) {
       console.error('Ticket Type seeding failed:', err);
@@ -146,4 +144,3 @@ if (require.main === module) {
     }
   })();
 }
-

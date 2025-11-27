@@ -35,6 +35,7 @@ async function upsertTicketClass(data: {
   description?: string | null;
   is_active?: boolean;
   is_deleted?: boolean;
+  organization_id: string;
 }) {
   const existing = await prisma.ticket_class.findFirst({
     where: {
@@ -58,12 +59,13 @@ async function upsertTicketClass(data: {
         description: data.description,
         is_active: data.is_active ?? true,
         is_deleted: data.is_deleted ?? false,
+        organization_id: data.organization_id,
       },
     });
   }
 }
 
-export async function seedTicketClasses() {
+export async function seedTicketClasses(organization_id: string) {
   console.log('🎫 Seeding Ticket Classes...');
   const createdTicketClasses: string[] = [];
 
@@ -73,6 +75,7 @@ export async function seedTicketClasses() {
       description: ticketClass.description,
       is_active: ticketClass.is_active,
       is_deleted: ticketClass.is_deleted,
+      organization_id: organization_id,
     });
 
     createdTicketClasses.push(ticketClassData.id);
@@ -85,7 +88,11 @@ export async function seedTicketClasses() {
 if (require.main === module) {
   (async () => {
     try {
-      await seedTicketClasses();
+      const organization = await prisma.organization.findFirst({
+        where: { is_deleted: false, is_active: true },
+      });
+      if (!organization) throw new Error('Organization must be seeded first.');
+      await seedTicketClasses(organization.id);
       console.log('Ticket Class seeding completed.');
     } catch (err) {
       console.error('Ticket Class seeding failed:', err);
@@ -95,4 +102,3 @@ if (require.main === module) {
     }
   })();
 }
-
