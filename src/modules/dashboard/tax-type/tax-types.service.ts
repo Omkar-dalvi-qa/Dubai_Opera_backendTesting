@@ -179,60 +179,60 @@ export class TaxTypeService {
       };
     }
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Tax Type',
-        key: 'tax_type',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'Sales Tax',
-        },
-        {
-          key: 'code',
-          label: 'Code',
-          type: 'text',
-          required: false,
-          placeholder: 'ST',
-        },
-        {
-          key: 'description',
-          label: 'Description',
-          type: 'textarea',
-          required: false,
-          placeholder: 'Standard sales tax applied to all transactions',
-        },
-        {
-          key: 'value',
-          label: 'Value',
-          type: 'text',
-          required: true,
-          placeholder: '8.5',
-        },
-        {
-          key: 'type',
-          label: 'Type',
-          type: 'text',
-          required: true,
-          placeholder: 'percentage',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: taxType,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Tax Type',
+    //     key: 'tax_type',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'Sales Tax',
+    //     },
+    //     {
+    //       key: 'code',
+    //       label: 'Code',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'ST',
+    //     },
+    //     {
+    //       key: 'description',
+    //       label: 'Description',
+    //       type: 'textarea',
+    //       required: false,
+    //       placeholder: 'Standard sales tax applied to all transactions',
+    //     },
+    //     {
+    //       key: 'value',
+    //       label: 'Value',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: '8.5',
+    //     },
+    //     {
+    //       key: 'type',
+    //       label: 'Type',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'percentage',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: taxType,
+    // };
 
     return taxType;
   }

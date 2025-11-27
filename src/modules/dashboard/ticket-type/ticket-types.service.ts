@@ -196,70 +196,70 @@ export class TicketTypeService {
       };
     }
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Ticket Type',
-        key: 'ticket_type',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'General Admission',
-        },
-        {
-          key: 'description',
-          label: 'Description',
-          type: 'textarea',
-          required: false,
-          placeholder: 'Standard admission ticket for the event',
-        },
-        {
-          key: 'valid_from',
-          label: 'Valid From',
-          type: 'date',
-          required: false,
-        },
-        {
-          key: 'refundable',
-          label: 'Refundable',
-          type: 'switch',
-          required: false,
-        },
-        {
-          key: 'transferable',
-          label: 'Transferable',
-          type: 'switch',
-          required: false,
-        },
-        {
-          key: 'allow_reschedule',
-          label: 'Allow Reschedule',
-          type: 'switch',
-          required: false,
-        },
-        {
-          key: 'image_url',
-          label: 'Image URL',
-          type: 'text',
-          required: false,
-          placeholder: 'https://example.com/image.jpg',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: ticketType,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Ticket Type',
+    //     key: 'ticket_type',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'General Admission',
+    //     },
+    //     {
+    //       key: 'description',
+    //       label: 'Description',
+    //       type: 'textarea',
+    //       required: false,
+    //       placeholder: 'Standard admission ticket for the event',
+    //     },
+    //     {
+    //       key: 'valid_from',
+    //       label: 'Valid From',
+    //       type: 'date',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'refundable',
+    //       label: 'Refundable',
+    //       type: 'switch',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'transferable',
+    //       label: 'Transferable',
+    //       type: 'switch',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'allow_reschedule',
+    //       label: 'Allow Reschedule',
+    //       type: 'switch',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'image_url',
+    //       label: 'Image URL',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'https://example.com/image.jpg',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: ticketType,
+    // };
 
     return ticketType;
   }
