@@ -29,6 +29,7 @@ export class SettingsService {
                 smtp_password: true,
                 smtp_from_email: true,
                 smtp_from_name: true,
+                organizationTaxTypes: true,
             }
         });
         return settings;
