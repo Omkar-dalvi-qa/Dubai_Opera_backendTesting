@@ -17,11 +17,10 @@ router.get(
 );
 
 router.put(
-    "/:id",
+    "/",
     verifyUserToken,
     upload.single("logo_url"),
     validateRequest({
-        params: idParamsSchema,
         body: updateSettingsBodySchema,
     }),
     settingsController.updateSettings

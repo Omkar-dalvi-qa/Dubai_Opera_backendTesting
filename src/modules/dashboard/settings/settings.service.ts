@@ -1,4 +1,5 @@
 import { prisma } from "@/config/prisma";
+import { AuthenticatedRequest } from "@/middleware/authmiddleware";
 import { Request } from "express";
 
 
@@ -33,11 +34,12 @@ export class SettingsService {
         return settings;
     }
 
-    async updateSettings(req: Request) {
+    async updateSettings(req: AuthenticatedRequest) {
 
-        const { id } = req.params;
+        const id = req.user.data_scope.organization;
         const payload = req.body;
         const file = req.file;
+
 
         const existing = await prisma.organization.findUnique({
             where: { id }
@@ -56,8 +58,7 @@ export class SettingsService {
         });
 
         if (file) {
-            const baseUrl = `${req.protocol}://${req.get("host")}`;
-            data["logo_url"] = `${baseUrl}/uploads/images/${file.filename}`;
+            data["logo_url"] = `/uploads/images/${file.filename}`;
         }
 
         return prisma.organization.update({
