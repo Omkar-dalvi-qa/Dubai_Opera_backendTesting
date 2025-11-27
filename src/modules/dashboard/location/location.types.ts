@@ -18,9 +18,9 @@ export interface CreateLocationPayload {
   business_unit_id: string;
   name: string;
   code?: string | null;
-  city?: string | null;
-  country?: string | null;
-  timezone?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
+  timezone_id?: string | null;
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;
@@ -30,9 +30,9 @@ export interface UpdateLocationPayload {
   business_unit_id?: string;
   name?: string;
   code?: string | null;
-  city?: string | null;
-  country?: string | null;
-  timezone?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
+  timezone_id?: string | null;
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;

@@ -309,9 +309,9 @@ export class BusinessUnitService {
       code,
       description,
       address_line1,
-      city,
-      country,
-      timezone,
+      city_id,
+      country_id,
+      timezone_id,
       phone_primary,
       is_franchise,
       is_active,
@@ -375,9 +375,9 @@ export class BusinessUnitService {
       code: code ?? null,
       description: description ?? null,
       address_line1: address_line1 ?? null,
-      city: city ?? null,
-      country: country ?? null,
-      timezone: timezone ?? null,
+      city_id: city_id ?? null,
+      country_id: country_id ?? null,
+      timezone_id: timezone_id ?? null,
       phone_primary: phone_primary ?? null,
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
@@ -410,9 +410,9 @@ export class BusinessUnitService {
       code,
       description,
       address_line1,
-      city,
-      country,
-      timezone,
+      city_id,
+      country_id,
+      timezone_id,
       phone_primary,
       is_franchise,
       is_active,
@@ -503,16 +503,16 @@ export class BusinessUnitService {
       updateData.address_line1 = address_line1 ?? null;
     }
 
-    if (city !== undefined) {
-      updateData.city = city ?? null;
+    if (city_id !== undefined) {
+      updateData.city_id = city_id ?? null;
     }
 
-    if (country !== undefined) {
-      updateData.country = country ?? null;
+    if (country_id !== undefined) {
+      updateData.country_id = country_id ?? null;
     }
 
-    if (timezone !== undefined) {
-      updateData.timezone = timezone ?? null;
+    if (timezone_id !== undefined) {
+      updateData.timezone_id = timezone_id ?? null;
     }
 
     if (phone_primary !== undefined) {

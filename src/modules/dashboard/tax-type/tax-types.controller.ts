@@ -61,6 +61,7 @@ export class TaxTypeController {
       const taxType = await taxTypeService.createTaxType(payload);
       res.created(taxType, 'Tax type created successfully');
     } catch (error) {
+      console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

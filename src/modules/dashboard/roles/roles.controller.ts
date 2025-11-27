@@ -65,7 +65,9 @@ export class RolesController {
   async createRole(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const rolePayload: RolePayload = req.body;
-      const role = await rolesService.createRole(rolePayload, req.user.organization.id);
+      console.log('rolePayload ====>', req.user);
+      const organization_id = req.user.data_scope.organization;
+      const role = await rolesService.createRole(rolePayload, organization_id);
       res.created(role, 'Role created successfully');
     } catch (error) {
       console.log('createRole error:', error);
@@ -77,7 +79,8 @@ export class RolesController {
     try {
       const { id } = req.params;
       const rolePayload: UpdateRolePayload = req.body;
-      const role = await rolesService.updateRole(String(id), rolePayload, req.user.organization.id);
+      const organization_id = req.user.data_scope.organization;
+      const role = await rolesService.updateRole(String(id), rolePayload, organization_id);
       res.success(role, 'Role updated successfully');
     } catch (error) {
       console.log('updateRole error:', error);

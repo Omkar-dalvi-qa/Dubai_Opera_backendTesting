@@ -170,7 +170,12 @@ export class TaxTypeService {
       }
 
       taxType = {
-        ...taxTypeData,
+        name: taxTypeData.name,
+        code: taxTypeData.code,
+        description: taxTypeData.description,
+        value: taxTypeData.value,
+        type: taxTypeData.type,
+        is_active: taxTypeData.is_active,
       };
     }
 
@@ -229,7 +234,7 @@ export class TaxTypeService {
       values: taxType,
     };
 
-    return dataToSend;
+    return taxType;
   }
 
   async createTaxType(payload: TaxTypePayload) {

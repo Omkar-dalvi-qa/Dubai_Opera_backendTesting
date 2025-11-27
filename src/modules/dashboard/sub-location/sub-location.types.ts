@@ -12,11 +12,21 @@ export interface CreateSubLocationPayload {
   location_id: string;
   name: string;
   is_active?: boolean;
+  code?: string | null;
+  description?: string | null;
+  registration_number?: string | null;
+  phone_primary?: string | null;
+  email_primary?: string | null;
 }
 
 export interface UpdateSubLocationPayload {
   location_id?: string;
   name?: string;
   is_active?: boolean;
+  code?: string | null;
+  description?: string | null;
+  registration_number?: string | null;
+  phone_primary?: string | null;
+  email_primary?: string | null;
 }
 

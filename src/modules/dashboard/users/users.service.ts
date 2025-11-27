@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { CreateUserPayload, UpdateUserPayload, GetBookmarkResponse, UpdateBookmarkPayload } from './users.types';
+import {
+  CreateUserPayload,
+  UpdateUserPayload,
+  GetBookmarkResponse,
+  UpdateBookmarkPayload,
+} from './users.types';
 import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -21,7 +26,7 @@ export class UsersService {
       select: {
         id: true,
         name: true,
-      }
+      },
     },
     role_id: true,
     userExpertiseMappers: {
@@ -31,11 +36,11 @@ export class UsersService {
             id: true,
             name: true,
             slug: true,
-          }
-        }
-      }
+          },
+        },
+      },
     },
-  }
+  };
 
   async getAllUsers(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
@@ -71,9 +76,9 @@ export class UsersService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        username: true,
-      }
+          id: true,
+          username: true,
+        }
       : this.userWithoutPassword;
 
     const [users, total] = await Promise.all([
@@ -249,130 +254,19 @@ export class UsersService {
       }
 
       // Remove nested mapping properties and add data_scope
-      const { userBusinessUnitMaps, ...userWithoutMaps } = userData;
+      const { userBusinessUnitMaps, userExpertiseMappers, ...userWithoutMaps } = userData;
       user = {
         ...userWithoutMaps,
         data_scope,
+        expertise: userExpertiseMappers.map(expertise => ({
+          id: expertise.expertise.id,
+          name: expertise.expertise.name,
+          slug: expertise.expertise.slug,
+        })),
       };
     }
 
-    // const roleOptions = await prisma.roles.findMany({
-    //   where: { is_deleted: false, is_active: true },
-    //   select: { id: true, name: true },
-    // });
-
-    // const businessUnitOptions = await prisma.business_unit.findMany({
-    //   where: { is_deleted: false, is_active: true },
-    //   select: { id: true, name: true },
-    // });
-
-    // const locationOptions = await prisma.location.findMany({
-    //   where: { is_deleted: false, is_active: true },
-    //   select: { id: true, name: true, business_unit_id: true },
-    // });
-
-    // const subLocationOptions = await prisma.sub_location.findMany({
-    //   where: { is_deleted: false, is_active: true },
-    //   select: { id: true, name: true, location_id: true },
-    // });
-
-    const dataToSend = {
-      pageHeader: {
-        title: 'User',
-        key: 'user',
-        isCustomComponent: true,
-        componentName: 'UserForm',
-      },
-      // formFields: [
-      //   {
-      //     key: 'username',
-      //     label: 'Username',
-      //     type: 'text',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'email',
-      //     label: 'Email',
-      //     type: 'email',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'mobile',
-      //     label: 'Mobile',
-      //     type: 'text',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'first_name',
-      //     label: 'First Name',
-      //     type: 'text',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'last_name',
-      //     label: 'Last Name',
-      //     type: 'text',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'role_id',
-      //     label: 'Role',
-      //     type: 'select',
-      //     required: true,
-      //     options: roleOptions.map(role => ({
-      //       label: role.name,
-      //       value: role.id,
-      //     })),
-      //   },
-      //   {
-      //     key: 'data_scope',
-      //     label: 'Data Scope',
-      //     type: 'data-scope',
-      //     required: true,
-      //     options: {
-      //       businessUnits: businessUnitOptions.map(bu => ({
-      //         label: bu.name,
-      //         value: bu.id,
-      //       })),
-      //       locations: locationOptions.map(loc => ({
-      //         label: loc.name,
-      //         value: loc.id,
-      //         business_unit_id: loc.business_unit_id,
-      //       })),
-      //       subLocations: subLocationOptions.map(subLoc => ({
-      //         label: subLoc.name,
-      //         value: subLoc.id,
-      //         location_id: subLoc.location_id,
-      //       })),
-      //     },
-      //   },
-      //   {
-      //     key: 'password',
-      //     label: 'Password',
-      //     type: 'password',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'password_confirm',
-      //     label: 'Confirm Password',
-      //     type: 'password',
-      //     required: true,
-      //   },
-      //   {
-      //     key: 'is_active',
-      //     label: 'Status',
-      //     type: 'switch',
-      //     required: true,
-      //   },
-      // ],
-      // roleOptions,
-      // businessUnitOptions,
-      // locationOptions,
-      // subLocationOptions,
-      values: user,
-    };
-
-    return dataToSend;
+    return user;
   }
 
   async createUser(payload: CreateUserPayload, organization_id: string) {
@@ -438,8 +332,7 @@ export class UsersService {
 
       if (expertise?.length) {
         for (const exp of expertise) {
-
-          const expSlug = exp.trim().toLowerCase().replaceAll(" ", "-");
+          const expSlug = exp.trim().toLowerCase().replaceAll(' ', '-');
 
           const updatedExpertise = await tx.expertise.upsert({
             where: {
@@ -533,7 +426,7 @@ export class UsersService {
       data_scope,
     } = payload;
 
-    console.log("data_scope333", password, payload);
+    console.log('data_scope333', password, payload);
 
     if (password !== undefined && password !== password_confirm) {
       throw new Error('Passwords do not match');
@@ -615,7 +508,7 @@ export class UsersService {
         select: this.userWithoutPassword,
       });
 
-      console.log("data_scope222", data_scope);
+      console.log('data_scope222', data_scope);
 
       if (expertise) {
         const uniqueExpertise = [...new Set(expertise)];
@@ -625,17 +518,15 @@ export class UsersService {
             user_id: id,
             expertise: {
               slug: {
-                notIn: uniqueExpertise.map(exp =>
-                  exp.trim().toLowerCase().replaceAll(" ", "-")
-                )
-              }
-            }
+                notIn: uniqueExpertise.map(exp => exp.trim().toLowerCase().replaceAll(' ', '-')),
+              },
+            },
           },
           data: { is_deleted: true },
         });
 
         for (const exp of uniqueExpertise) {
-          const expSlug = exp.trim().toLowerCase().replaceAll(" ", "-");
+          const expSlug = exp.trim().toLowerCase().replaceAll(' ', '-');
 
           const updatedExpertise = await tx.expertise.upsert({
             where: { slug: expSlug },
@@ -662,7 +553,7 @@ export class UsersService {
 
       // Handle data_scope if provided (replaces business_unit_id logic)
       if (data_scope && data_scope.length > 0) {
-        console.log("data_scope111", data_scope);
+        console.log('data_scope111', data_scope);
         // Delete all existing mappings for this user
         await tx.user_sub_location_map.deleteMany({
           where: { user_id: id },
@@ -776,7 +667,10 @@ export class UsersService {
     };
   }
 
-  async updateBookmark(userId: string, payload: UpdateBookmarkPayload): Promise<GetBookmarkResponse> {
+  async updateBookmark(
+    userId: string,
+    payload: UpdateBookmarkPayload,
+  ): Promise<GetBookmarkResponse> {
     const { bookmarks } = payload;
 
     // Verify user exists and is active
@@ -793,7 +687,7 @@ export class UsersService {
     }
 
     // Use transaction to ensure atomicity
-    await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async tx => {
       // Delete all existing bookmarks for the user
       await tx.user_menu_bookmark.deleteMany({
         where: {

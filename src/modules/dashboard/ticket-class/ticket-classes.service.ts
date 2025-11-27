@@ -47,7 +47,6 @@ export class TicketClassService {
         name: true,
         description: true,
         is_active: true,
-        business_unit_id: true,
         created_at: true,
         updated_at: true,
       };
@@ -144,7 +143,7 @@ export class TicketClassService {
       }
 
       ticketClass = {
-        ...ticketClassData,
+        ...ticketClassData
       };
     }
 
@@ -205,7 +204,7 @@ export class TicketClassService {
       values: ticketClass,
     };
 
-    return dataToSend;
+    return ticketClass;
   }
 
   async createTicketClass(payload: TicketClassPayload) {
