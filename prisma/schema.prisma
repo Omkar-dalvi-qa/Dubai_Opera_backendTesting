@@ -714,24 +714,17 @@ model ticket_type {
 
 model ticket_type_class {
   id              String       @id @default(uuid())
-  id              String       @id @default(uuid())
   ticket_type_id  String
-  ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_class_id String
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
-  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
   color String?
-  color String?
 
-  capacity         Int?
   capacity         Int?
   business_unit_id String?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
-  location    location? @relation(fields: [location_id], references: [id])
   location_id String?
   location    location? @relation(fields: [location_id], references: [id])
 
