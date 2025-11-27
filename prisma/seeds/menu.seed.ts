@@ -2,316 +2,6 @@
 import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
-// const menuSeed: Menu[] = [
-//   {
-//     key: 'dashboard',
-//     label: 'Dashboard',
-//     icon: 'Layout',
-//     sort_order: 1,
-//     permissions: {
-//       is_allowed: true,
-//       read: true,
-//       create: true,
-//       update: true,
-//       delete: true,
-//     },
-//     children: [
-//       {
-//         key: '/overview',
-//         label: 'Overview',
-//         icon: 'LayoutDashboard',
-//         sort_order: 1,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/revenue-summary',
-//         label: 'Revenue Summary',
-//         icon: 'DollarSign',
-//         sort_order: 2,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/slot-utilization',
-//         label: 'Slot Utilization',
-//         icon: 'CalendarDays',
-//         sort_order: 3,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/booking-summary',
-//         label: 'Booking Summary',
-//         icon: 'CalendarCheck',
-//         sort_order: 4,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/communication',
-//         label: 'Communication',
-//         icon: 'MessageSquare',
-//         sort_order: 5,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/shift-summary',
-//         label: 'Shift Summary',
-//         icon: 'Clock',
-//         sort_order: 6,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//     ],
-//   },
-//   {
-//     key: 'entity',
-//     label: 'Entity',
-//     icon: 'Database',
-//     sort_order: 2,
-//     permissions: {
-//       is_allowed: true,
-//       read: true,
-//       create: true,
-//       update: true,
-//       delete: true,
-//     },
-//     children: [
-//       {
-//         key: '/organizations',
-//         label: 'Organization',
-//         icon: 'Building',
-//         sort_order: 1,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/business-units',
-//         label: 'Business Unit',
-//         icon: 'Briefcase',
-//         sort_order: 2,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/locations',
-//         label: 'Location',
-//         icon: 'MapPin',
-//         sort_order: 3,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/sub-locations',
-//         label: 'Sub Location',
-//         icon: 'Map',
-//         sort_order: 4,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/tax-types',
-//         label: 'Tax Type',
-//         icon: 'Receipt',
-//         sort_order: 5,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/ticket-types',
-//         label: 'Ticket Type',
-//         icon: 'Receipt',
-//         sort_order: 5,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/ticket-classes',
-//         label: 'Ticket Class',
-//         icon: 'Receipt',
-//         sort_order: 5,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//     ],
-//   },
-//   {
-//     key: 'access-control',
-//     label: 'Access Control',
-//     icon: 'Shield',
-//     sort_order: 3,
-//     permissions: {
-//       is_allowed: true,
-//       read: true,
-//       create: true,
-//       update: true,
-//       delete: true,
-//     },
-//     children: [
-//       {
-//         key: '/users',
-//         label: 'Users',
-//         icon: 'Users',
-//         sort_order: 1,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/roles',
-//         label: 'Roles',
-//         icon: 'UserCog',
-//         sort_order: 2,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//     ],
-//   },
-//   {
-//     key: 'masters',
-//     label: 'Masters',
-//     icon: 'Settings',
-//     sort_order: 4,
-//     permissions: {
-//       is_allowed: true,
-//       read: true,
-//       create: true,
-//       update: true,
-//       delete: true,
-//     },
-//     children: [
-//       {
-//         key: '/country',
-//         label: 'Country',
-//         icon: 'Globe',
-//         sort_order: 1,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/city',
-//         label: 'City',
-//         icon: 'Building2',
-//         sort_order: 2,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/languages',
-//         label: 'Languages',
-//         icon: 'Globe',
-//         sort_order: 3,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//       {
-//         key: '/currencies',
-//         label: 'Currencies',
-//         icon: 'Currency',
-//         sort_order: 4,
-//         permissions: {
-//           is_allowed: true,
-//           read: true,
-//           create: true,
-//           update: true,
-//           delete: true,
-//         },
-//       },
-//     ],
-//   },
-// ];
-
 const menuSeed: MenuGroup[] = [
   {
     name: 'Customers & Reservations',
@@ -1002,9 +692,55 @@ const menuSeed: MenuGroup[] = [
     ],
   },
   {
-    name: 'Localization',
+    name: 'Entity',
     description: '',
     sort_order: 11,
+    menus: [
+      {
+        key: '/business-units',
+        label: 'Business Units',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/locations',
+        label: 'Locations',
+        icon: 'Building2',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/sub-locations',
+        label: 'Sub Locations',
+        icon: 'Building2',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'Localization',
+    description: '',
+    sort_order: 12,
     menus: [
       {
         key: '/currencies',
@@ -1091,7 +827,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Communication Logs',
     description: '',
-    sort_order: 12,
+    sort_order: 13,
     menus: [
       {
         key: '/email-logs',
@@ -1124,7 +860,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Smart Support',
     description: '',
-    sort_order: 13,
+    sort_order: 14,
     menus: [
       {
         key: '/support-tickets',
@@ -1157,7 +893,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'System',
     description: '',
-    sort_order: 14,
+    sort_order: 15,
     menus: [
       {
         key: '/users',
