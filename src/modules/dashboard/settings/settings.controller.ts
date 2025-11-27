@@ -1,3 +1,4 @@
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { SettingsService } from './settings.service';
 import { Request, Response } from 'express';
 
@@ -15,7 +16,7 @@ export class SettingsController {
         }
     };
 
-    updateSettings = async (req: Request, res: Response) => {
+    updateSettings = async (req: AuthenticatedRequest, res: Response) => {
         try {
             const updated = await settingsService.updateSettings(req);
             return res.success(updated, "Settings updated successfully");
