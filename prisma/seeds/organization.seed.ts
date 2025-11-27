@@ -44,6 +44,40 @@ export async function seedOrganization(
   });
 
   console.log(`✅ Organization seeded: ${org.name}`);
+
+  // Map organization to VAT tax type
+  const vatTaxType = await prisma.tax_type.findFirst({
+    where: { code: 'VAT', is_active: true, is_deleted: false },
+    select: { id: true, name: true, code: true },
+  });
+
+  if (vatTaxType) {
+    console.log('  📊 Mapping organization to VAT tax type...');
+
+    const existingMapping = await prisma.organization_tax_type.findFirst({
+      where: {
+        organization_id: org.id,
+        tax_type_id: vatTaxType.id,
+      },
+    });
+
+    if (!existingMapping) {
+      await prisma.organization_tax_type.create({
+        data: {
+          organization_id: org.id,
+          tax_type_id: vatTaxType.id,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+      console.log(`  ✅ Mapped tax type: ${vatTaxType.name} (${vatTaxType.code})`);
+    } else {
+      console.log(`  ℹ️  VAT tax type already mapped to organization`);
+    }
+  } else {
+    console.log('  ⚠️  VAT tax type not found');
+  }
+
   return org.id;
 }
 
