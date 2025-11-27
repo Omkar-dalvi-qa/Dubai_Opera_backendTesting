@@ -237,7 +237,7 @@ export class CityService {
     //   values: city,
     // };
 
-    return dataToSend;
+    return city;
   }
 
   async createCity(payload: CreateCityPayload) {

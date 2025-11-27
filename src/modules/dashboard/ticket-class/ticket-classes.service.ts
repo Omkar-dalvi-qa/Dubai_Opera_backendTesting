@@ -202,7 +202,7 @@ export class TicketClassService {
     //   values: ticketClass,
     // };
 
-    return dataToSend;
+    return ticketClass;
   }
 
   async createTicketClass(payload: TicketClassPayload, organization_id: string) {

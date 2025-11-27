@@ -198,7 +198,7 @@ export class RolesService {
     //   values: role,
     // };
 
-    return dataToSend;
+    return role;
   }
 
   async createRole(payload: RolePayload, organization_id: string) {
