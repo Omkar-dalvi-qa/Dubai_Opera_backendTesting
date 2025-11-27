@@ -234,7 +234,7 @@ export class TaxTypeService {
     //   values: taxType,
     // };
 
-    return taxType;
+    return dataToSend;
   }
 
   async createTaxType(payload: TaxTypePayload) {

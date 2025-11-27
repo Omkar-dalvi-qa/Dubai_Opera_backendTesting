@@ -58,22 +58,22 @@ export class TicketTypeService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          description: true,
-          valid_from: true,
-          refundable: true,
-          transferable: true,
-          allow_reschedule: true,
-          image_url: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        description: true,
+        valid_from: true,
+        refundable: true,
+        transferable: true,
+        allow_reschedule: true,
+        image_url: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [ticketTypes, total] = await Promise.all([
       prisma.ticket_type.findMany({
@@ -261,7 +261,7 @@ export class TicketTypeService {
     //   values: ticketType,
     // };
 
-    return ticketType;
+    return dataToSend;
   }
 
   async createTicketType(payload: TicketTypePayload, organization_id: string) {
