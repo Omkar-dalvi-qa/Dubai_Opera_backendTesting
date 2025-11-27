@@ -714,17 +714,24 @@ model ticket_type {
 
 model ticket_type_class {
   id              String       @id @default(uuid())
+  id              String       @id @default(uuid())
   ticket_type_id  String
+  ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
   ticket_class_id String
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
+  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
   color String?
+  color String?
 
+  capacity         Int?
   capacity         Int?
   business_unit_id String?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
   location_id String?
   location    location? @relation(fields: [location_id], references: [id])
 
@@ -1193,45 +1200,54 @@ model terminal {
   @@index([status])
 }
 
-model printer_device {
-  id                String   @id @default(uuid())
-  name              String
-  device_type       String   @unique
-  interface         String?
-  device_identifier String?
-  paper_width_mm    Int?     @default(80)
-  dpi               Int?     @default(203)
-  location_id       String?
-  capabilities      Json?
-  sort_order        Int?     @default(0)
-  is_active         Boolean  @default(true)
-  is_deleted        Boolean  @default(false)
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
-
-  print_templates print_template[]
-  print_jobs      print_job[]
-  terminals       terminal_device[]
+model device_type {
+  id              String            @id @default(uuid())
+  name            String            @unique
+  code            String            @unique
+  is_active       Boolean           @default(true)
+  is_deleted      Boolean           @default(false)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+  terminalDevices terminal_device[]
 }
 
+// model printer_device {
+//   id                String   @id @default(uuid())
+//   name              String
+//   device_type       String   @unique
+//   interface         String?
+//   device_identifier String?
+//   paper_width_mm    Int?     @default(80)
+//   dpi               Int?     @default(203)
+//   location_id       String?
+//   capabilities      Json?
+//   sort_order        Int?     @default(0)
+//   is_active         Boolean  @default(true)
+//   is_deleted        Boolean  @default(false)
+//   created_at        DateTime @default(now())
+//   updated_at        DateTime @updatedAt
+
+//   print_templates print_template[]
+//   print_jobs      print_job[]
+//   terminals       terminal_device[]
+// }
+
 model terminal_device {
-  id                String   @id @default(uuid())
-  terminal_id       String
-  printer_device_id String
-  device_role       String
-  is_primary        Boolean  @default(false)
-  sort_order        Int?     @default(0)
-  is_active         Boolean  @default(true)
-  is_deleted        Boolean  @default(false)
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+  id             String   @id @default(uuid())
+  terminal_id    String
+  device_role    String
+  device_type_id String
+  is_primary     Boolean  @default(false)
+  sort_order     Int?     @default(0)
+  is_active      Boolean  @default(true)
+  is_deleted     Boolean  @default(false)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
 
-  terminal       terminal       @relation(fields: [terminal_id], references: [id])
-  printer_device printer_device @relation(fields: [printer_device_id], references: [id])
+  terminal    terminal    @relation(fields: [terminal_id], references: [id])
+  device_type device_type @relation(fields: [device_type_id], references: [id])
 
-  @@unique([terminal_id, printer_device_id, device_role])
   @@index([terminal_id])
-  @@index([printer_device_id])
 }
 
 model print_template {
@@ -1250,7 +1266,6 @@ model print_template {
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
-  printer_device  printer_device?        @relation(fields: [printer_device_id], references: [id])
   layout_elements print_layout_element[]
   print_jobs      print_job[]
 }
@@ -1292,7 +1307,6 @@ model print_job {
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
-  printer_device printer_device?     @relation(fields: [printer_device_id], references: [id])
   print_template print_template?     @relation(fields: [template_id], references: [id])
   ticket         ticket?             @relation(fields: [ticket_id], references: [id])
   transaction    transaction_master? @relation(fields: [transaction_id], references: [id])
