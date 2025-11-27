@@ -11,9 +11,8 @@ export const updateSettingsBodySchema = Joi.object({
     timezone_id: Joi.string().uuid().optional().allow(""),
     country_id: Joi.string().uuid().optional().allow(""),
     city_id: Joi.string().uuid().optional().allow(""),
-
+    tax_type_ids: Joi.array().items(Joi.string().uuid()).optional().allow(""),
     address_line1: Joi.string().optional().allow(""),
-
     is_active: Joi.boolean().optional(),
     smtp_host: Joi.string().optional().allow(""),
     smtp_port: Joi.string().optional().allow(""),
