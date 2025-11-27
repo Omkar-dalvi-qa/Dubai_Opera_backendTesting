@@ -173,45 +173,45 @@ export class LanguageService {
       };
     }
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Language',
-        key: 'language',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'English',
-        },
-        {
-          key: 'code',
-          label: 'Code',
-          type: 'text',
-          required: true,
-          placeholder: 'en',
-        },
-        {
-          key: 'is_translated',
-          label: 'Translated',
-          type: 'switch',
-          required: false,
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: language,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Language',
+    //     key: 'language',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'English',
+    //     },
+    //     {
+    //       key: 'code',
+    //       label: 'Code',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'en',
+    //     },
+    //     {
+    //       key: 'is_translated',
+    //       label: 'Translated',
+    //       type: 'switch',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: language,
+    // };
 
     return language;
   }

@@ -145,62 +145,62 @@ export class TicketClassService {
       };
     }
 
-    const businessUnitOptions = await prisma.business_unit.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        organization_id: organization_id,
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    // const businessUnitOptions = await prisma.business_unit.findMany({
+    //   where: {
+    //     is_deleted: false,
+    //     is_active: true,
+    //     organization_id: organization_id,
+    //   },
+    //   select: {
+    //     id: true,
+    //     name: true,
+    //   },
+    // });
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Ticket Class',
-        key: 'ticket_class',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'business_unit_id',
-          label: 'Business Unit',
-          type: 'select',
-          required: false,
-          placeholder: 'Select business unit',
-          options: businessUnitOptions.map(bu => ({
-            label: bu.name,
-            value: bu.id,
-          })),
-        },
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'VIP',
-        },
-        {
-          key: 'description',
-          label: 'Description',
-          type: 'textarea',
-          required: false,
-          placeholder: 'VIP ticket class with premium benefits',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: ticketClass,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Ticket Class',
+    //     key: 'ticket_class',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'business_unit_id',
+    //       label: 'Business Unit',
+    //       type: 'select',
+    //       required: false,
+    //       placeholder: 'Select business unit',
+    //       options: businessUnitOptions.map(bu => ({
+    //         label: bu.name,
+    //         value: bu.id,
+    //       })),
+    //     },
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'VIP',
+    //     },
+    //     {
+    //       key: 'description',
+    //       label: 'Description',
+    //       type: 'textarea',
+    //       required: false,
+    //       placeholder: 'VIP ticket class with premium benefits',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: ticketClass,
+    // };
 
     return ticketClass;
   }

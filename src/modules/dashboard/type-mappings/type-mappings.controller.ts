@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import {  Response } from 'express';
 
 import { TypeMappingService } from './type-mappings.service';
 import { TicketTypeClassPayload, UpdateTicketTypeClassPayload } from './type-mappings.types';

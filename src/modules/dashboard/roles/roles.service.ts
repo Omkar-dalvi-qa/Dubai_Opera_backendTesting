@@ -164,39 +164,39 @@ export class RolesService {
       };
     }
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Role',
-        key: 'role',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'Admin',
-        },
-        {
-          key: 'description',
-          label: 'Description',
-          type: 'textarea',
-          required: false,
-          placeholder: 'Manages user permissions and system settings',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: role,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Role',
+    //     key: 'role',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'Admin',
+    //     },
+    //     {
+    //       key: 'description',
+    //       label: 'Description',
+    //       type: 'textarea',
+    //       required: false,
+    //       placeholder: 'Manages user permissions and system settings',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: role,
+    // };
 
     return role;
   }

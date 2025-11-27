@@ -188,54 +188,54 @@ export class CityService {
       };
     }
 
-    const countryOptions = await prisma.country.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    // const countryOptions = await prisma.country.findMany({
+    //   where: {
+    //     is_deleted: false,
+    //     is_active: true,
+    //   },
+    //   select: {
+    //     id: true,
+    //     name: true,
+    //   },
+    // });
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'City',
-        key: 'city',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'New York',
-        },
-        {
-          key: 'country_id',
-          label: 'Country',
-          type: 'select',
-          required: true,
-          placeholder: 'Select country',
-          options: countryOptions.map(c => ({
-            label: c.name,
-            value: c.id,
-          })),
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: city,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'City',
+    //     key: 'city',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'New York',
+    //     },
+    //     {
+    //       key: 'country_id',
+    //       label: 'Country',
+    //       type: 'select',
+    //       required: true,
+    //       placeholder: 'Select country',
+    //       options: countryOptions.map(c => ({
+    //         label: c.name,
+    //         value: c.id,
+    //       })),
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: city,
+    // };
 
     return city;
   }
