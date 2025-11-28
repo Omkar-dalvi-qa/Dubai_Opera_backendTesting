@@ -1,18 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid()
-  .allow(null, '')
-  .custom(value => {
-    if (value === '') {
-      return null;
-    }
-    return value;
-  })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
-
 const stringOrNull = (max?: number) => {
   let schema = Joi.string()
     .allow(null, '')
@@ -38,7 +25,7 @@ export const priceCardIdParamsSchema = Joi.object({
       Joi.string().uuid({ version: 'uuidv4' }).messages({
         'string.guid': 'must be a valid UUID',
       }),
-      Joi.string().valid('new')
+      Joi.string().valid('new'),
     )
     .required()
     .messages({
@@ -66,20 +53,14 @@ export const getAllPriceCardsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at')
-    .default('created_at')
-    .messages({
-      'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at',
-    }),
+  sortBy: Joi.string().valid('created_at', 'updated_at').default('created_at').messages({
+    'string.base': 'sortBy must be a string',
+    'any.only': 'sortBy must be one of: created_at, updated_at',
+  }),
   sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  business_unit_id: uuidSchema.optional(),
-  location_id: uuidSchema.optional(),
-  sub_location_id: uuidSchema.optional(),
 }).options({ abortEarly: false });
 
 const priceCardClassSchema = Joi.object({
@@ -99,7 +80,7 @@ const priceCardClassSchema = Joi.object({
           'number.positive': 'price must be positive',
           'any.required': 'price is required',
         }),
-      })
+      }),
     )
     .min(1)
     .required()
@@ -110,26 +91,14 @@ const priceCardClassSchema = Joi.object({
 });
 
 export const createPriceCardBodySchema = Joi.object({
-  business_unit_id: Joi.string().uuid().required().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
-    'any.required': 'business_unit_id is required',
+  name: Joi.string().min(3).max(255).required().messages({
+    'string.base': 'name must be a string',
+    'string.min': 'name must be at least 3 characters long',
+    'string.max': 'name must not exceed 255 characters',
+    'any.required': 'name is required',
   }),
-  location_id: uuidSchema.optional(),
-  sub_location_id: uuidSchema.optional(),
-  capacity_business_unit: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_business_unit must be a number',
-    'number.integer': 'capacity_business_unit must be an integer',
-    'number.min': 'capacity_business_unit must be at least 0',
-  }),
-  capacity_location: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_location must be a number',
-    'number.integer': 'capacity_location must be an integer',
-    'number.min': 'capacity_location must be at least 0',
-  }),
-  capacity_sub_location: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_sub_location must be a number',
-    'number.integer': 'capacity_sub_location must be an integer',
-    'number.min': 'capacity_sub_location must be at least 0',
+  description: stringOrNull(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
   }),
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().default(true).messages({
@@ -142,29 +111,13 @@ export const createPriceCardBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updatePriceCardBodySchema = Joi.object({
-  business_unit_id: Joi.string().uuid().optional().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
+  name: Joi.string().min(3).max(255).optional().messages({
+    'string.base': 'name must be a string',
+    'string.min': 'name must be at least 3 characters long',
+    'string.max': 'name must not exceed 255 characters',
   }),
-  location_id: Joi.string().uuid().optional().messages({
-    'string.guid': 'location_id must be a valid UUID',
-  }),
-  sub_location_id: Joi.string().uuid().optional().messages({
-    'string.guid': 'sub_location_id must be a valid UUID',
-  }),
-  capacity_business_unit: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_business_unit must be a number',
-    'number.integer': 'capacity_business_unit must be an integer',
-    'number.min': 'capacity_business_unit must be at least 0',
-  }),
-  capacity_location: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_location must be a number',
-    'number.integer': 'capacity_location must be an integer',
-    'number.min': 'capacity_location must be at least 0',
-  }),
-  capacity_sub_location: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'capacity_sub_location must be a number',
-    'number.integer': 'capacity_sub_location must be an integer',
-    'number.min': 'capacity_sub_location must be at least 0',
+  description: stringOrNull(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
   }),
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().optional().messages({
@@ -179,4 +132,3 @@ export const updatePriceCardBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

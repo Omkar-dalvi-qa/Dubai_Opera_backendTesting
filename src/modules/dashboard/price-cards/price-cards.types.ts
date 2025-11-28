@@ -1,11 +1,7 @@
 export interface PriceCard {
   id: string;
-  business_unit_id: string;
-  location_id: string | null;
-  sub_location_id: string | null;
-  capacity_business_unit: number | null;
-  capacity_location: number | null;
-  capacity_sub_location: number | null;
+  name: string;
+  description?: string | null;
   color: string | null;
   is_active: boolean;
   is_deleted: boolean;
@@ -43,9 +39,6 @@ export interface GetAllPriceCardsParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
-  business_unit_id?: string | null;
-  location_id?: string | null;
-  sub_location_id?: string | null;
 }
 
 export interface PriceCardClassPayload {
@@ -57,24 +50,16 @@ export interface PriceCardClassPayload {
 }
 
 export interface CreatePriceCardPayload {
-  business_unit_id: string;
-  location_id?: string | null;
-  sub_location_id?: string | null;
-  capacity_business_unit?: number | null;
-  capacity_location?: number | null;
-  capacity_sub_location?: number | null;
+  name: string;
+  description?: string | null;
   color?: string | null;
   is_active?: boolean;
   classes: PriceCardClassPayload[];
 }
 
 export interface UpdatePriceCardPayload {
-  business_unit_id?: string;
-  location_id?: string | null;
-  sub_location_id?: string | null;
-  capacity_business_unit?: number | null;
-  capacity_location?: number | null;
-  capacity_sub_location?: number | null;
+  name?: string;
+  description?: string | null;
   color?: string | null;
   is_active?: boolean;
   classes?: PriceCardClassPayload[];

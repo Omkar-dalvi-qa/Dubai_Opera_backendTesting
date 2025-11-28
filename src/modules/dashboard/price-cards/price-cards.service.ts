@@ -8,29 +8,14 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class PriceCardService {
-  async getAllPriceCards(params: GetAllPriceCardsParams, organization_id: string) {
-    const {
-      page,
-      limit,
-      search,
-      sort,
-      is_all,
-      is_limited,
-      business_unit_id,
-      location_id,
-      sub_location_id,
-    } = params;
+  async getAllPriceCards(params: GetAllPriceCardsParams) {
+    const { page, limit, search, sort, is_all, is_limited } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
       searchFields: [{ field: 'color' }],
-      filterFields: [
-        { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
-        { key: 'location_id', field: 'location_id', type: 'string' },
-        { key: 'sub_location_id', field: 'sub_location_id', type: 'string' },
-      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -42,60 +27,22 @@ export class PriceCardService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
-      business_unit: {
-        organization_id: organization_id,
-      },
     };
-
-    if (business_unit_id) {
-      where.business_unit_id = business_unit_id;
-    }
-    if (location_id) {
-      where.location_id = location_id;
-    }
-    if (sub_location_id) {
-      where.sub_location_id = sub_location_id;
-    }
 
     const selectFields = is_limited
       ? {
           id: true,
-          business_unit_id: true,
-          location_id: true,
-          sub_location_id: true,
+          name: true,
           color: true,
           is_active: true,
         }
       : {
           id: true,
-          business_unit_id: true,
-          location_id: true,
-          sub_location_id: true,
-          capacity_business_unit: true,
-          capacity_location: true,
-          capacity_sub_location: true,
+          name: true,
           color: true,
           is_active: true,
           created_at: true,
           updated_at: true,
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          sub_location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
           priceCardClasses: {
             select: {
               ticket_class: {
@@ -121,12 +68,7 @@ export class PriceCardService {
 
     const transformedPriceCards = priceCards.map(pc => ({
       id: pc.id,
-      business_unit: pc.business_unit?.name,
-      location: pc.location?.name,
-      sub_location: pc.sub_location?.name,
-      capacity_business_unit: pc.capacity_business_unit,
-      capacity_location: pc.capacity_location,
-      capacity_sub_location: pc.capacity_sub_location,
+      name: pc.name,
       color: pc.color,
       classes: pc.priceCardClasses?.map((pc: any) => pc?.ticket_class?.name) ?? [],
       is_active: pc.is_active,
@@ -158,21 +100,6 @@ export class PriceCardService {
               },
             ],
           },
-          {
-            key: 'business_unit_id',
-            label: 'Business Unit',
-            type: 'string',
-          },
-          {
-            key: 'location_id',
-            label: 'Location',
-            type: 'string',
-          },
-          {
-            key: 'sub_location_id',
-            label: 'Sub Location',
-            type: 'string',
-          },
         ],
       },
       tableHeader: [
@@ -184,25 +111,11 @@ export class PriceCardService {
           sortable: false,
         },
         {
-          key: 'business_unit',
-          title: 'Business Unit',
+          key: 'name',
+          title: 'Name',
           type: 'text',
           width: 150,
-          sortable: false,
-        },
-        {
-          key: 'location',
-          title: 'Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'sub_location',
-          title: 'Sub Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
+          sortable: true,
         },
         {
           key: 'classes',
@@ -225,36 +138,15 @@ export class PriceCardService {
     return { priceCards: dataToSend, total };
   }
 
-  async getPriceCardById(id: string, organization_id: string) {
+  async getPriceCardById(id: string) {
     let priceCard = {};
     if (id !== 'new') {
       const priceCardData = await prisma.price_card.findFirst({
         where: {
           id,
           is_deleted: false,
-          business_unit: {
-            organization_id: organization_id,
-          },
         },
         include: {
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          sub_location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
           priceCardClasses: {
             include: {
               ticket_class: {
@@ -284,12 +176,8 @@ export class PriceCardService {
 
       const transformedPriceCard = {
         id: priceCardData.id,
-        business_unit_id: priceCardData.business_unit_id,
-        location_id: priceCardData.location_id,
-        sub_location_id: priceCardData.sub_location_id,
-        capacity_business_unit: priceCardData.capacity_business_unit,
-        capacity_location: priceCardData.capacity_location,
-        capacity_sub_location: priceCardData.capacity_sub_location,
+        name: priceCardData.name,
+        description: priceCardData.description,
         color: priceCardData.color,
         classes: priceCardData.priceCardClasses.map(pc => ({
           ticket_class_id: pc.ticket_class_id,
@@ -307,63 +195,7 @@ export class PriceCardService {
   }
 
   async createPriceCard(payload: CreatePriceCardPayload, organization_id: string) {
-    const {
-      business_unit_id,
-      location_id,
-      sub_location_id,
-      capacity_business_unit,
-      capacity_location,
-      capacity_sub_location,
-      color,
-      is_active = true,
-      classes,
-    } = payload;
-
-    // Validate business unit exists and belongs to organization
-    const businessUnit = await prisma.business_unit.findFirst({
-      where: {
-        id: business_unit_id,
-        is_deleted: false,
-        organization_id: organization_id,
-      },
-    });
-
-    if (!businessUnit) {
-      throw new Error('Business unit not found');
-    }
-
-    // Validate location exists and belongs to business unit (if provided)
-    if (location_id) {
-      const location = await prisma.location.findFirst({
-        where: {
-          id: location_id,
-          is_deleted: false,
-          business_unit_id: business_unit_id,
-        },
-      });
-
-      if (!location) {
-        throw new Error('Location not found');
-      }
-
-      // Validate sub location exists and belongs to location (if provided)
-      if (sub_location_id) {
-        const subLocation = await prisma.sub_location.findFirst({
-          where: {
-            id: sub_location_id,
-            is_deleted: false,
-            location_id: location_id,
-          },
-        });
-
-        if (!subLocation) {
-          throw new Error('Sub location not found');
-        }
-      }
-    } else if (sub_location_id) {
-      // If sub_location_id is provided but location_id is not, that's invalid
-      throw new Error('Sub location requires a location');
-    }
+    const { name, description, color, is_active = true, classes } = payload;
 
     // Validate ticket classes and ticket types
     for (const cardClass of classes) {
@@ -397,12 +229,8 @@ export class PriceCardService {
     // Create price card with nested relations
     const priceCard = await prisma.price_card.create({
       data: {
-        business_unit_id,
-        location_id: location_id ?? null,
-        sub_location_id: sub_location_id ?? null,
-        capacity_business_unit: capacity_business_unit ?? null,
-        capacity_location: capacity_location ?? null,
-        capacity_sub_location: capacity_sub_location ?? null,
+        name,
+        description,
         color: color ?? null,
         is_active,
         is_deleted: false,
@@ -419,24 +247,6 @@ export class PriceCardService {
         },
       },
       include: {
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
         priceCardClasses: {
           include: {
             ticket_class: {
@@ -468,9 +278,6 @@ export class PriceCardService {
       where: {
         id,
         is_deleted: false,
-        business_unit: {
-          organization_id: organization_id,
-        },
       },
     });
 
@@ -480,79 +287,11 @@ export class PriceCardService {
 
     const updateData: any = {};
 
-    // Validate and update business unit if provided
-    if (payload.business_unit_id !== undefined) {
-      const businessUnit = await prisma.business_unit.findFirst({
-        where: {
-          id: payload.business_unit_id,
-          is_deleted: false,
-          organization_id: organization_id,
-        },
-      });
-
-      if (!businessUnit) {
-        throw new Error('Business unit not found');
-      }
-      updateData.business_unit_id = payload.business_unit_id;
+    if (payload.name !== undefined) {
+      updateData.name = payload.name;
     }
-
-    // Validate and update location if provided
-    if (payload.location_id !== undefined) {
-      if (payload.location_id === null) {
-        // Allow setting location_id to null
-        updateData.location_id = null;
-        // If location is null, sub_location should also be null
-        updateData.sub_location_id = null;
-      } else {
-        const businessUnitId = payload.business_unit_id ?? existingPriceCard.business_unit_id;
-        const location = await prisma.location.findFirst({
-          where: {
-            id: payload.location_id,
-            is_deleted: false,
-            business_unit_id: businessUnitId,
-          },
-        });
-
-        if (!location) {
-          throw new Error('Location not found');
-        }
-        updateData.location_id = payload.location_id;
-      }
-    }
-
-    // Validate and update sub location if provided
-    if (payload.sub_location_id !== undefined) {
-      if (payload.sub_location_id === null) {
-        // Allow setting sub_location_id to null
-        updateData.sub_location_id = null;
-      } else {
-        const locationId = payload.location_id ?? existingPriceCard.location_id ?? null;
-        if (!locationId) {
-          throw new Error('Sub location requires a location');
-        }
-        const subLocation = await prisma.sub_location.findFirst({
-          where: {
-            id: payload.sub_location_id,
-            is_deleted: false,
-            location_id: locationId,
-          },
-        });
-
-        if (!subLocation) {
-          throw new Error('Sub location not found');
-        }
-        updateData.sub_location_id = payload.sub_location_id;
-      }
-    }
-
-    if (payload.capacity_business_unit !== undefined) {
-      updateData.capacity_business_unit = payload.capacity_business_unit ?? null;
-    }
-    if (payload.capacity_location !== undefined) {
-      updateData.capacity_location = payload.capacity_location ?? null;
-    }
-    if (payload.capacity_sub_location !== undefined) {
-      updateData.capacity_sub_location = payload.capacity_sub_location ?? null;
+    if (payload.description !== undefined) {
+      updateData.description = payload.description ?? null;
     }
     if (payload.color !== undefined) {
       updateData.color = payload.color ?? null;
@@ -638,14 +377,11 @@ export class PriceCardService {
     return updatedPriceCard;
   }
 
-  async deletePriceCard(id: string, organization_id: string) {
+  async deletePriceCard(id: string) {
     const existingPriceCard = await prisma.price_card.findFirst({
       where: {
         id,
         is_deleted: false,
-        business_unit: {
-          organization_id: organization_id,
-        },
       },
     });
 

@@ -9,34 +9,16 @@ const priceCardService = new PriceCardService();
 export class PriceCardController {
   async getAllPriceCards(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-        business_unit_id,
-        location_id,
-        sub_location_id,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
-      const organization_id = req.user.data_scope.organization;
-
-      const { priceCards, total } = await priceCardService.getAllPriceCards(
-        {
-          page: Number(page),
-          limit: Number(limit),
-          search: String(search),
-          is_all: Boolean(is_all),
-          sort: String(sort),
-          is_limited: Boolean(is_limited),
-          business_unit_id: business_unit_id ? String(business_unit_id) : null,
-          location_id: location_id ? String(location_id) : null,
-          sub_location_id: sub_location_id ? String(sub_location_id) : null,
-        },
-        organization_id,
-      );
+      const { priceCards, total } = await priceCardService.getAllPriceCards({
+        page: Number(page),
+        limit: Number(limit),
+        search: String(search),
+        is_all: Boolean(is_all),
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
+      });
 
       if (is_all) {
         res.success(priceCards.data, 'Price cards fetched successfully');
@@ -58,8 +40,7 @@ export class PriceCardController {
   async getPriceCardById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const organization_id = req.user.data_scope.organization;
-      const priceCard = await priceCardService.getPriceCardById(String(id), organization_id);
+      const priceCard = await priceCardService.getPriceCardById(String(id));
       res.success(priceCard, 'Price card found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -96,12 +77,10 @@ export class PriceCardController {
   async deletePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const organization_id = req.user.data_scope.organization;
-      const priceCard = await priceCardService.deletePriceCard(String(id), organization_id);
+      const priceCard = await priceCardService.deletePriceCard(String(id));
       res.success(priceCard, 'Price card deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
 }
-

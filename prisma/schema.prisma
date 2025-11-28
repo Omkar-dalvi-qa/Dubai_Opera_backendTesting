@@ -427,7 +427,7 @@ model business_unit {
 
   // ticketTypeClasses ticket_type_class[]
   timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  // priceCards     price_card[]
 }
 
 model business_unit_role_mapper {
@@ -542,7 +542,7 @@ model location {
 
   // ticketTypeClasses ticket_type_class[]
   timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  // priceCards     price_card[]
 }
 
 model sub_location {
@@ -567,7 +567,7 @@ model sub_location {
 
   // ticketTypeClasses ticket_type_class[]
   timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  // priceCards     price_card[]
 }
 
 // =======================================================
@@ -730,51 +730,22 @@ model ticket_type {
   @@unique([name, organization_id, is_deleted])
 }
 
-// model ticket_type_class {
-//   id              String       @id @default(uuid())
-//   ticket_type_id  String
-//   ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
-//   ticket_class_id String
-//   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
-
-//   color String?
-
-//   capacity_business_unit Int?
-//   capacity_location      Int?
-//   capacity_sub_location  Int?
-
-//   business_unit_id String?
-//   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-
-//   location_id String?
-//   location    location? @relation(fields: [location_id], references: [id])
-
-//   sub_location_id String?
-//   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
-
-//   is_active    Boolean        @default(true)
-//   is_deleted   Boolean        @default(false)
-//   created_at   DateTime       @default(now())
-//   updated_at   DateTime       @updatedAt
-//   // pricingRules pricing_rule[]
-
-//   @@unique([ticket_type_id, ticket_class_id, business_unit_id, location_id, sub_location_id, is_deleted], name: "ticket_type_class_unique")
-// }
-
 model price_card {
-  id               String        @id @default(uuid())
-  business_unit_id String
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+  id          String  @id @default(uuid())
+  name        String
+  description String?
+  // business_unit_id String
+  // business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
-  location    location? @relation(fields: [location_id], references: [id])
+  // location_id String?
+  // location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String?
-  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+  // sub_location_id String?
+  // sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  capacity_business_unit Int?
-  capacity_location      Int?
-  capacity_sub_location  Int?
+  // capacity_business_unit Int?
+  // capacity_location      Int?
+  // capacity_sub_location  Int?
 
   color String?
 
@@ -936,27 +907,27 @@ enum price_channel {
 // ---------- CORE PRODUCT MODELS ----------
 
 model product {
-  id               Int            @id @default(autoincrement())
-  product_type     product_type   @map("product_type")
-  sku              String         @unique
-  name             String
-  description      String?
-  shortDescription String?        @map("short_description")
-  basePrice        Decimal        @map("base_price") @db.Decimal(10, 2)
-  isTaxInclusive   Boolean        @default(true) @map("is_tax_inclusive")
-  status           product_status
-  isDeleted        Boolean        @default(false) @map("is_deleted")
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
+  id                Int            @id @default(autoincrement())
+  product_type      product_type
+  sku               String         @unique
+  name              String
+  description       String?
+  short_description String?
+  base_price        Decimal        @db.Decimal(10, 2)
+  is_tax_inclusive  Boolean        @default(true)
+  status            product_status
+  is_deleted        Boolean        @default(false)
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
 
   // Relations
   images                 product_image[]
-  productCategories      product_category[]
-  ProductAttributeValues product_attribute_value[]
-  productAddons          product_addon[]
+  // productCategories      product_category[]
+  product_attribute_value product_attribute_value[]
+  product_addon          product_addon[]
   prices                 product_price[]
 
-  attributeValues attribute_value[]
+  attribute_value attribute_value[]
 
   bundles bundle[] @relation("ChildProduct")
 
@@ -981,27 +952,27 @@ model product_image {
 
 // ---------- CATEGORIES / TAXONOMY ----------
 
-model category {
-  id       Int    @id @default(autoincrement())
-  name     String
-  slug     String @unique
-  parentId Int?   @map("parent_id")
+// model category {
+//   id       Int    @id @default(autoincrement())
+//   name     String
+//   slug     String @unique
+//   parentId Int?   @map("parent_id")
 
-  parent   category?  @relation("CategoryToParent", fields: [parentId], references: [id])
-  children category[] @relation("CategoryToParent")
+//   parent   category?  @relation("CategoryToParent", fields: [parentId], references: [id])
+//   children category[] @relation("CategoryToParent")
 
-  productCategories product_category[]
-}
+//   // productCategories product_category[]
+// }
 
-model product_category {
-  productId  Int
-  categoryId Int
+// model product_category {
+//   productId  Int
+//   categoryId Int
 
-  product  product  @relation(fields: [productId], references: [id])
-  category category @relation(fields: [categoryId], references: [id])
+//   product  product  @relation(fields: [productId], references: [id])
+//   category category @relation(fields: [categoryId], references: [id])
 
-  @@id([productId, categoryId])
-}
+//   @@id([productId, categoryId])
+// }
 
 // ---------- ATTRIBUTES & VALUES ----------
 
