@@ -1,3 +1,4 @@
+import { formatTimeToString } from '@/utils/commonFunctions';
 import { prisma } from '../../../config/prisma';
 import {
   GetAllTimeSlotRangesParams,
@@ -30,11 +31,7 @@ export class TimeSlotRangeService {
         location_id,
         sub_location_id,
       },
-      searchFields: [
-        { field: 'name' },
-        { field: 'start_time' },
-        { field: 'end_time' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'start_time' }, { field: 'end_time' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
@@ -195,6 +192,8 @@ export class TimeSlotRangeService {
       ],
       data: timeSlotRanges.map((range: any) => ({
         ...range,
+        start_time: formatTimeToString(range.start_time),
+        end_time: formatTimeToString(range.end_time),
         business_unit: range.business_unit?.name || null,
         location: range.location?.name || null,
         sub_location: range.sub_location?.name || null,
@@ -234,14 +233,6 @@ export class TimeSlotRangeService {
       if (!timeSlotRangeData) {
         throw new Error('Time slot range not found');
       }
-
-      // Convert DateTime to time string (HH:MM format)
-      const formatTimeToString = (dateTime: Date | null): string | null => {
-        if (!dateTime) return null;
-        const hours = dateTime.getHours().toString().padStart(2, '0');
-        const minutes = dateTime.getMinutes().toString().padStart(2, '0');
-        return `${hours}:${minutes}`;
-      };
 
       timeSlotRange = {
         ...timeSlotRangeData,
@@ -591,4 +582,3 @@ export class TimeSlotRangeService {
     return deletedTimeSlotRange;
   }
 }
-

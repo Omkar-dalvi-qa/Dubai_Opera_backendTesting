@@ -105,3 +105,12 @@ export const isSubLocationUser = (data_scope: UserDataScope) => {
   }
   return false;
 };
+
+
+ // Convert DateTime to time string (HH:MM format)
+ export const formatTimeToString = (dateTime: Date | null): string | null => {
+  if (!dateTime) return null;
+  const hours = dateTime.getHours().toString().padStart(2, '0');
+  const minutes = dateTime.getMinutes().toString().padStart(2, '0');
+  return `${hours}:${minutes}`;
+};
