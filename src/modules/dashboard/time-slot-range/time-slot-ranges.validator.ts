@@ -1,5 +1,11 @@
 import Joi from 'joi';
 
+const uuidSchema = Joi.string()
+  .uuid({ version: 'uuidv4' })
+  .messages({
+    'string.guid': 'must be a valid UUID',
+  });
+
 const timeStringSchema = Joi.string()
   .pattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   .messages({
@@ -44,6 +50,9 @@ export const getAllTimeSlotRangesQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
+  business_unit_id: uuidSchema.optional(),
+  location_id: uuidSchema.optional(),
+  sub_location_id: uuidSchema.optional(),
 }).options({ abortEarly: false });
 
 export const createTimeSlotRangeBodySchema = Joi.object({
@@ -62,10 +71,35 @@ export const createTimeSlotRangeBodySchema = Joi.object({
     'any.required': 'end_time is required',
     'string.empty': 'end_time cannot be empty',
   }),
+  business_unit_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+  }),
+  location_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'location_id must be a valid UUID',
+  }),
+  sub_location_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'sub_location_id must be a valid UUID',
+  }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    // Validate hierarchy: if sub_location_id is provided, location_id must be provided
+    if (value.sub_location_id && !value.location_id) {
+      return helpers.error('any.custom', {
+        message: 'sub_location_id requires location_id',
+      });
+    }
+    // Validate hierarchy: if location_id is provided, business_unit_id must be provided
+    if (value.location_id && !value.business_unit_id) {
+      return helpers.error('any.custom', {
+        message: 'location_id requires business_unit_id',
+      });
+    }
+    return value;
+  })
+  .options({ abortEarly: false });
 
 export const updateTimeSlotRangeBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).optional().messages({
@@ -75,6 +109,15 @@ export const updateTimeSlotRangeBodySchema = Joi.object({
   }),
   start_time: timeStringSchema.optional(),
   end_time: timeStringSchema.optional(),
+  business_unit_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+  }),
+  location_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'location_id must be a valid UUID',
+  }),
+  sub_location_id: uuidSchema.allow(null).optional().messages({
+    'string.guid': 'sub_location_id must be a valid UUID',
+  }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),

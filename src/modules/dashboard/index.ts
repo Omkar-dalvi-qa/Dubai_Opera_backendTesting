@@ -22,10 +22,11 @@ import currencyRoutes from '@/modules/dashboard/currency/currency.route';
 import supportTicketRoute from '@/modules/dashboard/support-ticket/support-ticket.route';
 import settingsRoute from '@/modules/dashboard/settings/settings.route';
 import timezoneRoute from '@/modules/dashboard/timezone/timezone.route';
-import typeMappingsRoute from '@/modules/dashboard/type-mappings/type-mappings.route';
+// import typeMappingsRoute from '@/modules/dashboard/type-mappings/type-mappings.route';
 import deviceTypeRoute from '@/modules/dashboard/device-type/device-type.route';
 import deviceRoute from '@/modules/dashboard/device/device.route';
 import terminalRoute from '@/modules/dashboard/terminal/terminal.route';
+import priceCardsRoute from '@/modules/dashboard/price-cards/price-cards.route';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ router.use('/aggregators', aggregatorRoutes);
 router.use('/ticket-classes', ticketClassRoutes);
 router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
-router.use('/time-slot-ranges', timeSlotRangeRoutes);
+router.use('/time-slots', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
@@ -52,9 +53,10 @@ router.use('/upload', uploadRoutes);
 router.use('/support-tickets', supportTicketRoute);
 router.use('/settings', settingsRoute);
 router.use('/timezones', timezoneRoute);
-router.use('/type-mappings', typeMappingsRoute);
+// router.use('/type-mappings', typeMappingsRoute);
 router.use('/device-types', deviceTypeRoute);
 router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
+router.use('/price-cards', priceCardsRoute);
 
 export default router;

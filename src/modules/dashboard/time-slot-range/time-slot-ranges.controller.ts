@@ -15,6 +15,9 @@ export class TimeSlotRangeController {
         is_all,
         sort = 'created_at:desc',
         is_limited,
+        business_unit_id,
+        location_id,
+        sub_location_id,
       } = req.query;
 
       const { timeSlotRanges, total } = await timeSlotRangeService.getAllTimeSlotRanges({
@@ -24,6 +27,9 @@ export class TimeSlotRangeController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
+        location_id: location_id ? String(location_id) : undefined,
+        sub_location_id: sub_location_id ? String(sub_location_id) : undefined,
       });
 
       if (is_all) {
@@ -61,6 +67,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.createTimeSlotRange(payload);
       res.created(timeSlotRange, 'Time slot range created successfully');
     } catch (error) {
+      console.log('error===>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -72,6 +79,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.updateTimeSlotRange(Number(id), payload);
       res.success(timeSlotRange, 'Time slot range updated successfully');
     } catch (error) {
+      console.log('error===>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -82,6 +90,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.deleteTimeSlotRange(Number(id));
       res.success(timeSlotRange, 'Time slot range deleted successfully');
     } catch (error) {
+      console.log('error===>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
