@@ -228,7 +228,7 @@ export class SubLocationService {
       values: subLocation,
     };
 
-    return dataToSend;
+    return subLocation;
   }
 
   async createSubLocation(payload: CreateSubLocationPayload) {

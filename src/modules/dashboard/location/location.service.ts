@@ -310,7 +310,7 @@ export class LocationService {
       values: locationData,
     };
 
-    return dataToSend;
+    return locationData;
   }
 
   async createLocation(payload: CreateLocationPayload) {

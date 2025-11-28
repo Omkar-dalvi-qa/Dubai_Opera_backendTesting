@@ -300,7 +300,7 @@ export class BusinessUnitService {
       values: businessUnit,
     };
 
-    return dataToSend;
+    return businessUnit;
   }
 
   async createBusinessUnit(payload: CreateBusinessUnitPayload, organization_id: string) {
