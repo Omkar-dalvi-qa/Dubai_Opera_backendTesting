@@ -26,6 +26,7 @@ import typeMappingsRoute from '@/modules/dashboard/type-mappings/type-mappings.r
 import deviceTypeRoute from '@/modules/dashboard/device-type/device-type.route';
 import deviceRoute from '@/modules/dashboard/device/device.route';
 import terminalRoute from '@/modules/dashboard/terminal/terminal.route';
+import priceCardsRoute from '@/modules/dashboard/price-cards/price-cards.route';
 
 const router = Router();
 
@@ -56,5 +57,6 @@ router.use('/type-mappings', typeMappingsRoute);
 router.use('/device-types', deviceTypeRoute);
 router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
+router.use('/price-cards', priceCardsRoute);
 
 export default router;
