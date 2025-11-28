@@ -918,8 +918,12 @@ model category {
   slug     String @unique
   parentId Int?   @map("parent_id")
 
-  parent   category?  @relation("CategoryToParent", fields: [parentId], references: [id])
-  children category[] @relation("CategoryToParent")
+  parent     category?  @relation("CategoryToParent", fields: [parentId], references: [id])
+  children   category[] @relation("CategoryToParent")
+  is_active  Boolean    @default(true) @map("is_active")
+  is_deleted Boolean    @default(false) @map("is_deleted")
+  created_at DateTime   @default(now()) @map("created_at")
+  updated_at DateTime   @updatedAt @map("updated_at")
 
   productCategories product_category[]
 }
@@ -991,6 +995,7 @@ model product_addon {
 
   @@id([product_id, addon_id])
 }
+
 model bundle {
   bundle_id         Int
   parent_product_id Int
@@ -1175,7 +1180,6 @@ enum WeekDay {
   SAT
   SUN
 }
-
 
 // ---------- STOCK MANAGEMENT ----------
 
