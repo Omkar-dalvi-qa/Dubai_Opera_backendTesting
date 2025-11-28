@@ -96,6 +96,16 @@ export class PriceCardService {
               name: true,
             },
           },
+          priceCardClasses: {
+            select: {
+              ticket_class: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
         };
 
     const [priceCards, total] = await Promise.all([
@@ -108,6 +118,21 @@ export class PriceCardService {
       }),
       prisma.price_card.count({ where }),
     ]);
+
+    const transformedPriceCards = priceCards.map(pc => ({
+      id: pc.id,
+      business_unit: pc.business_unit?.name,
+      location: pc.location?.name,
+      sub_location: pc.sub_location?.name,
+      capacity_business_unit: pc.capacity_business_unit,
+      capacity_location: pc.capacity_location,
+      capacity_sub_location: pc.capacity_sub_location,
+      color: pc.color,
+      classes: pc.priceCardClasses?.map((pc: any) => pc?.ticket_class?.name) ?? [],
+      is_active: pc.is_active,
+      created_at: pc.created_at,
+      updated_at: pc.updated_at,
+    }));
 
     const dataToSend = {
       pageHeader: {
@@ -152,6 +177,13 @@ export class PriceCardService {
       },
       tableHeader: [
         {
+          key: 'color',
+          title: 'Color',
+          type: 'text',
+          width: 100,
+          sortable: false,
+        },
+        {
           key: 'business_unit',
           title: 'Business Unit',
           type: 'text',
@@ -173,10 +205,10 @@ export class PriceCardService {
           sortable: false,
         },
         {
-          key: 'color',
-          title: 'Color',
-          type: 'text',
-          width: 100,
+          key: 'classes',
+          title: 'Classes',
+          type: 'badge',
+          width: 150,
           sortable: false,
         },
         {
@@ -186,22 +218,8 @@ export class PriceCardService {
           width: 100,
           sortable: true,
         },
-        {
-          key: 'created_at',
-          title: 'Created At',
-          type: 'date',
-          width: 150,
-          sortable: true,
-        },
-        {
-          key: 'updated_at',
-          title: 'Updated At',
-          type: 'date',
-          width: 150,
-          sortable: true,
-        },
       ],
-      data: priceCards,
+      data: is_limited ? priceCards : transformedPriceCards,
     };
 
     return { priceCards: dataToSend, total };
