@@ -36,7 +36,7 @@ export class LocationController {
   async getLocationById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const location = await locationService.getLocationById(String(id), req.user);
+      const location = await locationService.getLocationById(String(id));
       res.success(location, 'Location found successfully');
     } catch (error) {
       console.log("getLocationById error:", error);

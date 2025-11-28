@@ -158,9 +158,9 @@ export class SubLocationService {
     return { subLocations: dataToSend, total };
   }
 
-  async getSubLocationById(id: string, user: AuthenticatedRequest['user']) {
+  async getSubLocationById(id: string) {
     let subLocation = {};
-    const { location, business_unit } = user.data_scope;
+    // const { location, business_unit } = user.data_scope;
     if (id !== 'new') {
       const subLocationData = await prisma.sub_location.findFirst({
         where: { id, is_deleted: false },
@@ -175,58 +175,58 @@ export class SubLocationService {
       };
     }
 
-    const locationOptions = await prisma.location.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        ...(isLocationUser(user.data_scope) ? { id: { in: location } } : {}),
-        ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
-        ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    // const locationOptions = await prisma.location.findMany({
+    //   where: {
+    //     is_deleted: false,
+    //     is_active: true,
+    //     ...(isLocationUser(user.data_scope) ? { id: { in: location } } : {}),
+    //     ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+    //     ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+    //   },
+    //   select: {
+    //     id: true,
+    //     name: true,
+    //   },
+    // });
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Sub Location',
-        key: 'sub_location',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        {
-          key: 'location_id',
-          label: 'Location',
-          type: 'select',
-          required: true,
-          placeholder: 'Select location',
-          options:
-            locationOptions.map(loc => ({
-              label: loc.name,
-              value: loc.id,
-            })) ?? [],
-        },
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'Building A',
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: subLocation,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Sub Location',
+    //     key: 'sub_location',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     {
+    //       key: 'location_id',
+    //       label: 'Location',
+    //       type: 'select',
+    //       required: true,
+    //       placeholder: 'Select location',
+    //       options:
+    //         locationOptions.map(loc => ({
+    //           label: loc.name,
+    //           value: loc.id,
+    //         })) ?? [],
+    //     },
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'Building A',
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: subLocation,
+    // };
 
     return subLocation;
   }

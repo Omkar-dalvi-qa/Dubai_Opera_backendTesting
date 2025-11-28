@@ -36,7 +36,7 @@ export class BusinessUnitController {
   async getBusinessUnitById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const businessUnit = await businessUnitService.getBusinessUnitById(String(id), req.user.organization_id);
+      const businessUnit = await businessUnitService.getBusinessUnitById(String(id));
       res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
       console.log('getBusinessUnitById error:', error);

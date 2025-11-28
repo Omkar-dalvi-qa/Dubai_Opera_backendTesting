@@ -158,7 +158,7 @@ export class BusinessUnitService {
     return { businessUnits: dataToSend, total };
   }
 
-  async getBusinessUnitById(id: string, organization_id: string) {
+  async getBusinessUnitById(id: string) {
     let businessUnit = {};
     if (id !== 'new') {
       const businessUnitData = await prisma.business_unit.findFirst({
@@ -193,112 +193,112 @@ export class BusinessUnitService {
       };
     }
 
-    const roles = await prisma.roles.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        organization_id: organization_id,
-      },
-    });
+    // const roles = await prisma.roles.findMany({
+    //   where: {
+    //     is_deleted: false,
+    //     is_active: true,
+    //     organization_id: organization_id,
+    //   },
+    // });
 
-    const dataToSend = {
-      pageHeader: {
-        title: 'Business Unit',
-        key: 'business_unit',
-      },
-      formLayout: {
-        type: 'grid',
-        columns: 2,
-      },
-      formFields: [
-        // {
-        //   key: 'organization_id',
-        //   label: 'Organization',
-        //   type: 'select',
-        //   required: true,
-        // },
-        {
-          key: 'roles',
-          label: 'Roles',
-          type: 'multi-select',
-          required: true,
-          placeholder: 'Select roles',
-          options: roles.map(r => ({
-            label: r.name,
-            value: r.id,
-          })),
-        },
-        {
-          key: 'name',
-          label: 'Name',
-          type: 'text',
-          required: true,
-          placeholder: 'North Region',
-        },
-        {
-          key: 'code',
-          label: 'Code',
-          type: 'text',
-          required: false,
-          placeholder: 'NR',
-        },
-        {
-          key: 'description',
-          label: 'Description',
-          type: 'textarea',
-          required: false,
-          placeholder: 'Business unit covering northern operations',
-        },
-        {
-          key: 'address_line1',
-          label: 'Address',
-          type: 'text',
-          required: false,
-          placeholder: '123 Main Street',
-        },
-        {
-          key: 'city',
-          label: 'City',
-          type: 'text',
-          required: false,
-          placeholder: 'New York',
-        },
-        {
-          key: 'country',
-          label: 'Country',
-          type: 'text',
-          required: false,
-          placeholder: 'United States',
-        },
-        {
-          key: 'timezone',
-          label: 'Timezone',
-          type: 'text',
-          required: false,
-          placeholder: 'America/New_York',
-        },
-        {
-          key: 'phone_primary',
-          label: 'Phone',
-          type: 'text',
-          required: false,
-          placeholder: '+1234567890',
-        },
-        {
-          key: 'is_franchise',
-          label: 'Franchise',
-          type: 'switch',
-          required: false,
-        },
-        {
-          key: 'is_active',
-          label: 'Status',
-          type: 'switch',
-          required: true,
-        },
-      ],
-      values: businessUnit,
-    };
+    // const dataToSend = {
+    //   pageHeader: {
+    //     title: 'Business Unit',
+    //     key: 'business_unit',
+    //   },
+    //   formLayout: {
+    //     type: 'grid',
+    //     columns: 2,
+    //   },
+    //   formFields: [
+    //     // {
+    //     //   key: 'organization_id',
+    //     //   label: 'Organization',
+    //     //   type: 'select',
+    //     //   required: true,
+    //     // },
+    //     {
+    //       key: 'roles',
+    //       label: 'Roles',
+    //       type: 'multi-select',
+    //       required: true,
+    //       placeholder: 'Select roles',
+    //       options: roles.map(r => ({
+    //         label: r.name,
+    //         value: r.id,
+    //       })),
+    //     },
+    //     {
+    //       key: 'name',
+    //       label: 'Name',
+    //       type: 'text',
+    //       required: true,
+    //       placeholder: 'North Region',
+    //     },
+    //     {
+    //       key: 'code',
+    //       label: 'Code',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'NR',
+    //     },
+    //     {
+    //       key: 'description',
+    //       label: 'Description',
+    //       type: 'textarea',
+    //       required: false,
+    //       placeholder: 'Business unit covering northern operations',
+    //     },
+    //     {
+    //       key: 'address_line1',
+    //       label: 'Address',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: '123 Main Street',
+    //     },
+    //     {
+    //       key: 'city',
+    //       label: 'City',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'New York',
+    //     },
+    //     {
+    //       key: 'country',
+    //       label: 'Country',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'United States',
+    //     },
+    //     {
+    //       key: 'timezone',
+    //       label: 'Timezone',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: 'America/New_York',
+    //     },
+    //     {
+    //       key: 'phone_primary',
+    //       label: 'Phone',
+    //       type: 'text',
+    //       required: false,
+    //       placeholder: '+1234567890',
+    //     },
+    //     {
+    //       key: 'is_franchise',
+    //       label: 'Franchise',
+    //       type: 'switch',
+    //       required: false,
+    //     },
+    //     {
+    //       key: 'is_active',
+    //       label: 'Status',
+    //       type: 'switch',
+    //       required: true,
+    //     },
+    //   ],
+    //   values: businessUnit,
+    // };
 
     return businessUnit;
   }
