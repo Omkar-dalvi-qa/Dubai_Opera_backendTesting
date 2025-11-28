@@ -40,7 +40,7 @@ router.use('/aggregators', aggregatorRoutes);
 router.use('/ticket-classes', ticketClassRoutes);
 router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
-router.use('/time-slot-ranges', timeSlotRangeRoutes);
+router.use('/time-slots', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
