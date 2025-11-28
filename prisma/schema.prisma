@@ -867,53 +867,59 @@ enum price_channel {
 // ---------- CORE PRODUCT MODELS ----------
 
 model product {
-  id               Int                  @id @default(autoincrement())
-  product_type      product_type          @map("product_type")
-  sku              String               @unique
+  id               Int            @id @default(autoincrement())
+  product_type     product_type   @map("product_type")
+  sku              String         @unique
   name             String
   description      String?
-  shortDescription String?              @map("short_description")
-  basePrice        Decimal              @db.Decimal(10, 2) @map("base_price")
-  isTaxInclusive   Boolean              @default(true) @map("is_tax_inclusive")
+  shortDescription String?        @map("short_description")
+  basePrice        Decimal        @map("base_price") @db.Decimal(10, 2)
+  isTaxInclusive   Boolean        @default(true) @map("is_tax_inclusive")
   status           product_status
-  isDeleted        Boolean              @default(false) @map("is_deleted")
-  createdAt        DateTime             @default(now()) @map("created_at")
-  updatedAt        DateTime             @updatedAt @map("updated_at")
+  isDeleted        Boolean        @default(false) @map("is_deleted")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
 
   // Relations
-  images             product_image[]
-  productCategories  product_category[]
-  ProductAttributeValues    product_attribute_value[]
-  productAddons      product_addon[]
-  prices             product_price[]
+  images                 product_image[]
+  productCategories      product_category[]
+  ProductAttributeValues product_attribute_value[]
+  productAddons          product_addon[]
+  prices                 product_price[]
 
   attributeValues attribute_value[]
 
   bundles bundle[] @relation("ChildProduct")
 
   pbundles bundle[] @relation("ParentProduct")
+
+  productAccessRules product_access_rule[]
+
+  productRedemptions product_redemption[]
+
+  productPricingRules product_pricing_rule[]
 }
 
 model product_image {
-  id         Int     @id @default(autoincrement())
-  productId  Int     @map("product_id")
-  imageUrl   String  @map("image_url")
-  isPrimary  Boolean @default(false) @map("is_primary")
-  sortOrder  Int     @default(0) @map("sort_order")
+  id        Int     @id @default(autoincrement())
+  productId Int     @map("product_id")
+  imageUrl  String  @map("image_url")
+  isPrimary Boolean @default(false) @map("is_primary")
+  sortOrder Int     @default(0) @map("sort_order")
 
-  product    product @relation(fields: [productId], references: [id])
+  product product @relation(fields: [productId], references: [id])
 }
 
 // ---------- CATEGORIES / TAXONOMY ----------
 
 model category {
-  id        Int        @id @default(autoincrement())
-  name      String
-  slug      String     @unique
-  parentId  Int?       @map("parent_id")
+  id       Int    @id @default(autoincrement())
+  name     String
+  slug     String @unique
+  parentId Int?   @map("parent_id")
 
-  parent    category?  @relation("CategoryToParent", fields: [parentId], references: [id])
-  children  category[] @relation("CategoryToParent")
+  parent   category?  @relation("CategoryToParent", fields: [parentId], references: [id])
+  children category[] @relation("CategoryToParent")
 
   productCategories product_category[]
 }
@@ -922,8 +928,8 @@ model product_category {
   productId  Int
   categoryId Int
 
-  product    product @relation(fields: [productId], references: [id])
-  category   category @relation(fields: [categoryId], references: [id])
+  product  product  @relation(fields: [productId], references: [id])
+  category category @relation(fields: [categoryId], references: [id])
 
   @@id([productId, categoryId])
 }
@@ -931,31 +937,31 @@ model product_category {
 // ---------- ATTRIBUTES & VALUES ----------
 
 model attribute {
-  id       Int               @id @default(autoincrement())
-  name     String
-  slug     String            @unique
+  id   Int    @id @default(autoincrement())
+  name String
+  slug String @unique
 
-  values   attribute_value[]
+  values attribute_value[]
 
   productAttributeValues product_attribute_value[]
 }
 
 model attribute_value {
-  id          Int        @id @default(autoincrement())
-  attributeId Int        @map("attribute_id")
+  id          Int    @id @default(autoincrement())
+  attributeId Int    @map("attribute_id")
   value       String
-  sortOrder   Int        @default(0) @map("sort_order")
+  sortOrder   Int    @default(0) @map("sort_order")
 
-  attribute   attribute  @relation(fields: [attributeId], references: [id])
-  products product[]
+  attribute attribute @relation(fields: [attributeId], references: [id])
+  products  product[]
 }
 
 model product_attribute_value {
-  product_id         Int
-  attribute_id  Int
-  additionalPrice   Decimal? @db.Decimal(10, 2)
+  product_id      Int
+  attribute_id    Int
+  additionalPrice Decimal? @db.Decimal(10, 2)
 
-  product       product        @relation(fields: [product_id], references: [id])
+  product   product   @relation(fields: [product_id], references: [id])
   attribute attribute @relation(fields: [attribute_id], references: [id])
 
   @@id([product_id, attribute_id])
@@ -964,14 +970,14 @@ model product_attribute_value {
 // ---------- ADD-ONS & OPTIONS ----------
 
 model addon {
-  id          Int            @id @default(autoincrement())
+  id          Int        @id @default(autoincrement())
   name        String
   description String?
   type        addon_type
-  isRequired  Boolean        @default(false) @map("is_required")
+  isRequired  Boolean    @default(false) @map("is_required")
   imageUrl    String?
-  price     Decimal  @db.Decimal(10, 2) @default(0)
-  sortOrder Int      @default(0) @map("sort_order")
+  price       Decimal    @default(0) @db.Decimal(10, 2)
+  sortOrder   Int        @default(0) @map("sort_order")
 
   productAddons product_addon[]
 }
@@ -980,23 +986,21 @@ model product_addon {
   product_id Int
   addon_id   Int
 
-  product   product @relation(fields: [product_id], references: [id])
-  addon     addon   @relation(fields: [addon_id], references: [id])
+  product product @relation(fields: [product_id], references: [id])
+  addon   addon   @relation(fields: [addon_id], references: [id])
 
   @@id([product_id, addon_id])
 }
-
-// ---------- BUNDLE STRUCTURE ----------
 model bundle {
-  bundle_id        Int  
-  parent_product_id       Int  
-  child_product_id Int  
-  quantity        Int
-  isMandatory     Boolean      @default(true)
-  discountType    discount_type @default(NONE)
-  discountValue   Decimal?     @db.Decimal(10, 2)
+  bundle_id         Int
+  parent_product_id Int
+  child_product_id  Int
+  quantity          Int
+  isMandatory       Boolean       @default(true)
+  discountType      discount_type @default(NONE)
+  discountValue     Decimal?      @db.Decimal(10, 2)
 
-  childProduct product @relation("ChildProduct", fields: [child_product_id], references: [id])
+  childProduct  product @relation("ChildProduct", fields: [child_product_id], references: [id])
   parentProduct product @relation("ParentProduct", fields: [parent_product_id], references: [id])
 
   @@id([bundle_id, parent_product_id])
@@ -1005,16 +1009,174 @@ model bundle {
 // ---------- PRICING PER CHANNEL ----------
 
 model product_price {
-  id         Int          @id @default(autoincrement())
-  product_id  Int         
+  id         Int           @id @default(autoincrement())
+  product_id Int
   channel    price_channel
-  price      Decimal      @db.Decimal(10, 2)
+  price      Decimal       @db.Decimal(10, 2)
 
-  product    product      @relation(fields: [product_id], references: [id])
+  product product @relation(fields: [product_id], references: [id])
 
   @@unique([product_id, channel])
   @@map("wp_product_prices")
 }
+
+// ---------- BUNDLE STRUCTURE ----------
+
+model product_access_rule {
+  id        Int @id @default(autoincrement())
+  productId Int @map("product_id")
+
+  ruleType access_rule_type // DATE_RANGE, TIME_RANGE, USAGE_LIMIT, RELATIVE_DAYS, FIXED_DATE
+
+  // Validity Windows
+  validFrom          DateTime?
+  validTo            DateTime?
+  validDaysFromIssue Int?      @map("valid_days_from_issue") // for RELATIVE_DAYS (season pass logic)
+
+  // Time-of-Day window
+  startTime String? // "09:00"
+  endTime   String? // "18:00"
+
+  // Usage Limits
+  maxDailyUses  Int?
+  maxTotalUses  Int?
+  maxHourlyUses Int?
+
+  // Rule behavior
+  priority       Int     @default(0)
+  isBlockingRule Boolean @default(false) // If true → blocks access completely
+  isStackable    Boolean @default(false) // Rules can combine
+
+  // Relations
+  product     product                        @relation(fields: [productId], references: [id])
+  dateRules   product_access_date_override[]
+  redemptions product_redemption[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_product_access_rules")
+}
+
+enum access_rule_type {
+  FIXED_DATE // 2025-01-10 only
+  DATE_RANGE // 2025-01-01 → 2025-01-31
+  RELATIVE_DAYS // Issue date + X days
+  TIME_RANGE // 2pm–6pm
+  USAGE_LIMIT // daily/lifetime limit
+}
+
+model product_access_date_override {
+  id           Int @id @default(autoincrement())
+  accessRuleId Int @map("access_rule_id")
+
+  date                 DateTime
+  maxDailyUsesOverride Int?
+  isBlocked            Boolean  @default(false)
+
+  accessRule product_access_rule @relation(fields: [accessRuleId], references: [id])
+
+  @@map("wp_product_access_date_overrides")
+}
+
+model product_redemption {
+  id             Int      @id @default(autoincrement())
+  user_id        Int      @map("user_id")
+  product_id     Int      @map("product_id")
+  access_rule_id Int      @map("access_rule_id")
+  redeemedAt     DateTime @default(now())
+
+  product    product             @relation(fields: [product_id], references: [id])
+  accessRule product_access_rule @relation(fields: [access_rule_id], references: [id])
+
+  @@map("wp_product_redemptions")
+}
+
+model product_pricing_rule {
+  id         Int @id @default(autoincrement())
+  product_id Int
+
+  ruleType pricing_rule_type // DATE_RANGE, TIME_RANGE, FIXED_DATE, DAY_OF_WEEK, ALWAYS
+
+  // Price Modification
+  adjustmentType  price_adjustment_type // FIXED or PERCENT
+  adjustmentValue Decimal               @db.Decimal(10, 2)
+
+  // Date/Time Controls
+  validFrom DateTime?
+  validTo   DateTime?
+  startTime String? // "17:00"
+  endTime   String? // "20:00"
+
+  // Channel restriction
+  channel PriceChannel?
+
+  // Priority handling
+  priority    Int     @default(0)
+  isStackable Boolean @default(false)
+
+  // Relations
+  product  product                        @relation(fields: [product_id], references: [id])
+  dates    product_pricing_rule_date[]
+  weekdays product_pricing_rule_weekday[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_product_pricing_rules")
+}
+
+enum pricing_rule_type {
+  DATE_RANGE // seasonal pricing
+  FIXED_DATE // special festival day
+  TIME_RANGE // peak hour pricing
+  DAY_OF_WEEK // weekend peak
+  ALWAYS // always apply (base modifier)
+}
+
+enum price_adjustment_type {
+  FIXED
+  PERCENT
+}
+
+enum PriceChannel {
+  POS
+  WEB
+  KIOSK
+  APP
+}
+
+model product_pricing_rule_date {
+  id            Int      @id @default(autoincrement())
+  pricingRuleId Int      @map("pricing_rule_id")
+  date          DateTime
+
+  pricingRule product_pricing_rule @relation(fields: [pricingRuleId], references: [id])
+
+  @@map("wp_product_pricing_rule_dates")
+}
+
+model product_pricing_rule_weekday {
+  id            Int     @id @default(autoincrement())
+  pricingRuleId Int     @map("pricing_rule_id")
+  dayOfWeek     WeekDay
+
+  pricingRule product_pricing_rule @relation(fields: [pricingRuleId], references: [id])
+
+  @@map("wp_product_pricing_rule_weekdays")
+}
+
+enum WeekDay {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+
 // ---------- STOCK MANAGEMENT ----------
 
 // =======================================================
