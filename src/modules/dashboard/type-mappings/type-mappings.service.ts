@@ -26,7 +26,9 @@ export class TypeMappingService {
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
-        { key: 'capacity', field: 'capacity' },
+        { key: 'capacity_business_unit', field: 'capacity_business_unit' },
+        { key: 'capacity_location', field: 'capacity_location' },
+        { key: 'capacity_sub_location', field: 'capacity_sub_location' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.ticket_type_class,
@@ -73,7 +75,9 @@ export class TypeMappingService {
           business_unit_id: true,
           location_id: true,
           sub_location_id: true,
-          capacity: true,
+          capacity_business_unit: true,
+          capacity_location: true,
+          capacity_sub_location: true,
           color: true,
           is_active: true,
           created_at: true,
@@ -259,7 +263,9 @@ export class TypeMappingService {
           business_unit_id: true,
           location_id: true,
           sub_location_id: true,
-          capacity: true,
+          capacity_business_unit: true,
+          capacity_location: true,
+          capacity_sub_location: true,
           color: true,
           is_active: true,
           created_at: true,
@@ -309,7 +315,9 @@ export class TypeMappingService {
         sub_location_id: typeMappingData.sub_location_id,
         ticket_type_id: typeMappingData.ticket_type_id,
         ticket_class_id: typeMappingData.ticket_class_id,
-        capacity: typeMappingData.capacity,
+        capacity_business_unit: typeMappingData.capacity_business_unit,
+        capacity_location: typeMappingData.capacity_location,
+        capacity_sub_location: typeMappingData.capacity_sub_location,
         color: typeMappingData.color,
         is_active: typeMappingData.is_active,
         created_at: typeMappingData.created_at,
@@ -326,10 +334,14 @@ export class TypeMappingService {
       sub_location_id,
       ticket_type_id,
       ticket_class_id,
-      capacity,
+      capacity_business_unit,
+      capacity_location,
+      capacity_sub_location,
       color,
       is_active = true,
     } = payload;
+
+    console.log('payload===>', payload);
 
     // Verify ticket_type exists and belongs to organization
     const ticketType = await prisma.ticket_type.findFirst({
@@ -428,7 +440,9 @@ export class TypeMappingService {
         business_unit_id,
         location_id: location_id ?? null,
         sub_location_id: sub_location_id ?? null,
-        capacity: capacity ?? null,
+        capacity_business_unit: capacity_business_unit ?? null,
+        capacity_location: capacity_location ?? null,
+        capacity_sub_location: capacity_sub_location ?? null,
         color: color ?? null,
         is_active,
         is_deleted: false,
@@ -440,7 +454,9 @@ export class TypeMappingService {
         business_unit_id: true,
         location_id: true,
         sub_location_id: true,
-        capacity: true,
+        capacity_business_unit: true,
+        capacity_location: true,
+        capacity_sub_location: true,
         color: true,
         is_active: true,
         created_at: true,
@@ -488,6 +504,8 @@ export class TypeMappingService {
     payload: UpdateTicketTypeClassPayload,
     organization_id: string,
   ) {
+
+    console.log('payload===>', payload);
     const existingMapping = await prisma.ticket_type_class.findUnique({
       where: {
         id,
@@ -650,8 +668,14 @@ export class TypeMappingService {
     if (payload.sub_location_id !== undefined) {
       updateData.sub_location_id = payload.sub_location_id ?? null;
     }
-    if (payload.capacity !== undefined) {
-      updateData.capacity = payload.capacity ?? null;
+    if (payload.capacity_business_unit !== undefined) {
+      updateData.capacity_business_unit = payload.capacity_business_unit ?? null;
+    }
+    if (payload.capacity_location !== undefined) {
+      updateData.capacity_location = payload.capacity_location ?? null;
+    }
+    if (payload.capacity_sub_location !== undefined) {
+      updateData.capacity_sub_location = payload.capacity_sub_location ?? null;
     }
     if (payload.color !== undefined) {
       updateData.color = payload.color ?? null;
@@ -670,7 +694,9 @@ export class TypeMappingService {
         business_unit_id: true,
         location_id: true,
         sub_location_id: true,
-        capacity: true,
+        capacity_business_unit: true,
+        capacity_location: true,
+        capacity_sub_location: true,
         color: true,
         is_active: true,
         created_at: true,
@@ -736,51 +762,7 @@ export class TypeMappingService {
     const deletedMapping = await prisma.ticket_type_class.update({
       where: { id },
       data: { is_deleted: true, is_active: false },
-      select: {
-        id: true,
-        ticket_type_id: true,
-        ticket_class_id: true,
-        business_unit_id: true,
-        location_id: true,
-        sub_location_id: true,
-        capacity: true,
-        color: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
-        ticket_type: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-          },
-        },
-        ticket_class: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-          },
-        },
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
+     
     });
 
     return deletedMapping;

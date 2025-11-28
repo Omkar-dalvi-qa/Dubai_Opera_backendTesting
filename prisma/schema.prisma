@@ -721,7 +721,10 @@ model ticket_type_class {
 
   color String?
 
-  capacity         Int?
+  capacity_business_unit Int?
+  capacity_location      Int?
+  capacity_sub_location  Int?
+
   business_unit_id String?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 

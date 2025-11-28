@@ -5,7 +5,9 @@ export interface TicketTypeClass {
   business_unit_id: string | null;
   location_id: string | null;
   sub_location_id: string | null;
-  capacity: number | null;
+  capacity_business_unit?: number | null;
+  capacity_location?: number | null;
+  capacity_sub_location?: number | null;
   color: string | null;
   is_active: boolean;
   is_deleted: boolean;
@@ -55,7 +57,9 @@ export interface TicketTypeClassPayload {
   sub_location_id?: string | null;
   ticket_type_id: string;
   ticket_class_id: string;
-  capacity: number | null;
+  capacity_business_unit?: number | null;
+  capacity_location?: number | null;
+  capacity_sub_location?: number | null;
   color?: string | null;
   is_active?: boolean;
 }

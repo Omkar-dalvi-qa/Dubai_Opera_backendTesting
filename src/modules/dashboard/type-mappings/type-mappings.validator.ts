@@ -112,7 +112,9 @@ export const createTypeMappingBodySchema = Joi.object({
     'any.required': 'ticket_class_id is required',
     'string.empty': 'ticket_class_id cannot be empty',
   }),
-  capacity: numberOrNull().optional(),
+  capacity_business_unit: numberOrNull().optional(),
+  capacity_location: numberOrNull().optional(),
+  capacity_sub_location: numberOrNull().optional(),
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
@@ -131,7 +133,9 @@ export const updateTypeMappingBodySchema = Joi.object({
   ticket_class_id: Joi.string().uuid().optional().messages({
     'string.guid': 'ticket_class_id must be a valid UUID',
   }),
-  capacity: numberOrNull().optional(),
+  capacity_business_unit: numberOrNull().optional(),
+  capacity_location: numberOrNull().optional(),
+  capacity_sub_location: numberOrNull().optional(),
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
