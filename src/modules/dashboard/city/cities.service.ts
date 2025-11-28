@@ -45,18 +45,18 @@ export class CityService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-          country_id: true,
+        id: true,
+        name: true,
+        country_id: true,
 
-          country: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
           },
-        }
+        },
+      }
       : this.citySelectFields;
 
     const [cities, total] = await Promise.all([

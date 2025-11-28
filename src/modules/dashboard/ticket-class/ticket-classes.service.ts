@@ -37,17 +37,17 @@ export class TicketClassService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          description: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        description: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [ticketClasses, total] = await Promise.all([
       prisma.ticket_class.findMany({

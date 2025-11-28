@@ -1186,10 +1186,10 @@ model terminal {
   updated_by      String?
   updated_at      DateTime  @updatedAt
 
-  sub_location sub_location         @relation(fields: [sub_location_id], references: [id])
-  devices      terminal_device[]
-  transactions transaction_master[]
-  print_jobs   print_job[]
+  terminalDevices terminal_devices[]
+  sub_location    sub_location         @relation(fields: [sub_location_id], references: [id])
+  transactions    transaction_master[]
+  print_jobs      print_job[]
 
   @@index([sub_location_id])
   @@index([code])
@@ -1197,42 +1197,57 @@ model terminal {
 }
 
 model device_type {
-  id              String            @id @default(uuid())
-  name            String            @unique
-  code            String            @unique
-  is_active       Boolean           @default(true)
-  is_deleted      Boolean           @default(false)
-  created_at      DateTime          @default(now())
-  updated_at      DateTime          @updatedAt
-  terminalDevices terminal_device[]
+  id              String             @id @default(uuid())
+  name            String
+  code            String             @unique
+  is_active       Boolean            @default(true)
+  is_deleted      Boolean            @default(false)
+  created_at      DateTime           @default(now())
+  updated_at      DateTime           @updatedAt
+  devices         device[]
+  terminalDevices terminal_devices[]
+
+  @@unique([name, is_deleted])
 }
 
-// model printer_device {
-//   id                String   @id @default(uuid())
-//   name              String
-//   device_type       String   @unique
-//   interface         String?
-//   device_identifier String?
-//   paper_width_mm    Int?     @default(80)
-//   dpi               Int?     @default(203)
-//   location_id       String?
-//   capabilities      Json?
-//   sort_order        Int?     @default(0)
-//   is_active         Boolean  @default(true)
-//   is_deleted        Boolean  @default(false)
-//   created_at        DateTime @default(now())
-//   updated_at        DateTime @updatedAt
+model device {
+  id             String  @id @default(uuid())
+  name           String?
+  code           String  @unique
+  device_type_id String
 
-//   print_templates print_template[]
-//   print_jobs      print_job[]
-//   terminals       terminal_device[]
-// }
+  //device info
+  vendor         String?
+  model_number   String?
+  supports_print Boolean @default(false)
+  supports_scan  Boolean @default(false)
 
-model terminal_device {
+  //printer
+  paper_width_mm  Int?     @default(80)
+  dpi             Int?     @default(203)
+  color_supported Boolean? @default(false)
+
+  //scanner
+  scan_mode    String?
+  max_scan_dpi Int?
+  scan_color   Boolean? @default(false)
+
+  config Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  device_type     device_type        @relation(fields: [device_type_id], references: [id])
+  terminalDevices terminal_devices[]
+}
+
+model terminal_devices {
   id             String   @id @default(uuid())
   terminal_id    String
-  device_role    String
   device_type_id String
+  device_id      String
   is_primary     Boolean  @default(false)
   sort_order     Int?     @default(0)
   is_active      Boolean  @default(true)
@@ -1242,6 +1257,7 @@ model terminal_device {
 
   terminal    terminal    @relation(fields: [terminal_id], references: [id])
   device_type device_type @relation(fields: [device_type_id], references: [id])
+  device      device      @relation(fields: [device_id], references: [id])
 
   @@index([terminal_id])
 }
@@ -1477,6 +1493,22 @@ model promotion {
   ticket_type   ticket_type?   @relation(fields: [applicable_ticket_type_id], references: [id])
   ticket_class  ticket_class?  @relation(fields: [applicable_ticket_class_id], references: [id])
   //offer_logs    offer_application_log[]
+}
+
+enum VoucherType {
+  FIXED_AMOUNT
+  PERCENTAGE
+  COMPLEMENTARY
+  PROMOTIONAL
+  CORPORATE
+  BXGY
+}
+
+enum ChannelType {
+  POS
+  WEB
+  APP
+  AGGREGATOR
 }
 
 model voucher_master {

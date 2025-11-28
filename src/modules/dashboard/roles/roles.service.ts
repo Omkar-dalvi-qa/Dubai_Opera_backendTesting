@@ -38,30 +38,30 @@ export class RolesService {
       organization_id: organization,
       ...(business_unit.length > 0
         ? {
-            business_unit_role_mapper: {
-              some: {
-                business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
-                organization_id: organization,
-              },
+          business_unit_role_mapper: {
+            some: {
+              business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+              organization_id: organization,
             },
-          }
+          },
+        }
         : {}),
     };
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-        }
+        id: true,
+        name: true,
+      }
       : {
-          id: true,
-          name: true,
-          description: true,
-          organization_id: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        description: true,
+        organization_id: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [roles, total] = await Promise.all([
       prisma.roles.findMany({

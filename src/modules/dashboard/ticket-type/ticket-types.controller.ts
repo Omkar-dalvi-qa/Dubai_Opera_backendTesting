@@ -1,4 +1,4 @@
-import {  Response } from 'express';
+import { Response } from 'express';
 
 import { TicketTypeService } from './ticket-types.service';
 import { TicketTypePayload, UpdateTicketTypePayload } from './ticket-types.types';
