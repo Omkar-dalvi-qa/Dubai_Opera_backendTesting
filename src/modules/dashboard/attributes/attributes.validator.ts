@@ -67,6 +67,21 @@ export const createAttributeBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  values: Joi.array().items(Joi.object({
+    value: Joi.string().min(1).max(255).required().messages({
+      'string.base': 'value must be a string',
+      'string.min': 'value must be at least 1 character long',
+      'string.max': 'value must not exceed 255 characters',
+    }),
+    sort_order: Joi.number().integer().positive().default(0).messages({
+      'number.base': 'sort_order must be a number',
+      'number.integer': 'sort_order must be an integer',
+      'number.positive': 'sort_order must be positive',
+    }),
+  })).optional().messages({
+    'array.base': 'values must be an array',
+    'array.items': 'values must be an array of objects',
+  }),
 }).options({ abortEarly: false });
 
 export const updateAttributeBodySchema = Joi.object({
@@ -88,6 +103,21 @@ export const updateAttributeBodySchema = Joi.object({
     }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  values: Joi.array().items(Joi.object({
+    value: Joi.string().min(1).max(255).required().messages({
+      'string.base': 'value must be a string',
+      'string.min': 'value must be at least 1 character long',
+      'string.max': 'value must not exceed 255 characters',
+    }),
+    sort_order: Joi.number().integer().positive().default(0).messages({
+      'number.base': 'sort_order must be a number',
+      'number.integer': 'sort_order must be an integer',
+      'number.positive': 'sort_order must be positive',
+    }),
+  })).optional().messages({
+    'array.base': 'values must be an array',
+    'array.items': 'values must be an array of objects',
   }),
 })
   .min(1)

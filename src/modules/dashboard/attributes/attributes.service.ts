@@ -217,6 +217,7 @@ export class AttributeService {
   }
 
   async updateAttribute(id: string | number, payload: UpdateAttributePayload) {
+    console.log('payload', payload);
     const attributeId = typeof id === 'string' ? parseInt(id, 10) : id;
     const existingAttribute = await prisma.attribute.findFirst({
       where: {
@@ -250,22 +251,6 @@ export class AttributeService {
       if (payload.slug === undefined) {
         updateData.slug = generateSlug(payload.name);
       }
-    }
-
-    if (payload.slug !== undefined) {
-      // Check for duplicate slug if slug is being updated
-      const duplicateSlug = await prisma.attribute.findFirst({
-        where: {
-          id: { not: attributeId },
-          slug: payload.slug,
-          is_deleted: false,
-        },
-      });
-
-      if (duplicateSlug) {
-        throw new Error('Attribute slug already exists');
-      }
-      updateData.slug = payload.slug;
     }
 
     if (payload.is_active !== undefined) {
