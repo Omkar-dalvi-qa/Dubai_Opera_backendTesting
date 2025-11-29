@@ -919,18 +919,22 @@ model attribute {
   name String
   slug String @unique
 
-  values attribute_value[]
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
+  values                 attribute_value[]
   productAttributeValues product_attribute_value[]
 }
 
 model attribute_value {
-  id          Int    @id @default(autoincrement())
-  attributeId Int    @map("attribute_id")
-  value       String
-  sortOrder   Int    @default(0) @map("sort_order")
+  id           Int    @id @default(autoincrement())
+  attribute_id Int
+  value        String
+  sort_order   Int    @default(0)
 
-  attribute attribute @relation(fields: [attributeId], references: [id])
+  attribute attribute @relation(fields: [attribute_id], references: [id])
   products  product[]
 }
 
@@ -952,10 +956,15 @@ model addon {
   name        String
   description String?
   type        addon_type
-  isRequired  Boolean    @default(false) @map("is_required")
-  imageUrl    String?
+  is_required Boolean    @default(false)
+  image_url   String?
   price       Decimal    @default(0) @db.Decimal(10, 2)
-  sortOrder   Int        @default(0) @map("sort_order")
+  sort_order  Int        @default(0)
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   productAddons product_addon[]
 }

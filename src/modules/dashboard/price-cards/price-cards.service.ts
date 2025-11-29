@@ -10,6 +10,7 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 export class PriceCardService {
   async getAllPriceCards(params: GetAllPriceCardsParams) {
     const { page, limit, search, sort, is_all, is_limited } = params;
+    // console.log('getAllPriceCards', params);
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -29,31 +30,22 @@ export class PriceCardService {
       is_deleted: false,
     };
 
-    const selectFields = is_limited
-      ? {
-          id: true,
-          name: true,
-          color: true,
-          is_active: true,
-        }
-      : {
-          id: true,
-          name: true,
-          color: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-          priceCardClasses: {
+    const selectFields = {
+      id: true,
+      name: true,
+      color: true,
+      is_active: true,
+      priceCardClasses: {
+        select: {
+          ticket_class: {
             select: {
-              ticket_class: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
+              id: true,
+              name: true,
             },
           },
-        };
+        },
+      },
+    };
 
     const [priceCards, total] = await Promise.all([
       prisma.price_card.findMany({
@@ -72,8 +64,6 @@ export class PriceCardService {
       color: pc.color,
       classes: pc.priceCardClasses?.map((pc: any) => pc?.ticket_class?.name) ?? [],
       is_active: pc.is_active,
-      created_at: pc.created_at,
-      updated_at: pc.updated_at,
     }));
 
     const dataToSend = {

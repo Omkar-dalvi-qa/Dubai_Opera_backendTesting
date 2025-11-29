@@ -11,6 +11,8 @@ export class PriceCardController {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
+      console.log('getAllPriceCards',is_limited, typeof is_limited);
+
       const { priceCards, total } = await priceCardService.getAllPriceCards({
         page: Number(page),
         limit: Number(limit),

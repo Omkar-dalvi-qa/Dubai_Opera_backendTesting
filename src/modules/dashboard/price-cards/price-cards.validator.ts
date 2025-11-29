@@ -61,6 +61,9 @@ export const getAllPriceCardsQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
+  is_limited: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_limited must be a boolean',
+  }),
 }).options({ abortEarly: false });
 
 const priceCardClassSchema = Joi.object({

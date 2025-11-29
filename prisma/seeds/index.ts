@@ -19,6 +19,8 @@ import { seedTaxTypes } from './taxType.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
 import { seedPriceCards } from './priceCard.seed';
+import { seedAddons } from './addon.seed';
+import { seedAttributes } from './attribute.seed';
 
 // const prisma = new PrismaClient();
 
@@ -37,6 +39,12 @@ async function runAllSeeds() {
     await seedTimezone();
 
     await seedTaxTypes();
+
+    // Seed addons (independent of organization)
+    await seedAddons();
+
+    // Seed attributes with values (independent of organization)
+    await seedAttributes();
 
     // Get USA country and New York city for organization and business units
     const usaCountry = await prisma.country.findFirst({
