@@ -17,7 +17,7 @@ function generateSlug(name: string): string {
 
 export class AttributeService {
   async getAllAttributes(params: GetAllAttributesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -40,20 +40,21 @@ export class AttributeService {
       is_deleted: false,
     };
 
-    const selectFields = is_limited
-      ? {
+    const selectFields = {
+      id: true,
+      name: true,
+      slug: true,
+      is_active: true,
+      created_at: true,
+      updated_at: true,
+      values: {
+        select: {
           id: true,
-          name: true,
-          slug: true,
-        }
-      : {
-          id: true,
-          name: true,
-          slug: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+          value: true,
+          sort_order: true,
+        },
+      },
+    };
 
     const [attributes, total] = await Promise.all([
       prisma.attribute.findMany({
