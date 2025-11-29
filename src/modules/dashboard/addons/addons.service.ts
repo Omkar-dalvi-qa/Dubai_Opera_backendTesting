@@ -13,7 +13,7 @@ function toDecimal(value: string | number | undefined): Decimal {
 
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all, is_limited, type } = params;
+    const { page, limit, search, sort, is_all, type } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
