@@ -16,6 +16,8 @@ import { seedTimezone } from './timezone.seed';
 import { seedTicketClasses } from './ticketClass.seed';
 import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
+import { seedLocations } from './location.seed';
+import { seedSubLocations } from './subLocation.seed';
 
 // const prisma = new PrismaClient();
 
@@ -88,7 +90,16 @@ async function runAllSeeds() {
       losAngelesCity.id,
     ]);
 
-    // 5. Map role → both business units
+    // 5. Create locations for business units
+    const location_ids = await seedLocations(business_unit_ids, usaCountry.id, [
+      newYorkCity.id,
+      losAngelesCity.id,
+    ]);
+
+    // 6. Create sub-locations for locations
+    await seedSubLocations(location_ids);
+
+    // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
 
     const superadmin_mapper_id = await seedSuperAdminBusinessUnitRoleMapper(
@@ -96,6 +107,7 @@ async function runAllSeeds() {
       superadmin_role_id,
     );
 
+    // 8. Seed menus
     await seedMenus(superadmin_mapper_id);
 
     console.log('\n✅ All seeds completed successfully!');
