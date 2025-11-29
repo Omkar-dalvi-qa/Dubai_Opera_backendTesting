@@ -18,6 +18,7 @@ import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
+import { seedPriceCards } from './priceCard.seed';
 
 // const prisma = new PrismaClient();
 
@@ -73,6 +74,9 @@ async function runAllSeeds() {
     await seedTicketClasses(organization_id);
 
     await seedTicketTypes(organization_id);
+
+    // Seed price cards with classes and ticket types
+    await seedPriceCards(organization_id);
 
     // 2. Create base role (Admin)
     const superadmin_role_id = await seedSuperAdminRole(organization_id);
