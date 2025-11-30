@@ -29,6 +29,7 @@ import terminalRoute from '@/modules/dashboard/terminal/terminal.route';
 import priceCardsRoute from '@/modules/dashboard/price-cards/price-cards.route';
 import addonsRoute from '@/modules/dashboard/addons/addons.route';
 import attributesRoute from '@/modules/dashboard/attributes/attributes.route';
+import productsRoute from '@/modules/dashboard/products/products.route';
 
 const router = Router();
 
@@ -62,5 +63,6 @@ router.use('/terminals', terminalRoute);
 router.use('/price-cards', priceCardsRoute);
 router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);
+router.use('/products', productsRoute);
 
 export default router;
