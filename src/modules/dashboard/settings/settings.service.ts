@@ -20,8 +20,6 @@ export class SettingsService {
 
         const id = req.user.data_scope.organization;
         const payload = req.body;
-        const file = req.file;
-
 
         const existing = await prisma.organization.findUnique({
             where: { id }
@@ -43,10 +41,6 @@ export class SettingsService {
                 data[key] = value;
             }
         });
-
-        if (file) {
-            data["logo_url"] = `/uploads/images/${file.filename}`;
-        }
 
         return await prisma.$transaction(async (tx) => {
             if (tax_type_ids !== undefined) {
