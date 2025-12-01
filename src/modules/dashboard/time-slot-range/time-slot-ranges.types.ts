@@ -32,8 +32,8 @@ export interface TimeSlotRangePayload {
   end_time: string;
   distribution: {
     business_unit_id: string;
-    location_id: string;
-    sub_location_id: string;
+    location_id?: string;
+    sub_location_id?: string;
     is_active: boolean;
   }[];
   is_active?: boolean;

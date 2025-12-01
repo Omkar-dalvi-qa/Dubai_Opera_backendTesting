@@ -47,6 +47,7 @@ export class TimeSlotRangeController {
         );
       }
     } catch (error) {
+      console.error('Error in getAllTimeSlotRanges:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -57,6 +58,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(String(id));
       res.success(timeSlotRange, 'Time slot range found successfully');
     } catch (error) {
+      console.error('Error in getTimeSlotRangeById:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -67,7 +69,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.createTimeSlotRange(payload);
       res.created(timeSlotRange, 'Time slot range created successfully');
     } catch (error) {
-      console.log('error===>', error);
+      console.error('Error in createTimeSlotRange:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -79,7 +81,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.updateTimeSlotRange(Number(id), payload);
       res.success(timeSlotRange, 'Time slot range updated successfully');
     } catch (error) {
-      console.log('error===>', error);
+      console.error('Error in updateTimeSlotRange:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
@@ -90,7 +92,7 @@ export class TimeSlotRangeController {
       const timeSlotRange = await timeSlotRangeService.deleteTimeSlotRange(Number(id));
       res.success(timeSlotRange, 'Time slot range deleted successfully');
     } catch (error) {
-      console.log('error===>', error);
+      console.error('Error in deleteTimeSlotRange:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

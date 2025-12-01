@@ -59,18 +59,25 @@ const distributionItemSchema = Joi.object({
     'string.guid': 'business_unit_id must be a valid UUID',
     'any.required': 'business_unit_id is required',
   }),
-  location_id: uuidSchema.required().messages({
+  location_id: uuidSchema.allow(null).optional().messages({
     'string.guid': 'location_id must be a valid UUID',
-    'any.required': 'location_id is required',
   }),
-  sub_location_id: uuidSchema.required().messages({
+  sub_location_id: uuidSchema.allow(null).optional().messages({
     'string.guid': 'sub_location_id must be a valid UUID',
-    'any.required': 'sub_location_id is required',
   }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-});
+})
+  .custom((value, helpers) => {
+    // Validate hierarchy: if sub_location_id is provided, location_id must be provided
+    if (value.sub_location_id && !value.location_id) {
+      return helpers.error('any.custom', {
+        message: 'sub_location_id requires location_id',
+      });
+    }
+    return value;
+  });
 
 export const createTimeSlotRangeBodySchema = Joi.object({
   start_time: timeStringSchema.required().messages({

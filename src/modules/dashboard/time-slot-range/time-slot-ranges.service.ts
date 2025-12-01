@@ -56,46 +56,40 @@ export class TimeSlotRangeService {
       };
     }
 
-    const selectFields = is_limited
-      ? {
+    const selectFields = {
+      id: true,
+      start_time: true,
+      end_time: true,
+      is_active: true,
+      created_at: true,
+      updated_at: true,
+      timeSlotDistributionMappers: {
+        where: {
+          is_deleted: false,
+        },
+        select: {
           id: true,
-          name: true,
-        }
-      : {
-          id: true,
-          name: true,
-          start_time: true,
-          end_time: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-          timeSlotDistributionMappers: {
-            where: {
-              is_deleted: false,
-            },
+          business_unit: {
             select: {
               id: true,
-              business_unit: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              location: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              sub_location: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
+              name: true,
             },
           },
-        };
+          location: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          sub_location: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      },
+    };
 
     const [timeSlotRanges, total] = await Promise.all([
       prisma.time_slot_range.findMany({
@@ -135,13 +129,6 @@ export class TimeSlotRangeService {
         ],
       },
       tableHeader: [
-        {
-          key: 'name',
-          title: 'Name',
-          type: 'text',
-          width: 150,
-          sortable: true,
-        },
         {
           key: 'start_time',
           title: 'Start Time',
@@ -202,7 +189,6 @@ export class TimeSlotRangeService {
       data: timeSlotRanges.map((range: any) => {
         return {
           id: range.id,
-          name: range.name,
           start_time: formatTimeToString(range.start_time),
           end_time: formatTimeToString(range.end_time),
           is_active: range.is_active,
@@ -230,24 +216,25 @@ export class TimeSlotRangeService {
               business_unit_id: true,
               location_id: true,
               sub_location_id: true,
-              business_unit: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              location: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              sub_location: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
+              is_active: true,
+              // business_unit: {
+              //   select: {
+              //     id: true,
+              //     name: true,
+              //   },
+              // },
+              // location: {
+              //   select: {
+              //     id: true,
+              //     name: true,
+              //   },
+              // },
+              // sub_location: {
+              //   select: {
+              //     id: true,
+              //     name: true,
+              //   },
+              // },
             },
           },
         },
@@ -276,6 +263,16 @@ export class TimeSlotRangeService {
 
   async createTimeSlotRange(payload: TimeSlotRangePayload) {
     const { start_time, end_time, distribution, is_active = true } = payload;
+
+    for (const mapper of distribution) {
+      if (!mapper.business_unit_id) {
+        throw new Error('Business unit is required');
+      }
+
+      if (mapper.sub_location_id && !mapper.location_id) {
+        throw new Error('Location is required if sub location is provided');
+      }
+    }
 
     // Convert time strings to DateTime (using today's date with the time)
     const today = new Date();
@@ -310,8 +307,8 @@ export class TimeSlotRangeService {
               timeSlotDistributionMappers: {
                 create: distribution.map((mapper: any) => ({
                   business_unit_id: mapper.business_unit_id,
-                  location_id: mapper.location_id,
-                  sub_location_id: mapper.sub_location_id,
+                  location_id: mapper.location_id || null,
+                  sub_location_id: mapper.sub_location_id || null,
                   is_active: true,
                   is_deleted: false,
                 })),
@@ -325,6 +322,8 @@ export class TimeSlotRangeService {
   }
 
   async updateTimeSlotRange(id: number, payload: UpdateTimeSlotRangePayload) {
+    const { start_time, end_time, distribution, is_active } = payload;
+
     const existingTimeSlotRange = await prisma.time_slot_range.findFirst({
       where: {
         id,
@@ -343,7 +342,14 @@ export class TimeSlotRangeService {
       throw new Error('Time slot range not found');
     }
 
-    const { start_time, end_time, distribution, is_active } = payload;
+    for (const mapper of distribution || []) {
+      if (!mapper.business_unit_id) {
+        throw new Error('Business unit is required');
+      }
+      if (mapper.sub_location_id && !mapper.location_id) {
+        throw new Error('Location is required if sub location is provided');
+      }
+    }
 
     const updateData: any = {};
 
@@ -381,8 +387,8 @@ export class TimeSlotRangeService {
         data: distribution.map((mapper: any) => ({
           time_slot_range_id: id,
           business_unit_id: mapper.business_unit_id,
-          location_id: mapper.location_id,
-          sub_location_id: mapper.sub_location_id,
+          location_id: mapper.location_id || null,
+          sub_location_id: mapper.sub_location_id || null,
           is_active: mapper.is_active,
         })),
       });
