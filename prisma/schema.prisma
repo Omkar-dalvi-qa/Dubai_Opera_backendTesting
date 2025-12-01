@@ -426,10 +426,11 @@ model business_unit {
   business_unit_tax_types   business_unit_tax_type[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges              time_slot_range[]
+  // timeSlotRanges              time_slot_range[]
   // priceCards     price_card[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
+  timeSlotDistributionMappers time_slot_distribution_mapper[]
 }
 
 model business_unit_role_mapper {
@@ -543,10 +544,11 @@ model location {
   userLocationMaps    user_location_map[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges              time_slot_range[]
+  // timeSlotRanges              time_slot_range[]
   // priceCards     price_card[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
+  timeSlotDistributionMappers time_slot_distribution_mapper[]
 }
 
 model sub_location {
@@ -570,10 +572,11 @@ model sub_location {
   userSubLocationMaps    user_sub_location_map[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges              time_slot_range[]
+  // timeSlotRanges              time_slot_range[]
   // priceCards     price_card[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
+  timeSlotDistributionMappers time_slot_distribution_mapper[]
 }
 
 // =======================================================
@@ -654,25 +657,35 @@ model sub_location_tax_type {
 
 model time_slot_range {
   id         Int      @id @default(autoincrement())
-  name       String
+
   start_time DateTime
   end_time   DateTime
 
-  business_unit_id String?
-  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
+  is_active                   Boolean                         @default(true)
+  is_deleted                  Boolean                         @default(false)
+  created_at                  DateTime                        @default(now())
+  updated_at                  DateTime                        @updatedAt
+  timeSlotDistributionMappers time_slot_distribution_mapper[]
+}
 
-  location_id String?
-  location    location? @relation(fields: [location_id], references: [id])
+model time_slot_distribution_mapper {
+  id                 String          @id @default(uuid())
+  time_slot_range_id Int
+  time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
 
-  sub_location_id String?
-  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+  business_unit_id String
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  location_id String
+  location    location @relation(fields: [location_id], references: [id])
+
+  sub_location_id String
+  sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
-  // price_card_rates price_card_rate[]
-  // pricing_rules    pricing_rule[]
 }
 
 // =======================================================

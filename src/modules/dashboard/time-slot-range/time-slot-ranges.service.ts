@@ -27,17 +27,9 @@ export class TimeSlotRangeService {
       query: {
         search,
         sort,
-        business_unit_id,
-        location_id,
-        sub_location_id,
       },
       searchFields: [{ field: 'name' }, { field: 'start_time' }, { field: 'end_time' }],
-      filterFields: [
-        { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
-        { key: 'location_id', field: 'location_id', type: 'string' },
-        { key: 'sub_location_id', field: 'sub_location_id', type: 'string' },
-      ],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
@@ -52,6 +44,18 @@ export class TimeSlotRangeService {
       is_deleted: false,
     };
 
+    // Add filter for mapper table if business_unit_id, location_id, or sub_location_id are provided
+    if (business_unit_id || location_id || sub_location_id) {
+      whereClause.timeSlotDistributionMappers = {
+        some: {
+          is_deleted: false,
+          ...(business_unit_id && { business_unit_id }),
+          ...(location_id && { location_id }),
+          ...(sub_location_id && { sub_location_id }),
+        },
+      };
+    }
+
     const selectFields = is_limited
       ? {
           id: true,
@@ -62,28 +66,33 @@ export class TimeSlotRangeService {
           name: true,
           start_time: true,
           end_time: true,
-          business_unit_id: true,
-          location_id: true,
-          sub_location_id: true,
           is_active: true,
           created_at: true,
           updated_at: true,
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
+          timeSlotDistributionMappers: {
+            where: {
+              is_deleted: false,
             },
-          },
-          location: {
             select: {
               id: true,
-              name: true,
-            },
-          },
-          sub_location: {
-            select: {
-              id: true,
-              name: true,
+              business_unit: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              location: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              sub_location: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
         };
@@ -190,14 +199,17 @@ export class TimeSlotRangeService {
           sortable: true,
         },
       ],
-      data: timeSlotRanges.map((range: any) => ({
-        ...range,
-        start_time: formatTimeToString(range.start_time),
-        end_time: formatTimeToString(range.end_time),
-        business_unit: range.business_unit?.name || null,
-        location: range.location?.name || null,
-        sub_location: range.sub_location?.name || null,
-      })),
+      data: timeSlotRanges.map((range: any) => {
+        return {
+          id: range.id,
+          name: range.name,
+          start_time: formatTimeToString(range.start_time),
+          end_time: formatTimeToString(range.end_time),
+          is_active: range.is_active,
+          created_at: range.created_at,
+          updated_at: range.updated_at,
+        };
+      }),
     };
 
     return { timeSlotRanges: dataToSend, total };
@@ -209,22 +221,33 @@ export class TimeSlotRangeService {
       const timeSlotRangeData = await prisma.time_slot_range.findFirst({
         where: { id: Number(id), is_deleted: false },
         include: {
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
+          timeSlotDistributionMappers: {
+            where: {
+              is_deleted: false,
             },
-          },
-          location: {
             select: {
               id: true,
-              name: true,
-            },
-          },
-          sub_location: {
-            select: {
-              id: true,
-              name: true,
+              business_unit_id: true,
+              location_id: true,
+              sub_location_id: true,
+              business_unit: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              location: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              sub_location: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
         },
@@ -238,138 +261,21 @@ export class TimeSlotRangeService {
         ...timeSlotRangeData,
         start_time: formatTimeToString(timeSlotRangeData.start_time),
         end_time: formatTimeToString(timeSlotRangeData.end_time),
+        distribution: timeSlotRangeData.timeSlotDistributionMappers.map((mapper: any) => ({
+          id: mapper.id,
+          business_unit_id: mapper.business_unit_id,
+          location_id: mapper.location_id,
+          sub_location_id: mapper.sub_location_id,
+          is_active: mapper.is_active,
+        })),
       };
     }
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Time Slot Range',
-    //     key: 'time_slot_range',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'Morning Slot',
-    //     },
-    //     {
-    //       key: 'start_time',
-    //       label: 'Start Time',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: '09:00',
-    //     },
-    //     {
-    //       key: 'end_time',
-    //       label: 'End Time',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: '12:00',
-    //     },
-    //     {
-    //       key: 'business_unit_id',
-    //       label: 'Business Unit',
-    //       type: 'select',
-    //       required: false,
-    //       placeholder: 'Select Business Unit',
-    //     },
-    //     {
-    //       key: 'location_id',
-    //       label: 'Location',
-    //       type: 'select',
-    //       required: false,
-    //       placeholder: 'Select Location',
-    //     },
-    //     {
-    //       key: 'sub_location_id',
-    //       label: 'Sub Location',
-    //       type: 'select',
-    //       required: false,
-    //       placeholder: 'Select Sub Location',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: timeSlotRange,
-    // };
 
     return timeSlotRange;
   }
 
   async createTimeSlotRange(payload: TimeSlotRangePayload) {
-    const {
-      name,
-      start_time,
-      end_time,
-      business_unit_id,
-      location_id,
-      sub_location_id,
-      is_active = true,
-    } = payload;
-
-    // Validate hierarchy: if sub_location_id is provided, location_id must be provided
-    if (sub_location_id && !location_id) {
-      throw new Error('Sub location requires a location');
-    }
-
-    // Validate hierarchy: if location_id is provided, business_unit_id must be provided
-    if (location_id && !business_unit_id) {
-      throw new Error('Location requires a business unit');
-    }
-
-    // Verify business_unit exists if provided
-    if (business_unit_id) {
-      const businessUnit = await prisma.business_unit.findFirst({
-        where: {
-          id: business_unit_id,
-          is_deleted: false,
-        },
-      });
-
-      if (!businessUnit) {
-        throw new Error('Business unit not found');
-      }
-    }
-
-    // Verify location exists if provided
-    if (location_id) {
-      const location = await prisma.location.findFirst({
-        where: {
-          id: location_id,
-          is_deleted: false,
-          business_unit_id: business_unit_id!,
-        },
-      });
-
-      if (!location) {
-        throw new Error('Location not found');
-      }
-    }
-
-    // Verify sub_location exists if provided
-    if (sub_location_id) {
-      const subLocation = await prisma.sub_location.findFirst({
-        where: {
-          id: sub_location_id,
-          is_deleted: false,
-          location_id: location_id!,
-        },
-      });
-
-      if (!subLocation) {
-        throw new Error('Sub location not found');
-      }
-    }
+    const { start_time, end_time, distribution, is_active = true } = payload;
 
     // Convert time strings to DateTime (using today's date with the time)
     const today = new Date();
@@ -380,33 +286,38 @@ export class TimeSlotRangeService {
     const endDateTime = new Date(today);
     endDateTime.setHours(endHours!, endMinutes!, 0, 0);
 
-    // Check for duplicate name within the same scope
-    const duplicateName = await prisma.time_slot_range.findFirst({
+    const existingTimeSlotRange = await prisma.time_slot_range.findFirst({
       where: {
-        name,
-        business_unit_id: business_unit_id ?? null,
-        location_id: location_id ?? null,
-        sub_location_id: sub_location_id ?? null,
         is_deleted: false,
+        start_time: startDateTime,
+        end_time: endDateTime,
       },
     });
 
-    if (duplicateName) {
-      throw new Error(
-        'Time slot range name already exists for this business unit, location, and sub location combination',
-      );
+    if (existingTimeSlotRange) {
+      throw new Error('Time slot range already exists');
     }
 
+    // Create time slot range
     const timeSlotRange = await prisma.time_slot_range.create({
       data: {
-        name,
         start_time: startDateTime,
         end_time: endDateTime,
-        business_unit_id: business_unit_id ?? null,
-        location_id: location_id ?? null,
-        sub_location_id: sub_location_id ?? null,
         is_active,
         is_deleted: false,
+        ...(distribution && distribution.length > 0
+          ? {
+              timeSlotDistributionMappers: {
+                create: distribution.map((mapper: any) => ({
+                  business_unit_id: mapper.business_unit_id,
+                  location_id: mapper.location_id,
+                  sub_location_id: mapper.sub_location_id,
+                  is_active: true,
+                  is_deleted: false,
+                })),
+              },
+            }
+          : {}),
       },
     });
 
@@ -419,109 +330,23 @@ export class TimeSlotRangeService {
         id,
         is_deleted: false,
       },
+      include: {
+        timeSlotDistributionMappers: {
+          where: {
+            is_deleted: false,
+          },
+        },
+      },
     });
 
     if (!existingTimeSlotRange) {
       throw new Error('Time slot range not found');
     }
 
-    const {
-      name,
-      start_time,
-      end_time,
-      business_unit_id,
-      location_id,
-      sub_location_id,
-      is_active,
-    } = payload;
-
-    // Determine final values (use existing if not provided in payload)
-    const finalBusinessUnitId =
-      business_unit_id !== undefined ? business_unit_id : existingTimeSlotRange.business_unit_id;
-    const finalLocationId =
-      location_id !== undefined ? location_id : existingTimeSlotRange.location_id;
-    const finalSubLocationId =
-      sub_location_id !== undefined ? sub_location_id : existingTimeSlotRange.sub_location_id;
-
-    // Validate hierarchy: if sub_location_id is provided, location_id must be provided
-    if (finalSubLocationId && !finalLocationId) {
-      throw new Error('Sub location requires a location');
-    }
-
-    // Validate hierarchy: if location_id is provided, business_unit_id must be provided
-    if (finalLocationId && !finalBusinessUnitId) {
-      throw new Error('Location requires a business unit');
-    }
-
-    // Verify business_unit exists if provided
-    if (finalBusinessUnitId) {
-      const businessUnit = await prisma.business_unit.findFirst({
-        where: {
-          id: finalBusinessUnitId,
-          is_deleted: false,
-        },
-      });
-
-      if (!businessUnit) {
-        throw new Error('Business unit not found');
-      }
-    }
-
-    // Verify location exists if provided
-    if (finalLocationId) {
-      const location = await prisma.location.findFirst({
-        where: {
-          id: finalLocationId,
-          is_deleted: false,
-          business_unit_id: finalBusinessUnitId!,
-        },
-      });
-
-      if (!location) {
-        throw new Error('Location not found');
-      }
-    }
-
-    // Verify sub_location exists if provided
-    if (finalSubLocationId) {
-      const subLocation = await prisma.sub_location.findFirst({
-        where: {
-          id: finalSubLocationId,
-          is_deleted: false,
-          location_id: finalLocationId!,
-        },
-      });
-
-      if (!subLocation) {
-        throw new Error('Sub location not found');
-      }
-    }
-
-    // Check for duplicate name within the same scope if name is being changed
-    if (name !== undefined && name !== existingTimeSlotRange.name) {
-      const duplicateName = await prisma.time_slot_range.findFirst({
-        where: {
-          id: { not: id },
-          name,
-          business_unit_id: finalBusinessUnitId ?? null,
-          location_id: finalLocationId ?? null,
-          sub_location_id: finalSubLocationId ?? null,
-          is_deleted: false,
-        },
-      });
-
-      if (duplicateName) {
-        throw new Error(
-          'Time slot range name already exists for this business unit, location, and sub location combination',
-        );
-      }
-    }
+    const { start_time, end_time, distribution, is_active } = payload;
 
     const updateData: any = {};
 
-    if (name !== undefined) {
-      updateData.name = name;
-    }
     if (start_time !== undefined) {
       // Convert time string to DateTime
       const today = new Date();
@@ -538,17 +363,36 @@ export class TimeSlotRangeService {
       endDateTime.setHours(endHours!, endMinutes!, 0, 0);
       updateData.end_time = endDateTime;
     }
-    if (business_unit_id !== undefined) {
-      updateData.business_unit_id = business_unit_id ?? null;
-    }
-    if (location_id !== undefined) {
-      updateData.location_id = location_id ?? null;
-    }
-    if (sub_location_id !== undefined) {
-      updateData.sub_location_id = sub_location_id ?? null;
-    }
+
     if (is_active !== undefined) {
       updateData.is_active = is_active;
+    }
+
+    // Handle mapper updates
+    if (distribution && distribution.length > 0) {
+      await prisma.time_slot_distribution_mapper.deleteMany({
+        where: {
+          time_slot_range_id: id,
+          is_deleted: false,
+        },
+      });
+
+      await prisma.time_slot_distribution_mapper.createMany({
+        data: distribution.map((mapper: any) => ({
+          time_slot_range_id: id,
+          business_unit_id: mapper.business_unit_id,
+          location_id: mapper.location_id,
+          sub_location_id: mapper.sub_location_id,
+          is_active: mapper.is_active,
+        })),
+      });
+    } else {
+      await prisma.time_slot_distribution_mapper.deleteMany({
+        where: {
+          time_slot_range_id: id,
+          is_deleted: false,
+        },
+      });
     }
 
     const updatedTimeSlotRange = await prisma.time_slot_range.update({
@@ -570,6 +414,18 @@ export class TimeSlotRangeService {
     if (!existingTimeSlotRange) {
       throw new Error('Time slot range not found');
     }
+
+    // Soft delete all associated mappers
+    await prisma.time_slot_distribution_mapper.updateMany({
+      where: {
+        time_slot_range_id: id,
+        is_deleted: false,
+      },
+      data: {
+        is_deleted: true,
+        is_active: false,
+      },
+    });
 
     const deletedTimeSlotRange = await prisma.time_slot_range.update({
       where: { id },
