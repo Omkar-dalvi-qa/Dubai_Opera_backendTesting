@@ -39,30 +39,40 @@ export const getAllTimeSlotRangesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sortBy: Joi.string()
-    .valid('created_at', 'updated_at', 'name')
-    .default('created_at')
-    .messages({
-      'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name',
-    }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
+  is_limited: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_limited must be a boolean',
   }),
+  sort: Joi.string()
+    .pattern(/^(created_at|updated_at|name):(asc|desc)(,(created_at|updated_at|name):(asc|desc))*$/)
+    .default('created_at:desc')
+    .messages({
+      'string.base': 'sort must be a string',
+      'string.pattern.base': 'sort must be in format "field:order" or "field1:order1,field2:order2"',
+    }),
   business_unit_id: uuidSchema.optional(),
   location_id: uuidSchema.optional(),
   sub_location_id: uuidSchema.optional(),
 }).options({ abortEarly: false });
 
-export const createTimeSlotRangeBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).required().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
-    'any.required': 'name is required',
-    'string.empty': 'name cannot be empty',
+const distributionItemSchema = Joi.object({
+  business_unit_id: uuidSchema.required().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+    'any.required': 'business_unit_id is required',
   }),
+  location_id: uuidSchema.required().messages({
+    'string.guid': 'location_id must be a valid UUID',
+    'any.required': 'location_id is required',
+  }),
+  sub_location_id: uuidSchema.required().messages({
+    'string.guid': 'sub_location_id must be a valid UUID',
+    'any.required': 'sub_location_id is required',
+  }),
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+});
+
+export const createTimeSlotRangeBodySchema = Joi.object({
   start_time: timeStringSchema.required().messages({
     'any.required': 'start_time is required',
     'string.empty': 'start_time cannot be empty',
@@ -71,52 +81,36 @@ export const createTimeSlotRangeBodySchema = Joi.object({
     'any.required': 'end_time is required',
     'string.empty': 'end_time cannot be empty',
   }),
-  business_unit_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
-  }),
-  location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'location_id must be a valid UUID',
-  }),
-  sub_location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'sub_location_id must be a valid UUID',
+  distribution: Joi.array().items(distributionItemSchema).optional().messages({
+    'array.base': 'distribution must be an array',
   }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
 })
   .custom((value, helpers) => {
-    // Validate hierarchy: if sub_location_id is provided, location_id must be provided
-    if (value.sub_location_id && !value.location_id) {
-      return helpers.error('any.custom', {
-        message: 'sub_location_id requires location_id',
-      });
-    }
-    // Validate hierarchy: if location_id is provided, business_unit_id must be provided
-    if (value.location_id && !value.business_unit_id) {
-      return helpers.error('any.custom', {
-        message: 'location_id requires business_unit_id',
-      });
+    // Validate that end_time is after start_time
+    if (value.start_time && value.end_time) {
+      const [startHours, startMinutes] = value.start_time.split(':').map(Number);
+      const [endHours, endMinutes] = value.end_time.split(':').map(Number);
+      const startTotal = startHours! * 60 + startMinutes!;
+      const endTotal = endHours! * 60 + endMinutes!;
+      
+      if (endTotal <= startTotal) {
+        return helpers.error('any.custom', {
+          message: 'end_time must be after start_time',
+        });
+      }
     }
     return value;
   })
   .options({ abortEarly: false });
 
 export const updateTimeSlotRangeBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).optional().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
-  }),
   start_time: timeStringSchema.optional(),
   end_time: timeStringSchema.optional(),
-  business_unit_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
-  }),
-  location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'location_id must be a valid UUID',
-  }),
-  sub_location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'sub_location_id must be a valid UUID',
+  distribution: Joi.array().items(distributionItemSchema).optional().messages({
+    'array.base': 'distribution must be an array',
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
@@ -125,6 +119,22 @@ export const updateTimeSlotRangeBodySchema = Joi.object({
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
+  })
+  .custom((value, helpers) => {
+    // Validate that end_time is after start_time if both are provided
+    if (value.start_time && value.end_time) {
+      const [startHours, startMinutes] = value.start_time.split(':').map(Number);
+      const [endHours, endMinutes] = value.end_time.split(':').map(Number);
+      const startTotal = startHours! * 60 + startMinutes!;
+      const endTotal = endHours! * 60 + endMinutes!;
+      
+      if (endTotal <= startTotal) {
+        return helpers.error('any.custom', {
+          message: 'end_time must be after start_time',
+        });
+      }
+    }
+    return value;
   })
   .options({ abortEarly: false });
 

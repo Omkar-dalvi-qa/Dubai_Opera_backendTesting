@@ -1,11 +1,14 @@
 export interface TimeSlotRange {
   id: number;
-  name: string;
   start_time: Date;
   end_time: Date;
-  business_unit_id: string | null;
-  location_id: string | null;
-  sub_location_id: string | null;
+  distribution: {
+    id: string;
+    business_unit_id: string;
+    location_id: string;
+    sub_location_id: string;
+    is_active: boolean;
+  }[];
   is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
@@ -25,12 +28,14 @@ export interface GetAllTimeSlotRangesParams {
 }
 
 export interface TimeSlotRangePayload {
-  name: string;
   start_time: string;
   end_time: string;
-  business_unit_id?: string | null;
-  location_id?: string | null;
-  sub_location_id?: string | null;
+  distribution: {
+    business_unit_id: string;
+    location_id: string;
+    sub_location_id: string;
+    is_active: boolean;
+  }[];
   is_active?: boolean;
 }
 
