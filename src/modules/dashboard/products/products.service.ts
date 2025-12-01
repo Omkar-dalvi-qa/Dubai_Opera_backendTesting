@@ -1,0 +1,1056 @@
+import { Decimal } from '@prisma/client/runtime/client';
+import { prisma } from '../../../config/prisma';
+import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from './products.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+
+function toDecimal(value: string | number | undefined): Decimal {
+  if (value === undefined) {
+    return new Decimal(0);
+  }
+  return new Decimal(typeof value === 'string' ? value : value.toString());
+}
+
+export class ProductService {
+  async getAllProducts(params: GetAllProductsParams) {
+    const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [{ field: 'name' }, { field: 'sku' }, { field: 'description' }],
+      filterFields: [
+        { key: 'product_type', field: 'product_type', type: 'string' },
+        { key: 'status', field: 'status', type: 'string' },
+      ],
+      sortFields: [
+        { key: 'id', field: 'id' },
+        { key: 'name', field: 'name' },
+        { key: 'sku', field: 'sku' },
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.product,
+    });
+
+    const where: any = {
+      ...queryWhere,
+      is_deleted: false,
+    };
+
+    if (product_type) {
+      where.product_type = product_type;
+    }
+    if (status) {
+      where.status = status;
+    }
+
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+          sku: true,
+          product_type: true,
+          status: true,
+        }
+      : {
+          id: true,
+          name: true,
+          sku: true,
+          description: true,
+          short_description: true,
+          base_price_card_id: true,
+          is_tax_inclusive: true,
+          product_type: true,
+          status: true,
+          created_at: true,
+          updated_at: true,
+        };
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        skip,
+        take,
+        where,
+        orderBy,
+        select: selectFields,
+      }),
+      prisma.product.count({ where }),
+    ]);
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Products',
+        key: 'products',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'product_type',
+            label: 'Product Type',
+            type: 'string',
+            options: [
+              { label: 'Single', value: 'SINGLE' },
+              { label: 'Bundle', value: 'BUNDLE' },
+            ],
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            type: 'string',
+            options: [
+              { label: 'Draft', value: 'DRAFT' },
+              { label: 'Published', value: 'PUBLISHED' },
+              { label: 'Archived', value: 'ARCHIVED' },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'sku',
+          title: 'SKU',
+          type: 'text',
+          width: 120,
+          sortable: true,
+        },
+        {
+          key: 'product_type',
+          title: 'Type',
+          type: 'text',
+          width: 100,
+          sortable: false,
+        },
+        {
+          key: 'status',
+          title: 'Status',
+          type: 'text',
+          width: 100,
+          sortable: false,
+        },
+        {
+          key: 'base_price_card_id',
+          title: 'Base Price',
+          type: 'text',
+          width: 100,
+          sortable: false,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: products.map(product => ({
+        ...product,
+        base_price_card_id: product.base_price_card_id,
+      })),
+    };
+
+    return { products: dataToSend, total };
+  }
+
+  async getProductById(id: string | number) {
+    let product = {};
+    if (id !== 'new') {
+      const productId = typeof id === 'string' ? parseInt(id, 10) : id;
+      const productData = await prisma.product.findFirst({
+        where: {
+          id: productId,
+          is_deleted: false,
+        },
+        include: {
+          images: {
+            orderBy: {
+              sortOrder: 'asc',
+            },
+          },
+          product_addon: {
+            include: {
+              addon: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
+          product_attribute_value: {
+            include: {
+              attribute: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                },
+              },
+            },
+          },
+          prices: true,
+          bundles: {
+            include: {
+              childProduct: {
+                select: {
+                  id: true,
+                  name: true,
+                  sku: true,
+                },
+              },
+            },
+          },
+          productAccessRules: {
+            include: {
+              dateRules: true,
+            },
+          },
+          productPricingRules: {
+            include: {
+              dates: true,
+              weekdays: true,
+            },
+          },
+          productCapacities: {
+            include: {
+              price_card: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              ticket_class: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
+          productDistributionChannels: true,
+        },
+      });
+
+      if (!productData) {
+        throw new Error('Product not found');
+      }
+
+      // Transform to match CreateProductPayload structure
+
+      product = {
+        id: productData.id,
+        name: productData.name,
+        description: productData.description,
+        shortDescription: productData.short_description,
+        sku: productData.sku,
+        base_price_card_id: productData.base_price_card_id,
+        is_tax_inclusive: productData.is_tax_inclusive,
+        product_type: productData.product_type,
+        status: productData.status,
+        business_unit_id: productData.business_unit_id,
+        location_id: productData.location_id,
+        sub_location_id: productData.sub_location_id,
+        images: productData.images?.map(img => img.imageUrl) || [],
+        addons: productData.product_addon?.map(pa => pa.addon_id) || [],
+        attributes: productData.product_attribute_value?.map(pav => pav.attribute_id) || [],
+        bundle_items:
+          productData.bundles?.map(bundle => ({
+            product_id: bundle.child_product_id,
+            quantity: bundle.quantity,
+            isMandatory: bundle.isMandatory,
+            discountType: bundle.discountType,
+            discountValue:
+              bundle.discountValue !== null
+                ? typeof bundle.discountValue === 'object'
+                  ? bundle.discountValue.toNumber()
+                  : bundle.discountValue
+                : undefined,
+          })) || [],
+        product_prices:
+          productData.prices?.map(price => ({
+            channel: price.channel,
+            price_card_id: price.price_card_id,
+          })) || [],
+        access_rules:
+          productData.productAccessRules?.map(rule => ({
+            rule_type: rule.ruleType,
+            priority: rule.priority,
+            is_blocking_rule: rule.isBlockingRule,
+            is_stackable_rule: rule.isStackable,
+            valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
+            valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
+            valid_days_from_issue: rule.validDaysFromIssue ?? undefined,
+            start_time: rule.startTime ?? undefined,
+            end_time: rule.endTime ?? undefined,
+            max_daily_usage: rule.maxDailyUses ?? undefined,
+            max_hourly_usage: rule.maxHourlyUses ?? undefined,
+            max_total_usage: rule.maxTotalUses ?? undefined,
+            date_overrides:
+              rule.dateRules?.map(override => ({
+                date: override.date.toISOString().split('T')[0],
+                max_daily_uses_override: override.maxDailyUsesOverride ?? undefined,
+                is_blocked: override.isBlocked,
+              })) || [],
+          })) || [],
+        pricing_rule:
+          productData.productPricingRules?.map(rule => ({
+            rule_type: rule.ruleType,
+            adjustment_type: rule.adjustmentType,
+            adjustment_value:
+              typeof rule.adjustmentValue === 'object'
+                ? rule.adjustmentValue.toNumber()
+                : rule.adjustmentValue,
+            priority: rule.priority,
+            is_stackable_rule: rule.isStackable,
+            days_of_week: rule.weekdays?.map(w => w.dayOfWeek) || [],
+            valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
+            valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
+            start_time: rule.startTime ?? undefined,
+            end_time: rule.endTime ?? undefined,
+            channel: rule.channel ?? undefined,
+            dates: rule.dates?.map(d => d.date.toISOString().split('T')[0]) || [],
+          })) || [],
+        product_capacity:
+          productData.productCapacities?.map(cap => ({
+            ticket_class_id: cap.ticket_class_id,
+            capacity: cap.capacity,
+          })) || [],
+        distribution_channel:
+          productData.productDistributionChannels?.map(dc => ({
+            business_unit_id: dc.business_unit_id,
+            location_id: dc.location_id ?? null,
+            sub_location_id: dc.sub_location_id ?? null,
+          })) || [],
+      };
+    }
+
+    return product;
+  }
+
+  async createProduct(payload: CreateProductPayload) {
+    const {
+      name,
+      description,
+      shortDescription,
+      sku,
+      base_price_card_id,
+      is_tax_inclusive = true,
+      product_type,
+      status = 'DRAFT',
+      business_unit_id,
+      location_id,
+      sub_location_id,
+      images,
+      addons,
+      attributes,
+      //   bundle_items,
+      product_prices,
+      access_rules,
+      pricing_rule,
+      product_capacity,
+      distribution_channel,
+    } = payload;
+
+    // Check for duplicate SKU
+    const duplicateSku = await prisma.product.findFirst({
+      where: {
+        sku,
+        is_deleted: false,
+      },
+    });
+
+    if (duplicateSku) {
+      throw new Error('Product SKU already exists');
+    }
+
+    // Validate addons exist
+    if (addons && addons.length > 0) {
+      const addonCount = await prisma.addon.count({
+        where: {
+          id: { in: addons },
+          is_deleted: false,
+        },
+      });
+
+      if (addonCount !== addons.length) {
+        throw new Error('One or more addons not found');
+      }
+    }
+
+    // Validate attributes exist
+    if (attributes && attributes.length > 0) {
+      const attributeCount = await prisma.attribute.count({
+        where: {
+          id: { in: attributes },
+          is_deleted: false,
+        },
+      });
+
+      if (attributeCount !== attributes.length) {
+        throw new Error('One or more attributes not found');
+      }
+    }
+
+    // // Validate bundle items if product type is BUNDLE
+    // if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
+    //   for (const item of bundle_items) {
+    //     if (item.product_id) {
+    //       const bundleProduct = await prisma.product.findFirst({
+    //         where: {
+    //           id: item.product_id,
+    //           is_deleted: false,
+    //         },
+    //       });
+
+    //       if (!bundleProduct) {
+    //         throw new Error(`Bundle product ${item.product_id} not found`);
+    //       }
+    //     }
+    //   }
+    // }
+
+    // Validate price card classes for capacity
+    if (product_capacity && product_capacity.length > 0) {
+      for (const cap of product_capacity) {
+        const ticketClass = await prisma.ticket_class.findFirst({
+          where: {
+            id: cap.ticket_class_id,
+          },
+        });
+
+        if (!ticketClass) {
+          throw new Error(`Ticket class ${cap.ticket_class_id} not found`);
+        }
+      }
+    }
+
+    // Create product with all nested relations
+    const product = await prisma.$transaction(async tx => {
+      const newProduct = await tx.product.create({
+        data: {
+          name,
+          description: description ?? null,
+          short_description: shortDescription ?? null,
+          sku,
+          base_price_card_id,
+          is_tax_inclusive,
+          product_type,
+          status,
+          is_deleted: false,
+          business_unit_id: business_unit_id ?? null,
+          location_id: location_id ?? null,
+          sub_location_id: sub_location_id ?? null,
+        },
+      });
+
+      // Create images
+      if (images && images.length > 0) {
+        await tx.product_image.createMany({
+          data: images.map((img, index) => ({
+            productId: newProduct.id,
+            imageUrl: img,
+            sortOrder: index,
+            isPrimary: index === 0,
+          })),
+        });
+      }
+
+      // Create product-addon relations
+      if (addons && addons.length > 0) {
+        await tx.product_addon.createMany({
+          data: addons.map(addon_id => ({
+            product_id: newProduct.id,
+            addon_id,
+          })),
+        });
+      }
+
+      // Create product-attribute relations
+      if (attributes && attributes.length > 0) {
+        await tx.product_attribute_value.createMany({
+          data: attributes.map(attribute_id => ({
+            product_id: newProduct.id,
+            attribute_id,
+          })),
+        });
+      }
+
+      //   // Create bundle items
+      //   if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
+      //     let bundleId = 1;
+      //     const existingBundles = await tx.bundle.findMany({
+      //       where: {
+      //         parent_product_id: newProduct.id,
+      //       },
+      //       orderBy: {
+      //         bundle_id: 'desc',
+      //       },
+      //       take: 1,
+      //     });
+
+      //     if (existingBundles.length > 0 && existingBundles[0]) {
+      //       bundleId = existingBundles[0].bundle_id + 1;
+      //     }
+
+      //     await tx.bundle.createMany({
+      //       data: bundle_items.map(item => ({
+      //         bundle_id: bundleId,
+      //         parent_product_id: newProduct.id,
+      //         child_product_id: item.product_id!,
+      //         quantity: item.quantity ?? 1,
+      //         isMandatory: item.isMandatory ?? true,
+      //         discountType: item.discountType ?? 'NONE',
+      //         discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
+      //       })),
+      //     });
+      //   }
+
+      // Create product prices
+      if (product_prices && product_prices.length > 0) {
+        await tx.product_price.createMany({
+          data: product_prices.map(pp => ({
+            product_id: newProduct.id,
+            channel: pp.channel,
+            price_card_id: pp.price_card_id,
+          })),
+        });
+      }
+
+      // Create access rules
+      if (access_rules && access_rules.length > 0) {
+        for (const rule of access_rules) {
+          await tx.product_access_rule.create({
+            data: {
+              productId: newProduct.id,
+              ruleType: rule.rule_type,
+              priority: rule.priority ?? 0,
+              isBlockingRule: rule.is_blocking_rule ?? false,
+              isStackable: rule.is_stackable_rule ?? false,
+              validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+              validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+              validDaysFromIssue: rule.valid_days_from_issue ?? null,
+              startTime: rule.start_time ?? null,
+              endTime: rule.end_time ?? null,
+              maxDailyUses: rule.max_daily_usage ?? null,
+              maxHourlyUses: rule.max_hourly_usage ?? null,
+              maxTotalUses: rule.max_total_usage ?? null,
+            },
+          });
+
+          //   // Create date overrides
+          //   if (rule.date_overrides && rule.date_overrides.length > 0) {
+          //     await tx.product_access_date_override.createMany({
+          //       data: rule.date_overrides.map(override => ({
+          //         accessRuleId: accessRule.id,
+          //         date: new Date(override.date),
+          //         maxDailyUsesOverride: override.max_daily_uses_override ?? null,
+          //         isBlocked: override.is_blocked ?? false,
+          //       })),
+          //     });
+          //   }
+        }
+      }
+
+      // Create pricing rules
+      if (pricing_rule && pricing_rule.length > 0) {
+        for (const rule of pricing_rule) {
+          await tx.product_pricing_rule.create({
+            data: {
+              product_id: newProduct.id,
+              ruleType: rule.rule_type,
+              adjustmentType: rule.adjustment_type,
+              adjustmentValue: toDecimal(rule.adjustment_value),
+              priority: rule.priority ?? 0,
+              isStackable: rule.is_stackable_rule ?? false,
+              validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+              validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+              startTime: rule.start_time ?? null,
+              endTime: rule.end_time ?? null,
+              channel: rule.channel ?? null,
+            },
+          });
+
+          // Create pricing rule dates
+          //   if (rule.dates && rule.dates.length > 0) {
+          //     await tx.product_pricing_rule_date.createMany({
+          //       data: rule.dates.map(date => ({
+          //         pricingRuleId: pricingRule.id,
+          //         date: new Date(date),
+          //       })),
+          //     });
+          //   }
+
+          //   // Create pricing rule weekdays
+          //   if (rule.days_of_week && rule.days_of_week.length > 0) {
+          //     await tx.product_pricing_rule_weekday.createMany({
+          //       data: rule.days_of_week.map(day => ({
+          //         pricingRuleId: pricingRule.id,
+          //         dayOfWeek: day,
+          //       })),
+          //     });
+          //   }
+        }
+      }
+
+      // Create product capacities
+      if (product_capacity && product_capacity.length > 0) {
+        const basePriceCard = await tx.price_card.findFirst({
+          where: {
+            id: base_price_card_id,
+          },
+          select: {
+            id: true,
+            priceCardClasses: {
+              select: {
+                ticket_class_id: true,
+              },
+            },
+          },
+        });
+        if (!basePriceCard) {
+          throw new Error('Base price card not found');
+        }
+        for (const cap of product_capacity) {
+          const priceCardClass = basePriceCard.priceCardClasses.find(
+            pc => pc.ticket_class_id === cap.ticket_class_id,
+          );
+
+          if (priceCardClass) {
+            await tx.product_capacity.create({
+              data: {
+                product_id: newProduct.id,
+                price_card_id: basePriceCard.id,
+                ticket_class_id: cap.ticket_class_id,
+                capacity: cap.capacity,
+                is_active: true,
+                is_deleted: false,
+              },
+            });
+          }
+        }
+      }
+
+      // Create distribution channels
+      if (distribution_channel && distribution_channel.length > 0) {
+        await tx.product_distribution_channel.createMany({
+          data: distribution_channel.map(dc => ({
+            product_id: newProduct.id,
+            business_unit_id: dc.business_unit_id,
+            location_id: dc.location_id ?? null,
+            sub_location_id: dc.sub_location_id ?? null,
+          })),
+        });
+      }
+
+      return newProduct;
+    });
+
+    return await this.getProductById(product.id);
+  }
+
+  async updateProduct(id: string | number, payload: UpdateProductPayload) {
+    const productId = typeof id === 'string' ? parseInt(id, 10) : id;
+    const existingProduct = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingProduct) {
+      throw new Error('Product not found');
+    }
+
+    const updateData: any = {};
+
+    if (payload.name !== undefined) {
+      updateData.name = payload.name;
+    }
+    if (payload.description !== undefined) {
+      updateData.description = payload.description ?? null;
+    }
+    if (payload.shortDescription !== undefined) {
+      updateData.short_description = payload.shortDescription ?? null;
+    }
+    if (payload.sku !== undefined) {
+      // Check for duplicate SKU
+      const duplicateSku = await prisma.product.findFirst({
+        where: {
+          id: { not: productId },
+          sku: payload.sku,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateSku) {
+        throw new Error('Product SKU already exists');
+      }
+      updateData.sku = payload.sku;
+    }
+    if (payload.base_price_card_id !== undefined) {
+      updateData.base_price_card_id = payload.base_price_card_id;
+    }
+    if (payload.is_tax_inclusive !== undefined) {
+      updateData.is_tax_inclusive = payload.is_tax_inclusive;
+    }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type;
+    }
+    if (payload.status !== undefined) {
+      updateData.status = payload.status;
+    }
+    if (payload.business_unit_id !== undefined) {
+      updateData.business_unit_id = payload.business_unit_id;
+    }
+    if (payload.location_id !== undefined) {
+      updateData.location_id = payload.location_id;
+    }
+    if (payload.sub_location_id !== undefined) {
+      updateData.sub_location_id = payload.sub_location_id;
+    }
+
+    // Update product basic fields
+    const updatedProduct = await prisma.$transaction(async tx => {
+      if (Object.keys(updateData).length > 0) {
+        await tx.product.update({
+          where: { id: productId },
+          data: updateData,
+        });
+      }
+
+      // Update images
+      if (payload.images !== undefined) {
+        await tx.product_image.deleteMany({
+          where: { productId: productId },
+        });
+
+        if (payload.images.length > 0) {
+          await tx.product_image.createMany({
+            data: payload.images.map((img, index) => ({
+              productId: productId,
+              imageUrl: img,
+              isPrimary: index === 0,
+              sortOrder: index,
+            })),
+          });
+        }
+      }
+
+      // Update addons
+      if (payload.addons !== undefined) {
+        await tx.product_addon.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.addons.length > 0) {
+          await tx.product_addon.createMany({
+            data: payload.addons.map(addon_id => ({
+              product_id: productId,
+              addon_id,
+            })),
+          });
+        }
+      }
+
+      // Update attributes
+      if (payload.attributes !== undefined) {
+        await tx.product_attribute_value.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.attributes.length > 0) {
+          await tx.product_attribute_value.createMany({
+            data: payload.attributes.map(attribute_id => ({
+              product_id: productId,
+              attribute_id,
+            })),
+          });
+        }
+      }
+
+    //   // Update bundle items
+    //   if (payload.bundle_items !== undefined) {
+    //     await tx.bundle.deleteMany({
+    //       where: { parent_product_id: productId },
+    //     });
+
+    //     if (payload.bundle_items.length > 0) {
+    //       let bundleId = 1;
+    //       const existingBundles = await tx.bundle.findMany({
+    //         where: {
+    //           parent_product_id: productId,
+    //         },
+    //         orderBy: {
+    //           bundle_id: 'desc',
+    //         },
+    //         take: 1,
+    //       });
+
+    //       if (existingBundles.length > 0 && existingBundles[0]) {
+    //         bundleId = existingBundles[0].bundle_id + 1;
+    //       }
+
+    //       await tx.bundle.createMany({
+    //         data: payload.bundle_items.map(item => ({
+    //           bundle_id: bundleId,
+    //           parent_product_id: productId,
+    //           child_product_id: item.product_id!,
+    //           quantity: item.quantity ?? 1,
+    //           isMandatory: item.isMandatory ?? true,
+    //           discountType: item.discountType ?? 'NONE',
+    //           discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
+    //         })),
+    //       });
+    //     }
+    //   }
+
+      // Update product prices
+      if (payload.product_prices !== undefined) {
+        await tx.product_price.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.product_prices.length > 0) {
+          await tx.product_price.createMany({
+            data: payload.product_prices.map(pp => ({
+              product_id: productId,
+              channel: pp.channel,
+              price_card_id: pp.price_card_id,
+            })),
+          });
+        }
+      }
+
+      // Update access rules
+      if (payload.access_rules !== undefined) {
+        // Get existing rules to delete date overrides
+        const existingRules = await tx.product_access_rule.findMany({
+          where: { productId: productId },
+          select: { id: true },
+        });
+
+        for (const rule of existingRules) {
+          await tx.product_access_date_override.deleteMany({
+            where: { accessRuleId: rule.id },
+          });
+        }
+
+        await tx.product_access_rule.deleteMany({
+          where: { productId: productId },
+        });
+
+        if (payload.access_rules.length > 0) {
+          for (const rule of payload.access_rules) {
+            const accessRule = await tx.product_access_rule.create({
+              data: {
+                productId: productId,
+                ruleType: rule.rule_type,
+                priority: rule.priority ?? 0,
+                isBlockingRule: rule.is_blocking_rule ?? false,
+                isStackable: rule.is_stackable_rule ?? false,
+                validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+                validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+                validDaysFromIssue: rule.valid_days_from_issue ?? null,
+                startTime: rule.start_time ?? null,
+                endTime: rule.end_time ?? null,
+                maxDailyUses: rule.max_daily_usage ?? null,
+                maxHourlyUses: rule.max_hourly_usage ?? null,
+                maxTotalUses: rule.max_total_usage ?? null,
+              },
+            });
+
+            if (rule.date_overrides && rule.date_overrides.length > 0) {
+              await tx.product_access_date_override.createMany({
+                data: rule.date_overrides.map(override => ({
+                  accessRuleId: accessRule.id,
+                  date: new Date(override.date),
+                  maxDailyUsesOverride: override.max_daily_uses_override ?? null,
+                  isBlocked: override.is_blocked ?? false,
+                })),
+              });
+            }
+          }
+        }
+      }
+
+      // Update pricing rules
+      if (payload.pricing_rule !== undefined) {
+        // Get existing rules to delete dates and weekdays
+        const existingRules = await tx.product_pricing_rule.findMany({
+          where: { product_id: productId },
+          select: { id: true },
+        });
+
+        for (const rule of existingRules) {
+          await tx.product_pricing_rule_date.deleteMany({
+            where: { pricingRuleId: rule.id },
+          });
+          await tx.product_pricing_rule_weekday.deleteMany({
+            where: { pricingRuleId: rule.id },
+          });
+        }
+
+        await tx.product_pricing_rule.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.pricing_rule.length > 0) {
+          for (const rule of payload.pricing_rule) {
+            const pricingRule = await tx.product_pricing_rule.create({
+              data: {
+                product_id: productId,
+                ruleType: rule.rule_type,
+                adjustmentType: rule.adjustment_type,
+                adjustmentValue: toDecimal(rule.adjustment_value),
+                priority: rule.priority ?? 0,
+                isStackable: rule.is_stackable_rule ?? false,
+                validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+                validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+                startTime: rule.start_time ?? null,
+                endTime: rule.end_time ?? null,
+                channel: rule.channel ?? null,
+              },
+            });
+
+            if (rule.dates && rule.dates.length > 0) {
+              await tx.product_pricing_rule_date.createMany({
+                data: rule.dates.map(date => ({
+                  pricingRuleId: pricingRule.id,
+                  date: new Date(date),
+                })),
+              });
+            }
+
+            if (rule.days_of_week && rule.days_of_week.length > 0) {
+              await tx.product_pricing_rule_weekday.createMany({
+                data: rule.days_of_week.map(day => ({
+                  pricingRuleId: pricingRule.id,
+                  dayOfWeek: day,
+                })),
+              });
+            }
+          }
+        }
+      }
+
+      // Update product capacities
+      if (payload.product_capacity !== undefined) {
+        await tx.product_capacity.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.product_capacity.length > 0) {
+          const basePriceCard = await tx.price_card.findFirst({
+            where: {
+              id: existingProduct.base_price_card_id ?? '',
+            },
+            select: {
+              id: true,
+              priceCardClasses: {
+                select: {
+                  id: true,
+                  ticket_class_id: true,
+                },
+              },
+            },
+          });
+
+          if (!basePriceCard) {
+            throw new Error('Base price card not found');
+          }
+
+          for (const cap of payload.product_capacity) {
+            const priceCardClass = basePriceCard.priceCardClasses.find(
+              pc => pc.ticket_class_id === cap.ticket_class_id,
+            );
+
+            if (priceCardClass) {
+              await tx.product_capacity.create({
+                data: {
+                  product_id: productId,
+                  price_card_id: basePriceCard.id,
+                  ticket_class_id: cap.ticket_class_id,
+                  capacity: cap.capacity,
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      // Update distribution channels
+      if (payload.distribution_channel !== undefined) {
+        await tx.product_distribution_channel.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.distribution_channel.length > 0) {
+          await tx.product_distribution_channel.createMany({
+            data: payload.distribution_channel.map(dc => ({
+              product_id: productId,
+              business_unit_id: dc.business_unit_id,
+              location_id: dc.location_id ?? null,
+              sub_location_id: dc.sub_location_id ?? null,
+            })),
+          });
+        }
+      }
+
+      return await tx.product.findFirst({
+        where: { id: productId },
+      });
+    });
+
+    return await this.getProductById(updatedProduct!.id);
+  }
+
+  async deleteProduct(id: string | number) {
+    const productId = typeof id === 'string' ? parseInt(id, 10) : id;
+    const existingProduct = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingProduct) {
+      throw new Error('Product not found');
+    }
+
+    // Check if product is used in bundles
+    const bundleCount = await prisma.bundle.count({
+      where: {
+        child_product_id: productId,
+      },
+    });
+
+    if (bundleCount > 0) {
+      throw new Error('Cannot delete product as it is used in bundles');
+    }
+
+    const deletedProduct = await prisma.product.update({
+      where: { id: productId },
+      data: {
+        is_deleted: true,
+        status: 'ARCHIVED',
+      },
+    });
+
+    return {
+      ...deletedProduct,
+      base_price_card_id: deletedProduct.base_price_card_id,
+    };
+  }
+}

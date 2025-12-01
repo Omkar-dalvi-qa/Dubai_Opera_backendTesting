@@ -3,6 +3,7 @@ import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
 const menuSeed: MenuGroup[] = [
+  
   {
     name: 'Customers & Reservations',
     description: '',
@@ -157,105 +158,69 @@ const menuSeed: MenuGroup[] = [
     ],
   },
   {
-    name: 'Pricing',
+    name: 'Products',
     description: '',
     sort_order: 4,
     menus: [
-      // {
-      //   key: 'price-card',
-      //   label: 'Price Card',
-      //   icon: 'CreditCard',
-      //   sort_order: 1,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      //   children: [
-      //     {
-      //       key: '/price-cards',
-      //       label: 'Price Cards',
-      //       icon: 'CreditCard',
-      //       sort_order: 1,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //     {
-      //       key: '/pricing-rules',
-      //       label: 'Pricing Rules',
-      //       icon: 'FileText',
-      //       sort_order: 2,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //   ],
-      // },
-      // {
-      //   key: 'products',
-      //   label: 'Products',
-      //   icon: 'Package',
-      //   sort_order: 2,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      //   children: [
-      //     {
-      //       key: '/products',
-      //       label: 'Products',
-      //       icon: 'Package',
-      //       sort_order: 1,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //     {
-      //       key: '/skus',
-      //       label: 'SKUs',
-      //       icon: 'Barcode',
-      //       sort_order: 2,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //     {
-      //       key: '/categories',
-      //       label: 'Categories',
-      //       icon: 'Folder',
-      //       sort_order: 3,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //   ],
-      // },
+      {
+        key: '/products',
+        label: 'Products',
+        icon: 'Package',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/addons',
+        label: 'Addons',
+        icon: 'PlusCircle',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/attributes',
+        label: 'Attributes',
+        icon: 'Tag',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/bundles',
+        label: 'Bundles',
+        icon: 'Layers',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'Pricing',
+    description: '',
+    sort_order: 5,
+    menus: [
       {
         key: '/tax-types',
         label: 'Tax Types',
@@ -274,7 +239,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Scheduling',
     description: '',
-    sort_order: 5,
+    sort_order: 6,
     menus: [
       {
         key: 'schedules',
@@ -335,7 +300,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Aggregators',
     description: '',
-    sort_order: 6,
+    sort_order: 7,
     menus: [
       {
         key: 'aggregators',
@@ -409,7 +374,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Offers & Promotions',
     description: '',
-    sort_order: 7,
+    sort_order: 8,
     menus: [
       {
         key: 'bank-offers',
@@ -524,7 +489,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Payments & Transactions',
     description: '',
-    sort_order: 8,
+    sort_order: 9,
     menus: [
       {
         key: '/payment-modes',
@@ -598,7 +563,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Terminals & Devices',
     description: '',
-    sort_order: 9,
+    sort_order: 10,
     menus: [
       {
         key: '/terminals',
@@ -631,7 +596,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Print Layout',
     description: '',
-    sort_order: 10,
+    sort_order: 11,
     menus: [
       {
         key: 'print-templates',
@@ -679,7 +644,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Entity',
     description: '',
-    sort_order: 11,
+    sort_order: 12,
     menus: [
       {
         key: '/business-units',
@@ -725,7 +690,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Localization',
     description: '',
-    sort_order: 12,
+    sort_order: 13,
     menus: [
       {
         key: '/currencies',
@@ -812,7 +777,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Communication Logs',
     description: '',
-    sort_order: 13,
+    sort_order: 14,
     menus: [
       {
         key: '/email-logs',
@@ -845,7 +810,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Smart Support',
     description: '',
-    sort_order: 14,
+    sort_order: 15,
     menus: [
       {
         key: '/support-tickets',
@@ -878,7 +843,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'System',
     description: '',
-    sort_order: 15,
+    sort_order: 16,
     menus: [
       {
         key: '/users',

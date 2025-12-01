@@ -1,0 +1,64 @@
+import { Router } from 'express';
+
+import { ProductController } from './products.controller';
+import {
+  createProductBodySchema,
+  getAllProductsQuerySchema,
+  productIdParamsSchema,
+  updateProductBodySchema,
+} from './products.validator';
+import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
+
+const productController = new ProductController();
+
+const router = Router();
+
+router.get(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: getAllProductsQuerySchema,
+  }),
+  productController.getAllProducts,
+);
+
+router.get(
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  productController.getProductById,
+);
+
+router.post(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    body: createProductBodySchema,
+  }),
+  productController.createProduct,
+);
+
+router.put(
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    body: updateProductBodySchema,
+  }),
+  productController.updateProduct,
+);
+
+router.delete(
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  productController.deleteProduct,
+);
+
+export default router;
+

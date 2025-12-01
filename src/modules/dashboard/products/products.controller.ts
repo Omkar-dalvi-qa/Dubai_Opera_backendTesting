@@ -1,0 +1,96 @@
+import { Response } from 'express';
+
+import { ProductService } from './products.service';
+import { CreateProductPayload, UpdateProductPayload } from './products.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+
+const productService = new ProductService();
+
+export class ProductController {
+  async getAllProducts(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const {
+        page = 1,
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
+        product_type,
+        status,
+      } = req.query;
+
+      const { products, total } = await productService.getAllProducts({
+        page: Number(page),
+        limit: Number(limit),
+        search: String(search),
+        is_all: Boolean(is_all),
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
+        product_type: product_type ? (String(product_type) as any) : null,
+        status: status ? (String(status) as any) : null,
+      });
+
+      if (is_all) {
+        res.success(products.data, 'Products fetched successfully');
+      } else {
+        res.paginated(
+          products,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Products fetched successfully',
+        );
+      }
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getProductById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const product = await productService.getProductById(String(id));
+      res.success(product, 'Product found successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async createProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const payload: CreateProductPayload = req.body;
+      const product = await productService.createProduct(payload);
+      res.created(product, 'Product created successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const payload: UpdateProductPayload = req.body;
+      const product = await productService.updateProduct(String(id), payload);
+      res.success(product, 'Product updated successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async deleteProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const product = await productService.deleteProduct(String(id));
+      res.success(product, 'Product deleted successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+}
+

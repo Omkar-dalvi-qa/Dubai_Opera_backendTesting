@@ -426,8 +426,10 @@ model business_unit {
   business_unit_tax_types   business_unit_tax_type[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  timeSlotRanges              time_slot_range[]
+  // priceCards     price_card[]
+  productDistributionChannels product_distribution_channel[]
+  products                    product[]
 }
 
 model business_unit_role_mapper {
@@ -541,8 +543,10 @@ model location {
   userLocationMaps    user_location_map[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  timeSlotRanges              time_slot_range[]
+  // priceCards     price_card[]
+  productDistributionChannels product_distribution_channel[]
+  products                    product[]
 }
 
 model sub_location {
@@ -566,8 +570,10 @@ model sub_location {
   userSubLocationMaps    user_sub_location_map[]
 
   // ticketTypeClasses ticket_type_class[]
-  timeSlotRanges time_slot_range[]
-  priceCards     price_card[]
+  timeSlotRanges              time_slot_range[]
+  // priceCards     price_card[]
+  productDistributionChannels product_distribution_channel[]
+  products                    product[]
 }
 
 // =======================================================
@@ -692,17 +698,18 @@ model audit_log {
 model ticket_class {
   id String @id @default(uuid())
 
-  organization_id  String
-  organization     organization       @relation(fields: [organization_id], references: [id])
-  name             String //gold, silver
-  description      String?
-  is_active        Boolean            @default(true)
-  is_deleted       Boolean            @default(false)
-  created_at       DateTime           @default(now())
-  updated_at       DateTime           @updatedAt
+  organization_id   String
+  organization      organization       @relation(fields: [organization_id], references: [id])
+  name              String //gold, silver
+  description       String?
+  is_active         Boolean            @default(true)
+  is_deleted        Boolean            @default(false)
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
   // ticket_type_classes ticket_type_class[]
-  promotions       promotion[]
-  priceCardClasses price_card_class[]
+  promotions        promotion[]
+  priceCardClasses  price_card_class[]
+  productCapacities product_capacity[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -730,59 +737,21 @@ model ticket_type {
   @@unique([name, organization_id, is_deleted])
 }
 
-// model ticket_type_class {
-//   id              String       @id @default(uuid())
-//   ticket_type_id  String
-//   ticket_type     ticket_type  @relation(fields: [ticket_type_id], references: [id])
-//   ticket_class_id String
-//   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
-
-//   color String?
-
-//   capacity_business_unit Int?
-//   capacity_location      Int?
-//   capacity_sub_location  Int?
-
-//   business_unit_id String?
-//   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-
-//   location_id String?
-//   location    location? @relation(fields: [location_id], references: [id])
-
-//   sub_location_id String?
-//   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
-
-//   is_active    Boolean        @default(true)
-//   is_deleted   Boolean        @default(false)
-//   created_at   DateTime       @default(now())
-//   updated_at   DateTime       @updatedAt
-//   // pricingRules pricing_rule[]
-
-//   @@unique([ticket_type_id, ticket_class_id, business_unit_id, location_id, sub_location_id, is_deleted], name: "ticket_type_class_unique")
-// }
-
 model price_card {
-  id               String        @id @default(uuid())
-  business_unit_id String
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-
-  location_id String?
-  location    location? @relation(fields: [location_id], references: [id])
-
-  sub_location_id String?
-  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
-
-  capacity_business_unit Int?
-  capacity_location      Int?
-  capacity_sub_location  Int?
+  id          String  @id @default(uuid())
+  name        String
+  description String?
 
   color String?
 
-  is_active        Boolean            @default(true)
-  is_deleted       Boolean            @default(false)
-  created_at       DateTime           @default(now())
-  updated_at       DateTime           @updatedAt
-  priceCardClasses price_card_class[]
+  is_active         Boolean            @default(true)
+  is_deleted        Boolean            @default(false)
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
+  priceCardClasses  price_card_class[]
+  productCapacities product_capacity[]
+  products          product[]
+  productPrices     product_price[]
 }
 
 model price_card_class {
@@ -812,65 +781,24 @@ model price_card_ticket_types {
   updated_at DateTime @updatedAt
 }
 
-// =======================================================
-// PRICING & SCHEDULING
-// =======================================================
-// model price_card {
-//   id                       String                    @id @default(uuid())
-//   organization_id          String
-//   organization             organization              @relation(fields: [organization_id], references: [id])
-//   business_unit_id         String?
-//   name                     String
-//   code                     String?
-//   valid_from               DateTime?
-//   valid_until              DateTime?
-//   currency_id              String?
-//   currency                 currency?                 @relation(fields: [currency_id], references: [id])
-//   priority                 Int?                      @default(0)
-//   channel_type             String?
-//   conditions               Json?
-//   is_active                Boolean                   @default(true)
-//   is_deleted               Boolean                   @default(false)
-//   created_at               DateTime                  @default(now())
-//   updated_at               DateTime                  @updatedAt
-//   business_unit            business_unit?            @relation(fields: [business_unit_id], references: [id])
-//   price_card_rates         price_card_rate[]
-//   schedule_price_overrides schedule_price_override[]
-//   pricing_rules            pricing_rule[]
-// }
+model product_capacity {
+  id            String     @id @default(uuid())
+  price_card_id String
+  price_card    price_card @relation(fields: [price_card_id], references: [id])
 
-// model price_card_rate {
-//   id                  String               @id @default(uuid())
-//   price_card_id       String
-//   time_slot_range_id  Int
-//   base_price          Decimal
-//   tax_inclusive       Boolean              @default(true)
-//   tax_breakdown       Json?
-//   min_quantity        Int?                 @default(1)
-//   max_quantity        Int?
-//   is_active           Boolean              @default(true)
-//   is_deleted          Boolean              @default(false)
-//   created_at          DateTime             @default(now())
-//   updated_at          DateTime             @updatedAt
-//   // price_card          price_card           @relation(fields: [price_card_id], references: [id])
-//   time_slot_range     time_slot_range      @relation(fields: [time_slot_range_id], references: [id])
-//   aggregator_pricings aggregator_pricing[]
-// }
+  ticket_class_id String
+  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
-// model pricing_rule {
-//   id                   Int               @id @default(autoincrement())
-//   day_of_week          DayOfWeek
-//   time_slot_range_id   Int
-//   ticket_type_class_id String
-//   price_card_id        String
-//   color                String?
-//   created_at           DateTime          @default(now())
-//   updated_at           DateTime          @updatedAt
-//   time_slot_range      time_slot_range   @relation(fields: [time_slot_range_id], references: [id])
-//   ticket_type_class    ticket_type_class @relation(fields: [ticket_type_class_id], references: [id])
-//   // price_card           price_card        @relation(fields: [price_card_id], references: [id])
-//   schedules            schedule[]
-// }
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  capacity Int
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+}
 
 model schedule {
   id              String   @id @default(uuid())
@@ -936,27 +864,34 @@ enum price_channel {
 // ---------- CORE PRODUCT MODELS ----------
 
 model product {
-  id               Int            @id @default(autoincrement())
-  product_type     product_type   @map("product_type")
-  sku              String         @unique
-  name             String
-  description      String?
-  shortDescription String?        @map("short_description")
-  basePrice        Decimal        @map("base_price") @db.Decimal(10, 2)
-  isTaxInclusive   Boolean        @default(true) @map("is_tax_inclusive")
-  status           product_status
-  isDeleted        Boolean        @default(false) @map("is_deleted")
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
+  id                 Int            @id @default(autoincrement())
+  product_type       product_type
+  sku                String         @unique
+  name               String
+  description        String?
+  short_description  String?
+  base_price_card_id String?
+  base_price_card    price_card?    @relation(fields: [base_price_card_id], references: [id])
+  is_tax_inclusive   Boolean        @default(true)
+  status             product_status
+  is_deleted         Boolean        @default(false)
+  business_unit_id   String?
+  business_unit      business_unit? @relation(fields: [business_unit_id], references: [id])
+  location_id        String?
+  location           location?      @relation(fields: [location_id], references: [id])
+  sub_location_id    String?
+  sub_location       sub_location?  @relation(fields: [sub_location_id], references: [id])
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
 
   // Relations
-  images                 product_image[]
-  productCategories      product_category[]
-  ProductAttributeValues product_attribute_value[]
-  productAddons          product_addon[]
-  prices                 product_price[]
+  images                  product_image[]
+  // productCategories      product_category[]
+  product_attribute_value product_attribute_value[]
+  product_addon           product_addon[]
+  prices                  product_price[]
 
-  attributeValues attribute_value[]
+  attribute_value attribute_value[]
 
   bundles bundle[] @relation("ChildProduct")
 
@@ -966,7 +901,9 @@ model product {
 
   productRedemptions product_redemption[]
 
-  productPricingRules product_pricing_rule[]
+  productPricingRules         product_pricing_rule[]
+  productCapacities           product_capacity[]
+  productDistributionChannels product_distribution_channel[]
 }
 
 model product_image {
@@ -979,34 +916,6 @@ model product_image {
   product product @relation(fields: [productId], references: [id])
 }
 
-// ---------- CATEGORIES / TAXONOMY ----------
-
-model category {
-  id       Int    @id @default(autoincrement())
-  name     String
-  slug     String @unique
-  parentId Int?   @map("parent_id")
-
-  parent     category?  @relation("CategoryToParent", fields: [parentId], references: [id])
-  children   category[] @relation("CategoryToParent")
-  is_active  Boolean    @default(true) @map("is_active")
-  is_deleted Boolean    @default(false) @map("is_deleted")
-  created_at DateTime   @default(now()) @map("created_at")
-  updated_at DateTime   @updatedAt @map("updated_at")
-
-  productCategories product_category[]
-}
-
-model product_category {
-  productId  Int
-  categoryId Int
-
-  product  product  @relation(fields: [productId], references: [id])
-  category category @relation(fields: [categoryId], references: [id])
-
-  @@id([productId, categoryId])
-}
-
 // ---------- ATTRIBUTES & VALUES ----------
 
 model attribute {
@@ -1014,18 +923,22 @@ model attribute {
   name String
   slug String @unique
 
-  values attribute_value[]
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
+  values                 attribute_value[]
   productAttributeValues product_attribute_value[]
 }
 
 model attribute_value {
-  id          Int    @id @default(autoincrement())
-  attributeId Int    @map("attribute_id")
-  value       String
-  sortOrder   Int    @default(0) @map("sort_order")
+  id           Int    @id @default(autoincrement())
+  attribute_id Int
+  value        String
+  sort_order   Int    @default(0)
 
-  attribute attribute @relation(fields: [attributeId], references: [id])
+  attribute attribute @relation(fields: [attribute_id], references: [id])
   products  product[]
 }
 
@@ -1047,10 +960,15 @@ model addon {
   name        String
   description String?
   type        addon_type
-  isRequired  Boolean    @default(false) @map("is_required")
-  imageUrl    String?
+  is_required Boolean    @default(false)
+  image_url   String?
   price       Decimal    @default(0) @db.Decimal(10, 2)
-  sortOrder   Int        @default(0) @map("sort_order")
+  sort_order  Int        @default(0)
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   productAddons product_addon[]
 }
@@ -1063,6 +981,21 @@ model product_addon {
   addon   addon   @relation(fields: [addon_id], references: [id])
 
   @@id([product_id, addon_id])
+}
+
+model product_distribution_channel {
+  id               String        @id @default(uuid())
+  product_id       Int
+  product          product       @relation(fields: [product_id], references: [id])
+  business_unit_id String
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+  location_id      String?
+  location         location?     @relation(fields: [location_id], references: [id])
+  sub_location_id  String?
+  sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model bundle {
@@ -1083,15 +1016,16 @@ model bundle {
 // ---------- PRICING PER CHANNEL ----------
 
 model product_price {
-  id         Int           @id @default(autoincrement())
+  id         Int     @id @default(autoincrement())
   product_id Int
-  channel    price_channel
-  price      Decimal       @db.Decimal(10, 2)
+  product    product @relation(fields: [product_id], references: [id])
 
-  product product @relation(fields: [product_id], references: [id])
+  price_card_id String?
+  price_card    price_card? @relation(fields: [price_card_id], references: [id])
+
+  channel price_channel
 
   @@unique([product_id, channel])
-  @@map("wp_product_prices")
 }
 
 // ---------- BUNDLE STRUCTURE ----------
@@ -1204,7 +1138,7 @@ enum pricing_rule_type {
   DATE_RANGE // seasonal pricing
   FIXED_DATE // special festival day
   TIME_RANGE // peak hour pricing
-  DAY_OF_WEEK // weekend peak
+  DAYS // weekend peak
   ALWAYS // always apply (base modifier)
 }
 

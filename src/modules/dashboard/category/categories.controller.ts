@@ -9,20 +9,23 @@ export class CategoryController {
   async getAllCategories(req: Request, res: Response): Promise<void> {
     const { is_all, page, limit } = req.query
     try {
-      const { categories, total } = await categoryService.getAllCategories(req.query);
+      // const { categories, total } = await categoryService.getAllCategories(req.query);
 
       const isAll = String(is_all) === "true";
       if (isAll) {
         res.success(
-          categories.data,
+          // categories.data,
+          {},
           'Categories fetched successfully'
         )
       } else {
         res.paginated(
-          categories,
+          // categories,
+          {},
           Number(page),
           Number(limit),
-          Number(total),
+          // Number(total),
+          0,
           'Categories fetched successfully',
         );
       }
