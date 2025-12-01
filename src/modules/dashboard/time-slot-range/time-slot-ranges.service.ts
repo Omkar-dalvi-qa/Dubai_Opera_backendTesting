@@ -16,7 +16,7 @@ export class TimeSlotRangeService {
       search,
       sort,
       is_all,
-      is_limited,
+      // is_limited,
       business_unit_id,
       location_id,
       sub_location_id,
