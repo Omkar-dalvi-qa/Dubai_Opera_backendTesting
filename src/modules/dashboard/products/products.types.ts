@@ -98,6 +98,8 @@ export interface ProductCapacity {
   capacity: number;
 }
 
+
+
 export interface CreateProductPayload {
   name: string;
   description?: string | null;
@@ -116,6 +118,7 @@ export interface CreateProductPayload {
   access_rules?: AccessRule[];
   pricing_rule?: PricingRule[];
   product_capacity?: ProductCapacity[];
+  product_time_slots?: number[];
   business_unit_id?: string;
   location_id?: string;
   sub_location_id?: string;
@@ -142,5 +145,11 @@ export interface UpdateProductPayload {
   business_unit_id?: string;
   location_id?: string;
   sub_location_id?: string;
+  product_time_slots?: number[];
 }
 
+export interface GetAllTimeSlotRangesParams {
+  business_unit_id?: string;
+  location_id?: string;
+  sub_location_id?: string;
+}

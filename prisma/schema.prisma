@@ -656,7 +656,7 @@ model sub_location_tax_type {
 }
 
 model time_slot_range {
-  id         Int      @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   start_time DateTime
   end_time   DateTime
@@ -666,6 +666,7 @@ model time_slot_range {
   created_at                  DateTime                        @default(now())
   updated_at                  DateTime                        @updatedAt
   timeSlotDistributionMappers time_slot_distribution_mapper[]
+  productTimeSlots            product_time_slot[]
 }
 
 model time_slot_distribution_mapper {
@@ -813,6 +814,18 @@ model product_capacity {
   updated_at DateTime @updatedAt
 }
 
+model product_time_slot {
+  id                 String          @id @default(uuid())
+  product_id         Int
+  product            product         @relation(fields: [product_id], references: [id])
+  time_slot_range_id Int
+  time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
+  is_active          Boolean         @default(true)
+  is_deleted         Boolean         @default(false)
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+}
+
 model schedule {
   id              String   @id @default(uuid())
   product_id      String
@@ -917,6 +930,7 @@ model product {
   productPricingRules         product_pricing_rule[]
   productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
+  productTimeSlots            product_time_slot[]
 }
 
 model product_image {

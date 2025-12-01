@@ -92,5 +92,19 @@ export class ProductController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
-}
 
+  async getAllTimeSlotRanges(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { business_unit_id, location_id, sub_location_id } = req.query;
+      const timeSlotRanges = await productService.getAllTimeSlotRanges(
+        String(business_unit_id),
+        String(location_id),
+        String(sub_location_id),
+      );
+      res.success(timeSlotRanges, 'Time slot ranges fetched successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+}

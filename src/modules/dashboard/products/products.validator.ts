@@ -198,6 +198,7 @@ export const createProductBodySchema = Joi.object({
   access_rules: Joi.array().items(accessRuleSchema).optional(),
   pricing_rule: Joi.array().items(pricingRuleSchema).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).optional(),
+  product_time_slots: Joi.array().items(Joi.number().integer().positive()).optional(),
   business_unit_id: Joi.string().uuid().optional(),
   location_id: Joi.string().uuid().optional(),
   sub_location_id: Joi.string().uuid().optional(),
@@ -229,6 +230,7 @@ export const updateProductBodySchema = Joi.object({
   access_rules: Joi.array().items(accessRuleSchema).optional(),
   pricing_rule: Joi.array().items(pricingRuleSchema).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).optional(),
+  product_time_slots: Joi.array().items(Joi.number().integer().positive()).optional(),
   business_unit_id: Joi.string().uuid().optional(),
   location_id: Joi.string().uuid().optional(),
   sub_location_id: Joi.string().uuid().optional(),
@@ -238,3 +240,17 @@ export const updateProductBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
+
+
+export const getAllTimeSlotRangesParamsSchema = Joi.object({
+  business_unit_id: Joi.string().uuid().required().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+    'any.required': 'business_unit_id is required',
+  }),
+  location_id: Joi.string().uuid().allow(null).optional().messages({
+    'string.guid': 'location_id must be a valid UUID',
+  }),
+  sub_location_id: Joi.string().uuid().allow(null).optional().messages({
+    'string.guid': 'sub_location_id must be a valid UUID',
+  }),
+}).options({ abortEarly: false });

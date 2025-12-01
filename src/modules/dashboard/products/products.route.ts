@@ -6,6 +6,7 @@ import {
   getAllProductsQuerySchema,
   productIdParamsSchema,
   updateProductBodySchema,
+  // getAllTimeSlotRangesParamsSchema
 } from './products.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -13,6 +14,15 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 const productController = new ProductController();
 
 const router = Router();
+
+router.get(
+  '/time-slots',
+  verifyUserToken,
+  // validateRequest({
+  //   query: getAllTimeSlotRangesParamsSchema, 
+  // }),
+  productController.getAllTimeSlotRanges,
+);
 
 router.get(
   '/',

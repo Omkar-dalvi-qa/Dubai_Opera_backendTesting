@@ -1,5 +1,6 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
+import { formatTimeToString } from '@/utils/commonFunctions';
 import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -238,6 +239,7 @@ export class ProductService {
             },
           },
           productDistributionChannels: true,
+          productTimeSlots: true,
         },
       });
 
@@ -331,6 +333,7 @@ export class ProductService {
             location_id: dc.location_id ?? null,
             sub_location_id: dc.sub_location_id ?? null,
           })) || [],
+        product_time_slots: productData.productTimeSlots?.map(ts => ts.time_slot_range_id) || [],
       };
     }
 
@@ -358,6 +361,7 @@ export class ProductService {
       access_rules,
       pricing_rule,
       product_capacity,
+      product_time_slots,
       distribution_channel,
     } = payload;
 
@@ -431,6 +435,17 @@ export class ProductService {
         if (!ticketClass) {
           throw new Error(`Ticket class ${cap.ticket_class_id} not found`);
         }
+      }
+    }
+
+    // Validate time slot ranges exist
+    if (product_time_slots && product_time_slots.length > 0) {
+      const timeSlotRangeCount = await prisma.time_slot_range.count({
+        where: { id: { in: product_time_slots } },
+      });
+
+      if (timeSlotRangeCount !== product_time_slots.length) {
+        throw new Error('One or more time slot ranges not found');
       }
     }
 
@@ -652,6 +667,16 @@ export class ProductService {
         });
       }
 
+      // Create product time slots
+      if (product_time_slots && product_time_slots.length > 0) {
+        await tx.product_time_slot.createMany({
+          data: product_time_slots.map(tsr => ({
+            product_id: newProduct.id,
+            time_slot_range_id: tsr,
+          })),
+        });
+      }
+
       return newProduct;
     });
 
@@ -778,41 +803,41 @@ export class ProductService {
         }
       }
 
-    //   // Update bundle items
-    //   if (payload.bundle_items !== undefined) {
-    //     await tx.bundle.deleteMany({
-    //       where: { parent_product_id: productId },
-    //     });
+      //   // Update bundle items
+      //   if (payload.bundle_items !== undefined) {
+      //     await tx.bundle.deleteMany({
+      //       where: { parent_product_id: productId },
+      //     });
 
-    //     if (payload.bundle_items.length > 0) {
-    //       let bundleId = 1;
-    //       const existingBundles = await tx.bundle.findMany({
-    //         where: {
-    //           parent_product_id: productId,
-    //         },
-    //         orderBy: {
-    //           bundle_id: 'desc',
-    //         },
-    //         take: 1,
-    //       });
+      //     if (payload.bundle_items.length > 0) {
+      //       let bundleId = 1;
+      //       const existingBundles = await tx.bundle.findMany({
+      //         where: {
+      //           parent_product_id: productId,
+      //         },
+      //         orderBy: {
+      //           bundle_id: 'desc',
+      //         },
+      //         take: 1,
+      //       });
 
-    //       if (existingBundles.length > 0 && existingBundles[0]) {
-    //         bundleId = existingBundles[0].bundle_id + 1;
-    //       }
+      //       if (existingBundles.length > 0 && existingBundles[0]) {
+      //         bundleId = existingBundles[0].bundle_id + 1;
+      //       }
 
-    //       await tx.bundle.createMany({
-    //         data: payload.bundle_items.map(item => ({
-    //           bundle_id: bundleId,
-    //           parent_product_id: productId,
-    //           child_product_id: item.product_id!,
-    //           quantity: item.quantity ?? 1,
-    //           isMandatory: item.isMandatory ?? true,
-    //           discountType: item.discountType ?? 'NONE',
-    //           discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
-    //         })),
-    //       });
-    //     }
-    //   }
+      //       await tx.bundle.createMany({
+      //         data: payload.bundle_items.map(item => ({
+      //           bundle_id: bundleId,
+      //           parent_product_id: productId,
+      //           child_product_id: item.product_id!,
+      //           quantity: item.quantity ?? 1,
+      //           isMandatory: item.isMandatory ?? true,
+      //           discountType: item.discountType ?? 'NONE',
+      //           discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
+      //         })),
+      //       });
+      //     }
+      //   }
 
       // Update product prices
       if (payload.product_prices !== undefined) {
@@ -1008,6 +1033,24 @@ export class ProductService {
         }
       }
 
+      console.log('payload.product_time_slots', payload.product_time_slots);
+
+      // Update product time slots
+      if (payload.product_time_slots !== undefined) {
+        await tx.product_time_slot.deleteMany({
+          where: { product_id: productId },
+        });
+        
+        if (payload.product_time_slots.length > 0) {
+          await tx.product_time_slot.createMany({
+            data: payload.product_time_slots.map(tsr => ({
+              product_id: productId,
+              time_slot_range_id: tsr,
+            })),
+          });
+        }
+      }
+
       return await tx.product.findFirst({
         where: { id: productId },
       });
@@ -1052,5 +1095,44 @@ export class ProductService {
       ...deletedProduct,
       base_price_card_id: deletedProduct.base_price_card_id,
     };
+  }
+
+  async getAllTimeSlotRanges(
+    business_unit_id: string,
+    location_id: string,
+    sub_location_id: string,
+  ) {
+    if (!business_unit_id) {
+      throw new Error('Business unit is required');
+    }
+    if (sub_location_id && !location_id) {
+      throw new Error('Location is required if sub location is provided');
+    }
+
+    const timeSlotRanges = await prisma.time_slot_distribution_mapper.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        business_unit_id,
+        location_id: location_id ?? null,
+        sub_location_id: sub_location_id ?? null,
+      },
+      select: {
+        time_slot_range: {
+          select: {
+            id: true,
+            start_time: true,
+            end_time: true,
+          },
+        },
+      },
+    });
+
+    const transformedTimeSlotRanges = timeSlotRanges.map(timeSlotRange => ({
+      id: timeSlotRange.time_slot_range.id,
+      start_time: formatTimeToString(timeSlotRange.time_slot_range.start_time),
+      end_time: formatTimeToString(timeSlotRange.time_slot_range.end_time),
+    }));
+    return transformedTimeSlotRanges;
   }
 }
