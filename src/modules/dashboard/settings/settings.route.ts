@@ -3,7 +3,6 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 import { SettingsController } from './settings.controller';
 import { updateSettingsBodySchema } from './settings.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import upload from '@/middleware/imageUpload';
 
 const router = express.Router();
 
@@ -18,7 +17,6 @@ router.get(
 router.put(
     "/",
     verifyUserToken,
-    upload.single("logo_url"),
     validateRequest({
         body: updateSettingsBodySchema,
     }),

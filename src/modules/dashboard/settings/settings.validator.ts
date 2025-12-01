@@ -20,4 +20,5 @@ export const updateSettingsBodySchema = Joi.object({
     smtp_password: Joi.string().optional().allow(""),
     smtp_from_email: Joi.string().optional().allow(""),
     smtp_from_name: Joi.string().optional().allow(""),
+    logo_url: Joi.string().optional().allow(""),
 }).min(1);
