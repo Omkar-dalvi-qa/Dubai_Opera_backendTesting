@@ -62,7 +62,8 @@ export class ProductController {
   async createProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload: CreateProductPayload = req.body;
-      const product = await productService.createProduct(payload);
+      const organization_id = req.user.data_scope.organization;
+      const product = await productService.createProduct(String(organization_id), payload);
       res.created(product, 'Product created successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -74,7 +75,8 @@ export class ProductController {
     try {
       const { id } = req.params;
       const payload: UpdateProductPayload = req.body;
-      const product = await productService.updateProduct(String(id), payload);
+      const organization_id = req.user.data_scope.organization;
+      const product = await productService.updateProduct(String(organization_id), String(id), payload);
       res.success(product, 'Product updated successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -85,7 +87,8 @@ export class ProductController {
   async deleteProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const product = await productService.deleteProduct(String(id));
+      const organization_id = req.user.data_scope.organization;
+      const product = await productService.deleteProduct(String(organization_id), String(id));
       res.success(product, 'Product deleted successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -102,6 +105,18 @@ export class ProductController {
         String(sub_location_id),
       );
       res.success(timeSlotRanges, 'Time slot ranges fetched successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getBundleItems(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { product_id } = req.query;
+      const organization_id = req.user.data_scope.organization;
+      const bundleItems = await productService.getBundleItems(organization_id, Number(product_id));
+      res.success(bundleItems, 'Bundle items fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');

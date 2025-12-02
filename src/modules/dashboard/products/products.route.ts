@@ -16,6 +16,12 @@ const productController = new ProductController();
 const router = Router();
 
 router.get(
+  '/bundle-items',
+  verifyUserToken,
+  productController.getBundleItems,
+);
+
+router.get(
   '/time-slots',
   verifyUserToken,
   // validateRequest({

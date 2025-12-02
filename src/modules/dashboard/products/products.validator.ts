@@ -92,13 +92,11 @@ const bundleItemSchema = Joi.object({
 });
 
 const productPriceSchema = Joi.object({
-  channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').required().messages({
-    'any.required': 'channel is required',
+  channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional().messages({
     'any.only': 'channel must be one of: POS, KIOSK, WEB, APP',
   }),
-  price_card_id: Joi.string().uuid().required().messages({
+  price_card_id: Joi.string().uuid().allow(null, '').optional().messages({
     'string.guid': 'price_card_id must be a valid UUID',
-    'any.required': 'price_card_id is required',
   }),
 });
 
@@ -112,12 +110,6 @@ const accessRuleSchema = Joi.object({
   valid_from: Joi.string().isoDate().optional(),
   valid_to: Joi.string().isoDate().optional(),
   valid_days_from_issue: Joi.number().integer().min(0).optional(),
-  // start_time: Joi.string()
-  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-  //   .optional(),
-  // end_time: Joi.string()
-  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-  //   .optional(),
   time_slot_range_id: Joi.number().integer().positive().optional(),
   max_daily_usage: Joi.number().integer().min(0).optional(),
   max_hourly_usage: Joi.number().integer().min(0).optional(),
@@ -135,8 +127,6 @@ const accessRuleSchema = Joi.object({
 
 const pricingRuleSchema = Joi.object({
   rule_type: Joi.string().valid('DATE_RANGE', 'TIME_RANGE', 'DAYS', 'ALWAYS').required(),
-  // adjustment_type: Joi.string().valid('FIXED', 'PERCENT').required(),
-  // adjustment_value: Joi.number().required(),
   price_card_id: Joi.string().uuid().required().messages({
     'string.guid': 'price_card_id must be a valid UUID',
     'any.required': 'price_card_id is required',
@@ -148,12 +138,6 @@ const pricingRuleSchema = Joi.object({
     .optional(),
   valid_from: Joi.string().isoDate().optional(),
   valid_to: Joi.string().isoDate().optional(),
-  // start_time: Joi.string()
-  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-  //   .optional(),
-  // end_time: Joi.string()
-  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-  //   .optional(),
   time_slot_range_id: Joi.number().integer().positive().optional(),
   channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional(),
   dates: Joi.array().items(Joi.string().isoDate()).optional(),
@@ -178,21 +162,18 @@ export const createProductBodySchema = Joi.object({
   sku: Joi.string().min(1).max(100).required().messages({
     'any.required': 'sku is required',
   }),
-  base_price_card_id: Joi.string().uuid().required().messages({
+  base_price_card_id: Joi.string().uuid().optional().messages({
     'string.guid': 'base_price_card_id must be a valid UUID',
-    'any.required': 'base_price_card_id is required',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE').required().messages({
-    'any.required': 'product_type is required',
-  }),
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
-  images: Joi.array().items(Joi.string().required()).optional(),
-  addons: Joi.array().items(Joi.number().integer().positive()).optional(),
-  attributes: Joi.array().items(Joi.number().integer().positive()).optional(),
-  bundle_items: Joi.array().items(bundleItemSchema).optional(),
-  product_prices: Joi.array().items(productPriceSchema).optional(),
+  images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
+  product_prices: Joi.array().items(productPriceSchema).min(0).optional(),
   distribution_channel: Joi.array()
     .items(
       Joi.object({
@@ -201,11 +182,11 @@ export const createProductBodySchema = Joi.object({
         sub_location_id: Joi.string().uuid().allow(null).optional(),
       }),
     )
-    .optional(),
-  access_rules: Joi.array().items(accessRuleSchema).optional(),
-  pricing_rule: Joi.array().items(pricingRuleSchema).optional(),
-  product_capacity: Joi.array().items(productCapacitySchema).optional(),
-  product_time_slots: Joi.array().items(Joi.number().integer().positive()).optional(),
+    .min(0).optional(),
+  access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
+  pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
+  product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
+  product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.string().uuid().optional(),
   location_id: Joi.string().uuid().allow(null).optional(),
   sub_location_id: Joi.string().uuid().allow(null).optional(),
@@ -220,11 +201,11 @@ export const updateProductBodySchema = Joi.object({
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
-  images: Joi.array().items(Joi.string().required()).optional(),
-  addons: Joi.array().items(Joi.number().integer().positive()).optional(),
-  attributes: Joi.array().items(Joi.number().integer().positive()).optional(),
-  bundle_items: Joi.array().items(bundleItemSchema).optional(),
-  product_prices: Joi.array().items(productPriceSchema).optional(),
+  images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
+  product_prices: Joi.array().items(productPriceSchema).min(0).optional(),
   distribution_channel: Joi.array()
     .items(
       Joi.object({
@@ -233,12 +214,12 @@ export const updateProductBodySchema = Joi.object({
         sub_location_id: Joi.string().uuid().allow(null).optional(),
       }),
     )
-    .optional(),
-  access_rules: Joi.array().items(accessRuleSchema).optional(),
-  pricing_rule: Joi.array().items(pricingRuleSchema).optional(),
-  product_capacity: Joi.array().items(productCapacitySchema).optional(),
-  product_time_slots: Joi.array().items(Joi.number().integer().positive()).optional(),
-  business_unit_id: Joi.string().uuid().optional(),
+    .min(0).optional(),
+  access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
+  pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
+  product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
+  product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  business_unit_id: Joi.string().uuid().allow(null).optional(),
   location_id: Joi.string().uuid().allow(null).optional(),
   sub_location_id: Joi.string().uuid().allow(null).optional(),
 })

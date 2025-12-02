@@ -41,9 +41,6 @@ export interface GetAllProductsParams {
 export interface BundleItem {
   product_id?: number;
   quantity?: number;
-  isMandatory?: boolean;
-  discountType?: 'NONE' | 'PERCENT' | 'FIXED';
-  discountValue?: number;
 }
 
 export interface ProductPrice {

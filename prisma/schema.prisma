@@ -236,6 +236,7 @@ model organization {
   organizationTaxTypes      organization_tax_type[]
   ticketClasses             ticket_class[]
   ticketTypes               ticket_type[]
+  products                  product[]
 }
 
 model timezone {
@@ -913,6 +914,9 @@ model product {
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
   // Relations
   images                  product_image[]
   // productCategories      product_category[]
@@ -1029,18 +1033,16 @@ model product_distribution_channel {
 }
 
 model bundle {
-  bundle_id         Int
+  id                String   @id @default(uuid())
   parent_product_id Int
+  parentProduct product @relation("ParentProduct", fields: [parent_product_id], references: [id])
   child_product_id  Int
+  childProduct  product @relation("ChildProduct", fields: [child_product_id], references: [id])
   quantity          Int
   isMandatory       Boolean       @default(true)
   discountType      discount_type @default(NONE)
   discountValue     Decimal?      @db.Decimal(10, 2)
 
-  childProduct  product @relation("ChildProduct", fields: [child_product_id], references: [id])
-  parentProduct product @relation("ParentProduct", fields: [parent_product_id], references: [id])
-
-  @@id([bundle_id, parent_product_id])
 }
 
 // ---------- PRICING PER CHANNEL ----------

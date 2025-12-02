@@ -5,7 +5,6 @@ import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
-
 export class ProductService {
   async getAllProducts(params: GetAllProductsParams) {
     const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
@@ -195,12 +194,20 @@ export class ProductService {
           },
           prices: true,
           bundles: {
-            include: {
+            select: {
+              id: true,
+              quantity: true,
+              child_product_id: true,
               childProduct: {
                 select: {
                   id: true,
                   name: true,
-                  sku: true,
+                  description: true,
+                  images: {
+                    select: {
+                      imageUrl: true,
+                    },
+                  },
                 },
               },
             },
@@ -241,7 +248,29 @@ export class ProductService {
         throw new Error('Product not found');
       }
 
+      const bundleItems = await prisma.bundle.findMany({
+        where: {
+          parent_product_id: productData.id,
+        },
+        include: {
+          childProduct: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              images: {
+                select: {
+                  imageUrl: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
       // Transform to match CreateProductPayload structure
+      console.log('productData', productData);
+      console.log('productData.bundles===>', productData.bundles);
 
       product = {
         id: productData.id,
@@ -260,17 +289,12 @@ export class ProductService {
         addons: productData.product_addon?.map(pa => pa.addon_id) || [],
         attributes: productData.product_attribute_value?.map(pav => pav.attribute_id) || [],
         bundle_items:
-          productData.bundles?.map(bundle => ({
+          bundleItems.map(bundle => ({
             product_id: bundle.child_product_id,
+            name: bundle.childProduct.name,
+            description: bundle.childProduct.description ?? null,
+            image_url: bundle.childProduct.images?.[0]?.imageUrl ?? null,
             quantity: bundle.quantity,
-            isMandatory: bundle.isMandatory,
-            discountType: bundle.discountType,
-            discountValue:
-              bundle.discountValue !== null
-                ? typeof bundle.discountValue === 'object'
-                  ? bundle.discountValue.toNumber()
-                  : bundle.discountValue
-                : undefined,
           })) || [],
         product_prices:
           productData.prices?.map(price => ({
@@ -338,7 +362,7 @@ export class ProductService {
     return product;
   }
 
-  async createProduct(payload: CreateProductPayload) {
+  async createProduct(organization_id: string, payload: CreateProductPayload) {
     const {
       name,
       description,
@@ -354,7 +378,7 @@ export class ProductService {
       images,
       addons,
       attributes,
-      //   bundle_items,
+      bundle_items,
       product_prices,
       access_rules,
       pricing_rule,
@@ -366,6 +390,7 @@ export class ProductService {
     // Check for duplicate SKU
     const duplicateSku = await prisma.product.findFirst({
       where: {
+        organization_id,
         sku,
         is_deleted: false,
       },
@@ -403,23 +428,23 @@ export class ProductService {
       }
     }
 
-    // // Validate bundle items if product type is BUNDLE
-    // if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
-    //   for (const item of bundle_items) {
-    //     if (item.product_id) {
-    //       const bundleProduct = await prisma.product.findFirst({
-    //         where: {
-    //           id: item.product_id,
-    //           is_deleted: false,
-    //         },
-    //       });
+    // Validate bundle items if product type is BUNDLE
+    if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
+      for (const item of bundle_items) {
+        if (item.product_id) {
+          const bundleProduct = await prisma.product.findFirst({
+            where: {
+              id: item.product_id,
+              is_deleted: false,
+            },
+          });
 
-    //       if (!bundleProduct) {
-    //         throw new Error(`Bundle product ${item.product_id} not found`);
-    //       }
-    //     }
-    //   }
-    // }
+          if (!bundleProduct) {
+            throw new Error(`Bundle product ${item.product_id} not found`);
+          }
+        }
+      }
+    }
 
     // Validate price card classes for capacity
     if (product_capacity && product_capacity.length > 0) {
@@ -451,6 +476,7 @@ export class ProductService {
     const product = await prisma.$transaction(async tx => {
       const newProduct = await tx.product.create({
         data: {
+          organization_id,
           name,
           description: description ?? null,
           short_description: shortDescription ?? null,
@@ -498,35 +524,16 @@ export class ProductService {
         });
       }
 
-      //   // Create bundle items
-      //   if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
-      //     let bundleId = 1;
-      //     const existingBundles = await tx.bundle.findMany({
-      //       where: {
-      //         parent_product_id: newProduct.id,
-      //       },
-      //       orderBy: {
-      //         bundle_id: 'desc',
-      //       },
-      //       take: 1,
-      //     });
-
-      //     if (existingBundles.length > 0 && existingBundles[0]) {
-      //       bundleId = existingBundles[0].bundle_id + 1;
-      //     }
-
-      //     await tx.bundle.createMany({
-      //       data: bundle_items.map(item => ({
-      //         bundle_id: bundleId,
-      //         parent_product_id: newProduct.id,
-      //         child_product_id: item.product_id!,
-      //         quantity: item.quantity ?? 1,
-      //         isMandatory: item.isMandatory ?? true,
-      //         discountType: item.discountType ?? 'NONE',
-      //         discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
-      //       })),
-      //     });
-      //   }
+      // Create bundle items
+      if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
+        await tx.bundle.createMany({
+          data: bundle_items.map(item => ({
+            parent_product_id: newProduct.id,
+            child_product_id: item.product_id!,
+            quantity: item.quantity ?? 1,
+          })),
+        });
+      }
 
       // Create product prices
       if (product_prices && product_prices.length > 0) {
@@ -684,12 +691,13 @@ export class ProductService {
     return await this.getProductById(product.id);
   }
 
-  async updateProduct(id: string | number, payload: UpdateProductPayload) {
+  async updateProduct(organization_id: string, id: string | number, payload: UpdateProductPayload) {
     const productId = typeof id === 'string' ? parseInt(id, 10) : id;
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: productId,
         is_deleted: false,
+        organization_id,
       },
     });
 
@@ -804,41 +812,25 @@ export class ProductService {
         }
       }
 
-      //   // Update bundle items
-      //   if (payload.bundle_items !== undefined) {
-      //     await tx.bundle.deleteMany({
-      //       where: { parent_product_id: productId },
-      //     });
+      // Update bundle items
+      if (payload.bundle_items !== undefined) {
+        await tx.bundle.deleteMany({
+          where: { parent_product_id: productId },
+        });
 
-      //     if (payload.bundle_items.length > 0) {
-      //       let bundleId = 1;
-      //       const existingBundles = await tx.bundle.findMany({
-      //         where: {
-      //           parent_product_id: productId,
-      //         },
-      //         orderBy: {
-      //           bundle_id: 'desc',
-      //         },
-      //         take: 1,
-      //       });
+        console.log('payload.bundle_items', payload.bundle_items);
 
-      //       if (existingBundles.length > 0 && existingBundles[0]) {
-      //         bundleId = existingBundles[0].bundle_id + 1;
-      //       }
-
-      //       await tx.bundle.createMany({
-      //         data: payload.bundle_items.map(item => ({
-      //           bundle_id: bundleId,
-      //           parent_product_id: productId,
-      //           child_product_id: item.product_id!,
-      //           quantity: item.quantity ?? 1,
-      //           isMandatory: item.isMandatory ?? true,
-      //           discountType: item.discountType ?? 'NONE',
-      //           discountValue: item.discountValue ? toDecimal(item.discountValue) : null,
-      //         })),
-      //       });
-      //     }
-      //   }
+        if (payload.bundle_items.length > 0) {
+          console.log('payload.bundle_items1', payload.bundle_items);
+          await tx.bundle.createMany({
+            data: payload.bundle_items.map(item => ({
+              parent_product_id: productId,
+              child_product_id: item.product_id!,
+              quantity: item.quantity ?? 0,
+            })),
+          });
+        }
+      }
 
       // Update product prices
       if (payload.product_prices !== undefined) {
@@ -1044,7 +1036,7 @@ export class ProductService {
         await tx.product_time_slot.deleteMany({
           where: { product_id: productId },
         });
-        
+
         if (payload.product_time_slots.length > 0) {
           await tx.product_time_slot.createMany({
             data: payload.product_time_slots.map(tsr => ({
@@ -1063,12 +1055,13 @@ export class ProductService {
     return await this.getProductById(updatedProduct!.id);
   }
 
-  async deleteProduct(id: string | number) {
+  async deleteProduct(organization_id: string, id: string | number) {
     const productId = typeof id === 'string' ? parseInt(id, 10) : id;
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: productId,
         is_deleted: false,
+        organization_id,
       },
     });
 
@@ -1138,5 +1131,40 @@ export class ProductService {
       end_time: formatTimeToString(timeSlotRange.time_slot_range.end_time),
     }));
     return transformedTimeSlotRanges;
+  }
+
+  async getBundleItems(organization_id: string, product_id?: number) {
+    console.log('product_id', product_id);
+
+    const bundleItems = await prisma.product.findMany({
+      where: {
+        organization_id,
+        is_deleted: false,
+        id: product_id
+          ? {
+              not: product_id,
+            }
+          : undefined,
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        images: {
+          select: {
+            imageUrl: true,
+          },
+        },
+      },
+    });
+
+    const transformedBundleItems = bundleItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      image_url: item.images?.[0]?.imageUrl ?? null,
+    }));
+
+    return transformedBundleItems;
   }
 }
