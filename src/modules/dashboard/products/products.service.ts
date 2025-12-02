@@ -5,12 +5,6 @@ import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
-// function toDecimal(value: string | number | undefined): Decimal {
-//   if (value === undefined) {
-//     return new Decimal(0);
-//   }
-//   return new Decimal(typeof value === 'string' ? value : value.toString());
-// }
 
 export class ProductService {
   async getAllProducts(params: GetAllProductsParams) {
@@ -327,6 +321,7 @@ export class ProductService {
           productData.productCapacities?.map(cap => ({
             ticket_class_id: cap.ticket_class_id,
             capacity: cap.capacity,
+            is_active: cap.is_active,
           })) || [],
         distribution_channel:
           productData.productDistributionChannels?.map(dc => ({
@@ -649,7 +644,7 @@ export class ProductService {
                 price_card_id: basePriceCard.id,
                 ticket_class_id: cap.ticket_class_id,
                 capacity: cap.capacity,
-                is_active: true,
+                is_active: cap.is_active ?? false,
                 is_deleted: false,
               },
             });
@@ -1009,7 +1004,7 @@ export class ProductService {
                   price_card_id: basePriceCard.id,
                   ticket_class_id: cap.ticket_class_id,
                   capacity: cap.capacity,
-                  is_active: true,
+                  is_active: cap.is_active ?? false,
                   is_deleted: false,
                 },
               });

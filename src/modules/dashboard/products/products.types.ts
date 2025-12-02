@@ -97,6 +97,7 @@ export interface ProductCapacity {
   // price_card_id: string;
   ticket_class_id: string;
   capacity: number;
+  is_active?: boolean;
 }
 
 
