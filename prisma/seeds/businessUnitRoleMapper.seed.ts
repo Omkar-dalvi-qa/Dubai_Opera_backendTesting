@@ -55,6 +55,7 @@ export async function seedBusinessUnitRoleMapper(
   const createdMapperIDs: string[] = [];
   for (const role_id of role_ids) {
     for (const business_unit_id of business_unit_ids) {
+      
       const mapper = await prisma.business_unit_role_mapper.findFirst({
         where: {
           organization_id,
@@ -71,6 +72,7 @@ export async function seedBusinessUnitRoleMapper(
       if (mapper) {
         createdMapperIDs.push(mapper.id);
       } else {
+        console.log(`➡️ Mapping Role ${role_id}  → Business Unit ${business_unit_id}...`);
         const newMapper = await prisma.business_unit_role_mapper.create({
           data: {
             organization_id,

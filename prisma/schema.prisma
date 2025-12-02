@@ -667,6 +667,8 @@ model time_slot_range {
   updated_at                  DateTime                        @updatedAt
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   productTimeSlots            product_time_slot[]
+  productAccessRules          product_access_rule[]
+  productPricingRules         product_pricing_rule[]
 }
 
 model time_slot_distribution_mapper {
@@ -1070,8 +1072,10 @@ model product_access_rule {
   validDaysFromIssue Int?      @map("valid_days_from_issue") // for RELATIVE_DAYS (season pass logic)
 
   // Time-of-Day window
-  startTime String? // "09:00"
-  endTime   String? // "18:00"
+  // startTime String? // "09:00"
+  // endTime   String? // "18:00"
+  time_slot_range_id Int?
+  time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
   // Usage Limits
   maxDailyUses  Int?
@@ -1141,10 +1145,12 @@ model product_pricing_rule {
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
   // Date/Time Controls
-  validFrom DateTime?
-  validTo   DateTime?
-  startTime String? // "17:00"
-  endTime   String? // "20:00"
+  validFrom          DateTime?
+  validTo            DateTime?
+  // startTime String? // "17:00"
+  // endTime   String? // "20:00"
+  time_slot_range_id Int?
+  time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
   // Channel restriction
   channel PriceChannel?

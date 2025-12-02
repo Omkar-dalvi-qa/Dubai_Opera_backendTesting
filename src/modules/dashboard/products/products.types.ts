@@ -65,8 +65,9 @@ export interface AccessRule {
   valid_from?: string;
   valid_to?: string;
   valid_days_from_issue?: number;
-  start_time?: string;
-  end_time?: string;
+  // start_time?: string;
+  // end_time?: string;
+  time_slot_range_id?: number;
   max_daily_usage?: number;
   max_hourly_usage?: number;
   max_total_usage?: number;
@@ -87,8 +88,9 @@ export interface PricingRule {
   days_of_week?: WeekDay[];
   valid_from?: string;
   valid_to?: string;
-  start_time?: string;
-  end_time?: string;
+  // start_time?: string;
+  // end_time?: string;
+  time_slot_range_id?: number;
   channel?: PriceChannel;
   dates?: string[];
 }

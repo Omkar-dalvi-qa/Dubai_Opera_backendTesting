@@ -112,12 +112,13 @@ const accessRuleSchema = Joi.object({
   valid_from: Joi.string().isoDate().optional(),
   valid_to: Joi.string().isoDate().optional(),
   valid_days_from_issue: Joi.number().integer().min(0).optional(),
-  start_time: Joi.string()
-    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-    .optional(),
-  end_time: Joi.string()
-    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-    .optional(),
+  // start_time: Joi.string()
+  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
+  //   .optional(),
+  // end_time: Joi.string()
+  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
+  //   .optional(),
+  time_slot_range_id: Joi.number().integer().positive().optional(),
   max_daily_usage: Joi.number().integer().min(0).optional(),
   max_hourly_usage: Joi.number().integer().min(0).optional(),
   max_total_usage: Joi.number().integer().min(0).optional(),
@@ -147,12 +148,13 @@ const pricingRuleSchema = Joi.object({
     .optional(),
   valid_from: Joi.string().isoDate().optional(),
   valid_to: Joi.string().isoDate().optional(),
-  start_time: Joi.string()
-    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-    .optional(),
-  end_time: Joi.string()
-    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
-    .optional(),
+  // start_time: Joi.string()
+  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
+  //   .optional(),
+  // end_time: Joi.string()
+  //   .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
+  //   .optional(),
+  time_slot_range_id: Joi.number().integer().positive().optional(),
   channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional(),
   dates: Joi.array().items(Joi.string().isoDate()).optional(),
 });
