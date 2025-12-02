@@ -307,11 +307,12 @@ export class ProductService {
         pricing_rule:
           productData.productPricingRules?.map(rule => ({
             rule_type: rule.ruleType,
-            adjustment_type: rule.adjustmentType,
-            adjustment_value:
-              typeof rule.adjustmentValue === 'object'
-                ? rule.adjustmentValue.toNumber()
-                : rule.adjustmentValue,
+            // adjustment_type: rule.adjustmentType,
+            // adjustment_value:
+            //   typeof rule.adjustmentValue === 'object'
+            //     ? rule.adjustmentValue.toNumber()
+            //     : rule.adjustmentValue,
+            price_card_id: rule.price_card_id,
             priority: rule.priority,
             is_stackable_rule: rule.isStackable,
             days_of_week: rule.weekdays?.map(w => w.dayOfWeek) || [],
@@ -583,8 +584,9 @@ export class ProductService {
             data: {
               product_id: newProduct.id,
               ruleType: rule.rule_type,
-              adjustmentType: rule.adjustment_type,
-              adjustmentValue: toDecimal(rule.adjustment_value),
+              // adjustmentType: rule.adjustment_type,
+              // adjustmentValue: toDecimal(rule.adjustment_value),
+              price_card_id: rule.price_card_id,
               priority: rule.priority ?? 0,
               isStackable: rule.is_stackable_rule ?? false,
               validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
@@ -935,8 +937,9 @@ export class ProductService {
               data: {
                 product_id: productId,
                 ruleType: rule.rule_type,
-                adjustmentType: rule.adjustment_type,
-                adjustmentValue: toDecimal(rule.adjustment_value),
+                // adjustmentType: rule.adjustment_type,
+                // adjustmentValue: toDecimal(rule.adjustment_value),
+                price_card_id: rule.price_card_id,
                 priority: rule.priority ?? 0,
                 isStackable: rule.is_stackable_rule ?? false,
                 validFrom: rule.valid_from ? new Date(rule.valid_from) : null,

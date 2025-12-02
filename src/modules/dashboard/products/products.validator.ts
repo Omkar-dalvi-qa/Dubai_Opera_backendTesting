@@ -134,8 +134,12 @@ const accessRuleSchema = Joi.object({
 
 const pricingRuleSchema = Joi.object({
   rule_type: Joi.string().valid('DATE_RANGE', 'TIME_RANGE', 'DAYS', 'ALWAYS').required(),
-  adjustment_type: Joi.string().valid('FIXED', 'PERCENT').required(),
-  adjustment_value: Joi.number().required(),
+  // adjustment_type: Joi.string().valid('FIXED', 'PERCENT').required(),
+  // adjustment_value: Joi.number().required(),
+  price_card_id: Joi.string().uuid().required().messages({
+    'string.guid': 'price_card_id must be a valid UUID',
+    'any.required': 'price_card_id is required',
+  }),
   priority: Joi.number().integer().min(0).optional(),
   is_stackable_rule: Joi.boolean().optional(),
   days_of_week: Joi.array()

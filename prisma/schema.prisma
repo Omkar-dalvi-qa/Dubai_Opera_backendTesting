@@ -758,14 +758,15 @@ model price_card {
 
   color String?
 
-  is_active         Boolean            @default(true)
-  is_deleted        Boolean            @default(false)
-  created_at        DateTime           @default(now())
-  updated_at        DateTime           @updatedAt
-  priceCardClasses  price_card_class[]
-  productCapacities product_capacity[]
-  products          product[]
-  productPrices     product_price[]
+  is_active           Boolean                @default(true)
+  is_deleted          Boolean                @default(false)
+  created_at          DateTime               @default(now())
+  updated_at          DateTime               @updatedAt
+  priceCardClasses    price_card_class[]
+  productCapacities   product_capacity[]
+  products            product[]
+  productPrices       product_price[]
+  productPricingRules product_pricing_rule[]
 }
 
 model price_card_class {
@@ -1134,8 +1135,10 @@ model product_pricing_rule {
   ruleType pricing_rule_type // DATE_RANGE, TIME_RANGE, FIXED_DATE, DAY_OF_WEEK, ALWAYS
 
   // Price Modification
-  adjustmentType  price_adjustment_type // FIXED or PERCENT
-  adjustmentValue Decimal               @db.Decimal(10, 2)
+  // adjustmentType  price_adjustment_type // FIXED or PERCENT
+  // adjustmentValue Decimal               @db.Decimal(10, 2)
+  price_card_id String?
+  price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
   // Date/Time Controls
   validFrom DateTime?

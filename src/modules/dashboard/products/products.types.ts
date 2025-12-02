@@ -79,8 +79,9 @@ export interface AccessRule {
 
 export interface PricingRule {
   rule_type: PricingRuleType;
-  adjustment_type: PriceAdjustmentType;
-  adjustment_value: number;
+  // adjustment_type: PriceAdjustmentType;
+  // adjustment_value: number;
+  price_card_id: string;
   priority?: number;
   is_stackable_rule?: boolean;
   days_of_week?: WeekDay[];
