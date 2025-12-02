@@ -1,16 +1,16 @@
-import { Decimal } from '@prisma/client/runtime/client';
+// import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
 import { formatTimeToString } from '@/utils/commonFunctions';
 import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
-function toDecimal(value: string | number | undefined): Decimal {
-  if (value === undefined) {
-    return new Decimal(0);
-  }
-  return new Decimal(typeof value === 'string' ? value : value.toString());
-}
+// function toDecimal(value: string | number | undefined): Decimal {
+//   if (value === undefined) {
+//     return new Decimal(0);
+//   }
+//   return new Decimal(typeof value === 'string' ? value : value.toString());
+// }
 
 export class ProductService {
   async getAllProducts(params: GetAllProductsParams) {
