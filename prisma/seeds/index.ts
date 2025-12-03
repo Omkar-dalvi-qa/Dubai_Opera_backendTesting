@@ -17,6 +17,7 @@ import { seedTicketClasses } from './ticketClass.seed';
 import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
 import { seedSaleChannelTypes } from './saleChannelType.seed';
+import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
 import { seedPriceCards } from './priceCard.seed';
@@ -42,6 +43,8 @@ async function runAllSeeds() {
     await seedTaxTypes();
 
     await seedSaleChannelTypes();
+
+    await seedSaleChannels();
 
     // Seed addons (independent of organization)
     await seedAddons();
