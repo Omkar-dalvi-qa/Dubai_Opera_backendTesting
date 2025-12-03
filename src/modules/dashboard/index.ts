@@ -31,6 +31,7 @@ import addonsRoute from '@/modules/dashboard/addons/addons.route';
 import attributesRoute from '@/modules/dashboard/attributes/attributes.route';
 import productsRoute from '@/modules/dashboard/products/products.route';
 import saleChannelTypeRoute from '@/modules/dashboard/sale-channel-type/sale-channel-types.route';
+import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.route';
 
 const router = Router();
 
@@ -66,5 +67,6 @@ router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
 router.use('/sale-channel-types', saleChannelTypeRoute);
+router.use('/sales-channel', saleChannelRoute);
 
 export default router;

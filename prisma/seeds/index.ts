@@ -16,6 +16,7 @@ import { seedTimezone } from './timezone.seed';
 import { seedTicketClasses } from './ticketClass.seed';
 import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
+import { seedSaleChannelTypes } from './saleChannelType.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
 import { seedPriceCards } from './priceCard.seed';
@@ -39,6 +40,8 @@ async function runAllSeeds() {
     await seedTimezone();
 
     await seedTaxTypes();
+
+    await seedSaleChannelTypes();
 
     // Seed addons (independent of organization)
     await seedAddons();

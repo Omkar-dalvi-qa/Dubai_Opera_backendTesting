@@ -1163,7 +1163,9 @@ model product_pricing_rule {
   time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
   // Channel restriction
-  channel PriceChannel?
+  // channel PriceChannel?
+  sale_channel_id String?
+  sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
   // Priority handling
   priority    Int     @default(0)
@@ -1193,12 +1195,12 @@ enum price_adjustment_type {
   PERCENT
 }
 
-enum PriceChannel {
-  POS
-  WEB
-  KIOSK
-  APP
-}
+// enum PriceChannel {
+//   POS
+//   WEB
+//   KIOSK
+//   APP
+// }
 
 model product_pricing_rule_date {
   id            Int      @id @default(autoincrement())
@@ -1685,28 +1687,10 @@ model sale_channel_type {
   saleChannels sale_channel[]
 }
 
-model sale_channel_group {
-  id   String @id @default(uuid())
-  name String
-  code String
-
-  parent_sale_channel_id String
-  parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
-  child_sale_channel_id  String
-  child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
-
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  @@unique([code, is_deleted, parent_sale_channel_id, child_sale_channel_id])
-}
-
 model sale_channel {
   id                    String   @id @default(uuid())
-  name                  String   @unique
-  code                  String?  @unique
+  name                  String
+  code                  String?
   commission_type       String?
   commission_definition Json?
   api_credentials       Json?
@@ -1723,9 +1707,28 @@ model sale_channel {
   sale_channel_type    sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
 
   tokens                    sale_channel_token[]
-  sale_channel_groups       sale_channel_group[] @relation("ParentSaleChannel")
-  child_sale_channel_groups sale_channel_group[] @relation("ChildSaleChannel")
+  sale_channel_groups       sale_channel_group[]   @relation("ParentSaleChannel")
+  child_sale_channel_groups sale_channel_group[]   @relation("ChildSaleChannel")
   product_prices            product_price[]
+  productPricingRules       product_pricing_rule[]
+
+  @@unique([name, code, is_deleted])
+}
+
+model sale_channel_group {
+  id String @id @default(uuid())
+
+  parent_sale_channel_id String
+  parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
+  child_sale_channel_id  String
+  child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([is_deleted, parent_sale_channel_id, child_sale_channel_id])
 }
 
 model sale_channel_token {
@@ -1748,7 +1751,6 @@ model sale_channel_token {
 
   @@unique([sale_channel_id, token_key, is_deleted])
 }
-
 
 // =======================================================
 // OFFERS, PROMOTIONS & VOUCHERS

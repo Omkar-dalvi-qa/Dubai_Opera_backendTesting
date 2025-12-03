@@ -298,8 +298,9 @@ export class ProductService {
           })) || [],
         product_prices:
           productData.prices?.map(price => ({
-            channel: price.channel,
+            sale_channel_id: price.sale_channel_id,
             price_card_id: price.price_card_id,
+            is_active: price.is_active,
           })) || [],
         access_rules:
           productData.productAccessRules?.map(rule => ({
@@ -310,8 +311,6 @@ export class ProductService {
             valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
             valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
             valid_days_from_issue: rule.validDaysFromIssue ?? undefined,
-            // start_time: rule.startTime ?? undefined,
-            // end_time: rule.endTime ?? undefined,
             time_slot_range_id: rule.time_slot_range_id ?? undefined,
             max_daily_usage: rule.maxDailyUses ?? undefined,
             max_hourly_usage: rule.maxHourlyUses ?? undefined,
@@ -326,21 +325,14 @@ export class ProductService {
         pricing_rule:
           productData.productPricingRules?.map(rule => ({
             rule_type: rule.ruleType,
-            // adjustment_type: rule.adjustmentType,
-            // adjustment_value:
-            //   typeof rule.adjustmentValue === 'object'
-            //     ? rule.adjustmentValue.toNumber()
-            //     : rule.adjustmentValue,
             price_card_id: rule.price_card_id,
             priority: rule.priority,
             is_stackable_rule: rule.isStackable,
             days_of_week: rule.weekdays?.map(w => w.dayOfWeek) || [],
             valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
             valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
-            // start_time: rule.startTime ?? undefined,
-            // end_time: rule.endTime ?? undefined,
             time_slot_range_id: rule.time_slot_range_id ?? undefined,
-            channel: rule.channel ?? undefined,
+            sale_channel_id: rule.sale_channel_id,
             dates: rule.dates?.map(d => d.date.toISOString().split('T')[0]) || [],
           })) || [],
         product_capacity:
@@ -540,8 +532,10 @@ export class ProductService {
         await tx.product_price.createMany({
           data: product_prices.map(pp => ({
             product_id: newProduct.id,
-            channel: pp.channel,
+            // channel: pp.channel,
+            sale_channel_id: pp.sale_channel_id,
             price_card_id: pp.price_card_id,
+            is_active: pp.is_active,
           })),
         });
       }
@@ -599,7 +593,8 @@ export class ProductService {
               // startTime: rule.start_time ?? null,
               // endTime: rule.end_time ?? null,
               time_slot_range_id: rule.time_slot_range_id ?? null,
-              channel: rule.channel ?? null,
+              // channel: rule.channel ?? null,
+              sale_channel_id: rule.sale_channel_id,
             },
           });
 
@@ -842,8 +837,10 @@ export class ProductService {
           await tx.product_price.createMany({
             data: payload.product_prices.map(pp => ({
               product_id: productId,
-              channel: pp.channel,
+              // channel: pp.channel,
+              sale_channel_id: pp.sale_channel_id,
               price_card_id: pp.price_card_id,
+              is_active: pp.is_active,
             })),
           });
         }
@@ -939,7 +936,8 @@ export class ProductService {
                 // startTime: rule.start_time ?? null,
                 // endTime: rule.end_time ?? null,
                 time_slot_range_id: rule.time_slot_range_id ?? null,
-                channel: rule.channel ?? null,
+                // channel: rule.channel ?? null,
+                sale_channel_id: rule.sale_channel_id,
               },
             });
 

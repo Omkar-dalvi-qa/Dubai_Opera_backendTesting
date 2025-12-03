@@ -1,6 +1,6 @@
 export type ProductType = 'SINGLE' | 'BUNDLE';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
-export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
+// export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type AccessRuleType =
   | 'FIXED_DATE'
@@ -44,8 +44,9 @@ export interface BundleItem {
 }
 
 export interface ProductPrice {
-  channel: PriceChannel;
+  sale_channel_id: string;
   price_card_id: string;
+  is_active: boolean;
 }
 
 export interface DistributionChannel {
@@ -62,8 +63,6 @@ export interface AccessRule {
   valid_from?: string;
   valid_to?: string;
   valid_days_from_issue?: number;
-  // start_time?: string;
-  // end_time?: string;
   time_slot_range_id?: number;
   max_daily_usage?: number;
   max_hourly_usage?: number;
@@ -77,23 +76,18 @@ export interface AccessRule {
 
 export interface PricingRule {
   rule_type: PricingRuleType;
-  // adjustment_type: PriceAdjustmentType;
-  // adjustment_value: number;
   price_card_id: string;
   priority?: number;
   is_stackable_rule?: boolean;
   days_of_week?: WeekDay[];
   valid_from?: string;
   valid_to?: string;
-  // start_time?: string;
-  // end_time?: string;
   time_slot_range_id?: number;
-  channel?: PriceChannel;
+  sale_channel_id: string;
   dates?: string[];
 }
 
 export interface ProductCapacity {
-  // price_card_id: string;
   ticket_class_id: string;
   capacity: number;
   is_active?: boolean;

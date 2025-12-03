@@ -92,11 +92,17 @@ const bundleItemSchema = Joi.object({
 });
 
 const productPriceSchema = Joi.object({
-  channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional().messages({
-    'any.only': 'channel must be one of: POS, KIOSK, WEB, APP',
+  sale_channel_id: Joi.string().uuid().required().messages({
+    'string.guid': 'sale_channel_id must be a valid UUID',
+    'any.required': 'sale_channel_id is required',
   }),
-  price_card_id: Joi.string().uuid().allow(null, '').optional().messages({
+  price_card_id: Joi.string().uuid().required().messages({
     'string.guid': 'price_card_id must be a valid UUID',
+    'any.required': 'price_card_id is required',
+  }),
+  is_active: Joi.boolean().required().messages({
+    'boolean.base': 'is_active must be a boolean',
+    'any.required': 'is_active is required',
   }),
 });
 
