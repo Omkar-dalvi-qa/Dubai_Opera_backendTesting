@@ -938,6 +938,8 @@ model product {
   productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
+
+  saleChannelPricings sale_channel_pricing[]
 }
 
 model product_image {
@@ -1663,9 +1665,48 @@ model barcode_scan_link {
 }
 
 // =======================================================
-// AGGREGATORS & EXTERNAL SYSTEMS
+// Sale Channel & EXTERNAL SYSTEMS
 // =======================================================
-model aggregator {
+
+// enum sale_channel_type {
+//   THIRD_PARTY
+//   POS
+//   KIOSK
+//   WEB
+//   APP
+//   GROUP
+// }
+
+
+model sale_channel_type {
+  id String @id @default(uuid())
+  name String
+  code String @unique
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  saleChannels sale_channel[]
+}
+
+model sale_channel_group {
+  id String @id @default(uuid())
+  name String
+  code String @unique
+
+  parent_sale_channel_id String
+  parent_sale_channel sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
+  child_sale_channel_id String
+  child_sale_channel sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
+
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+  created_at DateTime @default(now()) 
+  updated_at DateTime @updatedAt
+}
+
+model sale_channel {
   id                    String   @id @default(uuid())
   name                  String   @unique
   code                  String?  @unique
@@ -1681,14 +1722,19 @@ model aggregator {
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt
 
-  tokens                aggregator_token[]
-  aggregator_pricings   aggregator_pricing[]
-  aggregatorProductMaps aggregator_product_map[]
+  sale_channel_type_id String
+  sale_channel_type sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
+
+  tokens                sale_channel_token[]
+  sale_channel_groups   sale_channel_group[] @relation("ParentSaleChannel")
+  child_sale_channel_groups   sale_channel_group[] @relation("ChildSaleChannel")
+
+  aggregatorPricings sale_channel_pricing[]
 }
 
-model aggregator_token {
+model sale_channel_token {
   id             String    @id @default(uuid())
-  aggregator_id  String
+  sale_channel_id  String
   token_key      String    @unique
   token_secret   String
   valid_from     DateTime  @default(now())
@@ -1701,22 +1747,24 @@ model aggregator_token {
   created_at     DateTime  @default(now())
   updated_at     DateTime  @updatedAt
 
-  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
 }
 
-model aggregator_product_map {
-  id            String   @id @default(uuid())
-  aggregator_id String
-  product_id    String
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+// model sale_channel_product_map {
+//   id            String   @id @default(uuid())
+//   sale_channel_id String
+//   product_id    String
+//   created_at    DateTime @default(now())
+//   updated_at    DateTime @updatedAt
 
-  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
-}
+//   sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
+// }
 
-model aggregator_pricing {
+model sale_channel_pricing {
   id                 String    @id @default(uuid())
-  aggregator_id      String
+  sale_channel_id      String
+  product_id Int
+  product product @relation(fields: [product_id], references: [id])
   price_card_rate_id String
   rate_override      Decimal?
   commission_rate    Decimal?
@@ -1729,11 +1777,11 @@ model aggregator_pricing {
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
-  aggregator aggregator @relation(fields: [aggregator_id], references: [id])
+  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
   // price_card_rate price_card_rate @relation(fields: [price_card_rate_id], references: [id])
 
-  @@unique([aggregator_id, price_card_rate_id])
-  @@index([aggregator_id])
+  @@unique([sale_channel_id, price_card_rate_id])
+  @@index([sale_channel_id])
   @@index([price_card_rate_id])
 }
 
