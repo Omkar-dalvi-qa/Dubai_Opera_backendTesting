@@ -1,17 +1,17 @@
 // import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
 import { formatTimeToString } from '@/utils/commonFunctions';
-import { GetAllProductsParams, CreateProductPayload, UpdateProductPayload } from './products.types';
+import {  CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class ProductService {
-  async getAllProducts(params: GetAllProductsParams) {
-    const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
-    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+  async getAllProducts(query: any) {
+    // const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
+    const { skip, take } = getPaginationOptions(query, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query,
       searchFields: [{ field: 'name' }, { field: 'sku' }, { field: 'description' }],
       filterFields: [
         { key: 'product_type', field: 'product_type', type: 'string' },
@@ -33,14 +33,14 @@ export class ProductService {
       is_deleted: false,
     };
 
-    if (product_type) {
-      where.product_type = product_type;
-    }
-    if (status) {
-      where.status = status;
-    }
+    // if (product_type) {
+    //   where.product_type = product_type;
+    // }
+    // if (status) {
+    //   where.status = status;
+    // }
 
-    const selectFields = is_limited
+    const selectFields = query.is_limited
       ? {
           id: true,
           name: true,

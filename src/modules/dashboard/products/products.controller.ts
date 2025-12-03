@@ -12,24 +12,26 @@ export class ProductController {
       const {
         page = 1,
         limit,
-        search,
+        // search,
         is_all,
-        sort = 'created_at:desc',
-        is_limited,
-        product_type,
-        status,
+        // sort = 'created_at:desc',
+        // is_limited,
+        // product_type,
+        // status,
       } = req.query;
 
-      const { products, total } = await productService.getAllProducts({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-        product_type: product_type ? (String(product_type) as any) : null,
-        status: status ? (String(status) as any) : null,
-      });
+      // const { products, total } = await productService.getAllProducts({
+      //   page: Number(page),
+      //   limit: Number(limit),
+      //   search: String(search),
+      //   is_all: Boolean(is_all),
+      //   sort: String(sort),
+      //   is_limited: Boolean(is_limited),
+      //   product_type: product_type ? (String(product_type) as any) : null,
+      //   status: status ? (String(status) as any) : null,
+      // });
+
+      const { products, total } = await productService.getAllProducts(req.query);
 
       if (is_all) {
         res.success(products.data, 'Products fetched successfully');
