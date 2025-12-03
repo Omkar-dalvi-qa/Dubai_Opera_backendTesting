@@ -665,10 +665,10 @@ export class SaleChannelService {
 
       // Update sale channel groups (delete and recreate)
       if (sale_channel_group !== undefined) {
+        await tx.sale_channel_group.deleteMany({
+          where: { parent_sale_channel_id: id },
+        });
         if (sale_channel_group.length > 0) {
-          await tx.sale_channel_group.deleteMany({
-            where: { parent_sale_channel_id: id },
-          });
           await tx.sale_channel_group.createMany({
             data: sale_channel_group.map(group => ({
               parent_sale_channel_id: id,
