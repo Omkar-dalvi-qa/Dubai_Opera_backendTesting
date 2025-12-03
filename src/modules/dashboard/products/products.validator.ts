@@ -145,7 +145,11 @@ const pricingRuleSchema = Joi.object({
   valid_from: Joi.string().isoDate().optional(),
   valid_to: Joi.string().isoDate().optional(),
   time_slot_range_id: Joi.number().integer().positive().optional(),
-  channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional(),
+  // channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional(),
+  sale_channel_id: Joi.string().uuid().required().messages({
+    'string.guid': 'sale_channel_id must be a valid UUID',
+    'any.required': 'sale_channel_id is required',
+  }),
   dates: Joi.array().items(Joi.string().isoDate()).optional(),
 });
 
