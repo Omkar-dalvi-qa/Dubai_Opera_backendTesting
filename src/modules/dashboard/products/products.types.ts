@@ -36,6 +36,7 @@ export interface GetAllProductsParams {
   is_limited: boolean;
   product_type?: ProductType | null;
   status?: ProductStatus | null;
+  business_unit_id?: string | null;
 }
 
 export interface BundleItem {

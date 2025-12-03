@@ -33,6 +33,7 @@ import productsRoute from '@/modules/dashboard/products/products.route';
 import saleChannelTypeRoute from '@/modules/dashboard/sale-channel-type/sale-channel-types.route';
 import voucherRoute from '@/modules/dashboard/voucher/voucher.route';
 import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.route';
+import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 
 const router = Router();
 
@@ -70,5 +71,6 @@ router.use('/products', productsRoute);
 router.use('/sale-channel-types', saleChannelTypeRoute);
 router.use('/vouchers', voucherRoute);
 router.use('/sales-channel', saleChannelRoute);
+router.use('/scheduler', schedulerRoute);
 
 export default router;

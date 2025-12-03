@@ -1,7 +1,7 @@
 // import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
 import { formatTimeToString } from '@/utils/commonFunctions';
-import {  CreateProductPayload, UpdateProductPayload } from './products.types';
+import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
