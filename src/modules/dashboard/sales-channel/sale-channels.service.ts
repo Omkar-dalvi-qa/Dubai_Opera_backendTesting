@@ -52,17 +52,17 @@ export class SaleChannelService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-        code: true,
-        sale_channel_type: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
+          id: true,
+          name: true,
+          code: true,
+          sale_channel_type: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
           },
-        },
-      }
+        }
       : this.saleChannelSelectFields;
 
     const [saleChannels, total] = await Promise.all([
@@ -380,7 +380,7 @@ export class SaleChannelService {
       const priceCardIds = product_price
         .map(pp => pp.price_card_id)
         .filter((id): id is string => id !== null && id !== undefined);
-      
+
       if (priceCardIds.length > 0) {
         const priceCardsCount = await prisma.price_card.count({
           where: {
@@ -572,7 +572,7 @@ export class SaleChannelService {
       const priceCardIds = product_price
         .map(pp => pp.price_card_id)
         .filter((id): id is string => id !== null && id !== undefined);
-      
+
       if (priceCardIds.length > 0) {
         const priceCardsCount = await prisma.price_card.count({
           where: {
@@ -597,8 +597,10 @@ export class SaleChannelService {
       if (support_email !== undefined) updateData.support_email = support_email || null;
       if (support_phone !== undefined) updateData.support_phone = support_phone || null;
       if (is_active !== undefined) updateData.is_active = is_active;
-      if (rate_override_allowed !== undefined) updateData.rate_override_allowed = rate_override_allowed;
-      if (sale_channel_type_id !== undefined) updateData.sale_channel_type_id = sale_channel_type_id;
+      if (rate_override_allowed !== undefined)
+        updateData.rate_override_allowed = rate_override_allowed;
+      if (sale_channel_type_id !== undefined)
+        updateData.sale_channel_type_id = sale_channel_type_id;
 
       const saleChannel = await tx.sale_channel.update({
         where: { id },
@@ -607,65 +609,66 @@ export class SaleChannelService {
 
       // Update tokens (delete and recreate)
       if (tokens !== undefined) {
-        await tx.sale_channel_token.updateMany({
+        // await tx.sale_channel_token.updateMany({
+        //   where: { sale_channel_id: id },
+        //   data: { is_deleted: true },
+        // });
+
+        await tx.sale_channel_token.deleteMany({
           where: { sale_channel_id: id },
-          data: { is_deleted: true },
         });
 
         if (tokens.length > 0) {
-          
-          // await tx.sale_channel_token.createMany({
-          //   data: tokens.map(token => ({
-          //     sale_channel_id: id,
-          //     token_key: token.token_key,
-          //     token_secret: token.token_secret,
-          //     valid_from: token.valid_from || new Date(),
-          //     valid_until: token.valid_until || null,
-          //     ip_restriction: token.ip_restriction || null,
-          //     is_active: token.is_active ?? true,
-          //     is_deleted: false,
-          //   })),
-          // });
+          await tx.sale_channel_token.createMany({
+            data: tokens.map(token => ({
+              sale_channel_id: id,
+              token_key: token.token_key,
+              token_secret: token.token_secret,
+              valid_from: token.valid_from || new Date(),
+              valid_until: token.valid_until || null,
+              ip_restriction: token.ip_restriction || null,
+              is_active: token.is_active ?? true,
+              is_deleted: false,
+            })),
+          });
 
-          for (const token of tokens) {
-            await tx.sale_channel_token.upsert({
-              where: { 
-                sale_channel_id_token_key_is_deleted:{
-                  sale_channel_id: id,
-                  token_key: token.token_key,
-                  is_deleted: false,
-                }
-               },
-              create: {
-                sale_channel_id: id,
-                token_key: token.token_key,
-                token_secret: token.token_secret,
-                valid_from: token.valid_from || new Date(),
-                valid_until: token.valid_until || null,
-                ip_restriction: token.ip_restriction || null,
-                is_active: token.is_active ?? true,
-              },
-              update: {
-                token_secret: token.token_secret,
-                valid_from: token.valid_from || new Date(),
-                valid_until: token.valid_until || null,
-                ip_restriction: token.ip_restriction || null,
-                is_active: token.is_active ?? true,
-                is_deleted: false,
-              },
-            });
-          }
+          // for (const token of tokens) {
+          //   await tx.sale_channel_token.upsert({
+          //     where: {
+          //       sale_channel_id_token_key_is_deleted: {
+          //         sale_channel_id: id,
+          //         token_key: token.token_key,
+          //         is_deleted: false,
+          //       },
+          //     },
+          //     create: {
+          //       sale_channel_id: id,
+          //       token_key: token.token_key,
+          //       token_secret: token.token_secret,
+          //       valid_from: token.valid_from || new Date(),
+          //       valid_until: token.valid_until || null,
+          //       ip_restriction: token.ip_restriction || null,
+          //       is_active: token.is_active ?? true,
+          //     },
+          //     update: {
+          //       token_secret: token.token_secret,
+          //       valid_from: token.valid_from || new Date(),
+          //       valid_until: token.valid_until || null,
+          //       ip_restriction: token.ip_restriction || null,
+          //       is_active: token.is_active ?? true,
+          //       is_deleted: false,
+          //     },
+          //   });
+          // }
         }
       }
 
       // Update sale channel groups (delete and recreate)
       if (sale_channel_group !== undefined) {
-        await tx.sale_channel_group.updateMany({
-          where: { parent_sale_channel_id: id, is_deleted: false },
-          data: { is_deleted: true },
-        });
-
         if (sale_channel_group.length > 0) {
+          await tx.sale_channel_group.deleteMany({
+            where: { parent_sale_channel_id: id },
+          });
           await tx.sale_channel_group.createMany({
             data: sale_channel_group.map(group => ({
               parent_sale_channel_id: id,
@@ -679,9 +682,12 @@ export class SaleChannelService {
 
       // Update product prices (delete and recreate)
       if (product_price !== undefined) {
-        await tx.product_price.updateMany({
-          where: { sale_channel_id: id, is_deleted: false },
-          data: { is_deleted: true },
+        // await tx.product_price.updateMany({
+        //   where: { sale_channel_id: id },
+        //   data: { is_deleted: true },
+        // });
+        await tx.product_price.deleteMany({
+          where: { sale_channel_id: id },
         });
 
         if (product_price.length > 0) {
@@ -694,6 +700,29 @@ export class SaleChannelService {
               is_deleted: false,
             })),
           });
+
+          // for (const pp of product_price) {
+          //   await tx.product_price.upsert({
+          //     where: {
+          //       product_id_sale_channel_id_is_deleted: {
+          //         product_id: pp.product_id,
+          //         sale_channel_id: id,
+          //         is_deleted: false,
+          //       },
+          //     },
+          //     create: {
+          //       product_id: pp.product_id,
+          //       price_card_id: pp.price_card_id || null,
+          //       is_active: pp.is_active ?? true,
+          //       is_deleted: false,
+          //     },
+          //     update: {
+          //       price_card_id: pp.price_card_id || null,
+          //       is_active: pp.is_active ?? true,
+          //       is_deleted: false,
+          //     },
+          //   });
+          // }
         }
       }
 
@@ -765,4 +794,3 @@ export class SaleChannelService {
     });
   }
 }
-
