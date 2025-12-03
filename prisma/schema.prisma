@@ -67,6 +67,7 @@ model currency {
   transactionMasters  transaction_master[]
   // priceCards          price_card[]
   transactionPayments transaction_payment[]
+  vouchers            voucher[]
 }
 
 model languages {
@@ -200,22 +201,22 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                        String                      @id @default(uuid())
+  id                        String                        @id @default(uuid())
   name                      String
-  description               String?                     @db.Text
+  description               String?                       @db.Text
   logo_url                  String?
-  code                      String?                     @unique
+  code                      String?                       @unique
   registration_number       String?
   phone_primary             String?
   email_primary             String?
   currency_id               String?
-  currency                  currency?                   @relation(fields: [currency_id], references: [id])
+  currency                  currency?                     @relation(fields: [currency_id], references: [id])
   timezone_id               String?
-  timezone                  timezone?                   @relation(fields: [timezone_id], references: [id])
+  timezone                  timezone?                     @relation(fields: [timezone_id], references: [id])
   country_id                String?
-  country                   country?                    @relation(fields: [country_id], references: [id])
+  country                   country?                      @relation(fields: [country_id], references: [id])
   city_id                   String?
-  city                      city?                       @relation(fields: [city_id], references: [id])
+  city                      city?                         @relation(fields: [city_id], references: [id])
   address_line1             String?
   smtp_host                 String?
   smtp_port                 String?
@@ -223,10 +224,10 @@ model organization {
   smtp_password             String?
   smtp_from_email           String?
   smtp_from_name            String?
-  is_active                 Boolean                     @default(true)
-  is_deleted                Boolean                     @default(false)
-  created_at                DateTime                    @default(now())
-  updated_at                DateTime                    @updatedAt
+  is_active                 Boolean                       @default(true)
+  is_deleted                Boolean                       @default(false)
+  created_at                DateTime                      @default(now())
+  updated_at                DateTime                      @updatedAt
   business_units            business_unit[]
   // price_cards               price_card[]
   users                     users[]
@@ -237,6 +238,7 @@ model organization {
   ticketClasses             ticket_class[]
   ticketTypes               ticket_type[]
   products                  product[]
+  voucherApplicabilities    voucher_applicability_scope[]
 }
 
 model timezone {
@@ -304,9 +306,6 @@ model users {
   created_at               DateTime                     @default(now())
   updated_at               DateTime                     @updatedAt
   auditLogs                audit_log[]
-  voucherRedemptions       voucher_redemption[]
-  voucherMasters           voucher_master[]             @relation("VoucherIssuedTo")
-  voucherIssuedBy          voucher_master[]             @relation("VoucherIssuedBy")
   userBusinessUnitMaps     user_business_unit_map[]
   userLocationMaps         user_location_map[]
   userSubLocationMaps      user_sub_location_map[]
@@ -432,6 +431,7 @@ model business_unit {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
+  voucherApplicabilities      voucher_applicability_scope[]
 }
 
 model business_unit_role_mapper {
@@ -550,6 +550,7 @@ model location {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
+  voucherApplicabilities      voucher_applicability_scope[]
 }
 
 model sub_location {
@@ -578,6 +579,7 @@ model sub_location {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
+  voucherApplicabilities      voucher_applicability_scope[]
 }
 
 // =======================================================
@@ -727,6 +729,7 @@ model ticket_class {
   promotions        promotion[]
   priceCardClasses  price_card_class[]
   productCapacities product_capacity[]
+  vouchers          voucher[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -750,6 +753,7 @@ model ticket_type {
   // ticket_type_classes ticket_type_class[]
   promotions           promotion[]
   priceCardTicketTypes price_card_ticket_types[]
+  vouchers             voucher[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -938,6 +942,7 @@ model product {
   productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
+  voucherProducts             voucher_products[]
 
   // saleChannelPricings sale_channel_pricing[]
 }
@@ -1254,7 +1259,8 @@ model customer {
   updated_by String?
   updated_at DateTime @updatedAt
 
-  reservations reservation[]
+  reservations       reservation[]
+  voucherRedemptions voucher_redemption[]
 }
 
 model reservation {
@@ -1323,16 +1329,14 @@ model transaction_master {
   updated_by     String?
   updated_at     DateTime  @updatedAt
 
-  reservation            reservation?            @relation(fields: [reservation_id], references: [id])
-  terminal_id            String?
-  payments               transaction_payment[]
-  payment_gateway_logs   payment_gateway_log[]
-  tickets                ticket[]
-  print_jobs             print_job[]
-  barcode_scan_links     barcode_scan_link[]
-  voucher_redemptions    voucher_redemption[]
-  offer_application_logs offer_application_log[]
-  terminal               terminal?               @relation(fields: [terminal_id], references: [id])
+  reservation          reservation?          @relation(fields: [reservation_id], references: [id])
+  terminal_id          String?
+  payments             transaction_payment[]
+  payment_gateway_logs payment_gateway_log[]
+  tickets              ticket[]
+  print_jobs           print_job[]
+  barcode_scan_links   barcode_scan_link[]
+  terminal             terminal?             @relation(fields: [terminal_id], references: [id])
 }
 
 model transaction_payment {
@@ -1677,14 +1681,16 @@ model barcode_scan_link {
 // =======================================================
 
 model sale_channel_type {
-  id           String         @id @default(uuid())
-  name         String
-  code         String         @unique
-  is_active    Boolean        @default(true)
-  is_deleted   Boolean        @default(false)
-  created_at   DateTime       @default(now())
-  updated_at   DateTime       @updatedAt
-  saleChannels sale_channel[]
+  id                         String                        @id @default(uuid())
+  name                       String
+  code                       String                        @unique
+  is_active                  Boolean                       @default(true)
+  is_deleted                 Boolean                       @default(false)
+  created_at                 DateTime                      @default(now())
+  updated_at                 DateTime                      @updatedAt
+  saleChannels               sale_channel[]
+  voucherApplicabilityScopes voucher_applicability_scope[]
+  voucherRedemptions         voucher_redemption[]
 }
 
 model sale_channel {
@@ -1775,9 +1781,10 @@ model bank_offer {
   created_at             DateTime @default(now())
   updated_at             DateTime @updatedAt
 
-  payment_mode payment_mode?          @relation(fields: [payment_mode_id], references: [id])
+  payment_mode      payment_mode?          @relation(fields: [payment_mode_id], references: [id])
   // offer_logs   offer_application_log[]
-  bin_ranges   bank_offer_bin_range[]
+  bin_ranges        bank_offer_bin_range[]
+  voucherBankOffers voucher_bank_offer[]
 }
 
 model bank_offer_bin_range {
@@ -1833,6 +1840,54 @@ model promotion {
   //offer_logs    offer_application_log[]
 }
 
+// model voucher_master {
+//   id                String   @id @default(uuid())
+//   code              String   @unique
+//   value_amount      Decimal  @default(0)
+//   balance_amount    Decimal  @default(0)
+//   valid_from        DateTime
+//   valid_until       DateTime
+//   issued_to_user_id String?
+//   issued_by_user_id String?
+//   status            String   @default("ACTIVE")
+//   is_deleted        Boolean  @default(false)
+//   remarks           String?
+//   created_at        DateTime @default(now())
+//   updated_at        DateTime @updatedAt
+
+//   issued_to_user users?               @relation("VoucherIssuedTo", fields: [issued_to_user_id], references: [id])
+//   issued_by_user users?               @relation("VoucherIssuedBy", fields: [issued_by_user_id], references: [id])
+//   redemptions    voucher_redemption[]
+// }
+
+// model voucher_redemption {
+//   id                  String   @id @default(uuid())
+//   voucher_id          String
+//   transaction_id      String
+//   redeemed_amount     Decimal  @default(0)
+//   redemption_date     DateTime @default(now())
+//   redeemed_by_user_id String?
+//   remarks             String?
+//   meta                Json?
+
+//   voucher          voucher_master     @relation(fields: [voucher_id], references: [id])
+//   transaction      transaction_master @relation(fields: [transaction_id], references: [id])
+//   redeemed_by_user users?             @relation(fields: [redeemed_by_user_id], references: [id])
+// }
+
+// model offer_application_log {
+//   id              String   @id @default(uuid())
+//   transaction_id  String
+//   offer_type      String
+//   reference_id    String?
+//   discount_amount Decimal  @default(0)
+//   applied_at      DateTime @default(now())
+//   applied_by      String?
+//   meta            Json?
+
+//   transaction transaction_master @relation(fields: [transaction_id], references: [id])
+// }
+
 enum VoucherType {
   FIXED_AMOUNT
   PERCENTAGE
@@ -1840,65 +1895,279 @@ enum VoucherType {
   PROMOTIONAL
   CORPORATE
   BXGY
+  SPONSORED
+  GIFT_CARD
+  DISCOUNT
 }
 
-enum ChannelType {
-  POS
-  WEB
-  APP
-  AGGREGATOR
+enum VoucherStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  EXPIRED
+  REDEEMED
 }
 
-model voucher_master {
-  id                String   @id @default(uuid())
-  code              String   @unique
-  value_amount      Decimal  @default(0)
-  balance_amount    Decimal  @default(0)
-  valid_from        DateTime
-  valid_until       DateTime
-  issued_to_user_id String?
-  issued_by_user_id String?
-  status            String   @default("ACTIVE")
-  is_deleted        Boolean  @default(false)
-  remarks           String?
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+enum ValueType {
+  FIXED_AMOUNT
+  PERCENTAGE
+  FREE_TICKET
+  BOGO
+}
 
-  issued_to_user users?               @relation("VoucherIssuedTo", fields: [issued_to_user_id], references: [id])
-  issued_by_user users?               @relation("VoucherIssuedBy", fields: [issued_by_user_id], references: [id])
-  redemptions    voucher_redemption[]
-  //offer_logs     offer_application_log[]
+enum BogoType {
+  SAME_TYPE
+  SAME_CLASS
+  ANY
+  SPECIFIC
+}
+
+enum UsageType {
+  SINGLE_USE
+  MULTI_USE
+  UNLIMITED
+}
+
+enum RedemptionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+  REDEEMED
+}
+
+enum FreeTicketApplyTo {
+  LOWEST_PRICED
+  HIGHEST_PRICED
+  SPECIFIC_TYPE
+}
+
+enum AuditAction {
+  CREATED
+  UPDATED
+  ACTIVATED
+  INACTIVATED
+  SUSPENDED
+  EXPIRED
+  REDEEMED
+  CANCELLED
+}
+
+model voucher {
+  id           Int           @id @default(autoincrement())
+  code         String        @unique
+  name         String
+  description  String?
+  type         VoucherType
+  status       VoucherStatus @default(DRAFT)
+  is_sponsored Boolean       @default(false)
+
+  //validity
+  valid_from     DateTime
+  valid_until    DateTime
+  time_start     DateTime?                @db.Time
+  time_end       DateTime?                @db.Time
+  valid_days     voucher_valid_days[]
+  blackout_dates voucher_blackout_dates[]
+
+  value_type ValueType
+  applies_to FreeTicketApplyTo?
+
+  // FIXED_AMOUNT
+  discount_amount        Decimal? @db.Decimal(10, 2)
+  currency_id            String?
+  min_transaction_amount Decimal? @db.Decimal(10, 2)
+
+  // PERCENTAGE
+  percent             Decimal? @db.Decimal(5, 2)
+  max_discount_amount Decimal? @db.Decimal(10, 2)
+
+  // FREE_TICKET
+  free_ticket_quantity Int?
+  max_free_tickets_txn Int?
+  ticket_type_id       String?
+  ticket_class_id      String?
+
+  // BOGO (Buy X Get Y)
+  buy_quantity            Int?
+  get_quantity            Int?
+  max_free_tickets        Int?
+  bogo_type               BogoType?
+  custom_discount_percent Float?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  //relations
+  voucherUsageLimit      voucher_usage_limit[]
+  currency               currency?                     @relation(fields: [currency_id], references: [id])
+  free_ticket_type       ticket_type?                  @relation(fields: [ticket_type_id], references: [id])
+  free_ticket_class      ticket_class?                 @relation(fields: [ticket_class_id], references: [id])
+  voucherApplicabilities voucher_applicability_scope[]
+  voucherProducts        voucher_products[]
+  voucherSponsors        voucher_sponsors[]
+  voucherRedemptions     voucher_redemption[]
+  voucherAuditLogs       voucher_audit_log[]
+  voucherNotifications   voucher_notification[]
+  voucherBankOffers      voucher_bank_offer[]
+}
+
+model voucher_applicability_scope {
+  id                   Int      @id @default(autoincrement())
+  voucher_id           Int
+  organization_id      String
+  business_unit_id     String?
+  location_id          String?
+  sub_location_id      String?
+  sale_channel_type_id String
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  voucher           voucher           @relation(fields: [voucher_id], references: [id])
+  organization      organization      @relation(fields: [organization_id], references: [id])
+  business_unit     business_unit?    @relation(fields: [business_unit_id], references: [id])
+  location          location?         @relation(fields: [location_id], references: [id])
+  sub_location      sub_location?     @relation(fields: [sub_location_id], references: [id])
+  sale_channel_type sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
+}
+
+model voucher_products {
+  id         Int      @id @default(autoincrement())
+  voucher_id Int
+  product_id Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+  product product @relation(fields: [product_id], references: [id])
+
+  @@unique([voucher_id, product_id])
+}
+
+model voucher_usage_limit {
+  id                          Int       @id @default(autoincrement())
+  voucher_id                  Int
+  usage_type                  UsageType
+  max_redemptions             Int?
+  max_redemptions_per_txn     Int?
+  max_redemptions_per_day     Int?
+  max_redemptions_per_week    Int?
+  max_redemptions_per_month   Int?
+  max_redemptions_per_year    Int?
+  max_redemptions_per_user    Int?
+  max_amount_per_redemption   Decimal?  @db.Decimal(10, 2)
+  max_tickets_per_redemption  Int?
+  allow_partial_redemption    Boolean   @default(false)
+  combinable_with_offers      Boolean   @default(false)
+  combinable_with_bank_offers Boolean   @default(false)
+  created_at                  DateTime  @default(now())
+  updated_at                  DateTime  @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+}
+
+model voucher_valid_days {
+  id         Int       @id @default(autoincrement())
+  voucher_id Int
+  day        DayOfWeek
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+
+  @@index([voucher_id])
+}
+
+model voucher_blackout_dates {
+  id         Int      @id @default(autoincrement())
+  voucher_id Int
+  date       DateTime
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+
+  @@index([voucher_id])
+}
+
+model voucher_sponsors {
+  id                   Int      @id @default(autoincrement())
+  voucher_id           Int
+  name                 String
+  logo_url             String?
+  contact_person       String?
+  contact_number       String?
+  contact_email        String?
+  type                 String?
+  sponsor_contribution Decimal?
+  invoice_number       String?
+  remarks              String?
+  terms_conditions     String?  @db.Text
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
 }
 
 model voucher_redemption {
-  id                  String   @id @default(uuid())
-  voucher_id          String
-  transaction_id      String
-  redeemed_amount     Decimal  @default(0)
-  redemption_date     DateTime @default(now())
-  redeemed_by_user_id String?
-  remarks             String?
-  meta                Json?
+  id                Int              @id @default(autoincrement())
+  voucher_id        Int
+  channel_type_id   String
+  transaction_id    String?
+  customer_id       Int?
+  phone_number      String?
+  email             String?
+  redeemed_amount   Decimal?
+  redeemed_quantity Int?
+  status            RedemptionStatus
+  failure_reason    String?
+  metadata          Json?
+  created_at        DateTime         @default(now())
+  updated_at        DateTime         @updatedAt
 
-  voucher          voucher_master     @relation(fields: [voucher_id], references: [id])
-  transaction      transaction_master @relation(fields: [transaction_id], references: [id])
-  redeemed_by_user users?             @relation(fields: [redeemed_by_user_id], references: [id])
+  voucher      voucher           @relation(fields: [voucher_id], references: [id])
+  customer     customer?         @relation(fields: [customer_id], references: [id])
+  channel_type sale_channel_type @relation(fields: [channel_type_id], references: [id])
 }
 
-model offer_application_log {
-  id              String   @id @default(uuid())
-  transaction_id  String
-  offer_type      String
-  reference_id    String?
-  discount_amount Decimal  @default(0)
-  applied_at      DateTime @default(now())
-  applied_by      String?
-  meta            Json?
+model voucher_audit_log {
+  id         Int         @id @default(autoincrement())
+  voucher_id Int
+  action     AuditAction
+  before     Json?
+  after      Json?
+  changed_by String?
+  created_at DateTime    @default(now())
+  updated_at DateTime    @updatedAt
 
-  transaction transaction_master @relation(fields: [transaction_id], references: [id])
-  // bank_offer  bank_offer?        @relation(fields: [reference_id], references: [id])
-  // promotion   promotion?         @relation(fields: [reference_id], references: [id])
-  // voucher     voucher_master?    @relation(fields: [reference_id], references: [id])
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+}
+
+model voucher_notification {
+  id                Int       @id @default(autoincrement())
+  voucher_id        Int
+  send_email        Boolean   @default(false)
+  send_sms          Boolean   @default(false)
+  email_template_id String?
+  sms_template_id   String?
+  schedule_at       DateTime?
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+}
+
+model voucher_bank_offer {
+  id            Int      @id @default(autoincrement())
+  voucher_id    Int
+  bank_offer_id String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  voucher    voucher    @relation(fields: [voucher_id], references: [id])
+  bank_offer bank_offer @relation(fields: [bank_offer_id], references: [id])
 }
 
 // =======================================================
