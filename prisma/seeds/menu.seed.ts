@@ -158,6 +158,39 @@ const menuSeed: MenuGroup[] = [
     ],
   },
   {
+    name: 'Sales Channels',
+    description: '',
+    sort_order: 4,
+    menus: [
+      {
+        key: '/sales-channel',
+        label: 'Sales Channels',
+        icon: 'Globe',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/sale-channel-types',
+        label: 'Sale Channel Types',
+        icon: 'Globe',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  {
     name: 'Products',
     description: '',
     sort_order: 4,
