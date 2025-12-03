@@ -884,12 +884,12 @@ enum discount_type {
   FIXED
 }
 
-enum price_channel {
-  POS
-  KIOSK
-  WEB
-  APP
-}
+// enum price_channel {
+//   POS
+//   KIOSK
+//   WEB
+//   APP
+// }
 
 // ---------- CORE PRODUCT MODELS ----------
 
@@ -939,7 +939,7 @@ model product {
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
 
-  saleChannelPricings sale_channel_pricing[]
+  // saleChannelPricings sale_channel_pricing[]
 }
 
 model product_image {
@@ -1035,16 +1035,15 @@ model product_distribution_channel {
 }
 
 model bundle {
-  id                String   @id @default(uuid())
+  id                String        @id @default(uuid())
   parent_product_id Int
-  parentProduct product @relation("ParentProduct", fields: [parent_product_id], references: [id])
+  parentProduct     product       @relation("ParentProduct", fields: [parent_product_id], references: [id])
   child_product_id  Int
-  childProduct  product @relation("ChildProduct", fields: [child_product_id], references: [id])
+  childProduct      product       @relation("ChildProduct", fields: [child_product_id], references: [id])
   quantity          Int
   isMandatory       Boolean       @default(true)
   discountType      discount_type @default(NONE)
   discountValue     Decimal?      @db.Decimal(10, 2)
-
 }
 
 // ---------- PRICING PER CHANNEL ----------
@@ -1057,9 +1056,24 @@ model product_price {
   price_card_id String?
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
-  channel price_channel
+  // channel price_channel
+  sale_channel_id String?
+  sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
-  @@unique([product_id, channel])
+  //   rate_override      Decimal?
+  //   commission_rate    Decimal?
+  //   quota_limit        Int?
+  //   quota_used         Int?         @default(0)
+  //   start_date         DateTime?
+  //   end_date           DateTime?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // @@unique([product_id, channel])
+  @@unique([product_id, sale_channel_id, is_deleted])
 }
 
 // ---------- BUNDLE STRUCTURE ----------
@@ -1075,9 +1089,6 @@ model product_access_rule {
   validTo            DateTime?
   validDaysFromIssue Int?      @map("valid_days_from_issue") // for RELATIVE_DAYS (season pass logic)
 
-  // Time-of-Day window
-  // startTime String? // "09:00"
-  // endTime   String? // "18:00"
   time_slot_range_id Int?
   time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
@@ -1142,17 +1153,12 @@ model product_pricing_rule {
 
   ruleType pricing_rule_type // DATE_RANGE, TIME_RANGE, FIXED_DATE, DAY_OF_WEEK, ALWAYS
 
-  // Price Modification
-  // adjustmentType  price_adjustment_type // FIXED or PERCENT
-  // adjustmentValue Decimal               @db.Decimal(10, 2)
   price_card_id String?
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
   // Date/Time Controls
   validFrom          DateTime?
   validTo            DateTime?
-  // startTime String? // "17:00"
-  // endTime   String? // "20:00"
   time_slot_range_id Int?
   time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
@@ -1668,42 +1674,33 @@ model barcode_scan_link {
 // Sale Channel & EXTERNAL SYSTEMS
 // =======================================================
 
-// enum sale_channel_type {
-//   THIRD_PARTY
-//   POS
-//   KIOSK
-//   WEB
-//   APP
-//   GROUP
-// }
-
-
 model sale_channel_type {
-  id String @id @default(uuid())
-  name String
-  code String @unique
-  is_active Boolean @default(true)
-  is_deleted Boolean @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
+  id           String         @id @default(uuid())
+  name         String
+  code         String         @unique
+  is_active    Boolean        @default(true)
+  is_deleted   Boolean        @default(false)
+  created_at   DateTime       @default(now())
+  updated_at   DateTime       @updatedAt
   saleChannels sale_channel[]
 }
 
 model sale_channel_group {
-  id String @id @default(uuid())
+  id   String @id @default(uuid())
   name String
-  code String @unique
+  code String
 
   parent_sale_channel_id String
-  parent_sale_channel sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
-  child_sale_channel_id String
-  child_sale_channel sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
+  parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
+  child_sale_channel_id  String
+  child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
 
-  is_active Boolean @default(true)
-  is_deleted Boolean @default(false)
-  created_at DateTime @default(now()) 
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+
+  @@unique([code, is_deleted, parent_sale_channel_id, child_sale_channel_id])
 }
 
 model sale_channel {
@@ -1723,67 +1720,35 @@ model sale_channel {
   updated_at            DateTime @updatedAt
 
   sale_channel_type_id String
-  sale_channel_type sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
+  sale_channel_type    sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
 
-  tokens                sale_channel_token[]
-  sale_channel_groups   sale_channel_group[] @relation("ParentSaleChannel")
-  child_sale_channel_groups   sale_channel_group[] @relation("ChildSaleChannel")
-
-  aggregatorPricings sale_channel_pricing[]
+  tokens                    sale_channel_token[]
+  sale_channel_groups       sale_channel_group[] @relation("ParentSaleChannel")
+  child_sale_channel_groups sale_channel_group[] @relation("ChildSaleChannel")
+  product_prices            product_price[]
 }
 
 model sale_channel_token {
-  id             String    @id @default(uuid())
-  sale_channel_id  String
-  token_key      String    @unique
+  id              String       @id @default(uuid())
+  sale_channel_id String
+  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+  token_key      String
   token_secret   String
   valid_from     DateTime  @default(now())
   valid_until    DateTime?
   last_used_at   DateTime?
   ip_restriction String?
-  is_active      Boolean   @default(true)
-  is_deleted     Boolean   @default(false)
-  created_by     String?
-  created_at     DateTime  @default(now())
-  updated_at     DateTime  @updatedAt
 
-  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_by String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([sale_channel_id, token_key, is_deleted])
 }
 
-// model sale_channel_product_map {
-//   id            String   @id @default(uuid())
-//   sale_channel_id String
-//   product_id    String
-//   created_at    DateTime @default(now())
-//   updated_at    DateTime @updatedAt
-
-//   sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
-// }
-
-model sale_channel_pricing {
-  id                 String    @id @default(uuid())
-  sale_channel_id      String
-  product_id Int
-  product product @relation(fields: [product_id], references: [id])
-  price_card_rate_id String
-  rate_override      Decimal?
-  commission_rate    Decimal?
-  quota_limit        Int?
-  quota_used         Int?      @default(0)
-  start_date         DateTime?
-  end_date           DateTime?
-  is_active          Boolean   @default(true)
-  is_deleted         Boolean   @default(false)
-  created_at         DateTime  @default(now())
-  updated_at         DateTime  @updatedAt
-
-  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
-  // price_card_rate price_card_rate @relation(fields: [price_card_rate_id], references: [id])
-
-  @@unique([sale_channel_id, price_card_rate_id])
-  @@index([sale_channel_id])
-  @@index([price_card_rate_id])
-}
 
 // =======================================================
 // OFFERS, PROMOTIONS & VOUCHERS
