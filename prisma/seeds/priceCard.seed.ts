@@ -2,54 +2,29 @@ import { prisma } from '../../src/config/prisma';
 
 const priceCards = [
   {
-    name: 'Standard Pricing',
-    description: 'Standard pricing card for regular events',
+    name: 'Weekday',
+    description: 'Standard weekday pricing for Monday to Thursday',
     color: '#3498db',
   },
   {
-    name: 'Premium Pricing',
-    description: 'Premium pricing card for VIP events',
-    color: '#f39c12',
-  },
-  {
-    name: 'Early Bird',
-    description: 'Early bird pricing for advance bookings',
-    color: '#2ecc71',
-  },
-  {
-    name: 'Peak Hours',
-    description: 'Peak hours pricing for high-demand time slots',
+    name: 'Weekend',
+    description: 'Weekend pricing for Friday and Saturday',
     color: '#e74c3c',
   },
   {
-    name: 'Off-Peak',
-    description: 'Off-peak pricing for low-demand periods',
-    color: '#95a5a6',
+    name: 'Ramzan',
+    description: 'Special Ramadan pricing during the holy month',
+    color: '#2ecc71',
   },
   {
-    name: 'Weekend Special',
-    description: 'Special weekend pricing',
+    name: 'New Years',
+    description: 'Premium New Year pricing for December 31st and January 1st',
+    color: '#f39c12',
+  },
+  {
+    name: 'Student Vacation',
+    description: 'Student vacation pricing during school holidays',
     color: '#9b59b6',
-  },
-  {
-    name: 'Group Discount',
-    description: 'Group discount pricing for bulk bookings',
-    color: '#1abc9c',
-  },
-  {
-    name: 'Student Pricing',
-    description: 'Student discount pricing',
-    color: '#34495e',
-  },
-  {
-    name: 'Senior Citizen',
-    description: 'Senior citizen discount pricing',
-    color: '#16a085',
-  },
-  {
-    name: 'Corporate',
-    description: 'Corporate pricing for business clients',
-    color: '#c0392b',
   },
 ];
 
@@ -91,16 +66,11 @@ export async function seedPriceCards(organization_id: string) {
 
   // Price multipliers for different price cards
   const priceMultipliers: Record<string, number> = {
-    'Standard Pricing': 1.0,
-    'Premium Pricing': 1.5,
-    'Early Bird': 0.8,
-    'Peak Hours': 1.3,
-    'Off-Peak': 0.7,
-    'Weekend Special': 1.2,
-    'Group Discount': 0.85,
-    'Student Pricing': 0.9,
-    'Senior Citizen': 0.85,
-    'Corporate': 0.9,
+    'Weekday': 1.0,
+    'Weekend': 1.25,
+    'Ramzan': 0.9,
+    'New Years': 1.5,
+    'Student Vacation': 0.85,
   };
 
   for (const priceCard of priceCards) {

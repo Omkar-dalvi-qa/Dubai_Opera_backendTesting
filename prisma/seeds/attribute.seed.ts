@@ -8,62 +8,32 @@ function generateSlug(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+// Attributes represent product/service features
+// Each attribute's values are the sub-points/options for that feature
 const attributes = [
-  {
-    name: 'Size',
-    values: [
-      { value: 'Small', sort_order: 1 },
-      { value: 'Medium', sort_order: 2 },
-      { value: 'Large', sort_order: 3 },
-      { value: 'Extra Large', sort_order: 4 },
-      { value: 'XXL', sort_order: 5 },
-    ],
-  },
-  {
-    name: 'Color',
-    values: [
-      { value: 'Red', sort_order: 1 },
-      { value: 'Blue', sort_order: 2 },
-      { value: 'Green', sort_order: 3 },
-      { value: 'Yellow', sort_order: 4 },
-      { value: 'Black', sort_order: 5 },
-      { value: 'White', sort_order: 6 },
-      { value: 'Purple', sort_order: 7 },
-      { value: 'Orange', sort_order: 8 },
-    ],
-  },
-  {
-    name: 'Material',
-    values: [
-      { value: 'Cotton', sort_order: 1 },
-      { value: 'Polyester', sort_order: 2 },
-      { value: 'Wool', sort_order: 3 },
-      { value: 'Silk', sort_order: 4 },
-      { value: 'Leather', sort_order: 5 },
-      { value: 'Synthetic', sort_order: 6 },
-    ],
-  },
   {
     name: 'Duration',
     values: [
-      { value: '1 Hour', sort_order: 1 },
-      { value: '2 Hours', sort_order: 2 },
-      { value: '3 Hours', sort_order: 3 },
-      { value: 'Half Day (4 Hours)', sort_order: 4 },
-      { value: 'Full Day (8 Hours)', sort_order: 5 },
-      { value: 'Multi-Day', sort_order: 6 },
+      { value: '30 Minutes', sort_order: 1 },
+      { value: '1 Hour', sort_order: 2 },
+      { value: '1.5 Hours', sort_order: 3 },
+      { value: '2 Hours', sort_order: 4 },
+      { value: '3 Hours', sort_order: 5 },
+      { value: 'Half Day (4 Hours)', sort_order: 6 },
+      { value: 'Full Day', sort_order: 7 },
     ],
   },
   {
     name: 'Language',
     values: [
       { value: 'English', sort_order: 1 },
-      { value: 'Spanish', sort_order: 2 },
-      { value: 'French', sort_order: 3 },
-      { value: 'German', sort_order: 4 },
-      { value: 'Italian', sort_order: 5 },
+      { value: 'Arabic', sort_order: 2 },
+      { value: 'Hindi', sort_order: 3 },
+      { value: 'French', sort_order: 4 },
+      { value: 'German', sort_order: 5 },
       { value: 'Mandarin', sort_order: 6 },
       { value: 'Japanese', sort_order: 7 },
+      { value: 'Spanish', sort_order: 8 },
     ],
   },
   {
@@ -73,6 +43,7 @@ const attributes = [
       { value: 'Intermediate', sort_order: 2 },
       { value: 'Advanced', sort_order: 3 },
       { value: 'Expert', sort_order: 4 },
+      { value: 'All Levels', sort_order: 5 },
     ],
   },
   {
@@ -86,24 +57,40 @@ const attributes = [
     ],
   },
   {
-    name: 'Location Type',
+    name: 'Session Type',
     values: [
-      { value: 'Indoor', sort_order: 1 },
-      { value: 'Outdoor', sort_order: 2 },
-      { value: 'Virtual', sort_order: 3 },
-      { value: 'Hybrid', sort_order: 4 },
+      { value: 'Public Session', sort_order: 1 },
+      { value: 'Private Session', sort_order: 2 },
+      { value: 'Group Lesson', sort_order: 3 },
+      { value: 'Private Lesson', sort_order: 4 },
+      { value: 'Competition', sort_order: 5 },
+      { value: 'Recreational', sort_order: 6 },
+    ],
+  },
+ 
+
+  {
+    name: 'Skate Size',
+    values: [
+      { value: 'EU 25-27 (Kids)', sort_order: 1 },
+      { value: 'EU 28-30 (Kids)', sort_order: 2 },
+      { value: 'EU 31-33 (Kids)', sort_order: 3 },
+      { value: 'EU 34-36 (Youth)', sort_order: 4 },
+      { value: 'EU 37-39 (Youth)', sort_order: 5 },
+      { value: 'EU 40-42 (Adult)', sort_order: 6 },
+      { value: 'EU 43-45 (Adult)', sort_order: 7 },
+      { value: 'EU 46-48 (Adult)', sort_order: 8 },
     ],
   },
   {
-    name: 'Event Format',
+    name: 'Visit Type',
     values: [
-      { value: 'Workshop', sort_order: 1 },
-      { value: 'Seminar', sort_order: 2 },
-      { value: 'Conference', sort_order: 3 },
-      { value: 'Exhibition', sort_order: 4 },
-      { value: 'Performance', sort_order: 5 },
-      { value: 'Tour', sort_order: 6 },
-      { value: 'Class', sort_order: 7 },
+      { value: 'General Admission', sort_order: 1 },
+      { value: 'Guided Tour', sort_order: 2 },
+      { value: 'Self-Guided Tour', sort_order: 3 },
+      { value: 'Group Tour', sort_order: 4 },
+      { value: 'Private Tour', sort_order: 5 },
+      { value: 'Educational Visit', sort_order: 6 },
     ],
   },
   {
@@ -114,15 +101,15 @@ const attributes = [
       { value: 'Visual Assistance', sort_order: 3 },
       { value: 'Mobility Assistance', sort_order: 4 },
       { value: 'Fully Accessible', sort_order: 5 },
+      { value: 'Stroller Friendly', sort_order: 6 },
     ],
   },
   {
     name: 'Weather Dependency',
     values: [
       { value: 'Weather Independent', sort_order: 1 },
-      { value: 'Fair Weather Only', sort_order: 2 },
-      { value: 'Rain or Shine', sort_order: 3 },
-      { value: 'Indoor Alternative Available', sort_order: 4 },
+      { value: 'Indoor Only', sort_order: 2 },
+      { value: 'Climate Controlled', sort_order: 3 },
     ],
   },
   {
@@ -133,6 +120,16 @@ const attributes = [
       { value: 'Medium Group (6-15)', sort_order: 3 },
       { value: 'Large Group (16-50)', sort_order: 4 },
       { value: 'Very Large Group (50+)', sort_order: 5 },
+    ],
+  },
+  {
+    name: 'Photo Package',
+    values: [
+      { value: 'No Photos', sort_order: 1 },
+      { value: 'Basic Photo Package', sort_order: 2 },
+      { value: 'Premium Photo Package', sort_order: 3 },
+      { value: 'VIP Photo Experience', sort_order: 4 },
+      { value: 'Professional Photography', sort_order: 5 },
     ],
   },
 ];

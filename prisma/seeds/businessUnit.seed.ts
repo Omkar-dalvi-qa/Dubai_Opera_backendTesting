@@ -1,27 +1,72 @@
-// prisma/seeds/businessUnit.seed.ts
-// import { PrismaClient } from '@prisma/client';
-// const prisma = new PrismaClient();
 import { prisma } from '../../src/config/prisma';
 
 export async function seedBusinessUnits(
   organization_id: string,
   country_id: string,
+  timezone_id: string,
   city_ids: string[],
 ) {
   console.log('➡️ Seeding Business Units...');
 
   const businessUnits = [
     {
-      name: 'First Business Unit',
-      code: 'FIRST-BU',
+      name: 'Reel Cinemas',
+      code: 'REEL-CIN',
       city_id: city_ids[0],
+      registration_number: 'REG-BU-001',
+      description: 'Reel Cinemas is a leading cinema chain in Dubai',
+      is_franchise: false,
+      logo_url: '/uploads/bu/reel.png',
+      address_line1: 'Level 2, Dubai Mall',
+      phone_primary: '971500000111',
+      email_primary: 'info@reelcinemas.com',
     },
     {
-      name: 'Second Business Unit',
-      code: 'SEC-BU',
-      city_id: city_ids[1],
+      name: 'Dubai Ice Rink',
+      code: 'ICE-RNK',
+      city_id: city_ids[0],
+      registration_number: 'REG-BU-045',
+      description: 'Dubai Ice Rink is a leading ice skating rink in Dubai',
+      is_franchise: false,
+      logo_url: '/uploads/bu/icerink.png',
+      address_line1: 'Downtown Boulevard',
+      phone_primary: '971500000112',
+      email_primary: 'info@dubaiicerink.com',
+    },
+    {
+      name: 'SkyViews Attraction',
+      code: 'SKY-VIEW',
+      city_id: city_ids[0],
+      registration_number: 'REG-BU-078',
+      description: 'SkyViews Attraction is a leading attraction in Dubai',
+      is_franchise: true,
+      logo_url: '/uploads/bu/skyviews.png',
+      address_line1: 'Sheikh Mohammed Bin Rashid Blvd',
+      phone_primary: '971500000113',
+      email_primary: 'info@skyviewsattraction.com',
+    },
+    {
+      name: 'At The Top',
+      code: 'ATT-BURJK',
+      city_id: city_ids[0],
+      registration_number: 'REG-BU-011',
+      description: 'At The Top is a leading attraction in Dubai',
+      is_franchise: false,
+      logo_url: '/uploads/bu/att.png',
+      address_line1: 'Sheikh Mohammed Bin Rashid Blvd',
+      phone_primary: '971500000114',
+      email_primary: 'info@attburjk.com',
     },
   ];
+
+  const taxType = await prisma.tax_type.findFirst({
+    where: { code: 'TAX-VAT-STD', is_deleted: false },
+    select: { id: true },
+  });
+
+  if (!taxType) {
+    throw new Error('Required tax type not found. Please run tax type seed first.');
+  }
 
   const businessUnitIds: string[] = [];
   let createdCount = 0;
@@ -42,27 +87,51 @@ export async function seedBusinessUnits(
         businessUnit = await prisma.business_unit.update({
           where: { id: existing.id },
           data: {
-            name: bu.name,
+            ...bu,
+            organization_id,
             country_id,
-            city_id: bu.city_id,
+            timezone_id,
             is_active: true,
             is_deleted: false,
           },
+          select: { id: true },
         });
+
         updatedCount++;
       } else {
         businessUnit = await prisma.business_unit.create({
           data: {
+            ...bu,
             organization_id,
-            name: bu.name,
-            code: bu.code,
             country_id,
-            city_id: bu.city_id,
+            timezone_id,
             is_active: true,
             is_deleted: false,
           },
         });
+
         createdCount++;
+      }
+
+      const existingTax = await prisma.business_unit_tax_type.findFirst({
+        where: {
+          business_unit_id: businessUnit.id,
+          tax_type_id: taxType.id,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      if (!existingTax) {
+        await prisma.business_unit_tax_type.create({
+          data: {
+            business_unit_id: businessUnit.id,
+            tax_type_id: taxType.id,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
       }
       businessUnitIds.push(businessUnit.id);
     } catch (error) {

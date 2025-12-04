@@ -1,4 +1,3 @@
-// import { PrismaClient } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 import { seedOrganization } from './organization.seed';
 import { seedRoles, seedSuperAdminRole } from './role.seed';
@@ -25,8 +24,6 @@ import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
 
-// const prisma = new PrismaClient();
-
 async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
 
@@ -47,44 +44,48 @@ async function runAllSeeds() {
 
     await seedSaleChannels();
 
-    // Seed addons (independent of organization)
     await seedAddons();
 
-    // Seed attributes with values (independent of organization)
     await seedAttributes();
 
+    const dubaiTimeZone = await prisma.timezone.findFirst({
+      where: { name: 'Asia/Dubai', is_deleted: false },
+      select: { id: true },
+    });
+
+    if (!dubaiTimeZone) {
+      throw new Error('Required timezone not found. Please run timezone seed first.');
+    }
+
     // Get USA country and New York city for organization and business units
-    const usaCountry = await prisma.country.findFirst({
-      where: { code: 'USA', is_deleted: false },
+    const areCountry = await prisma.country.findFirst({
+      where: { code: 'United Arab Emirates', is_deleted: false },
     });
 
-    const newYorkCity = await prisma.city.findFirst({
+    const dubaiCity = await prisma.city.findFirst({
       where: {
-        name: 'New York',
-        country_id: usaCountry?.id,
-        is_deleted: false,
-      },
-    });
-
-    const losAngelesCity = await prisma.city.findFirst({
-      where: {
-        name: 'Los Angeles',
-        country_id: usaCountry?.id,
+        name: 'Dubai',
+        country_id: areCountry?.id,
         is_deleted: false,
       },
     });
 
     // Get USD currency
     const usdCurrency = await prisma.currency.findFirst({
-      where: { code: 'USD', is_deleted: false },
+      where: { code: 'AED', is_deleted: false },
     });
 
-    if (!usaCountry || !newYorkCity || !usdCurrency) {
-      throw new Error('Required seed data (USA country, New York city, or USD currency) not found');
+    if (!areCountry || !dubaiCity || !usdCurrency) {
+      throw new Error('Required seed data (ARE country, Dubai city, or AED currency) not found');
     }
 
     // 1. Create organization
-    const organization_id = await seedOrganization(usaCountry.id, newYorkCity.id, usdCurrency.id);
+    const organization_id = await seedOrganization(
+      areCountry.id,
+      dubaiCity.id,
+      usdCurrency.id,
+      dubaiTimeZone.id,
+    );
 
     await seedTicketClasses(organization_id);
 
@@ -101,19 +102,21 @@ async function runAllSeeds() {
     await seedUser(organization_id, superadmin_role_id);
 
     // 4. Create TWO business units
-    if (!losAngelesCity) {
-      throw new Error('Los Angeles city not found');
-    }
-    const business_unit_ids = await seedBusinessUnits(organization_id, usaCountry.id, [
-      newYorkCity.id,
-      losAngelesCity.id,
-    ]);
+
+    const business_unit_ids = await seedBusinessUnits(
+      organization_id,
+      areCountry.id,
+      dubaiTimeZone.id,
+      [dubaiCity.id],
+    );
 
     // 5. Create locations for business units
-    const location_ids = await seedLocations(business_unit_ids, usaCountry.id, [
-      newYorkCity.id,
-      losAngelesCity.id,
-    ]);
+    const location_ids = await seedLocations(
+      business_unit_ids,
+      areCountry.id,
+      [dubaiCity.id],
+      dubaiTimeZone.id,
+    );
 
     // 6. Create sub-locations for locations
     await seedSubLocations(location_ids);

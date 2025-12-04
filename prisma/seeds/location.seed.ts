@@ -1,48 +1,57 @@
 import { prisma } from '../../src/config/prisma';
 
-export async function seedLocations(business_unit_ids: string[], country_id: string, city_ids: string[]) {
+export async function seedLocations(
+  business_unit_ids: string[],
+  country_id: string,
+  city_ids: string[],
+  timezone_id: string,
+) {
   console.log('📍 Seeding Locations...');
 
   const locations = [
     {
       business_unit_index: 0,
-      name: 'Main Venue',
-      code: 'LOC-MAIN-001',
+      name: 'Dubai Mall Cinema',
+      code: 'DMC-LOC',
       description: 'Primary location for events and activities',
       registration_number: 'REG-LOC-001',
-      phone_primary: '+1-555-0101',
-      email_primary: 'mainvenue@example.com',
+      phone_primary: '971500000111',
+      email_primary: 'info@reelcinemas.com',
+      address_line1: 'Level 2, Dubai Mall',
       city_index: 0,
     },
     {
-      business_unit_index: 0,
-      name: 'Secondary Hall',
-      code: 'LOC-SEC-001',
+      business_unit_index: 1,
+      name: 'Dubai Mall Ice Rink',
+      code: 'DMR-LOC',
       description: 'Secondary event hall',
       registration_number: 'REG-LOC-002',
-      phone_primary: '+1-555-0102',
-      email_primary: 'secondaryhall@example.com',
+      phone_primary: '971500000112',
+      email_primary: 'info@dubaiicerink.com',
+      address_line1: 'Level 2, Dubai Mall',
       city_index: 0,
     },
     {
-      business_unit_index: 1,
-      name: 'West Coast Venue',
-      code: 'LOC-WEST-001',
+      business_unit_index: 2,
+      name: 'SkyViews Tower',
+      code: 'SCY-TWR',
       description: 'West coast primary location',
       registration_number: 'REG-LOC-003',
-      phone_primary: '+1-555-0201',
-      email_primary: 'westcoast@example.com',
-      city_index: 1,
+      phone_primary: '971500000113',
+      email_primary: 'info@skyviewsattraction.com',
+      address_line1: 'Level 2, Dubai Mall',
+      city_index: 0,
     },
     {
-      business_unit_index: 1,
-      name: 'Beachfront Location',
-      code: 'LOC-BEACH-001',
+      business_unit_index: 3,
+      name: 'The Dubai Mall - Lower Ground floor',
+      code: 'TDM-LG',
       description: 'Beachfront event location',
       registration_number: 'REG-LOC-004',
-      phone_primary: '+1-555-0202',
-      email_primary: 'beachfront@example.com',
-      city_index: 1,
+      phone_primary: '971500000114',
+      email_primary: 'info@attburjk.com',
+      address_line1: 'Level 2, Dubai Mall',
+      city_index: 0,
     },
   ];
 
@@ -50,14 +59,13 @@ export async function seedLocations(business_unit_ids: string[], country_id: str
   let createdCount = 0;
   let updatedCount = 0;
 
-  // Get timezone (using UTC as default)
-  const timezone = await prisma.timezone.findFirst({
-    where: { name: 'UTC', is_deleted: false },
+  const taxType = await prisma.tax_type.findFirst({
+    where: { code: 'TAX-VAT-STD', is_deleted: false },
     select: { id: true },
   });
 
-  if (!timezone) {
-    throw new Error('Required timezone not found. Please run timezone seed first.');
+  if (!taxType) {
+    throw new Error('Required tax type not found. Please run tax type seed first.');
   }
 
   for (const loc of locations) {
@@ -83,38 +91,49 @@ export async function seedLocations(business_unit_ids: string[], country_id: str
         location = await prisma.location.update({
           where: { id: existing.id },
           data: {
-            name: loc.name,
-            description: loc.description,
-            code: loc.code,
-            registration_number: loc.registration_number,
-            phone_primary: loc.phone_primary,
-            email_primary: loc.email_primary,
+            ...loc,
             country_id,
             city_id,
-            timezone_id: timezone.id,
+            timezone_id,
             is_active: true,
             is_deleted: false,
           },
+          select: { id: true },
         });
         updatedCount++;
       } else {
         location = await prisma.location.create({
           data: {
             business_unit_id,
-            name: loc.name,
-            description: loc.description,
-            code: loc.code,
-            registration_number: loc.registration_number,
-            phone_primary: loc.phone_primary,
-            email_primary: loc.email_primary,
+            ...loc,
             country_id,
             city_id,
-            timezone_id: timezone.id,
+            timezone_id,
             is_active: true,
             is_deleted: false,
           },
+          select: { id: true },
         });
         createdCount++;
+      }
+      const existingTax = await prisma.location_tax_type.findFirst({
+        where: {
+          location_id: location.id,
+          tax_type_id: taxType.id,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+      if (!existingTax) {
+        await prisma.location_tax_type.create({
+          data: {
+            location_id: location.id,
+            tax_type_id: taxType.id,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
       }
       locationIds.push(location.id);
     } catch (error) {
@@ -153,6 +172,15 @@ if (require.main === module) {
         },
       });
 
+      const timezone = await prisma.timezone.findFirst({
+        where: { name: 'UTC', is_deleted: false },
+        select: { id: true },
+      });
+
+      if (!timezone) {
+        throw new Error('Required timezone not found. Please run timezone seed first.');
+      }
+
       // Get business units
       const businessUnits = await prisma.business_unit.findMany({
         where: { is_deleted: false },
@@ -165,8 +193,13 @@ if (require.main === module) {
         );
       }
 
-      const business_unit_ids = businessUnits.map((bu) => bu.id);
-      await seedLocations(business_unit_ids, usaCountry.id, [newYorkCity.id, losAngelesCity.id]);
+      const business_unit_ids = businessUnits.map(bu => bu.id);
+      await seedLocations(
+        business_unit_ids,
+        usaCountry.id,
+        [newYorkCity.id, losAngelesCity.id],
+        timezone.id,
+      );
       console.log('Location seeding completed.');
     } catch (err) {
       console.error('Location seeding failed:', err);
@@ -176,4 +209,3 @@ if (require.main === module) {
     }
   })();
 }
-
