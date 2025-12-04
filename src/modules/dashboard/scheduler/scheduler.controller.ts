@@ -1,7 +1,11 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
+import {
+  CreateSchedulePayload,
+  GetSchedulesQuery,
+  GetSchedulesGridQuery,
+} from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
@@ -94,6 +98,23 @@ export class SchedulerController {
       res.success(result, 'Schedules grid fetched successfully');
     } catch (error) {
       console.log('getSchedulesGrid error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getScheduleDates(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { business_unit_id } = req.query;
+
+      if (!business_unit_id || typeof business_unit_id !== 'string') {
+        res.fail('business_unit_id is required');
+        return;
+      }
+
+      const dates = await schedulerService.getScheduleDates(String(business_unit_id));
+      res.success({ dates }, 'Schedule dates fetched successfully');
+    } catch (error) {
+      console.log('getScheduleDates error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

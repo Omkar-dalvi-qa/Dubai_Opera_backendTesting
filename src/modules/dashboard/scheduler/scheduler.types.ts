@@ -79,6 +79,14 @@ export interface GetSchedulesGridQuery {
   sale_channel_id?: string;
 }
 
+export interface GetScheduleDatesQuery {
+  business_unit_id: string;
+}
+
+export interface GetScheduleDatesResponse {
+  dates: string[]; // Distinct schedule dates in YYYY-MM-DD format
+}
+
 export interface ScheduleTimeRange {
   start_time: string; // HH:mm format
   end_time: string; // HH:mm format
