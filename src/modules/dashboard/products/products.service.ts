@@ -54,7 +54,6 @@ export class ProductService {
           sku: true,
           description: true,
           short_description: true,
-          base_price_card_id: true,
           is_tax_inclusive: true,
           product_type: true,
           status: true,
@@ -133,13 +132,6 @@ export class ProductService {
           sortable: false,
         },
         {
-          key: 'base_price_card_id',
-          title: 'Base Price',
-          type: 'text',
-          width: 100,
-          sortable: false,
-        },
-        {
           key: 'created_at',
           title: 'Created At',
           type: 'date',
@@ -147,10 +139,7 @@ export class ProductService {
           sortable: true,
         },
       ],
-      data: products.map(product => ({
-        ...product,
-        base_price_card_id: product.base_price_card_id,
-      })),
+      data: products,
     };
 
     return { products: dataToSend, total };

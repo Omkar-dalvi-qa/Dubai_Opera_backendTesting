@@ -35,7 +35,7 @@ export class ProductController {
         product_type: product_type ? (String(product_type) as any) : null,
         status: status ? (String(status) as any) : null,
         business_unit_id: business_unit_id ? String(business_unit_id) : null,
-      });
+      }, req.user);
 
       if (is_all) {
         res.success(products.data, 'Products fetched successfully');
