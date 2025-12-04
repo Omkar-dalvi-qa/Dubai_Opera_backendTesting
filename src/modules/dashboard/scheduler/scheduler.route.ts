@@ -1,7 +1,13 @@
 import { Router } from 'express';
 
 import { SchedulerController } from './scheduler.controller';
-import { productIdParamsSchema, createScheduleBodySchema, getSchedulesQuerySchema } from './scheduler.validator';
+import {
+  productIdParamsSchema,
+  createScheduleBodySchema,
+  getSchedulesQuerySchema,
+  getProductPriceCardQuerySchema,
+  updateProductPriceCardBodySchema,
+} from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
@@ -25,6 +31,26 @@ router.get(
     params: productIdParamsSchema,
   }),
   schedulerController.getProductTimeSlots,
+);
+
+router.get(
+  '/products/:productId/price-card',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    query: getProductPriceCardQuerySchema,
+  }),
+  schedulerController.getProductPriceCard,
+);
+
+router.put(
+  '/products/:productId/price-card',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    body: updateProductPriceCardBodySchema,
+  }),
+  schedulerController.updateProductPriceCard,
 );
 
 router.post(

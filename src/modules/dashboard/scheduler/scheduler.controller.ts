@@ -39,4 +39,47 @@ export class SchedulerController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { productId } = req.params;
+      const { sale_channel_id } = req.query;
+
+      if (!sale_channel_id) {
+        res.fail('sale_channel_id is required');
+        return;
+      }
+
+      const result = await schedulerService.getProductPriceCard(
+        String(productId),
+        String(sale_channel_id)
+      );
+      res.success(result, 'Product price card fetched successfully');
+    } catch (error) {
+      console.log('getProductPriceCard error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { productId } = req.params;
+      const { sale_channel_id, price_card_id } = req.body;
+
+      if (!sale_channel_id || !price_card_id) {
+        res.fail('sale_channel_id and price_card_id are required');
+        return;
+      }
+
+      const result = await schedulerService.updateProductPriceCard(
+        String(productId),
+        String(sale_channel_id),
+        String(price_card_id)
+      );
+      res.success(result, 'Product price card updated successfully');
+    } catch (error) {
+      console.log('updateProductPriceCard error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

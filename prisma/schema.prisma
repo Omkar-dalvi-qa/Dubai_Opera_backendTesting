@@ -775,6 +775,7 @@ model price_card {
   products            product[]
   productPrices       product_price[]
   productPricingRules product_pricing_rule[]
+  schedules           schedule[]
 }
 
 model price_card_class {
@@ -844,11 +845,13 @@ model schedule {
   days_of_week      String   // Single day code like "MON"
   time_slots        Int      // Single time slot ID like 1
   pricing_rule_id   Int?
+  price_card_id     String?
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
   business_unit business_unit @relation(fields: [business_unit_id], references: [id])
   sale_channel  sale_channel? @relation(fields: [sale_channel_id], references: [id])
+  price_card    price_card?   @relation(fields: [price_card_id], references: [id])
   // product         product                   @relation(fields: [product_id], references: [id])
   // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
   price_overrides schedule_price_override[]

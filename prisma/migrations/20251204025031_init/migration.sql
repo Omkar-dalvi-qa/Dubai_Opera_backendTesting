@@ -711,9 +711,10 @@ CREATE TABLE "schedule" (
     "sale_channel_id" TEXT,
     "product_id" TEXT NOT NULL,
     "date" TIMESTAMP(3) NOT NULL,
-    "days_of_week" TEXT[],
-    "time_slots" INTEGER[],
+    "days_of_week" TEXT NOT NULL,
+    "time_slots" INTEGER NOT NULL,
     "pricing_rule_id" INTEGER,
+    "price_card_id" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -2132,6 +2133,9 @@ ALTER TABLE "schedule" ADD CONSTRAINT "schedule_business_unit_id_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "schedule" ADD CONSTRAINT "schedule_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule" ADD CONSTRAINT "schedule_price_card_id_fkey" FOREIGN KEY ("price_card_id") REFERENCES "price_card"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "schedule_price_override" ADD CONSTRAINT "schedule_price_override_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

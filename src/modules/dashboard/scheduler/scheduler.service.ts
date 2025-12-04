@@ -55,10 +55,7 @@ export class SchedulerService {
         // Note: product relation is commented out in schema, so we'll need to fetch separately
         // For now, we'll include time slot range via product_time_slot relation
       },
-      orderBy: [
-        { date: 'asc' },
-        { days_of_week: 'asc' },
-      ],
+      orderBy: [{ date: 'asc' }, { days_of_week: 'asc' }],
     });
 
     // For each schedule, fetch the product and time slot details
@@ -125,8 +122,12 @@ export class SchedulerService {
         },
         time_slot_range: {
           id: productTimeSlot.time_slot_range.id,
-          start_time: productTimeSlot.time_slot_range.start_time ? formatTimeToString(productTimeSlot.time_slot_range.start_time) : '',
-          end_time: productTimeSlot.time_slot_range.end_time ? formatTimeToString(productTimeSlot.time_slot_range.end_time) : '',
+          start_time: productTimeSlot.time_slot_range.start_time
+            ? formatTimeToString(productTimeSlot.time_slot_range.start_time)
+            : '',
+          end_time: productTimeSlot.time_slot_range.end_time
+            ? formatTimeToString(productTimeSlot.time_slot_range.end_time)
+            : '',
         },
         business_unit: schedule.business_unit,
         sale_channel: schedule.sale_channel || undefined,
@@ -243,6 +244,49 @@ export class SchedulerService {
       throw new Error('Start date cannot be after end date');
     }
 
+    // Fetch product to get base price card ID
+    const product = await prisma.product.findFirst({
+      where: {
+        id: parseInt(product_id),
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        base_price_card_id: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Determine price card ID based on sale channel and product
+    let priceCardId: string | null = null;
+
+    // First, check product_price table for channel-specific price card
+    if (sale_channel_id) {
+      const productPrice = await prisma.product_price.findFirst({
+        where: {
+          product_id: parseInt(product_id),
+          sale_channel_id: sale_channel_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          price_card_id: true,
+        },
+      });
+
+      if (productPrice?.price_card_id) {
+        priceCardId = productPrice.price_card_id;
+      }
+    }
+
+    // If no channel-specific price found, use base price card from product
+    if (!priceCardId && product.base_price_card_id) {
+      priceCardId = product.base_price_card_id;
+    }
+
     // Generate all dates within the range that match the selected days of week
     const scheduleEntries: any[] = [];
     const currentDate = new Date(startDate);
@@ -268,6 +312,9 @@ export class SchedulerService {
           }
           if (pricing_rule_id !== undefined) {
             scheduleData.pricing_rule_id = pricing_rule_id;
+          }
+          if (priceCardId) {
+            scheduleData.price_card_id = priceCardId;
           }
 
           scheduleEntries.push(scheduleData);
@@ -296,6 +343,184 @@ export class SchedulerService {
       },
       daysOfWeek: days_of_week,
       timeSlotsCount: time_slots.length,
+    };
+  }
+
+  async updateProductPriceCard(productId: string, saleChannelId: string, newPriceCardId: string) {
+    const productIdInt = parseInt(productId);
+
+    // Validate product exists
+    const product = await prisma.product.findFirst({
+      where: {
+        id: productIdInt,
+        is_deleted: false,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Validate sale channel exists
+    const saleChannel = await prisma.sale_channel.findFirst({
+      where: {
+        id: saleChannelId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!saleChannel) {
+      throw new Error('Sale channel not found');
+    }
+
+    // Validate price card exists
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: newPriceCardId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!priceCard) {
+      throw new Error('Price card not found');
+    }
+
+    // Find existing product_price entry
+    const existingProductPrice = await prisma.product_price.findFirst({
+      where: {
+        product_id: productIdInt,
+        sale_channel_id: saleChannelId,
+        is_deleted: false,
+      },
+    });
+
+    const oldPriceCardId = existingProductPrice?.price_card_id;
+
+    // Use transaction to ensure data consistency
+    const result = await prisma.$transaction(async tx => {
+      // If there's an existing product_price entry, deactivate it
+      if (existingProductPrice) {
+        await tx.product_price.update({
+          where: {
+            id: existingProductPrice.id,
+          },
+          data: {
+            is_active: false,
+            is_deleted: true,
+          },
+        });
+      }
+
+      // Create new product_price entry with new price card
+      const newProductPrice = await tx.product_price.create({
+        data: {
+          product_id: productIdInt,
+          sale_channel_id: saleChannelId,
+          price_card_id: newPriceCardId,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+
+      // Update existing schedules with old price card to use new price card
+      if (oldPriceCardId) {
+        // Update all schedules for this product and sale channel with the old price card
+        const updateResult = await tx.schedule.updateMany({
+          where: {
+            product_id: productId, // String type in schedule
+            sale_channel_id: saleChannelId,
+            price_card_id: oldPriceCardId,
+          },
+          data: {
+            price_card_id: newPriceCardId,
+          },
+        });
+
+        return {
+          product_price: newProductPrice,
+          updated_schedules_count: updateResult.count,
+        };
+      }
+
+      return {
+        product_price: newProductPrice,
+        updated_schedules_count: 0,
+      };
+    });
+
+    return {
+      message: 'Product price card updated successfully',
+      product_id: productId,
+      sale_channel_id: saleChannelId,
+      old_price_card_id: oldPriceCardId,
+      new_price_card_id: newPriceCardId,
+      updated_schedules_count: result.updated_schedules_count,
+    };
+  }
+
+  async getProductPriceCard(productId: string, saleChannelId: string) {
+    // Get product with base price card
+    const product = await prisma.product.findFirst({
+      where: {
+        id: parseInt(productId),
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        base_price_card_id: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Try to find channel-specific price card
+    const productPrice = await prisma.product_price.findFirst({
+      where: {
+        product_id: parseInt(productId),
+        sale_channel_id: saleChannelId,
+        is_deleted: false,
+        is_active: true,
+      },
+      include: {
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+      },
+    });
+
+    // If no channel-specific price found, return base price card
+    if (!productPrice && product.base_price_card_id) {
+      const basePriceCard = await prisma.price_card.findFirst({
+        where: {
+          id: product.base_price_card_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          name: true,
+          color: true,
+        },
+      });
+
+      return {
+        price_card_id: basePriceCard?.id || null,
+        price_card: basePriceCard,
+        is_base_price: true,
+      };
+    }
+
+    return {
+      price_card_id: productPrice?.price_card_id || null,
+      price_card: productPrice?.price_card || null,
+      is_base_price: !productPrice,
     };
   }
 }

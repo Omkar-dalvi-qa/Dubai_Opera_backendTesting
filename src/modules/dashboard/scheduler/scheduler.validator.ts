@@ -73,3 +73,21 @@ export const createScheduleBodySchema = Joi.object({
     'number.positive': 'pricing_rule_id must be a positive number',
   }),
 }).options({ abortEarly: false });
+
+export const getProductPriceCardQuerySchema = Joi.object({
+  sale_channel_id: uuidSchema.required().messages({
+    'any.required': 'sale_channel_id is required',
+    'string.guid': 'sale_channel_id must be a valid UUID',
+  }),
+}).options({ abortEarly: false });
+
+export const updateProductPriceCardBodySchema = Joi.object({
+  sale_channel_id: uuidSchema.required().messages({
+    'any.required': 'sale_channel_id is required',
+    'string.guid': 'sale_channel_id must be a valid UUID',
+  }),
+  price_card_id: uuidSchema.required().messages({
+    'any.required': 'price_card_id is required',
+    'string.guid': 'price_card_id must be a valid UUID',
+  }),
+}).options({ abortEarly: false });
