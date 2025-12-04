@@ -1,16 +1,24 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
 const stringOrNull = () =>
   Joi.string()
     .allow(null, '')
     .custom(value => {
       if (value === '') {
+        return null;
+      }
+      return value;
+    });
+
+const numberOrNull = () =>
+  Joi.number()
+    .allow(null, '')
+    .custom(value => {
+      if (value === '' || isNaN(value)) {
         return null;
       }
       return value;
@@ -38,7 +46,18 @@ export const getAllCountriesQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc', 'is_active:asc', 'is_active:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'code:asc',
+      'code:desc',
+      'is_active:asc',
+      'is_active:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -50,17 +69,11 @@ export const getAllCountriesQuerySchema = Joi.object({
 });
 
 export const countryIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'country id is required',
-      'string.empty': 'country id cannot be empty',
-      'alternatives.match': 'country id must be a valid UUID or "new"',
-    }),
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'country id is required',
+    'string.empty': 'country id cannot be empty',
+    'alternatives.match': 'country id must be a valid UUID or "new"',
+  }),
 });
 
 export const createCountryBodySchema = Joi.object({
@@ -84,6 +97,28 @@ export const createCountryBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  denominations: Joi.array()
+    .items(
+      Joi.object({
+        value: numberOrNull().required().messages({
+          'number.base': 'value must be a number',
+          'any.required': 'value is required',
+        }),
+        is_active: Joi.boolean().default(true).messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .required()
+    .messages({
+      'array.base': 'denominations must be an array',
+      'array.min': 'at least one denomination must be provided',
+      'object.base': 'each denomination must be an object',
+      'object.min': 'at least one field must be provided for each denomination',
+    }),
+  currency_id: uuidSchema.optional().messages({
+    'string.guid': 'currency_id must be a valid UUID',
+  }),
 }).options({ abortEarly: false });
 
 export const updateCountryBodySchema = Joi.object({
@@ -103,10 +138,31 @@ export const updateCountryBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  denominations: Joi.array()
+    .items(
+      Joi.object({
+        value: numberOrNull().required().messages({
+          'number.base': 'value must be a number',
+          'any.required': 'value is required',
+        }),
+        is_active: Joi.boolean().default(true).messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional()
+    .messages({
+      'array.base': 'denominations must be an array',
+      'array.min': 'at least one denomination must be provided',
+      'object.base': 'each denomination must be an object',
+      'object.min': 'at least one field must be provided for each denomination',
+    }),
+  currency_id: uuidSchema.optional().messages({
+    'string.guid': 'currency_id must be a valid UUID',
+  }),
 })
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

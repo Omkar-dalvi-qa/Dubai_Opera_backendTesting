@@ -14,6 +14,11 @@ export interface CreateCountryPayload {
   code: string;
   iso_code?: string | null;
   is_active?: boolean;
+  denominations: {
+    value: number;
+    is_active?: boolean;
+  }[];
+  currency_id?: string | null;
 }
 
 export interface UpdateCountryPayload {
@@ -21,5 +26,9 @@ export interface UpdateCountryPayload {
   code?: string;
   iso_code?: string | null;
   is_active?: boolean;
+  denominations?: {
+    value: number;
+    is_active?: boolean;
+  }[];
+  currency_id?: string | null;
 }
-

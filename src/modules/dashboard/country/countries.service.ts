@@ -135,6 +135,12 @@ export class CountryService {
               name: true,
             },
           },
+          countryDenominations: {
+            select: {
+              value: true,
+              is_active: true,
+            },
+          },
         },
       });
 
@@ -154,6 +160,11 @@ export class CountryService {
           id: city.id,
           name: city.name,
         })),
+        denominations: countryData.countryDenominations.map(denomination => ({
+          value: denomination.value,
+          is_active: denomination.is_active,
+        })),
+        currency_id: countryData.currency_id,
       };
     }
 
@@ -202,7 +213,7 @@ export class CountryService {
   }
 
   async createCountry(payload: CreateCountryPayload) {
-    const { name, code, iso_code, is_active } = payload;
+    const { name, code, iso_code, is_active, denominations, currency_id } = payload;
 
     const existingCountry = await prisma.country.findFirst({
       where: {
@@ -222,6 +233,14 @@ export class CountryService {
         iso_code: iso_code ?? null,
         is_active: is_active ?? true,
         is_deleted: false,
+        currency_id: currency_id ?? null,
+        countryDenominations: {
+          create: denominations.map(denomination => ({
+            value: denomination.value,
+            is_active: denomination.is_active,
+            is_deleted: false,
+          })),
+        },
       },
     });
 
@@ -229,7 +248,7 @@ export class CountryService {
   }
 
   async updateCountry(id: string, payload: UpdateCountryPayload) {
-    const { name, code, iso_code, is_active } = payload;
+    const { name, code, iso_code, is_active, denominations, currency_id } = payload;
 
     const existingCountry = await prisma.country.findFirst({
       where: {
@@ -286,6 +305,21 @@ export class CountryService {
 
     if (is_active !== undefined) {
       updateData.is_active = is_active;
+    }
+
+    if (currency_id !== undefined) {
+      updateData.currency_id = currency_id ?? null;
+    }
+
+    if (denominations !== undefined) {
+      updateData.countryDenominations = {
+        deleteMany: {},
+        create: denominations.map(denomination => ({
+          value: denomination.value,
+          is_active: denomination.is_active,
+          is_deleted: false,
+        })),
+      };
     }
 
     const updatedCountry = await prisma.country.update({

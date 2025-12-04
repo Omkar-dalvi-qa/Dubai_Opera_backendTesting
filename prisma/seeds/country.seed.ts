@@ -1,7 +1,3 @@
-// import { PrismaClient } from "@prisma/client";
-
-// const prisma = new PrismaClient();
-
 import { prisma } from '../../src/config/prisma';
 const countries = [
   { name: 'Afghanistan', code: 'AFG', iso_code: 'AF' },
