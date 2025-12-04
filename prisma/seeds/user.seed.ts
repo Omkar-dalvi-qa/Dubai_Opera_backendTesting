@@ -16,7 +16,6 @@ const other_users = [
     first_name: 'Santosh',
     last_name: 'Kumar',
     email: 'farhad@gmail.com',
-
     is_active: true,
   },
   {
@@ -24,7 +23,6 @@ const other_users = [
     first_name: 'Manav',
     last_name: 'Rathod',
     email: 'manav@gmail.com',
-
     is_active: true,
   },
 ];

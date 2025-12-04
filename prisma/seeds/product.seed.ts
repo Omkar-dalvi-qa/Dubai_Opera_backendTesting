@@ -65,10 +65,43 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
     }
   });
 
+  // Helper function to generate SKU based on business unit code
+  const generateSku = async (businessUnitCode: string): Promise<string> => {
+    // Find the highest number for this business unit code
+    const existingProducts = await prisma.product.findMany({
+      where: {
+        organization_id,
+        sku: {
+          startsWith: `${businessUnitCode}-`,
+        },
+        is_deleted: false,
+      },
+      select: {
+        sku: true,
+      },
+      orderBy: {
+        sku: 'desc',
+      },
+      take: 1,
+    });
+
+    let nextNumber = 1;
+    if (existingProducts.length > 0 && existingProducts[0]) {
+      const lastSku = existingProducts[0].sku;
+      if (lastSku) {
+        const match = lastSku.match(/-(\d+)$/);
+        if (match && match[1]) {
+          nextNumber = parseInt(match[1], 10) + 1;
+        }
+      }
+    }
+
+    return `${businessUnitCode}-${nextNumber.toString().padStart(3, '0')}`;
+  };
+
   const products = [
     // Dubai Ice Rink Products
     {
-      sku: 'ICE-PUBLIC-001',
       name: 'Public Skating Session',
       short_description: 'Enjoy a fun public skating session',
       description: 'Join us for a public skating session at Dubai Ice Rink. Perfect for individuals and families looking to enjoy ice skating in a fun and relaxed environment.',
@@ -78,7 +111,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'ICE-PRIVATE-001',
       name: 'Private Skating Session',
       short_description: 'Exclusive private ice skating session',
       description: 'Book a private skating session for your group. Perfect for parties, team building, or special occasions. Includes exclusive rink access.',
@@ -88,7 +120,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'ICE-LESSON-001',
       name: 'Ice Skating Lesson',
       short_description: 'Learn to ice skate with professional instructors',
       description: 'Professional ice skating lessons for beginners to advanced skaters. Learn proper techniques, improve your skills, and build confidence on the ice.',
@@ -97,20 +128,9 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       business_unit_code: 'ICE-RNK',
       is_tax_inclusive: true,
     },
-    // {
-    //   sku: 'ICE-BUNDLE-001',
-    //   name: 'Ice Skating Experience Bundle',
-    //   short_description: 'Complete ice skating experience package',
-    //   description: 'Complete ice skating experience including session, skate rental, and coaching. Perfect for first-time visitors.',
-    //   product_type: 'BUNDLE' as const,
-    //   status: 'PUBLISHED' as const,
-    //   business_unit_code: 'ICE-RNK',
-    //   is_tax_inclusive: true,
-    // },
 
     // SkyViews Attraction Products
     {
-      sku: 'SKY-STANDARD-001',
       name: 'SkyViews Standard Admission',
       short_description: 'Standard admission to SkyViews observation deck',
       description: 'Experience breathtaking panoramic views of Dubai from the SkyViews observation deck. Includes access to the observation deck and interactive exhibits.',
@@ -120,7 +140,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'SKY-PREMIUM-001',
       name: 'SkyViews Premium Experience',
       short_description: 'Premium experience with fast track and photo package',
       description: 'Upgrade your SkyViews experience with fast track access, professional photo package, and complimentary refreshments. Perfect for special occasions.',
@@ -130,7 +149,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'SKY-VIP-001',
       name: 'SkyViews VIP Experience',
       short_description: 'Exclusive VIP experience with private guide',
       description: 'Ultimate SkyViews experience with private guide, VIP lounge access, premium photo package, and exclusive viewing areas. Includes refreshments.',
@@ -139,20 +157,9 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       business_unit_code: 'SKY-VIEW',
       is_tax_inclusive: true,
     },
-    // {
-    //   sku: 'SKY-BUNDLE-001',
-    //   name: 'SkyViews Family Package',
-    //   short_description: 'Family package with multiple experiences',
-    //   description: 'Complete family package including standard admission, audio guides, photo package, and refreshments for the whole family.',
-    //   product_type: 'BUNDLE' as const,
-    //   status: 'PUBLISHED' as const,
-    //   business_unit_code: 'SKY-VIEW',
-    //   is_tax_inclusive: true,
-    // },
 
     // At The Top (Burj Khalifa) Products
     {
-      sku: 'ATT-LEVEL124-001',
       name: 'At The Top - Level 124',
       short_description: 'Admission to Level 124 observation deck',
       description: 'Visit the world-famous Burj Khalifa observation deck on Level 124. Experience stunning 360-degree views of Dubai from 452 meters above ground.',
@@ -162,7 +169,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'ATT-LEVEL125-001',
       name: 'At The Top - Level 125',
       short_description: 'Admission to Level 125 observation deck',
       description: 'Access to Level 125 observation deck with enhanced viewing experience. Includes interactive exhibits and multimedia presentations about Dubai.',
@@ -172,7 +178,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       is_tax_inclusive: true,
     },
     {
-      sku: 'ATT-LEVEL148-001',
       name: 'At The Top Sky - Level 148',
       short_description: 'Premium access to Level 148 (At The Top Sky)',
       description: 'Ultimate Burj Khalifa experience at Level 148 - the highest outdoor observation deck in the world. Includes fast track access, refreshments, and premium photo package.',
@@ -181,16 +186,6 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       business_unit_code: 'ATT-BURJK',
       is_tax_inclusive: true,
     },
-    // {
-    //   sku: 'ATT-BUNDLE-001',
-    //   name: 'At The Top Complete Experience',
-    //   short_description: 'Complete Burj Khalifa experience package',
-    //   description: 'Complete Burj Khalifa experience including access to multiple levels, audio guide, photo package, and refreshments. The ultimate Dubai experience.',
-    //   product_type: 'BUNDLE' as const,
-    //   status: 'PUBLISHED' as const,
-    //   business_unit_code: 'ATT-BURJK',
-    //   is_tax_inclusive: true,
-    // },
   ];
 
   let createdCount = 0;
@@ -201,10 +196,13 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       const business_unit_id = buMap.get(product.business_unit_code);
       if (!business_unit_id) {
         console.error(
-          `❌ Skipping product ${product.sku}: Business unit ${product.business_unit_code} not found`,
+          `❌ Skipping product ${product.name}: Business unit ${product.business_unit_code} not found`,
         );
         continue;
       }
+
+      // Generate SKU based on business unit code
+      const sku = await generateSku(product.business_unit_code);
 
       const locationData = businessUnitLocations.get(business_unit_id);
       if (!locationData) {
@@ -213,10 +211,11 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
         );
       }
 
-      // Check if product exists
+      // Check if product exists by name and business unit (since SKU is auto-generated)
       const existing = await prisma.product.findFirst({
         where: {
-          sku: product.sku,
+          name: product.name,
+          business_unit_id,
           is_deleted: false,
         },
       });
@@ -243,7 +242,7 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
       } else {
         productRecord = await prisma.product.create({
           data: {
-            sku: product.sku,
+            sku,
             name: product.name,
             description: product.description,
             short_description: product.short_description,
@@ -262,7 +261,7 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
 
       console.log(`  ✅ Product seeded: ${productRecord.name} (${productRecord.sku})`);
     } catch (error) {
-      console.error(`❌ Error seeding product ${product.sku}:`, error);
+      console.error(`❌ Error seeding product ${product.name}:`, error);
     }
   }
 

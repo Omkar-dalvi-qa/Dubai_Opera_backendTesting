@@ -169,9 +169,7 @@ export const createProductBodySchema = Joi.object({
   }),
   description: stringOrNull(1000).optional(),
   shortDescription: stringOrNull(500).optional(),
-  sku: Joi.string().min(1).max(100).required().messages({
-    'any.required': 'sku is required',
-  }),
+
   base_price_card_id: Joi.string().uuid().optional().messages({
     'string.guid': 'base_price_card_id must be a valid UUID',
   }),
@@ -192,7 +190,8 @@ export const createProductBodySchema = Joi.object({
         sub_location_id: Joi.string().uuid().allow(null).optional(),
       }),
     )
-    .min(0).optional(),
+    .min(0)
+    .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
@@ -206,7 +205,6 @@ export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
   description: stringOrNull(1000).optional(),
   shortDescription: stringOrNull(500).optional(),
-  sku: Joi.string().min(1).max(100).optional(),
   base_price_card_id: Joi.string().uuid().optional(),
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
@@ -224,7 +222,8 @@ export const updateProductBodySchema = Joi.object({
         sub_location_id: Joi.string().uuid().allow(null).optional(),
       }),
     )
-    .min(0).optional(),
+    .min(0)
+    .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),

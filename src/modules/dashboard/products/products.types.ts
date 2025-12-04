@@ -100,7 +100,7 @@ export interface CreateProductPayload {
   name: string;
   description?: string | null;
   shortDescription?: string | null;
-  sku: string;
+  // sku is auto-generated from business_unit code + incrementing number
   base_price_card_id?: string;
   is_tax_inclusive?: boolean;
   product_type: ProductType;
@@ -124,7 +124,7 @@ export interface UpdateProductPayload {
   name?: string;
   description?: string | null;
   shortDescription?: string | null;
-  sku?: string;
+  // sku cannot be updated - it's auto-generated and immutable
   base_price_card_id?: string;
   is_tax_inclusive?: boolean;
   product_type?: ProductType;

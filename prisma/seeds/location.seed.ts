@@ -17,7 +17,6 @@ export async function seedLocations(
       registration_number: 'REG-LOC-001',
       phone_primary: '971500000111',
       email_primary: 'info@reelcinemas.com',
-      address_line1: 'Level 2, Dubai Mall',
       city_index: 0,
     },
     {
@@ -28,7 +27,6 @@ export async function seedLocations(
       registration_number: 'REG-LOC-002',
       phone_primary: '971500000112',
       email_primary: 'info@dubaiicerink.com',
-      address_line1: 'Level 2, Dubai Mall',
       city_index: 0,
     },
     {
@@ -39,7 +37,6 @@ export async function seedLocations(
       registration_number: 'REG-LOC-003',
       phone_primary: '971500000113',
       email_primary: 'info@skyviewsattraction.com',
-      address_line1: 'Level 2, Dubai Mall',
       city_index: 0,
     },
     {
@@ -49,8 +46,7 @@ export async function seedLocations(
       description: 'Beachfront event location',
       registration_number: 'REG-LOC-004',
       phone_primary: '971500000114',
-      email_primary: 'info@attburjk.com',
-      address_line1: 'Level 2, Dubai Mall',
+      email_primary: 'info@attburjk.com', 
       city_index: 0,
     },
   ];
@@ -86,12 +82,14 @@ export async function seedLocations(
         },
       });
 
+      const { business_unit_index, city_index, ...locationData } = loc;
+
       let location;
       if (existing) {
         location = await prisma.location.update({
           where: { id: existing.id },
           data: {
-            ...loc,
+            ...locationData,
             country_id,
             city_id,
             timezone_id,
@@ -105,7 +103,7 @@ export async function seedLocations(
         location = await prisma.location.create({
           data: {
             business_unit_id,
-            ...loc,
+            ...locationData,
             country_id,
             city_id,
             timezone_id,

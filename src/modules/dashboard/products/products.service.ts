@@ -1,12 +1,15 @@
 // import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
-import { formatTimeToString } from '@/utils/commonFunctions';
+import { formatTimeToString, isBusinessUnitUser, isLocationUser, isOrganizationUser, isSubLocationUser } from '@/utils/commonFunctions';
 import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class ProductService {
-  async getAllProducts(query: any) {
+  async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
+
+    const { organization, business_unit, location, sub_location } = user.data_scope;
     // const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -31,14 +34,11 @@ export class ProductService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
+      ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
-
-    // if (product_type) {
-    //   where.product_type = product_type;
-    // }
-    // if (status) {
-    //   where.status = status;
-    // }
 
     const selectFields = query.is_limited
       ? {
@@ -359,7 +359,6 @@ export class ProductService {
       name,
       description,
       shortDescription,
-      sku,
       base_price_card_id,
       is_tax_inclusive = true,
       product_type,
@@ -379,18 +378,57 @@ export class ProductService {
       distribution_channel,
     } = payload;
 
-    // Check for duplicate SKU
-    const duplicateSku = await prisma.product.findFirst({
+    // Validate business_unit_id is required for SKU generation
+    if (!business_unit_id) {
+      throw new Error('Business unit is required to generate SKU');
+    }
+
+    // Get business unit code
+    const businessUnit = await prisma.business_unit.findFirst({
       where: {
-        organization_id,
-        sku,
+        id: business_unit_id,
         is_deleted: false,
+      },
+      select: {
+        code: true,
       },
     });
 
-    if (duplicateSku) {
-      throw new Error('Product SKU already exists');
+    if (!businessUnit || !businessUnit.code) {
+      throw new Error('Business unit not found or missing code');
     }
+
+    // Generate SKU: {business_unit_code}-{incrementing_number}
+    // Find the highest number for this business unit code
+    const existingProducts = await prisma.product.findMany({
+      where: {
+        organization_id,
+        sku: {
+          startsWith: `${businessUnit.code}-`,
+        },
+        is_deleted: false,
+      },
+      select: {
+        sku: true,
+      },
+      orderBy: {
+        sku: 'desc',
+      },
+      take: 1,
+    });
+
+    let nextNumber = 1;
+    if (existingProducts.length > 0 && existingProducts[0]) {
+      const lastSku = existingProducts[0].sku;
+      if (lastSku) {
+        const match = lastSku.match(/-(\d+)$/);
+        if (match && match[1]) {
+          nextNumber = parseInt(match[1], 10) + 1;
+        }
+      }
+    }
+
+    const sku = `${businessUnit.code}-${nextNumber.toString().padStart(3, '0')}`;
 
     // Validate addons exist
     if (addons && addons.length > 0) {
@@ -711,21 +749,7 @@ export class ProductService {
     if (payload.shortDescription !== undefined) {
       updateData.short_description = payload.shortDescription ?? null;
     }
-    if (payload.sku !== undefined) {
-      // Check for duplicate SKU
-      const duplicateSku = await prisma.product.findFirst({
-        where: {
-          id: { not: productId },
-          sku: payload.sku,
-          is_deleted: false,
-        },
-      });
-
-      if (duplicateSku) {
-        throw new Error('Product SKU already exists');
-      }
-      updateData.sku = payload.sku;
-    }
+    // SKU is auto-generated and immutable - it cannot be updated
     if (payload.base_price_card_id !== undefined) {
       updateData.base_price_card_id = payload.base_price_card_id;
     }
