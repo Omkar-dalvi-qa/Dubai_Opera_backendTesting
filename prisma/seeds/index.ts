@@ -20,6 +20,7 @@ import { seedSaleChannelTypes } from './saleChannelType.seed';
 import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
+import { seedTimeSlots } from './timeSlot.seed';
 import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
@@ -116,6 +117,9 @@ async function runAllSeeds() {
 
     // 6. Create sub-locations for locations
     await seedSubLocations(location_ids);
+
+    // 6.5. Create time slots and mappers
+    await seedTimeSlots(business_unit_ids);
 
     // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
