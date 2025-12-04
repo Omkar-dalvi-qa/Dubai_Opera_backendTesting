@@ -23,6 +23,7 @@ import { seedTimeSlots } from './timeSlot.seed';
 import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
+import { seedProducts } from './product.seed';
 
 async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
@@ -59,8 +60,10 @@ async function runAllSeeds() {
 
     // Get USA country and New York city for organization and business units
     const areCountry = await prisma.country.findFirst({
-      where: { code: 'United Arab Emirates', is_deleted: false },
+      where: { code: 'ARE', is_deleted: false },
     });
+
+    console.log("country=", areCountry);
 
     const dubaiCity = await prisma.city.findFirst({
       where: {
@@ -69,11 +72,15 @@ async function runAllSeeds() {
         is_deleted: false,
       },
     });
+    
+    console.log("city=", dubaiCity);
 
     // Get USD currency
     const usdCurrency = await prisma.currency.findFirst({
       where: { code: 'AED', is_deleted: false },
     });
+
+    console.log("currency=", usdCurrency);
 
     if (!areCountry || !dubaiCity || !usdCurrency) {
       throw new Error('Required seed data (ARE country, Dubai city, or AED currency) not found');
@@ -123,6 +130,9 @@ async function runAllSeeds() {
 
     // 6.5. Create time slots and mappers
     await seedTimeSlots(business_unit_ids);
+
+    // 6.6. Seed products
+    await seedProducts(organization_id, business_unit_ids);
 
     // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
