@@ -162,8 +162,6 @@ export class MenusService {
         tx,
       );
 
-      // console.log('menusRequested ====>', menusRequested);
-
       let availableMenus = [];
       const isSuperAdminRole = await isSuperAdmin(user.role.id);
       if (isSuperAdminRole) {
@@ -198,12 +196,11 @@ export class MenusService {
           return {
             ...menu,
             permissions: {
-              is_allowed:
-                requestedMenu?.permissions?.is_allowed ?? menu.permissions?.is_allowed ?? false,
-              read: requestedMenu?.permissions?.read ?? menu.permissions?.read ?? false,
-              create: requestedMenu?.permissions?.create ?? menu.permissions?.create ?? false,
-              update: requestedMenu?.permissions?.update ?? menu.permissions?.update ?? false,
-              delete: requestedMenu?.permissions?.delete ?? menu.permissions?.delete ?? false,
+              is_allowed: requestedMenu?.permissions?.is_allowed ?? false,
+              read: requestedMenu?.permissions?.read ?? false,
+              create: requestedMenu?.permissions?.create ?? false,
+              update: requestedMenu?.permissions?.update ?? false,
+              delete: requestedMenu?.permissions?.delete ?? false,
             },
             ...(menu?.children &&
               menu?.children.length > 0 && {
@@ -214,17 +211,11 @@ export class MenusService {
                   return {
                     ...child,
                     permissions: {
-                      is_allowed:
-                        requestedChild?.permissions?.is_allowed ??
-                        child.permissions?.is_allowed ??
-                        false,
-                      read: requestedChild?.permissions?.read ?? child.permissions?.read ?? false,
-                      create:
-                        requestedChild?.permissions?.create ?? child.permissions?.create ?? false,
-                      update:
-                        requestedChild?.permissions?.update ?? child.permissions?.update ?? false,
-                      delete:
-                        requestedChild?.permissions?.delete ?? child.permissions?.delete ?? false,
+                      is_allowed: requestedChild?.permissions?.is_allowed ?? false,
+                      read: requestedChild?.permissions?.read ?? false,
+                      create: requestedChild?.permissions?.create ?? false,
+                      update: requestedChild?.permissions?.update ?? false,
+                      delete: requestedChild?.permissions?.delete ?? false,
                     },
                   };
                 }),
