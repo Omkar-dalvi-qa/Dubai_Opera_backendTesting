@@ -114,6 +114,10 @@ export const createBusinessUnitBodySchema = Joi.object({
     'array.min': 'roles must be at least 1',
     'any.required': 'roles is required',
   }),
+  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+    'array.base': 'tax_type_id must be an array',
+    'array.min': 'tax_type_id must be at least 1',
+  }),
 }).options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
@@ -153,6 +157,10 @@ export const updateBusinessUnitBodySchema = Joi.object({
     'array.base': 'roles must be an array',
     'array.min': 'roles must be at least 1',
     'any.required': 'roles is required',
+  }),
+  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+    'array.base': 'tax_type_id must be an array',
+    'array.min': 'tax_type_id must be at least 1',
   }),
 })
   .min(1)

@@ -164,6 +164,11 @@ export class BusinessUnitService {
       const businessUnitData = await prisma.business_unit.findFirst({
         where: { id, is_deleted: false },
         include: {
+          business_unit_tax_types: {
+            select: {
+              tax_type_id: true,
+            },
+          },
           business_unit_role_mapper: {
             where: {
               is_deleted: false,
@@ -190,115 +195,9 @@ export class BusinessUnitService {
       businessUnit = {
         ...businessUnitDataWithoutRoles,
         roles: business_unit_role_mapper.map(r => r.role.id),
+        tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
       };
     }
-
-    // const roles = await prisma.roles.findMany({
-    //   where: {
-    //     is_deleted: false,
-    //     is_active: true,
-    //     organization_id: organization_id,
-    //   },
-    // });
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Business Unit',
-    //     key: 'business_unit',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     // {
-    //     //   key: 'organization_id',
-    //     //   label: 'Organization',
-    //     //   type: 'select',
-    //     //   required: true,
-    //     // },
-    //     {
-    //       key: 'roles',
-    //       label: 'Roles',
-    //       type: 'multi-select',
-    //       required: true,
-    //       placeholder: 'Select roles',
-    //       options: roles.map(r => ({
-    //         label: r.name,
-    //         value: r.id,
-    //       })),
-    //     },
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'North Region',
-    //     },
-    //     {
-    //       key: 'code',
-    //       label: 'Code',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'NR',
-    //     },
-    //     {
-    //       key: 'description',
-    //       label: 'Description',
-    //       type: 'textarea',
-    //       required: false,
-    //       placeholder: 'Business unit covering northern operations',
-    //     },
-    //     {
-    //       key: 'address_line1',
-    //       label: 'Address',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: '123 Main Street',
-    //     },
-    //     {
-    //       key: 'city',
-    //       label: 'City',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'New York',
-    //     },
-    //     {
-    //       key: 'country',
-    //       label: 'Country',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'United States',
-    //     },
-    //     {
-    //       key: 'timezone',
-    //       label: 'Timezone',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'America/New_York',
-    //     },
-    //     {
-    //       key: 'phone_primary',
-    //       label: 'Phone',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: '+1234567890',
-    //     },
-    //     {
-    //       key: 'is_franchise',
-    //       label: 'Franchise',
-    //       type: 'switch',
-    //       required: false,
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: businessUnit,
-    // };
 
     return businessUnit;
   }
@@ -316,6 +215,7 @@ export class BusinessUnitService {
       is_franchise,
       is_active,
       roles,
+      tax_type_id,
     } = payload;
 
     if (!organization_id) {
@@ -390,6 +290,14 @@ export class BusinessUnitService {
           is_deleted: false,
         })),
       },
+      business_unit_tax_types: {
+        create: tax_type_id?.map(t => ({
+          tax_type_id: t,
+          organization_id: organization_id,
+          is_active: true,
+          is_deleted: false,
+        })),
+      },
     };
 
     const newBusinessUnit = await prisma.business_unit.create({
@@ -417,6 +325,7 @@ export class BusinessUnitService {
       is_franchise,
       is_active,
       roles,
+      tax_type_id,
     } = payload;
 
     if (!organization_id) {
@@ -512,7 +421,7 @@ export class BusinessUnitService {
     }
 
     if (timezone_id !== undefined) {
-      updateData.timezone_id = timezone_id ?? null;
+      updateData.timezone_id = timezone_id || null;
     }
 
     if (phone_primary !== undefined) {
@@ -563,6 +472,23 @@ export class BusinessUnitService {
           is_active: true,
           is_deleted: false,
         },
+      });
+    }
+
+    await prisma.business_unit_tax_type.deleteMany({
+      where: {
+        business_unit_id: id,
+      },
+    });
+
+    if (tax_type_id && tax_type_id.length > 0) {
+      await prisma.business_unit_tax_type.createMany({
+        data: tax_type_id!.map((t: string) => ({
+          business_unit_id: id,
+          tax_type_id: t,
+          is_active: true,
+          is_deleted: false,
+        })),
       });
     }
 
