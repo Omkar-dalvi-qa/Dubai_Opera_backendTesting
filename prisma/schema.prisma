@@ -220,6 +220,7 @@ model expertise {
   id                   String                  @id @default(uuid())
   name                 String
   slug                 String                  @unique
+  description          String?                 @db.Text
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
   created_at           DateTime                @default(now())
@@ -285,6 +286,7 @@ model organization {
   ticketTypes               ticket_type[]
   products                  product[]
   voucherApplicabilities    voucher_applicability_scope[]
+  designations              designation[]
 }
 
 model timezone {
@@ -299,6 +301,21 @@ model timezone {
   organizations organization[]
   businessUnits business_unit[]
   locations     location[]
+}
+
+model designation {
+  id              String       @id @default(uuid())
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+  name            String
+  description     String?      @db.Text
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+  users           users[]
+
+  @@unique([organization_id, name, is_deleted])
 }
 
 model users {
@@ -317,6 +334,8 @@ model users {
   role                     roles                        @relation(fields: [role_id], references: [id])
   organization_id          String
   organization             organization                 @relation(fields: [organization_id], references: [id])
+  designation_id           String?
+  designation              designation?                 @relation(fields: [designation_id], references: [id])
   is_active                Boolean                      @default(true)
   is_deleted               Boolean                      @default(false)
   created_at               DateTime                     @default(now())

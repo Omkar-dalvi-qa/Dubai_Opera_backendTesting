@@ -63,32 +63,6 @@ export class TimeSlotRangeService {
       is_active: true,
       created_at: true,
       updated_at: true,
-      timeSlotDistributionMappers: {
-        where: {
-          is_deleted: false,
-        },
-        select: {
-          id: true,
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          sub_location: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-        },
-      },
     };
 
     const [timeSlotRanges, total] = await Promise.all([
@@ -143,27 +117,7 @@ export class TimeSlotRangeService {
           width: 150,
           sortable: false,
         },
-        {
-          key: 'business_unit',
-          title: 'Business Unit',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'location',
-          title: 'Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'sub_location',
-          title: 'Sub Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
+
         {
           key: 'is_active',
           title: 'Active',

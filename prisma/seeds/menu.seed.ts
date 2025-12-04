@@ -3,7 +3,6 @@ import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
 const menuSeed: MenuGroup[] = [
-  
   // {
   //   name: 'Customers & Reservations',
   //   description: '',
@@ -840,6 +839,26 @@ const menuSeed: MenuGroup[] = [
   //     },
   //   ],
   // },
+  {
+    name: 'Masters',
+    description: '',
+    sort_order: 14,
+    menus: [
+      {
+        key: '/designations',
+        label: 'Designations',
+        icon: 'User',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
   {
     name: 'Smart Support',
     description: '',
