@@ -431,7 +431,8 @@ model business_unit {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
-  voucherApplicabilities      voucher_applicability_scope[]
+  schedules                   schedule[]
+  voucher_applicability_scopes voucher_applicability_scope[]
 }
 
 model business_unit_role_mapper {
@@ -774,6 +775,7 @@ model price_card {
   products            product[]
   productPrices       product_price[]
   productPricingRules product_pricing_rule[]
+  schedules           schedule[]
 }
 
 model price_card_class {
@@ -835,13 +837,21 @@ model product_time_slot {
 }
 
 model schedule {
-  id              String   @id @default(uuid())
-  product_id      String
-  date            DateTime
-  pricing_rule_id Int
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  id                String   @id @default(uuid())
+  business_unit_id  String
+  sale_channel_id   String?
+  product_id        String
+  date              DateTime
+  days_of_week      String   // Single day code like "MON"
+  time_slots        Int      // Single time slot ID like 1
+  pricing_rule_id   Int?
+  price_card_id     String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
 
+  business_unit business_unit @relation(fields: [business_unit_id], references: [id])
+  sale_channel  sale_channel? @relation(fields: [sale_channel_id], references: [id])
+  price_card    price_card?   @relation(fields: [price_card_id], references: [id])
   // product         product                   @relation(fields: [product_id], references: [id])
   // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
   price_overrides schedule_price_override[]
@@ -1716,6 +1726,7 @@ model sale_channel {
   sale_channel_groups       sale_channel_group[]   @relation("ParentSaleChannel")
   child_sale_channel_groups sale_channel_group[]   @relation("ChildSaleChannel")
   product_prices            product_price[]
+  schedules                 schedule[]
   productPricingRules       product_pricing_rule[]
 
   @@unique([name, code, is_deleted])
