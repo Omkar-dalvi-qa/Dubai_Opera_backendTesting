@@ -346,7 +346,12 @@ export class SchedulerService {
     };
   }
 
-  async updateProductPriceCard(productId: string, saleChannelId: string, newPriceCardId: string) {
+  async updateProductPriceCard(
+    productId: string,
+    saleChannelId: string,
+    newPriceCardId: string,
+    date?: string,
+  ) {
     const productIdInt = parseInt(productId);
 
     // Validate product exists
@@ -400,6 +405,40 @@ export class SchedulerService {
 
     // Use transaction to ensure data consistency
     const result = await prisma.$transaction(async tx => {
+      // If date is provided, only update schedules for that specific date
+      // Don't modify product_price table as it affects all schedules
+      if (date) {
+        const targetDate = new Date(date);
+        const startOfDay = new Date(targetDate);
+        startOfDay.setHours(0, 0, 0, 0);
+        const endOfDay = new Date(targetDate);
+        endOfDay.setHours(23, 59, 59, 999);
+
+        // Build where clause for schedule update
+        const scheduleWhere: any = {
+          product_id: productId, // String type in schedule
+          sale_channel_id: saleChannelId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
+        };
+
+        // Update schedules for this product, sale channel, and date
+        const updateResult = await tx.schedule.updateMany({
+          where: scheduleWhere,
+          data: {
+            price_card_id: newPriceCardId,
+          },
+        });
+
+        return {
+          product_price: null,
+          updated_schedules_count: updateResult.count,
+        };
+      }
+
+      // If no date is provided, update product_price and all schedules (original behavior)
       // If there's an existing product_price entry, deactivate it
       if (existingProductPrice) {
         await tx.product_price.update({
@@ -460,7 +499,7 @@ export class SchedulerService {
     };
   }
 
-  async getProductPriceCard(productId: string, saleChannelId: string) {
+  async getProductPriceCard(productId: string, saleChannelId: string, date?: string) {
     // Get product with base price card
     const product = await prisma.product.findFirst({
       where: {
@@ -477,7 +516,49 @@ export class SchedulerService {
       throw new Error('Product not found');
     }
 
-    // Try to find channel-specific price card
+    // If date is provided, check the actual schedule's price_card_id for that date
+    if (date) {
+      const targetDate = new Date(date);
+      const startOfDay = new Date(targetDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(targetDate);
+      endOfDay.setHours(23, 59, 59, 999);
+
+      // Find a schedule for this product, sale channel, and date
+      const schedule = await prisma.schedule.findFirst({
+        where: {
+          product_id: productId,
+          sale_channel_id: saleChannelId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
+        },
+        include: {
+          price_card: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+            },
+          },
+        },
+        orderBy: {
+          date: 'desc',
+        },
+      });
+
+      // If schedule has a price card, return it
+      if (schedule?.price_card_id && schedule.price_card) {
+        return {
+          price_card_id: schedule.price_card_id,
+          price_card: schedule.price_card,
+          is_base_price: false,
+        };
+      }
+    }
+
+    // Try to find channel-specific price card from product_price table
     const productPrice = await prisma.product_price.findFirst({
       where: {
         product_id: parseInt(productId),

@@ -79,6 +79,9 @@ export const getProductPriceCardQuerySchema = Joi.object({
     'any.required': 'sale_channel_id is required',
     'string.guid': 'sale_channel_id must be a valid UUID',
   }),
+  date: Joi.string().optional().messages({
+    'string.base': 'date must be a string',
+  }),
 }).options({ abortEarly: false });
 
 export const updateProductPriceCardBodySchema = Joi.object({
@@ -89,5 +92,8 @@ export const updateProductPriceCardBodySchema = Joi.object({
   price_card_id: uuidSchema.required().messages({
     'any.required': 'price_card_id is required',
     'string.guid': 'price_card_id must be a valid UUID',
+  }),
+  date: Joi.string().optional().messages({
+    'string.base': 'date must be a string',
   }),
 }).options({ abortEarly: false });
