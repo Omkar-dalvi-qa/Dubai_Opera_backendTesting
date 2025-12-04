@@ -50,6 +50,11 @@ export interface ScheduleWithDetails {
     id: string;
     name: string;
   };
+  price_card?: {
+    id: string;
+    name: string;
+    color: string;
+  } | null;
 }
 
 export interface GetSchedulesResponse {

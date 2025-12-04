@@ -112,6 +112,29 @@ export class SchedulerService {
         continue;
       }
 
+      // Fetch price card if available
+      let priceCard = null;
+      if (schedule.price_card_id) {
+        const priceCardData = await prisma.price_card.findFirst({
+          where: {
+            id: schedule.price_card_id,
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        });
+        if (priceCardData && priceCardData.color) {
+          priceCard = {
+            id: priceCardData.id,
+            name: priceCardData.name,
+            color: priceCardData.color,
+          };
+        }
+      }
+
       schedulesWithDetails.push({
         id: schedule.id,
         business_unit_id: schedule.business_unit_id,
@@ -139,6 +162,7 @@ export class SchedulerService {
         },
         business_unit: schedule.business_unit,
         sale_channel: schedule.sale_channel || undefined,
+        price_card: priceCard,
       });
     }
 
