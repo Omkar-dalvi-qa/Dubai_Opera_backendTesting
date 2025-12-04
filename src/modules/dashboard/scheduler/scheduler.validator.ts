@@ -121,3 +121,9 @@ export const getSchedulesGridQuerySchema = Joi.object({
     'string.guid': 'sale_channel_id must be a valid UUID',
   }),
 }).options({ abortEarly: false });
+
+export const getScheduleDatesQuerySchema = Joi.object({
+  business_unit_id: uuidSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+}).options({ abortEarly: false });

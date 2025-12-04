@@ -846,4 +846,32 @@ export class SchedulerService {
       saleChannels,
     };
   }
+
+  async getScheduleDates(businessUnitId: string): Promise<string[]> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        business_unit_id: businessUnitId,
+        date: {
+          gte: today,
+        },
+      },
+      select: {
+        date: true,
+      },
+      distinct: ['date'],
+      orderBy: {
+        date: 'asc',
+      },
+    });
+
+    return schedules
+      .map(s => {
+        const d = s.date instanceof Date ? s.date : new Date(s.date);
+        return d.toISOString().split('T')[0];
+      })
+      .filter((d): d is string => Boolean(d));
+  }
 }
