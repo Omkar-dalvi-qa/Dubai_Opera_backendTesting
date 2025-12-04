@@ -7,6 +7,7 @@ import {
   getSchedulesQuerySchema,
   getProductPriceCardQuerySchema,
   updateProductPriceCardBodySchema,
+  getSchedulesGridQuerySchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -22,6 +23,15 @@ router.get(
     query: getSchedulesQuerySchema,
   }),
   schedulerController.getSchedules,
+);
+
+router.get(
+  '/grid',
+  verifyUserToken,
+  validateRequest({
+    query: getSchedulesGridQuerySchema,
+  }),
+  schedulerController.getSchedulesGrid,
 );
 
 router.get(

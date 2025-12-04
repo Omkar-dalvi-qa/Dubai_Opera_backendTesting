@@ -1,7 +1,7 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulePayload, GetSchedulesQuery } from './scheduler.types';
+import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
@@ -81,6 +81,17 @@ export class SchedulerController {
       res.success(result, 'Product price card updated successfully');
     } catch (error) {
       console.log('updateProductPriceCard error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getSchedulesGrid(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const query: GetSchedulesGridQuery = req.query as any;
+      const result = await schedulerService.getSchedulesGrid(query);
+      res.success(result, 'Schedules grid fetched successfully');
+    } catch (error) {
+      console.log('getSchedulesGrid error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

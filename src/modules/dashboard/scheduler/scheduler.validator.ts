@@ -97,3 +97,16 @@ export const updateProductPriceCardBodySchema = Joi.object({
     'string.base': 'date must be a string',
   }),
 }).options({ abortEarly: false });
+
+export const getSchedulesGridQuerySchema = Joi.object({
+  business_unit_id: uuidSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  date: Joi.string().required().messages({
+    'string.base': 'date must be a string',
+    'any.required': 'date is required',
+  }),
+  sale_channel_id: uuidSchema.optional().messages({
+    'string.guid': 'sale_channel_id must be a valid UUID',
+  }),
+}).options({ abortEarly: false });

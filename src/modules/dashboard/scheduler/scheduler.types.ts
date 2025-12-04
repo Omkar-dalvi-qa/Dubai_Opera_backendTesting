@@ -67,3 +67,35 @@ export interface CreateSchedulePayload {
   date_to: string;
   pricing_rule_id?: number;
 }
+
+export interface GetSchedulesGridQuery {
+  business_unit_id: string;
+  date: string; // Single date in YYYY-MM-DD format
+  sale_channel_id?: string;
+}
+
+export interface ScheduleTimeRange {
+  start_time: string; // HH:mm format
+  end_time: string; // HH:mm format
+  color: 'green' | 'blue' | 'pink' | 'purple' | 'yellow';
+}
+
+export interface ScheduleGridProduct {
+  id: string;
+  name: string;
+  color: string;
+  timeRanges: ScheduleTimeRange[]; // Time ranges instead of pre-filled slots
+  isActive?: boolean;
+}
+
+export interface ScheduleGridSaleChannel {
+  id: string;
+  name: string;
+  isCollapsed?: boolean;
+  isActive?: boolean;
+  products: ScheduleGridProduct[];
+}
+
+export interface GetSchedulesGridResponse {
+  saleChannels: ScheduleGridSaleChannel[];
+}

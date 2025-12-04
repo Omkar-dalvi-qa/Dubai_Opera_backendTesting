@@ -1,6 +1,14 @@
 import { prisma } from '../../../config/prisma';
 import { formatTimeToString } from '@/utils/commonFunctions';
-import { CreateSchedulePayload, GetSchedulesQuery, ScheduleWithDetails } from './scheduler.types';
+import {
+  CreateSchedulePayload,
+  GetSchedulesQuery,
+  ScheduleWithDetails,
+  GetSchedulesGridQuery,
+  GetSchedulesGridResponse,
+  ScheduleGridSaleChannel,
+  ScheduleGridProduct,
+} from './scheduler.types';
 
 export class SchedulerService {
   async getSchedules(query: GetSchedulesQuery): Promise<ScheduleWithDetails[]> {
@@ -602,6 +610,195 @@ export class SchedulerService {
       price_card_id: productPrice?.price_card_id || null,
       price_card: productPrice?.price_card || null,
       is_base_price: !productPrice,
+    };
+  }
+
+  // Helper function to get color from price card
+  private getPriceCardColor(
+    priceCardId: string | null,
+  ): 'green' | 'blue' | 'pink' | 'purple' | 'yellow' {
+    // Default color mapping - you can customize this based on price card
+    if (!priceCardId) return 'green';
+
+    // Simple hash-based color assignment for consistency
+    const hash = priceCardId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const colors: Array<'green' | 'blue' | 'pink' | 'purple' | 'yellow'> = [
+      'green',
+      'blue',
+      'pink',
+      'purple',
+      'yellow',
+    ];
+    const colorIndex = hash % colors.length;
+    return colors[colorIndex] || 'green';
+  }
+
+  async getSchedulesGrid(query: GetSchedulesGridQuery): Promise<GetSchedulesGridResponse> {
+    const { business_unit_id, date, sale_channel_id } = query;
+
+    // Parse the date
+    const targetDate = new Date(date);
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    // Get day of week
+    const dayOfWeek = targetDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+
+    // Build where clause
+    const where: any = {
+      business_unit_id,
+      date: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      days_of_week: dayOfWeek,
+    };
+
+    if (sale_channel_id) {
+      where.sale_channel_id = sale_channel_id;
+    }
+
+    // Fetch schedules with related data
+    const schedules = await prisma.schedule.findMany({
+      where,
+      include: {
+        business_unit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        sale_channel: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+      },
+      orderBy: [{ sale_channel_id: 'asc' }, { product_id: 'asc' }],
+    });
+
+    // Group schedules by sale channel and product
+    const saleChannelMap = new Map<string, Map<string, typeof schedules>>();
+
+    for (const schedule of schedules) {
+      const channelId = schedule.sale_channel_id || 'no-channel';
+
+      if (!saleChannelMap.has(channelId)) {
+        saleChannelMap.set(channelId, new Map());
+      }
+
+      const productMap = saleChannelMap.get(channelId)!;
+      if (!productMap.has(schedule.product_id)) {
+        productMap.set(schedule.product_id, []);
+      }
+
+      productMap.get(schedule.product_id)!.push(schedule);
+    }
+
+    // Fetch product details and time slot ranges
+    const saleChannels: ScheduleGridSaleChannel[] = [];
+
+    for (const [channelId, productMap] of saleChannelMap.entries()) {
+      const firstSchedule = Array.from(productMap.values())[0]?.[0];
+      const channelName = firstSchedule?.sale_channel?.name || 'No Channel';
+
+      const products: ScheduleGridProduct[] = [];
+
+      for (const [productId, productSchedules] of productMap.entries()) {
+        // Fetch product details
+        // Note: product_id in schedule is String, but product.id is Int
+        const product = await prisma.product.findFirst({
+          where: {
+            id: parseInt(productId),
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            name: true,
+          },
+        });
+
+        const productName = product?.name || 'Unknown Product';
+
+        // Collect time ranges for this product
+        const timeRanges: Array<{
+          start_time: string;
+          end_time: string;
+          color: 'green' | 'blue' | 'pink' | 'purple' | 'yellow';
+        }> = [];
+
+        // Get time ranges from schedules
+        for (const schedule of productSchedules) {
+          // Fetch time slot range
+          const timeSlotRange = await prisma.time_slot_range.findFirst({
+            where: {
+              id: schedule.time_slots,
+              is_deleted: false,
+              is_active: true,
+            },
+          });
+
+          if (timeSlotRange?.start_time && timeSlotRange?.end_time) {
+            // Convert Date to string format (HH:mm) if needed
+            let startTime: string | Date = timeSlotRange.start_time;
+            let endTime: string | Date = timeSlotRange.end_time;
+
+            if (startTime instanceof Date) {
+              const hours = startTime.getHours().toString().padStart(2, '0');
+              const minutes = startTime.getMinutes().toString().padStart(2, '0');
+              startTime = `${hours}:${minutes}`;
+            }
+
+            if (endTime instanceof Date) {
+              const hours = endTime.getHours().toString().padStart(2, '0');
+              const minutes = endTime.getMinutes().toString().padStart(2, '0');
+              endTime = `${hours}:${minutes}`;
+            }
+
+            const color = this.getPriceCardColor(schedule.price_card_id || null);
+
+            timeRanges.push({
+              start_time: startTime,
+              end_time: endTime,
+              color,
+            });
+          }
+        }
+
+        // Determine product color (use first time range's color or default)
+        const productColor: 'green' | 'blue' | 'pink' | 'purple' | 'yellow' =
+          (timeRanges[0]?.color as 'green' | 'blue' | 'pink' | 'purple' | 'yellow') || 'green';
+
+        products.push({
+          id: productId,
+          name: productName,
+          color: productColor,
+          timeRanges,
+          isActive: false,
+        });
+      }
+
+      saleChannels.push({
+        id: channelId,
+        name: channelName,
+        isCollapsed: false,
+        isActive: false,
+        products,
+      });
+    }
+
+    return {
+      saleChannels,
     };
   }
 }
