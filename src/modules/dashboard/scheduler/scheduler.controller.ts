@@ -43,7 +43,7 @@ export class SchedulerController {
   async getProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { productId } = req.params;
-      const { sale_channel_id, date } = req.query;
+      const { sale_channel_id, time_slot_id, date } = req.query;
 
       if (!sale_channel_id) {
         res.fail('sale_channel_id is required');
@@ -53,7 +53,8 @@ export class SchedulerController {
       const result = await schedulerService.getProductPriceCard(
         String(productId),
         String(sale_channel_id),
-        date ? String(date) : undefined
+        date ? String(date) : undefined,
+        time_slot_id ? Number(time_slot_id) : undefined
       );
       res.success(result, 'Product price card fetched successfully');
     } catch (error) {
@@ -65,10 +66,10 @@ export class SchedulerController {
   async updateProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { productId } = req.params;
-      const { sale_channel_id, price_card_id, date } = req.body;
+      const { sale_channel_id, price_card_id, time_slot_id, date } = req.body;
 
-      if (!sale_channel_id || !price_card_id) {
-        res.fail('sale_channel_id and price_card_id are required');
+      if (!sale_channel_id || !price_card_id || !time_slot_id) {
+        res.fail('sale_channel_id, price_card_id and time_slot_id are required');
         return;
       }
 
@@ -76,6 +77,7 @@ export class SchedulerController {
         String(productId),
         String(sale_channel_id),
         String(price_card_id),
+        Number(time_slot_id),
         date ? String(date) : undefined
       );
       res.success(result, 'Product price card updated successfully');

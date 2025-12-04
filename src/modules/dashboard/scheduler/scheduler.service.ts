@@ -382,6 +382,7 @@ export class SchedulerService {
     productId: string,
     saleChannelId: string,
     newPriceCardId: string,
+    timeSlotId: number,
     date?: string,
   ) {
     const productIdInt = parseInt(productId);
@@ -437,8 +438,9 @@ export class SchedulerService {
 
     // Use transaction to ensure data consistency
     const result = await prisma.$transaction(async tx => {
-      // If date is provided, only update schedules for that specific date
-      // Don't modify product_price table as it affects all schedules
+      // If date is provided, update schedules for that product, channel,
+      // day-of-week and specific time slot. Don't modify product_price table
+      // as it affects all schedules.
       if (date) {
         const targetDate = new Date(date);
         const startOfDay = new Date(targetDate);
@@ -446,17 +448,23 @@ export class SchedulerService {
         const endOfDay = new Date(targetDate);
         endOfDay.setHours(23, 59, 59, 999);
 
+        // Derive day-of-week (MON, TUE, etc.) from the provided date so that
+        // we can update all schedules that belong to the same pattern
+        // (same day-of-week and time slot) across the configured schedule
+        // date range.
+        const dayOfWeek = targetDate
+          .toLocaleDateString('en-US', { weekday: 'short' })
+          .toUpperCase();
+
         // Build where clause for schedule update
         const scheduleWhere: any = {
           product_id: productId, // String type in schedule
           sale_channel_id: saleChannelId,
-          date: {
-            gte: startOfDay,
-            lte: endOfDay,
-          },
+          days_of_week: dayOfWeek,
+          time_slots: timeSlotId,
         };
 
-        // Update schedules for this product, sale channel, and date
+        // Update schedules for this product, sale channel, day-of-week and time slot
         const updateResult = await tx.schedule.updateMany({
           where: scheduleWhere,
           data: {
@@ -531,7 +539,12 @@ export class SchedulerService {
     };
   }
 
-  async getProductPriceCard(productId: string, saleChannelId: string, date?: string) {
+  async getProductPriceCard(
+    productId: string,
+    saleChannelId: string,
+    date?: string,
+    timeSlotId?: number,
+  ) {
     // Get product with base price card
     const product = await prisma.product.findFirst({
       where: {
@@ -549,6 +562,7 @@ export class SchedulerService {
     }
 
     // If date is provided, check the actual schedule's price_card_id for that date
+    // and (optionally) specific time slot
     if (date) {
       const targetDate = new Date(date);
       const startOfDay = new Date(targetDate);
@@ -556,16 +570,23 @@ export class SchedulerService {
       const endOfDay = new Date(targetDate);
       endOfDay.setHours(23, 59, 59, 999);
 
-      // Find a schedule for this product, sale channel, and date
-      const schedule = await prisma.schedule.findFirst({
-        where: {
-          product_id: productId,
-          sale_channel_id: saleChannelId,
-          date: {
-            gte: startOfDay,
-            lte: endOfDay,
-          },
+      // Build where clause for schedule lookup
+      const scheduleWhere: any = {
+        product_id: productId,
+        sale_channel_id: saleChannelId,
+        date: {
+          gte: startOfDay,
+          lte: endOfDay,
         },
+      };
+
+      if (typeof timeSlotId === 'number') {
+        scheduleWhere.time_slots = timeSlotId;
+      }
+
+      // Find a schedule for this product, sale channel, date and optional time slot
+      const schedule = await prisma.schedule.findFirst({
+        where: scheduleWhere,
         include: {
           price_card: {
             select: {

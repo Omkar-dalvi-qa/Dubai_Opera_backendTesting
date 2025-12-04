@@ -79,6 +79,11 @@ export const getProductPriceCardQuerySchema = Joi.object({
     'any.required': 'sale_channel_id is required',
     'string.guid': 'sale_channel_id must be a valid UUID',
   }),
+  time_slot_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'time_slot_id must be a number',
+    'number.integer': 'time_slot_id must be an integer',
+    'number.positive': 'time_slot_id must be a positive number',
+  }),
   date: Joi.string().optional().messages({
     'string.base': 'date must be a string',
   }),
@@ -92,6 +97,12 @@ export const updateProductPriceCardBodySchema = Joi.object({
   price_card_id: uuidSchema.required().messages({
     'any.required': 'price_card_id is required',
     'string.guid': 'price_card_id must be a valid UUID',
+  }),
+  time_slot_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'time_slot_id is required',
+    'number.base': 'time_slot_id must be a number',
+    'number.integer': 'time_slot_id must be an integer',
+    'number.positive': 'time_slot_id must be a positive number',
   }),
   date: Joi.string().optional().messages({
     'string.base': 'date must be a string',
