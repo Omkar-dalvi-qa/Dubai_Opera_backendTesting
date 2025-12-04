@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import aggregatorRoutes from '@/modules/dashboard/aggregator/aggregators.route';
+// import aggregatorRoutes from '@/modules/dashboard/aggregator/aggregators.route';
 import authRoutes from '@/modules/dashboard/auth/auth.route';
 import categoryRoutes from '@/modules/dashboard/category/categories.route';
 import businessUnitRoutes from '@/modules/dashboard/business-unit/business-unit.route';
@@ -44,7 +44,7 @@ router.use('/organizations', organizationsRoutes);
 router.use('/business-units', businessUnitRoutes);
 router.use('/locations', locationRoutes);
 router.use('/sub-locations', subLocationRoutes);
-router.use('/aggregators', aggregatorRoutes);
+// router.use('/aggregators', aggregatorRoutes);
 router.use('/ticket-classes', ticketClassRoutes);
 router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
