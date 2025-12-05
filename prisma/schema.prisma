@@ -782,7 +782,8 @@ model ticket_class {
   promotions        promotion[]
   priceCardClasses  price_card_class[]
   productCapacities product_capacity[]
-  vouchers          voucher[]
+  free_ticket_class voucher[]          @relation("FreeTicketClass")
+  bogo_ticket_class voucher[]          @relation("BogoTicketClass")
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -806,7 +807,8 @@ model ticket_type {
   // ticket_type_classes ticket_type_class[]
   promotions           promotion[]
   priceCardTicketTypes price_card_ticket_types[]
-  vouchers             voucher[]
+  free_ticket_type     voucher[]                 @relation("FreeTicketType")
+  bogo_ticket_type     voucher[]                 @relation("BogoTicketType")
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -1322,8 +1324,9 @@ model customer {
   updated_by String?
   updated_at DateTime @updatedAt
 
-  reservations       reservation[]
-  voucherRedemptions voucher_redemption[]
+  reservations                  reservation[]
+  voucherRedemptions            voucher_redemption[]
+  voucherNotificationRecipients voucher_notification_recipients[]
 }
 
 model reservation {
@@ -1956,12 +1959,18 @@ enum VoucherType {
   FIXED_AMOUNT
   PERCENTAGE
   COMPLEMENTARY
+  BXGY
   PROMOTIONAL
   CORPORATE
-  BXGY
   SPONSORED
   GIFT_CARD
-  DISCOUNT
+}
+
+enum VoucherValueType {
+  FIXED_AMOUNT
+  PERCENTAGE
+  BXGY
+  COMPLEMENTARY
 }
 
 enum VoucherStatus {
@@ -1971,13 +1980,6 @@ enum VoucherStatus {
   SUSPENDED
   EXPIRED
   REDEEMED
-}
-
-enum ValueType {
-  FIXED_AMOUNT
-  PERCENTAGE
-  FREE_TICKET
-  BOGO
 }
 
 enum BogoType {
@@ -2019,6 +2021,14 @@ enum AuditAction {
   CANCELLED
 }
 
+enum NotificationStatus {
+  PENDING
+  SCHEDULED
+  PARTIALLY_SENT
+  COMPLETED
+  FAILED
+}
+
 model voucher {
   id           Int           @id @default(autoincrement())
   code         String        @unique
@@ -2027,6 +2037,8 @@ model voucher {
   type         VoucherType
   status       VoucherStatus @default(DRAFT)
   is_sponsored Boolean       @default(false)
+  is_bulk      Boolean       @default(false)
+  bulk_id      String?       @db.VarChar(40)
 
   //validity
   valid_from     DateTime
@@ -2036,8 +2048,9 @@ model voucher {
   valid_days     voucher_valid_days[]
   blackout_dates voucher_blackout_dates[]
 
-  value_type ValueType
   applies_to FreeTicketApplyTo?
+
+  value_type VoucherValueType?
 
   // FIXED_AMOUNT
   discount_amount        Decimal? @db.Decimal(10, 2)
@@ -2051,14 +2064,16 @@ model voucher {
   // FREE_TICKET
   free_ticket_quantity Int?
   max_free_tickets_txn Int?
-  ticket_type_id       String?
-  ticket_class_id      String?
+  free_ticket_type_id  String?
+  free_ticket_class_id String?
 
   // BOGO (Buy X Get Y)
   buy_quantity            Int?
   get_quantity            Int?
   max_free_tickets        Int?
   bogo_type               BogoType?
+  bogo_ticket_type_id     String?
+  bogo_ticket_class_id    String?
   custom_discount_percent Float?
 
   is_active  Boolean  @default(true)
@@ -2067,17 +2082,20 @@ model voucher {
   updated_at DateTime @updatedAt
 
   //relations
-  voucherUsageLimit      voucher_usage_limit[]
-  currency               currency?                     @relation(fields: [currency_id], references: [id])
-  free_ticket_type       ticket_type?                  @relation(fields: [ticket_type_id], references: [id])
-  free_ticket_class      ticket_class?                 @relation(fields: [ticket_class_id], references: [id])
-  voucherApplicabilities voucher_applicability_scope[]
-  voucherProducts        voucher_products[]
-  voucherSponsors        voucher_sponsors[]
-  voucherRedemptions     voucher_redemption[]
-  voucherAuditLogs       voucher_audit_log[]
-  voucherNotifications   voucher_notification[]
-  voucherBankOffers      voucher_bank_offer[]
+  voucherUsageLimit             voucher_usage_limit[]
+  currency                      currency?                         @relation(fields: [currency_id], references: [id])
+  free_ticket_type              ticket_type?                      @relation("FreeTicketType", fields: [free_ticket_type_id], references: [id])
+  bogo_ticket_type              ticket_type?                      @relation("BogoTicketType", fields: [bogo_ticket_type_id], references: [id])
+  free_ticket_class             ticket_class?                     @relation("FreeTicketClass", fields: [free_ticket_class_id], references: [id])
+  bogo_ticket_class             ticket_class?                     @relation("BogoTicketClass", fields: [bogo_ticket_class_id], references: [id])
+  voucherApplicabilities        voucher_applicability_scope[]
+  voucherProducts               voucher_products[]
+  voucherSponsors               voucher_sponsors[]
+  voucherRedemptions            voucher_redemption[]
+  voucherAuditLogs              voucher_audit_log[]
+  voucherNotifications          voucher_notification[]
+  voucherBankOffers             voucher_bank_offer[]
+  voucherNotificationRecipients voucher_notification_recipients[]
 }
 
 model voucher_applicability_scope {
@@ -2212,15 +2230,29 @@ model voucher_audit_log {
 }
 
 model voucher_notification {
-  id                Int       @id @default(autoincrement())
+  id                Int                @id @default(autoincrement())
   voucher_id        Int
-  send_email        Boolean   @default(false)
-  send_sms          Boolean   @default(false)
+  send_email        Boolean            @default(false)
+  send_sms          Boolean            @default(false)
   email_template_id String?
   sms_template_id   String?
   schedule_at       DateTime?
+  status            NotificationStatus
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
 
   voucher voucher @relation(fields: [voucher_id], references: [id])
+}
+
+model voucher_notification_recipients {
+  id          Int     @id @default(autoincrement())
+  voucher_id  Int
+  email       String?
+  phone       String?
+  customer_id Int?
+
+  voucher  voucher   @relation(fields: [voucher_id], references: [id])
+  customer customer? @relation(fields: [customer_id], references: [id])
 }
 
 model voucher_bank_offer {

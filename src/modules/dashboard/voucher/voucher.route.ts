@@ -6,6 +6,10 @@ import {
     getAllVouchersQuerySchema,
     voucherIdParamsSchema,
     updateVoucherBodySchema,
+    updateBulkVoucherSchema,
+    redeemVoucherSchema,
+    createBulkVoucherSchema,
+    validateVoucherSchema,
 } from './voucher.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -58,6 +62,54 @@ router.delete(
         params: voucherIdParamsSchema,
     }),
     voucherController.deleteVoucher,
+);
+
+router.post(
+    '/validate',
+    verifyUserToken,
+    validateRequest({ body: validateVoucherSchema }),
+    voucherController.validateVoucher,
+);
+
+router.post(
+    '/redeem',
+    verifyUserToken,
+    validateRequest({ body: redeemVoucherSchema }),
+    voucherController.redeemVoucher,
+);
+
+router.post(
+    '/bulk',
+    verifyUserToken,
+    validateRequest({ body: createBulkVoucherSchema }),
+    voucherController.createBulkVouchers,
+);
+
+router.get(
+    '/bulk',
+    verifyUserToken,
+    voucherController.getBulkVouchers,
+);
+
+router.get(
+    '/bulk/:bulkId',
+    verifyUserToken,
+    validateRequest({ params: voucherIdParamsSchema }),
+    voucherController.getBulkVouchersByGroup,
+);
+
+router.put(
+    '/bulk/:bulkId',
+    verifyUserToken,
+    validateRequest({ params: voucherIdParamsSchema, body: updateBulkVoucherSchema }),
+    voucherController.updateBulkVouchersByGroup,
+);
+
+router.delete(
+    '/bulk/:bulkId',
+    verifyUserToken,
+    validateRequest({ params: voucherIdParamsSchema }),
+    voucherController.deleteBulkVouchersByGroup,
 );
 
 export default router;
