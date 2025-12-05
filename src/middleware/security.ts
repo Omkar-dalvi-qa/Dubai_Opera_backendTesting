@@ -15,7 +15,7 @@ export function securityMiddleware(req: Request, _res: Response, next: NextFunct
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'https:',"http://localhost:3001"],
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -24,6 +24,7 @@ export function securityMiddleware(req: Request, _res: Response, next: NextFunct
       },
     },
     crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" }, 
     hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   })(req, _res, next);
 }
@@ -35,6 +36,8 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
+      console.log('origin ====>', origin);
+      console.log('config.CORS_ORIGINS ====>', config.CORS_ORIGINS);
       if (config.CORS_ORIGINS.includes(origin)) return callback(null, true);
       logger.warn({ origin }, 'CORS blocked request from unauthorized origin');
       return callback(new Error('Not allowed by CORS'), false);

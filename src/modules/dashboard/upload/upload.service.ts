@@ -45,7 +45,7 @@ export class UploadService {
 
     let file_type = '';
     if (file.mimetype.startsWith('image/')) {
-      file_type = 'image';
+      file_type = 'images';
     } else if (file.mimetype === 'application/pdf') {
       file_type = 'pdf';
     } else if (
