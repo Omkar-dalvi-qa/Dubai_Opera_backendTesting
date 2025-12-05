@@ -1,3 +1,5 @@
+import { $Enums } from "@prisma/client";
+
 export interface Voucher {
     id: number;
     code: string;
@@ -19,8 +21,8 @@ export interface Voucher {
     max_discount_amount: string | null;
     free_ticket_quantity: number | null;
     max_free_tickets_txn: number | null;
-    ticket_type_id: string | null;
-    ticket_class_id: string | null;
+    free_ticket_type_id: string | null;
+    free_ticket_class_id: string | null;
     buy_quantity: number | null;
     get_quantity: number | null;
     max_free_tickets: number | null;
@@ -59,8 +61,8 @@ export interface VoucherPayload {
     max_discount_amount?: string | number | null;
     free_ticket_quantity?: number | null;
     max_free_tickets_txn?: number | null;
-    ticket_type_id?: string | null;
-    ticket_class_id?: string | null;
+    free_ticket_type_id?: string | null;
+    free_ticket_class_id?: string | null;
     buy_quantity?: number | null;
     get_quantity?: number | null;
     max_free_tickets?: number | null;
@@ -69,3 +71,35 @@ export interface VoucherPayload {
 }
 
 export type UpdateVoucherPayload = Partial<VoucherPayload>;
+
+
+export interface BulkVoucherUpdatePayload {
+    name?: string;
+    description?: string | null;
+    status?: $Enums.VoucherStatus;
+    type?: $Enums.VoucherType;
+    is_sponsored?: boolean;
+
+    valid_from?: Date | string;
+    valid_until?: Date | string;
+    time_start?: Date | string | null;
+    time_end?: Date | string | null;
+
+    value_type?: $Enums.VoucherValueType;
+    applies_to?: $Enums.FreeTicketApplyTo | null;
+
+    discount_amount?: string | number | null;
+    min_transaction_amount?: string | number | null;
+    percent?: string | number | null;
+    max_discount_amount?: string | number | null;
+
+    free_ticket_quantity?: number | null;
+    max_free_tickets_txn?: number | null;
+
+    buy_quantity?: number | null;
+    get_quantity?: number | null;
+    max_free_tickets?: number | null;
+
+    bogo_type?: $Enums.BogoType | null;
+    custom_discount_percent?: number | null;
+}

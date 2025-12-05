@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
 
 import { VoucherService } from './voucher.service';
-import { VoucherPayload, UpdateVoucherPayload } from './voucher.types';
+import { VoucherPayload, UpdateVoucherPayload, BulkVoucherUpdatePayload } from './voucher.types';
 
 const voucherService = new VoucherService();
 
 export class VoucherController {
+
     async getAllVouchers(req: Request, res: Response): Promise<void> {
         try {
             const {
@@ -48,7 +49,7 @@ export class VoucherController {
     async getVoucherById(req: Request, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const voucher = await voucherService.getVoucherById(id === 'new' ? 'new' : Number(id));
+            const voucher = await voucherService.getVoucherById(Number(id));
             res.success(voucher, 'Voucher found successfully');
         } catch (error) {
             res.fail((error as Error).message || 'Internal server error');
@@ -84,6 +85,83 @@ export class VoucherController {
             res.success(voucher, 'Voucher deleted successfully');
         } catch (error) {
             res.fail((error as Error).message || 'Internal server error');
+        }
+    }
+
+    async validateVoucher(req: Request, res: Response): Promise<void> {
+        try {
+            const result = await voucherService.validateVoucher(req.body);
+            res.success(result, "Voucher validated successfully");
+        } catch (error: any) {
+            res.fail(error.message || "Voucher validation failed");
+        }
+    }
+
+    async redeemVoucher(req: Request, res: Response): Promise<void> {
+        try {
+            const result = await voucherService.redeemVoucher(req.body);
+            res.success(result, "Voucher redeemed successfully");
+        } catch (error: any) {
+            res.fail(error.message || "Voucher redemption failed");
+        }
+    }
+
+    // async reverseVoucher(req: Request, res: Response): Promise<void> {
+    //     try {
+    //         const result = await voucherService.reverseVoucher(req.body);
+    //         res.success(result, "Voucher redemption reversed");
+    //     } catch (error: any) {
+    //         res.fail(error.message || "Voucher reversal failed");
+    //     }
+    // }
+
+    async createBulkVouchers(req: Request, res: Response): Promise<void> {
+        try {
+            const result = await voucherService.createBulkVouchers(req.body);
+            res.created(result, "Bulk vouchers created successfully");
+        } catch (error: any) {
+            res.fail(error.message);
+        }
+    }
+
+    async getBulkVouchers(_req: Request, res: Response): Promise<void> {
+        try {
+            const result = await voucherService.getBulkVouchers();
+            res.success(result, "Bulk vouchers fetched successfully");
+        } catch (error: any) {
+            res.fail(error.message);
+        }
+    }
+
+    async getBulkVouchersByGroup(req: Request, res: Response): Promise<void> {
+        try {
+            const { bulkId } = req.params as { bulkId: string };
+            const result = await voucherService.getBulkVouchersByGroup(bulkId);
+            res.success(result, "Bulk vouchers fetched successfully");
+        } catch (error: any) {
+            res.fail(error.message);
+        }
+    }
+
+    async updateBulkVouchersByGroup(req: Request, res: Response) {
+        try {
+            const { bulkId } = req.params as { bulkId: string };
+            const payload: BulkVoucherUpdatePayload = req.body;
+
+            const result = await voucherService.updateBulkVouchersByGroup(bulkId, payload);
+            res.success(result, "Bulk vouchers updated successfully");
+        } catch (error: any) {
+            res.fail(error.message);
+        }
+    }
+
+    async deleteBulkVouchersByGroup(req: Request, res: Response): Promise<void> {
+        try {
+            const { bulkId } = req.params as { bulkId: string };
+            const result = await voucherService.deleteBulkVouchersByGroup(bulkId);
+            res.success(result, "Bulk group deleted successfully");
+        } catch (error: any) {
+            res.fail(error.message);
         }
     }
 }
