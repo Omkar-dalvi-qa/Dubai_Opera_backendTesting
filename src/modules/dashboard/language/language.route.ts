@@ -5,6 +5,8 @@ import {
   getAllLanguagesQuerySchema,
   languageIdParamsSchema,
   updateLanguageBodySchema,
+  updateTranslationBodySchema,
+  bulkTranslationBodySchema,
 } from './language.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -25,6 +27,36 @@ router.get(
 router.get(
   '/translated',
   languageController.getLanguageTranslations.bind(languageController),
+);
+
+router.get(
+  '/translations/all',
+  verifyUserToken,
+  languageController.getAllLanguageTranslations.bind(languageController),
+);
+
+router.post(
+  '/translations/upsert',
+  verifyUserToken,
+  languageController.upsertTranslation.bind(languageController),
+);
+
+router.put(
+  '/translations/update',
+  verifyUserToken,
+  validateRequest({
+    body: updateTranslationBodySchema,
+  }),
+  languageController.updateTranslation.bind(languageController),
+);
+
+router.post(
+  '/translations/bulk',
+  verifyUserToken,
+  validateRequest({
+    body: bulkTranslationBodySchema,
+  }),
+  languageController.bulkCreateTranslations.bind(languageController),
 );
 
 router.get(

@@ -27,3 +27,17 @@ export interface LanguagePayload {
 
 export type UpdateLanguagePayload = Partial<LanguagePayload>;
 
+export interface UpdateTranslationPayload {
+  language_id: number;
+  key: string;
+  value: string;
+}
+
+export interface BulkTranslationPayload {
+  key: string;
+  translations: Array<{
+    language_id: number;
+    value: string;
+  }>;
+}
+
