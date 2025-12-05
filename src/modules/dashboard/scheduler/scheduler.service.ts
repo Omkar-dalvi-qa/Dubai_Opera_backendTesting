@@ -12,7 +12,7 @@ import {
 
 export class SchedulerService {
   async getSchedules(query: GetSchedulesQuery): Promise<ScheduleWithDetails[]> {
-    const { business_unit_id, sale_channel_id, date_from, date_to } = query;
+    const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = query;
 
     // Build the where clause
     const where: any = {
@@ -27,6 +27,10 @@ export class SchedulerService {
     // Add optional filters
     if (sale_channel_id) {
       where.sale_channel_id = sale_channel_id;
+    }
+
+    if (product_id) {
+      where.product_id = product_id;
     }
 
     if (date_from && date_to) {

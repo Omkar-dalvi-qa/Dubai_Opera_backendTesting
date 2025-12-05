@@ -17,6 +17,7 @@ export interface ProductTimeSlotsResponse {
 export interface GetSchedulesQuery {
   business_unit_id: string;
   sale_channel_id?: string;
+  product_id?: string;
   date_from?: string;
   date_to?: string;
 }
