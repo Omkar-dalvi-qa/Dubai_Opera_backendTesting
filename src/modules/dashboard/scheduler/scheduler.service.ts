@@ -60,21 +60,53 @@ export class SchedulerService {
             name: true,
           },
         },
-        // Note: product relation is commented out in schema, so we'll need to fetch separately
-        // For now, we'll include time slot range via product_time_slot relation
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
       },
       orderBy: [{ date: 'asc' }, { days_of_week: 'asc' }],
     });
 
-    // For each schedule, fetch the product and time slot details
-    const schedulesWithDetails: ScheduleWithDetails[] = [];
+    if (schedules.length === 0) {
+      return [];
+    }
 
-    for (const schedule of schedules) {
-      // Find the product_time_slot that matches this schedule's time slot
-      const productTimeSlot = await prisma.product_time_slot.findFirst({
+    // Extract unique product IDs and time slot IDs for batch fetching
+    const productIds = new Set<number>();
+    const timeSlotRangeIds = new Set<number>();
+    const priceCardIds = new Set<string>();
+
+    schedules.forEach(schedule => {
+      productIds.add(parseInt(schedule.product_id));
+      timeSlotRangeIds.add(schedule.time_slots);
+      if (schedule.price_card_id) {
+        priceCardIds.add(schedule.price_card_id);
+      }
+    });
+
+    // Batch fetch all products, product_time_slots, and time_slot_ranges in parallel
+    const [products, productTimeSlots, timeSlotRanges] = await Promise.all([
+      // Fetch all products at once
+      prisma.product.findMany({
         where: {
-          product_id: parseInt(schedule.product_id),
-          time_slot_range_id: schedule.time_slots,
+          id: { in: Array.from(productIds) },
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+        },
+      }),
+      // Fetch all product_time_slots at once
+      prisma.product_time_slot.findMany({
+        where: {
+          product_id: { in: Array.from(productIds) },
+          time_slot_range_id: { in: Array.from(timeSlotRangeIds) },
           is_deleted: false,
           is_active: true,
         },
@@ -87,52 +119,69 @@ export class SchedulerService {
             },
           },
         },
-      });
-
-      if (!productTimeSlot) {
-        console.warn(`No product time slot found for schedule ${schedule.id}`);
-        continue;
-      }
-
-      // Fetch product details
-      const product = await prisma.product.findFirst({
+      }),
+      // Fetch all time slot ranges at once (fallback if product_time_slot doesn't have the range)
+      prisma.time_slot_range.findMany({
         where: {
-          id: parseInt(schedule.product_id),
+          id: { in: Array.from(timeSlotRangeIds) },
           is_deleted: false,
+          is_active: true,
         },
         select: {
           id: true,
-          name: true,
-          description: true,
+          start_time: true,
+          end_time: true,
         },
-      });
+      }),
+    ]);
 
+    // Create lookup maps for O(1) access
+    const productMap = new Map(products.map(p => [p.id.toString(), p]));
+    const productTimeSlotMap = new Map(
+      productTimeSlots.map(pts => [`${pts.product_id}-${pts.time_slot_range_id}`, pts]),
+    );
+    const timeSlotRangeMap = new Map(timeSlotRanges.map(tsr => [tsr.id, tsr]));
+
+    // Build schedules with details using the lookup maps
+    const schedulesWithDetails: ScheduleWithDetails[] = [];
+
+    for (const schedule of schedules) {
+      const productId = parseInt(schedule.product_id);
+      const timeSlotRangeId = schedule.time_slots;
+      const lookupKey = `${productId}-${timeSlotRangeId}`;
+
+      // Get product from map
+      const product = productMap.get(schedule.product_id);
       if (!product) {
         console.warn(`No product found for schedule ${schedule.id}`);
         continue;
       }
 
-      // Fetch price card if available
-      let priceCard = null;
-      if (schedule.price_card_id) {
-        const priceCardData = await prisma.price_card.findFirst({
-          where: {
-            id: schedule.price_card_id,
-            is_deleted: false,
-          },
-          select: {
-            id: true,
-            name: true,
-            color: true,
-          },
-        });
-        if (priceCardData && priceCardData.color) {
-          priceCard = {
-            id: priceCardData.id,
-            name: priceCardData.name,
-            color: priceCardData.color,
-          };
+      // Get product_time_slot from map, fallback to time_slot_range if not found
+      let timeSlotRange = null;
+      const productTimeSlot = productTimeSlotMap.get(lookupKey);
+
+      if (productTimeSlot?.time_slot_range) {
+        timeSlotRange = productTimeSlot.time_slot_range;
+      } else {
+        // Fallback: get time slot range directly
+        const tsr = timeSlotRangeMap.get(timeSlotRangeId);
+        if (tsr) {
+          timeSlotRange = tsr;
+        } else {
+          console.warn(`No time slot range found for schedule ${schedule.id}`);
+          continue;
         }
+      }
+
+      // Get price card (already included in schedule query)
+      let priceCard = null;
+      if (schedule.price_card && schedule.price_card.color) {
+        priceCard = {
+          id: schedule.price_card.id,
+          name: schedule.price_card.name,
+          color: schedule.price_card.color,
+        };
       }
 
       schedulesWithDetails.push({
@@ -144,6 +193,7 @@ export class SchedulerService {
         days_of_week: schedule.days_of_week,
         time_slots: schedule.time_slots,
         pricing_rule_id: schedule.pricing_rule_id || undefined,
+        is_active: schedule.is_active,
         created_at: schedule.created_at,
         updated_at: schedule.updated_at,
         product: {
@@ -152,13 +202,9 @@ export class SchedulerService {
           description: product.description || undefined,
         },
         time_slot_range: {
-          id: productTimeSlot.time_slot_range.id,
-          start_time: productTimeSlot.time_slot_range.start_time
-            ? formatTimeToString(productTimeSlot.time_slot_range.start_time)
-            : '',
-          end_time: productTimeSlot.time_slot_range.end_time
-            ? formatTimeToString(productTimeSlot.time_slot_range.end_time)
-            : '',
+          id: timeSlotRange.id,
+          start_time: timeSlotRange.start_time ? formatTimeToString(timeSlotRange.start_time) : '',
+          end_time: timeSlotRange.end_time ? formatTimeToString(timeSlotRange.end_time) : '',
         },
         business_unit: schedule.business_unit,
         sale_channel: schedule.sale_channel || undefined,
@@ -750,6 +796,50 @@ export class SchedulerService {
       productMap.get(schedule.product_id)!.push(schedule);
     }
 
+    // Extract unique product IDs and time slot IDs for batch fetching
+    const productIds = new Set<number>();
+    const timeSlotRangeIds = new Set<number>();
+
+    schedules.forEach(schedule => {
+      productIds.add(parseInt(schedule.product_id));
+      timeSlotRangeIds.add(schedule.time_slots);
+    });
+
+    // Batch fetch all products and time slot ranges in parallel
+    const [products, timeSlotRanges] = await Promise.all([
+      prisma.product.findMany({
+        where: {
+          id: { in: Array.from(productIds) },
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          name: true,
+        },
+      }),
+      prisma.time_slot_range.findMany({
+        where: {
+          id: { in: Array.from(timeSlotRangeIds) },
+          is_deleted: false,
+          is_active: true,
+        },
+      }),
+    ]);
+
+    // Create lookup maps for O(1) access
+    const productLookupMap = new Map(products.map(p => [p.id.toString(), p]));
+    const timeSlotRangeMap = new Map(timeSlotRanges.map(tsr => [tsr.id, tsr]));
+
+    // Helper function to format time
+    const formatTime = (time: string | Date): string => {
+      if (time instanceof Date) {
+        const hours = time.getHours().toString().padStart(2, '0');
+        const minutes = time.getMinutes().toString().padStart(2, '0');
+        return `${hours}:${minutes}`;
+      }
+      return time;
+    };
+
     // Fetch product details and time slot ranges
     const saleChannels: ScheduleGridSaleChannel[] = [];
 
@@ -760,19 +850,8 @@ export class SchedulerService {
       const products: ScheduleGridProduct[] = [];
 
       for (const [productId, productSchedules] of productMap.entries()) {
-        // Fetch product details
-        // Note: product_id in schedule is String, but product.id is Int
-        const product = await prisma.product.findFirst({
-          where: {
-            id: parseInt(productId),
-            is_deleted: false,
-          },
-          select: {
-            id: true,
-            name: true,
-          },
-        });
-
+        // Get product from lookup map
+        const product = productLookupMap.get(productId);
         const productName = product?.name || 'Unknown Product';
 
         // Collect time ranges for this product
@@ -782,34 +861,13 @@ export class SchedulerService {
           color: 'green' | 'blue' | 'pink' | 'purple' | 'yellow';
         }> = [];
 
-        // Get time ranges from schedules
+        // Get time ranges from schedules using the lookup map
         for (const schedule of productSchedules) {
-          // Fetch time slot range
-          const timeSlotRange = await prisma.time_slot_range.findFirst({
-            where: {
-              id: schedule.time_slots,
-              is_deleted: false,
-              is_active: true,
-            },
-          });
+          const timeSlotRange = timeSlotRangeMap.get(schedule.time_slots);
 
           if (timeSlotRange?.start_time && timeSlotRange?.end_time) {
-            // Convert Date to string format (HH:mm) if needed
-            let startTime: string | Date = timeSlotRange.start_time;
-            let endTime: string | Date = timeSlotRange.end_time;
-
-            if (startTime instanceof Date) {
-              const hours = startTime.getHours().toString().padStart(2, '0');
-              const minutes = startTime.getMinutes().toString().padStart(2, '0');
-              startTime = `${hours}:${minutes}`;
-            }
-
-            if (endTime instanceof Date) {
-              const hours = endTime.getHours().toString().padStart(2, '0');
-              const minutes = endTime.getMinutes().toString().padStart(2, '0');
-              endTime = `${hours}:${minutes}`;
-            }
-
+            const startTime = formatTime(timeSlotRange.start_time);
+            const endTime = formatTime(timeSlotRange.end_time);
             const color = this.getPriceCardColor(schedule.price_card_id || null);
 
             timeRanges.push({
@@ -873,5 +931,21 @@ export class SchedulerService {
         return d.toISOString().split('T')[0];
       })
       .filter((d): d is string => Boolean(d));
+  }
+
+  async updateScheduleStatus(
+    scheduleId: string,
+    isActive: boolean,
+  ): Promise<{ id: string; is_active: boolean }> {
+    const schedule = await prisma.schedule.update({
+      where: { id: scheduleId },
+      data: { is_active: isActive },
+      select: {
+        id: true,
+        is_active: true,
+      },
+    });
+
+    return schedule;
   }
 }
