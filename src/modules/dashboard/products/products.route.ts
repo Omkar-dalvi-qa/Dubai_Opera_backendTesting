@@ -40,6 +40,12 @@ router.get(
 );
 
 router.get(
+  '/by-distribution-channel',
+  verifyUserToken,
+  productController.getProductsByDistributionChannel,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({

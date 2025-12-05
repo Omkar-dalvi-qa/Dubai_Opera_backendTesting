@@ -118,4 +118,25 @@ export class SchedulerController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async updateScheduleStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { scheduleId } = req.params;
+      const { is_active } = req.body;
+
+      if (typeof is_active !== 'boolean') {
+        res.fail('is_active must be a boolean');
+        return;
+      }
+
+      const result = await schedulerService.updateScheduleStatus(
+        String(scheduleId),
+        is_active,
+      );
+      res.success(result, 'Schedule status updated successfully');
+    } catch (error) {
+      console.log('updateScheduleStatus error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

@@ -898,6 +898,7 @@ model schedule {
   time_slots       Int // Single time slot ID like 1
   pricing_rule_id  Int?
   price_card_id    String?
+  is_active        Boolean  @default(true)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 

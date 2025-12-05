@@ -132,4 +132,24 @@ export class ProductController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getProductsByDistributionChannel(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { business_unit_id } = req.query;
+
+      if (!business_unit_id) {
+        res.fail('business_unit_id is required');
+        return;
+      }
+
+      const products = await productService.getProductsByDistributionChannel(
+        String(business_unit_id),
+        req.user,
+      );
+      res.success(products, 'Products fetched successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

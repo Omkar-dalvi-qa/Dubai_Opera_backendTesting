@@ -82,4 +82,10 @@ router.post(
   schedulerController.createSchedule,
 );
 
+router.patch(
+  '/:scheduleId/status',
+  verifyUserToken,
+  schedulerController.updateScheduleStatus,
+);
+
 export default router;
