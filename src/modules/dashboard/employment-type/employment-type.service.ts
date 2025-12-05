@@ -1,0 +1,256 @@
+import { prisma } from '../../../config/prisma';
+import { CreateEmploymentTypePayload, UpdateEmploymentTypePayload } from './employment-type.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+
+export class EmploymentTypeService {
+  employmentTypeSelectFields = {
+    id: true,
+    name: true,
+    description: true,
+    is_active: true,
+    created_at: true,
+    updated_at: true,
+  };
+
+  async getAllEmploymentTypes(query: any, organization_id: string) {
+    const { skip, take } = getPaginationOptions(query, 10);
+
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query,
+      searchFields: [{ field: 'name' }],
+      filterFields: [
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'created_at_min', field: 'created_at', type: 'date' },
+        { key: 'created_at_max', field: 'created_at', type: 'date' },
+      ],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'is_active', field: 'is_active' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.employment_type,
+    });
+
+    const where = {
+      ...queryWhere,
+      is_deleted: false,
+      organization_id,
+    };
+
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
+    const selectFields = isLimited
+      ? {
+        id: true,
+        name: true,
+        description: true,
+      }
+      : this.employmentTypeSelectFields;
+
+    const [employmentTypes, total] = await Promise.all([
+      prisma.employment_type.findMany({
+        skip,
+        take,
+        where,
+        orderBy,
+        select: selectFields,
+      }),
+      prisma.employment_type.count({ where }),
+    ]);
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Employment Types',
+        key: 'employment_types',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        showDateRangeFilter: true,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 300,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 100,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
+      data: employmentTypes,
+    };
+
+    return { employmentTypes: dataToSend, total };
+  }
+
+  async getEmploymentTypeById(id: string, organization_id: string) {
+    let employmentType = {};
+    if (id !== 'new') {
+      const employmentTypeData = await prisma.employment_type.findFirst({
+        where: { id, organization_id, is_deleted: false },
+      });
+
+      if (!employmentTypeData) {
+        throw new Error('Employment type not found');
+      }
+
+      employmentType = {
+        name: employmentTypeData.name,
+        description: employmentTypeData.description,
+        is_active: employmentTypeData.is_active,
+      };
+    }
+
+    return employmentType;
+  }
+
+  async createEmploymentType(payload: CreateEmploymentTypePayload, organization_id: string) {
+    const { name, description, is_active } = payload;
+
+    // Check if employment type with same name exists in the organization
+    const existingEmploymentType = await prisma.employment_type.findFirst({
+      where: {
+        name,
+        organization_id,
+        is_deleted: false,
+      },
+    });
+
+    if (existingEmploymentType) {
+      throw new Error('Employment type with the same name already exists in this organization');
+    }
+
+    const newEmploymentType = await prisma.employment_type.create({
+      data: {
+        name,
+        description: description || null,
+        is_active: is_active ?? true,
+        organization_id,
+        is_deleted: false,
+      },
+    });
+
+    return newEmploymentType;
+  }
+
+  async updateEmploymentType(id: string, payload: UpdateEmploymentTypePayload, organization_id: string) {
+    const { name, description, is_active } = payload;
+
+    const existingEmploymentType = await prisma.employment_type.findFirst({
+      where: {
+        id,
+        organization_id,
+        is_deleted: false,
+      },
+    });
+
+    if (!existingEmploymentType) {
+      throw new Error('Employment type not found');
+    }
+
+    // Check for duplicate name in the same organization
+    if (name && name !== existingEmploymentType.name) {
+      const duplicateEmploymentType = await prisma.employment_type.findFirst({
+        where: {
+          id: { not: id },
+          name,
+          organization_id,
+          is_deleted: false,
+        },
+      });
+
+      if (duplicateEmploymentType) {
+        throw new Error('Employment type with the same name already exists in this organization');
+      }
+    }
+
+    const updateData: any = {};
+
+    if (name !== undefined) {
+      updateData.name = name;
+    }
+
+    if (description !== undefined) {
+      updateData.description = description || null;
+    }
+
+    if (is_active !== undefined) {
+      updateData.is_active = is_active;
+    }
+
+    const updatedEmploymentType = await prisma.employment_type.update({
+      where: { id },
+      data: updateData,
+    });
+
+    const { is_deleted, organization_id: _, ...employmentTypeResponse } = updatedEmploymentType;
+
+    return employmentTypeResponse;
+  }
+
+  async deleteEmploymentType(id: string, organization_id: string) {
+    const existingEmploymentType = await prisma.employment_type.findFirst({
+      where: { id, organization_id, is_deleted: false },
+    });
+
+    if (!existingEmploymentType) {
+      throw new Error('Employment type not found');
+    }
+
+    const deletedEmploymentType = await prisma.employment_type.update({
+      where: { id },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    const { is_deleted, organization_id: _, ...employmentTypeResponse } = deletedEmploymentType;
+
+    return employmentTypeResponse;
+  }
+}
+

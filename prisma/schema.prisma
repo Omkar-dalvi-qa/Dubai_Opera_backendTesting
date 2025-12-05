@@ -287,6 +287,7 @@ model organization {
   products                  product[]
   voucherApplicabilities    voucher_applicability_scope[]
   designations              designation[]
+  employmentTypes           employment_type[]
 }
 
 model timezone {
@@ -304,6 +305,21 @@ model timezone {
 }
 
 model designation {
+  id              String       @id @default(uuid())
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+  name            String
+  description     String?      @db.Text
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+  users           users[]
+
+  @@unique([organization_id, name, is_deleted])
+}
+
+model employment_type {
   id              String       @id @default(uuid())
   organization_id String
   organization    organization @relation(fields: [organization_id], references: [id])
@@ -352,6 +368,8 @@ model users {
   assigned_user            support_ticket_assignments[] @relation("AssignedUser")
   passwordResetTokens      password_reset_token[]
   menuBookmarks            user_menu_bookmark[]
+  employmentType           employment_type?             @relation(fields: [employment_typeId], references: [id])
+  employment_typeId        String?
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
