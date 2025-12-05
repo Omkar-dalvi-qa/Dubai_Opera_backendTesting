@@ -17,6 +17,7 @@ export interface ProductTimeSlotsResponse {
 export interface GetSchedulesQuery {
   business_unit_id: string;
   sale_channel_id?: string;
+  product_id?: string;
   date_from?: string;
   date_to?: string;
 }
@@ -30,6 +31,7 @@ export interface ScheduleWithDetails {
   days_of_week: string;
   time_slots: number;
   pricing_rule_id?: number;
+  is_active: boolean;
   created_at: Date;
   updated_at: Date;
   product: {

@@ -40,7 +40,7 @@ export async function seedLocations(
       city_index: 0,
     },
     {
-      business_unit_index: 3,
+      business_unit_index: 2,
       name: 'The Dubai Mall - Lower Ground floor',
       code: 'TDM-LG',
       description: 'Beachfront event location',

@@ -36,6 +36,7 @@ import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.ro
 import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
+import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-type.route';
 
 const router = Router();
 
@@ -76,5 +77,6 @@ router.use('/sales-channel', saleChannelRoute);
 router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
+router.use('/employment-types', employmentTypeRoute);
 
 export default router;

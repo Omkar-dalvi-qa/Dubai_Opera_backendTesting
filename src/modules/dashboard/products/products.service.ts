@@ -19,6 +19,7 @@ export class ProductService {
       filterFields: [
         { key: 'product_type', field: 'product_type', type: 'string' },
         { key: 'status', field: 'status', type: 'string' },
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
       ],
       sortFields: [
         { key: 'id', field: 'id' },
@@ -31,11 +32,17 @@ export class ProductService {
       modelWhereType: prisma.product,
     });
 
+    // Handle business_unit_id from query parameter vs data scope
+    const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
+    
     const where: any = {
       ...queryWhere,
       is_deleted: false,
       ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      // Only apply data scope business_unit_id filter if not already specified in query
+      ...(isBusinessUnitUser(user.data_scope) && !hasBusinessUnitIdInQuery
+        ? { business_unit_id: { in: business_unit } }
+        : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
@@ -1177,5 +1184,72 @@ export class ProductService {
     }));
 
     return transformedBundleItems;
+  }
+
+  async getProductsByDistributionChannel(
+    businessUnitId: string,
+    user: AuthenticatedRequest['user'],
+  ) {
+    const { organization, business_unit, location, sub_location } = user.data_scope;
+
+    // Build base where clause with data scope restrictions
+    const baseWhere: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
+    };
+
+    // Find products where:
+    // 1. business_unit_id matches (default distribution channel)
+    // OR
+    // 2. There's a product_distribution_channel entry with matching business_unit_id (additional distribution channels)
+    const products = await prisma.product.findMany({
+      where: {
+        ...baseWhere,
+        OR: [
+          // Default distribution channel
+          { business_unit_id: businessUnitId },
+          // Additional distribution channels
+          {
+            productDistributionChannels: {
+              some: {
+                business_unit_id: businessUnitId,
+              },
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        description: true,
+        product_type: true,
+        status: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+        is_deleted: true,
+        is_tax_inclusive: true,
+        created_at: true,
+        updated_at: true,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    // Apply business unit data scope filter if user is restricted to specific business units
+    let filteredProducts = products;
+    if (isBusinessUnitUser(user.data_scope)) {
+      filteredProducts = products.filter(
+        p =>
+          p.business_unit_id && business_unit.includes(p.business_unit_id),
+      );
+    }
+
+    return filteredProducts;
   }
 }
