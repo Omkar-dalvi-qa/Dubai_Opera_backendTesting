@@ -3,6 +3,7 @@ import { prisma } from '../../../config/prisma';
 import { GetAllRolesParams, RolePayload, UpdateRolePayload } from './roles.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class RolesService {
   async getAllRoles(params: GetAllRolesParams, user: AuthenticatedRequest['user']) {
@@ -36,16 +37,17 @@ export class RolesService {
       ...queryWhere,
       is_deleted: false,
       organization_id: organization,
-      ...(business_unit.length > 0
-        ? {
-          business_unit_role_mapper: {
-            some: {
-              business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
-              organization_id: organization,
-            },
-          },
-        }
-        : {}),
+      // ...(business_unit.length > 0
+      //   ? {
+      //     business_unit_role_mapper: {
+      //       some: {
+      //         business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+      //         organization_id: organization,
+      //       },
+      //     },
+      //   }
+      //   : {}),
+      ...(isBusinessUnitUser)
     };
 
     const selectFields = is_limited
@@ -153,6 +155,10 @@ export class RolesService {
         where: { id, is_deleted: false },
         include: {
           business_unit_role_mapper: {
+            where:{
+              is_deleted: false,
+              is_active: true,
+            },
             include: {
               business_unit: true,
             },
