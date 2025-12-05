@@ -372,4 +372,120 @@ export class LanguageService {
 
     return translations;
   }
+
+  async getAllLanguageTranslations() {
+    const translations = await prisma.language_translations.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        language_id: true,
+        key: true,
+        value: true,
+        is_active: true,
+        is_deleted: true,
+        created_at: true,
+        updated_at: true,
+      },
+      orderBy: {
+        key: 'asc',
+      },
+    });
+
+    return translations;
+  }
+
+  async upsertTranslation(languageId: number, key: string, value: string) {
+    // Check if translation exists
+    const existing = await prisma.language_translations.findFirst({
+      where: {
+        language_id: languageId,
+        key,
+        is_deleted: false,
+      },
+    });
+
+    if (existing) {
+      // Update existing translation
+      return await prisma.language_translations.update({
+        where: { id: existing.id },
+        data: {
+          value,
+          updated_at: new Date(),
+        },
+      });
+    } else {
+      // Create new translation
+      return await prisma.language_translations.create({
+        data: {
+          language_id: languageId,
+          key,
+          value,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+    }
+  }
+
+  async updateTranslation(languageId: number, key: string, value: string) {
+    // Find existing translation
+    const existing = await prisma.language_translations.findFirst({
+      where: {
+        language_id: languageId,
+        key,
+        is_deleted: false,
+      },
+    });
+
+    if (!existing) {
+      throw new Error('Translation not found');
+    }
+
+    // Update existing translation
+    return await prisma.language_translations.update({
+      where: { id: existing.id },
+      data: {
+        value,
+        updated_at: new Date(),
+      },
+    });
+  }
+
+  async bulkCreateTranslations(key: string, translations: Array<{ language_id: number; value: string }>) {
+    // Check if key already exists for any of the languages
+    const existingTranslations = await prisma.language_translations.findMany({
+      where: {
+        key,
+        language_id: { in: translations.map((t) => t.language_id) },
+        is_deleted: false,
+      },
+    });
+
+    if (existingTranslations.length > 0) {
+      const existingLanguageIds = existingTranslations.map((t) => t.language_id);
+      throw new Error(
+        `Translation key "${key}" already exists for languages: ${existingLanguageIds.join(', ')}`
+      );
+    }
+
+    // Create all translations
+    const createdTranslations = await prisma.$transaction(
+      translations.map((translation) =>
+        prisma.language_translations.create({
+          data: {
+            language_id: translation.language_id,
+            key,
+            value: translation.value,
+            is_active: true,
+            is_deleted: false,
+          },
+        })
+      )
+    );
+
+    return createdTranslations;
+  }
 }

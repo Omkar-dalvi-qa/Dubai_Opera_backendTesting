@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { LanguageService } from './language.service';
-import { LanguagePayload, UpdateLanguagePayload } from './language.types';
+import { LanguagePayload, UpdateLanguagePayload, UpdateTranslationPayload, BulkTranslationPayload } from './language.types';
 
 const languageService = new LanguageService();
 
@@ -94,6 +94,89 @@ export class LanguageController {
       res.success(translations, 'Language translations fetched successfully');
     } catch (error) {
       console.log('getLanguageTranslations error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getAllLanguageTranslations(_: Request, res: Response): Promise<void> {
+    try {
+      const translations = await languageService.getAllLanguageTranslations();
+      res.success(translations, 'All language translations fetched successfully');
+    } catch (error) {
+      console.log('getAllLanguageTranslations error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async upsertTranslation(req: Request, res: Response): Promise<void> {
+    try {
+      const { language_id, key, value } = req.body;
+
+      if (!language_id || !key || value === undefined) {
+        res.fail('language_id, key, and value are required');
+        return;
+      }
+
+      const translation = await languageService.upsertTranslation(
+        Number(language_id),
+        String(key),
+        String(value),
+      );
+
+      res.success(translation, 'Translation saved successfully');
+    } catch (error) {
+      console.log('upsertTranslation error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateTranslation(req: Request, res: Response): Promise<void> {
+    try {
+      const payload: UpdateTranslationPayload = req.body;
+
+      if (!payload.language_id || !payload.key || payload.value === undefined) {
+        res.fail('language_id, key, and value are required');
+        return;
+      }
+
+      const translation = await languageService.updateTranslation(
+        payload.language_id,
+        payload.key,
+        payload.value,
+      );
+
+      res.success(translation, 'Translation updated successfully');
+    } catch (error) {
+      console.log('updateTranslation error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async bulkCreateTranslations(req: Request, res: Response): Promise<void> {
+    try {
+      const payload: BulkTranslationPayload = req.body;
+
+      if (!payload.key || !payload.translations || !Array.isArray(payload.translations) || payload.translations.length === 0) {
+        res.fail('key and translations array are required');
+        return;
+      }
+
+      // Validate each translation has language_id and value
+      for (const translation of payload.translations) {
+        if (!translation.language_id || translation.value === undefined) {
+          res.fail('Each translation must have language_id and value');
+          return;
+        }
+      }
+
+      const translations = await languageService.bulkCreateTranslations(
+        payload.key,
+        payload.translations,
+      );
+
+      res.success(translations, 'Translations created successfully');
+    } catch (error) {
+      console.log('bulkCreateTranslations error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

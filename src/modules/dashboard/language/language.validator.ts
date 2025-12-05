@@ -91,3 +91,53 @@ export const updateLanguageBodySchema = Joi.object({
   })
   .options({ abortEarly: false });
 
+export const updateTranslationBodySchema = Joi.object({
+  language_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'language_id must be a number',
+    'number.integer': 'language_id must be an integer',
+    'number.positive': 'language_id must be a positive number',
+    'any.required': 'language_id is required',
+  }),
+  key: Joi.string().min(1).required().messages({
+    'string.base': 'key must be a string',
+    'string.min': 'key must not be empty',
+    'any.required': 'key is required',
+    'string.empty': 'key cannot be empty',
+  }),
+  value: Joi.string().required().messages({
+    'string.base': 'value must be a string',
+    'any.required': 'value is required',
+  }),
+}).options({ abortEarly: false });
+
+export const bulkTranslationBodySchema = Joi.object({
+  key: Joi.string().min(1).required().messages({
+    'string.base': 'key must be a string',
+    'string.min': 'key must not be empty',
+    'any.required': 'key is required',
+    'string.empty': 'key cannot be empty',
+  }),
+  translations: Joi.array()
+    .min(1)
+    .items(
+      Joi.object({
+        language_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'language_id must be a number',
+          'number.integer': 'language_id must be an integer',
+          'number.positive': 'language_id must be a positive number',
+          'any.required': 'language_id is required',
+        }),
+        value: Joi.string().required().messages({
+          'string.base': 'value must be a string',
+          'any.required': 'value is required',
+        }),
+      })
+    )
+    .required()
+    .messages({
+      'array.base': 'translations must be an array',
+      'array.min': 'translations must contain at least one translation',
+      'any.required': 'translations is required',
+    }),
+}).options({ abortEarly: false });
+
