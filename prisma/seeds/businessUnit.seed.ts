@@ -9,18 +9,7 @@ export async function seedBusinessUnits(
   console.log('➡️ Seeding Business Units...');
 
   const businessUnits = [
-    {
-      name: 'Reel Cinemas',
-      code: 'REEL-CIN',
-      city_id: city_ids[0],
-      registration_number: 'REG-BU-001',
-      description: 'Reel Cinemas is a leading cinema chain in Dubai',
-      is_franchise: false,
-      logo_url: '/uploads/bu/reel.png',
-      address_line1: 'Level 2, Dubai Mall',
-      phone_primary: '971500000111',
-      email_primary: 'info@reelcinemas.com',
-    },
+   
     {
       name: 'Dubai Ice Rink',
       code: 'ICE-RNK',

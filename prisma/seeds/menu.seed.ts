@@ -857,6 +857,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/employment-types',
+        label: 'Employment Types',
+        icon: 'User',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      }
     ],
   },
   {
