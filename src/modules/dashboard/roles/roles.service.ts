@@ -151,52 +151,34 @@ export class RolesService {
     if (id !== 'new') {
       const roleData = await prisma.roles.findFirst({
         where: { id, is_deleted: false },
+        include: {
+          business_unit_role_mapper: {
+            include: {
+              business_unit: true,
+            },
+          },
+        },
       });
 
       if (!roleData) {
         throw new Error('Role not found');
       }
 
+      // Create an array of objects with business_unit name (if present, otherwise null)
+      const business_units = roleData.business_unit_role_mapper.map((mapper) => {
+        if (mapper.business_unit && mapper.business_unit.name) {
+          return { name: mapper.business_unit.name, id: mapper.business_unit.id };
+        }
+        return { name: null };
+      });
+
       role = {
         name: roleData.name,
         description: roleData.description,
         is_active: roleData.is_active,
+        business_units: business_units
       };
     }
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Role',
-    //     key: 'role',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'Admin',
-    //     },
-    //     {
-    //       key: 'description',
-    //       label: 'Description',
-    //       type: 'textarea',
-    //       required: false,
-    //       placeholder: 'Manages user permissions and system settings',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: role,
-    // };
 
     return role;
   }
