@@ -24,6 +24,9 @@ import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
 import { seedProducts } from './product.seed';
+import { seedExpertises } from './expertise.seed';
+import { seedDesignations } from './designation.seed';
+import { seedEmploymentTypes } from './employmentType.seed';
 
 async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
@@ -48,6 +51,8 @@ async function runAllSeeds() {
     await seedAddons();
 
     await seedAttributes();
+
+    await seedExpertises();
 
     const dubaiTimeZone = await prisma.timezone.findFirst({
       where: { name: 'Asia/Dubai', is_deleted: false },
@@ -107,6 +112,10 @@ async function runAllSeeds() {
 
     // 3. Create user
     await seedUser(organization_id, superadmin_role_id);
+
+    // 3.5. Seed designations and employment types
+    await seedDesignations(organization_id);
+    await seedEmploymentTypes(organization_id);
 
     // 4. Create TWO business units
 
