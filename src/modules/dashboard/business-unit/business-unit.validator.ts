@@ -60,21 +60,14 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
 });
 
 export const businessUnitIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'business_unit id is required',
-      'string.empty': 'business_unit id cannot be empty',
-      'alternatives.match': 'business_unit id must be a valid UUID or "new"',
-    }),
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'business_unit id is required',
+    'string.empty': 'business_unit id cannot be empty',
+    'alternatives.match': 'business_unit id must be a valid UUID or "new"',
+  }),
 });
 
 export const createBusinessUnitBodySchema = Joi.object({
- 
   name: Joi.string().min(3).max(255).required().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -117,6 +110,15 @@ export const createBusinessUnitBodySchema = Joi.object({
   tax_type_id: Joi.array().items(uuidSchema).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
+  }),
+  logo_url: stringOrNull().max(255).optional().messages({
+    'string.max': 'logo_url must not exceed 255 characters',
+  }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
   }),
 }).options({ abortEarly: false });
 
@@ -161,6 +163,15 @@ export const updateBusinessUnitBodySchema = Joi.object({
   tax_type_id: Joi.array().items(uuidSchema).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
+  }),
+  logo_url: stringOrNull().max(255).optional().messages({
+    'string.max': 'logo_url must not exceed 255 characters',
+  }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
   }),
 })
   .min(1)

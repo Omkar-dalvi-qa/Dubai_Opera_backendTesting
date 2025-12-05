@@ -24,6 +24,7 @@ export interface CreateLocationPayload {
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;
+  tax_type_id?: string[];
 }
 
 export interface UpdateLocationPayload {
@@ -36,5 +37,6 @@ export interface UpdateLocationPayload {
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;
+  tax_type_id?: string[];
 }
 

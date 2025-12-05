@@ -28,7 +28,12 @@ export interface CreateBusinessUnitPayload {
   is_franchise?: boolean;
   is_active?: boolean;
   roles: string[];
-  tax_type_id?: string[] ;
+  tax_type_id?: string[];
+
+  // new keys
+  logo_url?: string | null;
+  registration_number?: string | null;
+  email_primary?: string | null;
 }
 
 export interface UpdateBusinessUnitPayload {
@@ -43,6 +48,8 @@ export interface UpdateBusinessUnitPayload {
   is_franchise?: boolean;
   is_active?: boolean;
   roles: string[];
-  tax_type_id?: string[] ;
+  tax_type_id?: string[];
+  logo_url?: string | null;
+  registration_number?: string | null;
+  email_primary?: string | null;
 }
-

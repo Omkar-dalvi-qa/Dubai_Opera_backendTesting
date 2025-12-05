@@ -5,11 +5,7 @@ import { CreateLocationPayload, UpdateLocationPayload } from './location.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import {
-  isBusinessUnitUser,
-  isLocationUser,
-  isSubLocationUser,
-} from '@/utils/commonFunctions';
+import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -56,7 +52,9 @@ export class LocationService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: business_unit_id ? business_unit_id : { in: business_unit } } : {}),
+      ...(isBusinessUnitUser(user.data_scope)
+        ? { business_unit_id: business_unit_id ? business_unit_id : { in: business_unit } }
+        : {}),
       ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
     };
@@ -64,9 +62,9 @@ export class LocationService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : undefined;
 
     const [locations, total] = await Promise.all([
@@ -120,17 +118,17 @@ export class LocationService {
           },
           ...(businessUnitOptions.length > 0
             ? [
-              {
-                key: 'business_unit_id',
-                label: 'Business Unit',
-                type: 'select',
-                options:
-                  businessUnitOptions.map(bu => ({
-                    label: bu.name,
-                    value: bu.id,
-                  })) ?? [],
-              },
-            ]
+                {
+                  key: 'business_unit_id',
+                  label: 'Business Unit',
+                  type: 'select',
+                  options:
+                    businessUnitOptions.map(bu => ({
+                      label: bu.name,
+                      value: bu.id,
+                    })) ?? [],
+                },
+              ]
             : []),
         ],
       },
@@ -204,6 +202,14 @@ export class LocationService {
     if (id !== 'new') {
       const existingLocation = await prisma.location.findFirst({
         where: { id, is_deleted: false },
+        include: {
+          location_tax_types: {
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+        },
       });
 
       if (!existingLocation) {
@@ -212,103 +218,9 @@ export class LocationService {
 
       locationData = {
         ...existingLocation,
-      };
+        tax_type_id: existingLocation.location_tax_types.map((t: any) => t.tax_type_id),
+      };  
     }
-
-    // const businessUnitOptions = await prisma.business_unit.findMany({
-    //   where: {
-    //     is_deleted: false,
-    //     is_active: true,
-    //     ...(isBusinessUnitUser(user.data_scope) ? { id: { in: business_unit } } : {}),
-    //     ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
-    //     ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
-    //   },
-    //   select: {
-    //     id: true,
-    //     name: true,
-    //   },
-    // });
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Location',
-    //     key: 'location',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'business_unit_id',
-    //       label: 'Business Unit',
-    //       type: 'select',
-    //       required: true,
-    //       placeholder: 'Select business unit',
-    //       options:
-    //         businessUnitOptions.map(bu => ({
-    //           label: bu.name,
-    //           value: bu.id,
-    //         })) ?? [],
-    //     },
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'Downtown Office',
-    //     },
-    //     {
-    //       key: 'code',
-    //       label: 'Code',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'DT',
-    //     },
-    //     {
-    //       key: 'city',
-    //       label: 'City',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'New York',
-    //     },
-    //     {
-    //       key: 'country',
-    //       label: 'Country',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'United States',
-    //     },
-    //     {
-    //       key: 'timezone',
-    //       label: 'Timezone',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'America/New_York',
-    //     },
-    //     {
-    //       key: 'latitude',
-    //       label: 'Latitude',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: '40.7128',
-    //     },
-    //     {
-    //       key: 'longitude',
-    //       label: 'Longitude',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: '-74.0060',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: locationData,
-    // };
 
     return locationData;
   }
@@ -324,6 +236,7 @@ export class LocationService {
       latitude,
       longitude,
       is_active,
+      tax_type_id,
     } = payload;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -374,6 +287,13 @@ export class LocationService {
       longitude: toDecimal(longitude),
       is_active: is_active ?? true,
       is_deleted: false,
+      location_tax_types: {
+        create: tax_type_id?.map(t => ({
+          tax_type_id: t,
+          is_active: true,
+          is_deleted: false,
+        })),
+      },
     };
 
     const newLocation = await prisma.location.create({
@@ -395,9 +315,10 @@ export class LocationService {
       latitude,
       longitude,
       is_active,
+      tax_type_id,
     } = payload;
 
-    console.log("payload", business_unit_id);
+    console.log('payload', business_unit_id);
 
     const existingLocation = await prisma.location.findFirst({
       where: {
@@ -410,7 +331,7 @@ export class LocationService {
       throw new Error('Location not found');
     }
 
-    // const nextBusinessUnitId = business_unit_id 
+    // const nextBusinessUnitId = business_unit_id
     const nextCode = code ?? existingLocation.code ?? undefined;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -496,6 +417,23 @@ export class LocationService {
       where: { id },
       data: updateData,
     });
+
+    await prisma.location_tax_type.deleteMany({
+      where: {
+        location_id: id,
+      },
+    });
+
+    if (tax_type_id && tax_type_id.length > 0) {
+      await prisma.location_tax_type.createMany({
+        data: tax_type_id!.map((t: string) => ({
+          location_id: id,
+          tax_type_id: t,
+          is_active: true,
+          is_deleted: false,
+        })),
+      });
+    }
 
     const { is_deleted, ...locationResponse } = updatedLocation;
 

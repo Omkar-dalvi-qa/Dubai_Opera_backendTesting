@@ -23,7 +23,7 @@ const decimalSchema = Joi.alternatives()
         if (value === '') {
           return null;
         }
-        return value;
+        return value; 
       }),
   )
   .messages({
@@ -118,6 +118,10 @@ export const createLocationBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+    'array.base': 'tax_type_id must be an array',
+    'array.min': 'tax_type_id must be at least 1',
+  }),
 }).options({ abortEarly: false });
 
 export const updateLocationBodySchema = Joi.object({
@@ -143,6 +147,10 @@ export const updateLocationBodySchema = Joi.object({
   longitude: decimalSchema.optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+    'array.base': 'tax_type_id must be an array',
+    'array.min': 'tax_type_id must be at least 1',
   }),
 })
   .min(1)

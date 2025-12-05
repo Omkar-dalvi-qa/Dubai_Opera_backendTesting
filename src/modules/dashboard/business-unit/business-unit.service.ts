@@ -216,6 +216,9 @@ export class BusinessUnitService {
       is_active,
       roles,
       tax_type_id,
+      logo_url,
+      registration_number,
+      email_primary,
     } = payload;
 
     if (!organization_id) {
@@ -282,6 +285,9 @@ export class BusinessUnitService {
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
+      logo_url: logo_url ?? null,
+      registration_number: registration_number ?? null,
+      email_primary: email_primary ?? null,
       business_unit_role_mapper: {
         create: roleData.map(r => ({
           role_id: r.id,
@@ -298,6 +304,7 @@ export class BusinessUnitService {
           is_deleted: false,
         })),
       },
+      
     };
 
     const newBusinessUnit = await prisma.business_unit.create({
@@ -326,6 +333,9 @@ export class BusinessUnitService {
       is_active,
       roles,
       tax_type_id,
+      logo_url,
+      registration_number,
+      email_primary,
     } = payload;
 
     if (!organization_id) {
@@ -434,6 +444,18 @@ export class BusinessUnitService {
 
     if (is_active !== undefined) {
       updateData.is_active = is_active;
+    }
+
+    if (logo_url !== undefined) {
+      updateData.logo_url = logo_url ?? null;
+    }
+
+    if (registration_number !== undefined) {
+      updateData.registration_number = registration_number ?? null;
+    }
+
+    if (email_primary !== undefined) {
+      updateData.email_primary = email_primary ?? null;
     }
 
     const updatedBusinessUnit = await prisma.business_unit.update({
