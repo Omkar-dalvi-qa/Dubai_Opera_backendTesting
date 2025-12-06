@@ -442,4 +442,10 @@ export type UserDataScope = {
   business_unit: string[];
   location: string[];
   sub_location: string[];
+  properties: {
+    id: string;
+    name: string;
+    user_type: 'business_unit' | 'location' | 'sub_location';
+    country_id: string;
+  }[];
 };

@@ -83,12 +83,12 @@ export interface CreateProductPayload {
   name: string;
   description?: string | null;
   shortDescription?: string | null;
-  // sku is auto-generated from business_unit code + incrementing number
   base_price_card_id?: string;
   is_tax_inclusive?: boolean;
   product_type: ProductType;
   status: ProductStatus;
   images?: string[];
+  categories?: string[];
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
@@ -112,6 +112,7 @@ export interface UpdateProductPayload {
   product_type?: ProductType;
   status?: ProductStatus;
   images?: string[];
+  categories?: string[];
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
