@@ -571,35 +571,32 @@ model role_menu_access {
 }
 
 model location {
-  id                  String              @id @default(uuid())
-  business_unit_id    String
-  business_unit       business_unit       @relation(fields: [business_unit_id], references: [id])
-  name                String
-  description         String?
-  code                String?
-  registration_number String?
-  phone_primary       String?
-  email_primary       String?
-  country_id          String?
-  country             country?            @relation(fields: [country_id], references: [id])
-  city_id             String?
-  city                city?               @relation(fields: [city_id], references: [id])
-  timezone_id         String?
-  timezone            timezone?           @relation(fields: [timezone_id], references: [id])
-  latitude            Decimal?
-  longitude           Decimal?
-  is_active           Boolean             @default(true)
-  is_deleted          Boolean             @default(false)
-  created_at          DateTime            @default(now())
-  updated_at          DateTime            @updatedAt
-  sub_locations       sub_location[]
-  location_tax_types  location_tax_type[]
-  // products            product[]
-  userLocationMaps    user_location_map[]
-
-  // ticketTypeClasses ticket_type_class[]
-  // timeSlotRanges              time_slot_range[]
-  // priceCards     price_card[]
+  id                          String                          @id @default(uuid())
+  business_unit_id            String
+  business_unit               business_unit                   @relation(fields: [business_unit_id], references: [id])
+  name                        String
+  description                 String?                         @db.Text
+  code                        String?
+  registration_number         String?
+  phone_primary               String?
+  email_primary               String?
+  country_id                  String?
+  logo_url                    String?
+  address_line1               String?
+  country                     country?                        @relation(fields: [country_id], references: [id])
+  city_id                     String?
+  city                        city?                           @relation(fields: [city_id], references: [id])
+  timezone_id                 String?
+  timezone                    timezone?                       @relation(fields: [timezone_id], references: [id])
+  latitude                    Decimal?
+  longitude                   Decimal?
+  is_active                   Boolean                         @default(true)
+  is_deleted                  Boolean                         @default(false)
+  created_at                  DateTime                        @default(now())
+  updated_at                  DateTime                        @updatedAt
+  sub_locations               sub_location[]
+  location_tax_types          location_tax_type[]
+  userLocationMaps            user_location_map[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]

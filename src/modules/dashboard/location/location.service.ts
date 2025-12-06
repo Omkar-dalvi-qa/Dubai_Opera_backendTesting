@@ -219,7 +219,7 @@ export class LocationService {
       locationData = {
         ...existingLocation,
         tax_type_id: existingLocation.location_tax_types.map((t: any) => t.tax_type_id),
-      };  
+      };
     }
 
     return locationData;
@@ -237,6 +237,12 @@ export class LocationService {
       longitude,
       is_active,
       tax_type_id,
+      registration_number,
+      phone_primary,
+      email_primary,
+      logo_url,
+      description,
+      address_line1,
     } = payload;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -287,6 +293,12 @@ export class LocationService {
       longitude: toDecimal(longitude),
       is_active: is_active ?? true,
       is_deleted: false,
+      registration_number: registration_number ?? null,
+      phone_primary: phone_primary ?? null,
+      email_primary: email_primary ?? null,
+      logo_url: logo_url ?? null,
+      description: description ?? null,
+      address_line1: address_line1 ?? null,
       location_tax_types: {
         create: tax_type_id?.map(t => ({
           tax_type_id: t,
@@ -316,6 +328,12 @@ export class LocationService {
       longitude,
       is_active,
       tax_type_id,
+      registration_number,
+      phone_primary,
+      email_primary,
+      logo_url,
+      description,
+      address_line1,
     } = payload;
 
     console.log('payload', business_unit_id);
@@ -412,6 +430,32 @@ export class LocationService {
     if (is_active !== undefined) {
       updateData.is_active = is_active;
     }
+
+    if (registration_number !== undefined) {
+      updateData.registration_number = registration_number ?? null;
+    }
+
+    if (phone_primary !== undefined) {
+      updateData.phone_primary = phone_primary ?? null;
+    }
+
+    if (email_primary !== undefined) {
+      updateData.email_primary = email_primary ?? null;
+    }
+
+    if (logo_url !== undefined) {
+      updateData.logo_url = logo_url ?? null;
+    }
+
+    if (description !== undefined) {
+      updateData.description = description ?? null;
+    }
+
+    if (address_line1 !== undefined) {
+      updateData.address_line1 = address_line1 ?? null;
+    }
+
+    console.log('updateData1', updateData);
 
     const updatedLocation = await prisma.location.update({
       where: { id },

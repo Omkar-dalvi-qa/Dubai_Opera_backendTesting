@@ -1,18 +1,14 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
 const decimalSchema = Joi.alternatives()
   .try(
-    Joi.number()
-      .allow(null)
-      .messages({
-        'number.base': 'must be a number',
-      }),
+    Joi.number().allow(null).messages({
+      'number.base': 'must be a number',
+    }),
     Joi.string()
       .pattern(/^[-+]?\d+(\.\d+)?$/)
       .allow(null, '')
@@ -23,7 +19,7 @@ const decimalSchema = Joi.alternatives()
         if (value === '') {
           return null;
         }
-        return value; 
+        return value;
       }),
   )
   .messages({
@@ -62,7 +58,16 @@ export const getAllLocationsQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'code:asc',
+      'code:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -75,18 +80,11 @@ export const getAllLocationsQuerySchema = Joi.object({
 });
 
 export const locationIdParamsSchema = Joi.object({
-
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'location id is required',
-      'string.empty': 'location id cannot be empty',
-      'alternatives.match': 'location id must be a valid UUID or "new"',
-    }),
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'location id is required',
+    'string.empty': 'location id cannot be empty',
+    'alternatives.match': 'location id must be a valid UUID or "new"',
+  }),
 });
 
 export const createLocationBodySchema = Joi.object({
@@ -122,6 +120,24 @@ export const createLocationBodySchema = Joi.object({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
   }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
+  logo_url: stringOrNull().max(255).optional().messages({
+    'string.max': 'logo_url must not exceed 255 characters',
+  }),
+  description: stringOrNull().max(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
+  }),
+  address_line1: stringOrNull().max(255).optional().messages({
+    'string.max': 'address_line1 must not exceed 255 characters',
+  }),
 }).options({ abortEarly: false });
 
 export const updateLocationBodySchema = Joi.object({
@@ -152,10 +168,27 @@ export const updateLocationBodySchema = Joi.object({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
   }),
+  registration_number: stringOrNull().max(255).optional().messages({
+    'string.max': 'registration_number must not exceed 255 characters',
+  }),
+  phone_primary: stringOrNull().max(50).optional().messages({
+    'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  email_primary: stringOrNull().max(255).optional().messages({
+    'string.max': 'email_primary must not exceed 255 characters',
+  }),
+  logo_url: stringOrNull().max(255).optional().messages({
+    'string.max': 'logo_url must not exceed 255 characters',
+  }),
+  description: stringOrNull().max(255).optional().messages({
+    'string.max': 'description must not exceed 255 characters',
+  }),
+  address_line1: stringOrNull().max(255).optional().messages({
+    'string.max': 'address_line1 must not exceed 255 characters',
+  }),
 })
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

@@ -25,6 +25,14 @@ export interface CreateLocationPayload {
   longitude?: string | number | null;
   is_active?: boolean;
   tax_type_id?: string[];
+
+  // new keys
+  registration_number?: string | null;
+  phone_primary?: string | null;
+  email_primary?: string | null;
+  logo_url?: string | null;
+  description?: string | null;
+  address_line1?: string | null;
 }
 
 export interface UpdateLocationPayload {
@@ -38,5 +46,13 @@ export interface UpdateLocationPayload {
   longitude?: string | number | null;
   is_active?: boolean;
   tax_type_id?: string[];
+
+  // new keys
+  registration_number?: string | null;
+  phone_primary?: string | null;
+  email_primary?: string | null;
+  logo_url?: string | null;
+  description?: string | null;
+  address_line1?: string | null;
 }
 
