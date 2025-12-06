@@ -1,0 +1,62 @@
+import Joi from 'joi';
+
+export const getAllPricingRulesQuerySchema = Joi.object({
+  page: Joi.number().integer().positive().optional(),
+  limit: Joi.number().integer().positive().optional(),
+  search: Joi.string().optional(),
+  sort: Joi.string().optional(),
+  is_all: Joi.boolean().optional(),
+  is_limited: Joi.boolean().optional(),
+});
+
+export const pricingRuleIdParamsSchema = Joi.object({
+  id: Joi.string().required(),
+});
+
+const pricingRuleTypeSchema = Joi.string().valid(
+  'DATE_RANGE',
+  'FIXED_DATE',
+  'TIME_RANGE',
+  'DAYS',
+  'ALWAYS',
+);
+
+export const createPricingRuleBodySchema = Joi.object({
+  name: Joi.string().optional(),
+  description: Joi.string().optional(),
+  ruleType: pricingRuleTypeSchema.required(),
+  price_card_id: Joi.string().uuid().optional(),
+  business_unit_id: Joi.string().uuid().optional(),
+  validFrom: Joi.string().optional(),
+  validTo: Joi.string().optional(),
+  time_slot_range_id: Joi.number().integer().positive().optional(),
+  sale_channel_id: Joi.string().uuid().optional(),
+  priority: Joi.number().integer().min(0).optional(),
+  isStackable: Joi.boolean().optional(),
+  isBlocking: Joi.boolean().optional(),
+  product_ids: Joi.array().items(Joi.number().integer().positive()).optional(),
+  fixed_date: Joi.string().optional(),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .optional(),
+});
+
+export const updatePricingRuleBodySchema = Joi.object({
+  name: Joi.string().optional(),
+  description: Joi.string().optional(),
+  ruleType: pricingRuleTypeSchema.optional(),
+  price_card_id: Joi.string().uuid().optional(),
+  business_unit_id: Joi.string().uuid().optional(),
+  validFrom: Joi.string().optional(),
+  validTo: Joi.string().optional(),
+  time_slot_range_id: Joi.number().integer().positive().optional(),
+  sale_channel_id: Joi.string().uuid().optional(),
+  priority: Joi.number().integer().min(0).optional(),
+  isStackable: Joi.boolean().optional(),
+  isBlocking: Joi.boolean().optional(),
+  product_ids: Joi.array().items(Joi.number().integer().positive()).optional(),
+  fixed_date: Joi.string().optional(),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .optional(),
+});

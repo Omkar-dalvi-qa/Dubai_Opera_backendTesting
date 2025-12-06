@@ -8,8 +8,6 @@ export type AccessRuleType =
   | 'RELATIVE_DAYS'
   | 'TIME_RANGE'
   | 'USAGE_LIMIT';
-// export type PricingRuleType = 'DATE_RANGE' | 'TIME_RANGE' | 'DAY_OF_WEEK' | 'ALWAYS';
-export type PricingRuleType = 'DATE_RANGE' | 'TIME_RANGE' | 'DAYS' | 'ALWAYS';
 export type PriceAdjustmentType = 'FIXED' | 'PERCENT';
 
 export interface Product {
@@ -75,26 +73,11 @@ export interface AccessRule {
   }[];
 }
 
-export interface PricingRule {
-  rule_type: PricingRuleType;
-  price_card_id: string;
-  priority?: number;
-  is_stackable_rule?: boolean;
-  days_of_week?: WeekDay[];
-  valid_from?: string;
-  valid_to?: string;
-  time_slot_range_id?: number;
-  sale_channel_id: string;
-  dates?: string[];
-}
-
 export interface ProductCapacity {
   ticket_class_id: string;
   capacity: number;
   is_active?: boolean;
 }
-
-
 
 export interface CreateProductPayload {
   name: string;
@@ -112,7 +95,6 @@ export interface CreateProductPayload {
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
   access_rules?: AccessRule[];
-  pricing_rule?: PricingRule[];
   product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
   business_unit_id?: string;
@@ -136,7 +118,6 @@ export interface UpdateProductPayload {
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
   access_rules?: AccessRule[];
-  pricing_rule?: PricingRule[];
   product_capacity?: ProductCapacity[];
   business_unit_id?: string;
   location_id?: string;

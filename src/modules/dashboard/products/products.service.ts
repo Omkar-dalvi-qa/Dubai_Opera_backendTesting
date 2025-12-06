@@ -1,6 +1,12 @@
 // import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
-import { formatTimeToString, isBusinessUnitUser, isLocationUser, isOrganizationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import {
+  formatTimeToString,
+  isBusinessUnitUser,
+  isLocationUser,
+  isOrganizationUser,
+  isSubLocationUser,
+} from '@/utils/commonFunctions';
 import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -8,7 +14,6 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class ProductService {
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
-
     const { organization, business_unit, location, sub_location } = user.data_scope;
     // const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
     const { skip, take } = getPaginationOptions(query, 10);
@@ -34,12 +39,13 @@ export class ProductService {
 
     // Handle business_unit_id from query parameter vs data scope
     const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
-    
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,
       ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
-      // Only apply data scope business_unit_id filter if not already specified in query
+      // Apply data scope business_unit_id filter only if no business_unit_id specified in query
+      // If business_unit_id is specified in query, it takes precedence over data scope
       ...(isBusinessUnitUser(user.data_scope) && !hasBusinessUnitIdInQuery
         ? { business_unit_id: { in: business_unit } }
         : {}),
@@ -54,6 +60,13 @@ export class ProductService {
           sku: true,
           product_type: true,
           status: true,
+          business_unit_id: true,
+          business_unit: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
         }
       : {
           id: true,
@@ -213,12 +226,6 @@ export class ProductService {
               dateRules: true,
             },
           },
-          productPricingRules: {
-            include: {
-              dates: true,
-              weekdays: true,
-            },
-          },
           productCapacities: {
             include: {
               price_card: {
@@ -318,19 +325,6 @@ export class ProductService {
                 is_blocked: override.isBlocked,
               })) || [],
           })) || [],
-        pricing_rule:
-          productData.productPricingRules?.map(rule => ({
-            rule_type: rule.ruleType,
-            price_card_id: rule.price_card_id,
-            priority: rule.priority,
-            is_stackable_rule: rule.isStackable,
-            days_of_week: rule.weekdays?.map(w => w.dayOfWeek) || [],
-            valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
-            valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
-            time_slot_range_id: rule.time_slot_range_id ?? undefined,
-            sale_channel_id: rule.sale_channel_id,
-            dates: rule.dates?.map(d => d.date.toISOString().split('T')[0]) || [],
-          })) || [],
         product_capacity:
           productData.productCapacities?.map(cap => ({
             ticket_class_id: cap.ticket_class_id,
@@ -368,7 +362,6 @@ export class ProductService {
       bundle_items,
       product_prices,
       access_rules,
-      pricing_rule,
       product_capacity,
       product_time_slots,
       distribution_channel,
@@ -604,50 +597,6 @@ export class ProductService {
           //         date: new Date(override.date),
           //         maxDailyUsesOverride: override.max_daily_uses_override ?? null,
           //         isBlocked: override.is_blocked ?? false,
-          //       })),
-          //     });
-          //   }
-        }
-      }
-
-      // Create pricing rules
-      if (pricing_rule && pricing_rule.length > 0) {
-        for (const rule of pricing_rule) {
-          await tx.product_pricing_rule.create({
-            data: {
-              product_id: newProduct.id,
-              ruleType: rule.rule_type,
-              // adjustmentType: rule.adjustment_type,
-              // adjustmentValue: toDecimal(rule.adjustment_value),
-              price_card_id: rule.price_card_id,
-              priority: rule.priority ?? 0,
-              isStackable: rule.is_stackable_rule ?? false,
-              validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-              validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-              // startTime: rule.start_time ?? null,
-              // endTime: rule.end_time ?? null,
-              time_slot_range_id: rule.time_slot_range_id ?? null,
-              // channel: rule.channel ?? null,
-              sale_channel_id: rule.sale_channel_id,
-            },
-          });
-
-          // Create pricing rule dates
-          //   if (rule.dates && rule.dates.length > 0) {
-          //     await tx.product_pricing_rule_date.createMany({
-          //       data: rule.dates.map(date => ({
-          //         pricingRuleId: pricingRule.id,
-          //         date: new Date(date),
-          //       })),
-          //     });
-          //   }
-
-          //   // Create pricing rule weekdays
-          //   if (rule.days_of_week && rule.days_of_week.length > 0) {
-          //     await tx.product_pricing_rule_weekday.createMany({
-          //       data: rule.days_of_week.map(day => ({
-          //         pricingRuleId: pricingRule.id,
-          //         dayOfWeek: day,
           //       })),
           //     });
           //   }
@@ -919,69 +868,6 @@ export class ProductService {
         }
       }
 
-      // Update pricing rules
-      if (payload.pricing_rule !== undefined) {
-        // Get existing rules to delete dates and weekdays
-        const existingRules = await tx.product_pricing_rule.findMany({
-          where: { product_id: productId },
-          select: { id: true },
-        });
-
-        for (const rule of existingRules) {
-          await tx.product_pricing_rule_date.deleteMany({
-            where: { pricingRuleId: rule.id },
-          });
-          await tx.product_pricing_rule_weekday.deleteMany({
-            where: { pricingRuleId: rule.id },
-          });
-        }
-
-        await tx.product_pricing_rule.deleteMany({
-          where: { product_id: productId },
-        });
-
-        if (payload.pricing_rule.length > 0) {
-          for (const rule of payload.pricing_rule) {
-            const pricingRule = await tx.product_pricing_rule.create({
-              data: {
-                product_id: productId,
-                ruleType: rule.rule_type,
-                // adjustmentType: rule.adjustment_type,
-                // adjustmentValue: toDecimal(rule.adjustment_value),
-                price_card_id: rule.price_card_id,
-                priority: rule.priority ?? 0,
-                isStackable: rule.is_stackable_rule ?? false,
-                validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-                validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-                // startTime: rule.start_time ?? null,
-                // endTime: rule.end_time ?? null,
-                time_slot_range_id: rule.time_slot_range_id ?? null,
-                // channel: rule.channel ?? null,
-                sale_channel_id: rule.sale_channel_id,
-              },
-            });
-
-            if (rule.dates && rule.dates.length > 0) {
-              await tx.product_pricing_rule_date.createMany({
-                data: rule.dates.map(date => ({
-                  pricingRuleId: pricingRule.id,
-                  date: new Date(date),
-                })),
-              });
-            }
-
-            if (rule.days_of_week && rule.days_of_week.length > 0) {
-              await tx.product_pricing_rule_weekday.createMany({
-                data: rule.days_of_week.map(day => ({
-                  pricingRuleId: pricingRule.id,
-                  dayOfWeek: day,
-                })),
-              });
-            }
-          }
-        }
-      }
-
       // Update product capacities
       if (payload.product_capacity !== undefined) {
         await tx.product_capacity.deleteMany({
@@ -1245,8 +1131,7 @@ export class ProductService {
     let filteredProducts = products;
     if (isBusinessUnitUser(user.data_scope)) {
       filteredProducts = products.filter(
-        p =>
-          p.business_unit_id && business_unit.includes(p.business_unit_id),
+        p => p.business_unit_id && business_unit.includes(p.business_unit_id),
       );
     }
 

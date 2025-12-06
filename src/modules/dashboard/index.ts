@@ -27,6 +27,7 @@ import deviceTypeRoute from '@/modules/dashboard/device-type/device-type.route';
 import deviceRoute from '@/modules/dashboard/device/device.route';
 import terminalRoute from '@/modules/dashboard/terminal/terminal.route';
 import priceCardsRoute from '@/modules/dashboard/price-cards/price-cards.route';
+import pricingRulesRoute from '@/modules/dashboard/pricing-rules/pricing-rules.route';
 import addonsRoute from '@/modules/dashboard/addons/addons.route';
 import attributesRoute from '@/modules/dashboard/attributes/attributes.route';
 import productsRoute from '@/modules/dashboard/products/products.route';
@@ -37,6 +38,7 @@ import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
 import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-type.route';
+import genderRoute from '@/modules/dashboard/gender/gender.route';
 
 const router = Router();
 
@@ -68,6 +70,7 @@ router.use('/device-types', deviceTypeRoute);
 router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
 router.use('/price-cards', priceCardsRoute);
+router.use('/pricing-rules', pricingRulesRoute);
 router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
@@ -78,5 +81,6 @@ router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);
+router.use('/genders', genderRoute);
 
 export default router;

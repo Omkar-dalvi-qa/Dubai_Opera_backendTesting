@@ -246,6 +246,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/pricing-rules',
+        label: 'Pricing Rules',
+        icon: 'DollarSign',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   {
@@ -869,7 +882,7 @@ const menuSeed: MenuGroup[] = [
           update: true,
           delete: true,
         },
-      }
+      },
     ],
   },
   {
@@ -1105,9 +1118,9 @@ export async function seedMenus(businessUnitRoleId: string): Promise<void> {
 
 if (require.main === module) {
   (async () => {
-    // const buRole = await prisma.business_unit_role_mapper.findFirst();
-    // if (!buRole) throw new Error('Business Unit Role Mapper must be seeded first.');
-    // await seedMenus(buRole.id);
+    const buRole = await prisma.business_unit_role_mapper.findFirst();
+    if (!buRole) throw new Error('Business Unit Role Mapper must be seeded first.');
+    await seedMenus(buRole.id);
   })()
     .then(() => console.log('Menu seeding completed.'))
     .catch(err => {

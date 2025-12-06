@@ -130,6 +130,19 @@ model languages {
   @@unique([code, is_deleted])
 }
 
+model genders {
+  id         String   @id @default(uuid())
+  name       String
+  code       String?  @unique
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  users      users[]
+
+  @@unique([name, is_deleted])
+}
+
 model language_translations {
   id          Int       @id @default(autoincrement())
   language_id Int
@@ -346,6 +359,8 @@ model users {
   is_pos_user              Boolean                      @default(false)
   meta                     Json?
   last_login               DateTime?
+  gender_id                String?
+  gender                   genders?                     @relation(fields: [gender_id], references: [id])
   role_id                  String
   role                     roles                        @relation(fields: [role_id], references: [id])
   organization_id          String
@@ -485,6 +500,7 @@ model business_unit {
   timeSlotDistributionMappers  time_slot_distribution_mapper[]
   schedules                    schedule[]
   voucher_applicability_scopes voucher_applicability_scope[]
+  productPricingRules          product_pricing_rule[]
 }
 
 model business_unit_role_mapper {
@@ -724,6 +740,7 @@ model time_slot_range {
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   productTimeSlots            product_time_slot[]
   productAccessRules          product_access_rule[]
+  productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
 }
 
@@ -1003,7 +1020,7 @@ model product {
 
   productRedemptions product_redemption[]
 
-  productPricingRules         product_pricing_rule[]
+  productPricingRuleProducts  product_pricing_rule_product[]
   productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
@@ -1218,13 +1235,19 @@ model product_redemption {
 }
 
 model product_pricing_rule {
-  id         Int @id @default(autoincrement())
-  product_id Int
+  id Int @id @default(autoincrement())
+
+  name        String? // Optional name for the rule
+  description String? // Optional description
 
   ruleType pricing_rule_type // DATE_RANGE, TIME_RANGE, FIXED_DATE, DAY_OF_WEEK, ALWAYS
 
   price_card_id String?
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
+
+  // Business unit restriction
+  business_unit_id String?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
   // Date/Time Controls
   validFrom          DateTime?
@@ -1233,23 +1256,43 @@ model product_pricing_rule {
   time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
   // Channel restriction
-  // channel PriceChannel?
   sale_channel_id String?
   sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
   // Priority handling
   priority    Int     @default(0)
   isStackable Boolean @default(false)
+  isBlocking  Boolean @default(false) // Blocking rule flag
 
   // Relations
-  product  product                        @relation(fields: [product_id], references: [id])
+  products product_pricing_rule_product[] // Many-to-many with products
   dates    product_pricing_rule_date[]
   weekdays product_pricing_rule_weekday[]
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("wp_product_pricing_rules")
+}
+
+// Junction table for many-to-many relationship between pricing rules and products
+model product_pricing_rule_product {
+  id                 Int  @id @default(autoincrement())
+  rule_id            Int  @map("pricing_rule_id")
+  product_id         Int  @map("product_id")
+  time_slot_range_id Int?
+
+  pricing_rule    product_pricing_rule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
+  product         product              @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  time_slot_range time_slot_range?     @relation(fields: [time_slot_range_id], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@map("wp_product_pricing_rules")
+  @@unique([rule_id, product_id])
+  @@map("wp_product_pricing_rule_products")
 }
 
 enum pricing_rule_type {

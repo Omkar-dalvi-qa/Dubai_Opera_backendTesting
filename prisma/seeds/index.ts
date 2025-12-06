@@ -27,6 +27,7 @@ import { seedProducts } from './product.seed';
 import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
+import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
@@ -68,7 +69,7 @@ async function runAllSeeds() {
       where: { code: 'ARE', is_deleted: false },
     });
 
-    console.log("country=", areCountry);
+    console.log('country=', areCountry);
 
     const dubaiCity = await prisma.city.findFirst({
       where: {
@@ -77,15 +78,15 @@ async function runAllSeeds() {
         is_deleted: false,
       },
     });
-    
-    console.log("city=", dubaiCity);
+
+    console.log('city=', dubaiCity);
 
     // Get USD currency
     const usdCurrency = await prisma.currency.findFirst({
       where: { code: 'AED', is_deleted: false },
     });
 
-    console.log("currency=", usdCurrency);
+    console.log('currency=', usdCurrency);
 
     if (!areCountry || !dubaiCity || !usdCurrency) {
       throw new Error('Required seed data (ARE country, Dubai city, or AED currency) not found');
@@ -142,6 +143,9 @@ async function runAllSeeds() {
 
     // 6.6. Seed products
     await seedProducts(organization_id, business_unit_ids);
+
+    // 6.7. Seed pricing rules (depends on products, price cards, time slots, sale channels)
+    await seedPricingRules();
 
     // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);

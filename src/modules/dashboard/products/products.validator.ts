@@ -131,28 +131,6 @@ const accessRuleSchema = Joi.object({
     .optional(),
 });
 
-const pricingRuleSchema = Joi.object({
-  rule_type: Joi.string().valid('DATE_RANGE', 'TIME_RANGE', 'DAYS', 'ALWAYS').required(),
-  price_card_id: Joi.string().uuid().required().messages({
-    'string.guid': 'price_card_id must be a valid UUID',
-    'any.required': 'price_card_id is required',
-  }),
-  priority: Joi.number().integer().min(0).optional(),
-  is_stackable_rule: Joi.boolean().optional(),
-  days_of_week: Joi.array()
-    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
-    .optional(),
-  valid_from: Joi.string().isoDate().optional(),
-  valid_to: Joi.string().isoDate().optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
-  // channel: Joi.string().valid('POS', 'KIOSK', 'WEB', 'APP').optional(),
-  sale_channel_id: Joi.string().uuid().required().messages({
-    'string.guid': 'sale_channel_id must be a valid UUID',
-    'any.required': 'sale_channel_id is required',
-  }),
-  dates: Joi.array().items(Joi.string().isoDate()).optional(),
-});
-
 const productCapacitySchema = Joi.object({
   ticket_class_id: Joi.string().uuid().required().messages({
     'string.guid': 'ticket_class_id must be a valid UUID',
@@ -193,7 +171,6 @@ export const createProductBodySchema = Joi.object({
     .min(0)
     .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
-  pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.string().uuid().optional(),
@@ -225,7 +202,6 @@ export const updateProductBodySchema = Joi.object({
     .min(0)
     .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
-  pricing_rule: Joi.array().items(pricingRuleSchema).min(0).optional(),
   product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.string().uuid().allow(null).optional(),

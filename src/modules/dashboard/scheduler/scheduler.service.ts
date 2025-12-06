@@ -11,6 +11,127 @@ import {
 } from './scheduler.types';
 
 export class SchedulerService {
+  /**
+   * Find applicable pricing rule for a product based on date, day, time slot, and sale channel
+   */
+  async findApplicablePricingRule(
+    productId: number,
+    date: Date,
+    dayOfWeek: string,
+    timeSlotId: number,
+    saleChannelId?: string,
+    businessUnitId?: string,
+  ): Promise<{ id: number; price_card_id: string | null } | null> {
+    // Build where clause for business unit
+    const businessUnitWhere = businessUnitId
+      ? {
+          OR: [{ business_unit_id: businessUnitId }, { business_unit_id: null }],
+        }
+      : { business_unit_id: null };
+
+    // Build where clause for sale channel
+    const saleChannelWhere = saleChannelId
+      ? {
+          OR: [{ sale_channel_id: saleChannelId }, { sale_channel_id: null }],
+        }
+      : { sale_channel_id: null };
+
+    // Get all active pricing rules for this product
+    const pricingRules = await prisma.product_pricing_rule.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        products: {
+          some: {
+            product_id: productId,
+          },
+        },
+        ...businessUnitWhere,
+        ...saleChannelWhere,
+      },
+      include: {
+        products: {
+          where: {
+            product_id: productId,
+          },
+        },
+        dates: true,
+        weekdays: true,
+        time_slot_range: true,
+      },
+      orderBy: {
+        priority: 'desc', // Higher priority first
+      },
+    });
+
+    // Filter rules based on their type and conditions
+    const applicableRules = pricingRules.filter(rule => {
+      // Check rule type conditions
+      switch (rule.ruleType) {
+        case 'ALWAYS':
+          // Always applies if product matches
+          return true;
+
+        case 'DATE_RANGE':
+          // Check if date falls within validFrom and validTo
+          if (!rule.validFrom || !rule.validTo) return false;
+          const scheduleDate = new Date(date);
+          scheduleDate.setHours(0, 0, 0, 0);
+          const validFrom = new Date(rule.validFrom);
+          validFrom.setHours(0, 0, 0, 0);
+          const validTo = new Date(rule.validTo);
+          validTo.setHours(23, 59, 59, 999);
+          return scheduleDate >= validFrom && scheduleDate <= validTo;
+
+        case 'FIXED_DATE':
+          // Check if date matches any of the fixed dates
+          if (!rule.dates || rule.dates.length === 0) return false;
+          const scheduleDateStr = date.toISOString().split('T')[0];
+          return rule.dates.some(ruleDate => {
+            const ruleDateStr = new Date(ruleDate.date).toISOString().split('T')[0];
+            return scheduleDateStr === ruleDateStr;
+          });
+
+        case 'DAYS':
+          // Check if day of week matches
+          if (!rule.weekdays || rule.weekdays.length === 0) return false;
+          // dayOfWeek is already in format "MON", "TUE", etc. from the schedule creation
+          return rule.weekdays.some(weekday => weekday.dayOfWeek === dayOfWeek);
+
+        case 'TIME_RANGE':
+          // Check if time slot matches
+          if (!rule.time_slot_range_id) return false;
+          return rule.time_slot_range_id === timeSlotId;
+
+        default:
+          return false;
+      }
+    });
+
+    // If blocking rule found, return it immediately (blocking rules take precedence)
+    const blockingRule = applicableRules.find(rule => rule.isBlocking);
+    if (blockingRule) {
+      return {
+        id: blockingRule.id,
+        price_card_id: blockingRule.price_card_id,
+      };
+    }
+
+    // Otherwise, return the first applicable rule (highest priority)
+    if (applicableRules.length > 0) {
+      const firstRule = applicableRules[0];
+      if (firstRule) {
+        return {
+          id: firstRule.id,
+          price_card_id: firstRule.price_card_id,
+        };
+      }
+    }
+
+    // No applicable rule found
+    return null;
+  }
+
   async getSchedules(query: GetSchedulesQuery): Promise<ScheduleWithDetails[]> {
     const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = query;
 
@@ -380,6 +501,16 @@ export class SchedulerService {
       if (days_of_week.includes(dayOfWeek)) {
         // For each selected time slot, create a schedule entry
         for (const timeSlotId of time_slots) {
+          // Check for applicable pricing rule for this specific date, day, time slot combination
+          const applicablePricingRule = await this.findApplicablePricingRule(
+            parseInt(product_id),
+            new Date(currentDate),
+            dayOfWeek,
+            timeSlotId,
+            sale_channel_id,
+            business_unit_id,
+          );
+
           const scheduleData: any = {
             business_unit_id,
             product_id,
@@ -392,11 +523,25 @@ export class SchedulerService {
           if (sale_channel_id) {
             scheduleData.sale_channel_id = sale_channel_id;
           }
-          if (pricing_rule_id !== undefined) {
-            scheduleData.pricing_rule_id = pricing_rule_id;
-          }
-          if (priceCardId) {
-            scheduleData.price_card_id = priceCardId;
+
+          // If pricing rule found, use it; otherwise use manually provided pricing_rule_id or fallback to product price card
+          if (applicablePricingRule) {
+            scheduleData.pricing_rule_id = applicablePricingRule.id;
+            // Use price card from pricing rule if available
+            if (applicablePricingRule.price_card_id) {
+              scheduleData.price_card_id = applicablePricingRule.price_card_id;
+            } else if (priceCardId) {
+              // Fallback to product price card if pricing rule doesn't have one
+              scheduleData.price_card_id = priceCardId;
+            }
+          } else {
+            // No pricing rule found - use existing logic
+            if (pricing_rule_id !== undefined) {
+              scheduleData.pricing_rule_id = pricing_rule_id;
+            }
+            if (priceCardId) {
+              scheduleData.price_card_id = priceCardId;
+            }
           }
 
           scheduleEntries.push(scheduleData);
@@ -951,5 +1096,239 @@ export class SchedulerService {
     });
 
     return schedule;
+  }
+
+  /**
+   * Update existing schedules to apply pricing rules
+   * This is called when a pricing rule is created or updated
+   */
+  async updateSchedulesForPricingRule(pricingRuleId: number): Promise<{ updatedCount: number }> {
+    // Get the pricing rule with all its details
+    const pricingRule = await prisma.product_pricing_rule.findUnique({
+      where: { id: pricingRuleId },
+      include: {
+        products: {
+          include: {
+            product: true,
+          },
+        },
+        dates: true,
+        weekdays: true,
+        time_slot_range: true,
+      },
+    });
+
+    if (!pricingRule || !pricingRule.is_active || pricingRule.is_deleted) {
+      return { updatedCount: 0 };
+    }
+
+    // Get all product IDs from this rule
+    const productIds = pricingRule.products.map(p => p.product_id);
+
+    if (productIds.length === 0) {
+      return { updatedCount: 0 };
+    }
+
+    // Build where clause based on rule type
+    const whereClause: any = {
+      product_id: { in: productIds.map(String) },
+      is_deleted: false,
+    };
+
+    // Add business unit filter if rule has one
+    // If rule has business_unit_id, only match schedules with that business unit
+    // If rule has null business_unit_id, match all business units (don't add filter)
+    if (pricingRule.business_unit_id) {
+      whereClause.business_unit_id = pricingRule.business_unit_id;
+    }
+
+    // Add sale channel filter if rule has one
+    if (pricingRule.sale_channel_id) {
+      whereClause.sale_channel_id = pricingRule.sale_channel_id;
+    }
+
+    // Add filters based on rule type
+    switch (pricingRule.ruleType) {
+      case 'ALWAYS':
+        // Apply to all schedules for these products
+        break;
+
+      case 'DATE_RANGE':
+        if (pricingRule.validFrom && pricingRule.validTo) {
+          whereClause.date = {
+            gte: new Date(pricingRule.validFrom),
+            lte: new Date(pricingRule.validTo),
+          };
+        } else {
+          return { updatedCount: 0 };
+        }
+        break;
+
+      case 'FIXED_DATE':
+        if (pricingRule.dates && pricingRule.dates.length > 0) {
+          const fixedDates = pricingRule.dates.map(d => new Date(d.date));
+          whereClause.date = {
+            in: fixedDates,
+          };
+        } else {
+          return { updatedCount: 0 };
+        }
+        break;
+
+      case 'DAYS':
+        if (pricingRule.weekdays && pricingRule.weekdays.length > 0) {
+          const days = pricingRule.weekdays.map(w => w.dayOfWeek);
+          whereClause.days_of_week = { in: days };
+        } else {
+          return { updatedCount: 0 };
+        }
+        break;
+
+      case 'TIME_RANGE':
+        if (pricingRule.time_slot_range_id) {
+          whereClause.time_slots = pricingRule.time_slot_range_id;
+        } else {
+          return { updatedCount: 0 };
+        }
+        break;
+
+      default:
+        return { updatedCount: 0 };
+    }
+
+    // Find all matching schedules
+    const matchingSchedules = await prisma.schedule.findMany({
+      where: whereClause,
+      select: {
+        id: true,
+        product_id: true,
+        date: true,
+        days_of_week: true,
+        time_slots: true,
+        sale_channel_id: true,
+        business_unit_id: true,
+      },
+    });
+
+    if (matchingSchedules.length === 0) {
+      return { updatedCount: 0 };
+    }
+
+    // For each matching schedule, check if this rule should apply
+    // (considering priority and blocking rules)
+    let updatedCount = 0;
+
+    for (const schedule of matchingSchedules) {
+      const dayOfWeek = schedule.days_of_week;
+      const scheduleDate = new Date(schedule.date);
+      const timeSlotId = schedule.time_slots;
+
+      // Check if this rule applies to this specific schedule
+      const applicableRule = await this.findApplicablePricingRule(
+        parseInt(schedule.product_id),
+        scheduleDate,
+        dayOfWeek,
+        timeSlotId,
+        schedule.sale_channel_id || undefined,
+        schedule.business_unit_id,
+      );
+
+      // If this rule is the applicable one, update the schedule
+      if (applicableRule && applicableRule.id === pricingRuleId) {
+        const updateData: any = {
+          pricing_rule_id: pricingRuleId,
+        };
+
+        // Update price card if rule has one
+        if (pricingRule.price_card_id) {
+          updateData.price_card_id = pricingRule.price_card_id;
+        }
+
+        await prisma.schedule.update({
+          where: { id: schedule.id },
+          data: updateData,
+        });
+
+        updatedCount++;
+      }
+    }
+
+    return { updatedCount };
+  }
+
+  /**
+   * Re-evaluate all schedules for a product to apply the best pricing rules
+   * This is useful when pricing rules are updated or new ones are added
+   */
+  async reapplyPricingRulesForProduct(productId: number): Promise<{ updatedCount: number }> {
+    // Get all active schedules for this product
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: String(productId),
+      },
+      select: {
+        id: true,
+        product_id: true,
+        date: true,
+        days_of_week: true,
+        time_slots: true,
+        sale_channel_id: true,
+      },
+    });
+
+    let updatedCount = 0;
+
+    for (const schedule of schedules) {
+      const dayOfWeek = schedule.days_of_week;
+      const scheduleDate = new Date(schedule.date);
+      const timeSlotId = schedule.time_slots;
+
+      // Find the best applicable pricing rule
+      const applicableRule = await this.findApplicablePricingRule(
+        parseInt(schedule.product_id),
+        scheduleDate,
+        dayOfWeek,
+        timeSlotId,
+        schedule.sale_channel_id || undefined,
+      );
+
+      if (applicableRule) {
+        // Get the pricing rule to get price_card_id
+        const pricingRule = await prisma.product_pricing_rule.findUnique({
+          where: { id: applicableRule.id },
+          select: {
+            id: true,
+            price_card_id: true,
+          },
+        });
+
+        if (pricingRule) {
+          const updateData: any = {
+            pricing_rule_id: pricingRule.id,
+          };
+
+          if (pricingRule.price_card_id) {
+            updateData.price_card_id = pricingRule.price_card_id;
+          }
+
+          await prisma.schedule.update({
+            where: { id: schedule.id },
+            data: updateData,
+          });
+
+          updatedCount++;
+        }
+      } else {
+        // No pricing rule found - clear pricing_rule_id but keep existing price_card_id
+        await prisma.schedule.update({
+          where: { id: schedule.id },
+          data: {
+            pricing_rule_id: null,
+          },
+        });
+      }
+    }
+
+    return { updatedCount };
   }
 }
