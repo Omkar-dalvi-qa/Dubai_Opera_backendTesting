@@ -16,7 +16,7 @@ export class PricingRuleService {
   }
 
   async getAllPricingRules(params: GetAllPricingRulesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all} = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -364,7 +364,7 @@ export class PricingRuleService {
     }
 
     // Update the rule
-    const rule = await prisma.product_pricing_rule.update({
+     await prisma.product_pricing_rule.update({
       where: { id },
       data: {
         name: ruleData.name,

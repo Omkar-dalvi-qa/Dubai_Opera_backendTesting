@@ -51,7 +51,7 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
   for (const employmentType of employmentTypes) {
     try {
       // Check for existing employment type without is_deleted filter to catch all records
-      const existing = await prisma.employmentType.findFirst({
+      const existing = await prisma.employment_type.findFirst({
         where: {
           organization_id,
           name: employmentType.name,
@@ -59,7 +59,7 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
       });
 
       if (existing) {
-        await prisma.employmentType.update({
+        await prisma.employment_type.update({
           where: { id: existing.id },
           data: {
             description: employmentType.description,
@@ -69,7 +69,7 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
         });
         updatedCount++;
       } else {
-        await prisma.employmentType.create({
+        await prisma.employment_type.create({
           data: {
             organization_id,
             name: employmentType.name,

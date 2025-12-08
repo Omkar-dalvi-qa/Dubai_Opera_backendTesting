@@ -431,7 +431,7 @@ export class VoucherService {
     }
 
     async validateVoucher(payload: any) {
-        const { code, amount, items, channel_type_id, date } = payload;
+        const { code } = payload;
 
         const voucher = await prisma.voucher.findFirst({
             where: { code, is_deleted: false },
