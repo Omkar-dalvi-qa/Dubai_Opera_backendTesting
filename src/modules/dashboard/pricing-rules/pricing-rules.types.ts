@@ -5,6 +5,7 @@ export interface GetAllPricingRulesParams {
   sort?: string;
   is_all?: boolean;
   is_limited?: boolean;
+  filters?: Record<string, unknown>;
 }
 
 export interface CreatePricingRulePayload {

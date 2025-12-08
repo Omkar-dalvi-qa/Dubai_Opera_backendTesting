@@ -36,7 +36,7 @@ import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
 import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-type.route';
-import genderRoute from '@/modules/dashboard/gender/gender.route';
+
 import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.route';
 import categoryRoute from '@/modules/dashboard/category/categories.route';
 const router = Router();
@@ -78,7 +78,7 @@ router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);
-router.use('/genders', genderRoute);
+
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 

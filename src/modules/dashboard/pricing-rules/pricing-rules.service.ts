@@ -16,15 +16,25 @@ export class PricingRuleService {
   }
 
   async getAllPricingRules(params: GetAllPricingRulesParams) {
-    const { page, limit, search, sort, is_all} = params;
+    const { page, limit, search, sort, is_all, filters } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
+    // Merge search, sort, and filters for buildPrismaQuery
+    // Filters should contain filter keys like business_unit_id, sale_channel_id, etc.
+    const queryParams = { 
+      search, 
+      sort, 
+      ...(filters && typeof filters === 'object' ? filters : {}) 
+    };
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: queryParams,
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'ruleType', field: 'ruleType', type: 'string' },
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
+        { key: 'sale_channel_id', field: 'sale_channel_id', type: 'string' },
       ],
       sortFields: [
         { key: 'created_at', field: 'createdAt' },
@@ -105,6 +115,20 @@ export class PricingRuleService {
       },
     };
 
+    // Fetch filter options
+    const [businessUnits, saleChannels] = await Promise.all([
+      prisma.business_unit.findMany({
+        where: { is_deleted: false, is_active: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.sale_channel.findMany({
+        where: { is_deleted: false, is_active: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
     const [pricingRules, total] = await Promise.all([
       prisma.product_pricing_rule.findMany({
         skip,
@@ -171,6 +195,24 @@ export class PricingRuleService {
               { label: 'Days', value: 'DAYS' },
               { label: 'Always', value: 'ALWAYS' },
             ],
+          },
+          {
+            key: 'business_unit_id',
+            label: 'Business Unit',
+            type: 'string',
+            options: businessUnits.map(bu => ({
+              label: bu.name,
+              value: bu.id,
+            })),
+          },
+          {
+            key: 'sale_channel_id',
+            label: 'Sales Channel',
+            type: 'string',
+            options: saleChannels.map(sc => ({
+              label: sc.name,
+              value: sc.id,
+            })),
           },
         ],
       },

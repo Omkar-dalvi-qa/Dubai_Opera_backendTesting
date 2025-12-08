@@ -22,21 +22,20 @@ export class SchedulerService {
     saleChannelId?: string,
     businessUnitId?: string,
   ): Promise<{ id: number; price_card_id: string | null } | null> {
-    // Build where clause for business unit
-    const businessUnitWhere = businessUnitId
-      ? {
-          OR: [{ business_unit_id: businessUnitId }, { business_unit_id: null }],
-        }
-      : { business_unit_id: null };
+    // Get the product_time_slot to check time_slot_range_id for matching
+    const productTimeSlot = await prisma.product_time_slot.findUnique({
+      where: { id: timeSlotId },
+      select: { time_slot_range_id: true },
+    });
 
-    // Build where clause for sale channel
-    const saleChannelWhere = saleChannelId
-      ? {
-          OR: [{ sale_channel_id: saleChannelId }, { sale_channel_id: null }],
-        }
-      : { sale_channel_id: null };
+    if (!productTimeSlot) {
+      console.warn(`Product time slot ${timeSlotId} not found`);
+      return null;
+    }
 
     // Get all active pricing rules for this product
+    // We'll filter by business unit, sale channel, and time slot in the application logic
+    // to handle null values properly (null means "applies to all")
     const pricingRules = await prisma.product_pricing_rule.findMany({
       where: {
         is_active: true,
@@ -46,8 +45,6 @@ export class SchedulerService {
             product_id: productId,
           },
         },
-        ...businessUnitWhere,
-        ...saleChannelWhere,
       },
       include: {
         products: {
@@ -64,9 +61,31 @@ export class SchedulerService {
       },
     });
 
-    // Filter rules based on their type and conditions
+    // Filter rules based on business unit, sale channel, time slot, and their type/conditions
     const applicableRules = [];
     for (const rule of pricingRules) {
+      // First check if rule matches business unit and sale channel
+      // null values mean "applies to all"
+      if (businessUnitId && rule.business_unit_id && rule.business_unit_id !== businessUnitId) {
+        continue; // Skip this rule - business unit doesn't match
+      }
+      
+      if (saleChannelId && rule.sale_channel_id && rule.sale_channel_id !== saleChannelId) {
+        continue; // Skip this rule - sale channel doesn't match
+      }
+
+      // Check if rule applies to this specific time slot
+      // The product_pricing_rule_product junction table can have a time_slot_range_id
+      // null means "applies to all time slots for this product"
+      const productRuleEntry = rule.products.find(p => p.product_id === productId);
+      if (productRuleEntry) {
+        // If the rule has a specific time_slot_range_id, it must match
+        if (productRuleEntry.time_slot_range_id !== null && 
+            productRuleEntry.time_slot_range_id !== productTimeSlot.time_slot_range_id) {
+          continue; // Skip this rule - time slot doesn't match
+        }
+      }
+
       let isApplicable = false;
 
       // Check rule type conditions
@@ -117,15 +136,11 @@ export class SchedulerService {
         case 'TIME_RANGE':
           // Check if time slot matches - timeSlotId is now product_time_slot.id
           // For TIME_RANGE rules, we compare the product_time_slot's time_slot_range_id
+          // We already have productTimeSlot from above
           if (!rule.time_slot_range_id) {
             isApplicable = false;
           } else {
-            // Get the product_time_slot to check its time_slot_range_id
-            const productTimeSlot = await prisma.product_time_slot.findUnique({
-              where: { id: timeSlotId },
-              select: { time_slot_range_id: true },
-            });
-            isApplicable = productTimeSlot?.time_slot_range_id === rule.time_slot_range_id;
+            isApplicable = productTimeSlot.time_slot_range_id === rule.time_slot_range_id;
           }
           break;
 
@@ -181,8 +196,11 @@ export class SchedulerService {
       where.sale_channel_id = sale_channel_id;
     }
 
-    if (product_id) {
-      where.product_id = parseInt(product_id);
+    if (product_id && product_id.trim() !== '') {
+      const parsedProductId = parseInt(product_id);
+      if (!isNaN(parsedProductId) && parsedProductId > 0) {
+        where.product_id = parsedProductId;
+      }
     }
 
     if (date_from && date_to) {
@@ -528,6 +546,13 @@ export class SchedulerService {
             sale_channel_id,
             business_unit_id,
           );
+
+          // Log for debugging
+          if (applicablePricingRule) {
+            console.log(
+              `[Schedule Creation] Found applicable pricing rule ${applicablePricingRule.id} for product ${product_id}, date ${currentDate.toISOString().split('T')[0]}, day ${dayOfWeek}, timeSlot ${timeSlotId}, business_unit ${business_unit_id}, sale_channel ${sale_channel_id}`,
+            );
+          }
 
           const scheduleData: any = {
             business_unit_id,
