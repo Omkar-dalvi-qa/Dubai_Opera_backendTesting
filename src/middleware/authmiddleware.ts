@@ -3,10 +3,8 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
 import { checkUserDataScope } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
-import { AuthService } from '@/modules/auth/auth.service';
-import { UserProperty } from '@/modules/auth/auth.types';
 
-const authService = new AuthService();
+
 
 export interface AuthenticatedRequest extends Request {
   user?: any;

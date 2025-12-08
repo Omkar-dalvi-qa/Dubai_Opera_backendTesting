@@ -1,6 +1,4 @@
 import { Router } from 'express';
-// import aggregatorRoutes from '@/modules/dashboard/aggregator/aggregators.route';
-import authRoutes from '@/modules/dashboard/auth/auth.route';
 import categoryRoutes from '@/modules/dashboard/category/categories.route';
 import businessUnitRoutes from '@/modules/dashboard/business-unit/business-unit.route';
 import locationRoutes from '@/modules/dashboard/location/location.route';
