@@ -2380,8 +2380,8 @@ model pos_session {
   user_id String
   user    users  @relation(fields: [user_id], references: [id])
 
-  business_unit_id String
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+  business_unit_id String?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
   location_id String?
   location    location? @relation(fields: [location_id], references: [id])
@@ -2423,8 +2423,8 @@ model pos_session_balance {
   quantity           Int
   total_amount       Decimal? @db.Decimal(10, 2)
 
-  currency_id String
-  currency    currency @relation(fields: [currency_id], references: [id])
+  currency_id String?
+  currency    currency? @relation(fields: [currency_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

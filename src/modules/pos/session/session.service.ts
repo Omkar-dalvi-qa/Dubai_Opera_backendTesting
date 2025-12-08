@@ -3,10 +3,42 @@ import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { StartSessionPayload, calculateClosingBalancePayload } from './session.types';
 
-
-
 export class SessionService {
-  async getDenominationByCountryId(country_id: string): Promise<any> {
+  async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
+    const { organization } = user.data_scope;
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        organization_id: organization,
+        user_id: user.id,
+        // business_unit_id: business_unit,
+        // location_id: location,
+        // sub_location_id: sub_location,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    return session;
+  }
+  async getDenomination(user: AuthenticatedRequest['user']): Promise<any> {
+    const { organization } = user.data_scope;
+
+    const organizationdetails = await prisma.organization.findFirst({
+      where: {
+        id: organization,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        country_id: true,
+      },
+    });
+
+    if (!organization) {
+      throw new Error('Country not found');
+    }
+
+    const country_id = organizationdetails?.country_id;
+
     if (!country_id) {
       throw new Error('Country ID is required');
     }
@@ -54,38 +86,40 @@ export class SessionService {
     payload: StartSessionPayload,
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
-    if (!payload.business_unit_id) {
-      throw new Error('Business unit ID is required');
-    }
+    // if (!payload.business_unit_id) {
+    //   throw new Error('Business unit ID is required');
+    // }
 
-    const { organization, business_unit, location, sub_location } = user.data_scope;
+    const { organization } = user.data_scope;
 
-    if (!business_unit || !business_unit.includes(payload.business_unit_id)) {
-      throw new Error('Business unit is required');
-    }
+    // const business_unit_id = business_unit[0];
 
-    if (location && !location.includes(payload.location_id)) {
-      throw new Error('Location not found');
-    }
+    // if (!business_unit || !business_unit.includes(payload.business_unit_id)) {
+    //   throw new Error('Business unit is required');
+    // }
 
-    if (sub_location && !sub_location.includes(payload.sub_location_id)) {
-      throw new Error('Sub location not found');
-    }
+    // if (location && !location.includes(payload.location_id)) {
+    //   throw new Error('Location not found');
+    // }
 
-    if (!payload.currency_id) {
-      throw new Error('Currency ID is required');
-    }
+    // if (sub_location && !sub_location.includes(payload.sub_location_id)) {
+    //   throw new Error('Sub location not found');
+    // }
 
-    const existingCurrency = await prisma.currency.findFirst({
-      where: {
-        id: payload.currency_id,
-        is_deleted: false,
-        is_active: true,
-      },
-    });
-    if (!existingCurrency) {
-      throw new Error('Currency not found');
-    }
+    // if (!payload.currency_id) {
+    //   throw new Error('Currency ID is required');
+    // }
+
+    // const existingCurrency = await prisma.currency.findFirst({
+    //   where: {
+    //     id: payload.currency_id,
+    //     is_deleted: false,
+    //     is_active: true,
+    //   },
+    // });
+    // if (!existingCurrency) {
+    //   throw new Error('Currency not found');
+    // }
 
     if (
       !payload.opening_balance_denominations ||
@@ -104,9 +138,9 @@ export class SessionService {
         data: {
           organization_id: organization,
           user_id: user.id,
-          business_unit_id: payload.business_unit_id,
-          location_id: payload.location_id || null,
-          sub_location_id: payload.sub_location_id || null,
+          // business_unit_id: payload.business_unit_id,
+          // location_id: payload.location_id || null,
+          // sub_location_id: payload.sub_location_id || null,
           start_time: new Date(),
           opening_balance_total: openingBalanceTotal,
           posSessionBalances: {
@@ -114,7 +148,7 @@ export class SessionService {
               balance_type: BalanceType.OPENING,
               denomination_value: denomination.denomination_value,
               quantity: denomination.quantity,
-              currency_id: payload.currency_id,
+              // currency_id: payload.currency_id,
               total_amount: denomination.denomination_value * denomination.quantity,
             })),
           },

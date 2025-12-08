@@ -43,7 +43,7 @@ import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.rout
 import categoryRoute from '@/modules/dashboard/category/categories.route';
 const router = Router();
 
-router.use('/auth', authRoutes);
+// router.use('/auth', authRoutes);
 router.use('/roles', rolesRoutes);
 router.use('/users', usersRoutes);
 router.use('/organizations', organizationsRoutes);

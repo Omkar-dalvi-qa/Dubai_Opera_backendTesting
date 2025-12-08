@@ -12,6 +12,7 @@ export interface LoginResponse {
     mobile: string | null;
     first_name: string | null;
     last_name: string | null;
+    is_pos_user: boolean;
     role: {
       id: string;
       name: string;

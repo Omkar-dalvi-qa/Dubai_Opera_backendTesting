@@ -33,6 +33,7 @@ export class AuthService {
         password_hash: true,
         is_active: true,
         is_verified: true,
+        is_pos_user: true,
         role: {
           select: {
             id: true,
@@ -85,7 +86,7 @@ export class AuthService {
 
     return {
       token,
-      user: userResponse,
+      user: { ...userResponse, is_pos_user: user.is_pos_user },
       mode: config.NODE_ENV,
     };
   }
