@@ -3,11 +3,15 @@ import { Router } from 'express';
 import SessionRoute from './session/session.route';
 import CommonRoute from './common/common.route';
 import DenominationRoute from './denomination/denomination.route';
+import ScheduleRoute from './schedule/schedule.route';
+import ProductRoute from './product/product.route';
 
 const router = Router();
 
 router.use('/session', SessionRoute);
 router.use('/denomination', DenominationRoute);
 router.use('/common', CommonRoute);
+router.use('/schedule', ScheduleRoute);
+router.use('/product', ProductRoute);
 
 export default router;
