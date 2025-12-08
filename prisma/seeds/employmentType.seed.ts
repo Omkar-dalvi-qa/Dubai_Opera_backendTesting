@@ -50,8 +50,8 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
 
   for (const employmentType of employmentTypes) {
     try {
-      // Check for existing non-deleted employment type first
-      const existingActive = await prisma.employment_type.findFirst({
+      // Check for existing employment type without is_deleted filter to catch all records
+      const existing = await prisma.employment_type.findFirst({
         where: {
           organization_id,
           name: employmentType.name,
@@ -59,10 +59,9 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
         },
       });
 
-      if (existingActive) {
-        // Update existing active record
+      if (existing) {
         await prisma.employment_type.update({
-          where: { id: existingActive.id },
+          where: { id: existing.id },
           data: {
             description: employmentType.description,
             is_active: employmentType.is_active,
@@ -70,39 +69,38 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
         });
         updatedCount++;
       } else {
-        // Check if there's a deleted record with the same name
-        const existingDeleted = await prisma.employment_type.findFirst({
-          where: {
+        await prisma.employment_type.create({
+          data: {
             organization_id,
             name: employmentType.name,
             is_deleted: true,
           },
         });
 
-        if (existingDeleted) {
-          // Restore the deleted record
-          await prisma.employment_type.update({
-            where: { id: existingDeleted.id },
-            data: {
-              description: employmentType.description,
-              is_active: employmentType.is_active,
-              is_deleted: false,
-            },
-          });
-          updatedCount++;
-        } else {
-          // Create new record
-          await prisma.employment_type.create({
-            data: {
-              organization_id,
-              name: employmentType.name,
-              description: employmentType.description,
-              is_active: employmentType.is_active,
-              is_deleted: false,
-            },
-          });
-          createdCount++;
-        }
+        // if (existingDeleted) {
+        //   // Restore the deleted record
+        //   await prisma.employment_type.update({
+        //     where: { id: existingDeleted.id },
+        //     data: {
+        //       description: employmentType.description,
+        //       is_active: employmentType.is_active,
+        //       is_deleted: false,
+        //     },
+        //   });
+        //   updatedCount++;
+        // } else {
+        //   // Create new record
+        //   await prisma.employment_type.create({
+        //     data: {
+        //       organization_id,
+        //       name: employmentType.name,
+        //       description: employmentType.description,
+        //       is_active: employmentType.is_active,
+        //       is_deleted: false,
+        //     },
+        //   });
+        //   createdCount++;
+        // }
       }
     } catch (error) {
       console.error(`❌ Error seeding employment type ${employmentType.name}:`, error);

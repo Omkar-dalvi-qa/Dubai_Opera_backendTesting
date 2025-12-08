@@ -4,22 +4,18 @@ import { prisma } from '../../src/config/prisma';
 const getDate = (daysFromNow: number): string => {
   const date = new Date();
   date.setDate(date.getDate() + daysFromNow);
-  return date.toISOString().split('T')[0];
+  const isoString = date.toISOString();
+  const datePart = isoString.split('T')[0];
+  return datePart || isoString.substring(0, 10);
 };
 
 async function seedPricingRules() {
-  console.log(
-    '🌱 Seeding Pricing Rules with all permutations (including Business Units and Sales Channels)...\n',
-  );
-
   try {
     // Delete all existing pricing rules first
-    console.log('🗑️  Deleting existing pricing rules...');
     await prisma.product_pricing_rule_product.deleteMany({});
     await prisma.product_pricing_rule_date.deleteMany({});
     await prisma.product_pricing_rule_weekday.deleteMany({});
     await prisma.product_pricing_rule.deleteMany({});
-    console.log('✅ Existing pricing rules deleted\n');
 
     // Fetch available data
     const products = await prisma.product.findMany({
@@ -48,17 +44,14 @@ async function seedPricingRules() {
     });
 
     if (products.length < 2) {
-      console.log('❌ Need at least 2 products to create combinations');
       return;
     }
 
     if (businessUnits.length === 0) {
-      console.log('❌ Need at least 1 business unit to create pricing rules');
       return;
     }
 
     if (saleChannels.length === 0) {
-      console.log('❌ Need at least 1 sale channel to create pricing rules');
       return;
     }
 
@@ -87,20 +80,8 @@ async function seedPricingRules() {
     });
 
     if (productsForSeeding.length < 2) {
-      console.log('❌ Need at least 2 products from selected business units');
       return;
     }
-
-    const product1Id = productsForSeeding[0].id;
-    const product2Id = productsForSeeding[1].id;
-    const product1BU = productsForSeeding[0].business_unit_id;
-    const product2BU = productsForSeeding[1].business_unit_id;
-
-    console.log(`📦 Using Products: ${productsForSeeding.map(p => p.name).join(', ')}`);
-    console.log(`🏢 Business Units: ${selectedBusinessUnits.map(bu => bu.name).join(', ')}`);
-    console.log(`💳 Price Cards: ${priceCards.length}`);
-    console.log(`⏰ Time Slots: ${timeSlots.length}`);
-    console.log(`🛒 Sale Channels: ${saleChannels.length}\n`);
 
     let ruleCount = 0;
 
@@ -113,7 +94,11 @@ async function seedPricingRules() {
 
       const buProductIds = buProducts.map(p => p.id);
       const buProduct1Id = buProductIds[0];
-      const buProduct2Id = buProductIds[1] || buProductIds[0]; // Use same product if only one
+      const buProduct2Id = buProductIds[1] || buProductIds[0];
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available // Use same product if only one
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available
 
       for (const priceCard of priceCards.slice(0, 5)) {
         // Limit to first 5 price cards to avoid too many combinations
@@ -139,7 +124,6 @@ async function seedPricingRules() {
             },
           });
           ruleCount++;
-          console.log(`✅ Created: ${rule1.name} (ID: ${rule1.id})`);
 
           // Product 2 only (if available)
           if (buProduct2Id !== buProduct1Id) {
@@ -162,8 +146,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule2.name} (ID: ${rule2.id})`);
-
             // Both products
             const rule3 = await prisma.product_pricing_rule.create({
               data: {
@@ -184,7 +166,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule3.name} (ID: ${rule3.id})`);
           }
         }
       }
@@ -205,6 +186,8 @@ async function seedPricingRules() {
       const buProductIds = buProducts.map(p => p.id);
       const buProduct1Id = buProductIds[0];
       const buProduct2Id = buProductIds[1] || buProductIds[0];
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available
 
       for (const priceCard of priceCards.slice(0, 3)) {
         for (const saleChannel of saleChannels.slice(0, 3)) {
@@ -231,7 +214,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule1.name} (ID: ${rule1.id})`);
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
@@ -256,8 +238,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule2.name} (ID: ${rule2.id})`);
-
               // Both products
               const rule3 = await prisma.product_pricing_rule.create({
                 data: {
@@ -280,7 +260,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule3.name} (ID: ${rule3.id})`);
             }
           }
         }
@@ -303,6 +282,8 @@ async function seedPricingRules() {
       const buProductIds = buProducts.map(p => p.id);
       const buProduct1Id = buProductIds[0];
       const buProduct2Id = buProductIds[1] || buProductIds[0];
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available
 
       for (const priceCard of priceCards.slice(0, 3)) {
         for (const saleChannel of saleChannels.slice(0, 3)) {
@@ -332,7 +313,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule1.name} (ID: ${rule1.id})`);
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
@@ -360,8 +340,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule2.name} (ID: ${rule2.id})`);
-
               // Both products
               const rule3 = await prisma.product_pricing_rule.create({
                 data: {
@@ -387,7 +365,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule3.name} (ID: ${rule3.id})`);
             }
           }
         }
@@ -403,6 +380,8 @@ async function seedPricingRules() {
       const buProductIds = buProducts.map(p => p.id);
       const buProduct1Id = buProductIds[0];
       const buProduct2Id = buProductIds[1] || buProductIds[0];
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available
 
       for (const priceCard of priceCards.slice(0, 3)) {
         for (const saleChannel of saleChannels.slice(0, 3)) {
@@ -429,7 +408,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule1.name} (ID: ${rule1.id})`);
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
@@ -453,8 +431,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule2.name} (ID: ${rule2.id})`);
-
               // Both products
               const rule3 = await prisma.product_pricing_rule.create({
                 data: {
@@ -476,7 +452,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule3.name} (ID: ${rule3.id})`);
             }
           }
         }
@@ -501,6 +476,8 @@ async function seedPricingRules() {
       const buProductIds = buProducts.map(p => p.id);
       const buProduct1Id = buProductIds[0];
       const buProduct2Id = buProductIds[1] || buProductIds[0];
+
+      if (!buProduct1Id || !buProduct2Id) continue; // Skip if no products available
 
       for (const priceCard of priceCards.slice(0, 3)) {
         for (const saleChannel of saleChannels.slice(0, 3)) {
@@ -530,7 +507,6 @@ async function seedPricingRules() {
               },
             });
             ruleCount++;
-            console.log(`✅ Created: ${rule1.name} (ID: ${rule1.id})`);
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
@@ -558,9 +534,7 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule2.name} (ID: ${rule2.id})`);
-
-              // Both products
+              //                   // Both products
               const rule3 = await prisma.product_pricing_rule.create({
                 data: {
                   name: `Days - ${businessUnit.name} - ${priceCard.name} - ${dayCombo.name} - ${saleChannel.name} - Both Products`,
@@ -585,7 +559,6 @@ async function seedPricingRules() {
                 },
               });
               ruleCount++;
-              console.log(`✅ Created: ${rule3.name} (ID: ${rule3.id})`);
             }
           }
         }

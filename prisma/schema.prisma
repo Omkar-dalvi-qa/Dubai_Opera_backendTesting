@@ -898,6 +898,7 @@ model product_time_slot {
   product            product         @relation(fields: [product_id], references: [id])
   time_slot_range_id Int
   time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
+  schedules          schedule[]
   is_active          Boolean         @default(true)
   is_deleted         Boolean         @default(false)
   created_at         DateTime        @default(now())
@@ -908,10 +909,10 @@ model schedule {
   id               String   @id @default(uuid())
   business_unit_id String
   sale_channel_id  String?
-  product_id       String
+  product_id       Int
   date             DateTime
   days_of_week     String // Single day code like "MON"
-  time_slots       Int // Single time slot ID like 1
+  time_slots       String // Product time slot ID
   pricing_rule_id  Int?
   price_card_id    String?
   is_active        Boolean  @default(true)
@@ -921,6 +922,9 @@ model schedule {
   business_unit   business_unit             @relation(fields: [business_unit_id], references: [id])
   sale_channel    sale_channel?             @relation(fields: [sale_channel_id], references: [id])
   price_card      price_card?               @relation(fields: [price_card_id], references: [id])
+  product         product                   @relation(fields: [product_id], references: [id])
+  product_time_slot product_time_slot        @relation(fields: [time_slots], references: [id])
+  // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
   price_overrides schedule_price_override[]
   reservations    reservation[]
   tickets         ticket[]
@@ -978,6 +982,18 @@ model category {
   @@unique([slug, is_deleted])
 }
 
+model product_category {
+  id          Int      @id @default(autoincrement())
+  product_id  Int
+  category_id String
+  product     product  @relation(fields: [product_id], references: [id])
+  category    category @relation(fields: [category_id], references: [id])
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([product_id, category_id])
+}
+
 // ---------- CORE PRODUCT MODELS ----------
 
 model product {
@@ -1009,6 +1025,7 @@ model product {
   product_attribute_value product_attribute_value[]
   product_addon           product_addon[]
   prices                  product_price[]
+  productCategories       product_category[]
 
   attribute_value attribute_value[]
 
@@ -1025,17 +1042,10 @@ model product {
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
   voucherProducts             voucher_products[]
-  productCategories           product_category[]
-}
 
-model product_category {
-  id          String   @id @default(uuid())
-  product_id  Int
-  product     product  @relation(fields: [product_id], references: [id])
-  category_id String
-  category    category @relation(fields: [category_id], references: [id])
-  is_active   Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
+  schedules schedule[]
+
+  // saleChannelPricings sale_channel_pricing[]
 }
 
 model product_image {

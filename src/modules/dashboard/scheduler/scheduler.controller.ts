@@ -1,11 +1,7 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import {
-  CreateSchedulePayload,
-  GetSchedulesQuery,
-  GetSchedulesGridQuery,
-} from './scheduler.types';
+import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
@@ -58,7 +54,7 @@ export class SchedulerController {
         String(productId),
         String(sale_channel_id),
         date ? String(date) : undefined,
-        time_slot_id ? Number(time_slot_id) : undefined
+        time_slot_id ? String(time_slot_id) : undefined,
       );
       res.success(result, 'Product price card fetched successfully');
     } catch (error) {
@@ -81,8 +77,8 @@ export class SchedulerController {
         String(productId),
         String(sale_channel_id),
         String(price_card_id),
-        Number(time_slot_id),
-        date ? String(date) : undefined
+        String(time_slot_id),
+        date ? String(date) : undefined,
       );
       res.success(result, 'Product price card updated successfully');
     } catch (error) {
@@ -129,10 +125,7 @@ export class SchedulerController {
         return;
       }
 
-      const result = await schedulerService.updateScheduleStatus(
-        String(scheduleId),
-        is_active,
-      );
+      const result = await schedulerService.updateScheduleStatus(String(scheduleId), is_active);
       res.success(result, 'Schedule status updated successfully');
     } catch (error) {
       console.log('updateScheduleStatus error:', error);
