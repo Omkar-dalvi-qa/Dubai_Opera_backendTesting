@@ -269,6 +269,7 @@ model organization {
   logo_url                  String?
   code                      String?                       @unique
   registration_number       String?
+  date_format               String?
   phone_primary             String?
   email_primary             String?
   currency_id               String?
@@ -1859,6 +1860,7 @@ model barcode_scan_link {
 // Sale Channel & EXTERNAL SYSTEMS
 // =======================================================
 
+// pos , kiosk, third party, group
 model sale_channel_type {
   id                         String                        @id @default(uuid())
   name                       String

@@ -217,6 +217,8 @@ export class ProductService {
 
         for (const tt of ticketTypes) {
           productList.push({
+            date: dateObj,
+            category_id: category_id,
             product_id: id,
             name,
             description: description ?? null,

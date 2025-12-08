@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { UserDataScope } from '@/types';
+import moment from 'moment';
 
 export const isSuperAdmin = async (role_id: string) => {
   const role = await prisma.roles.findUnique({
@@ -185,4 +186,9 @@ export const formatTimeToString = (dateTime: Date | null): string | null => {
   const hours = dateTime.getHours().toString().padStart(2, '0');
   const minutes = dateTime.getMinutes().toString().padStart(2, '0');
   return `${hours}:${minutes}`;
+};
+
+
+export const formatDate = (date: Date, dateFormat: string) => {
+  return moment(date).format(dateFormat);
 };
