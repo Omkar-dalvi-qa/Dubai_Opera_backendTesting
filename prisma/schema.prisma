@@ -263,30 +263,34 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                        String                        @id @default(uuid())
-  name                      String
-  description               String?                       @db.Text
-  logo_url                  String?
-  code                      String?                       @unique
-  registration_number       String?
-  date_format               String?
-  phone_primary             String?
-  email_primary             String?
-  currency_id               String?
-  currency                  currency?                     @relation(fields: [currency_id], references: [id])
-  timezone_id               String?
-  timezone                  timezone?                     @relation(fields: [timezone_id], references: [id])
-  country_id                String?
-  country                   country?                      @relation(fields: [country_id], references: [id])
-  city_id                   String?
-  city                      city?                         @relation(fields: [city_id], references: [id])
-  address_line1             String?
-  smtp_host                 String?
-  smtp_port                 String?
-  smtp_username             String?
-  smtp_password             String?
-  smtp_from_email           String?
-  smtp_from_name            String?
+  id                  String    @id @default(uuid())
+  name                String
+  description         String?   @db.Text
+  logo_url            String?
+  code                String?   @unique
+  registration_number String?
+  date_format         String?
+  phone_primary       String?
+  email_primary       String?
+  currency_id         String?
+  currency            currency? @relation(fields: [currency_id], references: [id])
+  timezone_id         String?
+  timezone            timezone? @relation(fields: [timezone_id], references: [id])
+  country_id          String?
+  country             country?  @relation(fields: [country_id], references: [id])
+  city_id             String?
+  city                city?     @relation(fields: [city_id], references: [id])
+  address_line1       String?
+  smtp_host           String?
+  smtp_port           String?
+  smtp_username       String?
+  smtp_password       String?
+  smtp_from_email     String?
+  smtp_from_name      String?
+
+  reservation_expire_duration_mins Int? @default(10)
+  reservation_hold_duration_mins   Int? @default(30)
+
   is_active                 Boolean                       @default(true)
   is_deleted                Boolean                       @default(false)
   created_at                DateTime                      @default(now())
@@ -443,6 +447,7 @@ model users {
   employment_typeId        String?
   posSessions              pos_session[]
   tokens                   token[]
+  reservations             reservation[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1455,10 +1460,13 @@ enum reservation_status {
 }
 
 model reservation {
-  id Int @id @default(autoincrement())
+  id            Int                @id @default(autoincrement())
   // customer_id Int
   // customer          customer             @relation(fields: [customer_id], references: [id])
-
+  terminal_id   String?
+  terminal      terminal?          @relation(fields: [terminal_id], references: [id])
+  user_id       String
+  user          users             @relation(fields: [user_id], references: [id])
   customer_name String?
   email         String?
   phone         String?
@@ -1501,8 +1509,8 @@ model reservation_item {
 
   quantity    Int
   unit_price  Decimal
-  tax_amount  Decimal
-  total_price Decimal
+  tax_amount  Decimal?
+  total_price Decimal?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1510,6 +1518,8 @@ model reservation_item {
   updated_at DateTime @updatedAt
 
   // product     product     @relation(fields: [product_id], references: [id])
+
+  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, is_deleted], name: "reservation_item_unique")
 }
 
 // =======================================================
@@ -1746,6 +1756,7 @@ model terminal {
   sub_location    sub_location         @relation(fields: [sub_location_id], references: [id])
   transactions    transaction_master[]
   print_jobs      print_job[]
+  reservations    reservation[]
 
   @@index([sub_location_id])
   @@index([code])
