@@ -90,3 +90,5 @@ export const updateGenderBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
+
+

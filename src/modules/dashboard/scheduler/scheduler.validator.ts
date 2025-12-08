@@ -20,6 +20,9 @@ export const getSchedulesQuerySchema = Joi.object({
   sale_channel_id: uuidSchema.optional().messages({
     'string.guid': 'sale_channel_id must be a valid UUID',
   }),
+  product_id: Joi.string().optional().messages({
+    'string.base': 'product_id must be a string',
+  }),
   date_from: Joi.date().optional().messages({
     'date.base': 'date_from must be a valid date',
   }),
@@ -51,13 +54,11 @@ export const createScheduleBodySchema = Joi.object({
       'any.required': 'days_of_week is required',
       'any.only': 'days_of_week must contain valid day codes',
     }),
-  time_slots: Joi.array().items(Joi.number().integer().positive()).min(1).required().messages({
+  time_slots: Joi.array().items(Joi.string().uuid({ version: 'uuidv4' })).min(1).required().messages({
     'array.base': 'time_slots must be an array',
     'array.min': 'at least one time slot must be selected',
     'any.required': 'time_slots is required',
-    'number.base': 'time slot IDs must be numbers',
-    'number.integer': 'time slot IDs must be integers',
-    'number.positive': 'time slot IDs must be positive numbers',
+    'string.guid': 'time slot IDs must be valid UUIDs',
   }),
   date_from: Joi.date().required().messages({
     'date.base': 'date_from must be a valid date',

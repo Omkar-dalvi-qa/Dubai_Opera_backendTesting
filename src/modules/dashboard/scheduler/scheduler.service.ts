@@ -181,8 +181,11 @@ export class SchedulerService {
       where.sale_channel_id = sale_channel_id;
     }
 
-    if (product_id) {
-      where.product_id = parseInt(product_id);
+    if (product_id && product_id.trim() !== '') {
+      const parsedProductId = parseInt(product_id);
+      if (!isNaN(parsedProductId) && parsedProductId > 0) {
+        where.product_id = parsedProductId;
+      }
     }
 
     if (date_from && date_to) {

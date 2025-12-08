@@ -9,10 +9,20 @@ const pricingRuleService = new PricingRuleService();
 export class PricingRuleController {
   async getAllPricingRules(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, filters } = req.query;
 
       const isAll = String(is_all) === 'true';
       const isLimited = String(is_limited) === 'true';
+
+      // Parse filters if provided
+      let parsedFilters;
+      if (filters && typeof filters === 'string') {
+        try {
+          parsedFilters = JSON.parse(filters);
+        } catch (error) {
+          console.error('Error parsing filters:', error);
+        }
+      }
 
       const { pricingRules, total } = await pricingRuleService.getAllPricingRules({
         page: Number(page),
@@ -21,6 +31,7 @@ export class PricingRuleController {
         is_all: isAll,
         sort: String(sort),
         is_limited: isLimited,
+        filters: parsedFilters,
       });
 
       if (isAll) {

@@ -924,7 +924,7 @@ model schedule {
   price_card      price_card?               @relation(fields: [price_card_id], references: [id])
   product         product                   @relation(fields: [product_id], references: [id])
   product_time_slot product_time_slot        @relation(fields: [time_slots], references: [id])
-  // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
+  pricing_rule    product_pricing_rule?     @relation(fields: [pricing_rule_id], references: [id])
   price_overrides schedule_price_override[]
   reservations    reservation[]
   tickets         ticket[]
@@ -1287,6 +1287,7 @@ model product_pricing_rule {
   products product_pricing_rule_product[] // Many-to-many with products
   dates    product_pricing_rule_date[]
   weekdays product_pricing_rule_weekday[]
+  schedules schedule[]
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

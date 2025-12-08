@@ -19,3 +19,5 @@ export interface UpdateGenderPayload {
   code?: string;
   is_active?: boolean;
 }
+
+
