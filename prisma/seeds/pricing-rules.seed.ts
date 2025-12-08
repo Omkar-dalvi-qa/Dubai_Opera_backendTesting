@@ -105,7 +105,7 @@ async function seedPricingRules() {
         for (const saleChannel of saleChannels.slice(0, 5)) {
           // Limit to first 5 sale channels
           // Product 1 only
-          const rule1 = await prisma.product_pricing_rule.create({
+          await prisma.product_pricing_rule.create({
             data: {
               name: `Always - ${businessUnit.name} - ${priceCard.name} - ${saleChannel.name} - Product 1`,
               description: `Always apply ${priceCard.name} pricing for Product 1 via ${saleChannel.name} in ${businessUnit.name}`,
@@ -123,11 +123,12 @@ async function seedPricingRules() {
               },
             },
           });
+
           ruleCount++;
 
           // Product 2 only (if available)
           if (buProduct2Id !== buProduct1Id) {
-            const rule2 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Always - ${businessUnit.name} - ${priceCard.name} - ${saleChannel.name} - Product 2`,
                 description: `Always apply ${priceCard.name} pricing for Product 2 via ${saleChannel.name} in ${businessUnit.name}`,
@@ -147,7 +148,7 @@ async function seedPricingRules() {
             });
             ruleCount++;
             // Both products
-            const rule3 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Always - ${businessUnit.name} - ${priceCard.name} - ${saleChannel.name} - Both Products`,
                 description: `Always apply ${priceCard.name} pricing for both products via ${saleChannel.name} in ${businessUnit.name}`,
@@ -193,7 +194,7 @@ async function seedPricingRules() {
         for (const saleChannel of saleChannels.slice(0, 3)) {
           for (const dateRange of dateRanges) {
             // Product 1 only
-            const rule1 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Date Range - ${businessUnit.name} - ${priceCard.name} - ${dateRange.name} - ${saleChannel.name} - Product 1`,
                 description: `${priceCard.name} pricing for Product 1 from ${dateRange.from} to ${dateRange.to} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -217,7 +218,7 @@ async function seedPricingRules() {
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
-              const rule2 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Date Range - ${businessUnit.name} - ${priceCard.name} - ${dateRange.name} - ${saleChannel.name} - Product 2`,
                   description: `${priceCard.name} pricing for Product 2 from ${dateRange.from} to ${dateRange.to} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -239,7 +240,7 @@ async function seedPricingRules() {
               });
               ruleCount++;
               // Both products
-              const rule3 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Date Range - ${businessUnit.name} - ${priceCard.name} - ${dateRange.name} - ${saleChannel.name} - Both Products`,
                   description: `${priceCard.name} pricing for both products from ${dateRange.from} to ${dateRange.to} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -289,7 +290,7 @@ async function seedPricingRules() {
         for (const saleChannel of saleChannels.slice(0, 3)) {
           for (const fixedDate of fixedDates) {
             // Product 1 only
-            const rule1 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Fixed Date - ${businessUnit.name} - ${priceCard.name} - ${fixedDate} - ${saleChannel.name} - Product 1`,
                 description: `${priceCard.name} pricing for Product 1 on ${fixedDate} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -316,7 +317,7 @@ async function seedPricingRules() {
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
-              const rule2 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Fixed Date - ${businessUnit.name} - ${priceCard.name} - ${fixedDate} - ${saleChannel.name} - Product 2`,
                   description: `${priceCard.name} pricing for Product 2 on ${fixedDate} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -341,7 +342,7 @@ async function seedPricingRules() {
               });
               ruleCount++;
               // Both products
-              const rule3 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Fixed Date - ${businessUnit.name} - ${priceCard.name} - ${fixedDate} - ${saleChannel.name} - Both Products`,
                   description: `${priceCard.name} pricing for both products on ${fixedDate} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -388,7 +389,7 @@ async function seedPricingRules() {
           for (const timeSlot of timeSlots.slice(0, 3)) {
             // Limit to first 3 time slots
             // Product 1 only
-            const rule1 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Time Range - ${businessUnit.name} - ${priceCard.name} - Slot ${timeSlot.id} - ${saleChannel.name} - Product 1`,
                 description: `${priceCard.name} pricing for Product 1 during time slot ${timeSlot.id} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -411,7 +412,7 @@ async function seedPricingRules() {
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
-              const rule2 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Time Range - ${businessUnit.name} - ${priceCard.name} - Slot ${timeSlot.id} - ${saleChannel.name} - Product 2`,
                   description: `${priceCard.name} pricing for Product 2 during time slot ${timeSlot.id} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -432,7 +433,7 @@ async function seedPricingRules() {
               });
               ruleCount++;
               // Both products
-              const rule3 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Time Range - ${businessUnit.name} - ${priceCard.name} - Slot ${timeSlot.id} - ${saleChannel.name} - Both Products`,
                   description: `${priceCard.name} pricing for both products during time slot ${timeSlot.id} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -483,7 +484,7 @@ async function seedPricingRules() {
         for (const saleChannel of saleChannels.slice(0, 3)) {
           for (const dayCombo of dayCombinations) {
             // Product 1 only
-            const rule1 = await prisma.product_pricing_rule.create({
+            await prisma.product_pricing_rule.create({
               data: {
                 name: `Days - ${businessUnit.name} - ${priceCard.name} - ${dayCombo.name} - ${saleChannel.name} - Product 1`,
                 description: `${priceCard.name} pricing for Product 1 on ${dayCombo.name} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -510,7 +511,7 @@ async function seedPricingRules() {
 
             // Product 2 only (if available)
             if (buProduct2Id !== buProduct1Id) {
-              const rule2 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Days - ${businessUnit.name} - ${priceCard.name} - ${dayCombo.name} - ${saleChannel.name} - Product 2`,
                   description: `${priceCard.name} pricing for Product 2 on ${dayCombo.name} via ${saleChannel.name} in ${businessUnit.name}`,
@@ -535,7 +536,7 @@ async function seedPricingRules() {
               });
               ruleCount++;
               //                   // Both products
-              const rule3 = await prisma.product_pricing_rule.create({
+              await prisma.product_pricing_rule.create({
                 data: {
                   name: `Days - ${businessUnit.name} - ${priceCard.name} - ${dayCombo.name} - ${saleChannel.name} - Both Products`,
                   description: `${priceCard.name} pricing for both products on ${dayCombo.name} via ${saleChannel.name} in ${businessUnit.name}`,
