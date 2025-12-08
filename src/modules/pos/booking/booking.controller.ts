@@ -1,0 +1,39 @@
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { BookingService } from '@/modules/pos/booking/booking.service';
+import { Response } from 'express';
+
+const bookingService = new BookingService();
+
+export class BookingController {
+  async upsertReservation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const payload = req.body;
+      const reservation = await bookingService.upsertReservation(req.user, payload);
+      res.success(reservation, 'Reservation created successfully');
+    } catch (error) {
+      console.log('upsertReservation error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+  async holdReservation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const payload = req.body;
+      const reservation = await bookingService.holdReservation(req.user, payload);
+      res.success(reservation, 'Reservation held successfully');
+    } catch (error) {
+      console.log('holdReservation error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async cancelReservation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const reservation = await bookingService.cancelReservation(Number(id));
+      res.success(reservation, 'Reservation cancelled successfully');
+    } catch (error) {
+      console.log('cancelReservation error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+}

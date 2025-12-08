@@ -263,30 +263,34 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                        String                        @id @default(uuid())
-  name                      String
-  description               String?                       @db.Text
-  logo_url                  String?
-  code                      String?                       @unique
-  registration_number       String?
-  date_format               String?
-  phone_primary             String?
-  email_primary             String?
-  currency_id               String?
-  currency                  currency?                     @relation(fields: [currency_id], references: [id])
-  timezone_id               String?
-  timezone                  timezone?                     @relation(fields: [timezone_id], references: [id])
-  country_id                String?
-  country                   country?                      @relation(fields: [country_id], references: [id])
-  city_id                   String?
-  city                      city?                         @relation(fields: [city_id], references: [id])
-  address_line1             String?
-  smtp_host                 String?
-  smtp_port                 String?
-  smtp_username             String?
-  smtp_password             String?
-  smtp_from_email           String?
-  smtp_from_name            String?
+  id                  String    @id @default(uuid())
+  name                String
+  description         String?   @db.Text
+  logo_url            String?
+  code                String?   @unique
+  registration_number String?
+  date_format         String?
+  phone_primary       String?
+  email_primary       String?
+  currency_id         String?
+  currency            currency? @relation(fields: [currency_id], references: [id])
+  timezone_id         String?
+  timezone            timezone? @relation(fields: [timezone_id], references: [id])
+  country_id          String?
+  country             country?  @relation(fields: [country_id], references: [id])
+  city_id             String?
+  city                city?     @relation(fields: [city_id], references: [id])
+  address_line1       String?
+  smtp_host           String?
+  smtp_port           String?
+  smtp_username       String?
+  smtp_password       String?
+  smtp_from_email     String?
+  smtp_from_name      String?
+
+  reservation_expire_duration_mins Int? @default(10)
+  reservation_hold_duration_mins   Int? @default(30)
+
   is_active                 Boolean                       @default(true)
   is_deleted                Boolean                       @default(false)
   created_at                DateTime                      @default(now())
@@ -443,6 +447,7 @@ model users {
   employment_typeId        String?
   posSessions              pos_session[]
   tokens                   token[]
+  reservations             reservation[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -857,6 +862,7 @@ model ticket_class {
   productCapacities product_capacity[]
   free_ticket_class voucher[]          @relation("FreeTicketClass")
   bogo_ticket_class voucher[]          @relation("BogoTicketClass")
+  reservationItems  reservation_item[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -881,6 +887,7 @@ model ticket_type {
   priceCardTicketTypes price_card_ticket_types[]
   free_ticket_type     voucher[]                 @relation("FreeTicketType")
   bogo_ticket_type     voucher[]                 @relation("BogoTicketType")
+  reservationItems     reservation_item[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -984,8 +991,8 @@ model schedule {
   product_time_slot product_time_slot         @relation(fields: [time_slots], references: [id])
   pricing_rule      product_pricing_rule?     @relation(fields: [pricing_rule_id], references: [id])
   price_overrides   schedule_price_override[]
-  reservations      reservation[]
   tickets           ticket[]
+  reservationItems  reservation_item[]
 }
 
 model schedule_price_override {
@@ -1104,6 +1111,7 @@ model product {
   schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
+  reservationItems reservation_item[]
 }
 
 model product_image {
@@ -1342,9 +1350,9 @@ model product_pricing_rule {
   isBlocking  Boolean @default(false) // Blocking rule flag
 
   // Relations
-  products product_pricing_rule_product[] // Many-to-many with products
-  dates    product_pricing_rule_date[]
-  weekdays product_pricing_rule_weekday[]
+  products  product_pricing_rule_product[] // Many-to-many with products
+  dates     product_pricing_rule_date[]
+  weekdays  product_pricing_rule_weekday[]
   schedules schedule[]
 
   is_active  Boolean  @default(true)
@@ -1438,39 +1446,80 @@ model customer {
   updated_by String?
   updated_at DateTime @updatedAt
 
-  reservations                  reservation[]
+  // reservations                  reservation[]
   voucherRedemptions            voucher_redemption[]
   voucherNotificationRecipients voucher_notification_recipients[]
 }
 
+enum reservation_status {
+  ACTIVE
+  ON_HOLD
+  EXPIRED
+  CANCELLED
+  CONVERTED
+}
+
 model reservation {
-  id          Int    @id @default(autoincrement())
-  customer_id Int
-  schedule_id String
+  id            Int                @id @default(autoincrement())
+  // customer_id Int
+  // customer          customer             @relation(fields: [customer_id], references: [id])
+  terminal_id   String?
+  terminal      terminal?          @relation(fields: [terminal_id], references: [id])
+  user_id       String
+  user          users             @relation(fields: [user_id], references: [id])
+  customer_name String?
+  email         String?
+  phone         String?
+  status        reservation_status @default(ACTIVE)
+
+  expires_at DateTime
+  hold_count Int      @default(0)
+
+  sub_total       Decimal @default(0)
+  tax_amount      Decimal @default(0)
+  discount_amount Decimal @default(0)
+  grand_total     Decimal @default(0)
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  customer          customer             @relation(fields: [customer_id], references: [id])
-  schedule          schedule             @relation(fields: [schedule_id], references: [id])
   reservation_items reservation_item[]
   transactions      transaction_master[]
 }
 
 model reservation_item {
-  id             String   @id @default(uuid())
+  id             String      @id @default(uuid())
   reservation_id Int
-  product_id     String
-  quantity       Int
-  price          Decimal
-  total          Decimal
-  is_active      Boolean  @default(true)
-  is_deleted     Boolean  @default(false)
-  created_at     DateTime @default(now())
-  updated_at     DateTime @updatedAt
+  reservation    reservation @relation(fields: [reservation_id], references: [id])
 
-  reservation reservation @relation(fields: [reservation_id], references: [id])
+  schedule_id String
+  schedule    schedule @relation(fields: [schedule_id], references: [id])
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  ticket_class_id String
+  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
+
+  ticket_type_id String
+  ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
+
+  quantity    Int
+  unit_price  Decimal
+  tax_amount  Decimal?
+  total_price Decimal?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
   // product     product     @relation(fields: [product_id], references: [id])
+
+  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, is_deleted], name: "reservation_item_unique")
 }
 
 // =======================================================
@@ -1707,6 +1756,7 @@ model terminal {
   sub_location    sub_location         @relation(fields: [sub_location_id], references: [id])
   transactions    transaction_master[]
   print_jobs      print_job[]
+  reservations    reservation[]
 
   @@index([sub_location_id])
   @@index([code])
