@@ -7,6 +7,7 @@ export const getAllPricingRulesQuerySchema = Joi.object({
   sort: Joi.string().optional(),
   is_all: Joi.boolean().optional(),
   is_limited: Joi.boolean().optional(),
+  filters: Joi.string().optional(), // JSON string that will be parsed
 });
 
 export const pricingRuleIdParamsSchema = Joi.object({

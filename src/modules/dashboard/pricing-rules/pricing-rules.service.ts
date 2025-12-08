@@ -19,8 +19,13 @@ export class PricingRuleService {
     const { page, limit, search, sort, is_all, filters } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    // Merge search and filters for buildPrismaQuery
-    const queryParams = { search, sort, ...(filters || {}) };
+    // Merge search, sort, and filters for buildPrismaQuery
+    // Filters should contain filter keys like business_unit_id, sale_channel_id, etc.
+    const queryParams = { 
+      search, 
+      sort, 
+      ...(filters && typeof filters === 'object' ? filters : {}) 
+    };
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: queryParams,
