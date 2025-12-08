@@ -175,6 +175,16 @@ export class ProductService {
           is_deleted: false,
         },
         include: {
+          productCategories: {
+            include: {
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
           images: {
             orderBy: {
               sortOrder: 'asc',
@@ -289,6 +299,7 @@ export class ProductService {
         location_id: productData.location_id,
         sub_location_id: productData.sub_location_id,
         images: productData.images?.map(img => img.imageUrl) || [],
+        categories: productData.productCategories?.map(pc => pc.category_id) || [],
         addons: productData.product_addon?.map(pa => pa.addon_id) || [],
         attributes: productData.product_attribute_value?.map(pav => pav.attribute_id) || [],
         bundle_items:
@@ -357,6 +368,7 @@ export class ProductService {
       location_id,
       sub_location_id,
       images,
+      categories,
       addons,
       attributes,
       bundle_items,
@@ -418,6 +430,16 @@ export class ProductService {
     }
 
     const sku = `${businessUnit.code}-${nextNumber.toString().padStart(3, '0')}`;
+
+    // Validate categories exist
+    if (categories && categories.length > 0) {
+      const categoryCount = await prisma.category.count({
+        where: { id: { in: categories } },
+      });
+      if (categoryCount !== categories.length) {
+        throw new Error('One or more categories not found');
+      }
+    }
 
     // Validate addons exist
     if (addons && addons.length > 0) {
@@ -519,6 +541,16 @@ export class ProductService {
             imageUrl: img,
             sortOrder: index,
             isPrimary: index === 0,
+          })),
+        });
+      }
+
+      // Create product-category relations
+      if (categories && categories.length > 0) {
+        await tx.product_category.createMany({
+          data: categories.map(category_id => ({
+            product_id: newProduct.id,
+            category_id,
           })),
         });
       }
@@ -739,6 +771,22 @@ export class ProductService {
               imageUrl: img,
               isPrimary: index === 0,
               sortOrder: index,
+            })),
+          });
+        }
+      }
+
+      // Update product-category relations
+      if (payload.categories !== undefined) {
+        await tx.product_category.deleteMany({
+          where: { product_id: productId },
+        });
+
+        if (payload.categories.length > 0) {
+          await tx.product_category.createMany({
+            data: payload.categories.map(category_id => ({
+              product_id: productId,
+              category_id,
             })),
           });
         }

@@ -6,8 +6,8 @@ const uuidSchema = Joi.string()
     'string.guid': 'must be a valid UUID',
   });
 
-const stringOrNull = () =>
-  Joi.string()
+const stringOrNull = (max?: number) => {
+  let schema = Joi.string()
     .allow(null, '')
     .custom(value => {
       if (value === '') {
@@ -15,6 +15,15 @@ const stringOrNull = () =>
       }
       return value;
     });
+
+  if (max) {
+    schema = schema.max(max).messages({
+      'string.max': `must not exceed ${max} characters`,
+    });
+  }
+
+  return schema;
+};
 
 export const getAllCategoriesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -31,23 +40,24 @@ export const getAllCategoriesQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'search must be a string',
   }),
-  is_all: Joi.string().default(false).messages({
-    'string.base': 'is_all must be a string',
+  is_all: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_all must be a boolean',
   }),
-  is_limited: Joi.string().default(false).messages({
-    'string.base': 'is_limited must be a string',
-  }),
-  sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc')
-    .default('created_at:desc')
+  sortBy: Joi.string()
+    .valid('id', 'name', 'slug', 'created_at', 'updated_at')
+    .default('created_at')
     .messages({
       'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name',
+      'any.only': 'sortBy must be one of: id, name, slug, created_at, updated_at',
     }),
-  is_active: Joi.string().optional(),
-  created_at_min: Joi.date().optional(),
-  created_at_max: Joi.date().optional(),
-});
+  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
+    'string.base': 'sortOrder must be a string',
+    'any.only': 'sortOrder must be either "asc" or "desc"',
+  }),
+  is_active: Joi.boolean().allow(null, '').optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+}).options({ abortEarly: false });
 
 export const categoryIdParamsSchema = Joi.object({
   id: Joi.alternatives()
@@ -64,30 +74,34 @@ export const categoryIdParamsSchema = Joi.object({
 });
 
 export const createCategoryBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).required().messages({
+  name: Joi.string().min(1).max(255).required().messages({
     'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
+    'string.min': 'name must be at least 1 character long',
     'string.max': 'name must not exceed 255 characters',
     'any.required': 'name is required',
     'string.empty': 'name cannot be empty',
   }),
-  description: stringOrNull().max(255).optional().messages({
-    'string.max': 'description must not exceed 255 characters',
+  slug: Joi.string().max(255).allow(null, '').optional().messages({
+    'string.base': 'slug must be a string',
+    'string.max': 'slug must not exceed 255 characters',
   }),
+  description: stringOrNull(1000).optional(),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
 }).options({ abortEarly: false });
 
 export const updateCategoryBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).optional().messages({
+  name: Joi.string().min(1).max(255).optional().messages({
     'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
+    'string.min': 'name must be at least 1 character long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  description: stringOrNull().max(255).optional().messages({
-    'string.max': 'description must not exceed 255 characters',
+  slug: Joi.string().max(255).allow(null, '').optional().messages({
+    'string.base': 'slug must be a string',
+    'string.max': 'slug must not exceed 255 characters',
   }),
+  description: stringOrNull(1000).optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),

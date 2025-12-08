@@ -1,0 +1,242 @@
+import { prisma } from '@/config/prisma';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+
+export class ProductService {
+  async getAllProducts(
+    business_unit_id: string,
+    location_id: string,
+    sub_location_id: string,
+    date: string,
+    category_id: string = '',
+    user: AuthenticatedRequest['user'],
+  ): Promise<any> {
+    const { business_unit, location, sub_location } = user.data_scope;
+
+    if (!business_unit.includes(business_unit_id)) {
+      throw new Error('Business unit not found');
+    }
+    if (location_id && !location.includes(location_id)) {
+      throw new Error('Location not found');
+    }
+    if (sub_location_id && !sub_location.includes(sub_location_id)) {
+      throw new Error('Sub location not found');
+    }
+
+    if (!date) {
+      throw new Error('Date is required');
+    }
+
+    const dateObj = new Date(date);
+
+    const schedule = await prisma.schedule.findMany({
+      where: {
+        business_unit_id,
+        date: dateObj,
+        is_active: true,
+      },
+      select: {
+        product_id: true,
+      },
+      distinct: ['product_id'],
+    });
+
+    const productIds = schedule.map(s => Number(s.product_id));
+
+    const products = await prisma.product.findMany({
+      where: {
+        id: { in: productIds },
+        is_deleted: false,
+        ...(category_id &&
+          category_id !== '' && {
+            productCategories: {
+              some: {
+                category_id: category_id,
+              },
+            },
+          }),
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        short_description: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+        productTimeSlots: {
+          select: {
+            time_slot_range_id: true,
+          },
+        },
+        images: {
+          select: {
+            imageUrl: true,
+          },
+        },
+        product_addon: {
+          select: {
+            addon: {
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                type: true,
+                image_url: true,
+              },
+            },
+          },
+        },
+        base_price_card_id: true,
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    price: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const buIds = new Set<string>();
+    const locIds = new Set<string>();
+
+    for (const p of products) {
+      if (p.business_unit_id) buIds.add(p.business_unit_id);
+      if (p.location_id) locIds.add(p.location_id);
+    }
+
+    const locations = await prisma.location.findMany({
+      where: {
+        id: { in: Array.from(locIds) },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        country: {
+          select: {
+            currency: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                symbol: true,
+              },
+            },
+          },
+        },
+        business_unit_id: true,
+      },
+    });
+
+    const businessUnits = await prisma.business_unit.findMany({
+      where: {
+        id: { in: Array.from(buIds) },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        country: {
+          select: {
+            currency: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                symbol: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const currencyMap = new Map<string, any>();
+    for (const l of locations) {
+      currencyMap.set(l.id, l.country?.currency ?? null);
+    }
+    for (const b of businessUnits) {
+      currencyMap.set(b.id, b.country?.currency ?? null);
+    }
+
+    let productList = [];
+
+    for (const product of products) {
+      const { id, name, description, short_description, business_unit_id, location_id } = product;
+
+      if (!business_unit_id) {
+        console.warn('skipping product without business unit');
+        continue;
+      }
+
+      const currency =
+        (location_id ? currencyMap.get(location_id) : null) ??
+        currencyMap.get(business_unit_id) ??
+        null;
+
+      const images = product.images?.map(i => i.imageUrl) ?? [];
+      const addons =
+        product.product_addon?.map(a => ({
+          id: a.addon.id,
+          name: a.addon.name,
+          price: a.addon.price,
+          type: a.addon.type,
+          image_url: a.addon.image_url,
+        })) ?? [];
+
+      const hasTimeSlots = product.productTimeSlots?.length && product.productTimeSlots?.length > 0;
+
+      const priceCardClasses = product.base_price_card?.priceCardClasses;
+      if (!priceCardClasses?.length) continue;
+
+      for (const pc of priceCardClasses) {
+        const ticketClass = pc.ticket_class;
+        const ticketTypes = pc.priceCardTicketTypes;
+        if (!ticketTypes?.length) continue;
+
+        for (const tt of ticketTypes) {
+          productList.push({
+            product_id: id,
+            name,
+            description: description ?? null,
+            short_description: short_description ?? null,
+            ticket_class: {
+              id: ticketClass.id,
+              name: ticketClass.name,
+            },
+            ticket_type: {
+              id: tt.ticket_type.id,
+              name: tt.ticket_type.name,
+            },
+            price: tt.price,
+            addons,
+            images,
+            currency,
+            has_time_slots: hasTimeSlots,
+          });
+        }
+      }
+    }
+
+    return productList;
+  }
+}

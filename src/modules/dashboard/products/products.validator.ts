@@ -156,6 +156,7 @@ export const createProductBodySchema = Joi.object({
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  categories: Joi.array().items(Joi.string().uuid()).min(0).optional(),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
@@ -187,6 +188,7 @@ export const updateProductBodySchema = Joi.object({
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  categories: Joi.array().items(Joi.string().uuid()).min(0).optional(),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),

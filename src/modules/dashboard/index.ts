@@ -39,7 +39,8 @@ import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
 import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-type.route';
 import genderRoute from '@/modules/dashboard/gender/gender.route';
-
+import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.route';
+import categoryRoute from '@/modules/dashboard/category/categories.route';
 const router = Router();
 
 router.use('/auth', authRoutes);
@@ -49,7 +50,6 @@ router.use('/organizations', organizationsRoutes);
 router.use('/business-units', businessUnitRoutes);
 router.use('/locations', locationRoutes);
 router.use('/sub-locations', subLocationRoutes);
-// router.use('/aggregators', aggregatorRoutes);
 router.use('/ticket-classes', ticketClassRoutes);
 router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
@@ -65,7 +65,6 @@ router.use('/upload', uploadRoutes);
 router.use('/support-tickets', supportTicketRoute);
 router.use('/settings', settingsRoute);
 router.use('/timezones', timezoneRoute);
-// router.use('/type-mappings', typeMappingsRoute);
 router.use('/device-types', deviceTypeRoute);
 router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
@@ -82,5 +81,7 @@ router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);
 router.use('/genders', genderRoute);
+router.use('/payment-modes', paymentModeRoute);
+router.use('/categories', categoryRoute);
 
 export default router;

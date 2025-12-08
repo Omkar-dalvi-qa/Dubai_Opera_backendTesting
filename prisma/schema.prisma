@@ -60,15 +60,16 @@ model currency {
   code   String @unique
   symbol String
 
-  is_active           Boolean               @default(true)
-  is_deleted          Boolean               @default(false)
-  created_at          DateTime              @default(now())
-  updated_at          DateTime              @updatedAt
-  organizations       organization[]
-  transactionMasters  transaction_master[]
-  transactionPayments transaction_payment[]
-  vouchers            voucher[]
-  countries           country[]
+  is_active                 Boolean               @default(true)
+  is_deleted                Boolean               @default(false)
+  created_at                DateTime              @default(now())
+  updated_at                DateTime              @updatedAt
+  organizations             organization[]
+  transactionMasters        transaction_master[]
+  transactionPayments       transaction_payment[]
+  vouchers                  voucher[]
+  countries                 country[]
+  posSessionOpeningBalances pos_session_balance[]
 }
 
 model country {
@@ -301,6 +302,7 @@ model organization {
   voucherApplicabilities    voucher_applicability_scope[]
   designations              designation[]
   employmentTypes           employment_type[]
+  posSessions               pos_session[]
 }
 
 model timezone {
@@ -385,6 +387,7 @@ model users {
   menuBookmarks            user_menu_bookmark[]
   employmentType           employment_type?             @relation(fields: [employment_typeId], references: [id])
   employment_typeId        String?
+  posSessions              pos_session[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -501,6 +504,7 @@ model business_unit {
   schedules                    schedule[]
   voucher_applicability_scopes voucher_applicability_scope[]
   productPricingRules          product_pricing_rule[]
+  posSessions                  pos_session[]
 }
 
 model business_unit_role_mapper {
@@ -617,35 +621,32 @@ model location {
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   voucherApplicabilities      voucher_applicability_scope[]
+  posSessions                 pos_session[]
 }
 
 model sub_location {
-  id                     String                  @id @default(uuid())
-  location_id            String
-  location               location                @relation(fields: [location_id], references: [id])
-  name                   String
-  description            String?
-  code                   String?
-  registration_number    String?
-  phone_primary          String?
-  email_primary          String?
-  is_active              Boolean                 @default(true)
-  is_deleted             Boolean                 @default(false)
-  created_at             DateTime                @default(now())
-  updated_at             DateTime                @updatedAt
-  sub_location_tax_types sub_location_tax_type[]
-  // products               product[]
-  tickets                ticket[]
-  terminals              terminal[]
-  userSubLocationMaps    user_sub_location_map[]
-
-  // ticketTypeClasses ticket_type_class[]
-  // timeSlotRanges              time_slot_range[]
-  // priceCards     price_card[]
+  id                          String                          @id @default(uuid())
+  location_id                 String
+  location                    location                        @relation(fields: [location_id], references: [id])
+  name                        String
+  description                 String?
+  code                        String?
+  registration_number         String?
+  phone_primary               String?
+  email_primary               String?
+  is_active                   Boolean                         @default(true)
+  is_deleted                  Boolean                         @default(false)
+  created_at                  DateTime                        @default(now())
+  updated_at                  DateTime                        @updatedAt
+  sub_location_tax_types      sub_location_tax_type[]
+  tickets                     ticket[]
+  terminals                   terminal[]
+  userSubLocationMaps         user_sub_location_map[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   voucherApplicabilities      voucher_applicability_scope[]
+  posSessions                 pos_session[]
 }
 
 // =======================================================
@@ -818,7 +819,6 @@ model ticket_type {
   is_deleted           Boolean                   @default(false)
   created_at           DateTime                  @default(now())
   updated_at           DateTime                  @updatedAt
-  // ticket_type_classes ticket_type_class[]
   promotions           promotion[]
   priceCardTicketTypes price_card_ticket_types[]
   free_ticket_type     voucher[]                 @relation("FreeTicketType")
@@ -938,7 +938,6 @@ model schedule_price_override {
   updated_at    DateTime @updatedAt
 
   schedule schedule @relation(fields: [schedule_id], references: [id])
-  // price_card price_card @relation(fields: [price_card_id], references: [id])
 }
 
 // =======================================================
@@ -969,12 +968,19 @@ enum discount_type {
   FIXED
 }
 
-// enum price_channel {
-//   POS
-//   KIOSK
-//   WEB
-//   APP
-// }
+model category {
+  id                String             @id @default(uuid())
+  name              String
+  slug              String
+  description       String?
+  is_active         Boolean            @default(true)
+  is_deleted        Boolean            @default(false)
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
+  productCategories product_category[]
+
+  @@unique([slug, is_deleted])
+}
 
 // ---------- CORE PRODUCT MODELS ----------
 
@@ -1004,7 +1010,6 @@ model product {
 
   // Relations
   images                  product_image[]
-  // productCategories      product_category[]
   product_attribute_value product_attribute_value[]
   product_addon           product_addon[]
   prices                  product_price[]
@@ -1308,13 +1313,6 @@ enum price_adjustment_type {
   FIXED
   PERCENT
 }
-
-// enum PriceChannel {
-//   POS
-//   WEB
-//   KIOSK
-//   APP
-// }
 
 model product_pricing_rule_date {
   id            Int      @id @default(autoincrement())
@@ -2364,4 +2362,69 @@ model sms_log {
   @@index([to_phone])
   @@index([status])
   @@index([created_at])
+}
+
+// =======================================================
+// POS SCHEMA
+// =======================================================
+
+model pos_session {
+  id String @id @default(uuid())
+
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
+
+  business_unit_id String
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
+
+  sub_location_id String?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  start_time DateTime
+  end_time   DateTime?
+
+  opening_balance_total   Decimal? @db.Decimal(10, 2)
+  closing_balance_total   Decimal? @db.Decimal(10, 2)
+  system_calculated_total Decimal? @db.Decimal(10, 2)
+  total_difference        Decimal? @db.Decimal(10, 2)
+  total_difference_reason String?
+
+  session_date       DateTime              @default(now())
+  is_active          Boolean               @default(true)
+  is_deleted         Boolean               @default(false)
+  created_at         DateTime              @default(now())
+  updated_at         DateTime              @updatedAt
+  posSessionBalances pos_session_balance[]
+}
+
+enum BalanceType {
+  OPENING
+  CLOSING
+}
+
+model pos_session_balance {
+  id String @id @default(uuid())
+
+  balance_type BalanceType
+
+  pos_session_id String
+  pos_session    pos_session @relation(fields: [pos_session_id], references: [id])
+
+  denomination_value Int
+  quantity           Int
+  total_amount       Decimal? @db.Decimal(10, 2)
+
+  currency_id String
+  currency    currency @relation(fields: [currency_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }

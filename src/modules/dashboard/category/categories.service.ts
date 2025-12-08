@@ -1,297 +1,282 @@
-// import { prisma } from '../../../config/prisma';
+import { prisma } from '../../../config/prisma';
 import {
+  GetAllCategoriesParams,
   CreateCategoryPayload,
   UpdateCategoryPayload,
 } from './categories.types';
-// import { getPaginationOptions } from '@/utils/pagination';
-// import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+
+function generateSlug(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
 export class CategoryService {
-  async getAllCategories(query: any) {
-    console.log('getAllCategories', query);
-    // const { skip, take } = getPaginationOptions(query, 10);
+  async getAllCategories(params: GetAllCategoriesParams) {
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
-    // const { where, orderBy } = buildPrismaQuery({
-    //   query,
-    //   searchFields: [
-    //     { field: 'name' },
-    //     { field: 'description' },
-    //   ],
-    //   filterFields: [
-    //     { key: 'is_active', field: 'is_active', type: 'boolean' },
-    //     { key: 'created_at_min', field: 'created_at', type: 'date' },
-    //     { key: 'created_at_max', field: 'created_at', type: 'date' },
-    //   ],
-    //   sortFields: [
-    //     { key: 'created_at', field: 'created_at' },
-    //     { key: 'updated_at', field: 'updated_at' },
-    //     { key: 'name', field: 'name' },
-    //   ],
-    //   defaultSort: { key: 'created_at', sortOrder: 'desc' },
-    //   modelWhereType: prisma.category,
-    // });
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort },
+      searchFields: [{ field: 'name' }, { field: 'slug' }, { field: 'description' }],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'slug', field: 'slug' },
+        { key: 'id', field: 'id' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.category,
+    });
 
-    // const whereClause = {
-    //   ...where,
-    //   is_deleted: false,
-    // };
+    const where: any = {
+      ...queryWhere,
+      is_deleted: false,
+    };
 
-    // const isLimited = query.is_limited === "true" || query.is_limited === true;
-    // const selectFields = isLimited
-    //   ? {
-    //     id: true,
-    //     name: true,
-    //   }
-    //   : undefined;
+    if (is_active !== undefined && is_active !== null) {
+      where.is_active = is_active;
+    }
 
-    // const [categories, total] = await Promise.all([
-    //   prisma.category.findMany({
-    //     skip,
-    //     take,
-    //     where: whereClause,
-    //     orderBy,
-    //     select: selectFields,
-    //   }),
-    //   prisma.category.count({ where: whereClause }),
-    // ]);
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+          slug: true,
+        }
+      : {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Categories',
-    //     key: 'categories',
-    //     showSearch: true,
-    //     showAdd: true,
-    //     addType: 'page', // drawer,modal,page
-    //     showDateRangeFilter: false,
-    //     filterBy: [
-    //       {
-    //         key: 'is_active',
-    //         label: 'Active',
-    //         type: 'boolean',
-    //         options: [
-    //           {
-    //             label: 'Active',
-    //             value: true,
-    //           },
-    //           {
-    //             label: 'Inactive',
-    //             value: false,
-    //           },
-    //         ],
-    //       },
-    //     ],
-    //   },
-    //   tableHeader: [
-    //     {
-    //       key: 'name',
-    //       title: 'Name',
-    //       type: 'text',
-    //       width: 150,
-    //       sortable: true,
-    //     },
-    //     {
-    //       key: 'description',
-    //       title: 'Description',
-    //       type: 'text',
-    //       width: 200,
-    //       sortable: false,
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       title: 'Active',
-    //       type: 'boolean',
-    //       width: 150,
-    //       sortable: true,
-    //     },
-    //     {
-    //       key: 'created_at',
-    //       title: 'Created At',
-    //       type: 'date',
-    //       width: 150,
-    //       sortable: true,
-    //     },
-    //     {
-    //       key: 'updated_at',
-    //       title: 'Updated At',
-    //       type: 'date',
-    //       width: 150,
-    //       sortable: true,
-    //     },
-    //   ],
-    //   data: categories,
-    // };
+    const [categories, total] = await Promise.all([
+      prisma.category.findMany({
+        skip,
+        take,
+        where,
+        orderBy,
+        select: selectFields,
+      }),
+      prisma.category.count({ where }),
+    ]);
 
-    // return { categories: dataToSend, total };
-    return { message: 'Categories fetched successfully' };
+    const dataToSend = {
+      pageHeader: {
+        title: 'Categories',
+        key: 'categories',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Status',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
+          key: 'slug',
+          title: 'Slug',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
+          key: 'description',
+          title: 'Description',
+          type: 'text',
+          width: 250,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Status',
+          type: 'boolean',
+          width: 100,
+          sortable: true,
+        },
+      ],
+      data: categories,
+    };
+
+    return { categories: dataToSend, total };
   }
 
   async getCategoryById(id: string) {
-    console.log('getCategoryById', id);
-    // let category = {};
-    // if (id !== 'new') {
-    //   const categoryData = await prisma.category.findFirst({
-    //     where: { id, is_deleted: false },
-    //   });
+    let category = {};
+    if (id !== 'new') {
+      const categoryData = await prisma.category.findFirst({
+        where: {
+          id,
+          is_deleted: false,
+        },
+      });
 
-    //   if (!categoryData) {
-    //     throw new Error('Category not found');
-    //   }
+      if (!categoryData) {
+        throw new Error('Category not found');
+      }
 
-    //   category = {
-    //     ...categoryData,
-    //   };
-    // }
+      category = categoryData;
+    }
 
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Category',
-    //     key: 'category',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'Conferences',
-    //     },
-    //     {
-    //       key: 'description',
-    //       label: 'Description',
-    //       type: 'textarea',
-    //       required: false,
-    //       placeholder: 'Professional conferences and seminars',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: category,
-    // };
-
-    // return dataToSend;
-    return { message: 'Category found successfully' };
+    return category;
   }
 
   async createCategory(payload: CreateCategoryPayload) {
-    console.log('createCategory', payload);
-    // const {
-    //   name,
-    //   description,
-    //   is_active,
-    // } = payload;
+    const { name, description, is_active = true } = payload;
 
-    // const existingCategory = await prisma.category.findFirst({
-    //   where: {
-    //     name,
-    //     is_deleted: false,
-    //   },
-    // });
+    if (!name) {
+      throw new Error('Name is required');
+    }
 
-    // if (existingCategory) {
-    //   throw new Error('Category already exists');
-    // }
+    // Generate slug from name if not provided
+    const finalSlug = generateSlug(name);
 
-    // const createData: any = {
-    //   name,
-    //   description: description ?? null,
-    //   is_active: is_active ?? true,
-    //   is_deleted: false,
-    // };
+    // Check for duplicate slug (considering unique constraint with is_deleted)
+    const duplicateSlug = await prisma.category.findFirst({
+      where: {
+        slug: finalSlug,
+        is_deleted: false,
+      },
+    });
 
-    // const newCategory = await prisma.category.create({
-    //   data: createData,
-    //   select: undefined,
-    // });
+    if (duplicateSlug) {
+      throw new Error('Category slug already exists');
+    }
 
-    // return newCategory;
-    return { message: 'Category created successfully' };
+    // Check for duplicate name
+    const duplicateName = await prisma.category.findFirst({
+      where: {
+        name,
+        is_deleted: false,
+      },
+    });
+
+    if (duplicateName) {
+      throw new Error('Category name already exists');
+    }
+
+    const category = await prisma.category.create({
+      data: {
+        name,
+        slug: finalSlug,
+        description: description ?? null,
+        is_active,
+        is_deleted: false,
+      },
+    });
+
+    return category;
   }
 
   async updateCategory(id: string, payload: UpdateCategoryPayload) {
-    console.log('updateCategory', id, payload);
-    // const {
-    //   name,
-    //   description,
-    //   is_active,
-    // } = payload;
+    const existingCategory = await prisma.category.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
+    });
 
-    // const existingCategory = await prisma.category.findFirst({
-    //   where: {
-    //     id,
-    //     is_deleted: false,
-    //   },
-    // });
+    if (!existingCategory) {
+      throw new Error('Category not found');
+    }
 
-    // if (!existingCategory) {
-    //   throw new Error('Category not found');
-    // }
+    const updateData: any = {};
 
-    // if (name && name !== existingCategory.name) {
-    //   const duplicateName = await prisma.category.findFirst({
-    //     where: {
-    //       id: { not: id },
-    //       name,
-    //       is_deleted: false,
-    //     },
-    //   });
+    if (payload.name !== undefined) {
+      // Check for duplicate name if name is being updated
+      const duplicateName = await prisma.category.findFirst({
+        where: {
+          id: { not: id },
+          name: payload.name,
+          is_deleted: false,
+        },
+      });
 
-    //   if (duplicateName) {
-    //     throw new Error('Category with the same name already exists');
-    //   }
-    // }
+      if (duplicateName) {
+        throw new Error('Category name already exists');
+      }
+      updateData.name = payload.name;
+    }
 
-    // const updateData: any = {};
+    if (payload.description !== undefined) {
+      updateData.description = payload.description ?? null;
+    }
+    if (payload.is_active !== undefined) {
+      updateData.is_active = payload.is_active;
+    }
 
-    // if (name !== undefined) {
-    //   updateData.name = name;
-    // }
+    const updatedCategory = await prisma.category.update({
+      where: { id },
+      data: updateData,
+    });
 
-    // if (description !== undefined) {
-    //   updateData.description = description ?? null;
-    // }
-
-    // if (is_active !== undefined) {
-    //   updateData.is_active = is_active;
-    // }
-
-    // const updatedCategory = await prisma.category.update({
-    //   where: { id },
-    //   data: updateData,
-    // });
-
-    // const { is_deleted, ...categoryResponse } = updatedCategory;
-
-    // return categoryResponse;
-    return { message: 'Category updated successfully' };
+    return updatedCategory;
   }
 
   async deleteCategory(id: string) {
-    console.log('deleteCategory', id);
-    // const existingCategory = await prisma.category.findFirst({
-    //   where: { id, is_deleted: false },
-    // });
+    const existingCategory = await prisma.category.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
+    });
 
-    // if (!existingCategory) {
-    //   throw new Error('Category not found');
-    // }
+    if (!existingCategory) {
+      throw new Error('Category not found');
+    }
 
-    // const deletedCategory = await prisma.category.update({
-    //   where: { id },
-    //   data: { is_deleted: true, is_active: false },
-    // });
+    // Check if category is used in any products
+    const productCategoryCount = await prisma.product_category.count({
+      where: {
+        category_id: id,
+      },
+    });
 
-    // const { is_deleted, ...categoryResponse } = deletedCategory;
+    if (productCategoryCount > 0) {
+      throw new Error('Cannot delete category as it is associated with products');
+    }
 
-    // return categoryResponse;
-    return { message: 'Category deleted successfully' };
+    // Soft delete
+    const deletedCategory = await prisma.category.update({
+      where: { id },
+      data: {
+        is_deleted: true,
+        is_active: false,
+      },
+    });
+
+    return deletedCategory;
   }
 }
-
