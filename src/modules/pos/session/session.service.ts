@@ -10,16 +10,12 @@ export class SessionService {
       where: {
         organization_id: organization,
         user_id: user.id,
-        // business_unit_id: business_unit,
-        // location_id: location,
-        // sub_location_id: sub_location,
         is_deleted: false,
         is_active: true,
       },
     });
     return session;
   }
-
 
   async startSession(
     payload: StartSessionPayload,
@@ -72,14 +68,17 @@ export class SessionService {
       0,
     );
 
+    const token_record = user.token_record;
+
     const transaction = await prisma.$transaction(async tx => {
       await tx.pos_session.create({
         data: {
           organization_id: organization,
           user_id: user.id,
-          // business_unit_id: payload.business_unit_id,
-          // location_id: payload.location_id || null,
-          // sub_location_id: payload.sub_location_id || null,
+          business_unit_id: token_record.business_unit_id,
+          location_id: token_record.location_id,
+          sub_location_id: token_record.sub_location_id,
+          // currency_id: token_record.currency_id,
           start_time: new Date(),
           opening_balance_total: openingBalanceTotal,
           posSessionBalances: {

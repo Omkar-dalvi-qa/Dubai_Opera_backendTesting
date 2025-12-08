@@ -3,9 +3,9 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class ProductService {
   async getAllProducts(
-    business_unit_id: string,
-    location_id: string,
-    sub_location_id: string,
+    business_unit_id: string | null,
+    location_id: string | null,
+    sub_location_id: string | null,
     date: string,
     category_id: string = '',
     user: AuthenticatedRequest['user'],
@@ -30,7 +30,9 @@ export class ProductService {
 
     const schedule = await prisma.schedule.findMany({
       where: {
-        business_unit_id,
+        ...(business_unit_id && { business_unit_id }),
+        // ...(location_id && { location_id }),
+        // ...(sub_location_id && { sub_location_id }),
         date: dateObj,
         is_active: true,
       },

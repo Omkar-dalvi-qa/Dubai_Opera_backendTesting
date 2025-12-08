@@ -3,6 +3,10 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
 import { checkUserDataScope } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
+import { AuthService } from '@/modules/auth/auth.service';
+import { UserProperty } from '@/modules/auth/auth.types';
+
+const authService = new AuthService();
 
 export interface AuthenticatedRequest extends Request {
   user?: any;
@@ -84,7 +88,8 @@ export const verifyUserToken = async (
       return;
     }
 
-    req.user = { ...user, data_scope: userDataScope };
+
+    req.user = { ...user, data_scope: userDataScope, token_record: tokenRecord };
     next();
   } catch (error: any) {
     console.error('Auth Middleware Error:', error);

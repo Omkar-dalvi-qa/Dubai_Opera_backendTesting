@@ -7,12 +7,13 @@ const productService = new ProductService();
 export class ProductController {
   async getAllProducts(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { business_unit_id, location_id, sub_location_id, date, category_id } = req.query;
+      const { date, category_id } = req.query;
       const user = req.user;
+      const token_record = user.token_record;
       const products = await productService.getAllProducts(
-        business_unit_id as string,
-        location_id as string,
-        sub_location_id as string,
+        token_record.business_unit_id,
+        token_record.location_id,
+        token_record.sub_location_id,
         date as string,
         category_id as string,
         user,

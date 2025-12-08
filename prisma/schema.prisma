@@ -70,6 +70,7 @@ model currency {
   vouchers                  voucher[]
   countries                 country[]
   posSessionOpeningBalances pos_session_balance[]
+  tokens                    token[]
 }
 
 model country {
@@ -367,6 +368,9 @@ model token {
 
   sub_location_id String?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  currency_id String?
+  currency    currency? @relation(fields: [currency_id], references: [id])
 
   is_active  Boolean   @default(true)
   is_deleted Boolean   @default(false)

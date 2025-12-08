@@ -92,13 +92,12 @@ export class AuthService {
         token: token,
         user_id: user.id,
         expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
-        ...(firstProperty
-          ? {
-              [firstProperty.user_type + '_id']: firstProperty.id,
-            }
-          : {}),
       },
     });
+
+    if (firstProperty) {
+      await this.setUserActiveProperties(token, firstProperty as UserProperty);
+    }
 
     // Remove password_hash from response
     const { password_hash, ...userResponse } = user;
@@ -303,6 +302,21 @@ export class AuthService {
       throw new Error('Token not found');
     }
 
+    const existingCountry = await prisma.country.findFirst({
+      where: {
+        id: payload.country_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        currency_id: true,
+      },
+    });
+
+    if (!existingCountry) {
+      throw new Error('Country not found');
+    }
+
     switch (payload.user_type) {
       case 'business_unit': {
         await prisma.token.update({
@@ -313,6 +327,7 @@ export class AuthService {
             business_unit_id: payload.id,
             location_id: null,
             sub_location_id: null,
+            currency_id: existingCountry.currency_id,
           },
         });
         break;
@@ -327,6 +342,7 @@ export class AuthService {
             business_unit_id: null,
             location_id: payload.id,
             sub_location_id: null,
+            currency_id: existingCountry.currency_id,
           },
         });
         break;
@@ -340,6 +356,7 @@ export class AuthService {
             business_unit_id: null,
             location_id: null,
             sub_location_id: payload.id,
+            currency_id: existingCountry.currency_id,
           },
         });
         break;
