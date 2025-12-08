@@ -1,22 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { reservation_status } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-
-interface UpsertReservationPayload {
-  reservation_id?: number;
-  customer_name: string;
-  email: string;
-  phone: string;
-  reservation_items: ReservationItem[];
-}
-
-interface ReservationItem {
-  product_id: string;
-  schedule_id: string;
-  ticket_type_id: string;
-  ticket_class_id: string;
-  quantity: number;
-}
+import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 
 const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId: string) => {
   const schedule = await prisma.schedule.findFirst({
@@ -249,6 +234,68 @@ export class BookingService {
       data: {
         status: reservation_status.CANCELLED,
         is_active: false,
+      },
+    });
+  }
+
+  async createTransaction(
+    user: AuthenticatedRequest['user'],
+    reservationId: number,
+    payload: CreateTransactionPayload,
+  ): Promise<any> {
+    const currentDate = new Date();
+    const { currency_id } = user.token_record;
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation not found or expired or already cancelled');
+    }
+
+    let customerId = null;
+    const existingCustomer = await prisma.customer.findFirst({
+      where: {
+        email: existingReservation.email,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingCustomer) {
+      const newCustomer = await prisma.customer.create({
+        data: {
+          email: existingReservation.email,
+          phone: existingReservation.phone,
+          name: existingReservation.customer_name ?? '',
+        },
+      });
+      customerId = newCustomer.id;
+    } else {
+      customerId = existingCustomer.id;
+    }
+
+    await prisma.transaction_master.create({
+      data: {
+        reservation_id: reservationId,
+        user_id: user.id,
+        customer_id: customerId,
+        payment_mode_id: payload.payment_mode_id,
+        terminal_id: payload.terminal_id,
+        currency_id: currency_id,
+        sub_total: existingReservation.sub_total,
+        tax_amount: existingReservation.tax_amount,
+        discount_amount: existingReservation.discount_amount,
+        grand_total: existingReservation.grand_total,
+        payment_date: currentDate,
+        payment_notes: payload.payment_notes,
       },
     });
   }

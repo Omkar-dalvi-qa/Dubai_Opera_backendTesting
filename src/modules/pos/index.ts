@@ -5,6 +5,7 @@ import CommonRoute from './common/common.route';
 import DenominationRoute from './denomination/denomination.route';
 import ScheduleRoute from './schedule/schedule.route';
 import ProductRoute from './product/product.route';
+import BookingRoute from './booking/booking.route';
 
 const router = Router();
 
@@ -13,5 +14,6 @@ router.use('/denomination', DenominationRoute);
 router.use('/common', CommonRoute);
 router.use('/schedule', ScheduleRoute);
 router.use('/product', ProductRoute);
+router.use('/booking', BookingRoute);
 
 export default router;

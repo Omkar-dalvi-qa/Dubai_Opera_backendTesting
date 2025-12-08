@@ -36,4 +36,17 @@ export class BookingController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+
+  async createTransaction(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const payload = req.body;
+      const transaction = await bookingService.createTransaction(req.user, Number(reservation_id), payload);
+      res.success(transaction, 'Transaction created successfully');
+    } catch (error) {
+      console.log('createTransaction error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

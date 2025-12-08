@@ -10,5 +10,6 @@ const router = Router();
 router.post('/reservation', verifyUserToken, bookingController.upsertReservation);
 router.post('/reservation/hold', verifyUserToken, bookingController.holdReservation);
 router.delete('/reservation/:id', verifyUserToken, bookingController.cancelReservation);
+router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
 
 export default router;

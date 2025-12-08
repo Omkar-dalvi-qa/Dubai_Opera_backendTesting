@@ -1,0 +1,21 @@
+export interface CreateTransactionPayload {
+  payment_mode_id: string;
+  terminal_id: string;
+  payment_notes: string;
+}
+
+export interface UpsertReservationPayload {
+  reservation_id?: number;
+  customer_name: string;
+  email: string;
+  phone: string;
+  reservation_items: ReservationItem[];
+}
+
+export interface ReservationItem {
+  product_id: string;
+  schedule_id: string;
+  ticket_type_id: string;
+  ticket_class_id: string;
+  quantity: number;
+}

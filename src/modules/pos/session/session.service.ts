@@ -78,7 +78,6 @@ export class SessionService {
           business_unit_id: token_record.business_unit_id,
           location_id: token_record.location_id,
           sub_location_id: token_record.sub_location_id,
-          // currency_id: token_record.currency_id,
           start_time: new Date(),
           opening_balance_total: openingBalanceTotal,
           posSessionBalances: {
@@ -86,7 +85,7 @@ export class SessionService {
               balance_type: BalanceType.OPENING,
               denomination_value: denomination.denomination_value,
               quantity: denomination.quantity,
-              // currency_id: payload.currency_id,
+              currency_id: payload.currency_id,
               total_amount: denomination.denomination_value * denomination.quantity,
             })),
           },

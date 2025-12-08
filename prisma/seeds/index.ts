@@ -65,7 +65,6 @@ async function runAllSeeds() {
       throw new Error('Required timezone not found. Please run timezone seed first.');
     }
 
-    // Get USA country and New York city for organization and business units
     const areCountry = await prisma.country.findFirst({
       where: { code: 'ARE', is_deleted: false },
     });

@@ -448,6 +448,7 @@ model users {
   posSessions              pos_session[]
   tokens                   token[]
   reservations             reservation[]
+  transactionMasters       transaction_master[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1449,6 +1450,7 @@ model customer {
   // reservations                  reservation[]
   voucherRedemptions            voucher_redemption[]
   voucherNotificationRecipients voucher_notification_recipients[]
+  transactionMasters            transaction_master[]
 }
 
 enum reservation_status {
@@ -1466,7 +1468,8 @@ model reservation {
   terminal_id   String?
   terminal      terminal?          @relation(fields: [terminal_id], references: [id])
   user_id       String
-  user          users             @relation(fields: [user_id], references: [id])
+  user          users              @relation(fields: [user_id], references: [id])
+  
   customer_name String?
   email         String?
   phone         String?
@@ -1535,37 +1538,62 @@ model payment_mode {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  payments    transaction_payment[]
-  bank_offers bank_offer[]
+  payments           transaction_payment[]
+  bank_offers        bank_offer[]
+  transactionMasters transaction_master[]
+}
+
+enum payment_status {
+  INITIATED
+  PAID
+  REFUNDED
+  VOID
 }
 
 model transaction_master {
-  id             String    @id @default(uuid())
+  id             String       @id @default(uuid())
   reservation_id Int?
-  payment_method String
-  payment_status String
-  payment_amount Decimal
-  // payment_currency String
-  currency_id    String?
-  currency       currency? @relation(fields: [currency_id], references: [id])
-  payment_date   DateTime
-  payment_notes  String?
-  meta           Json?
-  is_active      Boolean   @default(true)
-  is_deleted     Boolean   @default(false)
-  created_by     String?
-  created_at     DateTime  @default(now())
-  updated_by     String?
-  updated_at     DateTime  @updatedAt
+  reservation    reservation? @relation(fields: [reservation_id], references: [id])
 
-  reservation          reservation?          @relation(fields: [reservation_id], references: [id])
-  terminal_id          String?
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
+
+  customer_id Int?
+  customer    customer? @relation(fields: [customer_id], references: [id])
+
+  payment_mode_id String
+  payment_mode    payment_mode? @relation(fields: [payment_mode_id], references: [id])
+
+  terminal_id String?
+  terminal    terminal? @relation(fields: [terminal_id], references: [id])
+
+  payment_status payment_status @default(INITIATED)
+
+  currency_id String?
+  currency    currency? @relation(fields: [currency_id], references: [id])
+
+  sub_total       Decimal @default(0)
+  tax_amount      Decimal @default(0)
+  discount_amount Decimal @default(0)
+  grand_total     Decimal @default(0)
+
+  payment_date  DateTime
+  payment_notes String?
+
+  meta Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_by String?
+  created_at DateTime @default(now())
+  updated_by String?
+  updated_at DateTime @updatedAt
+
   payments             transaction_payment[]
   payment_gateway_logs payment_gateway_log[]
   tickets              ticket[]
   print_jobs           print_job[]
   barcode_scan_links   barcode_scan_link[]
-  terminal             terminal?             @relation(fields: [terminal_id], references: [id])
 }
 
 model transaction_payment {
