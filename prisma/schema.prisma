@@ -898,6 +898,7 @@ model product_time_slot {
   product            product         @relation(fields: [product_id], references: [id])
   time_slot_range_id Int
   time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
+  schedules          schedule[]
   is_active          Boolean         @default(true)
   is_deleted         Boolean         @default(false)
   created_at         DateTime        @default(now())
@@ -908,10 +909,10 @@ model schedule {
   id               String   @id @default(uuid())
   business_unit_id String
   sale_channel_id  String?
-  product_id       String
+  product_id       Int
   date             DateTime
   days_of_week     String // Single day code like "MON"
-  time_slots       Int // Single time slot ID like 1
+  time_slots       String // Product time slot ID
   pricing_rule_id  Int?
   price_card_id    String?
   is_active        Boolean  @default(true)
@@ -921,7 +922,8 @@ model schedule {
   business_unit   business_unit             @relation(fields: [business_unit_id], references: [id])
   sale_channel    sale_channel?             @relation(fields: [sale_channel_id], references: [id])
   price_card      price_card?               @relation(fields: [price_card_id], references: [id])
-  // product         product                   @relation(fields: [product_id], references: [id])
+  product         product                   @relation(fields: [product_id], references: [id])
+  product_time_slot product_time_slot        @relation(fields: [time_slots], references: [id])
   // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
   price_overrides schedule_price_override[]
   reservations    reservation[]
@@ -1022,6 +1024,8 @@ model product {
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
   voucherProducts             voucher_products[]
+
+  schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
 }

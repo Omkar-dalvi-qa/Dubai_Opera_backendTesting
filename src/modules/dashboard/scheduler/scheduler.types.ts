@@ -26,23 +26,26 @@ export interface ScheduleWithDetails {
   id: string;
   business_unit_id: string;
   sale_channel_id?: string;
-  product_id: string;
+  product_id: number;
   date: Date;
   days_of_week: string;
-  time_slots: number;
+  time_slots: string;
   pricing_rule_id?: number;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
   product: {
-    id: string;
+    id: number;
     name: string;
     description?: string;
   };
-  time_slot_range: {
-    id: number;
-    start_time: string | null;
-    end_time: string | null;
+  product_time_slot: {
+    id: string;
+    time_slot_range: {
+      id: number;
+      start_time: string | null;
+      end_time: string | null;
+    };
   };
   business_unit: {
     id: string;
@@ -69,7 +72,7 @@ export interface CreateSchedulePayload {
   sale_channel_id: string;
   product_id: string;
   days_of_week: string[];
-  time_slots: number[]; // Array of time slot IDs
+  time_slots: string[]; // Array of product time slot IDs
   date_from: string;
   date_to: string;
   pricing_rule_id?: number;
