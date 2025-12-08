@@ -117,3 +117,10 @@ export interface ScheduleGridSaleChannel {
 export interface GetSchedulesGridResponse {
   saleChannels: ScheduleGridSaleChannel[];
 }
+
+export interface ScheduleDateRangeResponse {
+  minDate: string; // ISO date string
+  maxDate: string; // ISO date string
+  count: number;
+  allDates: string[]; // Array of ISO date strings
+}

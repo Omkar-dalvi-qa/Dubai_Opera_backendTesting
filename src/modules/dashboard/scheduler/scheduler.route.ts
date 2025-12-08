@@ -9,6 +9,7 @@ import {
   updateProductPriceCardBodySchema,
   getSchedulesGridQuerySchema,
   getScheduleDatesQuerySchema,
+  scheduleIdParamsSchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -92,6 +93,15 @@ router.put(
   '/:scheduleId/status',
   verifyUserToken,
   schedulerController.updateScheduleStatus,
+);
+
+router.get(
+  '/:scheduleId/date-range',
+  verifyUserToken,
+  validateRequest({
+    params: scheduleIdParamsSchema,
+  }),
+  schedulerController.getScheduleDateRange,
 );
 
 export default router;
