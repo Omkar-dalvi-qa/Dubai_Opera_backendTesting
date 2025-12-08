@@ -28,5 +28,7 @@ export class BookingService {
     }
   }
 
-  async cancelReservation(id: string): Promise<any> {}
+  async cancelReservation(id: string): Promise<any> {
+    console.log('cancelReservation', id);
+  }
 }

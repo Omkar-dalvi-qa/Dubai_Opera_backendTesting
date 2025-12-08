@@ -16,7 +16,7 @@ export class BookingController {
     }
   }
 
-  async cancelReservation(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async cancelReservation(_req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       // const reservation = await bookingService.cancelReservation(req.params.id);
       // res.success(reservation, 'Reservation cancelled successfully');

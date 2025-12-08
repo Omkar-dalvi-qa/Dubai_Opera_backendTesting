@@ -561,7 +561,10 @@ export class SchedulerService {
 
           if (existingSchedule) {
             // Just track that we found a duplicate, don't store all details
-            duplicateSchedules.push(scheduleDate.toISOString().split('T')[0]);
+            const dateStr = scheduleDate?.toISOString()?.split('T')[0];
+            if (dateStr) {
+              duplicateSchedules.push(dateStr);
+            }
             continue; // Skip this schedule entry
           }
 
