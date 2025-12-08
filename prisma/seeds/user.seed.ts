@@ -33,6 +33,14 @@ const other_users = [
     is_active: true,
     is_pos_user: true,
   },
+  {
+    username: 'posuser1',
+    first_name: 'POS',
+    last_name: 'User',
+    email: 'posuser1@gmail.com',
+    is_active: true,
+    is_pos_user: true,
+  },
 ];
 
 export async function seedUser(organization_id: string, role_id: string): Promise<void> {
