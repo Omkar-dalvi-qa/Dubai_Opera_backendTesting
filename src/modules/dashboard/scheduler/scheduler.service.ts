@@ -8,6 +8,7 @@ import {
   GetSchedulesGridResponse,
   ScheduleGridSaleChannel,
   ScheduleGridProduct,
+  ScheduleDateRangeResponse,
 } from './scheduler.types';
 
 export class SchedulerService {
@@ -312,6 +313,7 @@ export class SchedulerService {
 
     // Build schedules with details using the lookup maps
     const schedulesWithDetails: ScheduleWithDetails[] = [];
+    const scheduleDetailMap = new Map<string, ScheduleWithDetails>();
 
     for (const schedule of schedules) {
       // Get product from map
@@ -338,7 +340,7 @@ export class SchedulerService {
         };
       }
 
-      schedulesWithDetails.push({
+      const scheduleDetail: ScheduleWithDetails = {
         id: schedule.id,
         business_unit_id: schedule.business_unit_id,
         sale_channel_id: schedule.sale_channel_id || undefined,
@@ -370,10 +372,32 @@ export class SchedulerService {
         business_unit: schedule.business_unit,
         sale_channel: schedule.sale_channel || undefined,
         price_card: priceCard,
-      });
+      };
+
+      // Create unique combination key: product_id, business_unit_id, sale_channel_id, time_slots, days_of_week, price_card_id
+      const combinationKey = [
+        schedule.product_id,
+        schedule.business_unit_id,
+        schedule.sale_channel_id || 'null',
+        schedule.time_slots,
+        schedule.days_of_week,
+        schedule.price_card_id || 'null',
+      ].join('|');
+
+      // If we haven't seen this combination, or if this schedule has an earlier date (more representative), use it
+      if (!scheduleDetailMap.has(combinationKey)) {
+        scheduleDetailMap.set(combinationKey, scheduleDetail);
+      } else {
+        // Prefer schedule with earlier date (or keep existing if dates are same)
+        const existing = scheduleDetailMap.get(combinationKey)!;
+        if (schedule.date < existing.date) {
+          scheduleDetailMap.set(combinationKey, scheduleDetail);
+        }
+      }
     }
 
-    return schedulesWithDetails;
+    // Convert map values to array
+    return Array.from(scheduleDetailMap.values());
   }
 
   async getProductTimeSlots(productId: string) {
@@ -529,9 +553,25 @@ export class SchedulerService {
     // Generate all dates within the range that match the selected days of week
     const scheduleEntries: any[] = [];
     const duplicateSchedules: string[] = [];
-    const currentDate = new Date(startDate);
+    
+    // Normalize dates to start of day in local timezone to avoid timezone issues
+    const startDateNormalized = new Date(startDate);
+    startDateNormalized.setHours(0, 0, 0, 0);
+    const endDateNormalized = new Date(endDate);
+    endDateNormalized.setHours(23, 59, 59, 999);
+    
+    console.log('Creating schedules for date range:', {
+      date_from,
+      date_to,
+      startDate: startDateNormalized.toISOString(),
+      endDate: endDateNormalized.toISOString(),
+      days_of_week,
+      time_slots,
+    });
+    
+    const currentDate = new Date(startDateNormalized);
 
-    while (currentDate <= endDate) {
+    while (currentDate <= endDateNormalized) {
       // Check if current date matches any of the selected days of week
       const dayOfWeek = currentDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
 
@@ -559,14 +599,14 @@ export class SchedulerService {
             },
           });
 
-          if (existingSchedule) {
-            // Just track that we found a duplicate, don't store all details
-            const dateStr = scheduleDate?.toISOString()?.split('T')[0];
-            if (dateStr) {
-              duplicateSchedules.push(dateStr);
-            }
-            continue; // Skip this schedule entry
-          }
+           if (existingSchedule) {
+             // Track duplicate dates but continue to process other dates
+             const dateStr = scheduleDate?.toISOString()?.split('T')[0];
+             if (dateStr) {
+               duplicateSchedules.push(dateStr);
+             }
+             continue; // Skip this schedule entry, but continue processing other dates
+           }
 
           // Check for applicable pricing rule for this specific date, day, time slot combination
           const applicablePricingRule = await this.findApplicablePricingRule(
@@ -629,47 +669,60 @@ export class SchedulerService {
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    // Check for duplicates before creating
-    if (duplicateSchedules.length > 0) {
-      // Get unique dates for a cleaner message
-      const uniqueDates = [...new Set(duplicateSchedules)].sort();
-      const dateCount = uniqueDates.length;
-      
-      // Create a user-friendly error message
-      let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
-      
-      if (dateCount === 1) {
-        errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
-      } else if (dateCount <= 5) {
-        errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
-      } else {
-        errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
-      }
-      
-      errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
-      
-      throw new Error(errorMessage);
-    }
+     // If all dates are duplicates, throw an error
+     if (scheduleEntries.length === 0) {
+       const uniqueDates = [...new Set(duplicateSchedules)].sort();
+       const dateCount = uniqueDates.length;
+       
+       // Create a user-friendly error message
+       let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
+       
+       if (dateCount === 1) {
+         errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
+       } else if (dateCount <= 5) {
+         errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
+       } else {
+         errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
+       }
+       
+       errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
+       
+       throw new Error(errorMessage);
+     }
 
-    if (scheduleEntries.length === 0) {
-      throw new Error('No valid dates found within the specified range and days of week');
-    }
+     // If some dates are duplicates but we have entries to create, proceed with creation
 
-    // Create all schedule entries
-    const schedules = await prisma.schedule.createMany({
-      data: scheduleEntries,
-    });
+     // Create all schedule entries
+     const schedules = await prisma.schedule.createMany({
+       data: scheduleEntries,
+     });
 
-    return {
-      message: `Successfully created ${schedules.count} schedule entries`,
-      count: schedules.count,
-      dateRange: {
-        from: date_from,
-        to: date_to,
-      },
-      daysOfWeek: days_of_week,
-      timeSlotsCount: time_slots.length,
-    };
+     // Prepare response message
+     const uniqueDuplicateDates = [...new Set(duplicateSchedules)].sort();
+     let message = `Successfully created ${schedules.count} schedule entries`;
+     
+     if (uniqueDuplicateDates.length > 0) {
+       if (uniqueDuplicateDates.length === 1) {
+         message += `. Skipped 1 date that already has a schedule: ${uniqueDuplicateDates[0]}`;
+       } else if (uniqueDuplicateDates.length <= 5) {
+         message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules: ${uniqueDuplicateDates.join(', ')}`;
+       } else {
+         message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules (including: ${uniqueDuplicateDates.slice(0, 3).join(', ')} and more)`;
+       }
+     }
+
+     return {
+       message,
+       count: schedules.count,
+       skippedCount: uniqueDuplicateDates.length,
+       skippedDates: uniqueDuplicateDates,
+       dateRange: {
+         from: date_from,
+         to: date_to,
+       },
+       daysOfWeek: days_of_week,
+       timeSlotsCount: time_slots.length,
+     };
   }
 
   async updateProductPriceCard(
@@ -1447,5 +1500,129 @@ export class SchedulerService {
     }
 
     return { updatedCount };
+  }
+
+  /**
+   * Get date range for a specific schedule
+   * Groups schedules by combination (business unit, product, sales channel, time slot, day of week, price card)
+   * AND groups by continuous date ranges (schedules that form a sequential date range without large gaps)
+   * Returns the min-max date range for schedules in the same batch
+   */
+  async getScheduleDateRange(scheduleId: string): Promise<ScheduleDateRangeResponse | null> {
+    // Find the clicked schedule
+    const clickedSchedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+    });
+
+    if (!clickedSchedule) {
+      return null;
+    }
+
+    // Find all schedules with the exact same combination
+    // Combination: business_unit_id, product_id, sale_channel_id, time_slots, days_of_week, price_card_id
+    const matchingSchedules = await prisma.schedule.findMany({
+      where: {
+        business_unit_id: clickedSchedule.business_unit_id,
+        product_id: clickedSchedule.product_id,
+        price_card_id: clickedSchedule.price_card_id || null,
+        sale_channel_id: clickedSchedule.sale_channel_id || null,
+        days_of_week: clickedSchedule.days_of_week,
+        time_slots: clickedSchedule.time_slots,
+      },
+      select: {
+        id: true,
+        date: true,
+      },
+      orderBy: {
+        date: 'asc',
+      },
+    });
+
+    if (matchingSchedules.length === 0) {
+      return null;
+    }
+
+    // Group schedules by continuous date ranges
+    // Schedules that form a continuous range (dates are close together) are from the same batch
+    // We'll identify the group that contains the clicked schedule's date
+    
+    const clickedDate = new Date(clickedSchedule.date);
+    clickedDate.setHours(0, 0, 0, 0);
+    
+    // Extract and sort all dates
+    const allDates = matchingSchedules
+      .map((s) => {
+        const d = new Date(s.date);
+        d.setHours(0, 0, 0, 0);
+        return { schedule: s, date: d };
+      })
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+    // Find continuous date ranges (groups of dates with gaps <= 7 days between them)
+    // This groups schedules that were likely created together
+    const dateRanges: Array<{ minDate: Date; maxDate: Date; dates: Date[] }> = [];
+    let currentRange: { minDate: Date; maxDate: Date; dates: Date[] } | null = null;
+
+    for (const { date } of allDates) {
+      if (!currentRange) {
+        currentRange = {
+          minDate: date,
+          maxDate: date,
+          dates: [date],
+        };
+      } else {
+        // Check if this date is continuous with the current range (within 7 days)
+        const daysDiff = Math.abs((date.getTime() - currentRange.maxDate.getTime()) / (1000 * 60 * 60 * 24));
+        
+        if (daysDiff <= 7) {
+          // Extend the current range
+          currentRange.maxDate = date;
+          currentRange.dates.push(date);
+        } else {
+          // Start a new range
+          dateRanges.push(currentRange);
+          currentRange = {
+            minDate: date,
+            maxDate: date,
+            dates: [date],
+          };
+        }
+      }
+    }
+    
+    if (currentRange) {
+      dateRanges.push(currentRange);
+    }
+
+    // Find the range that contains the clicked schedule's date
+    const clickedRange = dateRanges.find((range) => {
+      return clickedDate >= range.minDate && clickedDate <= range.maxDate;
+    });
+
+    if (!clickedRange) {
+      // If no continuous range found, return just the clicked schedule's date
+      const clickedDateStr = clickedDate.toISOString().split('T')[0];
+      return {
+        minDate: clickedDateStr,
+        maxDate: clickedDateStr,
+        count: 1,
+        allDates: [clickedDateStr],
+      };
+    }
+
+    // Format dates as ISO strings (YYYY-MM-DD format)
+    const dateStrings = clickedRange.dates
+      .map((date) => date.toISOString().split('T')[0])
+      .sort();
+
+    // Remove duplicates
+    const uniqueDateStrings = Array.from(new Set(dateStrings));
+
+    return {
+      minDate: uniqueDateStrings[0],
+      maxDate: uniqueDateStrings[uniqueDateStrings.length - 1],
+      count: uniqueDateStrings.length,
+      allDates: uniqueDateStrings,
+    };
   }
 }

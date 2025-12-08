@@ -124,3 +124,10 @@ export const getScheduleDatesQuerySchema = Joi.object({
     'any.required': 'business_unit_id is required',
   }),
 }).options({ abortEarly: false });
+
+export const scheduleIdParamsSchema = Joi.object({
+  scheduleId: uuidSchema.required().messages({
+    'any.required': 'scheduleId is required',
+    'string.guid': 'scheduleId must be a valid UUID',
+  }),
+}).options({ abortEarly: false });

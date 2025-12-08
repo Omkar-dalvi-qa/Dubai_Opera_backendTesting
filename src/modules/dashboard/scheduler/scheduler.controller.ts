@@ -1,7 +1,7 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
+import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery, ScheduleDateRangeResponse } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
@@ -129,6 +129,29 @@ export class SchedulerController {
       res.success(result, 'Schedule status updated successfully');
     } catch (error) {
       console.log('updateScheduleStatus error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getScheduleDateRange(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { scheduleId } = req.params;
+
+      if (!scheduleId) {
+        res.fail('scheduleId is required');
+        return;
+      }
+
+      const result = await schedulerService.getScheduleDateRange(String(scheduleId));
+      
+      if (!result) {
+        res.fail('Schedule not found or no date range available');
+        return;
+      }
+
+      res.success(result, 'Schedule date range fetched successfully');
+    } catch (error) {
+      console.log('getScheduleDateRange error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
