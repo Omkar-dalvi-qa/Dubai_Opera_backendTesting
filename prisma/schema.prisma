@@ -982,6 +982,18 @@ model category {
   @@unique([slug, is_deleted])
 }
 
+model product_category {
+  id          Int      @id @default(autoincrement())
+  product_id  Int
+  category_id String
+  product     product  @relation(fields: [product_id], references: [id])
+  category    category @relation(fields: [category_id], references: [id])
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([product_id, category_id])
+}
+
 // ---------- CORE PRODUCT MODELS ----------
 
 model product {
@@ -1013,6 +1025,7 @@ model product {
   product_attribute_value product_attribute_value[]
   product_addon           product_addon[]
   prices                  product_price[]
+  productCategories       product_category[]
 
   attribute_value attribute_value[]
 
