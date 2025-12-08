@@ -5,6 +5,7 @@ import {
   LoginPayload,
   ForgotPasswordPayload,
   ResetPasswordPayload,
+  UserProperty,
 } from './auth.types';
 
 const authService = new AuthService();
@@ -42,6 +43,18 @@ export class AuthController {
       const errorMessage = (error as Error).message || 'Internal server error';
       const statusCode = errorMessage.includes('Invalid') || errorMessage.includes('expired') || errorMessage.includes('already been used') ? 400 : 500;
       res.fail(errorMessage, statusCode);
+    }
+  }
+
+  async setUserActiveProperties(req: Request, res: Response): Promise<void> {
+    try {
+      const payload: UserProperty = req.body;
+      const token = req.headers.authorization?.split(' ')[1] ?? '';
+      const result = await authService.setUserActiveProperties(token, payload);
+      res.success(result, result.message);
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error', 500);
     }
   }
 }

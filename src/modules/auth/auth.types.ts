@@ -21,16 +21,19 @@ export interface LoginResponse {
       id: string;
       name: string;
       logo_url: string | null;
-    }
-    properties: {
-      id: string;
-      name: string;
-      user_type: 'business_unit' | 'location' | 'sub_location';
-      country_id: string;
-    }[];
-  },
+    };
+    properties: UserProperty[];
+  };
 
   mode: string;
+}
+
+export interface UserProperty {
+  id: string;
+  name: string;
+  label: string;
+  user_type: 'business_unit' | 'location' | 'sub_location';
+  country_id: string;
 }
 
 export interface ForgotPasswordPayload {
@@ -49,4 +52,3 @@ export interface ResetPasswordPayload {
 export interface ResetPasswordResponse {
   message: string;
 }
-

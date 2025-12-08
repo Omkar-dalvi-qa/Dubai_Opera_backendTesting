@@ -12,6 +12,7 @@ import {
   ForgotPasswordResponse,
   ResetPasswordPayload,
   ResetPasswordResponse,
+  UserProperty,
 } from './auth.types';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
@@ -81,16 +82,23 @@ export class AuthService {
       data: { last_login: new Date() },
     });
 
+    const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+    const properties = userDataScope?.properties ?? [];
+    const firstProperty = properties[0] ?? null;
+
     await prisma.token.create({
       data: {
         organization_id: user.organization.id,
         token: token,
         user_id: user.id,
         expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
+        ...(firstProperty
+          ? {
+              [firstProperty.user_type + '_id']: firstProperty.id,
+            }
+          : {}),
       },
     });
-
-    const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
 
     // Remove password_hash from response
     const { password_hash, ...userResponse } = user;
@@ -100,7 +108,7 @@ export class AuthService {
       user: {
         ...userResponse,
         is_pos_user: user.is_pos_user,
-        properties: userDataScope?.properties ?? [],
+        properties: properties as UserProperty[],
       },
       mode: config.NODE_ENV,
     };
@@ -267,6 +275,81 @@ export class AuthService {
 
     return {
       message: 'Logged out successfully',
+    };
+  }
+
+  async setUserActiveProperties(
+    token: string,
+    payload: UserProperty,
+  ): Promise<{ message: string }> {
+    console.log('token ====>', token);
+    console.log('payload ====>', payload);
+
+    const tokenRecord = await prisma.token.findFirst({
+      where: {
+        token: token,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+
+    if (!tokenRecord) {
+      throw new Error('Token not found');
+    }
+
+    switch (payload.user_type) {
+      case 'business_unit': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: payload.id,
+            location_id: null,
+            sub_location_id: null,
+          },
+        });
+        break;
+      }
+
+      case 'location': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: null,
+            location_id: payload.id,
+            sub_location_id: null,
+          },
+        });
+        break;
+      }
+      case 'sub_location': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: null,
+            location_id: null,
+            sub_location_id: payload.id,
+          },
+        });
+        break;
+      }
+      default:
+        throw new Error('Invalid user type');
+    }
+
+    return {
+      message: 'User active properties set successfully',
     };
   }
 }
