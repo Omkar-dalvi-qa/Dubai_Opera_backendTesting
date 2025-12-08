@@ -599,14 +599,14 @@ export class SchedulerService {
             },
           });
 
-          if (existingSchedule) {
-            // Just track that we found a duplicate, don't store all details
-            const dateStr = scheduleDate?.toISOString()?.split('T')[0];
-            if (dateStr) {
-              duplicateSchedules.push(dateStr);
-            }
-            continue; // Skip this schedule entry
-          }
+           if (existingSchedule) {
+             // Track duplicate dates but continue to process other dates
+             const dateStr = scheduleDate?.toISOString()?.split('T')[0];
+             if (dateStr) {
+               duplicateSchedules.push(dateStr);
+             }
+             continue; // Skip this schedule entry, but continue processing other dates
+           }
 
           // Check for applicable pricing rule for this specific date, day, time slot combination
           const applicablePricingRule = await this.findApplicablePricingRule(
@@ -669,47 +669,60 @@ export class SchedulerService {
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    // Check for duplicates before creating
-    if (duplicateSchedules.length > 0) {
-      // Get unique dates for a cleaner message
-      const uniqueDates = [...new Set(duplicateSchedules)].sort();
-      const dateCount = uniqueDates.length;
-      
-      // Create a user-friendly error message
-      let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
-      
-      if (dateCount === 1) {
-        errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
-      } else if (dateCount <= 5) {
-        errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
-      } else {
-        errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
-      }
-      
-      errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
-      
-      throw new Error(errorMessage);
-    }
+     // If all dates are duplicates, throw an error
+     if (scheduleEntries.length === 0) {
+       const uniqueDates = [...new Set(duplicateSchedules)].sort();
+       const dateCount = uniqueDates.length;
+       
+       // Create a user-friendly error message
+       let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
+       
+       if (dateCount === 1) {
+         errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
+       } else if (dateCount <= 5) {
+         errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
+       } else {
+         errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
+       }
+       
+       errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
+       
+       throw new Error(errorMessage);
+     }
 
-    if (scheduleEntries.length === 0) {
-      throw new Error('No valid dates found within the specified range and days of week');
-    }
+     // If some dates are duplicates but we have entries to create, proceed with creation
 
-    // Create all schedule entries
-    const schedules = await prisma.schedule.createMany({
-      data: scheduleEntries,
-    });
+     // Create all schedule entries
+     const schedules = await prisma.schedule.createMany({
+       data: scheduleEntries,
+     });
 
-    return {
-      message: `Successfully created ${schedules.count} schedule entries`,
-      count: schedules.count,
-      dateRange: {
-        from: date_from,
-        to: date_to,
-      },
-      daysOfWeek: days_of_week,
-      timeSlotsCount: time_slots.length,
-    };
+     // Prepare response message
+     const uniqueDuplicateDates = [...new Set(duplicateSchedules)].sort();
+     let message = `Successfully created ${schedules.count} schedule entries`;
+     
+     if (uniqueDuplicateDates.length > 0) {
+       if (uniqueDuplicateDates.length === 1) {
+         message += `. Skipped 1 date that already has a schedule: ${uniqueDuplicateDates[0]}`;
+       } else if (uniqueDuplicateDates.length <= 5) {
+         message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules: ${uniqueDuplicateDates.join(', ')}`;
+       } else {
+         message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules (including: ${uniqueDuplicateDates.slice(0, 3).join(', ')} and more)`;
+       }
+     }
+
+     return {
+       message,
+       count: schedules.count,
+       skippedCount: uniqueDuplicateDates.length,
+       skippedDates: uniqueDuplicateDates,
+       dateRange: {
+         from: date_from,
+         to: date_to,
+       },
+       daysOfWeek: days_of_week,
+       timeSlotsCount: time_slots.length,
+     };
   }
 
   async updateProductPriceCard(
