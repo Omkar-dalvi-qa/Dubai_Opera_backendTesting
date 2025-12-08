@@ -19,16 +19,32 @@ export class PricingRuleService {
     const { page, limit, search, sort, is_all, filters } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
+    // Parse filters if present
+    let parsedFilters: any = {};
+    if (filters && typeof filters === 'string') {
+      try {
+        parsedFilters = JSON.parse(filters);
+      } catch (e) {
+        // If parsing fails, treat as empty object
+        parsedFilters = {};
+      }
+    } else if (filters && typeof filters === 'object') {
+      parsedFilters = filters;
+    }
+
     // Merge search, sort, and filters for buildPrismaQuery
     // Filters should contain filter keys like business_unit_id, sale_channel_id, etc.
     const queryParams = { 
       search, 
       sort, 
-      ...(filters && typeof filters === 'object' ? filters : {}) 
+      ...parsedFilters
     };
 
+    // Extract product_id from filters if present (will be handled separately due to many-to-many relationship)
+    const { product_id, ...otherFilters } = parsedFilters;
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: queryParams,
+      query: { ...queryParams, ...otherFilters },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
@@ -48,6 +64,15 @@ export class PricingRuleService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
+      // Handle product_id filter through the many-to-many relationship
+      // product_id can come as string or number from frontend, so we handle both
+      ...(product_id ? {
+        products: {
+          some: {
+            product_id: typeof product_id === 'string' ? Number(product_id) : Number(product_id),
+          },
+        },
+      } : {}),
     };
 
     const selectFields = {
@@ -128,6 +153,37 @@ export class PricingRuleService {
         orderBy: { name: 'asc' },
       }),
     ]);
+
+    // Fetch products based on business_unit_id filter if present
+    let products: Array<{ id: number; name: string }> = [];
+    if (parsedFilters.business_unit_id) {
+      // Use the distribution channel endpoint logic to get products for the business unit
+      const productsData = await prisma.product.findMany({
+        where: {
+          is_deleted: false,
+          status: 'PUBLISHED',
+          OR: [
+            // Default distribution channel
+            { business_unit_id: parsedFilters.business_unit_id },
+            // Additional distribution channels
+            {
+              productDistributionChannels: {
+                some: {
+                  business_unit_id: parsedFilters.business_unit_id,
+                },
+              },
+            },
+          ],
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      });
+      products = productsData;
+    } else {
+      // If no business unit selected, fetch all products (or leave empty for better UX)
+      // For better UX, we'll leave it empty so user must select business unit first
+      products = [];
+    }
 
     const [pricingRules, total] = await Promise.all([
       prisma.product_pricing_rule.findMany({
@@ -214,6 +270,15 @@ export class PricingRuleService {
               value: sc.id,
             })),
           },
+          ...(products && products.length > 0 ? [{
+            key: 'product_id',
+            label: 'Product',
+            type: 'string' as const,
+            options: products.map(p => ({
+              label: p.name,
+              value: String(p.id),
+            })),
+          }] : []),
         ],
       },
       tableHeader: [

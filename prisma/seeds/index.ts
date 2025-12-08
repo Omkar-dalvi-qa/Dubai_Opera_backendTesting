@@ -28,7 +28,7 @@ import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
 import { seedDenominations } from './denomination.seed';
-import { seedPricingRules } from './pricing-rules.seed';
+// import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
   console.log('🌱 Starting all seeds...\n');
@@ -149,7 +149,7 @@ async function runAllSeeds() {
     await seedProducts(organization_id, business_unit_ids);
 
     // 6.7. Seed pricing rules (depends on products, price cards, time slots, sale channels)
-    await seedPricingRules();
+    //  await seedPricingRules();
 
     // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);

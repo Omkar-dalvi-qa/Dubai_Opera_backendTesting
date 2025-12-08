@@ -528,6 +528,7 @@ export class SchedulerService {
 
     // Generate all dates within the range that match the selected days of week
     const scheduleEntries: any[] = [];
+    const duplicateSchedules: string[] = [];
     const currentDate = new Date(startDate);
 
     while (currentDate <= endDate) {
@@ -537,6 +538,33 @@ export class SchedulerService {
       if (days_of_week.includes(dayOfWeek)) {
         // For each selected time slot, create a schedule entry
         for (const timeSlotId of time_slots) {
+          // Normalize date to start of day for comparison (to match dates regardless of time)
+          const scheduleDate = new Date(currentDate);
+          scheduleDate.setHours(0, 0, 0, 0);
+          const scheduleDateEnd = new Date(scheduleDate);
+          scheduleDateEnd.setHours(23, 59, 59, 999);
+
+          // Check for duplicate schedule: product, sales channel, time slot, business unit, and date combination
+          // Compare dates by checking if the date falls within the same day (ignoring time)
+          const existingSchedule = await prisma.schedule.findFirst({
+            where: {
+              product_id: parseInt(product_id),
+              business_unit_id: business_unit_id,
+              time_slots: timeSlotId,
+              date: {
+                gte: scheduleDate,
+                lte: scheduleDateEnd,
+              },
+              sale_channel_id: sale_channel_id || null,
+            },
+          });
+
+          if (existingSchedule) {
+            // Just track that we found a duplicate, don't store all details
+            duplicateSchedules.push(scheduleDate.toISOString().split('T')[0]);
+            continue; // Skip this schedule entry
+          }
+
           // Check for applicable pricing rule for this specific date, day, time slot combination
           const applicablePricingRule = await this.findApplicablePricingRule(
             parseInt(product_id),
@@ -554,10 +582,13 @@ export class SchedulerService {
             );
           }
 
+          // Normalize date to start of day for consistency
+          const normalizedDate = new Date(scheduleDate);
+
           const scheduleData: any = {
             business_unit_id,
             product_id: parseInt(product_id),
-            date: new Date(currentDate),
+            date: normalizedDate,
             days_of_week: dayOfWeek, // Single day for this specific entry
             time_slots: timeSlotId, // Product time slot ID
           };
@@ -593,6 +624,28 @@ export class SchedulerService {
 
       // Move to next day
       currentDate.setDate(currentDate.getDate() + 1);
+    }
+
+    // Check for duplicates before creating
+    if (duplicateSchedules.length > 0) {
+      // Get unique dates for a cleaner message
+      const uniqueDates = [...new Set(duplicateSchedules)].sort();
+      const dateCount = uniqueDates.length;
+      
+      // Create a user-friendly error message
+      let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
+      
+      if (dateCount === 1) {
+        errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
+      } else if (dateCount <= 5) {
+        errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
+      } else {
+        errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
+      }
+      
+      errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
+      
+      throw new Error(errorMessage);
     }
 
     if (scheduleEntries.length === 0) {
