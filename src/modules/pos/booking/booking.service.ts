@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 
 interface UpsertReservationPayload {
-  reservation_id?: string;
+  reservation_id?: number;
   customer_name: string;
   email: string;
   phone: string;
@@ -18,7 +18,14 @@ interface ReservationItem {
 
 export class BookingService {
   async upsertReservation(data: UpsertReservationPayload): Promise<any> {
-    
+    if (data.reservation_id) {
+      await prisma.reservation.findFirst({
+        where: {
+          id: Number(data.reservation_id),
+        },
+      });
+    } else {
+    }
   }
 
   async cancelReservation(id: string): Promise<any> {}
