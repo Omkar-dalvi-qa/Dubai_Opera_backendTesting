@@ -13,6 +13,8 @@ import {
   ResetPasswordPayload,
   ResetPasswordResponse,
 } from './auth.types';
+import { UserDataScope } from '@/types';
+import { checkUserDataScope } from '@/utils/commonFunctions';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -44,7 +46,7 @@ export class AuthService {
           select: {
             id: true,
             name: true,
-            logo_url: true
+            logo_url: true,
           },
         },
       },
@@ -69,11 +71,9 @@ export class AuthService {
     // Generate JWT token
     const secret = config.JWT.SECRET;
     const expiresIn = config.JWT.EXPIRES_IN;
-    const token = jwt.sign(
-      { id: user.id },
-      secret,
-      { expiresIn } as jwt.SignOptions
-    );
+    const token = jwt.sign({ id: user.id }, secret, {
+      expiresIn: expiresIn + 'd',
+    } as jwt.SignOptions);
 
     // Update last_login timestamp
     await prisma.users.update({
@@ -81,12 +81,27 @@ export class AuthService {
       data: { last_login: new Date() },
     });
 
+    await prisma.token.create({
+      data: {
+        organization_id: user.organization.id,
+        token: token,
+        user_id: user.id,
+        expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+
     // Remove password_hash from response
     const { password_hash, ...userResponse } = user;
 
     return {
       token,
-      user: { ...userResponse, is_pos_user: user.is_pos_user },
+      user: {
+        ...userResponse,
+        is_pos_user: user.is_pos_user,
+        properties: userDataScope?.properties ?? [],
+      },
       mode: config.NODE_ENV,
     };
   }
@@ -115,7 +130,8 @@ export class AuthService {
     // Don't reveal if user exists or not (security best practice)
     if (!user) {
       return {
-        message: 'If an account exists with that email or username, a password reset link has been sent.',
+        message:
+          'If an account exists with that email or username, a password reset link has been sent.',
       };
     }
 
@@ -126,7 +142,9 @@ export class AuthService {
 
     // Check if user has an email
     if (!user.email) {
-      throw new Error('No email address associated with this account. Please contact administrator');
+      throw new Error(
+        'No email address associated with this account. Please contact administrator',
+      );
     }
 
     // Invalidate any existing reset tokens for this user
@@ -161,7 +179,8 @@ export class AuthService {
     await emailService.sendPasswordResetEmail(user.email, resetToken, userName);
 
     return {
-      message: 'If an account exists with that email or username, a password reset link has been sent.',
+      message:
+        'If an account exists with that email or username, a password reset link has been sent.',
     };
   }
 
@@ -235,5 +254,19 @@ export class AuthService {
       message: 'Password has been reset successfully. You can now login with your new password.',
     };
   }
-}
 
+  async logout(token: string): Promise<{ message: string }> {
+    await prisma.token.updateMany({
+      where: {
+        token: token,
+      },
+      data: {
+        is_deleted: true,
+      },
+    });
+
+    return {
+      message: 'Logged out successfully',
+    };
+  }
+}

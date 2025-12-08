@@ -303,6 +303,7 @@ model organization {
   designations              designation[]
   employmentTypes           employment_type[]
   posSessions               pos_session[]
+  tokens                    token[]
 }
 
 model timezone {
@@ -349,6 +350,34 @@ model employment_type {
   @@unique([organization_id, name, is_deleted])
 }
 
+model token {
+  id      String @id @default(uuid())
+  user_id String
+  user    users  @relation(fields: [user_id], references: [id])
+  token   String
+
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
+  business_unit_id String?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
+
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
+
+  sub_location_id String?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  expires_at DateTime?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([token])
+  @@index([user_id])
+}
+
 model users {
   id                       String                       @id @default(uuid())
   username                 String
@@ -388,6 +417,7 @@ model users {
   employmentType           employment_type?             @relation(fields: [employment_typeId], references: [id])
   employment_typeId        String?
   posSessions              pos_session[]
+  tokens                   token[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -505,6 +535,7 @@ model business_unit {
   voucher_applicability_scopes voucher_applicability_scope[]
   productPricingRules          product_pricing_rule[]
   posSessions                  pos_session[]
+  tokens                       token[]
 }
 
 model business_unit_role_mapper {
@@ -622,6 +653,7 @@ model location {
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
+  tokens                      token[]
 }
 
 model sub_location {
@@ -647,6 +679,7 @@ model sub_location {
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
+  tokens                      token[]
 }
 
 // =======================================================
@@ -919,15 +952,15 @@ model schedule {
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
-  business_unit   business_unit             @relation(fields: [business_unit_id], references: [id])
-  sale_channel    sale_channel?             @relation(fields: [sale_channel_id], references: [id])
-  price_card      price_card?               @relation(fields: [price_card_id], references: [id])
-  product         product                   @relation(fields: [product_id], references: [id])
-  product_time_slot product_time_slot        @relation(fields: [time_slots], references: [id])
+  business_unit     business_unit             @relation(fields: [business_unit_id], references: [id])
+  sale_channel      sale_channel?             @relation(fields: [sale_channel_id], references: [id])
+  price_card        price_card?               @relation(fields: [price_card_id], references: [id])
+  product           product                   @relation(fields: [product_id], references: [id])
+  product_time_slot product_time_slot         @relation(fields: [time_slots], references: [id])
   // pricing_rule    pricing_rule              @relation(fields: [pricing_rule_id], references: [id])
-  price_overrides schedule_price_override[]
-  reservations    reservation[]
-  tickets         ticket[]
+  price_overrides   schedule_price_override[]
+  reservations      reservation[]
+  tickets           ticket[]
 }
 
 model schedule_price_override {

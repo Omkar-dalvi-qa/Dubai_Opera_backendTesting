@@ -39,6 +39,22 @@ export const verifyUserToken = async (
       return;
     }
 
+    const tokenRecord = await prisma.token.findFirst({
+      where: {
+        token: token,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gt: new Date(),
+        },
+      },
+    });
+
+    if (!tokenRecord) {
+      res.unauthorized('Invalid token');
+      return;
+    }
+
     const userId = (decoded as { id: string }).id;
 
     const user = await prisma.users.findFirst({
