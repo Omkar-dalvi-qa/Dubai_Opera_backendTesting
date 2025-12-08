@@ -1,6 +1,4 @@
 import { Router } from 'express';
-// import aggregatorRoutes from '@/modules/dashboard/aggregator/aggregators.route';
-import authRoutes from '@/modules/dashboard/auth/auth.route';
 import categoryRoutes from '@/modules/dashboard/category/categories.route';
 import businessUnitRoutes from '@/modules/dashboard/business-unit/business-unit.route';
 import locationRoutes from '@/modules/dashboard/location/location.route';
@@ -43,7 +41,7 @@ import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.rout
 import categoryRoute from '@/modules/dashboard/category/categories.route';
 const router = Router();
 
-router.use('/auth', authRoutes);
+// router.use('/auth', authRoutes);
 router.use('/roles', rolesRoutes);
 router.use('/users', usersRoutes);
 router.use('/organizations', organizationsRoutes);

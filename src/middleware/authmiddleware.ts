@@ -4,6 +4,8 @@ import { prisma } from '@/config/prisma';
 import { checkUserDataScope } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
 
+
+
 export interface AuthenticatedRequest extends Request {
   user?: any;
 }
@@ -39,6 +41,22 @@ export const verifyUserToken = async (
       return;
     }
 
+    const tokenRecord = await prisma.token.findFirst({
+      where: {
+        token: token,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gt: new Date(),
+        },
+      },
+    });
+
+    if (!tokenRecord) {
+      res.unauthorized('Invalid token');
+      return;
+    }
+
     const userId = (decoded as { id: string }).id;
 
     const user = await prisma.users.findFirst({
@@ -68,7 +86,8 @@ export const verifyUserToken = async (
       return;
     }
 
-    req.user = { ...user, data_scope: userDataScope };
+
+    req.user = { ...user, data_scope: userDataScope, token_record: tokenRecord };
     next();
   } catch (error: any) {
     console.error('Auth Middleware Error:', error);

@@ -5,13 +5,15 @@ import { Response } from 'express';
 const sessionService = new SessionService();
 
 export class SessionController {
-  async getDenominationByCountryId(req: AuthenticatedRequest, res: Response): Promise<void> {
+
+
+  async checkSession(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { country_id } = req.params;
-      const denominationValues = await sessionService.getDenominationByCountryId(country_id ?? '');
-      res.success(denominationValues, 'Denomination values fetched successfully');
+      const user = req.user;
+      const session = await sessionService.checkSession(user);
+      res.success(session, 'Session fetched successfully');
     } catch (error) {
-      console.log('getDenominationByCountryId error:', error);
+      console.log('getSession error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

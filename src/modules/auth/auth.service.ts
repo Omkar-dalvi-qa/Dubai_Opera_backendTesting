@@ -12,7 +12,10 @@ import {
   ForgotPasswordResponse,
   ResetPasswordPayload,
   ResetPasswordResponse,
+  UserProperty,
 } from './auth.types';
+import { UserDataScope } from '@/types';
+import { checkUserDataScope } from '@/utils/commonFunctions';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -33,6 +36,7 @@ export class AuthService {
         password_hash: true,
         is_active: true,
         is_verified: true,
+        is_pos_user: true,
         role: {
           select: {
             id: true,
@@ -43,7 +47,7 @@ export class AuthService {
           select: {
             id: true,
             name: true,
-            logo_url: true
+            logo_url: true,
           },
         },
       },
@@ -68,11 +72,9 @@ export class AuthService {
     // Generate JWT token
     const secret = config.JWT.SECRET;
     const expiresIn = config.JWT.EXPIRES_IN;
-    const token = jwt.sign(
-      { id: user.id },
-      secret,
-      { expiresIn } as jwt.SignOptions
-    );
+    const token = jwt.sign({ id: user.id }, secret, {
+      expiresIn: expiresIn + 'd',
+    } as jwt.SignOptions);
 
     // Update last_login timestamp
     await prisma.users.update({
@@ -80,12 +82,33 @@ export class AuthService {
       data: { last_login: new Date() },
     });
 
+    const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+    const properties = userDataScope?.properties ?? [];
+    const firstProperty = properties[0] ?? null;
+
+    await prisma.token.create({
+      data: {
+        organization_id: user.organization.id,
+        token: token,
+        user_id: user.id,
+        expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    if (firstProperty) {
+      await this.setUserActiveProperties(token, firstProperty as UserProperty);
+    }
+
     // Remove password_hash from response
     const { password_hash, ...userResponse } = user;
 
     return {
       token,
-      user: userResponse,
+      user: {
+        ...userResponse,
+        is_pos_user: user.is_pos_user,
+        properties: properties as UserProperty[],
+      },
       mode: config.NODE_ENV,
     };
   }
@@ -114,7 +137,8 @@ export class AuthService {
     // Don't reveal if user exists or not (security best practice)
     if (!user) {
       return {
-        message: 'If an account exists with that email or username, a password reset link has been sent.',
+        message:
+          'If an account exists with that email or username, a password reset link has been sent.',
       };
     }
 
@@ -125,7 +149,9 @@ export class AuthService {
 
     // Check if user has an email
     if (!user.email) {
-      throw new Error('No email address associated with this account. Please contact administrator');
+      throw new Error(
+        'No email address associated with this account. Please contact administrator',
+      );
     }
 
     // Invalidate any existing reset tokens for this user
@@ -160,7 +186,8 @@ export class AuthService {
     await emailService.sendPasswordResetEmail(user.email, resetToken, userName);
 
     return {
-      message: 'If an account exists with that email or username, a password reset link has been sent.',
+      message:
+        'If an account exists with that email or username, a password reset link has been sent.',
     };
   }
 
@@ -234,5 +261,112 @@ export class AuthService {
       message: 'Password has been reset successfully. You can now login with your new password.',
     };
   }
-}
 
+  async logout(token: string): Promise<{ message: string }> {
+    await prisma.token.updateMany({
+      where: {
+        token: token,
+      },
+      data: {
+        is_deleted: true,
+      },
+    });
+
+    return {
+      message: 'Logged out successfully',
+    };
+  }
+
+  async setUserActiveProperties(
+    token: string,
+    payload: UserProperty,
+  ): Promise<{ message: string }> {
+    console.log('token ====>', token);
+    console.log('payload ====>', payload);
+
+    const tokenRecord = await prisma.token.findFirst({
+      where: {
+        token: token,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+
+    if (!tokenRecord) {
+      throw new Error('Token not found');
+    }
+
+    const existingCountry = await prisma.country.findFirst({
+      where: {
+        id: payload.country_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        currency_id: true,
+      },
+    });
+
+    if (!existingCountry) {
+      throw new Error('Country not found');
+    }
+
+    switch (payload.user_type) {
+      case 'business_unit': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: payload.id,
+            location_id: null,
+            sub_location_id: null,
+            currency_id: existingCountry.currency_id,
+          },
+        });
+        break;
+      }
+
+      case 'location': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: null,
+            location_id: payload.id,
+            sub_location_id: null,
+            currency_id: existingCountry.currency_id,
+          },
+        });
+        break;
+      }
+      case 'sub_location': {
+        await prisma.token.update({
+          where: {
+            id: tokenRecord?.id,
+          },
+          data: {
+            business_unit_id: null,
+            location_id: null,
+            sub_location_id: payload.id,
+            currency_id: existingCountry.currency_id,
+          },
+        });
+        break;
+      }
+      default:
+        throw new Error('Invalid user type');
+    }
+
+    return {
+      message: 'User active properties set successfully',
+    };
+  }
+}

@@ -81,43 +81,17 @@ export const checkUserDataScope = async (userId: string) => {
   let properties: {
     id: string;
     name: string;
+    label: string;
     user_type: 'business_unit' | 'location' | 'sub_location';
     country_id: string;
   }[] = [];
-  
-  // for (const bu of user.userBusinessUnitMaps) {
-  //   if (bu.userLocationMaps.length > 0) {
-  //     for (const loc of bu.userLocationMaps) {
-  //       if (loc.userSubLocationMaps.length > 0) {
-  //         for (const sub of loc.userSubLocationMaps) {
-  //           properties.push({
-  //             id: sub.sub_location_id,
-  //             name: sub.sub_location.name,
-  //             type: 'sub_location',
-  //           });
-  //         }
-  //       } else {
-  //         properties.push({
-  //           id: loc.location_id,
-  //           name: loc.location.name,
-  //           type: 'location',
-  //         });
-  //       }
-  //     }
-  //   } else {
-  //     properties.push({
-  //       id: bu.business_unit_id,
-  //       name: bu.business_unit.name,
-  //       type: 'business_unit',
-  //     });
-  //   }
-  // }
 
   for (const bu of user.userBusinessUnitMaps) {
     if (!bu.userLocationMaps.length) {
       properties.push({
         id: bu.business_unit_id,
         name: bu.business_unit.name,
+        label: bu.business_unit.name,
         user_type: 'business_unit',
         country_id: bu.business_unit.country_id ?? '',
       });
@@ -129,6 +103,7 @@ export const checkUserDataScope = async (userId: string) => {
         properties.push({
           id: loc.location_id,
           name: bu.business_unit.name + ' - ' + loc.location.name,
+          label: bu.business_unit.name,
           user_type: 'location',
           country_id: loc.location.country_id ?? '',
         });
@@ -139,6 +114,7 @@ export const checkUserDataScope = async (userId: string) => {
         properties.push({
           id: sub.sub_location_id,
           name: bu.business_unit.name + ' - ' + loc.location.name + ' - ' + sub.sub_location.name,
+          label: bu.business_unit.name,
           user_type: 'sub_location',
           country_id: loc.location.country_id ?? '',
         });

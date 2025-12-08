@@ -7,6 +7,7 @@ import {
   resetPasswordBodySchema,
 } from './auth.validator';
 import { validateRequest } from '@/middleware/validateRequest';
+import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const authController = new AuthController();
 
@@ -34,6 +35,15 @@ router.post(
     body: resetPasswordBodySchema,
   }),
   authController.resetPassword,
+);
+
+router.post(
+  '/set-user-properties',
+  // validateRequest({
+  //   body: setUserActivePropertiesBodySchema,
+  // }),
+  verifyUserToken,
+  authController.setUserActiveProperties,
 );
 
 export default router;

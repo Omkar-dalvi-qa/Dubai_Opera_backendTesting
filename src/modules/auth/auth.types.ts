@@ -12,6 +12,7 @@ export interface LoginResponse {
     mobile: string | null;
     first_name: string | null;
     last_name: string | null;
+    is_pos_user: boolean;
     role: {
       id: string;
       name: string;
@@ -20,9 +21,19 @@ export interface LoginResponse {
       id: string;
       name: string;
       logo_url: string | null;
-    }
-  },
+    };
+    properties: UserProperty[];
+  };
+
   mode: string;
+}
+
+export interface UserProperty {
+  id: string;
+  name: string;
+  label: string;
+  user_type: 'business_unit' | 'location' | 'sub_location';
+  country_id: string;
 }
 
 export interface ForgotPasswordPayload {
@@ -41,4 +52,3 @@ export interface ResetPasswordPayload {
 export interface ResetPasswordResponse {
   message: string;
 }
-
