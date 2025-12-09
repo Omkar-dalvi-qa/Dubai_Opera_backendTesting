@@ -31,7 +31,7 @@ router.get(
 router.post(
     '/',
     verifyUserToken,
-    upload.array('attachments', 10),
+    upload.array('attachments', 10) as any,
     validateRequest({
         body: createSupportTicketSchema,
     }),
@@ -41,7 +41,7 @@ router.post(
 router.put(
     '/:id',
     verifyUserToken,
-    upload.array('attachments', 10),
+    upload.array('attachments', 10) as any,
     validateRequest({
         params: idParamsSchema,
         body: updateSupportTicketSchema,
@@ -61,7 +61,7 @@ router.delete(
 router.post(
     '/:id/assign',
     verifyUserToken,
-    upload.none(),
+    upload.none() as any,
     validateRequest({
         params: idParamsSchema,
         body: assignTicketSchema,

@@ -312,7 +312,7 @@ export class SchedulerService {
     const productTimeSlotMap = new Map(productTimeSlots.map(pts => [pts.id, pts]));
 
     // Build schedules with details using the lookup maps
-    const schedulesWithDetails: ScheduleWithDetails[] = [];
+    // const schedulesWithDetails: ScheduleWithDetails[] = [];
     const scheduleDetailMap = new Map<string, ScheduleWithDetails>();
 
     for (const schedule of schedules) {
@@ -1603,10 +1603,10 @@ export class SchedulerService {
       // If no continuous range found, return just the clicked schedule's date
       const clickedDateStr = clickedDate.toISOString().split('T')[0];
       return {
-        minDate: clickedDateStr,
-        maxDate: clickedDateStr,
+        minDate: String(clickedDateStr),
+        maxDate: String(clickedDateStr),
         count: 1,
-        allDates: [clickedDateStr],
+        allDates: [String(clickedDateStr)],
       };
     }
 
@@ -1619,10 +1619,10 @@ export class SchedulerService {
     const uniqueDateStrings = Array.from(new Set(dateStrings));
 
     return {
-      minDate: uniqueDateStrings[0],
-      maxDate: uniqueDateStrings[uniqueDateStrings.length - 1],
+      minDate: String(uniqueDateStrings[0]),
+      maxDate: String(uniqueDateStrings[uniqueDateStrings.length - 1]),
       count: uniqueDateStrings.length,
-      allDates: uniqueDateStrings,
+      allDates: uniqueDateStrings.map(String) as string[],
     };
   }
 }

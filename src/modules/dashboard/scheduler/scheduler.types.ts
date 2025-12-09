@@ -1,3 +1,5 @@
+// import { Schedule } from "@/modules/pos/schedule/schedule.types";
+
 export interface ProductTimeSlot {
   id: number;
   label: string;
@@ -63,8 +65,15 @@ export interface ScheduleWithDetails {
 }
 
 export interface GetSchedulesResponse {
-  schedules: ScheduleWithDetails[];
-  total: number;
+  schedules: Schedule[];
+  currentPage: number;
+  totalPages: number;
+  pageSize: number;
+}
+export interface Schedule {
+  id: string;
+  date: string;
+  day_of_week: string;
 }
 
 export interface CreateSchedulePayload {

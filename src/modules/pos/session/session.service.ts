@@ -6,12 +6,22 @@ import { StartSessionPayload, calculateClosingBalancePayload } from './session.t
 export class SessionService {
   async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
     const { organization } = user.data_scope;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+
     const session = await prisma.pos_session.findFirst({
       where: {
         organization_id: organization,
         user_id: user.id,
         is_deleted: false,
         is_active: true,
+        created_at: {
+          gte: today,
+          lt: tomorrow,
+        },
       },
     });
     return session;

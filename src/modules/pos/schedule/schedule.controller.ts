@@ -7,7 +7,8 @@ const scheduleService = new ScheduleService();
 export class ScheduleController {
   async getAllSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const schedules = await scheduleService.getAllSchedules(req.user);
+      const { page, limit } = req.query;
+      const schedules = await scheduleService.getAllSchedules(req.user, Number(page || 1), Number(limit || 30));
       res.success(schedules, 'Schedules fetched successfully');
     } catch (error) {
       console.log('getAllSchedules error:', error);

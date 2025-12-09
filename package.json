@@ -36,7 +36,7 @@
   "license": "MIT",
   "dependencies": {
     "@prisma/adapter-pg": "^7.0.0",
-    "@prisma/client": "^7.0.0",
+    "@prisma/client": "^7.1.0",
     "@types/multer": "^2.0.0",
     "amqplib": "^0.10.3",
     "bcryptjs": "^2.4.3",

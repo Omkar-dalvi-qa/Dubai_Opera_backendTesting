@@ -1,7 +1,7 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery, ScheduleDateRangeResponse } from './scheduler.types';
+import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
