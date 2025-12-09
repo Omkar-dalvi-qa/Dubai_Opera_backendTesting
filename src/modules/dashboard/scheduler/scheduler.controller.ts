@@ -63,6 +63,23 @@ export class SchedulerController {
     }
   }
 
+  async getSchedulePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { scheduleId } = req.params;
+
+      if (!scheduleId) {
+        res.fail('scheduleId is required');
+        return;
+      }
+
+      const result = await schedulerService.getSchedulePriceCard(String(scheduleId));
+      res.success(result, 'Schedule price card fetched successfully');
+    } catch (error) {
+      console.log('getSchedulePriceCard error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
   async updateProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { productId } = req.params;
@@ -118,15 +135,26 @@ export class SchedulerController {
   async updateScheduleStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { scheduleId } = req.params;
-      const { is_active } = req.body;
+      const { is_active, update_all_for_combination, business_unit_id, sale_channel_id, product_id, days_of_week, time_slot_id } = req.body;
 
       if (typeof is_active !== 'boolean') {
         res.fail('is_active must be a boolean');
         return;
       }
 
-      const result = await schedulerService.updateScheduleStatus(String(scheduleId), is_active);
-      res.success(result, 'Schedule status updated successfully');
+      const options = update_all_for_combination
+        ? {
+            updateAllForCombination: true,
+            businessUnitId: business_unit_id ? String(business_unit_id) : undefined,
+            saleChannelId: sale_channel_id !== undefined ? (sale_channel_id ? String(sale_channel_id) : null) : undefined,
+            productId: product_id ? parseInt(String(product_id)) : undefined,
+            daysOfWeek: days_of_week ? String(days_of_week) : undefined,
+            timeSlotId: time_slot_id ? String(time_slot_id) : undefined,
+          }
+        : undefined;
+
+      const result = await schedulerService.updateScheduleStatus(String(scheduleId), is_active, options);
+      res.success(result, update_all_for_combination ? 'Schedule statuses updated successfully' : 'Schedule status updated successfully');
     } catch (error) {
       console.log('updateScheduleStatus error:', error);
       res.fail((error as Error).message || 'Internal server error');
@@ -152,6 +180,40 @@ export class SchedulerController {
       res.success(result, 'Schedule date range fetched successfully');
     } catch (error) {
       console.log('getScheduleDateRange error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateSchedulePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { scheduleId } = req.params;
+      const { price_card_id, update_all_for_combination, business_unit_id, sale_channel_id, product_id, days_of_week, time_slot_id, date } = req.body;
+
+      if (!price_card_id) {
+        res.fail('price_card_id is required');
+        return;
+      }
+
+      const options = update_all_for_combination
+        ? {
+            updateAllForCombination: true,
+            businessUnitId: business_unit_id ? String(business_unit_id) : undefined,
+            saleChannelId: sale_channel_id !== undefined ? (sale_channel_id ? String(sale_channel_id) : null) : undefined,
+            productId: product_id ? parseInt(String(product_id)) : undefined,
+            daysOfWeek: days_of_week ? String(days_of_week) : undefined,
+            timeSlotId: time_slot_id ? String(time_slot_id) : undefined,
+            date: date ? String(date) : undefined,
+          }
+        : undefined;
+
+      const result = await schedulerService.updateSchedulePriceCard(
+        String(scheduleId),
+        String(price_card_id),
+        options,
+      );
+      res.success(result, update_all_for_combination ? 'Schedule price cards updated successfully' : 'Schedule price card updated successfully');
+    } catch (error) {
+      console.log('updateSchedulePriceCard error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

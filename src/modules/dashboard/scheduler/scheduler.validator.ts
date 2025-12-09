@@ -131,3 +131,62 @@ export const scheduleIdParamsSchema = Joi.object({
     'string.guid': 'scheduleId must be a valid UUID',
   }),
 }).options({ abortEarly: false });
+
+export const updateSchedulePriceCardBodySchema = Joi.object({
+  price_card_id: uuidSchema.required().messages({
+    'any.required': 'price_card_id is required',
+    'string.guid': 'price_card_id must be a valid UUID',
+  }),
+  update_all_for_combination: Joi.boolean().optional().messages({
+    'boolean.base': 'update_all_for_combination must be a boolean',
+  }),
+  business_unit_id: uuidSchema.optional().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+  }),
+  sale_channel_id: uuidSchema.allow(null, '').optional().messages({
+    'string.guid': 'sale_channel_id must be a valid UUID',
+  }),
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  days_of_week: Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN').optional().messages({
+    'string.base': 'days_of_week must be a string',
+    'any.only': 'days_of_week must be a valid day code',
+  }),
+  time_slot_id: uuidSchema.optional().messages({
+    'string.guid': 'time_slot_id must be a valid UUID',
+  }),
+  date: Joi.string().optional().messages({
+    'string.base': 'date must be a string',
+  }),
+}).options({ abortEarly: false });
+
+export const updateScheduleStatusBodySchema = Joi.object({
+  is_active: Joi.boolean().required().messages({
+    'boolean.base': 'is_active must be a boolean',
+    'any.required': 'is_active is required',
+  }),
+  update_all_for_combination: Joi.boolean().optional().messages({
+    'boolean.base': 'update_all_for_combination must be a boolean',
+  }),
+  business_unit_id: uuidSchema.optional().messages({
+    'string.guid': 'business_unit_id must be a valid UUID',
+  }),
+  sale_channel_id: uuidSchema.allow(null, '').optional().messages({
+    'string.guid': 'sale_channel_id must be a valid UUID',
+  }),
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  days_of_week: Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN').optional().messages({
+    'string.base': 'days_of_week must be a string',
+    'any.only': 'days_of_week must be a valid day code',
+  }),
+  time_slot_id: uuidSchema.optional().messages({
+    'string.guid': 'time_slot_id must be a valid UUID',
+  }),
+}).options({ abortEarly: false });

@@ -804,14 +804,19 @@ export class SchedulerService {
           .toUpperCase();
 
         // Build where clause for schedule update
+        // Include date filter to update only the specific date's schedule
         const scheduleWhere: any = {
           product_id: productIdInt, // Int type in schedule
           sale_channel_id: saleChannelId,
           days_of_week: dayOfWeek,
           time_slots: timeSlotId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
         };
 
-        // Update schedules for this product, sale channel, day-of-week and time slot
+        // Update schedules for this product, sale channel, day-of-week, time slot, and specific date
         const updateResult = await tx.schedule.updateMany({
           where: scheduleWhere,
           data: {
@@ -1005,25 +1010,6 @@ export class SchedulerService {
     };
   }
 
-  // Helper function to get color from price card
-  private getPriceCardColor(
-    priceCardId: string | null,
-  ): 'green' | 'blue' | 'pink' | 'purple' | 'yellow' {
-    // Default color mapping - you can customize this based on price card
-    if (!priceCardId) return 'green';
-
-    // Simple hash-based color assignment for consistency
-    const hash = priceCardId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const colors: Array<'green' | 'blue' | 'pink' | 'purple' | 'yellow'> = [
-      'green',
-      'blue',
-      'pink',
-      'purple',
-      'yellow',
-    ];
-    const colorIndex = hash % colors.length;
-    return colors[colorIndex] || 'green';
-  }
 
   async getSchedulesGrid(query: GetSchedulesGridQuery): Promise<GetSchedulesGridResponse> {
     const { business_unit_id, date, sale_channel_id } = query;
@@ -1174,7 +1160,8 @@ export class SchedulerService {
         const timeRanges: Array<{
           start_time: string;
           end_time: string;
-          color: 'green' | 'blue' | 'pink' | 'purple' | 'yellow';
+          color: string; // Hex color from price card
+          schedule_id?: string;
         }> = [];
 
         // Get time ranges from schedules using the lookup map
@@ -1187,19 +1174,21 @@ export class SchedulerService {
           ) {
             const startTime = formatTime(productTimeSlot.time_slot_range.start_time);
             const endTime = formatTime(productTimeSlot.time_slot_range.end_time);
-            const color = this.getPriceCardColor(schedule.price_card_id || null);
+            // Use the actual price card color from the schedule (hex color)
+            const color = schedule.price_card?.color || '#3b82f6'; // Default blue if no color
 
             timeRanges.push({
               start_time: startTime,
               end_time: endTime,
               color,
+              schedule_id: schedule.id, // Include schedule ID for direct updates
+              is_active: schedule.is_active, // Include schedule active status
             });
           }
         }
 
         // Determine product color (use first time range's color or default)
-        const productColor: 'green' | 'blue' | 'pink' | 'purple' | 'yellow' =
-          (timeRanges[0]?.color as 'green' | 'blue' | 'pink' | 'purple' | 'yellow') || 'green';
+        const productColor: string = timeRanges[0]?.color || '#3b82f6';
 
         products.push({
           id: productId,
@@ -1255,7 +1244,40 @@ export class SchedulerService {
   async updateScheduleStatus(
     scheduleId: string,
     isActive: boolean,
-  ): Promise<{ id: string; is_active: boolean }> {
+    options?: {
+      updateAllForCombination?: boolean;
+      businessUnitId?: string;
+      saleChannelId?: string | null;
+      productId?: number;
+      daysOfWeek?: string;
+      timeSlotId?: string;
+    },
+  ): Promise<{ id?: string; is_active?: boolean; count?: number }> {
+    // If updateAllForCombination is true, update all matching schedules
+    if (options?.updateAllForCombination && options.businessUnitId && options.productId && options.daysOfWeek && options.timeSlotId) {
+      const where: any = {
+        business_unit_id: options.businessUnitId,
+        product_id: options.productId,
+        days_of_week: options.daysOfWeek,
+        time_slots: options.timeSlotId,
+      };
+
+      // Handle null sale_channel_id (schedules without sale channel)
+      if (options.saleChannelId === null || options.saleChannelId === '') {
+        where.sale_channel_id = null;
+      } else if (options.saleChannelId) {
+        where.sale_channel_id = options.saleChannelId;
+      }
+
+      const result = await prisma.schedule.updateMany({
+        where,
+        data: { is_active: isActive },
+      });
+
+      return { count: result.count };
+    }
+
+    // Otherwise, update only the specific schedule
     const schedule = await prisma.schedule.update({
       where: { id: scheduleId },
       data: { is_active: isActive },
@@ -1266,6 +1288,165 @@ export class SchedulerService {
     });
 
     return schedule;
+  }
+
+  /**
+   * Get price card for a specific schedule by schedule ID
+   * This is used for the scheduler page to get the current price card for a specific schedule
+   */
+  async getSchedulePriceCard(scheduleId: string) {
+    const schedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      include: {
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+        product: {
+          select: {
+            id: true,
+            base_price_card_id: true,
+          },
+        },
+      },
+    });
+
+    if (!schedule) {
+      throw new Error('Schedule not found');
+    }
+
+    // If schedule has a price card, return it
+    if (schedule.price_card_id && schedule.price_card) {
+      return {
+        price_card_id: schedule.price_card_id,
+        price_card: schedule.price_card,
+        is_base_price: false,
+      };
+    }
+
+    // If no price card on schedule, return base price card if available
+    if (schedule.product.base_price_card_id) {
+      const basePriceCard = await prisma.price_card.findFirst({
+        where: {
+          id: schedule.product.base_price_card_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          name: true,
+          color: true,
+        },
+      });
+
+      if (basePriceCard) {
+        return {
+          price_card_id: basePriceCard.id,
+          price_card: basePriceCard,
+          is_base_price: true,
+        };
+      }
+    }
+
+    // Return null if no price card found
+    return {
+      price_card_id: null,
+      price_card: null,
+      is_base_price: false,
+    };
+  }
+
+  /**
+   * Update a specific schedule's price card by schedule ID
+   * This is used for the scheduler page to update individual schedules
+   */
+  async updateSchedulePriceCard(
+    scheduleId: string,
+    priceCardId: string,
+    options?: {
+      updateAllForCombination?: boolean;
+      businessUnitId?: string;
+      saleChannelId?: string | null;
+      productId?: number;
+      daysOfWeek?: string;
+      timeSlotId?: string;
+      date?: string;
+    },
+  ): Promise<{ id?: string; price_card_id?: string; count?: number }> {
+    // Validate price card exists
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: priceCardId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!priceCard) {
+      throw new Error('Price card not found');
+    }
+
+    // If updateAllForCombination is true, update all matching schedules
+    if (options?.updateAllForCombination && options.businessUnitId && options.productId && options.daysOfWeek && options.timeSlotId) {
+      const where: any = {
+        business_unit_id: options.businessUnitId,
+        product_id: options.productId,
+        days_of_week: options.daysOfWeek,
+        time_slots: options.timeSlotId,
+      };
+
+      // Handle null sale_channel_id (schedules without sale channel)
+      if (options.saleChannelId === null || options.saleChannelId === '') {
+        where.sale_channel_id = null;
+      } else if (options.saleChannelId) {
+        where.sale_channel_id = options.saleChannelId;
+      }
+
+      // If date is provided, filter by date as well
+      if (options.date) {
+        const targetDate = new Date(options.date);
+        const startOfDay = new Date(targetDate);
+        startOfDay.setHours(0, 0, 0, 0);
+        const endOfDay = new Date(targetDate);
+        endOfDay.setHours(23, 59, 59, 999);
+        where.date = {
+          gte: startOfDay,
+          lte: endOfDay,
+        };
+      }
+
+      const result = await prisma.schedule.updateMany({
+        where,
+        data: { price_card_id: priceCardId },
+      });
+
+      return { count: result.count };
+    }
+
+    // Otherwise, update only the specific schedule
+    // Validate schedule exists
+    const schedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      select: { id: true },
+    });
+
+    if (!schedule) {
+      throw new Error('Schedule not found');
+    }
+
+    // Update the schedule's price card
+    const updatedSchedule = await prisma.schedule.update({
+      where: { id: scheduleId },
+      data: { price_card_id: priceCardId },
+      select: {
+        id: true,
+        price_card_id: true,
+      },
+    });
+
+    return updatedSchedule;
   }
 
   /**
