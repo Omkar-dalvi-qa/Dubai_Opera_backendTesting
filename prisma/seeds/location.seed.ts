@@ -31,6 +31,8 @@ export async function seedLocations(
       phone_primary: '971500000112',
       email_primary: 'info@dubaiicerink.com',
       city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       business_unit_index: 2,
