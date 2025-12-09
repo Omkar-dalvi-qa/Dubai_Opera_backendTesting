@@ -104,13 +104,15 @@ export interface GetScheduleDatesResponse {
 export interface ScheduleTimeRange {
   start_time: string; // HH:mm format
   end_time: string; // HH:mm format
-  color: 'green' | 'blue' | 'pink' | 'purple' | 'yellow';
+  color: string; // Hex color from price card (e.g., '#e74c3c')
+  schedule_id?: string; // Schedule ID for direct updates
+  is_active?: boolean; // Schedule active status
 }
 
 export interface ScheduleGridProduct {
   id: string;
   name: string;
-  color: string;
+  color: string; // Hex color from price card
   timeRanges: ScheduleTimeRange[]; // Time ranges instead of pre-filled slots
   isActive?: boolean;
 }

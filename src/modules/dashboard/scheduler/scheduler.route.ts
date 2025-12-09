@@ -10,6 +10,8 @@ import {
   getSchedulesGridQuerySchema,
   getScheduleDatesQuerySchema,
   scheduleIdParamsSchema,
+  updateSchedulePriceCardBodySchema,
+  updateScheduleStatusBodySchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -64,6 +66,15 @@ router.get(
   schedulerController.getProductPriceCard,
 );
 
+router.get(
+  '/:scheduleId/price-card',
+  verifyUserToken,
+  validateRequest({
+    params: scheduleIdParamsSchema,
+  }),
+  schedulerController.getSchedulePriceCard,
+);
+
 router.put(
   '/products/:productId/price-card',
   verifyUserToken,
@@ -86,12 +97,20 @@ router.post(
 router.patch(
   '/:scheduleId/status',
   verifyUserToken,
+  validateRequest({
+    params: scheduleIdParamsSchema,
+    body: updateScheduleStatusBodySchema,
+  }),
   schedulerController.updateScheduleStatus,
 );
 
 router.put(
   '/:scheduleId/status',
   verifyUserToken,
+  validateRequest({
+    params: scheduleIdParamsSchema,
+    body: updateScheduleStatusBodySchema,
+  }),
   schedulerController.updateScheduleStatus,
 );
 
@@ -102,6 +121,16 @@ router.get(
     params: scheduleIdParamsSchema,
   }),
   schedulerController.getScheduleDateRange,
+);
+
+router.put(
+  '/:scheduleId/price-card',
+  verifyUserToken,
+  validateRequest({
+    params: scheduleIdParamsSchema,
+    body: updateSchedulePriceCardBodySchema,
+  }),
+  schedulerController.updateSchedulePriceCard,
 );
 
 export default router;
