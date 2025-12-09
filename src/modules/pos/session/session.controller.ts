@@ -41,15 +41,15 @@ export class SessionController {
     }
   }
 
-  async calculateClosingBalance(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const { session_id } = req.params;
-      const payload = req.body;
-      const session = await sessionService.calculateClosingBalance(session_id ?? '', payload);
-      res.success(session, 'Closing balance calculated successfully');
-    } catch (error) {
-      console.log('calculateClosingBalance error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async calculateClosingBalance(req: AuthenticatedRequest, res: Response): Promise<void> {
+  //   try {
+  //     const { session_id } = req.params;
+  //     const payload = req.body;
+  //     const session = await sessionService.calculateClosingBalance(session_id ?? '', payload);
+  //     res.success(session, 'Closing balance calculated successfully');
+  //   } catch (error) {
+  //     console.log('calculateClosingBalance error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 }
