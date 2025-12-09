@@ -33,6 +33,15 @@ export interface CreateLocationPayload {
   logo_url?: string | null;
   description?: string | null;
   address_line1?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id: string;
+    fixed_capacity?: number;
+    is_active: boolean;
+  }[];
 }
 
 export interface UpdateLocationPayload {
@@ -54,5 +63,14 @@ export interface UpdateLocationPayload {
   logo_url?: string | null;
   description?: string | null;
   address_line1?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id?: string;
+    fixed_capacity?: number;
+    is_active?: boolean;
+  }[];
 }
 

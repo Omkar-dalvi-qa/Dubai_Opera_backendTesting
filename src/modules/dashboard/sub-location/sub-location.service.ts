@@ -164,14 +164,34 @@ export class SubLocationService {
     if (id !== 'new') {
       const subLocationData = await prisma.sub_location.findFirst({
         where: { id, is_deleted: false },
+        include: {
+          venueCapacities: {
+            where: {
+              is_deleted: false,
+              venue_type: 'SUB_LOCATION',
+            },
+            select: {
+              ticket_class_id: true,
+              fixed_capacity: true,
+              is_active: true,
+            },
+          },
+        },
       });
 
       if (!subLocationData) {
         throw new Error('Sub location not found');
       }
 
+      const { venueCapacities, ...subLocationDataWithoutRelations } = subLocationData;
+
       subLocation = {
-        ...subLocationData,
+        ...subLocationDataWithoutRelations,
+        classes: venueCapacities.map(vc => ({
+          ticket_class_id: vc.ticket_class_id,
+          fixed_capacity: vc.fixed_capacity,
+          is_active: vc.is_active,
+        })),
       };
     }
 
@@ -241,12 +261,22 @@ export class SubLocationService {
       registration_number,
       phone_primary,
       email_primary,
+      capacity_type,
+      cumulative_capacity,
+      classes,
     } = payload;
 
     const location = await prisma.location.findFirst({
       where: {
         id: location_id,
         is_deleted: false,
+      },
+      include: {
+        business_unit: {
+          select: {
+            organization_id: true,
+          },
+        },
       },
     });
 
@@ -266,6 +296,51 @@ export class SubLocationService {
       throw new Error('Sub location already exists');
     }
 
+    // Validate capacity fields
+    if (capacity_type === undefined || cumulative_capacity === undefined) {
+      throw new Error('capacity_type and cumulative_capacity are required');
+    }
+
+    if (cumulative_capacity < 0) {
+      throw new Error('cumulative_capacity must be a non-negative number');
+    }
+
+    // Validate ticket classes if provided
+    if (classes && classes.length > 0) {
+      const ticketClassIds = classes.map((c: { ticket_class_id: string }) => c.ticket_class_id);
+      const ticketClasses = await prisma.ticket_class.findMany({
+        where: {
+          id: { in: ticketClassIds },
+          organization_id: location.business_unit.organization_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      for (const classItem of classes as Array<{ ticket_class_id: string; fixed_capacity?: number; is_active: boolean }>) {
+        if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+        }
+
+        if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
+          throw new Error(
+            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+          );
+        }
+
+        if (
+          classItem.fixed_capacity !== undefined &&
+          (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
+        ) {
+          throw new Error(
+            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+          );
+        }
+      }
+    }
+
     const createData: any = {
       location_id,
       name,
@@ -276,12 +351,28 @@ export class SubLocationService {
       email_primary: email_primary ?? null,
       is_active: is_active ?? true,
       is_deleted: false,
+      capacity_type: capacity_type,
+      cumulative_capacity: cumulative_capacity,
     };
 
     const newSubLocation = await prisma.sub_location.create({
       data: createData,
       select: undefined,
     });
+
+    // Create venue capacities if classes are provided
+    if (classes && classes.length > 0) {
+      await prisma.venue_capacity.createMany({
+        data: classes.map(classItem => ({
+          venue_type: 'SUB_LOCATION',
+          sub_location_id: newSubLocation.id,
+          ticket_class_id: classItem.ticket_class_id,
+          fixed_capacity: classItem.fixed_capacity ?? null,
+          is_active: classItem.is_active ?? true,
+          is_deleted: false,
+        })),
+      });
+    }
 
     return newSubLocation;
   }
@@ -296,6 +387,9 @@ export class SubLocationService {
       registration_number,
       phone_primary,
       email_primary,
+      capacity_type,
+      cumulative_capacity,
+      classes,
     } = payload;
 
     const existingSubLocation = await prisma.sub_location.findFirst({
@@ -316,10 +410,70 @@ export class SubLocationService {
         id: nextLocationId,
         is_deleted: false,
       },
+      include: {
+        business_unit: {
+          select: {
+            organization_id: true,
+          },
+        },
+      },
     });
 
     if (!location) {
       throw new Error('Location not found');
+    }
+
+    // Validate capacity fields if provided
+    const finalCapacityType = capacity_type ?? existingSubLocation.capacity_type;
+    const finalCumulativeCapacity =
+      cumulative_capacity !== undefined
+        ? cumulative_capacity
+        : existingSubLocation.cumulative_capacity;
+
+    if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
+      throw new Error('cumulative_capacity must be a non-negative number');
+    }
+
+    // Validate ticket classes if provided
+    if (classes && classes.length > 0) {
+      const ticketClassIds = classes
+        .map((c: { ticket_class_id?: string }) => c.ticket_class_id)
+        .filter((id: string | undefined): id is string => id !== undefined);
+      const ticketClasses = await prisma.ticket_class.findMany({
+        where: {
+          id: { in: ticketClassIds },
+          organization_id: location.business_unit.organization_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      for (const classItem of classes) {
+        if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+        }
+
+        if (
+          finalCapacityType === 'FIXED' &&
+          classItem.ticket_class_id &&
+          classItem.fixed_capacity === undefined
+        ) {
+          throw new Error(
+            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+          );
+        }
+
+        if (
+          classItem.fixed_capacity !== undefined &&
+          (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
+        ) {
+          throw new Error(
+            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+          );
+        }
+      }
     }
 
     if (name && name !== existingSubLocation.name) {
@@ -371,10 +525,85 @@ export class SubLocationService {
       updateData.is_active = is_active;
     }
 
+    if (capacity_type !== undefined) {
+      updateData.capacity_type = capacity_type;
+    }
+
+    if (cumulative_capacity !== undefined) {
+      updateData.cumulative_capacity = cumulative_capacity;
+    }
+
     const updatedSubLocation = await prisma.sub_location.update({
       where: { id },
       data: updateData,
     });
+
+    // Handle venue capacities (classes)
+    if (classes !== undefined) {
+      // Get all existing venue capacities for this sub location (including deleted ones)
+      const existingVenueCapacities = await prisma.venue_capacity.findMany({
+        where: {
+          sub_location_id: id,
+          venue_type: 'SUB_LOCATION',
+        },
+      });
+
+      const newTicketClassIds = classes
+        .map((c: { ticket_class_id?: string }) => c.ticket_class_id)
+        .filter((id: string | undefined): id is string => id !== undefined);
+
+      // Update or create venue capacities for classes in the payload
+      if (classes.length > 0) {
+        for (const classItem of classes) {
+          if (classItem.ticket_class_id) {
+            const existing = existingVenueCapacities.find(
+              vc => vc.ticket_class_id === classItem.ticket_class_id,
+            );
+
+            if (existing) {
+              // Update existing record (restore if deleted)
+              await prisma.venue_capacity.update({
+                where: { id: existing.id },
+                data: {
+                  fixed_capacity: classItem.fixed_capacity ?? null,
+                  is_active: classItem.is_active ?? true,
+                  is_deleted: false,
+                },
+              });
+            } else {
+              // Create new record
+              await prisma.venue_capacity.create({
+                data: {
+                  venue_type: 'SUB_LOCATION',
+                  sub_location_id: id,
+                  ticket_class_id: classItem.ticket_class_id,
+                  fixed_capacity: classItem.fixed_capacity ?? null,
+                  is_active: classItem.is_active ?? true,
+                  is_deleted: false,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      // Soft delete venue capacities that are not in the new classes list
+      const toDelete = existingVenueCapacities.filter(
+        vc => !newTicketClassIds.includes(vc.ticket_class_id),
+      );
+
+      if (toDelete.length > 0) {
+        await prisma.venue_capacity.updateMany({
+          where: {
+            id: { in: toDelete.map(vc => vc.id) },
+          },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+    }
 
     const { is_deleted, ...subLocationResponse } = updatedSubLocation;
 

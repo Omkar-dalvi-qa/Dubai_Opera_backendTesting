@@ -17,6 +17,15 @@ export interface CreateSubLocationPayload {
   registration_number?: string | null;
   phone_primary?: string | null;
   email_primary?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id: string;
+    fixed_capacity?: number;
+    is_active: boolean;
+  }[];
 }
 
 export interface UpdateSubLocationPayload {
@@ -28,5 +37,14 @@ export interface UpdateSubLocationPayload {
   registration_number?: string | null;
   phone_primary?: string | null;
   email_primary?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id?: string;
+    fixed_capacity?: number;
+    is_active?: boolean;
+  }[];
 }
 

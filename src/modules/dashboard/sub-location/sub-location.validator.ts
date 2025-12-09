@@ -92,6 +92,36 @@ export const createSubLocationBodySchema = Joi.object({
   email_primary: stringOrNull().max(255).optional().messages({
     'string.max': 'email_primary must not exceed 255 characters',
   }),
+  capacity_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
+    'string.base': 'capacity_type must be a string',
+    'string.valid': 'capacity_type must be either FIXED or FLEXIBLE',
+  }),
+  cumulative_capacity: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'cumulative_capacity must be a number',
+    'number.integer': 'cumulative_capacity must be an integer',
+    'number.min': 'cumulative_capacity must be at least 0',
+  }),
+  classes: Joi.array()
+    .items(
+      Joi.object({
+        ticket_class_id: uuidSchema.required().messages({
+          'string.guid': 'ticket_class_id must be a valid UUID',
+        }),
+        fixed_capacity: Joi.number().integer().min(0).optional().messages({
+          'number.base': 'fixed_capacity must be a number',
+          'number.integer': 'fixed_capacity must be an integer',
+          'number.min': 'fixed_capacity must be at least 0',
+        }),
+        is_active: Joi.boolean().default(true).messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional()
+    .messages({
+      'array.base': 'classes must be an array',
+      'array.min': 'classes must be at least 1',
+    }),
 }).options({ abortEarly: false });
 
 export const updateSubLocationBodySchema = Joi.object({
@@ -119,6 +149,36 @@ export const updateSubLocationBodySchema = Joi.object({
   email_primary: stringOrNull().max(255).optional().messages({
     'string.max': 'email_primary must not exceed 255 characters',
   }),
+  capacity_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
+    'string.base': 'capacity_type must be a string',
+    'string.valid': 'capacity_type must be either FIXED or FLEXIBLE',
+  }),
+  cumulative_capacity: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'cumulative_capacity must be a number',
+    'number.integer': 'cumulative_capacity must be an integer',
+    'number.min': 'cumulative_capacity must be at least 0',
+  }),
+  classes: Joi.array()
+    .items(
+      Joi.object({
+        ticket_class_id: uuidSchema.required().messages({
+          'string.guid': 'ticket_class_id must be a valid UUID',
+        }),
+        fixed_capacity: Joi.number().integer().min(0).optional().messages({
+          'number.base': 'fixed_capacity must be a number',
+          'number.integer': 'fixed_capacity must be an integer',
+          'number.min': 'fixed_capacity must be at least 0',
+        }),
+        is_active: Joi.boolean().default(true).messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional()
+    .messages({
+      'array.base': 'classes must be an array',
+      'array.min': 'classes must be at least 1',
+    }),
 })
   .min(1)
   .messages({
