@@ -73,11 +73,11 @@ export interface AccessRule {
   }[];
 }
 
-export interface ProductCapacity {
-  ticket_class_id: string;
-  capacity: number;
-  is_active?: boolean;
-}
+// export interface ProductCapacity {
+//   ticket_class_id: string;
+//   capacity: number;
+//   is_active?: boolean;
+// }
 
 export interface CreateProductPayload {
   name: string;
@@ -95,7 +95,7 @@ export interface CreateProductPayload {
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
   access_rules?: AccessRule[];
-  product_capacity?: ProductCapacity[];
+  // product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
   business_unit_id?: string;
   location_id?: string;
@@ -119,7 +119,7 @@ export interface UpdateProductPayload {
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
   access_rules?: AccessRule[];
-  product_capacity?: ProductCapacity[];
+  // product_capacity?: ProductCapacity[];
   business_unit_id?: string;
   location_id?: string;
   sub_location_id?: string;

@@ -1,3 +1,4 @@
+import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedBusinessUnits(
@@ -21,6 +22,8 @@ export async function seedBusinessUnits(
       address_line1: 'Downtown Boulevard',
       phone_primary: '971500000112',
       email_primary: 'info@dubaiicerink.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       name: 'SkyViews Attraction',
@@ -33,6 +36,8 @@ export async function seedBusinessUnits(
       address_line1: 'Sheikh Mohammed Bin Rashid Blvd',
       phone_primary: '971500000113',
       email_primary: 'info@skyviewsattraction.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       name: 'At The Top',
@@ -45,6 +50,8 @@ export async function seedBusinessUnits(
       address_line1: 'Sheikh Mohammed Bin Rashid Blvd',
       phone_primary: '971500000114',
       email_primary: 'info@attburjk.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
   ];
 
@@ -82,6 +89,8 @@ export async function seedBusinessUnits(
             timezone_id,
             is_active: true,
             is_deleted: false,
+            capacity_type: bu.capacity_type as CapacityType,
+            cumulative_capacity: bu.cumulative_capacity,
           },
           select: { id: true },
         });
@@ -96,6 +105,8 @@ export async function seedBusinessUnits(
             timezone_id,
             is_active: true,
             is_deleted: false,
+            capacity_type: bu.capacity_type as CapacityType,
+            cumulative_capacity: bu.cumulative_capacity,
           },
         });
 

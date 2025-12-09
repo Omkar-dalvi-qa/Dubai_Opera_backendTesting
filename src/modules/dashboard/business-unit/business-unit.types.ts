@@ -34,6 +34,15 @@ export interface CreateBusinessUnitPayload {
   logo_url?: string | null;
   registration_number?: string | null;
   email_primary?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id: string;
+    fixed_capacity?: number;
+    is_active: boolean;
+  }[];
 }
 
 export interface UpdateBusinessUnitPayload {
@@ -52,4 +61,13 @@ export interface UpdateBusinessUnitPayload {
   logo_url?: string | null;
   registration_number?: string | null;
   email_primary?: string | null;
+
+  capacity_type?: 'FIXED' | 'FLEXIBLE';
+  cumulative_capacity?: number;
+
+  classes?: {
+    ticket_class_id?: string;
+    fixed_capacity?: number;
+    is_active?: boolean;
+  }[];
 }

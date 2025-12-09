@@ -55,7 +55,6 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
         where: {
           organization_id,
           name: employmentType.name,
-          is_deleted: false,
         },
       });
 
@@ -76,31 +75,6 @@ export async function seedEmploymentTypes(organization_id: string): Promise<void
             is_deleted: true,
           },
         });
-
-        // if (existingDeleted) {
-        //   // Restore the deleted record
-        //   await prisma.employment_type.update({
-        //     where: { id: existingDeleted.id },
-        //     data: {
-        //       description: employmentType.description,
-        //       is_active: employmentType.is_active,
-        //       is_deleted: false,
-        //     },
-        //   });
-        //   updatedCount++;
-        // } else {
-        //   // Create new record
-        //   await prisma.employment_type.create({
-        //     data: {
-        //       organization_id,
-        //       name: employmentType.name,
-        //       description: employmentType.description,
-        //       is_active: employmentType.is_active,
-        //       is_deleted: false,
-        //     },
-        //   });
-        //   createdCount++;
-        // }
       }
     } catch (error) {
       console.error(`❌ Error seeding employment type ${employmentType.name}:`, error);

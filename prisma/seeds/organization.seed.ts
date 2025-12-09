@@ -11,7 +11,7 @@ export async function seedOrganization(
   const organization = {
     name: 'Default Organization',
     description: 'Primary system organization for Nuvio Events',
-    logo_url: '/uploads/org/default.png',
+    logo_url: null,
     code: 'ORG-DEF',
     country_id,
     city_id,

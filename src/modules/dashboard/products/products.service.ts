@@ -236,22 +236,22 @@ export class ProductService {
               dateRules: true,
             },
           },
-          productCapacities: {
-            include: {
-              price_card: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              ticket_class: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-            },
-          },
+          // productCapacities: {
+          //   include: {
+          //     price_card: {
+          //       select: {
+          //         id: true,
+          //         name: true,
+          //       },
+          //     },
+          //     ticket_class: {
+          //       select: {
+          //         id: true,
+          //         name: true,
+          //       },
+          //     },
+          //   },
+          // },
           productDistributionChannels: true,
           productTimeSlots: true,
         },
@@ -336,12 +336,12 @@ export class ProductService {
                 is_blocked: override.isBlocked,
               })) || [],
           })) || [],
-        product_capacity:
-          productData.productCapacities?.map(cap => ({
-            ticket_class_id: cap.ticket_class_id,
-            capacity: cap.capacity,
-            is_active: cap.is_active,
-          })) || [],
+        // product_capacity:
+        //   productData.productCapacities?.map(cap => ({
+        //     ticket_class_id: cap.ticket_class_id,
+        //     capacity: cap.capacity,
+        //     is_active: cap.is_active,
+        //   })) || [],
         distribution_channel:
           productData.productDistributionChannels?.map(dc => ({
             business_unit_id: dc.business_unit_id,
@@ -374,7 +374,7 @@ export class ProductService {
       bundle_items,
       product_prices,
       access_rules,
-      product_capacity,
+      // product_capacity,
       product_time_slots,
       distribution_channel,
     } = payload;
@@ -488,19 +488,19 @@ export class ProductService {
     }
 
     // Validate price card classes for capacity
-    if (product_capacity && product_capacity.length > 0) {
-      for (const cap of product_capacity) {
-        const ticketClass = await prisma.ticket_class.findFirst({
-          where: {
-            id: cap.ticket_class_id,
-          },
-        });
+    // if (product_capacity && product_capacity.length > 0) {
+    //   for (const cap of product_capacity) {
+    //     const ticketClass = await prisma.ticket_class.findFirst({
+    //       where: {
+    //         id: cap.ticket_class_id,
+    //       },
+    //     });
 
-        if (!ticketClass) {
-          throw new Error(`Ticket class ${cap.ticket_class_id} not found`);
-        }
-      }
-    }
+    //     if (!ticketClass) {
+    //       throw new Error(`Ticket class ${cap.ticket_class_id} not found`);
+    //     }
+    //   }
+    // }
 
     // Validate time slot ranges exist
     if (product_time_slots && product_time_slots.length > 0) {
@@ -636,42 +636,42 @@ export class ProductService {
       }
 
       // Create product capacities
-      if (product_capacity && product_capacity.length > 0) {
-        const basePriceCard = await tx.price_card.findFirst({
-          where: {
-            id: base_price_card_id,
-          },
-          select: {
-            id: true,
-            priceCardClasses: {
-              select: {
-                ticket_class_id: true,
-              },
-            },
-          },
-        });
-        if (!basePriceCard) {
-          throw new Error('Base price card not found');
-        }
-        for (const cap of product_capacity) {
-          const priceCardClass = basePriceCard.priceCardClasses.find(
-            pc => pc.ticket_class_id === cap.ticket_class_id,
-          );
+      // if (product_capacity && product_capacity.length > 0) {
+      //   const basePriceCard = await tx.price_card.findFirst({
+      //     where: {
+      //       id: base_price_card_id,
+      //     },
+      //     select: {
+      //       id: true,
+      //       priceCardClasses: {
+      //         select: {
+      //           ticket_class_id: true,
+      //         },
+      //       },
+      //     },
+      //   });
+      //   if (!basePriceCard) {
+      //     throw new Error('Base price card not found');
+      //   }
+      //   for (const cap of product_capacity) {
+      //     const priceCardClass = basePriceCard.priceCardClasses.find(
+      //       pc => pc.ticket_class_id === cap.ticket_class_id,
+      //     );
 
-          if (priceCardClass) {
-            await tx.product_capacity.create({
-              data: {
-                product_id: newProduct.id,
-                price_card_id: basePriceCard.id,
-                ticket_class_id: cap.ticket_class_id,
-                capacity: cap.capacity,
-                is_active: cap.is_active ?? false,
-                is_deleted: false,
-              },
-            });
-          }
-        }
-      }
+      //     if (priceCardClass) {
+      //       await tx.product_capacity.create({
+      //         data: {
+      //           product_id: newProduct.id,
+      //           price_card_id: basePriceCard.id,
+      //           ticket_class_id: cap.ticket_class_id,
+      //           capacity: cap.capacity,
+      //           is_active: cap.is_active ?? false,
+      //           is_deleted: false,
+      //         },
+      //       });
+      //     }
+      //   }
+      // }
 
       // Create distribution channels
       if (distribution_channel && distribution_channel.length > 0) {
@@ -917,51 +917,51 @@ export class ProductService {
       }
 
       // Update product capacities
-      if (payload.product_capacity !== undefined) {
-        await tx.product_capacity.deleteMany({
-          where: { product_id: productId },
-        });
+      // if (payload.product_capacity !== undefined) {
+      //   await tx.product_capacity.deleteMany({
+      //     where: { product_id: productId },
+      //   });
 
-        if (payload.product_capacity.length > 0) {
-          const basePriceCard = await tx.price_card.findFirst({
-            where: {
-              id: existingProduct.base_price_card_id ?? '',
-            },
-            select: {
-              id: true,
-              priceCardClasses: {
-                select: {
-                  id: true,
-                  ticket_class_id: true,
-                },
-              },
-            },
-          });
+      //   if (payload.product_capacity.length > 0) {
+      //     const basePriceCard = await tx.price_card.findFirst({
+      //       where: {
+      //         id: existingProduct.base_price_card_id ?? '',
+      //       },
+      //       select: {
+      //         id: true,
+      //         priceCardClasses: {
+      //           select: {
+      //             id: true,
+      //             ticket_class_id: true,
+      //           },
+      //         },
+      //       },
+      //     });
 
-          if (!basePriceCard) {
-            throw new Error('Base price card not found');
-          }
+      //     if (!basePriceCard) {
+      //       throw new Error('Base price card not found');
+      //     }
 
-          for (const cap of payload.product_capacity) {
-            const priceCardClass = basePriceCard.priceCardClasses.find(
-              pc => pc.ticket_class_id === cap.ticket_class_id,
-            );
+      //     for (const cap of payload.product_capacity) {
+      //       const priceCardClass = basePriceCard.priceCardClasses.find(
+      //         pc => pc.ticket_class_id === cap.ticket_class_id,
+      //       );
 
-            if (priceCardClass) {
-              await tx.product_capacity.create({
-                data: {
-                  product_id: productId,
-                  price_card_id: basePriceCard.id,
-                  ticket_class_id: cap.ticket_class_id,
-                  capacity: cap.capacity,
-                  is_active: cap.is_active ?? false,
-                  is_deleted: false,
-                },
-              });
-            }
-          }
-        }
-      }
+      //       if (priceCardClass) {
+      //         await tx.product_capacity.create({
+      //           data: {
+      //             product_id: productId,
+      //             price_card_id: basePriceCard.id,
+      //             ticket_class_id: cap.ticket_class_id,
+      //             capacity: cap.capacity,
+      //             is_active: cap.is_active ?? false,
+      //             is_deleted: false,
+      //           },
+      //         });
+      //       }
+      //     }
+      //   }
+      // }
 
       // Update distribution channels
       if (payload.distribution_channel !== undefined) {
@@ -985,6 +985,7 @@ export class ProductService {
 
       // Update product time slots
       if (payload.product_time_slots !== undefined) {
+        console.log('hit1===>', payload.product_time_slots);
         await tx.product_time_slot.updateMany({
           where: { product_id: productId },
           data: {
@@ -999,28 +1000,27 @@ export class ProductService {
           //   //   time_slot_range_id: tsr,
           //   // })),
           // });
-
           for (const tsr of payload.product_time_slots) {
+            console.log('hit2===>', tsr);
             await tx.product_time_slot.upsert({
-              where:{
-                unique_product_time_slot:{
+              where: {
+                unique_product_time_slot: {
                   product_id: productId,
                   time_slot_range_id: tsr,
-                  is_deleted: false,
-                }
+                  is_deleted: true,
+                },
               },
-              create:{
+              update: {
+                is_deleted: false,
+                is_active: true,
+              },
+              create: {
                 product_id: productId,
                 time_slot_range_id: tsr,
                 is_deleted: false,
                 is_active: true,
               },
-              update:{
-                // time_slot_range_id: tsr,
-                is_deleted: false,
-                is_active: true,
-              },
-            })
+            });
           }
         }
       }

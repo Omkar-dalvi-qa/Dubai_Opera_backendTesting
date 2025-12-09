@@ -1,3 +1,4 @@
+import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedLocations(
@@ -18,6 +19,8 @@ export async function seedLocations(
       phone_primary: '971500000111',
       email_primary: 'info@reelcinemas.com',
       city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       business_unit_index: 1,
@@ -38,6 +41,8 @@ export async function seedLocations(
       phone_primary: '971500000113',
       email_primary: 'info@skyviewsattraction.com',
       city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       business_unit_index: 2,
@@ -48,6 +53,8 @@ export async function seedLocations(
       phone_primary: '971500000114',
       email_primary: 'info@attburjk.com', 
       city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
   ];
 
@@ -95,6 +102,8 @@ export async function seedLocations(
             timezone_id,
             is_active: true,
             is_deleted: false,
+            capacity_type: locationData.capacity_type as CapacityType,
+            cumulative_capacity: locationData.cumulative_capacity ?? 0,
           },
           select: { id: true },
         });
@@ -109,7 +118,9 @@ export async function seedLocations(
             timezone_id,
             is_active: true,
             is_deleted: false,
-          },
+            capacity_type: locationData.capacity_type as CapacityType,
+            cumulative_capacity: locationData.cumulative_capacity ?? 0,
+            },
           select: { id: true },
         });
         createdCount++;

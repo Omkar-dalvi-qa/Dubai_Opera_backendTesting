@@ -1,3 +1,4 @@
+import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedSubLocations(location_ids: string[]) {
@@ -12,6 +13,8 @@ export async function seedSubLocations(location_ids: string[]) {
       registration_number: 'REG-SUB-001',
       phone_primary: '971500000111',
       email_primary: 'info@screen1.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       location_index: 3,
@@ -21,6 +24,8 @@ export async function seedSubLocations(location_ids: string[]) {
       registration_number: 'REG-SUB-002',
       phone_primary: '971500000112',
       email_primary: 'info@zabeel.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       location_index: 1,
@@ -30,6 +35,8 @@ export async function seedSubLocations(location_ids: string[]) {
       registration_number: 'REG-SUB-003',
       phone_primary: '971500000113',
       email_primary: 'info@ice-rink.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       location_index: 2,
@@ -39,6 +46,8 @@ export async function seedSubLocations(location_ids: string[]) {
       registration_number: 'REG-SUB-004',
       phone_primary: '971500000114',
       email_primary: 'info@glass-slide.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
     {
       location_index: 3,
@@ -48,6 +57,8 @@ export async function seedSubLocations(location_ids: string[]) {
       registration_number: 'REG-SUB-005',
       phone_primary: '971500000115',
       email_primary: 'info@attpillar.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
     },
   ];
 
@@ -85,6 +96,8 @@ export async function seedSubLocations(location_ids: string[]) {
             email_primary: subLoc.email_primary,
             is_active: true,
             is_deleted: false,
+            capacity_type: subLoc.capacity_type as CapacityType,
+            cumulative_capacity: subLoc.cumulative_capacity,
           },
         });
         updatedCount++;
@@ -100,6 +113,8 @@ export async function seedSubLocations(location_ids: string[]) {
             email_primary: subLoc.email_primary,
             is_active: true,
             is_deleted: false,
+            capacity_type: subLoc.capacity_type as CapacityType,
+            cumulative_capacity: subLoc.cumulative_capacity,
           },
         });
         createdCount++;

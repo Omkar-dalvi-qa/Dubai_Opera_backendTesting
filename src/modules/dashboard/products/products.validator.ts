@@ -131,14 +131,14 @@ const accessRuleSchema = Joi.object({
     .optional(),
 });
 
-const productCapacitySchema = Joi.object({
-  ticket_class_id: Joi.string().uuid().required().messages({
-    'string.guid': 'ticket_class_id must be a valid UUID',
-    'any.required': 'ticket_class_id is required',
-  }),
-  capacity: Joi.number().integer().min(0).required(),
-  is_active: Joi.boolean().optional(),
-});
+// const productCapacitySchema = Joi.object({
+//   ticket_class_id: Joi.string().uuid().required().messages({
+//     'string.guid': 'ticket_class_id must be a valid UUID',
+//     'any.required': 'ticket_class_id is required',
+//   }),
+//   capacity: Joi.number().integer().min(0).required(),
+//   is_active: Joi.boolean().optional(),
+// });
 
 export const createProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required().messages({
@@ -172,7 +172,7 @@ export const createProductBodySchema = Joi.object({
     .min(0)
     .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
-  product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
+  // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.string().uuid().optional(),
   location_id: Joi.string().uuid().allow(null).optional(),
@@ -204,7 +204,7 @@ export const updateProductBodySchema = Joi.object({
     .min(0)
     .optional(),
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
-  product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
+  // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.string().uuid().allow(null).optional(),
   location_id: Joi.string().uuid().allow(null).optional(),

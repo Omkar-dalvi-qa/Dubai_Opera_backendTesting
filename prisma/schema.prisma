@@ -234,102 +234,101 @@ model support_ticket_assignments {
 // Loyalty Models
 
 model loyalty_member {
-    id           String   @id @default(uuid())
-    customer_id  Int      @unique
-    total_points Int      @default(0)
-    tier_id      String?
-    updated_at   DateTime @updatedAt
-    created_at   DateTime @default(now())
+  id           String   @id @default(uuid())
+  customer_id  Int      @unique
+  total_points Int      @default(0)
+  tier_id      String?
+  updated_at   DateTime @updatedAt
+  created_at   DateTime @default(now())
 
-    tier                     loyalty_tier?               @relation(fields: [tier_id], references: [id])
-    customer                 customer                    @relation(fields: [customer_id], references: [id])
-    point_ledger             loyalty_point_ledger[]
-    loyaltyManualAdjustments loyalty_manual_adjustment[]
+  tier                     loyalty_tier?               @relation(fields: [tier_id], references: [id])
+  customer                 customer                    @relation(fields: [customer_id], references: [id])
+  point_ledger             loyalty_point_ledger[]
+  loyaltyManualAdjustments loyalty_manual_adjustment[]
 }
 
 model loyalty_tier {
-    id              String   @id @default(uuid())
-    name            String   @unique // Bronze, Silver, Gold…
-    min_points      Int
-    max_points      Int
-    earn_multiplier Decimal  @default(1.0) // Multiplying the base earn rule
-    redemption_cap  Decimal? // Optional: Max ₹ value redeemed per day/week
-    perks_json      Json? // Future gamification or UI badges
-    is_active       Boolean  @default(true)
-    created_at      DateTime @default(now())
-    updated_at      DateTime @updatedAt
+  id              String   @id @default(uuid())
+  name            String   @unique // Bronze, Silver, Gold…
+  min_points      Int
+  max_points      Int
+  earn_multiplier Decimal  @default(1.0) // Multiplying the base earn rule
+  redemption_cap  Decimal? // Optional: Max ₹ value redeemed per day/week
+  perks_json      Json? // Future gamification or UI badges
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
-    loyalty_members  loyalty_member[]
-    loyaltyEarnRules loyalty_earn_rule[]
+  loyalty_members  loyalty_member[]
+  loyaltyEarnRules loyalty_earn_rule[]
 }
 
 model loyalty_earn_rule {
-    id                 String    @id @default(uuid())
-    name               String
-    min_spend_amount   Decimal   @default(0)
-    spend_per_point    Decimal // e.g. 200 meaning ₹200 per point unit
-    base_points        Int // e.g. 2 points per ₹200
-    is_first_time_only Boolean   @default(false)
-    tier_id            String? // If null, applies to all tiers
-    valid_from         DateTime?
-    valid_until        DateTime?
-    is_active          Boolean   @default(true)
-    created_at         DateTime  @default(now())
-    updated_at         DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  name               String
+  min_spend_amount   Decimal   @default(0)
+  spend_per_point    Decimal // e.g. 200 meaning ₹200 per point unit
+  base_points        Int // e.g. 2 points per ₹200
+  is_first_time_only Boolean   @default(false)
+  tier_id            String? // If null, applies to all tiers
+  valid_from         DateTime?
+  valid_until        DateTime?
+  is_active          Boolean   @default(true)
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
 
-    tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+  tier loyalty_tier? @relation(fields: [tier_id], references: [id])
 }
 
 model loyalty_redemption_rule {
-    id                 String   @id @default(uuid())
-    name               String
-    point_value_in_inr Decimal // e.g. 1 point = ₹0.25
-    min_redeem_points  Int? // e.g. minimum 100 points
-    max_redeem_points  Int? // per redemption event
-    daily_cap_points   Int? // optional daily limit
-    weekly_cap_points  Int? // optional weekly limit
-    monthly_cap_points Int? // optional monthly limit
-    yearly_cap_points  Int? // optional yearly limit
-    is_active          Boolean  @default(true)
-    created_at         DateTime @default(now())
-    updated_at         DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  name               String
+  point_value_in_inr Decimal // e.g. 1 point = ₹0.25
+  min_redeem_points  Int? // e.g. minimum 100 points
+  max_redeem_points  Int? // per redemption event
+  daily_cap_points   Int? // optional daily limit
+  weekly_cap_points  Int? // optional weekly limit
+  monthly_cap_points Int? // optional monthly limit
+  yearly_cap_points  Int? // optional yearly limit
+  is_active          Boolean  @default(true)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
 }
 
 model loyalty_point_ledger {
-    id             String           @id @default(uuid())
-    member_id      String
-    transaction_id String?
-    points         Int // +/- values
-    type           LoyaltyPointType
-    description    String?
-    expires_at     DateTime?
-    created_at     DateTime         @default(now())
-    updated_at     DateTime         @updatedAt
+  id             String           @id @default(uuid())
+  member_id      String
+  transaction_id String?
+  points         Int // +/- values
+  type           LoyaltyPointType
+  description    String?
+  expires_at     DateTime?
+  created_at     DateTime         @default(now())
+  updated_at     DateTime         @updatedAt
 
-    member      loyalty_member      @relation(fields: [member_id], references: [id])
-    transaction transaction_master? @relation(fields: [transaction_id], references: [id])
+  member      loyalty_member      @relation(fields: [member_id], references: [id])
+  transaction transaction_master? @relation(fields: [transaction_id], references: [id])
 }
 
 model loyalty_manual_adjustment {
-    id         String   @id @default(uuid())
-    member_id  String
-    admin_id   String
-    points     Int
-    reason     String
-    created_at DateTime @default(now())
+  id         String   @id @default(uuid())
+  member_id  String
+  admin_id   String
+  points     Int
+  reason     String
+  created_at DateTime @default(now())
 
-    member loyalty_member @relation(fields: [member_id], references: [id])
-    admin  users          @relation(fields: [admin_id], references: [id])
+  member loyalty_member @relation(fields: [member_id], references: [id])
+  admin  users          @relation(fields: [admin_id], references: [id])
 }
 
 enum LoyaltyPointType {
-    EARN
-    REDEEM
-    ADJUST_ADD
-    ADJUST_DEDUCT
-    EXPIRED
+  EARN
+  REDEEM
+  ADJUST_ADD
+  ADJUST_DEDUCT
+  EXPIRED
 }
-
 
 model expertise {
   id                   String                  @id @default(uuid())
@@ -549,9 +548,9 @@ model users {
   tokens                   token[]
   reservations             reservation[]
   transactionMasters       transaction_master[]
+  loyaltyManualAdjustments loyalty_manual_adjustment[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
-  loyaltyManualAdjustments loyalty_manual_adjustment[]
 }
 
 model password_reset_token {
@@ -648,12 +647,16 @@ model business_unit {
   address_line1       String?
   timezone_id         String?
   timezone            timezone?    @relation(fields: [timezone_id], references: [id])
-  is_franchise        Boolean      @default(false)
-  is_active           Boolean      @default(true)
-  is_deleted          Boolean      @default(false)
-  created_at          DateTime     @default(now())
-  updated_at          DateTime     @updatedAt
-  locations           location[]
+
+  capacity_type       CapacityType
+  cumulative_capacity Int
+
+  is_franchise Boolean    @default(false)
+  is_active    Boolean    @default(true)
+  is_deleted   Boolean    @default(false)
+  created_at   DateTime   @default(now())
+  updated_at   DateTime   @updatedAt
+  locations    location[]
 
   promotions                promotion[]
   userBusinessUnitMaps      user_business_unit_map[]
@@ -668,6 +671,45 @@ model business_unit {
   productPricingRules          product_pricing_rule[]
   posSessions                  pos_session[]
   tokens                       token[]
+  venueCapacities              venue_capacity[]
+}
+
+enum VenueType {
+  BUSINESS_UNIT
+  LOCATION
+  SUB_LOCATION
+}
+
+enum CapacityType {
+  FIXED
+  FLEXIBLE
+}
+
+model venue_capacity {
+  id String @id @default(uuid())
+
+  venue_type VenueType
+
+  business_unit_id String?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
+
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
+
+  sub_location_id String?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  ticket_class_id String
+  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
+
+  fixed_capacity Int?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([venue_type, business_unit_id, location_id, sub_location_id, ticket_class_id, is_deleted], name: "unique_venue_capacity")
 }
 
 model business_unit_role_mapper {
@@ -754,25 +796,29 @@ model role_menu_access {
 }
 
 model location {
-  id                          String                          @id @default(uuid())
-  business_unit_id            String
-  business_unit               business_unit                   @relation(fields: [business_unit_id], references: [id])
-  name                        String
-  description                 String?                         @db.Text
-  code                        String?
-  registration_number         String?
-  phone_primary               String?
-  email_primary               String?
-  country_id                  String?
-  logo_url                    String?
-  address_line1               String?
-  country                     country?                        @relation(fields: [country_id], references: [id])
-  city_id                     String?
-  city                        city?                           @relation(fields: [city_id], references: [id])
-  timezone_id                 String?
-  timezone                    timezone?                       @relation(fields: [timezone_id], references: [id])
-  latitude                    Decimal?
-  longitude                   Decimal?
+  id                  String        @id @default(uuid())
+  business_unit_id    String
+  business_unit       business_unit @relation(fields: [business_unit_id], references: [id])
+  name                String
+  description         String?       @db.Text
+  code                String?
+  registration_number String?
+  phone_primary       String?
+  email_primary       String?
+  country_id          String?
+  logo_url            String?
+  address_line1       String?
+  country             country?      @relation(fields: [country_id], references: [id])
+  city_id             String?
+  city                city?         @relation(fields: [city_id], references: [id])
+  timezone_id         String?
+  timezone            timezone?     @relation(fields: [timezone_id], references: [id])
+  latitude            Decimal?
+  longitude           Decimal?
+
+  capacity_type       CapacityType
+  cumulative_capacity Int
+
   is_active                   Boolean                         @default(true)
   is_deleted                  Boolean                         @default(false)
   created_at                  DateTime                        @default(now())
@@ -786,18 +832,23 @@ model location {
   voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
   tokens                      token[]
+  venueCapacities             venue_capacity[]
 }
 
 model sub_location {
-  id                          String                          @id @default(uuid())
-  location_id                 String
-  location                    location                        @relation(fields: [location_id], references: [id])
-  name                        String
-  description                 String?
-  code                        String?
-  registration_number         String?
-  phone_primary               String?
-  email_primary               String?
+  id                  String   @id @default(uuid())
+  location_id         String
+  location            location @relation(fields: [location_id], references: [id])
+  name                String
+  description         String?
+  code                String?
+  registration_number String?
+  phone_primary       String?
+  email_primary       String?
+
+  capacity_type       CapacityType
+  cumulative_capacity Int
+
   is_active                   Boolean                         @default(true)
   is_deleted                  Boolean                         @default(false)
   created_at                  DateTime                        @default(now())
@@ -812,6 +863,7 @@ model sub_location {
   voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
   tokens                      token[]
+  venueCapacities             venue_capacity[]
 }
 
 // =======================================================
@@ -961,10 +1013,11 @@ model ticket_class {
   // ticket_type_classes ticket_type_class[]
   promotions        promotion[]
   priceCardClasses  price_card_class[]
-  productCapacities product_capacity[]
+  // productCapacities product_capacity[]
   free_ticket_class voucher[]          @relation("FreeTicketClass")
   bogo_ticket_class voucher[]          @relation("BogoTicketClass")
   reservationItems  reservation_item[]
+  venueCapacities   venue_capacity[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -1006,7 +1059,7 @@ model price_card {
   created_at          DateTime               @default(now())
   updated_at          DateTime               @updatedAt
   priceCardClasses    price_card_class[]
-  productCapacities   product_capacity[]
+  // productCapacities   product_capacity[]
   products            product[]
   productPrices       product_price[]
   productPricingRules product_pricing_rule[]
@@ -1040,24 +1093,24 @@ model price_card_ticket_types {
   updated_at DateTime @updatedAt
 }
 
-model product_capacity {
-  id            String     @id @default(uuid())
-  price_card_id String
-  price_card    price_card @relation(fields: [price_card_id], references: [id])
+// model product_capacity {
+//   id            String     @id @default(uuid())
+//   price_card_id String
+//   price_card    price_card @relation(fields: [price_card_id], references: [id])
 
-  ticket_class_id String
-  ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
+//   ticket_class_id String
+//   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
-  product_id Int
-  product    product @relation(fields: [product_id], references: [id])
+//   product_id Int
+//   product    product @relation(fields: [product_id], references: [id])
 
-  capacity Int
+//   capacity Int
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-}
+//   is_active  Boolean  @default(true)
+//   is_deleted Boolean  @default(false)
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
+// }
 
 model product_time_slot {
   id                 String          @id @default(uuid())
@@ -1207,7 +1260,7 @@ model product {
   productRedemptions product_redemption[]
 
   productPricingRuleProducts  product_pricing_rule_product[]
-  productCapacities           product_capacity[]
+  // productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
   voucherProducts             voucher_products[]
@@ -1567,14 +1620,14 @@ enum reservation_status {
 }
 
 model reservation {
-  id            Int                @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   // customer_id Int
   // customer          customer             @relation(fields: [customer_id], references: [id])
-  terminal_id   String?
-  terminal      terminal?          @relation(fields: [terminal_id], references: [id])
-  user_id       String
-  user          users              @relation(fields: [user_id], references: [id])
-  
+  terminal_id String?
+  terminal    terminal? @relation(fields: [terminal_id], references: [id])
+  user_id     String
+  user        users     @relation(fields: [user_id], references: [id])
+
   customer_name String?
   email         String?
   phone         String?

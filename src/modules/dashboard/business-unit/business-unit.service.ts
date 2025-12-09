@@ -183,6 +183,17 @@ export class BusinessUnitService {
               },
             },
           },
+          venueCapacities: {
+            where: {
+              is_deleted: false,
+              venue_type: 'BUSINESS_UNIT',
+            },
+            select: {
+              ticket_class_id: true,
+              fixed_capacity: true,
+              is_active: true,
+            },
+          },
         },
       });
 
@@ -190,12 +201,18 @@ export class BusinessUnitService {
         throw new Error('Business unit not found');
       }
 
-      const { business_unit_role_mapper, ...businessUnitDataWithoutRoles } = businessUnitData;
+      const { business_unit_role_mapper, venueCapacities, ...businessUnitDataWithoutRelations } =
+        businessUnitData;
 
       businessUnit = {
-        ...businessUnitDataWithoutRoles,
+        ...businessUnitDataWithoutRelations,
         roles: business_unit_role_mapper.map(r => r.role.id),
         tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
+        classes: venueCapacities.map(vc => ({
+          ticket_class_id: vc.ticket_class_id,
+          fixed_capacity: vc.fixed_capacity,
+          is_active: vc.is_active,
+        })),
       };
     }
 
@@ -219,6 +236,9 @@ export class BusinessUnitService {
       logo_url,
       registration_number,
       email_primary,
+      capacity_type,
+      cumulative_capacity,
+      classes,
     } = payload;
 
     if (!organization_id) {
@@ -272,6 +292,51 @@ export class BusinessUnitService {
       }
     }
 
+    // Validate capacity fields
+    if (capacity_type === undefined || cumulative_capacity === undefined) {
+      throw new Error('capacity_type and cumulative_capacity are required');
+    }
+
+    if (cumulative_capacity < 0) {
+      throw new Error('cumulative_capacity must be a non-negative number');
+    }
+
+    // Validate ticket classes if provided
+    if (classes && classes.length > 0) {
+      const ticketClassIds = classes.map(c => c.ticket_class_id);
+      const ticketClasses = await prisma.ticket_class.findMany({
+        where: {
+          id: { in: ticketClassIds },
+          organization_id: organization_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      for (const classItem of classes) {
+        if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+        }
+
+        if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
+          throw new Error(
+            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+          );
+        }
+
+        if (
+          classItem.fixed_capacity !== undefined &&
+          (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
+        ) {
+          throw new Error(
+            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+          );
+        }
+      }
+    }
+
     const createData: any = {
       organization_id: organization_id,
       name,
@@ -288,6 +353,8 @@ export class BusinessUnitService {
       logo_url: logo_url ?? null,
       registration_number: registration_number ?? null,
       email_primary: email_primary ?? null,
+      capacity_type: capacity_type,
+      cumulative_capacity: cumulative_capacity,
       business_unit_role_mapper: {
         create: roleData.map(r => ({
           role_id: r.id,
@@ -304,13 +371,26 @@ export class BusinessUnitService {
           is_deleted: false,
         })),
       },
-      
     };
 
     const newBusinessUnit = await prisma.business_unit.create({
       data: createData,
       select: undefined,
     });
+
+    // Create venue capacities if classes are provided
+    if (classes && classes.length > 0) {
+      await prisma.venue_capacity.createMany({
+        data: classes.map(classItem => ({
+          venue_type: 'BUSINESS_UNIT',
+          business_unit_id: newBusinessUnit.id,
+          ticket_class_id: classItem.ticket_class_id,
+          fixed_capacity: classItem.fixed_capacity ?? null,
+          is_active: classItem.is_active ?? true,
+          is_deleted: false,
+        })),
+      });
+    }
 
     return newBusinessUnit;
   }
@@ -336,6 +416,9 @@ export class BusinessUnitService {
       logo_url,
       registration_number,
       email_primary,
+      capacity_type,
+      cumulative_capacity,
+      classes,
     } = payload;
 
     if (!organization_id) {
@@ -373,6 +456,57 @@ export class BusinessUnitService {
 
     if (!existingBusinessUnit) {
       throw new Error('Business unit not found');
+    }
+
+    // Validate capacity fields if provided
+    const finalCapacityType = capacity_type ?? existingBusinessUnit.capacity_type;
+    const finalCumulativeCapacity =
+      cumulative_capacity !== undefined ? cumulative_capacity : existingBusinessUnit.cumulative_capacity;
+
+    if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
+      throw new Error('cumulative_capacity must be a non-negative number');
+    }
+
+    // Validate ticket classes if provided
+    if (classes && classes.length > 0) {
+      const ticketClassIds = classes
+        .map(c => c.ticket_class_id)
+        .filter((id): id is string => id !== undefined);
+      const ticketClasses = await prisma.ticket_class.findMany({
+        where: {
+          id: { in: ticketClassIds },
+          organization_id: organization_id,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      for (const classItem of classes) {
+        if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+        }
+
+        if (
+          finalCapacityType === 'FIXED' &&
+          classItem.ticket_class_id &&
+          classItem.fixed_capacity === undefined
+        ) {
+          throw new Error(
+            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+          );
+        }
+
+        if (
+          classItem.fixed_capacity !== undefined &&
+          (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
+        ) {
+          throw new Error(
+            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+          );
+        }
+      }
     }
 
     const nextCode = code ?? existingBusinessUnit.code ?? undefined;
@@ -458,6 +592,14 @@ export class BusinessUnitService {
       updateData.email_primary = email_primary ?? null;
     }
 
+    if (capacity_type !== undefined) {
+      updateData.capacity_type = capacity_type;
+    }
+
+    if (cumulative_capacity !== undefined) {
+      updateData.cumulative_capacity = cumulative_capacity;
+    }
+
     const updatedBusinessUnit = await prisma.business_unit.update({
       where: { id },
       data: updateData,
@@ -512,6 +654,73 @@ export class BusinessUnitService {
           is_deleted: false,
         })),
       });
+    }
+
+    // Handle venue capacities (classes)
+    if (classes !== undefined) {
+      // Get all existing venue capacities for this business unit (including deleted ones)
+      const existingVenueCapacities = await prisma.venue_capacity.findMany({
+        where: {
+          business_unit_id: id,
+          venue_type: 'BUSINESS_UNIT',
+        },
+      });
+
+      const newTicketClassIds = classes
+        .map(c => c.ticket_class_id)
+        .filter((id): id is string => id !== undefined);
+
+      // Update or create venue capacities for classes in the payload
+      if (classes.length > 0) {
+        for (const classItem of classes) {
+          if (classItem.ticket_class_id) {
+            const existing = existingVenueCapacities.find(
+              vc => vc.ticket_class_id === classItem.ticket_class_id,
+            );
+
+            if (existing) {
+              // Update existing record (restore if deleted)
+              await prisma.venue_capacity.update({
+                where: { id: existing.id },
+                data: {
+                  fixed_capacity: classItem.fixed_capacity ?? null,
+                  is_active: classItem.is_active ?? true,
+                  is_deleted: false,
+                },
+              });
+            } else {
+              // Create new record
+              await prisma.venue_capacity.create({
+                data: {
+                  venue_type: 'BUSINESS_UNIT',
+                  business_unit_id: id,
+                  ticket_class_id: classItem.ticket_class_id,
+                  fixed_capacity: classItem.fixed_capacity ?? null,
+                  is_active: classItem.is_active ?? true,
+                  is_deleted: false,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      // Soft delete venue capacities that are not in the new classes list
+      const toDelete = existingVenueCapacities.filter(
+        vc => !newTicketClassIds.includes(vc.ticket_class_id),
+      );
+
+      if (toDelete.length > 0) {
+        await prisma.venue_capacity.updateMany({
+          where: {
+            id: { in: toDelete.map(vc => vc.id) },
+          },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
     }
 
     const { is_deleted, ...businessUnitResponse } = updatedBusinessUnit;
