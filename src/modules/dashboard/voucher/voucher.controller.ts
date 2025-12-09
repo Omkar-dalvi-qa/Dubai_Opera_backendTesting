@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 
 import { VoucherService } from './voucher.service';
 import { VoucherPayload, UpdateVoucherPayload, BulkVoucherUpdatePayload } from './voucher.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const voucherService = new VoucherService();
 
@@ -56,10 +57,11 @@ export class VoucherController {
         }
     }
 
-    async createVoucher(req: Request, res: Response): Promise<void> {
+    async createVoucher(req: AuthenticatedRequest, res: Response): Promise<void> {
         try {
             const payload: VoucherPayload = req.body;
-            const voucher = await voucherService.createVoucher(payload);
+            const organizationId = req.user.organization_id;
+            const voucher = await voucherService.createVoucher(payload, organizationId);
             res.created(voucher, 'Voucher created successfully');
         } catch (error) {
             console.log('error ===>', error);
