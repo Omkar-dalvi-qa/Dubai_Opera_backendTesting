@@ -451,6 +451,7 @@ model users {
   transactionMasters       transaction_master[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
+  loyaltyManualAdjustments loyalty_manual_adjustment[]
 }
 
 model password_reset_token {
@@ -1451,6 +1452,8 @@ model customer {
   voucherRedemptions            voucher_redemption[]
   voucherNotificationRecipients voucher_notification_recipients[]
   transactionMasters            transaction_master[]
+
+  loyaltyMembers loyalty_member[]
 }
 
 enum reservation_status {
@@ -1594,6 +1597,8 @@ model transaction_master {
   tickets              ticket[]
   print_jobs           print_job[]
   barcode_scan_links   barcode_scan_link[]
+
+  loyaltyPointLedgers loyalty_point_ledger[]
 }
 
 model transaction_payment {
