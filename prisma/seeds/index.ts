@@ -28,6 +28,7 @@ import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
 import { seedDenominations } from './denomination.seed';
+import { seedCategories } from './category.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
@@ -53,6 +54,8 @@ async function runAllSeeds() {
     await seedAddons();
 
     await seedAttributes();
+
+    await seedCategories();
 
     await seedExpertises();
 

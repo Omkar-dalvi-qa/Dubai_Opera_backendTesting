@@ -1,7 +1,7 @@
 import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { StartSessionPayload, calculateClosingBalancePayload } from './session.types';
+import { StartSessionPayload } from './session.types';
 
 export class SessionService {
   async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
