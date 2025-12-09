@@ -224,77 +224,204 @@ export class VoucherService {
         return voucher;
     }
 
-    async createVoucher(payload: VoucherPayload) {
-        const {
-            code,
-            name,
-            description,
-            type,
-            status = 'DRAFT',
-            is_sponsored = false,
-            valid_from,
-            valid_until,
-            time_start,
-            time_end,
-            value_type,
-            applies_to,
-            discount_amount,
-            currency_id,
-            min_transaction_amount,
-            percent,
-            max_discount_amount,
-            free_ticket_quantity,
-            max_free_tickets_txn,
-            free_ticket_type_id,
-            free_ticket_class_id,
-            buy_quantity,
-            get_quantity,
-            max_free_tickets,
-            bogo_type,
-            custom_discount_percent,
-        } = payload;
-
-        // Check for duplicate code
-        const duplicateCode = await prisma.voucher.findFirst({
-            where: { code },
-        });
-
-        if (duplicateCode) {
-            throw new Error('Voucher code already exists');
-        }
-
-        const voucher = await prisma.voucher.create({
-            data: {
+    async createVoucher(payload: VoucherPayload, organization_id: string) {
+        return await prisma.$transaction(async tx => {
+            const {
                 code,
                 name,
-                description: description ?? null,
-                type: type as $Enums.VoucherType,
-                status: status as $Enums.VoucherStatus,
-                is_sponsored,
-                valid_from: new Date(valid_from),
-                valid_until: new Date(valid_until),
-                time_start: time_start ? new Date(time_start) : null,
-                time_end: time_end ? new Date(time_end) : null,
-                value_type: value_type as $Enums.VoucherValueType,
-                applies_to: applies_to ? (applies_to as $Enums.FreeTicketApplyTo) : null,
-                discount_amount: toDecimal(discount_amount),
-                currency_id: currency_id ?? null,
-                min_transaction_amount: toDecimal(min_transaction_amount),
-                percent: toDecimal(percent),
-                max_discount_amount: toDecimal(max_discount_amount),
-                free_ticket_quantity: free_ticket_quantity ?? null,
-                max_free_tickets_txn: max_free_tickets_txn ?? null,
-                free_ticket_type_id: free_ticket_type_id ?? null,
-                free_ticket_class_id: free_ticket_class_id ?? null,
-                buy_quantity: buy_quantity ?? null,
-                get_quantity: get_quantity ?? null,
-                max_free_tickets: max_free_tickets ?? null,
-                bogo_type: bogo_type ? (bogo_type as $Enums.BogoType) : null,
-                custom_discount_percent: custom_discount_percent ?? null,
-            },
-        });
+                description,
+                type,
+                status = "DRAFT",
+                valid_from,
+                valid_until,
+                time_start,
+                time_end,
+                value_type,
+                applies_to,
+                discount_amount,
+                currency_id,
+                min_transaction_amount,
+                percent,
+                max_discount_amount,
+                free_ticket_quantity,
+                max_free_tickets_txn,
+                free_ticket_type_id,
+                free_ticket_class_id,
+                buy_quantity,
+                get_quantity,
+                max_free_tickets,
+                bogo_type,
+                bogo_ticket_type_id,
+                bogo_ticket_class_id,
+                custom_discount_percent,
+                valid_days,
+                blackout_dates,
+                applicability,
+                product_ids,
+                usage_limits,
+                sponsors,
+                notifications,
+                bank_offer_ids
+            } = payload;
 
-        return voucher;
+            // 1️ CHECK DUPLICATE CODE
+            const duplicate = await tx.voucher.findFirst({ where: { code } });
+            if (duplicate) throw new Error("Voucher code already exists");
+
+            // 2️ CREATE MAIN VOUCHER
+            const voucher = await tx.voucher.create({
+                data: {
+                    code,
+                    name,
+                    description,
+                    type,
+                    status,
+                    is_sponsored: type === "SPONSORED",
+                    valid_from: new Date(valid_from),
+                    valid_until: new Date(valid_until),
+                    time_start: time_start ? new Date(time_start) : null,
+                    time_end: time_end ? new Date(time_end) : null,
+                    value_type: value_type ?? null,
+                    applies_to: applies_to ?? null,
+
+                    // VALUES
+                    discount_amount: toDecimal(discount_amount),
+                    currency_id: currency_id ?? null,
+                    min_transaction_amount: toDecimal(min_transaction_amount),
+                    percent: toDecimal(percent),
+                    max_discount_amount: toDecimal(max_discount_amount),
+
+                    // FREE TICKET
+                    free_ticket_quantity: free_ticket_quantity ?? null,
+                    max_free_tickets_txn: max_free_tickets_txn ?? null,
+                    free_ticket_type_id: free_ticket_type_id ?? null,
+                    free_ticket_class_id: free_ticket_class_id ?? null,
+
+                    // BOGO
+                    buy_quantity: buy_quantity ?? null,
+                    get_quantity: get_quantity ?? null,
+                    max_free_tickets: max_free_tickets ?? null,
+                    bogo_type: bogo_type ?? null,
+                    bogo_ticket_type_id: bogo_ticket_type_id ?? null,
+                    bogo_ticket_class_id: bogo_ticket_class_id ?? null,
+                    custom_discount_percent: custom_discount_percent ?? null
+                }
+            });
+
+            const voucherId = voucher.id;
+
+            // 3️ APPLICABILITY
+            if (applicability?.length) {
+                await tx.voucher_applicability_scope.createMany({
+                    data: applicability.map(a => ({
+                        voucher_id: voucherId,
+                        organization_id,
+                        business_unit_id: a.business_unit_id ?? null,
+                        location_id: a.location_id ?? null,
+                        sub_location_id: a.sub_location_id ?? null,
+                        sale_channel_type_id: a.sale_channel_type_id
+                    }))
+                });
+            }
+
+            // 4️ USAGE LIMITS
+            await tx.voucher_usage_limit.create({
+                data: {
+                    voucher_id: voucherId,
+                    usage_type: usage_limits.usage_type,
+                    max_redemptions: usage_limits.max_redemptions,
+                    max_redemptions_per_txn: usage_limits.max_redemptions_per_txn,
+                    max_redemptions_per_day: usage_limits.max_redemptions_per_day,
+                    max_redemptions_per_week: usage_limits.max_redemptions_per_week,
+                    max_redemptions_per_month: usage_limits.max_redemptions_per_month,
+                    max_redemptions_per_year: usage_limits.max_redemptions_per_year,
+                    max_redemptions_per_user: usage_limits.max_redemptions_per_user,
+                    max_amount_per_redemption: toDecimal(usage_limits.max_amount_per_redemption),
+                    max_tickets_per_redemption: usage_limits.max_tickets_per_redemption,
+                    allow_partial_redemption: usage_limits.allow_partial_redemption ?? false,
+                    combinable_with_offers: usage_limits.combinable_with_offers ?? false,
+                    combinable_with_bank_offers: usage_limits.combinable_with_bank_offers ?? false
+                }
+            });
+
+            // 5️ VALID DAYS
+            if (valid_days?.length) {
+                await tx.voucher_valid_days.createMany({
+                    data: valid_days.map(day => ({
+                        voucher_id: voucherId,
+                        day
+                    }))
+                });
+            }
+
+            // 6️ BLACKOUT DATES
+            if (blackout_dates?.length) {
+                await tx.voucher_blackout_dates.createMany({
+                    data: blackout_dates.map(d => ({
+                        voucher_id: voucherId,
+                        date: new Date(d)
+                    }))
+                });
+            }
+
+            // 7️ PRODUCTS
+            if (product_ids?.length) {
+                await tx.voucher_products.createMany({
+                    data: product_ids.map(pid => ({
+                        voucher_id: voucherId,
+                        product_id: pid
+                    }))
+                });
+            }
+
+            // 8️ SPONSORS
+            if (sponsors?.length) {
+                await tx.voucher_sponsors.createMany({
+                    data: sponsors.map(s => ({
+                        voucher_id: voucherId,
+                        name: s.name,
+                        logo_url: s.logo_url,
+                        contact_person: s.contact_person,
+                        contact_number: s.contact_number,
+                        contact_email: s.contact_email,
+                        type: s.type,
+                        sponsor_contribution: toDecimal(s.sponsor_contribution),
+                        invoice_number: s.invoice_number,
+                        remarks: s.remarks,
+                        terms_conditions: s.terms_conditions
+                    }))
+                });
+            }
+
+            // 9️ NOTIFICATIONS
+            if (notifications) {
+                await tx.voucher_notification.create({
+                    data: {
+                        voucher_id: voucherId,
+                        send_email: notifications.send_email,
+                        send_sms: notifications.send_sms,
+                        email_template_id: notifications.email_template_id,
+                        sms_template_id: notifications.sms_template_id,
+                        schedule_at: notifications.schedule_at
+                            ? new Date(notifications.schedule_at)
+                            : null,
+                        status: notifications.status ?? "PENDING"
+                    }
+                });
+            }
+
+            // 🔟 BANK OFFERS
+            if (bank_offer_ids?.length) {
+                await tx.voucher_bank_offer.createMany({
+                    data: bank_offer_ids.map(id => ({
+                        voucher_id: voucherId,
+                        bank_offer_id: id
+                    }))
+                });
+            }
+
+            return voucher;
+        });
     }
 
     async updateVoucher(id: number, payload: UpdateVoucherPayload) {
@@ -336,9 +463,6 @@ export class VoucherService {
         }
         if (payload.status !== undefined) {
             updateData.status = payload.status as $Enums.VoucherStatus;
-        }
-        if (payload.is_sponsored !== undefined) {
-            updateData.is_sponsored = payload.is_sponsored;
         }
         if (payload.valid_from !== undefined) {
             updateData.valid_from = new Date(payload.valid_from);
