@@ -231,6 +231,106 @@ model support_ticket_assignments {
   usersId          String?
 }
 
+// Loyalty Models
+
+model loyalty_member {
+    id           String   @id @default(uuid())
+    customer_id  Int      @unique
+    total_points Int      @default(0)
+    tier_id      String?
+    updated_at   DateTime @updatedAt
+    created_at   DateTime @default(now())
+
+    tier                     loyalty_tier?               @relation(fields: [tier_id], references: [id])
+    customer                 customer                    @relation(fields: [customer_id], references: [id])
+    point_ledger             loyalty_point_ledger[]
+    loyaltyManualAdjustments loyalty_manual_adjustment[]
+}
+
+model loyalty_tier {
+    id              String   @id @default(uuid())
+    name            String   @unique // Bronze, Silver, Gold…
+    min_points      Int
+    max_points      Int
+    earn_multiplier Decimal  @default(1.0) // Multiplying the base earn rule
+    redemption_cap  Decimal? // Optional: Max ₹ value redeemed per day/week
+    perks_json      Json? // Future gamification or UI badges
+    is_active       Boolean  @default(true)
+    created_at      DateTime @default(now())
+    updated_at      DateTime @updatedAt
+
+    loyalty_members  loyalty_member[]
+    loyaltyEarnRules loyalty_earn_rule[]
+}
+
+model loyalty_earn_rule {
+    id                 String    @id @default(uuid())
+    name               String
+    min_spend_amount   Decimal   @default(0)
+    spend_per_point    Decimal // e.g. 200 meaning ₹200 per point unit
+    base_points        Int // e.g. 2 points per ₹200
+    is_first_time_only Boolean   @default(false)
+    tier_id            String? // If null, applies to all tiers
+    valid_from         DateTime?
+    valid_until        DateTime?
+    is_active          Boolean   @default(true)
+    created_at         DateTime  @default(now())
+    updated_at         DateTime  @updatedAt
+
+    tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+}
+
+model loyalty_redemption_rule {
+    id                 String   @id @default(uuid())
+    name               String
+    point_value_in_inr Decimal // e.g. 1 point = ₹0.25
+    min_redeem_points  Int? // e.g. minimum 100 points
+    max_redeem_points  Int? // per redemption event
+    daily_cap_points   Int? // optional daily limit
+    weekly_cap_points  Int? // optional weekly limit
+    monthly_cap_points Int? // optional monthly limit
+    yearly_cap_points  Int? // optional yearly limit
+    is_active          Boolean  @default(true)
+    created_at         DateTime @default(now())
+    updated_at         DateTime @updatedAt
+}
+
+model loyalty_point_ledger {
+    id             String           @id @default(uuid())
+    member_id      String
+    transaction_id String?
+    points         Int // +/- values
+    type           LoyaltyPointType
+    description    String?
+    expires_at     DateTime?
+    created_at     DateTime         @default(now())
+    updated_at     DateTime         @updatedAt
+
+    member      loyalty_member      @relation(fields: [member_id], references: [id])
+    transaction transaction_master? @relation(fields: [transaction_id], references: [id])
+}
+
+model loyalty_manual_adjustment {
+    id         String   @id @default(uuid())
+    member_id  String
+    admin_id   String
+    points     Int
+    reason     String
+    created_at DateTime @default(now())
+
+    member loyalty_member @relation(fields: [member_id], references: [id])
+    admin  users          @relation(fields: [admin_id], references: [id])
+}
+
+enum LoyaltyPointType {
+    EARN
+    REDEEM
+    ADJUST_ADD
+    ADJUST_DEDUCT
+    EXPIRED
+}
+
+
 model expertise {
   id                   String                  @id @default(uuid())
   name                 String
@@ -451,6 +551,7 @@ model users {
   transactionMasters       transaction_master[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
+  loyaltyManualAdjustments loyalty_manual_adjustment[]
 }
 
 model password_reset_token {
@@ -969,6 +1070,8 @@ model product_time_slot {
   is_deleted         Boolean         @default(false)
   created_at         DateTime        @default(now())
   updated_at         DateTime        @updatedAt
+
+  @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
 
 model schedule {
@@ -1451,6 +1554,8 @@ model customer {
   voucherRedemptions            voucher_redemption[]
   voucherNotificationRecipients voucher_notification_recipients[]
   transactionMasters            transaction_master[]
+
+  loyaltyMembers loyalty_member[]
 }
 
 enum reservation_status {
@@ -1594,6 +1699,8 @@ model transaction_master {
   tickets              ticket[]
   print_jobs           print_job[]
   barcode_scan_links   barcode_scan_link[]
+
+  loyaltyPointLedgers loyalty_point_ledger[]
 }
 
 model transaction_payment {

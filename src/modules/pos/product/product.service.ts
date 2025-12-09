@@ -1,16 +1,19 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import moment from 'moment';
 
 export class ProductService {
   async getAllProducts(
     business_unit_id: string | null,
     location_id: string | null,
     sub_location_id: string | null,
-    date: string,
+    date: Date,
     category_id: string = '',
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
+
+    // console.log('data_scope====>', business_unit_id, date);
 
     if (!business_unit.includes(business_unit_id)) {
       throw new Error('Business unit not found');
@@ -22,27 +25,40 @@ export class ProductService {
       throw new Error('Sub location not found');
     }
 
-    if (!date) {
-      throw new Error('Date is required');
-    }
+    // const start = moment(date).startOf('day').toDate();
+    // const end = moment(date).endOf('day').toDate();
 
-    const dateObj = new Date(date);
+    // console.log('start====>', start);
+    // console.log('end====>', end);
 
-    const schedule = await prisma.schedule.findMany({
-      where: {
-        ...(business_unit_id && { business_unit_id }),
-        // ...(location_id && { location_id }),
-        // ...(sub_location_id && { sub_location_id }),
-        date: dateObj,
-        is_active: true,
-      },
-      select: {
-        product_id: true,
-      },
-      distinct: ['product_id'],
-    });
+    // const schedule = await prisma.schedule.findMany({
+    //   where: {
+    //     ...(business_unit_id && { business_unit_id }),
+    //     date: {
+    //       gte: start,
+    //       lte: end,
+    //     },
+    //     is_active: true,
+    //   },
+    //   select: {
+    //     product_id: true,
+    //   },
+    //   distinct: ['product_id'],
+    // });
 
-    const productIds = schedule.map(s => Number(s.product_id));
+    const formatted = moment(date).format('YYYY-MM-DD');
+
+    const schedule: any = await prisma.$queryRaw`
+  SELECT DISTINCT product_id
+  FROM schedule
+  WHERE is_active = true
+    AND business_unit_id = ${business_unit_id}
+    AND DATE(date) = ${formatted}
+`;
+
+    console.log('schedule====>', schedule);
+
+    const productIds = schedule.map((s: any) => Number(s.product_id));
 
     const products = await prisma.product.findMany({
       where: {
@@ -217,7 +233,7 @@ export class ProductService {
 
         for (const tt of ticketTypes) {
           productList.push({
-            date: dateObj,
+            date: (date as Date).toISOString().split('T')[0],
             category_id: category_id,
             product_id: id,
             name,

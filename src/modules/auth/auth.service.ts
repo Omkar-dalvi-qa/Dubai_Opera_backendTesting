@@ -334,12 +334,26 @@ export class AuthService {
       }
 
       case 'location': {
+        const existingLocation = await prisma.location.findFirst({
+          where: {
+            id: payload.id,
+            is_deleted: false,
+          },
+          select: {
+            business_unit_id: true,
+          },
+        });
+
+        if (!existingLocation) {
+          throw new Error('Location not found');
+        }
+
         await prisma.token.update({
           where: {
             id: tokenRecord?.id,
           },
           data: {
-            business_unit_id: null,
+            business_unit_id: existingLocation.business_unit_id,
             location_id: payload.id,
             sub_location_id: null,
             currency_id: existingCountry.currency_id,
@@ -348,13 +362,32 @@ export class AuthService {
         break;
       }
       case 'sub_location': {
+        const existingSubLocation = await prisma.sub_location.findFirst({
+          where: {
+            id: payload.id,
+            is_deleted: false,
+          },
+          select: {
+            location_id: true,
+            location: {
+              select: {
+                business_unit_id: true,
+              },
+            },
+          },
+        });
+
+        if (!existingSubLocation) {
+          throw new Error('Sub location not found');
+        }
+
         await prisma.token.update({
           where: {
             id: tokenRecord?.id,
           },
           data: {
-            business_unit_id: null,
-            location_id: null,
+            business_unit_id: existingSubLocation.location.business_unit_id,
+            location_id: existingSubLocation.location_id,
             sub_location_id: payload.id,
             currency_id: existingCountry.currency_id,
           },

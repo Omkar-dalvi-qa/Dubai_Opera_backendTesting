@@ -985,17 +985,43 @@ export class ProductService {
 
       // Update product time slots
       if (payload.product_time_slots !== undefined) {
-        await tx.product_time_slot.deleteMany({
+        await tx.product_time_slot.updateMany({
           where: { product_id: productId },
+          data: {
+            is_deleted: true,
+          },
         });
 
         if (payload.product_time_slots.length > 0) {
-          await tx.product_time_slot.createMany({
-            data: payload.product_time_slots.map(tsr => ({
-              product_id: productId,
-              time_slot_range_id: tsr,
-            })),
-          });
+          // await tx.product_time_slot.upsert({
+          //   // data: payload.product_time_slots.map(tsr => ({
+          //   //   product_id: productId,
+          //   //   time_slot_range_id: tsr,
+          //   // })),
+          // });
+
+          for (const tsr of payload.product_time_slots) {
+            await tx.product_time_slot.upsert({
+              where:{
+                unique_product_time_slot:{
+                  product_id: productId,
+                  time_slot_range_id: tsr,
+                  is_deleted: false,
+                }
+              },
+              create:{
+                product_id: productId,
+                time_slot_range_id: tsr,
+                is_deleted: false,
+                is_active: true,
+              },
+              update:{
+                // time_slot_range_id: tsr,
+                is_deleted: false,
+                is_active: true,
+              },
+            })
+          }
         }
       }
 

@@ -10,11 +10,12 @@ export class ProductController {
       const { date, category_id } = req.query;
       const user = req.user;
       const token_record = user.token_record;
+      const dateToSend = date ? new Date(date as string) : new Date();
       const products = await productService.getAllProducts(
         token_record.business_unit_id,
         token_record.location_id,
         token_record.sub_location_id,
-        date as string,
+        dateToSend,
         category_id as string,
         user,
       );
