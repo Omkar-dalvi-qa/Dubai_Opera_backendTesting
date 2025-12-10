@@ -1184,6 +1184,15 @@ export class SchedulerService {
           }
         }
 
+        // Sort time ranges by start_time in ascending order
+        timeRanges.sort((a, b) => {
+          const [aHour, aMin] = a.start_time.split(':').map(Number);
+          const [bHour, bMin] = b.start_time.split(':').map(Number);
+          const aMinutes = (aHour || 0) * 60 + (aMin || 0);
+          const bMinutes = (bHour || 0) * 60 + (bMin || 0);
+          return aMinutes - bMinutes;
+        });
+
         // Determine product color (use first time range's color or default)
         const productColor: string = timeRanges[0]?.color || '#3b82f6';
 
