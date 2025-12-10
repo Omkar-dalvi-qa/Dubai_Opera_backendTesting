@@ -9,6 +9,7 @@ import {
   ScheduleGridSaleChannel,
   ScheduleGridProduct,
   ScheduleDateRangeResponse,
+  ScheduleTimeRange,
 } from './scheduler.types';
 
 export class SchedulerService {
@@ -1157,12 +1158,7 @@ export class SchedulerService {
         const productName = product?.name || 'Unknown Product';
 
         // Collect time ranges for this product
-        const timeRanges: Array<{
-          start_time: string;
-          end_time: string;
-          color: string; // Hex color from price card
-          schedule_id?: string;
-        }> = [];
+        const timeRanges: ScheduleTimeRange[] = [];
 
         // Get time ranges from schedules using the lookup map
         for (const schedule of productSchedules) {
@@ -1446,7 +1442,10 @@ export class SchedulerService {
       },
     });
 
-    return updatedSchedule;
+    return {
+      id: updatedSchedule.id,
+      price_card_id: updatedSchedule.price_card_id ?? undefined,
+    };
   }
 
   /**
