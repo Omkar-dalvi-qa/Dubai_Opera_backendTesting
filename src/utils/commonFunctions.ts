@@ -25,6 +25,11 @@ export const checkUserDataScope = async (userId: string) => {
     },
     select: {
       organization_id: true,
+      organization:{
+        select:{
+          country_id: true,
+        }
+      },
       userBusinessUnitMaps: {
         select: {
           business_unit_id: true,
@@ -94,7 +99,7 @@ export const checkUserDataScope = async (userId: string) => {
         name: bu.business_unit.name,
         label: bu.business_unit.name,
         user_type: 'business_unit',
-        country_id: bu.business_unit.country_id ?? '',
+        country_id: bu.business_unit.country_id ?? user.organization.country_id ?? '',
       });
       continue;
     }
@@ -106,7 +111,7 @@ export const checkUserDataScope = async (userId: string) => {
           name: bu.business_unit.name + ' - ' + loc.location.name,
           label: bu.business_unit.name,
           user_type: 'location',
-          country_id: loc.location.country_id ?? '',
+          country_id: loc.location.country_id ?? user.organization.country_id ?? '',
         });
         continue;
       }
@@ -117,7 +122,7 @@ export const checkUserDataScope = async (userId: string) => {
           name: bu.business_unit.name + ' - ' + loc.location.name + ' - ' + sub.sub_location.name,
           label: bu.business_unit.name,
           user_type: 'sub_location',
-          country_id: loc.location.country_id ?? '',
+          country_id: loc.location.country_id ?? user.organization.country_id ?? '',
         });
       }
     }

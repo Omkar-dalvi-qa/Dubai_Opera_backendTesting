@@ -2,6 +2,7 @@ import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { StartSessionPayload } from './session.types';
+import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class SessionService {
   async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
@@ -32,6 +33,10 @@ export class SessionService {
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { organization } = user.data_scope;
+    if(!isBusinessUnitUser(user.data_scope) || !isLocationUser(user.data_scope) || !isSubLocationUser(user.data_scope)) {
+      throw new Error('User is not assigned to any business unit, location or sub location');
+    }
+
     if (
       !payload.opening_balance_denominations ||
       payload.opening_balance_denominations.length === 0
