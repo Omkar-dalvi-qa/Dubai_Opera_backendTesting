@@ -33,8 +33,10 @@ export class SessionService {
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { organization } = user.data_scope;
-    if(!isBusinessUnitUser(user.data_scope) || !isLocationUser(user.data_scope) || !isSubLocationUser(user.data_scope)) {
-      throw new Error('User is not assigned to any business unit, location or sub location');
+    const token_record = user.token_record;
+
+    if (!token_record.business_unit_id ) {
+      throw new Error('Business unit, location or sub location not assigned to the user');
     }
 
     if (
@@ -49,7 +51,7 @@ export class SessionService {
       0,
     );
 
-    const token_record = user.token_record;
+    
 
     const transaction = await prisma.$transaction(async tx => {
       await tx.pos_session.create({
