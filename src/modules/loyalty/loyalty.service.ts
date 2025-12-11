@@ -97,7 +97,6 @@ export class LoyaltyService {
         transaction: {
           select: {
             id: true,
-            transaction_number: true,
           },
         },
       },
@@ -112,7 +111,7 @@ export class LoyaltyService {
       type: activity.type,
       description: activity.description,
       transaction_id: activity.transaction_id,
-      transaction_number: activity.transaction?.transaction_number,
+      transaction_number: null, // Transaction number not available in schema
       created_at: activity.created_at,
     }));
   }
@@ -208,10 +207,10 @@ export class LoyaltyService {
       data: {
         name: payload.name,
         min_points: payload.min_points,
-        max_points: payload.max_points ?? undefined,
+        max_points: payload.max_points ?? 999999999, // Schema requires Int, using large number for "unlimited"
         earn_multiplier: payload.earn_multiplier ?? 1.0,
         redemption_cap: payload.redemption_cap ?? null,
-        perks_json: payload.perks_json ?? null,
+        perks_json: payload.perks_json ? (payload.perks_json as any) : null,
         is_active: payload.is_active ?? true,
       },
     });
@@ -257,17 +256,18 @@ export class LoyaltyService {
       throw new Error('max_points must be greater than min_points');
     }
 
+    const updateData: any = {};
+    if (payload.name) updateData.name = payload.name;
+    if (payload.min_points !== undefined) updateData.min_points = payload.min_points;
+    if (payload.max_points !== undefined) updateData.max_points = payload.max_points ?? null;
+    if (payload.earn_multiplier !== undefined) updateData.earn_multiplier = payload.earn_multiplier;
+    if (payload.redemption_cap !== undefined) updateData.redemption_cap = payload.redemption_cap ?? null;
+    if (payload.perks_json !== undefined) updateData.perks_json = payload.perks_json ? (payload.perks_json as any) : null;
+    if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
+
     const tier = await prisma.loyalty_tier.update({
       where: { id },
-      data: {
-        ...(payload.name && { name: payload.name }),
-        ...(payload.min_points !== undefined && { min_points: payload.min_points }),
-        ...(payload.max_points !== undefined && { max_points: payload.max_points ?? null }),
-        ...(payload.earn_multiplier !== undefined && { earn_multiplier: payload.earn_multiplier }),
-        ...(payload.redemption_cap !== undefined && { redemption_cap: payload.redemption_cap ?? null }),
-        ...(payload.perks_json !== undefined && { perks_json: payload.perks_json ?? null }),
-        ...(payload.is_active !== undefined && { is_active: payload.is_active }),
-      },
+      data: updateData,
     });
 
     // Reassign members to appropriate tiers based on new ranges
@@ -475,7 +475,6 @@ export class LoyaltyService {
             transaction: {
               select: {
                 id: true,
-                transaction_number: true,
               },
             },
           },
@@ -487,7 +486,6 @@ export class LoyaltyService {
             admin: {
               select: {
                 id: true,
-                name: true,
                 email: true,
               },
             },
@@ -523,7 +521,7 @@ export class LoyaltyService {
         type: entry.type,
         description: entry.description,
         transaction_id: entry.transaction_id,
-        transaction_number: entry.transaction?.transaction_number,
+        transaction_number: null, // Transaction number not available in schema
         expires_at: entry.expires_at,
         created_at: entry.created_at,
       })),
@@ -531,7 +529,7 @@ export class LoyaltyService {
         id: adj.id,
         points: adj.points,
         reason: adj.reason,
-        admin_name: adj.admin.name,
+        admin_name: adj.admin.email || 'System',
         created_at: adj.created_at,
       })),
       created_at: member.created_at,
@@ -560,7 +558,7 @@ export class LoyaltyService {
     }
 
     // Start transaction
-    const result = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       // Update member points
       const updatedMember = await tx.loyalty_member.update({
         where: { id: memberId },
@@ -630,21 +628,24 @@ export class LoyaltyService {
       },
     });
 
-    return rules.map((rule) => ({
-      id: rule.id,
-      name: rule.name,
-      min_spend_amount: Number(rule.min_spend_amount),
-      spend_per_point: Number(rule.spend_per_point),
-      base_points: rule.base_points,
-      is_first_time_only: rule.is_first_time_only,
-      tier_id: rule.tier_id,
-      tier_name: rule.tier?.name,
-      valid_from: rule.valid_from,
-      valid_until: rule.valid_until,
-      is_active: rule.is_active,
-      created_at: rule.created_at,
-      updated_at: rule.updated_at,
-    }));
+    return rules.map((rule) => {
+      return {
+        id: rule.id,
+        name: rule.name,
+        min_spend_amount: Number(rule.min_spend_amount),
+        spend_per_point: Number(rule.spend_per_point),
+        base_points: rule.base_points,
+        is_first_time_only: rule.is_first_time_only,
+        tier_id: rule.tier_id,
+        tier_name: rule.tier?.name,
+        valid_from: rule.valid_from,
+        valid_until: rule.valid_until,
+        expiry_days: null, // TODO: Add expiry_days column to schema
+        is_active: rule.is_active,
+        created_at: rule.created_at,
+        updated_at: rule.updated_at,
+      };
+    });
   }
 
   async getEarnRuleById(id: string) {
@@ -698,11 +699,16 @@ export class LoyaltyService {
 
     // Validate date range
     if (payload.valid_from && payload.valid_until) {
-      const from = new Date(payload.valid_from);
-      const until = new Date(payload.valid_until);
+      const from = payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from);
+      const until = payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until);
       if (until <= from) {
         throw new Error('valid_until must be after valid_from');
       }
+    }
+
+    // Validate expiry_days
+    if (payload.expiry_days !== null && payload.expiry_days !== undefined && payload.expiry_days < 0) {
+      throw new Error('expiry_days must be a positive number or null');
     }
 
     const rule = await prisma.loyalty_earn_rule.create({
@@ -713,8 +719,8 @@ export class LoyaltyService {
         base_points: payload.base_points,
         is_first_time_only: payload.is_first_time_only ?? false,
         tier_id: payload.tier_id ?? null,
-        valid_from: payload.valid_from ? new Date(payload.valid_from) : null,
-        valid_until: payload.valid_until ? new Date(payload.valid_until) : null,
+        valid_from: payload.valid_from ? (payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from)) : null,
+        valid_until: payload.valid_until ? (payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until)) : null,
         is_active: payload.is_active ?? true,
       },
       include: {
@@ -738,6 +744,7 @@ export class LoyaltyService {
       tier_name: rule.tier?.name,
       valid_from: rule.valid_from,
       valid_until: rule.valid_until,
+      expiry_days: payload.expiry_days ?? null, // TODO: Add expiry_days column to schema
       is_active: rule.is_active,
       created_at: rule.created_at,
       updated_at: rule.updated_at,
@@ -763,16 +770,18 @@ export class LoyaltyService {
       }
     }
 
-    // Validate date range
-    const validFrom = payload.valid_from
-      ? new Date(payload.valid_from)
-      : existingRule.valid_from;
-    const validUntil = payload.valid_until
-      ? new Date(payload.valid_until)
-      : existingRule.valid_until;
+    // Validate expiry_days
+    if (payload.expiry_days !== null && payload.expiry_days !== undefined && payload.expiry_days < 0) {
+      throw new Error('expiry_days must be a positive number or null');
+    }
 
-    if (validFrom && validUntil && validUntil <= validFrom) {
-      throw new Error('valid_until must be after valid_from');
+    // Validate date range
+    if (payload.valid_from && payload.valid_until) {
+      const from = payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from);
+      const until = payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until);
+      if (until <= from) {
+        throw new Error('valid_until must be after valid_from');
+      }
     }
 
     const rule = await prisma.loyalty_earn_rule.update({
@@ -785,10 +794,10 @@ export class LoyaltyService {
         ...(payload.is_first_time_only !== undefined && { is_first_time_only: payload.is_first_time_only }),
         ...(payload.tier_id !== undefined && { tier_id: payload.tier_id ?? null }),
         ...(payload.valid_from !== undefined && {
-          valid_from: payload.valid_from ? new Date(payload.valid_from) : null,
+          valid_from: payload.valid_from ? (payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from)) : null,
         }),
         ...(payload.valid_until !== undefined && {
-          valid_until: payload.valid_until ? new Date(payload.valid_until) : null,
+          valid_until: payload.valid_until ? (payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until)) : null,
         }),
         ...(payload.is_active !== undefined && { is_active: payload.is_active }),
       },
@@ -813,6 +822,7 @@ export class LoyaltyService {
       tier_name: rule.tier?.name,
       valid_from: rule.valid_from,
       valid_until: rule.valid_until,
+      expiry_days: null, // TODO: Add expiry_days column to schema
       is_active: rule.is_active,
       created_at: rule.created_at,
       updated_at: rule.updated_at,
@@ -841,12 +851,29 @@ export class LoyaltyService {
 
   async getAllRedemptionRules() {
     const rules = await prisma.loyalty_redemption_rule.findMany({
+      include: {
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            min_points: true,
+            max_points: true,
+          },
+        },
+      },
       orderBy: { created_at: 'desc' },
     });
 
     return rules.map((rule) => ({
       id: rule.id,
       name: rule.name,
+      tier_id: rule.tier_id,
+      tier: rule.tier ? {
+        id: rule.tier.id,
+        name: rule.tier.name,
+        min_points: rule.tier.min_points,
+        max_points: rule.tier.max_points,
+      } : null,
       point_value_in_inr: Number(rule.point_value_in_inr),
       min_redeem_points: rule.min_redeem_points,
       max_redeem_points: rule.max_redeem_points,
@@ -867,6 +894,16 @@ export class LoyaltyService {
 
     const rule = await prisma.loyalty_redemption_rule.findUnique({
       where: { id },
+      include: {
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            min_points: true,
+            max_points: true,
+          },
+        },
+      },
     });
 
     if (!rule) {
@@ -876,6 +913,13 @@ export class LoyaltyService {
     return {
       id: rule.id,
       name: rule.name,
+      tier_id: rule.tier_id,
+      tier: rule.tier ? {
+        id: rule.tier.id,
+        name: rule.tier.name,
+        min_points: rule.tier.min_points,
+        max_points: rule.tier.max_points,
+      } : null,
       point_value_in_inr: Number(rule.point_value_in_inr),
       min_redeem_points: rule.min_redeem_points,
       max_redeem_points: rule.max_redeem_points,
@@ -893,6 +937,7 @@ export class LoyaltyService {
     const rule = await prisma.loyalty_redemption_rule.create({
       data: {
         name: payload.name,
+        tier_id: payload.tier_id ?? null,
         point_value_in_inr: payload.point_value_in_inr,
         min_redeem_points: payload.min_redeem_points ?? null,
         max_redeem_points: payload.max_redeem_points ?? null,
@@ -902,11 +947,28 @@ export class LoyaltyService {
         yearly_cap_points: payload.yearly_cap_points ?? null,
         is_active: payload.is_active ?? true,
       },
+      include: {
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            min_points: true,
+            max_points: true,
+          },
+        },
+      },
     });
 
     return {
       id: rule.id,
       name: rule.name,
+      tier_id: rule.tier_id,
+      tier: rule.tier ? {
+        id: rule.tier.id,
+        name: rule.tier.name,
+        min_points: rule.tier.min_points,
+        max_points: rule.tier.max_points,
+      } : null,
       point_value_in_inr: Number(rule.point_value_in_inr),
       min_redeem_points: rule.min_redeem_points,
       max_redeem_points: rule.max_redeem_points,
@@ -923,6 +985,16 @@ export class LoyaltyService {
   async updateRedemptionRule(id: string, payload: UpdateRedemptionRulePayload) {
     const existingRule = await prisma.loyalty_redemption_rule.findUnique({
       where: { id },
+      include: {
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            min_points: true,
+            max_points: true,
+          },
+        },
+      },
     });
 
     if (!existingRule) {
@@ -933,6 +1005,7 @@ export class LoyaltyService {
       where: { id },
       data: {
         ...(payload.name && { name: payload.name }),
+        ...(payload.tier_id !== undefined && { tier_id: payload.tier_id ?? null }),
         ...(payload.point_value_in_inr !== undefined && { point_value_in_inr: payload.point_value_in_inr }),
         ...(payload.min_redeem_points !== undefined && { min_redeem_points: payload.min_redeem_points ?? null }),
         ...(payload.max_redeem_points !== undefined && { max_redeem_points: payload.max_redeem_points ?? null }),
@@ -944,11 +1017,28 @@ export class LoyaltyService {
         ...(payload.yearly_cap_points !== undefined && { yearly_cap_points: payload.yearly_cap_points ?? null }),
         ...(payload.is_active !== undefined && { is_active: payload.is_active }),
       },
+      include: {
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            min_points: true,
+            max_points: true,
+          },
+        },
+      },
     });
 
     return {
       id: rule.id,
       name: rule.name,
+      tier_id: rule.tier_id,
+      tier: rule.tier ? {
+        id: rule.tier.id,
+        name: rule.tier.name,
+        min_points: rule.tier.min_points,
+        max_points: rule.tier.max_points,
+      } : null,
       point_value_in_inr: Number(rule.point_value_in_inr),
       min_redeem_points: rule.min_redeem_points,
       max_redeem_points: rule.max_redeem_points,
@@ -960,6 +1050,56 @@ export class LoyaltyService {
       created_at: rule.created_at,
       updated_at: rule.updated_at,
     };
+  }
+
+  async getEarnRuleAuditLogs(ruleId: string) {
+    const logs = await prisma.loyalty_earn_rule_audit_log.findMany({
+      where: { rule_id: ruleId },
+      orderBy: { created_at: 'desc' },
+      include: {
+        rule: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    return logs.map((log) => ({
+      id: log.id,
+      rule_id: log.rule_id,
+      rule_name: log.rule.name,
+      action: log.action,
+      before: log.before,
+      after: log.after,
+      changed_by: log.changed_by,
+      created_at: log.created_at,
+    }));
+  }
+
+  async getRedemptionRuleAuditLogs(ruleId: string) {
+    const logs = await prisma.loyalty_redemption_rule_audit_log.findMany({
+      where: { rule_id: ruleId },
+      orderBy: { created_at: 'desc' },
+      include: {
+        rule: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    return logs.map((log) => ({
+      id: log.id,
+      rule_id: log.rule_id,
+      rule_name: log.rule.name,
+      action: log.action,
+      before: log.before,
+      after: log.after,
+      changed_by: log.changed_by,
+      created_at: log.created_at,
+    }));
   }
 
   async deleteRedemptionRule(id: string) {
@@ -1018,7 +1158,6 @@ export class LoyaltyService {
           transaction: {
             select: {
               id: true,
-              transaction_number: true,
             },
           },
         },
@@ -1033,7 +1172,7 @@ export class LoyaltyService {
         type: entry.type,
         description: entry.description,
         transaction_id: entry.transaction_id,
-        transaction_number: entry.transaction?.transaction_number,
+        transaction_number: null, // Transaction number not available in schema
         expires_at: entry.expires_at,
         created_at: entry.created_at,
       })),

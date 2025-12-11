@@ -262,6 +262,8 @@ model loyalty_tier {
 
   loyalty_members  loyalty_member[]
   loyaltyEarnRules loyalty_earn_rule[]
+
+  loyaltyRedemptionRules loyalty_redemption_rule[]
 }
 
 model loyalty_earn_rule {
@@ -279,11 +281,13 @@ model loyalty_earn_rule {
   updated_at         DateTime  @updatedAt
 
   tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+  audit_logs loyalty_earn_rule_audit_log[]
 }
 
 model loyalty_redemption_rule {
   id                 String   @id @default(uuid())
   name               String
+  tier_id            String? // If null, applies to all tiers
   point_value_in_inr Decimal // e.g. 1 point = ₹0.25
   min_redeem_points  Int? // e.g. minimum 100 points
   max_redeem_points  Int? // per redemption event
@@ -294,6 +298,9 @@ model loyalty_redemption_rule {
   is_active          Boolean  @default(true)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
+
+  tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+  audit_logs loyalty_redemption_rule_audit_log[]
 }
 
 model loyalty_point_ledger {
@@ -309,6 +316,36 @@ model loyalty_point_ledger {
 
   member      loyalty_member      @relation(fields: [member_id], references: [id])
   transaction transaction_master? @relation(fields: [transaction_id], references: [id])
+}
+
+model loyalty_earn_rule_audit_log {
+  id         String   @id @default(uuid())
+  rule_id    String
+  action     String   // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
+  before     Json?    // Previous state
+  after      Json?    // New state
+  changed_by String?  // User ID who made the change
+  created_at DateTime @default(now())
+
+  rule loyalty_earn_rule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
+
+  @@index([rule_id])
+  @@index([created_at])
+}
+
+model loyalty_redemption_rule_audit_log {
+  id         String   @id @default(uuid())
+  rule_id    String
+  action     String   // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
+  before     Json?    // Previous state
+  after      Json?    // New state
+  changed_by String?  // User ID who made the change
+  created_at DateTime @default(now())
+
+  rule loyalty_redemption_rule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
+
+  @@index([rule_id])
+  @@index([created_at])
 }
 
 model loyalty_manual_adjustment {
