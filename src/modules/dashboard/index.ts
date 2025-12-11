@@ -39,6 +39,7 @@ import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-
 
 import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.route';
 import categoryRoute from '@/modules/dashboard/category/categories.route';
+import loyaltyRoutes from '@/modules/loyalty/loyalty.route';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -81,5 +82,7 @@ router.use('/employment-types', employmentTypeRoute);
 
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
+router.use('/loyalty', loyaltyRoutes);
+
 
 export default router;
