@@ -29,6 +29,19 @@ const stringOrNull = () =>
       return value;
     });
 
+const dateOrNull = () =>
+  Joi.date()
+    .allow(null, '')
+    .custom(value => {
+      if (value === '') {
+        return null;
+      }
+      return value;
+    })
+    .messages({
+      'date.base': 'must be a valid date',
+    });
+
 const emailSchema = Joi.string()
   .email()
   .allow(null, '')
@@ -150,6 +163,8 @@ export const createUserBodySchema = Joi.object({
   last_name: stringOrNull().max(100).optional().messages({
     'string.max': 'last_name must not exceed 100 characters',
   }),
+  date_of_birth: dateOrNull().optional(),
+  date_of_joining: dateOrNull().optional(),
   is_verified: Joi.boolean().default(false).messages({
     'boolean.base': 'is_verified must be a boolean',
   }),
@@ -199,6 +214,8 @@ export const updateUserBodySchema = Joi.object({
   last_name: stringOrNull().max(100).optional().messages({
     'string.max': 'last_name must not exceed 100 characters',
   }),
+  date_of_birth: dateOrNull().optional(),
+  date_of_joining: dateOrNull().optional(),
   is_verified: Joi.boolean().optional().messages({
     'boolean.base': 'is_verified must be a boolean',
   }),

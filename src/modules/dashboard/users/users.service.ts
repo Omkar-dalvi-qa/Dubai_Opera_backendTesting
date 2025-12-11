@@ -18,6 +18,8 @@ export class UsersService {
     mobile: true,
     first_name: true,
     last_name: true,
+    date_of_birth: true,
+    date_of_joining: true,
     organization_id: true,
     is_active: true,
     created_at: true,
@@ -281,6 +283,8 @@ export class UsersService {
       mobile,
       first_name,
       last_name,
+      date_of_birth,
+      date_of_joining,
       password,
       password_confirm,
       is_verified,
@@ -322,6 +326,14 @@ export class UsersService {
 
     if (meta !== undefined) {
       createData.meta = meta ?? Prisma.JsonNull;
+    }
+
+    if (date_of_birth !== undefined) {
+      createData.date_of_birth = date_of_birth ? new Date(date_of_birth) : null;
+    }
+
+    if (date_of_joining !== undefined) {
+      createData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
     }
 
     const transaction = await prisma.$transaction(async tx => {
@@ -419,6 +431,8 @@ export class UsersService {
       mobile,
       first_name,
       last_name,
+      date_of_birth,
+      date_of_joining,
       is_verified,
       is_active,
       meta,
@@ -481,6 +495,14 @@ export class UsersService {
 
     if (last_name !== undefined) {
       updateData.last_name = last_name;
+    }
+
+    if (date_of_birth !== undefined) {
+      updateData.date_of_birth = date_of_birth ? new Date(date_of_birth) : null;
+    }
+
+    if (date_of_joining !== undefined) {
+      updateData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
     }
 
     if (password !== undefined) {

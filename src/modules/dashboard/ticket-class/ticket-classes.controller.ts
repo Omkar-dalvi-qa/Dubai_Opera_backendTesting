@@ -99,4 +99,25 @@ export class TicketClassController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getTicketClassesByTicketType(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { ticket_type_id } = req.query;
+      const organization_id = req.user.data_scope.organization;
+
+      if (!ticket_type_id) {
+        res.fail('ticket_type_id is required');
+        return;
+      }
+
+      const ticketClasses = await ticketClassService.getTicketClassesByTicketType(
+        String(ticket_type_id),
+        organization_id,
+      );
+      res.success(ticketClasses, 'Ticket classes fetched successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

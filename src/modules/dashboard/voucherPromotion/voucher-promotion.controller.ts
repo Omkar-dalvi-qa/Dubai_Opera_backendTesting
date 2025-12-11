@@ -1,0 +1,166 @@
+import { Response } from 'express';
+import { VoucherPromotionService } from './voucher-promotion.service';
+import {
+  CreateVoucherPromotionPayload,
+  UpdateVoucherPromotionPayload,
+} from './voucher-promotion.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+
+const voucherPromotionService = new VoucherPromotionService();
+
+export class VoucherPromotionController {
+  async getAllVoucherPromotions(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const {
+        page = 1,
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
+        status,
+        type,
+      } = req.query;
+
+      const { vouchers, total } = await voucherPromotionService.getAllVoucherPromotions(
+        {
+          page: Number(page),
+          limit: Number(limit),
+          search: String(search || ''),
+          is_all: Boolean(is_all),
+          sort: String(sort),
+          is_limited: Boolean(is_limited),
+          status: status ? (String(status) as any) : null,
+          type: type ? (String(type) as any) : null,
+        },
+        req.user,
+      );
+
+      if (is_all) {
+        res.success(vouchers.data, 'Voucher promotions fetched successfully');
+      } else {
+        res.paginated(
+          vouchers,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Voucher promotions fetched successfully',
+        );
+      }
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to fetch voucher promotions', 500);
+    }
+  }
+
+  async getVoucherPromotionById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const organizationId = req.user.data_scope.organization;
+
+      const voucher = await voucherPromotionService.getVoucherPromotionById(
+        Number(id),
+        organizationId,
+      );
+
+      res.success(voucher, 'Voucher promotion fetched successfully');
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to fetch voucher promotion', 500);
+    }
+  }
+
+  async createVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const organizationId = req.user.data_scope.organization;
+      const payload = req.body as any;
+
+      // Normalize type/voucher_type - support both field names
+      if (payload.type && !payload.voucher_type) {
+        payload.voucher_type = payload.type;
+      }
+
+      // Normalize status/voucher_status - support both field names
+      if (payload.status && !payload.voucher_status) {
+        payload.voucher_status = payload.status;
+      }
+
+      // Normalize time fields - map old field names to new ones
+      if (payload.time_start && !payload.start_time) {
+        payload.start_time = payload.time_start;
+      }
+      if (payload.time_end && !payload.end_time) {
+        payload.end_time = payload.time_end;
+      }
+
+      // Remove legacy fields to avoid confusion
+      delete payload.time_start;
+      delete payload.time_end;
+
+      // Ensure start_date and end_date are provided
+      if (!payload.start_date || !payload.end_date) {
+        throw new Error('start_date and end_date are required');
+      }
+
+      const voucher = await voucherPromotionService.createVoucherPromotion(
+        organizationId,
+        payload as CreateVoucherPromotionPayload,
+      );
+
+      res.success(voucher, 'Voucher promotion created successfully', 201);
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to create voucher promotion', 500);
+    }
+  }
+
+  async updateVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const organizationId = req.user.data_scope.organization;
+      const payload = req.body as any;
+
+      // Normalize type/voucher_type - support both field names
+      if (payload.type && !payload.voucher_type) {
+        payload.voucher_type = payload.type;
+      }
+
+      // Normalize status/voucher_status - support both field names
+      if (payload.status && !payload.voucher_status) {
+        payload.voucher_status = payload.status;
+      }
+
+      // Normalize time fields - map old field names to new ones
+      if (payload.time_start && !payload.start_time) {
+        payload.start_time = payload.time_start;
+      }
+      if (payload.time_end && !payload.end_time) {
+        payload.end_time = payload.time_end;
+      }
+
+      // Remove legacy fields to avoid confusion
+      delete payload.time_start;
+      delete payload.time_end;
+
+      const voucher = await voucherPromotionService.updateVoucherPromotion(
+        Number(id),
+        organizationId,
+        payload as UpdateVoucherPromotionPayload,
+      );
+
+      res.success(voucher, 'Voucher promotion updated successfully');
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to update voucher promotion', 500);
+    }
+  }
+
+  async deleteVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const organizationId = req.user.data_scope.organization;
+
+      await voucherPromotionService.deleteVoucherPromotion(Number(id), organizationId);
+
+      res.success(null, 'Voucher promotion deleted successfully');
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to delete voucher promotion', 500);
+    }
+  }
+}

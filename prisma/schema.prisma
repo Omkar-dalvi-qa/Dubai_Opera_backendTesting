@@ -67,7 +67,6 @@ model currency {
   organizations             organization[]
   transactionMasters        transaction_master[]
   transactionPayments       transaction_payment[]
-  vouchers                  voucher[]
   countries                 country[]
   posSessionOpeningBalances pos_session_balance[]
   tokens                    token[]
@@ -561,6 +560,8 @@ model users {
   last_login               DateTime?
   gender_id                String?
   gender                   genders?                     @relation(fields: [gender_id], references: [id])
+  date_of_birth            DateTime?
+  date_of_joining          DateTime?
   role_id                  String
   role                     roles                        @relation(fields: [role_id], references: [id])
   organization_id          String
@@ -870,7 +871,6 @@ model location {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
-  voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
   tokens                      token[]
   venueCapacities             venue_capacity[]
@@ -901,7 +901,6 @@ model sub_location {
   productDistributionChannels product_distribution_channel[]
   products                    product[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
-  voucherApplicabilities      voucher_applicability_scope[]
   posSessions                 pos_session[]
   tokens                      token[]
   venueCapacities             venue_capacity[]
@@ -1043,47 +1042,47 @@ model audit_log {
 model ticket_class {
   id String @id @default(uuid())
 
-  organization_id   String
-  organization      organization       @relation(fields: [organization_id], references: [id])
-  name              String //gold, silver
-  description       String?
-  is_active         Boolean            @default(true)
-  is_deleted        Boolean            @default(false)
-  created_at        DateTime           @default(now())
-  updated_at        DateTime           @updatedAt
+  organization_id            String
+  organization               organization                  @relation(fields: [organization_id], references: [id])
+  name                       String //gold, silver
+  description                String?
+  is_active                  Boolean                       @default(true)
+  is_deleted                 Boolean                       @default(false)
+  created_at                 DateTime                      @default(now())
+  updated_at                 DateTime                      @updatedAt
   // ticket_type_classes ticket_type_class[]
-  promotions        promotion[]
-  priceCardClasses  price_card_class[]
+  promotions                 promotion[]
+  priceCardClasses           price_card_class[]
   // productCapacities product_capacity[]
-  free_ticket_class voucher[]          @relation("FreeTicketClass")
-  bogo_ticket_class voucher[]          @relation("BogoTicketClass")
-  reservationItems  reservation_item[]
-  venueCapacities   venue_capacity[]
+  voucherApplicabilityScopes voucher_applicability_scope[]
+  reservationItems           reservation_item[]
+  venueCapacities            venue_capacity[]
+  voucherValueSettings       voucher_value_settings[]
 
   @@unique([name, organization_id, is_deleted])
 }
 
 model ticket_type {
-  id                   String                    @id @default(uuid())
-  organization_id      String
-  organization         organization              @relation(fields: [organization_id], references: [id])
-  name                 String // adult, child, senior
-  description          String?
-  image_url            String?
-  valid_from           DateTime?
-  refundable           Boolean                   @default(false)
-  transferable         Boolean                   @default(false)
-  allow_reschedule     Boolean                   @default(false)
-  rules_json           Json?
-  is_active            Boolean                   @default(true)
-  is_deleted           Boolean                   @default(false)
-  created_at           DateTime                  @default(now())
-  updated_at           DateTime                  @updatedAt
-  promotions           promotion[]
-  priceCardTicketTypes price_card_ticket_types[]
-  free_ticket_type     voucher[]                 @relation("FreeTicketType")
-  bogo_ticket_type     voucher[]                 @relation("BogoTicketType")
-  reservationItems     reservation_item[]
+  id                         String                        @id @default(uuid())
+  organization_id            String
+  organization               organization                  @relation(fields: [organization_id], references: [id])
+  name                       String // adult, child, senior
+  description                String?
+  image_url                  String?
+  valid_from                 DateTime?
+  refundable                 Boolean                       @default(false)
+  transferable               Boolean                       @default(false)
+  allow_reschedule           Boolean                       @default(false)
+  rules_json                 Json?
+  is_active                  Boolean                       @default(true)
+  is_deleted                 Boolean                       @default(false)
+  created_at                 DateTime                      @default(now())
+  updated_at                 DateTime                      @updatedAt
+  promotions                 promotion[]
+  priceCardTicketTypes       price_card_ticket_types[]
+  voucherApplicabilityScopes voucher_applicability_scope[]
+  reservationItems           reservation_item[]
+  voucherValueSettings       voucher_value_settings[]
 
   @@unique([name, organization_id, is_deleted])
 }
@@ -1304,6 +1303,7 @@ model product {
   // productCapacities           product_capacity[]
   productDistributionChannels product_distribution_channel[]
   productTimeSlots            product_time_slot[]
+  voucherApplicabilityScopes  voucher_applicability_scope[]
   voucherProducts             voucher_products[]
 
   schedules schedule[]
@@ -2424,51 +2424,21 @@ enum NotificationStatus {
 }
 
 model voucher {
-  id           Int           @id @default(autoincrement())
-  code         String        @unique
-  name         String
-  description  String?
-  type         VoucherType
-  status       VoucherStatus @default(DRAFT)
-  is_sponsored Boolean       @default(false)
-  is_bulk      Boolean       @default(false)
-  bulk_id      String?       @db.VarChar(40)
+  id             Int           @id @default(autoincrement())
+  code           String        @unique
+  name           String
+  description    String?
+  voucher_type   VoucherType
+  voucher_status VoucherStatus @default(DRAFT)
+  is_sponsored   Boolean       @default(false)
+  is_bulk        Boolean       @default(false)
+  bulk_id        String?       @db.VarChar(40)
 
-  //validity
-  valid_from     DateTime
-  valid_until    DateTime
-  time_start     DateTime?                @db.Time
-  time_end       DateTime?                @db.Time
-  valid_days     voucher_valid_days[]
-  blackout_dates voucher_blackout_dates[]
-
-  applies_to FreeTicketApplyTo?
-
-  value_type VoucherValueType?
-
-  // FIXED_AMOUNT
-  discount_amount        Decimal? @db.Decimal(10, 2)
-  currency_id            String?
-  min_transaction_amount Decimal? @db.Decimal(10, 2)
-
-  // PERCENTAGE
-  percent             Decimal? @db.Decimal(5, 2)
-  max_discount_amount Decimal? @db.Decimal(10, 2)
-
-  // FREE_TICKET
-  free_ticket_quantity Int?
-  max_free_tickets_txn Int?
-  free_ticket_type_id  String?
-  free_ticket_class_id String?
-
-  // BOGO (Buy X Get Y)
-  buy_quantity            Int?
-  get_quantity            Int?
-  max_free_tickets        Int?
-  bogo_type               BogoType?
-  bogo_ticket_type_id     String?
-  bogo_ticket_class_id    String?
-  custom_discount_percent Float?
+  // Validity
+  valid_from  DateTime
+  valid_until DateTime
+  time_start  DateTime?
+  time_end    DateTime?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -2476,20 +2446,53 @@ model voucher {
   updated_at DateTime @updatedAt
 
   //relations
+  voucherValueSettings          voucher_value_settings[]
   voucherUsageLimit             voucher_usage_limit[]
-  currency                      currency?                         @relation(fields: [currency_id], references: [id])
-  free_ticket_type              ticket_type?                      @relation("FreeTicketType", fields: [free_ticket_type_id], references: [id])
-  bogo_ticket_type              ticket_type?                      @relation("BogoTicketType", fields: [bogo_ticket_type_id], references: [id])
-  free_ticket_class             ticket_class?                     @relation("FreeTicketClass", fields: [free_ticket_class_id], references: [id])
-  bogo_ticket_class             ticket_class?                     @relation("BogoTicketClass", fields: [bogo_ticket_class_id], references: [id])
   voucherApplicabilities        voucher_applicability_scope[]
-  voucherProducts               voucher_products[]
   voucherSponsors               voucher_sponsors[]
   voucherRedemptions            voucher_redemption[]
   voucherAuditLogs              voucher_audit_log[]
   voucherNotifications          voucher_notification[]
   voucherBankOffers             voucher_bank_offer[]
   voucherNotificationRecipients voucher_notification_recipients[]
+  voucherValidDays              voucher_valid_days[]
+  voucherBlackoutDates          voucher_blackout_dates[]
+  voucherProducts               voucher_products[]
+}
+
+model voucher_value_settings {
+  id         Int               @id @default(autoincrement())
+  voucher_id Int
+  value_type VoucherValueType?
+
+  // FIXED_AMOUNT
+  discount_amount        Decimal? @db.Decimal(10, 2)
+  min_transaction_amount Decimal? @db.Decimal(10, 2)
+
+  // PERCENTAGE
+  percent             Decimal? @db.Decimal(5, 2)
+  max_discount_amount Decimal? @db.Decimal(10, 2)
+
+  // FREE_TICKET
+  ticket_quantity      Int?
+  max_free_tickets_txn Int?
+  free_ticket_type_id  String?
+  free_ticket_class_id String?
+  applies_to           FreeTicketApplyTo?
+
+  // BOGO (Buy X Get Y)
+  buy_quantity            Int?
+  get_quantity            Int?
+  max_free_tickets        Int?
+  bogo_type               BogoType?
+  custom_discount_percent Float?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  voucher           voucher       @relation(fields: [voucher_id], references: [id])
+  free_ticket_type  ticket_type?  @relation(fields: [free_ticket_type_id], references: [id])
+  free_ticket_class ticket_class? @relation(fields: [free_ticket_class_id], references: [id])
 }
 
 model voucher_applicability_scope {
@@ -2497,51 +2500,46 @@ model voucher_applicability_scope {
   voucher_id           Int
   organization_id      String
   business_unit_id     String?
-  location_id          String?
-  sub_location_id      String?
-  sale_channel_type_id String
+  sale_channel_type_id String?
+  product_id           Int?
+  ticket_type_id       String?
+  ticket_class_id      String?
   created_at           DateTime @default(now())
   updated_at           DateTime @updatedAt
 
-  voucher           voucher           @relation(fields: [voucher_id], references: [id])
-  organization      organization      @relation(fields: [organization_id], references: [id])
-  business_unit     business_unit?    @relation(fields: [business_unit_id], references: [id])
-  location          location?         @relation(fields: [location_id], references: [id])
-  sub_location      sub_location?     @relation(fields: [sub_location_id], references: [id])
-  sale_channel_type sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
-}
-
-model voucher_products {
-  id         Int      @id @default(autoincrement())
-  voucher_id Int
-  product_id Int
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  voucher voucher @relation(fields: [voucher_id], references: [id])
-  product product @relation(fields: [product_id], references: [id])
-
-  @@unique([voucher_id, product_id])
+  voucher           voucher            @relation(fields: [voucher_id], references: [id])
+  organization      organization       @relation(fields: [organization_id], references: [id])
+  business_unit     business_unit?     @relation(fields: [business_unit_id], references: [id])
+  product           product?           @relation(fields: [product_id], references: [id])
+  sale_channel_type sale_channel_type? @relation(fields: [sale_channel_type_id], references: [id])
+  ticket_type       ticket_type?       @relation(fields: [ticket_type_id], references: [id])
+  ticket_class      ticket_class?      @relation(fields: [ticket_class_id], references: [id])
 }
 
 model voucher_usage_limit {
-  id                          Int       @id @default(autoincrement())
+  id                          Int      @id @default(autoincrement())
   voucher_id                  Int
-  usage_type                  UsageType
+  //redemption limits
   max_redemptions             Int?
-  max_redemptions_per_txn     Int?
+  max_redemptions_per_user    Int?
+
+  //time based limits
   max_redemptions_per_day     Int?
   max_redemptions_per_week    Int?
   max_redemptions_per_month   Int?
   max_redemptions_per_year    Int?
-  max_redemptions_per_user    Int?
-  max_amount_per_redemption   Decimal?  @db.Decimal(10, 2)
-  max_tickets_per_redemption  Int?
-  allow_partial_redemption    Boolean   @default(false)
-  combinable_with_offers      Boolean   @default(false)
-  combinable_with_bank_offers Boolean   @default(false)
-  created_at                  DateTime  @default(now())
-  updated_at                  DateTime  @updatedAt
+
+  //per redemption limits
+  min_amount_per_redemption   Decimal? @db.Decimal(10, 2)
+  min_tickets_per_redemption  Int?
+
+  //options
+  allow_partial_redemption    Boolean  @default(false)
+  combinable_with_offers      Boolean  @default(false)
+  combinable_with_bank_offers Boolean  @default(false)
+  
+  created_at                  DateTime @default(now())
+  updated_at                  DateTime @updatedAt
 
   voucher voucher @relation(fields: [voucher_id], references: [id])
 }
@@ -2568,6 +2566,21 @@ model voucher_blackout_dates {
   voucher voucher @relation(fields: [voucher_id], references: [id])
 
   @@index([voucher_id])
+}
+
+model voucher_products {
+  id         Int      @id @default(autoincrement())
+  voucher_id Int
+  product_id Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  voucher voucher @relation(fields: [voucher_id], references: [id])
+  product product @relation(fields: [product_id], references: [id])
+
+  @@unique([voucher_id, product_id])
+  @@index([voucher_id])
+  @@index([product_id])
 }
 
 model voucher_sponsors {
