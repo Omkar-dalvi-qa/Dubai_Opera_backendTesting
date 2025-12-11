@@ -45,6 +45,7 @@ export class BookingService {
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
+      let expire_date = null;
       if (data.reservation_id) {
         const existingReservation = await tx.reservation.findFirst({
           where: {
@@ -62,7 +63,7 @@ export class BookingService {
         }
 
         final_reservation_id = existingReservation.id;
-
+        expire_date = existingReservation.expires_at;
         await tx.reservation.update({
           where: {
             id: existingReservation.id,
@@ -74,7 +75,6 @@ export class BookingService {
             user_id: user.id,
           },
         });
-
       } else {
         const orgRecord = await prisma.organization.findFirst({
           where: {
@@ -104,6 +104,7 @@ export class BookingService {
         });
 
         final_reservation_id = newReservation.id;
+        expire_date = newReservation.expires_at;
       }
 
       if (data.reservation_item) {
@@ -124,7 +125,6 @@ export class BookingService {
               product_id: Number(item.product_id),
               ticket_class_id: item.ticket_class_id,
               ticket_type_id: item.ticket_type_id,
-              
             },
           },
           update: {
@@ -149,7 +149,9 @@ export class BookingService {
 
       return {
         reservation_id: final_reservation_id,
-      }
+        expire_date: expire_date,
+        time_to_expire: expire_date ? new Date(expire_date.getTime()) : null,
+      };
     });
 
     return transaction;
@@ -194,7 +196,7 @@ export class BookingService {
       throw new Error('Organization not found');
     }
 
-    await prisma.reservation.update({
+    const updatedReservation = await prisma.reservation.update({
       where: { id: existingReservation.id },
       data: {
         status: reservation_status.ON_HOLD,
@@ -209,6 +211,11 @@ export class BookingService {
         },
       },
     });
+
+    return {
+      reservation_id: updatedReservation.id,
+      expire_date: updatedReservation.expires_at,
+    };
   }
 
   async cancelReservation(reservationId: number): Promise<any> {
@@ -233,12 +240,24 @@ export class BookingService {
       throw new Error('Reservation not found or expired or already cancelled');
     }
 
-    await prisma.reservation.update({
-      where: { id: existingReservation.id },
-      data: {
-        status: reservation_status.CANCELLED,
-        is_active: false,
-      },
+    await prisma.$transaction(async tx => {
+      await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: existingReservation.id,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      await tx.reservation.update({
+        where: { id: existingReservation.id },
+        data: {
+          status: reservation_status.CANCELLED,
+          is_active: false,
+        },
+      });
     });
   }
 
