@@ -6,7 +6,12 @@ const uuidSchema = Joi.string()
     'string.guid': 'must be a valid UUID',
   });
 
-const decimalSchema = Joi.number().positive().messages({
+const decimalSchema = Joi.number().min(0).messages({
+  'number.base': 'must be a number',
+  'number.min': 'must be 0 or greater',
+});
+
+const positiveDecimalSchema = Joi.number().positive().messages({
   'number.base': 'must be a number',
   'number.positive': 'must be a positive number',
 });
@@ -155,10 +160,11 @@ export const createEarnRuleBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
     'any.required': 'name is required',
   }),
-  min_spend_amount: decimalSchema.default(0).messages({
+  min_spend_amount: Joi.number().min(0).default(0).messages({
     'number.base': 'min_spend_amount must be a number',
+    'number.min': 'min_spend_amount must be 0 or greater',
   }),
-  spend_per_point: decimalSchema.required().messages({
+  spend_per_point: positiveDecimalSchema.required().messages({
     'any.required': 'spend_per_point is required',
   }),
   base_points: intSchema.required().messages({
@@ -174,6 +180,11 @@ export const createEarnRuleBodySchema = Joi.object({
   valid_until: Joi.date().allow(null, '').optional().messages({
     'date.base': 'valid_until must be a valid date',
   }),
+  expiry_days: intSchema.allow(null).optional().messages({
+    'number.base': 'expiry_days must be a number',
+    'number.integer': 'expiry_days must be an integer',
+    'number.min': 'expiry_days must be at least 0',
+  }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
@@ -185,8 +196,11 @@ export const updateEarnRuleBodySchema = Joi.object({
     'string.min': 'name must be at least 1 character long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  min_spend_amount: decimalSchema.optional(),
-  spend_per_point: decimalSchema.optional(),
+  min_spend_amount: Joi.number().min(0).optional().messages({
+    'number.base': 'min_spend_amount must be a number',
+    'number.min': 'min_spend_amount must be 0 or greater',
+  }),
+  spend_per_point: positiveDecimalSchema.optional(),
   base_points: intSchema.optional(),
   is_first_time_only: Joi.boolean().optional().messages({
     'boolean.base': 'is_first_time_only must be a boolean',
@@ -197,6 +211,11 @@ export const updateEarnRuleBodySchema = Joi.object({
   }),
   valid_until: Joi.date().allow(null, '').optional().messages({
     'date.base': 'valid_until must be a valid date',
+  }),
+  expiry_days: intSchema.allow(null).optional().messages({
+    'number.base': 'expiry_days must be a number',
+    'number.integer': 'expiry_days must be an integer',
+    'number.min': 'expiry_days must be at least 0',
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
@@ -226,7 +245,10 @@ export const createRedemptionRuleBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
     'any.required': 'name is required',
   }),
-  point_value_in_inr: decimalSchema.required().messages({
+  tier_id: uuidSchema.allow(null, '').optional().messages({
+    'string.guid': 'tier_id must be a valid UUID',
+  }),
+  point_value_in_inr: positiveDecimalSchema.required().messages({
     'any.required': 'point_value_in_inr is required',
   }),
   min_redeem_points: intSchema.allow(null).optional(),
@@ -246,7 +268,10 @@ export const updateRedemptionRuleBodySchema = Joi.object({
     'string.min': 'name must be at least 1 character long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  point_value_in_inr: decimalSchema.optional(),
+  tier_id: uuidSchema.allow(null, '').optional().messages({
+    'string.guid': 'tier_id must be a valid UUID',
+  }),
+  point_value_in_inr: positiveDecimalSchema.optional(),
   min_redeem_points: intSchema.allow(null).optional(),
   max_redeem_points: intSchema.allow(null).optional(),
   daily_cap_points: intSchema.allow(null).optional(),

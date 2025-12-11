@@ -50,7 +50,7 @@ export class LoyaltyController {
   // TIER METHODS
   // ============================================
 
-  async getAllTiers(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTiers(_req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const tiers = await loyaltyService.getAllTiers();
       res.success(tiers, 'Tiers fetched successfully');
@@ -116,14 +116,14 @@ export class LoyaltyController {
   async getAllMembers(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const query: MembersQuery = {
-        page: req.query.page ? Number(req.query.page) : undefined,
-        limit: req.query.limit ? Number(req.query.limit) : undefined,
-        search: req.query.search as string | undefined,
-        tier_id: req.query.tier_id as string | undefined,
-        min_points: req.query.min_points ? Number(req.query.min_points) : undefined,
-        max_points: req.query.max_points ? Number(req.query.max_points) : undefined,
-        sortBy: req.query.sortBy as string | undefined,
-        sortOrder: req.query.sortOrder as 'asc' | 'desc' | undefined,
+        page: req.query['page'] ? Number(req.query['page']) : undefined,
+        limit: req.query['limit'] ? Number(req.query['limit']) : undefined,
+        search: req.query['search'] as string | undefined,
+        tier_id: req.query['tier_id'] as string | undefined,
+        min_points: req.query['min_points'] ? Number(req.query['min_points']) : undefined,
+        max_points: req.query['max_points'] ? Number(req.query['max_points']) : undefined,
+        sortBy: req.query['sortBy'] as string | undefined,
+        sortOrder: req.query['sortOrder'] as 'asc' | 'desc' | undefined,
       };
 
       const result = await loyaltyService.getAllMembers(query);
@@ -167,7 +167,7 @@ export class LoyaltyController {
   // EARN RULE METHODS
   // ============================================
 
-  async getAllEarnRules(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllEarnRules(_req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const rules = await loyaltyService.getAllEarnRules();
       res.success(rules, 'Earn rules fetched successfully');
@@ -230,7 +230,7 @@ export class LoyaltyController {
   // REDEMPTION RULE METHODS
   // ============================================
 
-  async getAllRedemptionRules(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllRedemptionRules(_req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const rules = await loyaltyService.getAllRedemptionRules();
       res.success(rules, 'Redemption rules fetched successfully');
@@ -297,11 +297,11 @@ export class LoyaltyController {
     try {
       const { id } = req.params;
       const query: PointLedgerQuery = {
-        page: req.query.page ? Number(req.query.page) : undefined,
-        limit: req.query.limit ? Number(req.query.limit) : undefined,
-        type: req.query.type as PointLedgerQuery['type'],
-        start_date: req.query.start_date as string | undefined,
-        end_date: req.query.end_date as string | undefined,
+        page: req.query['page'] ? Number(req.query['page']) : undefined,
+        limit: req.query['limit'] ? Number(req.query['limit']) : undefined,
+        type: req.query['type'] as PointLedgerQuery['type'],
+        start_date: req.query['start_date'] as string | undefined,
+        end_date: req.query['end_date'] as string | undefined,
       };
 
       const result = await loyaltyService.getPointLedger(String(id), query);
