@@ -12,6 +12,8 @@ export interface User {
   mobile: string | null;
   first_name: string | null;
   last_name: string | null;
+  date_of_birth: Date | null;
+  date_of_joining: Date | null;
   is_verified: boolean;
   is_active: boolean;
   is_deleted: boolean;
@@ -40,6 +42,8 @@ export interface CreateUserPayload {
   mobile?: string | null;
   first_name?: string | null;
   last_name?: string | null;
+  date_of_birth?: Date | string | null;
+  date_of_joining?: Date | string | null;
   is_verified?: boolean;
   is_active?: boolean;
   meta?: Record<string, any> | typeof Prisma.JsonNull;
@@ -72,6 +76,8 @@ export interface UpdateUserPayload {
   mobile?: string | null;
   first_name?: string | null;
   last_name?: string | null;
+  date_of_birth?: Date | string | null;
+  date_of_joining?: Date | string | null;
   is_verified?: boolean;
   is_active?: boolean;
   meta?: Record<string, any> | null;
