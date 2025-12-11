@@ -52,4 +52,15 @@ export class BookingController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getBookingDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const transaction = await bookingService.getBookingDetails(String(transaction_id));
+      res.success(transaction, 'Transaction details fetched successfully');
+    } catch (error) {
+      console.log('getBookingDetails error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

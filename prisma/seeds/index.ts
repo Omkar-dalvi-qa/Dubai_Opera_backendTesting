@@ -15,6 +15,7 @@ import { seedTimezone } from './timezone.seed';
 import { seedTicketClasses } from './ticketClass.seed';
 import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
+import { seedPaymentModes } from './paymentMode.seed';
 import { seedSaleChannelTypes } from './saleChannelType.seed';
 import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
@@ -46,6 +47,8 @@ async function runAllSeeds() {
     await seedTimezone();
 
     await seedTaxTypes();
+
+    await seedPaymentModes();
 
     await seedSaleChannelTypes();
 

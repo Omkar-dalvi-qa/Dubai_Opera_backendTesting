@@ -280,7 +280,7 @@ model loyalty_earn_rule {
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
-  tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+  tier       loyalty_tier?                 @relation(fields: [tier_id], references: [id])
   audit_logs loyalty_earn_rule_audit_log[]
 }
 
@@ -299,7 +299,7 @@ model loyalty_redemption_rule {
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 
-  tier loyalty_tier? @relation(fields: [tier_id], references: [id])
+  tier       loyalty_tier?                       @relation(fields: [tier_id], references: [id])
   audit_logs loyalty_redemption_rule_audit_log[]
 }
 
@@ -321,10 +321,10 @@ model loyalty_point_ledger {
 model loyalty_earn_rule_audit_log {
   id         String   @id @default(uuid())
   rule_id    String
-  action     String   // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
-  before     Json?    // Previous state
-  after      Json?    // New state
-  changed_by String?  // User ID who made the change
+  action     String // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
+  before     Json? // Previous state
+  after      Json? // New state
+  changed_by String? // User ID who made the change
   created_at DateTime @default(now())
 
   rule loyalty_earn_rule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
@@ -336,10 +336,10 @@ model loyalty_earn_rule_audit_log {
 model loyalty_redemption_rule_audit_log {
   id         String   @id @default(uuid())
   rule_id    String
-  action     String   // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
-  before     Json?    // Previous state
-  after      Json?    // New state
-  changed_by String?  // User ID who made the change
+  action     String // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
+  before     Json? // Previous state
+  after      Json? // New state
+  changed_by String? // User ID who made the change
   created_at DateTime @default(now())
 
   rule loyalty_redemption_rule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
@@ -1677,10 +1677,10 @@ model reservation {
   expires_at DateTime
   hold_count Int      @default(0)
 
-  sub_total       Decimal @default(0)
-  tax_amount      Decimal @default(0)
-  discount_amount Decimal @default(0)
-  grand_total     Decimal @default(0)
+  sub_total       Decimal @default(0) @db.Decimal(10, 2)
+  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
+  discount_amount Decimal @default(0) @db.Decimal(10, 2)
+  grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
@@ -1710,9 +1710,9 @@ model reservation_item {
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
   quantity    Int
-  unit_price  Decimal
-  tax_amount  Decimal?
-  total_price Decimal?
+  unit_price  Decimal  @db.Decimal(10, 2)
+  tax_amount  Decimal? @db.Decimal(10, 2)
+  total_price Decimal? @db.Decimal(10, 2)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1771,10 +1771,10 @@ model transaction_master {
   currency_id String?
   currency    currency? @relation(fields: [currency_id], references: [id])
 
-  sub_total       Decimal @default(0)
-  tax_amount      Decimal @default(0)
-  discount_amount Decimal @default(0)
-  grand_total     Decimal @default(0)
+  sub_total       Decimal @default(0) @db.Decimal(10, 2)
+  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
+  discount_amount Decimal @default(0) @db.Decimal(10, 2)
+  grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
   payment_date  DateTime
   payment_notes String?

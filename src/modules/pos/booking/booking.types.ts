@@ -1,4 +1,7 @@
 export interface CreateTransactionPayload {
+  customer_name: string;
+  email: string;
+  phone: string;
   payment_mode_id: string;
   terminal_id: string;
   payment_notes: string;
