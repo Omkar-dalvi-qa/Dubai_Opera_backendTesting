@@ -1211,4 +1211,105 @@ export class ProductService {
 
     return filteredProducts;
   }
+
+  /**
+   * Get ticket types for given product IDs
+   * Fetches ticket types that are associated with the products through:
+   * 1. Reservation items (direct relationship)
+   * 2. Price cards -> price card classes -> ticket types
+   */
+  async getTicketTypesByProducts(productIds: number[], organizationId: string) {
+    if (!productIds || productIds.length === 0) {
+      return [];
+    }
+
+    // Get ticket types from reservation items
+    const reservationTicketTypes = await prisma.reservation_item.findMany({
+      where: {
+        product_id: { in: productIds },
+        reservation: {
+          is_deleted: false,
+        },
+      },
+      select: {
+        ticket_type_id: true,
+        ticket_type: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            is_active: true,
+          },
+        },
+      },
+      distinct: ['ticket_type_id'],
+    });
+
+    // Get ticket types from price cards
+    const priceCardTicketTypes = await prisma.product_price.findMany({
+      where: {
+        product_id: { in: productIds },
+        product: {
+          is_deleted: false,
+          organization_id: organizationId,
+        },
+        price_card: {
+          is_deleted: false,
+        },
+      },
+      select: {
+        price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                priceCardTicketTypes: {
+                  select: {
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                        description: true,
+                        is_active: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // Combine and deduplicate ticket types
+    const ticketTypeMap = new Map<string, any>();
+
+    // Add from reservation items
+    reservationTicketTypes.forEach((item) => {
+      if (item.ticket_type && item.ticket_type.is_active) {
+        ticketTypeMap.set(item.ticket_type.id, {
+          id: item.ticket_type.id,
+          name: item.ticket_type.name,
+          description: item.ticket_type.description,
+        });
+      }
+    });
+
+    // Add from price cards
+    priceCardTicketTypes.forEach((productPrice) => {
+      productPrice.price_card?.priceCardClasses?.forEach((priceCardClass) => {
+        priceCardClass.priceCardTicketTypes?.forEach((pctt) => {
+          if (pctt.ticket_type && pctt.ticket_type.is_active) {
+            ticketTypeMap.set(pctt.ticket_type.id, {
+              id: pctt.ticket_type.id,
+              name: pctt.ticket_type.name,
+              description: pctt.ticket_type.description,
+            });
+          }
+        });
+      });
+    });
+
+    return Array.from(ticketTypeMap.values());
+  }
 }

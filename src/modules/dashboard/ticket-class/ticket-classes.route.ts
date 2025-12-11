@@ -15,6 +15,12 @@ const ticketClassController = new TicketClassController();
 const router = Router();
 
 router.get(
+  '/by-ticket-type',
+  verifyUserToken,
+  ticketClassController.getTicketClassesByTicketType,
+);
+
+router.get(
   '/',
   verifyUserToken,
   validateRequest({
