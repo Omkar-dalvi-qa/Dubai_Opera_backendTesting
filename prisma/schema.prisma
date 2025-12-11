@@ -1721,7 +1721,7 @@ model reservation_item {
 
   // product     product     @relation(fields: [product_id], references: [id])
 
-  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, is_deleted], name: "reservation_item_unique")
+  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id], name: "reservation_item_unique")
 }
 
 // =======================================================

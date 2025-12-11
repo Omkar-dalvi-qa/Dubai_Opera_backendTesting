@@ -8,7 +8,7 @@ const bookingController = new BookingController();
 const router = Router();
 
 router.post('/reservation', verifyUserToken, bookingController.upsertReservation);
-router.post('/reservation/hold', verifyUserToken, bookingController.holdReservation);
+router.post('/reservation/:id/hold', verifyUserToken, bookingController.holdReservation);
 router.delete('/reservation/:id', verifyUserToken, bookingController.cancelReservation);
 router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
 
