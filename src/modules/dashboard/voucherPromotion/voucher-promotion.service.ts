@@ -16,9 +16,7 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import {
-  isOrganizationUser
-} from '@/utils/commonFunctions';
+import { isOrganizationUser } from '@/utils/commonFunctions';
 
 export class VoucherPromotionService {
   async getAllVoucherPromotions(
@@ -51,37 +49,37 @@ export class VoucherPromotionService {
       is_deleted: false,
       ...(isOrganizationUser(user.data_scope)
         ? {
-          voucherApplicabilities: {
-            some: {
-              organization_id: organization,
+            voucherApplicabilities: {
+              some: {
+                organization_id: organization,
+              },
             },
-          },
-        }
+          }
         : {}),
     };
 
     const selectFields = params.is_limited
       ? {
-        id: true,
-        code: true,
-        name: true,
-        voucher_type: true,
-        voucher_status: true,
-        created_at: true,
-      }
+          id: true,
+          code: true,
+          name: true,
+          voucher_type: true,
+          voucher_status: true,
+          created_at: true,
+        }
       : {
-        id: true,
-        code: true,
-        name: true,
-        description: true,
-        voucher_type: true,
-        voucher_status: true,
-        is_sponsored: true,
-        valid_from: true,
-        valid_until: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          voucher_type: true,
+          voucher_status: true,
+          is_sponsored: true,
+          valid_from: true,
+          valid_until: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [vouchers, total] = await Promise.all([
       prisma.voucher.findMany({
@@ -100,7 +98,104 @@ export class VoucherPromotionService {
         key: 'voucherPromotions',
         showSearch: true,
         showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'voucher_status',
+            label: 'Status',
+            type: 'select',
+            options: [
+              { label: 'Draft', value: 'DRAFT' },
+              { label: 'Active', value: 'ACTIVE' },
+              { label: 'Inactive', value: 'INACTIVE' },
+              { label: 'Suspended', value: 'SUSPENDED' },
+              { label: 'Expired', value: 'EXPIRED' },
+              { label: 'Redeemed', value: 'REDEEMED' },
+            ],
+          },
+          {
+            key: 'voucher_type',
+            label: 'Type',
+            type: 'select',
+            options: [
+              { label: 'Fixed Amount', value: 'FIXED_AMOUNT' },
+              { label: 'Percentage', value: 'PERCENTAGE' },
+              { label: 'Complementary', value: 'COMPLEMENTARY' },
+              { label: 'Promotional', value: 'PROMOTIONAL' },
+              { label: 'Corporate', value: 'CORPORATE' },
+              { label: 'BXGY', value: 'BXGY' },
+              { label: 'Sponsored', value: 'SPONSORED' },
+              { label: 'Gift Card', value: 'GIFT_CARD' },
+            ],
+          },
+        ],
       },
+      tableHeader: [
+        {
+          key: 'code',
+          title: 'Code',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
+          key: 'voucher_type',
+          title: 'Type',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'voucher_status',
+          title: 'Status',
+          type: 'badge',
+          width: 120,
+          sortable: false,
+        },
+        {
+          key: 'is_sponsored',
+          title: 'Sponsored',
+          type: 'boolean',
+          width: 100,
+          sortable: false,
+        },
+        {
+          key: 'valid_from',
+          title: 'Valid From',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'valid_until',
+          title: 'Valid Until',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'created_at',
+          title: 'Created At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'updated_at',
+          title: 'Updated At',
+          type: 'date',
+          width: 150,
+          sortable: true,
+        },
+      ],
       data: vouchers,
     };
 
@@ -185,6 +280,11 @@ export class VoucherPromotionService {
             },
           },
         },
+        voucherProducts: {
+          select: {
+            product_id: true,
+          },
+        },
       },
     });
 
@@ -230,39 +330,40 @@ export class VoucherPromotionService {
       // Usage limits
       usage_limits: voucher.voucherUsageLimit[0]
         ? {
-          max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
-          max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
-          max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
-          max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
-          max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
-          max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
-          min_amount_per_redemption:
-            voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
-          min_tickets_per_redemption:
-            voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
-          allow_partial_redemption:
-            voucher.voucherUsageLimit[0].allow_partial_redemption || false,
-          combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
-          combinable_with_bank_offers:
-            voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
-        }
+            max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
+            max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
+            max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
+            max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
+            max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
+            max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
+            min_amount_per_redemption:
+              voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
+            min_tickets_per_redemption:
+              voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
+            allow_partial_redemption:
+              voucher.voucherUsageLimit[0].allow_partial_redemption || false,
+            combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
+            combinable_with_bank_offers:
+              voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
+          }
         : {
-          max_redemptions: null,
-          max_redemptions_per_day: null,
-          max_redemptions_per_week: null,
-          max_redemptions_per_month: null,
-          max_redemptions_per_year: null,
-          max_redemptions_per_user: null,
-          min_amount_per_redemption: null,
-          min_tickets_per_redemption: null,
-          allow_partial_redemption: false,
-          combinable_with_offers: false,
-          combinable_with_bank_offers: false,
-        },
+            max_redemptions: null,
+            max_redemptions_per_day: null,
+            max_redemptions_per_week: null,
+            max_redemptions_per_month: null,
+            max_redemptions_per_year: null,
+            max_redemptions_per_user: null,
+            min_amount_per_redemption: null,
+            min_tickets_per_redemption: null,
+            allow_partial_redemption: false,
+            combinable_with_offers: false,
+            combinable_with_bank_offers: false,
+          },
       applicability: this.transformApplicability(voucher.voucherApplicabilities),
       sponsors: voucher.voucherSponsors || [],
       notifications: voucher.voucherNotifications[0] || null,
       bank_offer_ids: voucher.voucherBankOffers?.map(bo => bo.bank_offer_id) || [],
+      product_ids: voucher.voucherProducts?.map(vp => vp.product_id) || [],
     };
 
     return transformedVoucher;
@@ -314,11 +415,11 @@ export class VoucherPromotionService {
       sponsors,
       notifications,
       bank_offer_ids,
+      product_ids,
     } = payload;
 
-    console.log("applicability", applicability);
-    console.log("payload", payload);
-
+    console.log('applicability', applicability);
+    console.log('payload', payload);
 
     // Validate code uniqueness
     const existingVoucher = await prisma.voucher.findFirst({
@@ -367,7 +468,7 @@ export class VoucherPromotionService {
     }
 
     // Validate products exist if provided
-    const allProductIds = applicability
+    const allProductIds = (applicability || [])
       .map(app => app.product_id)
       .filter((id): id is number => id !== null && id !== undefined);
 
@@ -388,7 +489,7 @@ export class VoucherPromotionService {
     }
 
     // Validate ticket classes in applicability
-    const allTicketClassIds = applicability
+    const allTicketClassIds = (applicability || [])
       .map(app => app.ticket_class_id)
       .filter((id): id is string => id !== null && id !== undefined);
 
@@ -409,7 +510,7 @@ export class VoucherPromotionService {
     }
 
     // Validate ticket types in applicability
-    const allTicketTypeIds = applicability
+    const allTicketTypeIds = (applicability || [])
       .map(app => app.ticket_type_id)
       .filter((id): id is string => id !== null);
 
@@ -430,7 +531,7 @@ export class VoucherPromotionService {
     }
 
     // Validate sale channel types (only if provided)
-    const saleChannelTypeIds = applicability
+    const saleChannelTypeIds = (applicability || [])
       .map(app => app.sale_channel_type_id)
       .filter((id): id is string => id !== null && id !== undefined);
 
@@ -512,7 +613,8 @@ export class VoucherPromotionService {
       }
 
       // Create applicability rules
-      const mappedApplicabilityRules = mapApplicabilityRules(applicability, organizationId);
+      // If no applicability rules provided, create a default one with just organization_id
+      const mappedApplicabilityRules = mapApplicabilityRules(applicability || [], organizationId);
       if (mappedApplicabilityRules.length > 0) {
         await tx.voucher_applicability_scope.createMany({
           data: mappedApplicabilityRules.map(rule => ({
@@ -524,6 +626,20 @@ export class VoucherPromotionService {
             ticket_type_id: rule.ticket_type_id,
             ticket_class_id: rule.ticket_class_id,
           })),
+        });
+      } else {
+        // Create a default applicability rule with just organization_id
+        // This ensures the voucher shows up in the organization's voucher list
+        await tx.voucher_applicability_scope.create({
+          data: {
+            voucher_id: newVoucher.id,
+            organization_id: organizationId,
+            business_unit_id: null,
+            sale_channel_type_id: null,
+            product_id: null,
+            ticket_type_id: null,
+            ticket_class_id: null,
+          },
         });
       }
 
@@ -572,10 +688,20 @@ export class VoucherPromotionService {
         });
       }
 
+      // Create product associations
+      if (product_ids && product_ids.length > 0) {
+        await tx.voucher_products.createMany({
+          data: product_ids.map(product_id => ({
+            voucher_id: newVoucher.id,
+            product_id,
+          })),
+        });
+      }
+
       return newVoucher;
     });
 
-    return this.getVoucherPromotionById(voucher.id, organizationId);
+    return voucher;
   }
 
   async updateVoucherPromotion(
@@ -626,7 +752,12 @@ export class VoucherPromotionService {
       if (payload.name !== undefined) updateData.name = payload.name;
       if (payload.description !== undefined) updateData.description = payload.description || null;
       if (payload.voucher_status !== undefined) updateData.voucher_status = payload.voucher_status;
-      if (payload.voucher_type !== undefined) updateData.voucher_type = payload.voucher_type;
+      if (payload.voucher_type !== undefined) {
+        updateData.voucher_type = payload.voucher_type;
+        // Update is_sponsored based on voucher_type
+        updateData.is_sponsored = payload.voucher_type === 'SPONSORED';
+      }
+      if (payload.is_sponsored !== undefined) updateData.is_sponsored = payload.is_sponsored;
 
       // Combine start_date + start_time and end_date + end_time
       if (payload.start_date !== undefined || payload.start_time !== undefined) {
@@ -774,7 +905,7 @@ export class VoucherPromotionService {
           where: { voucher_id: id },
         });
         const mappedApplicabilityRules = mapApplicabilityRules(
-          payload.applicability,
+          payload.applicability || [],
           organizationId,
         );
         if (mappedApplicabilityRules.length > 0) {
@@ -788,6 +919,20 @@ export class VoucherPromotionService {
               ticket_type_id: rule.ticket_type_id,
               ticket_class_id: rule.ticket_class_id,
             })),
+          });
+        } else {
+          // Create a default applicability rule with just organization_id
+          // This ensures the voucher shows up in the organization's voucher list
+          await tx.voucher_applicability_scope.create({
+            data: {
+              voucher_id: id,
+              organization_id: organizationId,
+              business_unit_id: null,
+              sale_channel_type_id: null,
+              product_id: null,
+              ticket_type_id: null,
+              ticket_class_id: null,
+            },
           });
         }
       }
@@ -852,6 +997,21 @@ export class VoucherPromotionService {
             data: payload.bank_offer_ids.map(bank_offer_id => ({
               voucher_id: id,
               bank_offer_id,
+            })),
+          });
+        }
+      }
+
+      // Update product associations
+      if (payload.product_ids !== undefined) {
+        await tx.voucher_products.deleteMany({
+          where: { voucher_id: id },
+        });
+        if (payload.product_ids.length > 0) {
+          await tx.voucher_products.createMany({
+            data: payload.product_ids.map(product_id => ({
+              voucher_id: id,
+              product_id,
             })),
           });
         }

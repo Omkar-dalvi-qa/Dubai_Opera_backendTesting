@@ -419,10 +419,8 @@ export const createVoucherPromotionBodySchema = Joi.object({
     }),
 
   // Applicability
-  applicability: Joi.array().items(applicabilityRuleSchema).min(1).required().messages({
-    'any.required': 'applicability is required',
+  applicability: Joi.array().items(applicabilityRuleSchema).min(0).optional().default([]).messages({
     'array.base': 'applicability must be an array',
-    'array.min': 'at least one applicability rule is required',
   }),
 
   // Usage Limits

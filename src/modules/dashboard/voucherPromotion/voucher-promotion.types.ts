@@ -131,7 +131,7 @@ export interface CreateVoucherPromotionPayload {
   custom_discount_percent?: number | null;
 
   // Applicability
-  applicability: ApplicabilityRule[];
+  applicability?: ApplicabilityRule[];
 
   // Usage Limits
   usage_limits: UsageLimits;
@@ -144,6 +144,12 @@ export interface CreateVoucherPromotionPayload {
 
   // Bank Offers
   bank_offer_ids?: string[];
+
+  // Products
+  product_ids?: number[];
+
+  // Sponsored flag
+  is_sponsored?: boolean;
 }
 
 export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> {}

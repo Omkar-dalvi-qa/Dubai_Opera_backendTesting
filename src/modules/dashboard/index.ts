@@ -75,6 +75,7 @@ router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
 router.use('/sale-channel-types', saleChannelTypeRoute);
 router.use('/voucher-promotions', voucherPromotionRoute);
+router.use('/vouchers', voucherPromotionRoute); // Alias for backward compatibility
 router.use('/sales-channel', saleChannelRoute);
 router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);
