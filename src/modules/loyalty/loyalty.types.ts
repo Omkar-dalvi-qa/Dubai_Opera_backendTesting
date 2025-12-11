@@ -29,8 +29,9 @@ export interface CreateEarnRulePayload {
   base_points: number;
   is_first_time_only?: boolean;
   tier_id?: string | null;
-  valid_from?: Date | string | null;
-  valid_until?: Date | string | null;
+  valid_from?: Date | string | null; // Rule is valid from this date (for promotions like New Year)
+  valid_until?: Date | string | null; // Rule is valid until this date
+  expiry_days?: number | null; // Points expire after X days from when earned
   is_active?: boolean;
 }
 
@@ -41,13 +42,15 @@ export interface UpdateEarnRulePayload {
   base_points?: number;
   is_first_time_only?: boolean;
   tier_id?: string | null;
-  valid_from?: Date | string | null;
-  valid_until?: Date | string | null;
+  valid_from?: Date | string | null; // Rule is valid from this date (for promotions like New Year)
+  valid_until?: Date | string | null; // Rule is valid until this date
+  expiry_days?: number | null; // Points expire after X days from when earned
   is_active?: boolean;
 }
 
 export interface CreateRedemptionRulePayload {
   name: string;
+  tier_id?: string | null; // Each tier can have its own point value
   point_value_in_inr: number;
   min_redeem_points?: number | null;
   max_redeem_points?: number | null;
@@ -60,6 +63,7 @@ export interface CreateRedemptionRulePayload {
 
 export interface UpdateRedemptionRulePayload {
   name?: string;
+  tier_id?: string | null; // Each tier can have its own point value
   point_value_in_inr?: number;
   min_redeem_points?: number | null;
   max_redeem_points?: number | null;

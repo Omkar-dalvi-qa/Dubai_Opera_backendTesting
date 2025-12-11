@@ -17,8 +17,8 @@ export class BookingController {
   }
   async holdReservation(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const payload = req.body;
-      const reservation = await bookingService.holdReservation(req.user, payload);
+      const { id } = req.params;
+      const reservation = await bookingService.holdReservation(req.user, Number(id));
       res.success(reservation, 'Reservation held successfully');
     } catch (error) {
       console.log('holdReservation error:', error);
@@ -37,12 +37,15 @@ export class BookingController {
     }
   }
 
-
   async createTransaction(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { reservation_id } = req.params;
       const payload = req.body;
-      const transaction = await bookingService.createTransaction(req.user, Number(reservation_id), payload);
+      const transaction = await bookingService.createTransaction(
+        req.user,
+        Number(reservation_id),
+        payload,
+      );
       res.success(transaction, 'Transaction created successfully');
     } catch (error) {
       console.log('createTransaction error:', error);
