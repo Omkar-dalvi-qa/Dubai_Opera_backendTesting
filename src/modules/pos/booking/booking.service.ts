@@ -124,7 +124,7 @@ export class BookingService {
               product_id: Number(item.product_id),
               ticket_class_id: item.ticket_class_id,
               ticket_type_id: item.ticket_type_id,
-              is_deleted: item.is_deleted,
+              
             },
           },
           update: {
@@ -145,6 +145,10 @@ export class BookingService {
             is_deleted: item.is_deleted,
           },
         });
+      }
+
+      return {
+        reservation_id: final_reservation_id,
       }
     });
 

@@ -56,7 +56,7 @@ export class ProductService {
     AND DATE(date) = ${formatted}
 `;
 
-    console.log('schedule====>', schedule);
+    // console.log('schedule====>', schedule);
 
     const productIds = schedule.map((s: any) => Number(s.product_id));
 
