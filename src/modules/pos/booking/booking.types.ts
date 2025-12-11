@@ -9,7 +9,7 @@ export interface UpsertReservationPayload {
   customer_name: string;
   email: string;
   phone: string;
-  reservation_items: ReservationItem[];
+  reservation_item: ReservationItem;
 }
 
 export interface ReservationItem {
@@ -18,4 +18,5 @@ export interface ReservationItem {
   ticket_type_id: string;
   ticket_class_id: string;
   quantity: number;
+  is_deleted: boolean;
 }

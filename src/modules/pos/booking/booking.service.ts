@@ -43,112 +43,112 @@ export class BookingService {
     const currentDate = new Date();
     const { organization } = user.data_scope;
 
-    if (data.reservation_id) {
-      const existingReservation = await prisma.reservation.findFirst({
-        where: {
-          id: Number(data.reservation_id),
-          is_deleted: false,
-          is_active: true,
-          expires_at: {
-            gt: currentDate,
+    const transaction = await prisma.$transaction(async tx => {
+      let final_reservation_id = null;
+      if (data.reservation_id) {
+        const existingReservation = await tx.reservation.findFirst({
+          where: {
+            id: Number(data.reservation_id),
+            is_deleted: false,
+            is_active: true,
+            expires_at: {
+              gt: currentDate,
+            },
           },
-        },
-      });
+        });
 
-      if (!existingReservation) {
-        throw new Error('Reservation not found or expired');
+        if (!existingReservation) {
+          throw new Error('Reservation not found or expired');
+        }
+
+        final_reservation_id = existingReservation.id;
+
+        await tx.reservation.update({
+          where: {
+            id: existingReservation.id,
+          },
+          data: {
+            customer_name: data.customer_name,
+            email: data.email,
+            phone: data.phone,
+            user_id: user.id,
+          },
+        });
+
+      } else {
+        const orgRecord = await prisma.organization.findFirst({
+          where: {
+            id: organization,
+            is_deleted: false,
+            is_active: true,
+          },
+          select: {
+            reservation_expire_duration_mins: true,
+          },
+        });
+
+        if (!orgRecord) {
+          throw new Error('Organization not found');
+        }
+
+        const newReservation = await prisma.reservation.create({
+          data: {
+            customer_name: data.customer_name,
+            email: data.email,
+            phone: data.phone,
+            expires_at: new Date(
+              currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+            ),
+            user_id: user.id,
+          },
+        });
+
+        final_reservation_id = newReservation.id;
       }
 
-      await prisma.reservation.update({
-        where: {
-          id: existingReservation.id,
-        },
-        data: {
-          customer_name: data.customer_name,
-          email: data.email,
-          phone: data.phone,
-          user_id: user.id,
-        },
-      });
+      if (data.reservation_item) {
+        const item = data.reservation_item;
+        const unitPrice = await getPrice(
+          item.schedule_id,
+          item.ticket_class_id,
+          item.ticket_type_id,
+        );
 
-      await prisma.reservation_item.deleteMany({
-        where: {
-          reservation_id: existingReservation.id,
-          is_deleted: false,
-          is_active: true,
-        },
-      });
+        const totalPrice = unitPrice ?? 0 * item.quantity;
 
-      if (data.reservation_items.length > 0) {
-        for (const item of data.reservation_items) {
-          const unitPrice = await getPrice(
-            item.schedule_id,
-            item.ticket_class_id,
-            item.ticket_type_id,
-          );
-          await prisma.reservation_item.create({
-            data: {
-              reservation_id: existingReservation.id,
+        await tx.reservation_item.upsert({
+          where: {
+            reservation_item_unique: {
+              reservation_id: final_reservation_id,
               schedule_id: item.schedule_id,
               product_id: Number(item.product_id),
               ticket_class_id: item.ticket_class_id,
               ticket_type_id: item.ticket_type_id,
-              quantity: item.quantity,
-              unit_price: unitPrice,
+              is_deleted: item.is_deleted,
             },
-          });
-        }
+          },
+          update: {
+            quantity: item.quantity,
+            unit_price: unitPrice,
+            total_price: totalPrice,
+            is_deleted: item.is_deleted,
+          },
+          create: {
+            reservation_id: final_reservation_id,
+            schedule_id: item.schedule_id,
+            product_id: Number(item.product_id),
+            ticket_class_id: item.ticket_class_id,
+            ticket_type_id: item.ticket_type_id,
+            quantity: item.quantity,
+            unit_price: unitPrice,
+            total_price: totalPrice,
+            is_deleted: item.is_deleted,
+          },
+        });
       }
-    } else {
-      const orgRecord = await prisma.organization.findFirst({
-        where: {
-          id: organization,
-          is_deleted: false,
-          is_active: true,
-        },
-        select: {
-          reservation_expire_duration_mins: true,
-        },
-      });
+    });
 
-      if (!orgRecord) {
-        throw new Error('Organization not found');
-      }
-
-      const newReservation = await prisma.reservation.create({
-        data: {
-          customer_name: data.customer_name,
-          email: data.email,
-          phone: data.phone,
-          expires_at: new Date(
-            currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
-          ),
-          user_id: user.id,
-        },
-      });
-
-      if (data.reservation_items.length > 0) {
-        for (const item of data.reservation_items) {
-          const unitPrice = await getPrice(
-            item.schedule_id,
-            item.ticket_class_id,
-            item.ticket_type_id,
-          );
-
-          await prisma.reservation_item.create({
-            data: {
-              reservation_id: newReservation.id,
-              schedule_id: item.schedule_id,
-              product_id: Number(item.product_id),
-              ticket_class_id: item.ticket_class_id,
-              ticket_type_id: item.ticket_type_id,
-              quantity: item.quantity,
-              unit_price: unitPrice,
-            },
-          });
-        }
-      }
-    }
+    return transaction;
   }
 
   async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {

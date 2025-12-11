@@ -15,7 +15,7 @@ import {
   UserProperty,
 } from './auth.types';
 import { UserDataScope } from '@/types';
-import { checkUserDataScope } from '@/utils/commonFunctions';
+import { checkUserDataScope, isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -67,6 +67,14 @@ export class AuthService {
 
     if (!isPasswordValid) {
       throw new Error('Invalid username or password');
+    }
+
+    if(user.is_pos_user) {
+      const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+      console.log('userDataScope ====>', userDataScope);
+      if(!userDataScope || !isBusinessUnitUser(userDataScope)) {
+        throw new Error('User is not assigned to any business unit');
+      }
     }
 
     // Generate JWT token
@@ -327,6 +335,7 @@ export class AuthService {
             business_unit_id: payload.id,
             location_id: null,
             sub_location_id: null,
+            country_id: existingCountry.id,
             currency_id: existingCountry.currency_id,
           },
         });
@@ -357,6 +366,7 @@ export class AuthService {
             location_id: payload.id,
             sub_location_id: null,
             currency_id: existingCountry.currency_id,
+            country_id: existingCountry.id,
           },
         });
         break;
@@ -390,6 +400,7 @@ export class AuthService {
             location_id: existingSubLocation.location_id,
             sub_location_id: payload.id,
             currency_id: existingCountry.currency_id,
+            country_id: existingCountry.id,
           },
         });
         break;
