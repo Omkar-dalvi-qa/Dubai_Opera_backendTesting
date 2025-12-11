@@ -1,4 +1,5 @@
 import { prisma } from '@/config/prisma';
+import { product_status } from '@prisma/client';
 
 export class CommonService {
   async getPaymentModes(): Promise<any> {
@@ -21,6 +22,14 @@ export class CommonService {
       where: {
         is_deleted: false,
         is_active: true,
+        productCategories: {
+          some: {
+            product: {
+              is_deleted: false,
+              status: product_status.PUBLISHED,
+            }
+          }
+        }
       },
       select: {
         id: true,

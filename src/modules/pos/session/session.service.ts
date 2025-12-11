@@ -2,7 +2,7 @@ import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { StartSessionPayload } from './session.types';
-import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
+// import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class SessionService {
   async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
