@@ -12,7 +12,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { DayOfWeek, Prisma } from '@prisma/client';
 
 interface VoucherValidationParams {
-  voucher: any; // Voucher with all related data (voucherValidDays, voucherBlackoutDates, voucherApplicabilities, voucherProducts)
+  voucher: any; // Voucher with all related data (voucherValidDays, voucherBlackoutDates, voucherApplicabilities, voucherProducts, voucherValueSettings, voucherUsageLimit)
   reservationDate: Date;
   dayOfWeek: DayOfWeek | null; // Day of week enum or null
   dayOfWeekString: string | null; // Day of week string (e.g., 'MON') or null
@@ -21,6 +21,11 @@ interface VoucherValidationParams {
   ticketTypeIds: (string | null)[];
   organizationId: string;
   reservationItems?: any[]; // Optional: full reservation items for more precise matching
+  reservationSubTotal?: number; // Optional: reservation subtotal for value settings validation
+  reservationId?: number; // Optional: reservation ID for usage limit checks
+  customerEmail?: string | null; // Optional: customer email for per-user usage limit checks
+  customerPhone?: string | null; // Optional: customer phone for per-user usage limit checks
+  prismaClient?: any; // Optional: Prisma client/transaction for database queries
 }
 
 export class VoucherPromotionService {
@@ -50,7 +55,7 @@ export class VoucherPromotionService {
    * @param params Validation parameters
    * @throws Error with descriptive message if validation fails
    */
-  private validateVoucherForReservation(params: VoucherValidationParams): void {
+  private async validateVoucherForReservation(params: VoucherValidationParams): Promise<void> {
     const {
       voucher,
       reservationDate,
@@ -61,6 +66,11 @@ export class VoucherPromotionService {
       ticketTypeIds,
       organizationId,
       reservationItems,
+      reservationSubTotal,
+      reservationId,
+      customerEmail,
+      customerPhone,
+      prismaClient,
     } = params;
 
     // 1. Check voucher status
@@ -220,6 +230,246 @@ export class VoucherPromotionService {
         throw new Error(
           `Voucher is only valid between ${timeStart.toLocaleTimeString()} and ${timeEnd.toLocaleTimeString()}`,
         );
+      }
+    }
+
+    // 7. Check value settings
+    const valueSettings = voucher.voucherValueSettings?.[0];
+    if (!valueSettings) {
+      throw new Error('Voucher value settings not found');
+    }
+
+    // Validate min transaction amount if reservation subtotal is provided
+    if (reservationSubTotal !== undefined && valueSettings.min_transaction_amount) {
+      const minTransactionAmount = Number(valueSettings.min_transaction_amount);
+      if (reservationSubTotal < minTransactionAmount) {
+        throw new Error(
+          `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+        );
+      }
+    }
+
+    // 8. Check usage limits (if prisma client and reservation info are provided)
+    if (prismaClient && reservationId !== undefined) {
+      const usageLimit = voucher.voucherUsageLimit?.[0];
+      if (usageLimit) {
+        // Check total redemptions
+        if (usageLimit.max_redemptions !== null && usageLimit.max_redemptions !== undefined) {
+          const totalRedemptions = await prismaClient.offers_log.count({
+            where: {
+              voucher_id: voucher.id,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+            },
+          });
+
+          if (totalRedemptions >= usageLimit.max_redemptions) {
+            throw new Error(
+              `Voucher has reached maximum redemptions limit (${usageLimit.max_redemptions})`,
+            );
+          }
+        }
+
+        // Check per-user redemptions (if customer email or phone is provided)
+        if (
+          usageLimit.max_redemptions_per_user !== null &&
+          usageLimit.max_redemptions_per_user !== undefined &&
+          (customerEmail || customerPhone)
+        ) {
+          const userRedemptionsWhere: any = {
+            voucher_id: voucher.id,
+            booking_status: 'APPLIED',
+            is_deleted: false,
+          };
+
+          // Match by email or phone
+          if (customerEmail) {
+            userRedemptionsWhere.email = customerEmail;
+          } else if (customerPhone) {
+            userRedemptionsWhere.phone = customerPhone;
+          }
+
+          const userRedemptions = await prismaClient.offers_log.count({
+            where: userRedemptionsWhere,
+          });
+
+          if (userRedemptions >= usageLimit.max_redemptions_per_user) {
+            throw new Error(
+              `You have reached the maximum redemptions per user limit (${usageLimit.max_redemptions_per_user}) for this voucher`,
+            );
+          }
+        }
+
+        // Check per-day redemptions
+        if (
+          usageLimit.max_redemptions_per_day !== null &&
+          usageLimit.max_redemptions_per_day !== undefined
+        ) {
+          const todayStart = new Date(reservationDate);
+          todayStart.setHours(0, 0, 0, 0);
+          const todayEnd = new Date(reservationDate);
+          todayEnd.setHours(23, 59, 59, 999);
+
+          const dayRedemptions = await prismaClient.offers_log.count({
+            where: {
+              voucher_id: voucher.id,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+              created_at: {
+                gte: todayStart,
+                lte: todayEnd,
+              },
+            },
+          });
+
+          if (dayRedemptions >= usageLimit.max_redemptions_per_day) {
+            throw new Error(
+              `Voucher has reached maximum redemptions per day limit (${usageLimit.max_redemptions_per_day})`,
+            );
+          }
+        }
+
+        // Check per-week redemptions
+        if (
+          usageLimit.max_redemptions_per_week !== null &&
+          usageLimit.max_redemptions_per_week !== undefined
+        ) {
+          const weekStart = new Date(reservationDate);
+          weekStart.setDate(weekStart.getDate() - weekStart.getDay()); // Start of week (Sunday)
+          weekStart.setHours(0, 0, 0, 0);
+          const weekEnd = new Date(weekStart);
+          weekEnd.setDate(weekEnd.getDate() + 6);
+          weekEnd.setHours(23, 59, 59, 999);
+
+          const weekRedemptions = await prismaClient.offers_log.count({
+            where: {
+              voucher_id: voucher.id,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+              created_at: {
+                gte: weekStart,
+                lte: weekEnd,
+              },
+            },
+          });
+
+          if (weekRedemptions >= usageLimit.max_redemptions_per_week) {
+            throw new Error(
+              `Voucher has reached maximum redemptions per week limit (${usageLimit.max_redemptions_per_week})`,
+            );
+          }
+        }
+
+        // Check per-month redemptions
+        if (
+          usageLimit.max_redemptions_per_month !== null &&
+          usageLimit.max_redemptions_per_month !== undefined
+        ) {
+          const monthStart = new Date(reservationDate.getFullYear(), reservationDate.getMonth(), 1);
+          monthStart.setHours(0, 0, 0, 0);
+          const monthEnd = new Date(
+            reservationDate.getFullYear(),
+            reservationDate.getMonth() + 1,
+            0,
+          );
+          monthEnd.setHours(23, 59, 59, 999);
+
+          const monthRedemptions = await prismaClient.offers_log.count({
+            where: {
+              voucher_id: voucher.id,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+              created_at: {
+                gte: monthStart,
+                lte: monthEnd,
+              },
+            },
+          });
+
+          if (monthRedemptions >= usageLimit.max_redemptions_per_month) {
+            throw new Error(
+              `Voucher has reached maximum redemptions per month limit (${usageLimit.max_redemptions_per_month})`,
+            );
+          }
+        }
+
+        // Check per-year redemptions
+        if (
+          usageLimit.max_redemptions_per_year !== null &&
+          usageLimit.max_redemptions_per_year !== undefined
+        ) {
+          const yearStart = new Date(reservationDate.getFullYear(), 0, 1);
+          yearStart.setHours(0, 0, 0, 0);
+          const yearEnd = new Date(reservationDate.getFullYear(), 11, 31);
+          yearEnd.setHours(23, 59, 59, 999);
+
+          const yearRedemptions = await prismaClient.offers_log.count({
+            where: {
+              voucher_id: voucher.id,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+              created_at: {
+                gte: yearStart,
+                lte: yearEnd,
+              },
+            },
+          });
+
+          if (yearRedemptions >= usageLimit.max_redemptions_per_year) {
+            throw new Error(
+              `Voucher has reached maximum redemptions per year limit (${usageLimit.max_redemptions_per_year})`,
+            );
+          }
+        }
+
+        // Check min amount per redemption
+        if (
+          reservationSubTotal !== undefined &&
+          usageLimit.min_amount_per_redemption !== null &&
+          usageLimit.min_amount_per_redemption !== undefined
+        ) {
+          const minAmount = Number(usageLimit.min_amount_per_redemption);
+          if (reservationSubTotal < minAmount) {
+            throw new Error(
+              `Minimum amount of ${minAmount} per redemption is required for this voucher`,
+            );
+          }
+        }
+
+        // Check min tickets per redemption
+        if (
+          reservationItems &&
+          usageLimit.min_tickets_per_redemption !== null &&
+          usageLimit.min_tickets_per_redemption !== undefined
+        ) {
+          const totalTickets = reservationItems.reduce(
+            (sum, item) => sum + (item.quantity || 0),
+            0,
+          );
+          if (totalTickets < usageLimit.min_tickets_per_redemption) {
+            throw new Error(
+              `Minimum ${usageLimit.min_tickets_per_redemption} ticket(s) per redemption is required for this voucher`,
+            );
+          }
+        }
+
+        // Check combinable_with_offers
+        if (!usageLimit.combinable_with_offers) {
+          const existingOffers = await prismaClient.offers_log.findFirst({
+            where: {
+              reservation_id: reservationId,
+              booking_status: 'APPLIED',
+              is_deleted: false,
+              voucher_id: {
+                not: voucher.id, // Exclude current voucher
+              },
+            },
+          });
+
+          if (existingOffers) {
+            throw new Error('This voucher cannot be combined with other offers');
+          }
+        }
       }
     }
   }
@@ -519,30 +769,36 @@ export class VoucherPromotionService {
 
     // Filter vouchers using comprehensive validation
     // This ensures ALL conditions are met, not just any one condition
-    const filteredVouchers = vouchers.filter(voucher => {
-      try {
-        // Use the validation helper to check ALL conditions
-        this.validateVoucherForReservation({
-          voucher,
-          reservationDate,
-          dayOfWeek,
-          dayOfWeekString: scheduleDayOfWeek.toUpperCase(),
-          productIds,
-          ticketClassIds,
-          ticketTypeIds,
-          organizationId: organization,
-          reservationItems: reservation.reservation_items,
-        });
-        // If validation passes (no error thrown), include this voucher
-        return true;
-      } catch (error) {
-        // If validation fails, exclude this voucher
-        return false;
-      }
-    });
+    const filteredVouchers = await Promise.all(
+      vouchers.map(async voucher => {
+        try {
+          // Use the validation helper to check ALL conditions
+          // Note: For getOffers, we skip usage limit checks as we don't have reservation subtotal/user info
+          await this.validateVoucherForReservation({
+            voucher,
+            reservationDate,
+            dayOfWeek,
+            dayOfWeekString: scheduleDayOfWeek.toUpperCase(),
+            productIds,
+            ticketClassIds,
+            ticketTypeIds,
+            organizationId: organization,
+            reservationItems: reservation.reservation_items,
+          });
+          // If validation passes (no error thrown), include this voucher
+          return voucher;
+        } catch (error) {
+          // If validation fails, exclude this voucher
+          return null;
+        }
+      }),
+    );
+
+    // Filter out null values
+    const validVouchers = filteredVouchers.filter((v): v is any => v !== null);
 
     // Transform to Offer format
-    const offers: Offer[] = filteredVouchers.map(voucher => {
+    const offers: Offer[] = validVouchers.map(voucher => {
       const valueSettings = voucher.voucherValueSettings[0];
 
       // Transform applicability rules
@@ -560,7 +816,9 @@ export class VoucherPromotionService {
       );
 
       // Get valid days
-      const validDays = (voucher.voucherValidDays || []).map(vd => this.dayOfWeekToString(vd.day));
+      const validDays = (voucher.voucherValidDays || []).map((vd: any) =>
+        this.dayOfWeekToString(vd.day),
+      );
 
       return {
         voucher_id: voucher.id,
@@ -733,8 +991,10 @@ export class VoucherPromotionService {
         throw new Error('Voucher not found or not active');
       }
 
-      // Validate voucher using helper function
-      this.validateVoucherForReservation({
+      const subTotal = Number(reservation.sub_total);
+
+      // Validate voucher using helper function (with full validation including usage limits)
+      await this.validateVoucherForReservation({
         voucher,
         reservationDate,
         dayOfWeek,
@@ -744,6 +1004,11 @@ export class VoucherPromotionService {
         ticketTypeIds,
         organizationId: organization,
         reservationItems: reservation.reservation_items,
+        reservationSubTotal: subTotal,
+        reservationId: reservation_id,
+        customerEmail: reservation.email,
+        customerPhone: reservation.phone,
+        prismaClient: tx,
       });
 
       // Calculate discount based on voucher value type
@@ -751,8 +1016,6 @@ export class VoucherPromotionService {
       if (!valueSettings) {
         throw new Error('Voucher value settings not found');
       }
-
-      const subTotal = Number(reservation.sub_total);
       const taxAmount = Number(reservation.tax_amount);
       let discountAmount = 0;
       let discountBasis = valueSettings.value_type || '';
