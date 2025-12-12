@@ -27,9 +27,9 @@ export class BusinessUnitService {
       searchFields: [
         { field: 'name' },
         { field: 'code' },
-        { field: 'city' },
-        { field: 'country' },
         { field: 'phone_primary' },
+        { field: 'email_primary' },
+        { field: 'registration_number' },
       ],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
@@ -47,14 +47,38 @@ export class BusinessUnitService {
       modelWhereType: prisma.business_unit,
     });
 
-    const where = {
-      ...queryWhere,
-      is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
-      ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
-      ...(isLocationUser(user.data_scope) ? { id: { in: ['__NO_VALUE__'] } } : {}),
-      ...(isSubLocationUser(user.data_scope) ? { id: { in: ['__NO_VALUE__'] } } : {}),
-    };
+    // Build additional conditions for data scope
+    const additionalConditions: any[] = [];
+    
+    if (isBusinessUnitUser(user.data_scope)) {
+      additionalConditions.push({ business_unit_id: { in: business_unit } });
+    }
+    if (isOrganizationUser(user.data_scope)) {
+      additionalConditions.push({ organization_id: organization });
+    }
+    if (isLocationUser(user.data_scope)) {
+      additionalConditions.push({ id: { in: ['__NO_VALUE__'] } });
+    }
+    if (isSubLocationUser(user.data_scope)) {
+      additionalConditions.push({ id: { in: ['__NO_VALUE__'] } });
+    }
+
+    // Merge queryWhere (which already has AND structure) with additional conditions
+    let where: any;
+    if (queryWhere.AND && Array.isArray(queryWhere.AND)) {
+      // If queryWhere already has AND structure, merge additional conditions into it
+      where = {
+        AND: [...queryWhere.AND, ...additionalConditions],
+      };
+    } else {
+      // If queryWhere is a simple object, create AND structure
+      where = {
+        AND: [
+          ...(Object.keys(queryWhere).length > 0 ? [queryWhere] : []),
+          ...additionalConditions,
+        ],
+      };
+    }
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
@@ -366,7 +390,6 @@ export class BusinessUnitService {
       business_unit_tax_types: {
         create: tax_type_id?.map(t => ({
           tax_type_id: t,
-          organization_id: organization_id,
           is_active: true,
           is_deleted: false,
         })),
@@ -425,25 +448,25 @@ export class BusinessUnitService {
       throw new Error('Organization is not assigned to the user');
     }
 
-    if (roles.length === 0) {
-      throw new Error('At least one role is required');
-    }
+    // Validate and fetch roles only if provided
+    let roleData: Array<{ id: string }> = [];
+    if (roles !== undefined && roles.length > 0) {
+      roleData = await prisma.roles.findMany({
+        where: {
+          id: { in: roles },
+          is_deleted: false,
+          organization_id: organization_id,
+          is_active: true,
+        },
+        select: {
+          id: true,
+        },
+      });
 
-    const roleData = await prisma.roles.findMany({
-      where: {
-        id: { in: roles },
-        is_deleted: false,
-        organization_id: organization_id,
-        is_active: true,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    for (const role of roles) {
-      if (!roleData.some(r => r.id === role)) {
-        throw new Error(`Invalid role id ${role} provided`);
+      for (const role of roles) {
+        if (!roleData.some(r => r.id === role)) {
+          throw new Error(`Invalid role id ${role} provided`);
+        }
       }
     }
 
@@ -605,38 +628,41 @@ export class BusinessUnitService {
       data: updateData,
     });
 
-    await prisma.business_unit_role_mapper.updateMany({
-      where: {
-        business_unit_id: id,
-        organization_id: organization_id,
-      },
-      data: {
-        is_active: false,
-        is_deleted: true,
-      },
-    });
-
-    for (const role of roleData) {
-      await prisma.business_unit_role_mapper.upsert({
+    // Update roles only if provided
+    if (roles !== undefined && roles.length > 0) {
+      await prisma.business_unit_role_mapper.updateMany({
         where: {
-          business_unit_id_organization_id_role_id: {
+          business_unit_id: id,
+          organization_id: organization_id,
+        },
+        data: {
+          is_active: false,
+          is_deleted: true,
+        },
+      });
+
+      for (const role of roleData) {
+        await prisma.business_unit_role_mapper.upsert({
+          where: {
+            business_unit_id_organization_id_role_id: {
+              business_unit_id: id,
+              organization_id: organization_id,
+              role_id: role.id,
+            },
+          },
+          create: {
             business_unit_id: id,
             organization_id: organization_id,
             role_id: role.id,
+            is_active: true,
+            is_deleted: false,
           },
-        },
-        create: {
-          business_unit_id: id,
-          organization_id: organization_id,
-          role_id: role.id,
-          is_active: true,
-          is_deleted: false,
-        },
-        update: {
-          is_active: true,
-          is_deleted: false,
-        },
-      });
+          update: {
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+      }
     }
 
     await prisma.business_unit_tax_type.deleteMany({

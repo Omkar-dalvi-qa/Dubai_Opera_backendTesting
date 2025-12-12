@@ -185,10 +185,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-  roles: Joi.array().items(uuidSchema).required().messages({
+  roles: Joi.array().items(uuidSchema).optional().messages({
     'array.base': 'roles must be an array',
     'array.min': 'roles must be at least 1',
-    'any.required': 'roles is required',
   }),
   tax_type_id: Joi.array().items(uuidSchema).optional().messages({
     'array.base': 'tax_type_id must be an array',

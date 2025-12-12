@@ -30,13 +30,14 @@ import addonsRoute from '@/modules/dashboard/addons/addons.route';
 import attributesRoute from '@/modules/dashboard/attributes/attributes.route';
 import productsRoute from '@/modules/dashboard/products/products.route';
 import saleChannelTypeRoute from '@/modules/dashboard/sale-channel-type/sale-channel-types.route';
-import voucherPromotionRoute from '@/modules/dashboard/voucherPromotion/voucher-promotion.route';
+import voucherRoute from '@/modules/dashboard/voucherPromotion/voucher-promotion.route';
 import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.route';
 import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
-import employmentTypeRoute from '@/modules/dashboard/employment-type/employment-type.route';
+import employmentTypeRoute from '@/modules/dashboard/employment-types/employment-type.route';
 import genderRoute from '@/modules/dashboard/gender/gender.route';
+import bankRoute from '@/modules/dashboard/bank/bank.route';
 
 import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.route';
 import categoryRoute from '@/modules/dashboard/category/categories.route';
@@ -74,14 +75,14 @@ router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
 router.use('/sale-channel-types', saleChannelTypeRoute);
-router.use('/voucher-promotions', voucherPromotionRoute);
-router.use('/vouchers', voucherPromotionRoute); // Alias for backward compatibility
+router.use('/vouchers', voucherRoute);
 router.use('/sales-channel', saleChannelRoute);
 router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);
 router.use('/genders', genderRoute);
+router.use('/banks', bankRoute);
 
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);

@@ -282,8 +282,8 @@ export class ProductService {
       });
 
       // Transform to match CreateProductPayload structure
-      console.log('productData', productData);
-      console.log('productData.bundles===>', productData.bundles);
+      // console.log('productData', productData);
+      // console.log('productData.bundles===>', productData.bundles);
 
       product = {
         id: productData.id,
@@ -830,10 +830,10 @@ export class ProductService {
           where: { parent_product_id: productId },
         });
 
-        console.log('payload.bundle_items', payload.bundle_items);
+        // console.log('payload.bundle_items', payload.bundle_items);
 
         if (payload.bundle_items.length > 0) {
-          console.log('payload.bundle_items1', payload.bundle_items);
+          // console.log('payload.bundle_items1', payload.bundle_items);
           await tx.bundle.createMany({
             data: payload.bundle_items.map(item => ({
               parent_product_id: productId,
@@ -981,11 +981,11 @@ export class ProductService {
         }
       }
 
-      console.log('payload.product_time_slots', payload.product_time_slots);
+      // console.log('payload.product_time_slots', payload.product_time_slots);
 
       // Update product time slots
       if (payload.product_time_slots !== undefined) {
-        console.log('hit1===>', payload.product_time_slots);
+        // console.log('hit1===>', payload.product_time_slots);
         await tx.product_time_slot.updateMany({
           where: { product_id: productId },
           data: {
@@ -1001,7 +1001,7 @@ export class ProductService {
           //   // })),
           // });
           for (const tsr of payload.product_time_slots) {
-            console.log('hit2===>', tsr);
+            // console.log('hit2===>', tsr);
             await tx.product_time_slot.upsert({
               where: {
                 unique_product_time_slot: {
@@ -1112,7 +1112,7 @@ export class ProductService {
   }
 
   async getBundleItems(organization_id: string, product_id?: number) {
-    console.log('product_id', product_id);
+    // console.log('product_id', product_id);
 
     const bundleItems = await prisma.product.findMany({
       where: {

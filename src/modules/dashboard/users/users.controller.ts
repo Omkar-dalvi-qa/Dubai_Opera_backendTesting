@@ -104,4 +104,17 @@ export class UsersController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async resetPassword(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { password } = req.body;
+      const organization_id = req.user.organization.id;
+      const result = await usersService.resetUserPassword(String(id), password, organization_id);
+      res.success(result, result.message);
+    } catch (error) {
+      console.log("resetPassword error:", error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }
