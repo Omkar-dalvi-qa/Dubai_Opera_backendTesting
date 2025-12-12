@@ -591,6 +591,7 @@ model users {
   reservations             reservation[]
   transactionMasters       transaction_master[]
   loyaltyManualAdjustments loyalty_manual_adjustment[]
+  offersLogs               offers_log[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -929,6 +930,7 @@ model tax_type {
   sub_location_tax_types  sub_location_tax_type[]
   organization_tax_types  organization_tax_type[]
   business_unit_tax_types business_unit_tax_type[]
+  reservationItemTaxes    reservation_item_tax[]
 
   @@unique([name, code, is_deleted])
 }
@@ -1285,6 +1287,7 @@ model product {
   product_addon           product_addon[]
   prices                  product_price[]
   productCategories       product_category[]
+  offersLogs              offers_log[]
 
   attribute_value attribute_value[]
 
@@ -1686,6 +1689,7 @@ model reservation {
 
   reservation_items reservation_item[]
   transactions      transaction_master[]
+  offers_logs       offers_log[]
 }
 
 model reservation_item {
@@ -1705,6 +1709,8 @@ model reservation_item {
   ticket_type_id String
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
+  is_tax_exclusive Boolean @default(false)
+
   quantity    Int
   unit_price  Decimal  @db.Decimal(10, 2)
   tax_amount  Decimal? @db.Decimal(10, 2)
@@ -1716,8 +1722,29 @@ model reservation_item {
   updated_at DateTime @updatedAt
 
   // product     product     @relation(fields: [product_id], references: [id])
+  reservationItemTaxes reservation_item_tax[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id], name: "reservation_item_unique")
+}
+
+model reservation_item_tax {
+  id                  String           @id @default(uuid())
+  reservation_item_id String
+  reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+
+  tax_type_id String?
+  tax_type    tax_type? @relation(fields: [tax_type_id], references: [id])
+
+  tax_nature TaxType?
+  tax_value  Decimal? @db.Decimal(10, 2)
+  tax_amount Decimal? @db.Decimal(10, 2)
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([reservation_item_id, tax_type_id], name: "reservation_item_tax_unique")
 }
 
 // =======================================================
@@ -2610,6 +2637,59 @@ model voucher_notification_recipients {
 
   voucher  voucher   @relation(fields: [voucher_id], references: [id])
   customer customer? @relation(fields: [customer_id], references: [id])
+}
+
+model voucher_bank_offer {
+  id            Int      @id @default(autoincrement())
+  voucher_id    Int
+  bank_offer_id String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  voucher    voucher    @relation(fields: [voucher_id], references: [id])
+  bank_offer bank_offer @relation(fields: [bank_offer_id], references: [id])
+}
+
+model offers_log {
+  id             Int  @id @default(autoincrement())
+  reservation_id Int
+  voucher_id     Int
+  product_id     Int?
+
+  // Customer details
+  customer_name String?
+  email         String?
+  phone         String?
+
+  // POS user details
+  pos_user_id   String
+  pos_user_name String?
+
+  // Offer details
+  offer_code      String
+  offer_name      String
+  value_type      String?
+  discount_amount Decimal @default(0) @db.Decimal(10, 2)
+
+  // Booking status
+  booking_status String @default("PENDING") // PENDING, APPLIED, CANCELLED, FAILED
+
+  // Additional metadata
+  metadata Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  reservation reservation @relation(fields: [reservation_id], references: [id])
+  voucher     voucher     @relation(fields: [voucher_id], references: [id])
+  product     product?    @relation(fields: [product_id], references: [id])
+  pos_user    users       @relation(fields: [pos_user_id], references: [id])
+
+  @@index([reservation_id])
+  @@index([voucher_id])
+  @@index([booking_status])
 }
 
 // =======================================================
