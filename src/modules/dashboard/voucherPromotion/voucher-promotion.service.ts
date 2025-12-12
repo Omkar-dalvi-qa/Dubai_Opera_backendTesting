@@ -1006,10 +1006,34 @@ export class VoucherPromotionService {
 
       // Update bank offers
       if (payload.bank_offers !== undefined) {
-        // Remove all previous bank offers
-        await tx.voucher_bank_offer.deleteMany({
+        // Get all existing bank offers to delete related records
+        const existingOffers = await tx.voucher_bank_offer.findMany({
           where: { voucher_id: id },
         });
+
+        // Delete child records first (to avoid foreign key constraint violations)
+        if (existingOffers.length > 0) {
+          const offerIds = existingOffers.map((o) => o.id);
+
+          // Delete BIN ranges
+          await tx.voucher_bank_offer_bin_range.deleteMany({
+            where: {
+              voucher_bank_offer_id: { in: offerIds },
+            },
+          });
+
+          // Delete card networks
+          await tx.voucher_bank_offer_card_network.deleteMany({
+            where: {
+              voucher_bank_offer_id: { in: offerIds },
+            },
+          });
+
+          // Delete parent bank offers
+          await tx.voucher_bank_offer.deleteMany({
+            where: { voucher_id: id },
+          });
+        }
 
         // Create new bank offers from array
         if (payload.bank_offers && payload.bank_offers.length > 0) {
