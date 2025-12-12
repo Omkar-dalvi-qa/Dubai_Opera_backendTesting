@@ -87,5 +87,4 @@ router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
 
-
 export default router;
