@@ -187,11 +187,6 @@ export class VoucherPromotionService {
             organization_id: organization,
           },
         },
-        voucherProducts: {
-          where: {
-            product_id: { in: productIds },
-          },
-        },
       },
     });
 

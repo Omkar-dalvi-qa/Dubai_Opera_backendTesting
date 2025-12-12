@@ -238,6 +238,7 @@ export const createVoucherPromotionBodySchema = Joi.object({
       'BXGY',
       'SPONSORED',
       'GIFT_CARD',
+      'BANK_OFFER',
     )
     .optional()
     .messages({
@@ -437,10 +438,38 @@ export const createVoucherPromotionBodySchema = Joi.object({
   notifications: notificationSettingsSchema.optional(),
 
   // Bank Offers
-  bank_offer_ids: Joi.array().items(Joi.string().uuid()).min(0).optional().messages({
-    'array.base': 'bank_offer_ids must be an array',
-    'string.guid': 'bank_offer_ids must contain valid UUIDs',
-  }),
+  bank_offers: Joi.array()
+    .items(
+      Joi.object({
+        bank_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'bank_id must be a number',
+          'number.integer': 'bank_id must be an integer',
+          'number.positive': 'bank_id must be positive',
+          'any.required': 'bank_id is required',
+        }),
+        card_networks: Joi.array()
+          .items(Joi.number().integer().positive())
+          .min(0)
+          .optional()
+          .messages({
+            'array.base': 'card_networks must be an array',
+            'number.base': 'card_network_id must be a number',
+          }),
+        bin_range_ids: Joi.array()
+          .items(Joi.number().integer().positive())
+          .min(0)
+          .optional()
+          .messages({
+            'array.base': 'bin_range_ids must be an array',
+            'number.base': 'bin_range_id must be a number',
+          }),
+      })
+    )
+    .min(0)
+    .optional()
+    .messages({
+      'array.base': 'bank_offers must be an array',
+    }),
 })
   .or('type', 'voucher_type')
   .messages({

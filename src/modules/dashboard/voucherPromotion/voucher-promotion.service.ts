@@ -49,37 +49,37 @@ export class VoucherPromotionService {
       is_deleted: false,
       ...(isOrganizationUser(user.data_scope)
         ? {
-            voucherApplicabilities: {
-              some: {
-                organization_id: organization,
-              },
+          voucherApplicabilities: {
+            some: {
+              organization_id: organization,
             },
-          }
+          },
+        }
         : {}),
     };
 
     const selectFields = params.is_limited
       ? {
-          id: true,
-          code: true,
-          name: true,
-          voucher_type: true,
-          voucher_status: true,
-          created_at: true,
-        }
+        id: true,
+        code: true,
+        name: true,
+        voucher_type: true,
+        voucher_status: true,
+        created_at: true,
+      }
       : {
-          id: true,
-          code: true,
-          name: true,
-          description: true,
-          voucher_type: true,
-          voucher_status: true,
-          is_sponsored: true,
-          valid_from: true,
-          valid_until: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        code: true,
+        name: true,
+        description: true,
+        voucher_type: true,
+        voucher_status: true,
+        is_sponsored: true,
+        valid_from: true,
+        valid_until: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [vouchers, total] = await Promise.all([
       prisma.voucher.findMany({
@@ -272,17 +272,23 @@ export class VoucherPromotionService {
         voucherNotifications: true,
         voucherBankOffers: {
           include: {
-            bank_offer: {
+            bank: {
               select: {
                 id: true,
                 name: true,
+                code: true,
+              }
+            },
+            card_networks: {
+              select: {
+                card_network_id: true,
               },
             },
-          },
-        },
-        voucherProducts: {
-          select: {
-            product_id: true,
+            bin_ranges: {
+              select: {
+                bin_range_id: true,
+              },
+            },
           },
         },
       },
@@ -330,40 +336,44 @@ export class VoucherPromotionService {
       // Usage limits
       usage_limits: voucher.voucherUsageLimit[0]
         ? {
-            max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
-            max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
-            max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
-            max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
-            max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
-            max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
-            min_amount_per_redemption:
-              voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
-            min_tickets_per_redemption:
-              voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
-            allow_partial_redemption:
-              voucher.voucherUsageLimit[0].allow_partial_redemption || false,
-            combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
-            combinable_with_bank_offers:
-              voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
-          }
+          max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
+          max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
+          max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
+          max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
+          max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
+          max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
+          min_amount_per_redemption:
+            voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
+          min_tickets_per_redemption:
+            voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
+          allow_partial_redemption:
+            voucher.voucherUsageLimit[0].allow_partial_redemption || false,
+          combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
+          combinable_with_bank_offers:
+            voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
+        }
         : {
-            max_redemptions: null,
-            max_redemptions_per_day: null,
-            max_redemptions_per_week: null,
-            max_redemptions_per_month: null,
-            max_redemptions_per_year: null,
-            max_redemptions_per_user: null,
-            min_amount_per_redemption: null,
-            min_tickets_per_redemption: null,
-            allow_partial_redemption: false,
-            combinable_with_offers: false,
-            combinable_with_bank_offers: false,
-          },
+          max_redemptions: null,
+          max_redemptions_per_day: null,
+          max_redemptions_per_week: null,
+          max_redemptions_per_month: null,
+          max_redemptions_per_year: null,
+          max_redemptions_per_user: null,
+          min_amount_per_redemption: null,
+          min_tickets_per_redemption: null,
+          allow_partial_redemption: false,
+          combinable_with_offers: false,
+          combinable_with_bank_offers: false,
+        },
       applicability: this.transformApplicability(voucher.voucherApplicabilities),
       sponsors: voucher.voucherSponsors || [],
       notifications: voucher.voucherNotifications[0] || null,
-      bank_offer_ids: voucher.voucherBankOffers?.map(bo => bo.bank_offer_id) || [],
-      product_ids: voucher.voucherProducts?.map(vp => vp.product_id) || [],
+      bank_offers: voucher.voucherBankOffers.map(vbo => ({
+        bank_id: vbo.bank_id,
+        card_networks: vbo.card_networks?.map(cn => cn.card_network_id) || [],
+        bin_range_ids: vbo.bin_ranges?.map(br => br.bin_range_id) || [],
+      })),
+
     };
 
     return transformedVoucher;
@@ -414,12 +424,9 @@ export class VoucherPromotionService {
       usage_limits,
       sponsors,
       notifications,
-      bank_offer_ids,
-      product_ids,
+      bank_offers,
     } = payload;
 
-    console.log('applicability', applicability);
-    console.log('payload', payload);
 
     // Validate code uniqueness
     const existingVoucher = await prisma.voucher.findFirst({
@@ -678,37 +685,47 @@ export class VoucherPromotionService {
         });
       }
 
-      // Create bank offers
-      if (bank_offer_ids && bank_offer_ids.length > 0) {
-        await tx.voucher_bank_offer.createMany({
-          data: bank_offer_ids.map(bank_offer_id => ({
-            voucher_id: newVoucher.id,
-            bank_offer_id,
-          })),
-        });
-      }
 
-      // Create product associations
-      if (product_ids && product_ids.length > 0) {
-        await tx.voucher_products.createMany({
-          data: product_ids.map(product_id => ({
-            voucher_id: newVoucher.id,
-            product_id,
-          })),
-        });
-      }
+      //create Bank Offers
+      if (bank_offers && bank_offers.length > 0) {
+        for (const offer of bank_offers) {
+          if (offer.bank_id) {
+            const bankOffer = await tx.voucher_bank_offer.create({
+              data: {
+                voucher_id: newVoucher.id,
+                bank_id: offer.bank_id,
+              },
+            });
 
+            // Link bin ranges if provided
+            if (offer.bin_range_ids && offer.bin_range_ids.length) {
+              await tx.voucher_bank_offer_bin_range.createMany({
+                data: offer.bin_range_ids.map(id => ({
+                  voucher_bank_offer_id: bankOffer.id,
+                  bin_range_id: id,
+                })),
+              });
+            }
+
+            // Link card networks if provided
+            if (offer.card_networks && offer.card_networks.length) {
+              await tx.voucher_bank_offer_card_network.createMany({
+                data: offer.card_networks.map(networkId => ({
+                  voucher_bank_offer_id: bankOffer.id,
+                  card_network_id: Number(networkId),
+                })),
+              });
+            }
+          }
+        }
+      }
       return newVoucher;
     });
 
     return voucher;
   }
 
-  async updateVoucherPromotion(
-    id: number,
-    organizationId: string,
-    payload: UpdateVoucherPromotionPayload,
-  ) {
+  async updateVoucherPromotion(id: number, organizationId: string, payload: UpdateVoucherPromotionPayload) {
     // Check if voucher exists
     const existingVoucher = await prisma.voucher.findFirst({
       where: {
@@ -988,32 +1005,45 @@ export class VoucherPromotionService {
       }
 
       // Update bank offers
-      if (payload.bank_offer_ids !== undefined) {
+      if (payload.bank_offers !== undefined) {
+        // Remove all previous bank offers
         await tx.voucher_bank_offer.deleteMany({
           where: { voucher_id: id },
         });
-        if (payload.bank_offer_ids.length > 0) {
-          await tx.voucher_bank_offer.createMany({
-            data: payload.bank_offer_ids.map(bank_offer_id => ({
-              voucher_id: id,
-              bank_offer_id,
-            })),
-          });
-        }
-      }
 
-      // Update product associations
-      if (payload.product_ids !== undefined) {
-        await tx.voucher_products.deleteMany({
-          where: { voucher_id: id },
-        });
-        if (payload.product_ids.length > 0) {
-          await tx.voucher_products.createMany({
-            data: payload.product_ids.map(product_id => ({
-              voucher_id: id,
-              product_id,
-            })),
-          });
+        // Create new bank offers from array
+        if (payload.bank_offers && payload.bank_offers.length > 0) {
+          for (const offer of payload.bank_offers) {
+            if (offer.bank_id) {
+              // Create fresh bank offer
+              const bankOffer = await tx.voucher_bank_offer.create({
+                data: {
+                  voucher_id: id,
+                  bank_id: offer.bank_id,
+                },
+              });
+
+              // Recreate BIN_RANGE links (if provided)
+              if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
+                await tx.voucher_bank_offer_bin_range.createMany({
+                  data: offer.bin_range_ids.map((binId) => ({
+                    voucher_bank_offer_id: bankOffer.id,
+                    bin_range_id: binId,
+                  })),
+                });
+              }
+
+              // Recreate CARD Network links (if provided)
+              if (offer.card_networks && offer.card_networks.length > 0) {
+                await tx.voucher_bank_offer_card_network.createMany({
+                  data: offer.card_networks.map((networkId) => ({
+                    voucher_bank_offer_id: bankOffer.id,
+                    card_network_id: Number(networkId),
+                  })),
+                });
+              }
+            }
+          }
         }
       }
 
