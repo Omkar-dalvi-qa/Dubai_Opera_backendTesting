@@ -96,11 +96,11 @@ export const getAllUsersQuerySchema = Joi.object({
     'string.base': 'is_all must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'username:asc', 'username:desc', 'email:asc', 'email:desc', 'first_name:asc', 'first_name:desc', 'last_name:asc', 'last_name:desc', 'employee_id:asc', 'employee_id:desc')
+    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'username:asc', 'username:desc', 'email:asc', 'email:desc', 'first_name:asc', 'first_name:desc', 'last_name:asc', 'last_name:desc')
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, username, email, first_name, last_name, employee_id',
+      'any.only': 'sortBy must be one of: created_at, updated_at, username, email, first_name, last_name',
     }),
   organization_id: Joi.string()
     .uuid({ version: 'uuidv4' })
@@ -165,17 +165,6 @@ export const createUserBodySchema = Joi.object({
   }),
   date_of_birth: dateOrNull().optional(),
   date_of_joining: dateOrNull().optional(),
-  employee_id: stringOrNull().max(100).optional().messages({
-    'string.max': 'employee_id must not exceed 100 characters',
-  }),
-  employment_type_id: nullableUuidSchema.optional(),
-  designation_id: nullableUuidSchema.optional(),
-  department_id: nullableUuidSchema.optional(),
-  address: stringOrNull().max(500).optional().messages({
-    'string.max': 'address must not exceed 500 characters',
-  }),
-  city_id: nullableUuidSchema.optional(),
-  country_id: nullableUuidSchema.optional(),
   is_verified: Joi.boolean().default(false).messages({
     'boolean.base': 'is_verified must be a boolean',
   }),
@@ -227,17 +216,6 @@ export const updateUserBodySchema = Joi.object({
   }),
   date_of_birth: dateOrNull().optional(),
   date_of_joining: dateOrNull().optional(),
-  employee_id: stringOrNull().max(100).optional().messages({
-    'string.max': 'employee_id must not exceed 100 characters',
-  }),
-  employment_type_id: nullableUuidSchema.optional(),
-  designation_id: nullableUuidSchema.optional(),
-  department_id: nullableUuidSchema.optional(),
-  address: stringOrNull().max(500).optional().messages({
-    'string.max': 'address must not exceed 500 characters',
-  }),
-  city_id: nullableUuidSchema.optional(),
-  country_id: nullableUuidSchema.optional(),
   is_verified: Joi.boolean().optional().messages({
     'boolean.base': 'is_verified must be a boolean',
   }),

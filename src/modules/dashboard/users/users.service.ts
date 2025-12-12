@@ -20,44 +20,6 @@ export class UsersService {
     last_name: true,
     date_of_birth: true,
     date_of_joining: true,
-    employee_id: true,
-    employment_typeId: true,
-    employmentType: {
-      select: {
-        id: true,
-        name: true,
-      },
-    },
-    designation_id: true,
-    designation: {
-      select: {
-        id: true,
-        name: true,
-      },
-    },
-    department_id: true,
-    department: {
-      select: {
-        id: true,
-        name: true,
-      },
-    },
-    address: true,
-    city_id: true,
-    city: {
-      select: {
-        id: true,
-        name: true,
-      },
-    },
-    country_id: true,
-    country: {
-      select: {
-        id: true,
-        name: true,
-        code: true,
-      },
-    },
     organization_id: true,
     is_active: true,
     created_at: true,
@@ -93,8 +55,6 @@ export class UsersService {
         { field: 'mobile' },
         { field: 'first_name' },
         { field: 'last_name' },
-        { field: 'employee_id' },
-        { field: 'address' },
       ],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
@@ -110,7 +70,6 @@ export class UsersService {
         { key: 'mobile', field: 'mobile' },
         { key: 'first_name', field: 'first_name' },
         { key: 'last_name', field: 'last_name' },
-        { key: 'employee_id', field: 'employee_id' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.users,
@@ -198,13 +157,6 @@ export class UsersService {
         {
           key: 'last_name',
           title: 'Last Name',
-          type: 'text',
-          width: 150,
-          sortable: true,
-        },
-        {
-          key: 'employee_id',
-          title: 'Employee ID',
           type: 'text',
           width: 150,
           sortable: true,
@@ -333,13 +285,6 @@ export class UsersService {
       last_name,
       date_of_birth,
       date_of_joining,
-      employee_id,
-      employment_type_id,
-      designation_id,
-      department_id,
-      address,
-      city_id,
-      country_id,
       password,
       password_confirm,
       is_verified,
@@ -389,34 +334,6 @@ export class UsersService {
 
     if (date_of_joining !== undefined) {
       createData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
-    }
-
-    if (employee_id !== undefined) {
-      createData.employee_id = employee_id;
-    }
-
-    if (employment_type_id !== undefined) {
-      createData.employment_typeId = employment_type_id;
-    }
-
-    if (designation_id !== undefined) {
-      createData.designation_id = designation_id;
-    }
-
-    if (department_id !== undefined) {
-      createData.department_id = department_id;
-    }
-
-    if (address !== undefined) {
-      createData.address = address;
-    }
-
-    if (city_id !== undefined) {
-      createData.city_id = city_id;
-    }
-
-    if (country_id !== undefined) {
-      createData.country_id = country_id;
     }
 
     const transaction = await prisma.$transaction(async tx => {
@@ -516,13 +433,6 @@ export class UsersService {
       last_name,
       date_of_birth,
       date_of_joining,
-      employee_id,
-      employment_type_id,
-      designation_id,
-      department_id,
-      address,
-      city_id,
-      country_id,
       is_verified,
       is_active,
       meta,
@@ -593,34 +503,6 @@ export class UsersService {
 
     if (date_of_joining !== undefined) {
       updateData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
-    }
-
-    if (employee_id !== undefined) {
-      updateData.employee_id = employee_id;
-    }
-
-    if (employment_type_id !== undefined) {
-      updateData.employment_typeId = employment_type_id;
-    }
-
-    if (designation_id !== undefined) {
-      updateData.designation_id = designation_id;
-    }
-
-    if (department_id !== undefined) {
-      updateData.department_id = department_id;
-    }
-
-    if (address !== undefined) {
-      updateData.address = address;
-    }
-
-    if (city_id !== undefined) {
-      updateData.city_id = city_id;
-    }
-
-    if (country_id !== undefined) {
-      updateData.country_id = country_id;
     }
 
     if (password !== undefined) {

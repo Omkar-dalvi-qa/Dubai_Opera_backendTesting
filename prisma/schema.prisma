@@ -90,7 +90,6 @@ model country {
   locations            location[]
   countryDenominations country_denomination[]
   tokens               token[]
-  users                users[]
 
   @@unique([code, is_deleted])
 }
@@ -118,7 +117,6 @@ model city {
   organizations organization[]
   businessUnits business_unit[]
   locations     location[]
-  users         users[]
 }
 
 model languages {
@@ -447,7 +445,6 @@ model organization {
   voucherApplicabilities    voucher_applicability_scope[]
   designations              designation[]
   employmentTypes           employment_type[]
-  departments               department[]
   posSessions               pos_session[]
   tokens                    token[]
 }
@@ -482,21 +479,6 @@ model designation {
 }
 
 model employment_type {
-  id              String       @id @default(uuid())
-  organization_id String
-  organization    organization @relation(fields: [organization_id], references: [id])
-  name            String
-  description     String?      @db.Text
-  is_active       Boolean      @default(true)
-  is_deleted      Boolean      @default(false)
-  created_at      DateTime     @default(now())
-  updated_at      DateTime     @updatedAt
-  users           users[]
-
-  @@unique([organization_id, name, is_deleted])
-}
-
-model department {
   id              String       @id @default(uuid())
   organization_id String
   organization    organization @relation(fields: [organization_id], references: [id])
@@ -587,14 +569,6 @@ model users {
   organization             organization                 @relation(fields: [organization_id], references: [id])
   designation_id           String?
   designation              designation?                 @relation(fields: [designation_id], references: [id])
-  employee_id              String?
-  department_id            String?
-  department               department?                  @relation(fields: [department_id], references: [id])
-  address                  String?
-  city_id                  String?
-  city                     city?                        @relation(fields: [city_id], references: [id])
-  country_id               String?
-  country                  country?                     @relation(fields: [country_id], references: [id])
   is_active                Boolean                      @default(true)
   is_deleted               Boolean                      @default(false)
   created_at               DateTime                     @default(now())
