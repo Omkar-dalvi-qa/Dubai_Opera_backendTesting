@@ -30,6 +30,7 @@ import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
 import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
+import { seedCardNetworks } from './cardNetwork.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
@@ -47,6 +48,8 @@ async function runAllSeeds() {
     await seedTimezone();
 
     await seedTaxTypes();
+
+    await seedCardNetworks();
 
     await seedPaymentModes();
 
