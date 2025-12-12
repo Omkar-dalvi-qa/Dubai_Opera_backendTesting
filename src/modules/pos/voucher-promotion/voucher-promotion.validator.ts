@@ -18,11 +18,6 @@ export const applyVoucherSchema = Joi.object({
   voucher_code: Joi.string().optional().messages({
     'string.base': 'voucher_code must be a string',
   }),
-  product_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be positive',
-  }),
 })
   .or('voucher_id', 'voucher_code')
   .messages({
