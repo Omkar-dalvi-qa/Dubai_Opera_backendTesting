@@ -115,6 +115,7 @@ export class BookingService {
       let grand_total = 0;
 
       if (data.reservation_id) {
+        // if reservation id is provided, update the reservation
         const existingReservation = await tx.reservation.findFirst({
           where: {
             id: Number(data.reservation_id),
@@ -144,6 +145,7 @@ export class BookingService {
           },
         });
       } else {
+        // if reservation id is not provided, create a new reservation
         const orgRecord = await prisma.organization.findFirst({
           where: {
             id: organization,
@@ -183,19 +185,26 @@ export class BookingService {
 
       if (data.reservation_item) {
         const item = data.reservation_item;
+        // get the price of the item
         const { unit_price, venue, is_tax_inclusive } = await getPrice(
           item.schedule_id,
           item.ticket_class_id,
           item.ticket_type_id,
         );
 
+        console.log('unit_price', unit_price);
+        console.log('venue', venue);
+        console.log('is_tax_inclusive', is_tax_inclusive);
+
         let taxesArr: {
           tax_type_id: string;
           tax_type: string;
           tax_value: number;
           tax_name: string;
+          tax_amount?: number;
         }[] = [];
 
+        // if the product is not tax inclusive, get the taxes for the venue
         if (!is_tax_inclusive) {
           if (!venue?.id || !venue?.type) {
             throw new Error('Product venue not found');
@@ -227,6 +236,8 @@ export class BookingService {
                 tax_name: tax.tax_type.name,
               }));
 
+              console.log('businessUnitTaxes', taxes);
+
               taxesArr = taxes;
 
               break;
@@ -256,6 +267,8 @@ export class BookingService {
                 tax_value: tax.tax_type.value,
                 tax_name: tax.tax_type.name,
               }));
+
+              console.log('locationTaxes', taxes);
 
               taxesArr = taxes;
 
@@ -287,6 +300,8 @@ export class BookingService {
                 tax_name: tax.tax_type.name,
               }));
 
+              console.log('subLocationTaxes', taxes);
+
               taxesArr = taxes;
 
               break;
@@ -294,10 +309,30 @@ export class BookingService {
           }
         }
 
-        const totalPrice = unit_price ? unit_price * item.quantity : 0;
+        console.log('taxesArr', taxesArr);
+
+        // calculate the tax amount for each tax
+        if (taxesArr.length > 0) {
+          for (const tax of taxesArr) {
+            const taxAmount =
+              tax.tax_type === TaxType.PERCENTAGE
+                ? (tax.tax_value / 100) * (unit_price * item.quantity)
+                : tax.tax_value;
+
+            tax.tax_amount = taxAmount;
+          }
+        }
+
+        console.log('taxesArr after calculation', taxesArr);
+
+        const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
+
+        // calculate the total price of the item
+        const totalPrice = unit_price ? unit_price * item.quantity + totalTaxAmount : 0;
 
         console.log('totalPrice', totalPrice, typeof totalPrice);
 
+        // upsert the reservation item
         const reservationItem = await tx.reservation_item.upsert({
           where: {
             reservation_item_unique: {
@@ -312,6 +347,7 @@ export class BookingService {
             quantity: item.quantity,
             unit_price: unit_price,
             total_price: totalPrice,
+            tax_amount: totalTaxAmount,
             is_deleted: item.is_deleted,
           },
           create: {
@@ -323,6 +359,7 @@ export class BookingService {
             quantity: item.quantity,
             unit_price: unit_price,
             total_price: totalPrice,
+            tax_amount: totalTaxAmount,
             is_deleted: item.is_deleted,
           },
           select: {
@@ -330,19 +367,9 @@ export class BookingService {
           },
         });
 
-        // const taxesSummary: {
-        //   reservation_item_tax_id: string;
-        //   tax_name: string;
-        //   tax_amount: number;
-        // }[] = [];
-
-        if (taxesArr.length > 0) {
+        // if there are taxes, upsert the taxes for the reservation item
+        if (taxesArr.length > 0 && !is_tax_inclusive) {
           for (const tax of taxesArr) {
-            const taxAmount =
-              tax.tax_type === TaxType.PERCENTAGE
-                ? (tax.tax_value / 100) * unit_price
-                : tax.tax_value;
-
             // update tax amount in reservation item
             const updatedTax = await tx.reservation_item_tax.upsert({
               where: {
@@ -356,14 +383,14 @@ export class BookingService {
                 tax_type_id: tax.tax_type_id,
                 tax_nature: tax.tax_type as TaxType,
                 tax_value: tax.tax_value,
-                tax_amount: taxAmount,
+                tax_amount: tax.tax_amount,
               },
               update: {
                 tax_nature: tax.tax_type as TaxType,
                 tax_value: tax.tax_value,
                 is_active: true,
                 is_deleted: false,
-                tax_amount: taxAmount,
+                tax_amount: tax.tax_amount,
               },
               select: {
                 id: true,
@@ -375,7 +402,8 @@ export class BookingService {
 
             taxesSummary.push({
               reservation_item_tax_id: updatedTax.id,
-              tax_name: tax.tax_name,
+              tax_name:
+                tax.tax_name + ' - ' + tax.tax_value + (tax.tax_type === 'PERCENTAGE' ? '%' : ''),
               tax_amount: Number(updatedTax.tax_amount ?? 0),
             });
 
@@ -395,6 +423,7 @@ export class BookingService {
           }
         }
 
+        // get the reservation items
         const finalReservationItems = await tx.reservation_item.findMany({
           where: {
             reservation_id: final_reservation_id,
@@ -406,33 +435,26 @@ export class BookingService {
             unit_price: true,
             tax_amount: true,
             total_price: true,
-            reservationItemTaxes: {
-              where: {
-                is_deleted: false,
-                is_active: true,
-              },
-              select: {
-                tax_amount: true,
-              },
-            },
           },
         });
 
+        // calculate the sub total of the reservation
         sub_total = finalReservationItems.reduce(
-          (acc, item) => acc + (item.total_price ? Number(item.total_price) : 0),
-          0,
-        );
-        tax_amount = finalReservationItems.reduce(
           (acc, item) =>
-            acc +
-            (item.reservationItemTaxes.reduce(
-              (acc, tax) => acc + (tax.tax_amount ? Number(tax.tax_amount) : 0),
-              0,
-            ) ?? 0),
+            acc + (item.unit_price ? Number(item.unit_price) * Number(item.quantity) : 0),
           0,
         );
 
-        discount_amount = 0; // discount_amount is not stored at item level
+        // calculate the tax amount of the reservation
+        tax_amount = finalReservationItems.reduce(
+          (acc, item) => acc + (item.tax_amount ? Number(item.tax_amount) : 0),
+          0,
+        );
+
+        // calculate the discount amount of the reservation
+        discount_amount = 0;
+
+        // calculate the grand total of the reservation
         grand_total = sub_total + tax_amount - discount_amount;
 
         // Update reservation with calculated totals
@@ -452,7 +474,6 @@ export class BookingService {
       return {
         reservation_id: final_reservation_id,
         expire_date: expire_date,
-        time_to_expire: expire_date ? new Date(expire_date.getTime()) : null,
         summary: {
           sub_total: sub_total,
           taxes: taxesSummary,

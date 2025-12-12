@@ -287,7 +287,7 @@ WHERE s.product_id = ${product_id}
   AND DATE(s.date) = ${formatted};
 `;
 
-    console.log('schedules====>', schedules);
+    // console.log('schedules====>', schedules);
 
     const productTimeSlots = schedules.map(schedule => {
       return {
