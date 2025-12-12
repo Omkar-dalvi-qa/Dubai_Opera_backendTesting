@@ -46,6 +46,12 @@ router.get(
 );
 
 router.get(
+  '/ticket-types',
+  verifyUserToken,
+  productController.getTicketTypesByProducts,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({

@@ -37,17 +37,17 @@ export class TicketClassService {
 
     const selectFields = is_limited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : {
-        id: true,
-        name: true,
-        description: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          description: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [ticketClasses, total] = await Promise.all([
       prisma.ticket_class.findMany({
@@ -341,5 +341,96 @@ export class TicketClassService {
     });
 
     return deletedTicketClass;
+  }
+
+  /**
+   * Get ticket classes for a given ticket type
+   * Fetches ticket classes that are associated with the ticket type through:
+   * 1. Price card classes -> price card ticket types
+   * 2. Reservation items (direct relationship)
+   */
+  async getTicketClassesByTicketType(ticketTypeId: string, organizationId: string) {
+    if (!ticketTypeId) {
+      return [];
+    }
+
+    // Get ticket classes from price card ticket types
+    const priceCardClasses = await prisma.price_card_ticket_types.findMany({
+      where: {
+        ticket_type_id: ticketTypeId,
+        price_card_class: {
+          ticket_class: {
+            is_deleted: false,
+            is_active: true,
+            organization_id: organizationId,
+          },
+        },
+      },
+      select: {
+        price_card_class: {
+          select: {
+            ticket_class: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                is_active: true,
+              },
+            },
+          },
+        },
+      },
+      distinct: ['price_card_class_id'],
+    });
+
+    // Get ticket classes from reservation items
+    const reservationClasses = await prisma.reservation_item.findMany({
+      where: {
+        ticket_type_id: ticketTypeId,
+        reservation: {
+          is_deleted: false,
+        },
+      },
+      select: {
+        ticket_class_id: true,
+        ticket_class: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            is_active: true,
+          },
+        },
+      },
+      distinct: ['ticket_class_id'],
+    });
+
+    // Combine and deduplicate ticket classes
+    const ticketClassMap = new Map<string, any>();
+
+    // Add from price card classes
+    priceCardClasses.forEach(pctt => {
+      const ticketClass = pctt.price_card_class?.ticket_class;
+      if (ticketClass && ticketClass.is_active) {
+        ticketClassMap.set(ticketClass.id, {
+          id: ticketClass.id,
+          name: ticketClass.name,
+          description: ticketClass.description,
+        });
+      }
+    });
+
+    // Add from reservation items
+    reservationClasses.forEach(item => {
+      if (item.ticket_class && item.ticket_class.is_active) {
+        ticketClassMap.set(item.ticket_class.id, {
+          id: item.ticket_class.id,
+          name: item.ticket_class.name,
+          description: item.ticket_class.description,
+        });
+      }
+    });
+
+    return Array.from(ticketClassMap.values());
   }
 }

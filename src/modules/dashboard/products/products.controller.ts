@@ -152,4 +152,38 @@ export class ProductController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getTicketTypesByProducts(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { product_ids } = req.query;
+      const organization_id = req.user.data_scope.organization;
+
+      if (!product_ids) {
+        res.fail('product_ids is required');
+        return;
+      }
+
+      // Parse product_ids - can be comma-separated string or array
+      const productIdsArray = Array.isArray(product_ids)
+        ? product_ids.map((id) => Number(id))
+        : String(product_ids)
+            .split(',')
+            .map((id) => Number(id.trim()))
+            .filter((id) => !isNaN(id));
+
+      if (productIdsArray.length === 0) {
+        res.fail('At least one valid product_id is required');
+        return;
+      }
+
+      const ticketTypes = await productService.getTicketTypesByProducts(
+        productIdsArray,
+        organization_id,
+      );
+      res.success(ticketTypes, 'Ticket types fetched successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

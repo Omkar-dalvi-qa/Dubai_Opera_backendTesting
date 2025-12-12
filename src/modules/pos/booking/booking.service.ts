@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { reservation_status } from '@prisma/client';
+import { payment_status, reservation_status } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 
@@ -28,10 +28,10 @@ const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId:
     },
   });
 
-  return (
+  return Number(
     schedule?.price_card?.priceCardClasses
       .find(card => card.ticket_class_id === ticketClassId)
-      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0
+      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
   );
 };
 
@@ -46,6 +46,12 @@ export class BookingService {
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
       let expire_date = null;
+
+      let sub_total = 0;
+      let tax_amount = 0;
+      let discount_amount = 0;
+      let grand_total = 0;
+
       if (data.reservation_id) {
         const existingReservation = await tx.reservation.findFirst({
           where: {
@@ -115,7 +121,12 @@ export class BookingService {
           item.ticket_type_id,
         );
 
-        const totalPrice = unitPrice ?? 0 * item.quantity;
+        console.log('unitPrice', unitPrice, typeof unitPrice);
+        console.log('item.quantity', item.quantity, typeof item.quantity);
+
+        const totalPrice = unitPrice * item.quantity;
+
+        console.log('totalPrice', totalPrice, typeof totalPrice);
 
         await tx.reservation_item.upsert({
           where: {
@@ -143,6 +154,44 @@ export class BookingService {
             unit_price: unitPrice,
             total_price: totalPrice,
             is_deleted: item.is_deleted,
+          },
+        });
+
+        const finalReservationItems = await tx.reservation_item.findMany({
+          where: {
+            reservation_id: final_reservation_id,
+            is_deleted: false,
+            is_active: true,
+          },
+          select: {
+            quantity: true,
+            unit_price: true,
+            tax_amount: true,
+            total_price: true,
+          },
+        });
+
+        sub_total = finalReservationItems.reduce(
+          (acc, item) => acc + (item.total_price ? Number(item.total_price) : 0),
+          0,
+        );
+        tax_amount = finalReservationItems.reduce(
+          (acc, item) => acc + (item.tax_amount ? Number(item.tax_amount) : 0),
+          0,
+        );
+        discount_amount = 0; // discount_amount is not stored at item level
+        grand_total = sub_total + tax_amount - discount_amount;
+
+        // Update reservation with calculated totals
+        await tx.reservation.update({
+          where: {
+            id: final_reservation_id,
+          },
+          data: {
+            sub_total: sub_total,
+            tax_amount: tax_amount,
+            discount_amount: discount_amount,
+            grand_total: grand_total,
           },
         });
       }
@@ -219,15 +268,15 @@ export class BookingService {
   }
 
   async cancelReservation(reservationId: number): Promise<any> {
-    const currentDate = new Date();
+    // const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        expires_at: {
-          gte: currentDate,
-        },
+        // expires_at: {
+        //   gte: currentDate,
+        // },
       },
       select: {
         id: true,
@@ -286,7 +335,7 @@ export class BookingService {
     let customerId = null;
     const existingCustomer = await prisma.customer.findFirst({
       where: {
-        email: existingReservation.email,
+        email: payload.email,
         is_deleted: false,
         is_active: true,
       },
@@ -295,9 +344,9 @@ export class BookingService {
     if (!existingCustomer) {
       const newCustomer = await prisma.customer.create({
         data: {
-          email: existingReservation.email,
-          phone: existingReservation.phone,
-          name: existingReservation.customer_name ?? '',
+          email: payload.email,
+          phone: payload.phone,
+          name: payload.customer_name ?? '',
         },
       });
       customerId = newCustomer.id;
@@ -305,7 +354,7 @@ export class BookingService {
       customerId = existingCustomer.id;
     }
 
-    await prisma.transaction_master.create({
+    const transaction = await prisma.transaction_master.create({
       data: {
         reservation_id: reservationId,
         user_id: user.id,
@@ -319,7 +368,88 @@ export class BookingService {
         grand_total: existingReservation.grand_total,
         payment_date: currentDate,
         payment_notes: payload.payment_notes,
+        payment_status: payment_status.PAID,
       },
     });
+
+    return transaction;
+  }
+
+  async getBookingDetails(transaction_id: string): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transaction_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        sub_total: true,
+        tax_amount: true,
+        discount_amount: true,
+        grand_total: true,
+        customer: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        payment_mode: {
+          select: {
+            name: true,
+          },
+        },
+        reservation: {
+          select: {
+            reservation_items: {
+              select: {
+                product: {
+                  select: {
+                    name: true,
+                  },
+                },
+                ticket_class: {
+                  select: {
+                    name: true,
+                  },
+                },
+                ticket_type: {
+                  select: {
+                    name: true,
+                  },
+                },
+                quantity: true,
+                unit_price: true,
+                tax_amount: true,
+                total_price: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction not found');
+    }
+
+    const transformedTransaction = {
+      customer: existingTransaction.customer,
+      payment_mode: existingTransaction.payment_mode?.name,
+      sub_total: existingTransaction.sub_total,
+      tax_amount: existingTransaction.tax_amount,
+      discount_amount: existingTransaction.discount_amount,
+      grand_total: existingTransaction.grand_total,
+      reservation_items: existingTransaction.reservation?.reservation_items.map(item => ({
+        product: item.product.name,
+        ticket_class: item.ticket_class.name,
+        ticket_type: item.ticket_type.name,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+        total_price: item.total_price,
+      })),
+    };
+
+    return transformedTransaction;
   }
 }
