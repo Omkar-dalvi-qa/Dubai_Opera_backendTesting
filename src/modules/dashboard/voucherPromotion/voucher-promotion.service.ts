@@ -49,37 +49,37 @@ export class VoucherPromotionService {
       is_deleted: false,
       ...(isOrganizationUser(user.data_scope)
         ? {
-          voucherApplicabilities: {
-            some: {
-              organization_id: organization,
+            voucherApplicabilities: {
+              some: {
+                organization_id: organization,
+              },
             },
-          },
-        }
+          }
         : {}),
     };
 
     const selectFields = params.is_limited
       ? {
-        id: true,
-        code: true,
-        name: true,
-        voucher_type: true,
-        voucher_status: true,
-        created_at: true,
-      }
+          id: true,
+          code: true,
+          name: true,
+          voucher_type: true,
+          voucher_status: true,
+          created_at: true,
+        }
       : {
-        id: true,
-        code: true,
-        name: true,
-        description: true,
-        voucher_type: true,
-        voucher_status: true,
-        is_sponsored: true,
-        valid_from: true,
-        valid_until: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          voucher_type: true,
+          voucher_status: true,
+          is_sponsored: true,
+          valid_from: true,
+          valid_until: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [vouchers, total] = await Promise.all([
       prisma.voucher.findMany({
@@ -277,7 +277,7 @@ export class VoucherPromotionService {
                 id: true,
                 name: true,
                 code: true,
-              }
+              },
             },
             card_networks: {
               select: {
@@ -336,35 +336,35 @@ export class VoucherPromotionService {
       // Usage limits
       usage_limits: voucher.voucherUsageLimit[0]
         ? {
-          max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
-          max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
-          max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
-          max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
-          max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
-          max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
-          min_amount_per_redemption:
-            voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
-          min_tickets_per_redemption:
-            voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
-          allow_partial_redemption:
-            voucher.voucherUsageLimit[0].allow_partial_redemption || false,
-          combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
-          combinable_with_bank_offers:
-            voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
-        }
+            max_redemptions: voucher.voucherUsageLimit[0].max_redemptions,
+            max_redemptions_per_day: voucher.voucherUsageLimit[0].max_redemptions_per_day,
+            max_redemptions_per_week: voucher.voucherUsageLimit[0].max_redemptions_per_week,
+            max_redemptions_per_month: voucher.voucherUsageLimit[0].max_redemptions_per_month,
+            max_redemptions_per_year: voucher.voucherUsageLimit[0].max_redemptions_per_year,
+            max_redemptions_per_user: voucher.voucherUsageLimit[0].max_redemptions_per_user,
+            min_amount_per_redemption:
+              voucher.voucherUsageLimit[0].min_amount_per_redemption?.toString() || null,
+            min_tickets_per_redemption:
+              voucher.voucherUsageLimit[0].min_tickets_per_redemption || null,
+            allow_partial_redemption:
+              voucher.voucherUsageLimit[0].allow_partial_redemption || false,
+            combinable_with_offers: voucher.voucherUsageLimit[0].combinable_with_offers || false,
+            combinable_with_bank_offers:
+              voucher.voucherUsageLimit[0].combinable_with_bank_offers || false,
+          }
         : {
-          max_redemptions: null,
-          max_redemptions_per_day: null,
-          max_redemptions_per_week: null,
-          max_redemptions_per_month: null,
-          max_redemptions_per_year: null,
-          max_redemptions_per_user: null,
-          min_amount_per_redemption: null,
-          min_tickets_per_redemption: null,
-          allow_partial_redemption: false,
-          combinable_with_offers: false,
-          combinable_with_bank_offers: false,
-        },
+            max_redemptions: null,
+            max_redemptions_per_day: null,
+            max_redemptions_per_week: null,
+            max_redemptions_per_month: null,
+            max_redemptions_per_year: null,
+            max_redemptions_per_user: null,
+            min_amount_per_redemption: null,
+            min_tickets_per_redemption: null,
+            allow_partial_redemption: false,
+            combinable_with_offers: false,
+            combinable_with_bank_offers: false,
+          },
       applicability: this.transformApplicability(voucher.voucherApplicabilities),
       sponsors: voucher.voucherSponsors || [],
       notifications: voucher.voucherNotifications[0] || null,
@@ -373,7 +373,6 @@ export class VoucherPromotionService {
         card_networks: vbo.card_networks?.map(cn => cn.card_network_id) || [],
         bin_range_ids: vbo.bin_ranges?.map(br => br.bin_range_id) || [],
       })),
-
     };
 
     return transformedVoucher;
@@ -426,7 +425,6 @@ export class VoucherPromotionService {
       notifications,
       bank_offers,
     } = payload;
-
 
     // Validate code uniqueness
     const existingVoucher = await prisma.voucher.findFirst({
@@ -685,7 +683,6 @@ export class VoucherPromotionService {
         });
       }
 
-
       //create Bank Offers
       if (bank_offers && bank_offers.length > 0) {
         for (const offer of bank_offers) {
@@ -725,7 +722,11 @@ export class VoucherPromotionService {
     return voucher;
   }
 
-  async updateVoucherPromotion(id: number, organizationId: string, payload: UpdateVoucherPromotionPayload) {
+  async updateVoucherPromotion(
+    id: number,
+    organizationId: string,
+    payload: UpdateVoucherPromotionPayload,
+  ) {
     // Check if voucher exists
     const existingVoucher = await prisma.voucher.findFirst({
       where: {
@@ -1050,7 +1051,7 @@ export class VoucherPromotionService {
               // Recreate BIN_RANGE links (if provided)
               if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
                 await tx.voucher_bank_offer_bin_range.createMany({
-                  data: offer.bin_range_ids.map((binId) => ({
+                  data: offer.bin_range_ids.map(binId => ({
                     voucher_bank_offer_id: bankOffer.id,
                     bin_range_id: binId,
                   })),
@@ -1060,7 +1061,7 @@ export class VoucherPromotionService {
               // Recreate CARD Network links (if provided)
               if (offer.card_networks && offer.card_networks.length > 0) {
                 await tx.voucher_bank_offer_card_network.createMany({
-                  data: offer.card_networks.map((networkId) => ({
+                  data: offer.card_networks.map(networkId => ({
                     voucher_bank_offer_id: bankOffer.id,
                     card_network_id: Number(networkId),
                   })),
