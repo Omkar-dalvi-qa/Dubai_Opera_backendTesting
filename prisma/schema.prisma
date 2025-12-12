@@ -2411,6 +2411,7 @@ model voucher {
   voucherValidDays              voucher_valid_days[]
   voucherBlackoutDates          voucher_blackout_dates[]
   voucherBankOffers             voucher_bank_offer[]
+  offersLogs                    offers_log[]
 }
 
 model voucher_value_settings {
@@ -2637,17 +2638,6 @@ model voucher_notification_recipients {
 
   voucher  voucher   @relation(fields: [voucher_id], references: [id])
   customer customer? @relation(fields: [customer_id], references: [id])
-}
-
-model voucher_bank_offer {
-  id            Int      @id @default(autoincrement())
-  voucher_id    Int
-  bank_offer_id String
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
-
-  voucher    voucher    @relation(fields: [voucher_id], references: [id])
-  bank_offer bank_offer @relation(fields: [bank_offer_id], references: [id])
 }
 
 model offers_log {
