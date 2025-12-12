@@ -40,12 +40,21 @@ export interface CreateUserPayload {
   password_confirm?: string;
   email?: string | null;
   mobile?: string | null;
+  mobile_country_code?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   date_of_birth?: Date | string | null;
   date_of_joining?: Date | string | null;
   is_verified?: boolean;
   is_active?: boolean;
+  gender_id?: string | null;
+  employment_type_id?: string | null;
+  designation?: string | null;
+  employee_id?: string | null;
+  department?: string | null;
+  address?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
   meta?: Record<string, any> | typeof Prisma.JsonNull;
   expertise?: string[];
   data_scope?: {
@@ -74,12 +83,21 @@ export interface UpdateUserPayload {
   sub_location_id?: string | null;
   email?: string | null;
   mobile?: string | null;
+  mobile_country_code?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   date_of_birth?: Date | string | null;
   date_of_joining?: Date | string | null;
   is_verified?: boolean;
   is_active?: boolean;
+  gender_id?: string | null;
+  employment_type_id?: string | null;
+  designation?: string | null;
+  employee_id?: string | null;
+  department?: string | null;
+  address?: string | null;
+  city_id?: string | null;
+  country_id?: string | null;
   meta?: Record<string, any> | null;
   expertise?: string[];
   data_scope?: {

@@ -21,4 +21,41 @@ export class VoucherPromotionController {
       res.fail(error.message || 'Failed to fetch offers', 500);
     }
   }
+
+  async applyVoucher(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+
+      const result = await voucherPromotionService.applyVoucher(
+        {
+          reservation_id: Number(reservation_id),
+          voucher_id: req.body.voucher_id,
+          voucher_code: req.body.voucher_code,
+          product_id: req.body.product_id,
+        },
+        req.user,
+      );
+
+      res.success(result, result.message);
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to apply voucher', 500);
+    }
+  }
+
+  async removeVoucher(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+
+      const result = await voucherPromotionService.removeVoucher(
+        {
+          reservation_id: Number(reservation_id),
+        },
+        req.user,
+      );
+
+      res.success(result, result.message);
+    } catch (error: any) {
+      res.fail(error.message || 'Failed to remove voucher', 500);
+    }
+  }
 }

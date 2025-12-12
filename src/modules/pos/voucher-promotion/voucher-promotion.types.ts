@@ -2,6 +2,17 @@ export interface GetOffersParams {
   reservation_id: number;
 }
 
+export interface ProductApplicability {
+  product_id: number | null;
+  product_name?: string | null;
+  ticket_class_id: string | null;
+  ticket_class_name?: string | null;
+  ticket_type_id: string | null;
+  ticket_type_name?: string | null;
+  business_unit_id: string | null;
+  sale_channel_type_id: string | null;
+}
+
 export interface Offer {
   voucher_id: number;
   code: string;
@@ -19,4 +30,64 @@ export interface Offer {
   time_end: Date | null;
   value_type: string | null;
   is_sponsored: boolean;
+  applicability: ProductApplicability[];
+  valid_days: string[]; // Array of valid days (e.g., ['MON', 'TUE', 'WED'])
+  current_day: string | null; // Current day of the week (e.g., 'MON')
+}
+
+export interface ApplyVoucherPayload {
+  reservation_id: number;
+  voucher_id?: number;
+  voucher_code?: string;
+  product_id?: number;
+}
+
+export interface ApplyVoucherResponse {
+  success: boolean;
+  message: string;
+  discount_details: {
+    discount_amount: number;
+    value_type: string;
+    discount_basis: string; // 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY'
+    original_amount: number;
+    discounted_amount: number;
+    percentage?: number;
+    fixed_amount?: number;
+    max_discount_cap?: number;
+    min_transaction_amount?: number;
+  };
+  voucher_info: {
+    voucher_id: number;
+    voucher_code: string;
+    voucher_name: string;
+  };
+  reservation_info: {
+    reservation_id: number;
+    sub_total: number;
+    tax_amount: number;
+    discount_amount: number;
+    grand_total: number;
+  };
+}
+
+export interface RemoveVoucherPayload {
+  reservation_id: number;
+}
+
+export interface RemoveVoucherResponse {
+  success: boolean;
+  message: string;
+  reservation_info: {
+    reservation_id: number;
+    sub_total: number;
+    tax_amount: number;
+    discount_amount: number;
+    grand_total: number;
+  };
+  removed_voucher: {
+    voucher_id: number;
+    voucher_code: string;
+    voucher_name: string;
+    discount_amount: number;
+  };
 }
