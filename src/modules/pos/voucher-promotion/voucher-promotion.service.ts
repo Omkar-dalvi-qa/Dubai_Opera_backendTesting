@@ -612,7 +612,7 @@ export class VoucherPromotionService {
     params: ApplyVoucherPayload,
     user: AuthenticatedRequest['user'],
   ): Promise<ApplyVoucherResponse> {
-    const { reservation_id, voucher_id, voucher_code, product_id } = params;
+    const { reservation_id, voucher_id, voucher_code } = params;
     const { organization } = user.data_scope;
 
     if (!voucher_id && !voucher_code) {
@@ -706,6 +706,9 @@ export class VoucherPromotionService {
       const ticketTypeIds = [
         ...new Set(reservation.reservation_items.map(item => item.ticket_type_id)),
       ];
+
+      // Get product_id from reservation items (use first product if single, null if multiple different products)
+      const productIdForLog = productIds.length === 1 ? productIds[0] : null;
 
       // Build voucher query - support both voucher_id and voucher_code
       const voucherWhere: any = {
@@ -876,7 +879,7 @@ export class VoucherPromotionService {
         data: {
           reservation_id: reservation_id,
           voucher_id: voucher.id,
-          product_id: product_id || null,
+          product_id: productIdForLog,
           customer_name: reservation.customer_name || null,
           email: reservation.email || null,
           phone: reservation.phone || null,
