@@ -1,7 +1,35 @@
 import { prisma } from '@/config/prisma';
-import { payment_status, reservation_status } from '@prisma/client';
+import { payment_status, reservation_status, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
+
+const getLeafVenue = (
+  businessUnitId: string | null,
+  locationId: string | null,
+  subLocationId: string | null,
+): { id: string | null; type: VenueType | null } => {
+  if (!businessUnitId)
+    return {
+      id: null,
+      type: null,
+    };
+
+  if (subLocationId)
+    return {
+      id: subLocationId,
+      type: VenueType.SUB_LOCATION,
+    };
+  if (locationId)
+    return {
+      id: locationId,
+      type: VenueType.LOCATION,
+    };
+
+  return {
+    id: businessUnitId,
+    type: VenueType.BUSINESS_UNIT,
+  };
+};
 
 const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId: string) => {
   const schedule = await prisma.schedule.findFirst({
@@ -10,6 +38,13 @@ const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId:
       is_active: true,
     },
     select: {
+      product: {
+        select: {
+          business_unit_id: true,
+          location_id: true,
+          sub_location_id: true,
+        },
+      },
       price_card: {
         select: {
           priceCardClasses: {
@@ -27,6 +62,18 @@ const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId:
       },
     },
   });
+
+  const unitPrice = Number(
+    schedule?.price_card?.priceCardClasses
+      .find(card => card.ticket_class_id === ticketClassId)
+      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
+  );
+
+  const leafVenue = getLeafVenue(
+    schedule?.product?.business_unit_id ?? null,
+    schedule?.product?.location_id ?? null,
+    schedule?.product?.sub_location_id ?? null,
+  );
 
   return Number(
     schedule?.price_card?.priceCardClasses

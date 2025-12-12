@@ -931,6 +931,7 @@ model tax_type {
   sub_location_tax_types  sub_location_tax_type[]
   organization_tax_types  organization_tax_type[]
   business_unit_tax_types business_unit_tax_type[]
+  reservationItems        reservation_item[]
 
   @@unique([name, code, is_deleted])
 }
@@ -1711,6 +1712,14 @@ model reservation_item {
 
   ticket_type_id String
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
+
+  is_tax_exclusive Boolean @default(false)
+
+  tax_type_id String?
+  tax_type    tax_type? @relation(fields: [tax_type_id], references: [id])
+
+  tax_nature TaxType?
+  tax_value  Decimal? @db.Decimal(10, 2)
 
   quantity    Int
   unit_price  Decimal  @db.Decimal(10, 2)
