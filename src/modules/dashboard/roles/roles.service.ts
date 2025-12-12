@@ -127,20 +127,6 @@ export class RolesService {
           width: 150,
           sortable: true,
         },
-        {
-          key: 'created_at',
-          title: 'Created At',
-          type: 'date',
-          width: 150,
-          sortable: true,
-        },
-        {
-          key: 'updated_at',
-          title: 'Updated At',
-          type: 'date',
-          width: 150,
-          sortable: true,
-        },
       ],
       data: roles,
     };
@@ -161,6 +147,21 @@ export class RolesService {
             },
             include: {
               business_unit: true,
+              role_menu_access: {
+                where: {
+                  is_deleted: false,
+                  is_active: true,
+                },
+                include: {
+                  menu: {
+                    select: {
+                      id: true,
+                      path: true,
+                      label: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -170,18 +171,33 @@ export class RolesService {
         throw new Error('Role not found');
       }
 
-      // Create an array of objects with business_unit name (if present, otherwise null)
+      // Create an array of objects with business_unit name and permissions
       const business_units = roleData.business_unit_role_mapper.map((mapper) => {
-        if (mapper.business_unit && mapper.business_unit.name) {
-          return { name: mapper.business_unit.name, id: mapper.business_unit.id };
-        }
-        return { name: null };
+        const permissions = mapper.role_menu_access.map((access) => ({
+          menu_id: access.menu_id,
+          menu_path: access.menu.path,
+          menu_label: access.menu.label,
+          is_allowed: access.is_allowed,
+          can_read: access.can_read,
+          can_create: access.can_create,
+          can_update: access.can_update,
+          can_delete: access.can_delete,
+        }));
+
+        return {
+          id: mapper.business_unit?.id || null,
+          name: mapper.business_unit?.name || null,
+          permissions: permissions,
+        };
       });
 
       role = {
+        id: roleData.id,
         name: roleData.name,
         description: roleData.description,
         is_active: roleData.is_active,
+        created_at: roleData.created_at,
+        updated_at: roleData.updated_at,
         business_units: business_units
       };
     }
