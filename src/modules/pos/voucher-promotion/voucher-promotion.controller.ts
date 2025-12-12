@@ -31,7 +31,6 @@ export class VoucherPromotionController {
           reservation_id: Number(reservation_id),
           voucher_id: req.body.voucher_id,
           voucher_code: req.body.voucher_code,
-          product_id: req.body.product_id,
         },
         req.user,
       );

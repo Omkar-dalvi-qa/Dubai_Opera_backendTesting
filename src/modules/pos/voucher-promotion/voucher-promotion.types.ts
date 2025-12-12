@@ -39,7 +39,6 @@ export interface ApplyVoucherPayload {
   reservation_id: number;
   voucher_id?: number;
   voucher_code?: string;
-  product_id?: number;
 }
 
 export interface ApplyVoucherResponse {

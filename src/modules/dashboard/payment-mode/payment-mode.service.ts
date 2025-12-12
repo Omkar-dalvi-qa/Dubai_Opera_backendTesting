@@ -36,19 +36,19 @@ export class PaymentModeService {
 
     const selectFields = is_limited
       ? {
-          id: true,
-          name: true,
-          code: true,
-        }
+        id: true,
+        name: true,
+        code: true,
+      }
       : {
-          id: true,
-          name: true,
-          code: true,
-          description: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        code: true,
+        description: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [paymentModes, total] = await Promise.all([
       prisma.payment_mode.findMany({
@@ -269,17 +269,6 @@ export class PaymentModeService {
 
     if (transactionPaymentCount > 0) {
       throw new Error('Cannot delete payment mode as it is associated with transactions');
-    }
-
-    // Check if payment mode is used in any bank offers
-    const bankOfferCount = await prisma.bank_offer.count({
-      where: {
-        payment_mode_id: id,
-      },
-    });
-
-    if (bankOfferCount > 0) {
-      throw new Error('Cannot delete payment mode as it is associated with bank offers');
     }
 
     // Soft delete

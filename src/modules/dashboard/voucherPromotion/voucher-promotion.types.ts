@@ -8,7 +8,8 @@ export type VoucherType =
   | 'CORPORATE'
   | 'BXGY'
   | 'SPONSORED'
-  | 'GIFT_CARD';
+  | 'GIFT_CARD'
+  | 'BANK_OFFER';
 
 export type VoucherStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'REDEEMED';
 
@@ -89,6 +90,12 @@ export interface NotificationSettings {
   status?: $Enums.NotificationStatus;
 }
 
+export interface BankOfferDetails {
+  bank_id: number | null;
+  card_networks?: number[] | null;
+  bin_range_ids?: number[] | null;
+}
+
 export interface CreateVoucherPromotionPayload {
   // Basic Details
   code: string;
@@ -143,13 +150,11 @@ export interface CreateVoucherPromotionPayload {
   notifications?: NotificationSettings;
 
   // Bank Offers
-  bank_offer_ids?: string[];
+  bank_offers?: BankOfferDetails[];
 
-  // Products
-  product_ids?: number[];
 
   // Sponsored flag
   is_sponsored?: boolean;
 }
 
-export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> {}
+export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> { }
