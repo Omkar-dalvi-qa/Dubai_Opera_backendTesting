@@ -930,6 +930,7 @@ model tax_type {
   sub_location_tax_types  sub_location_tax_type[]
   organization_tax_types  organization_tax_type[]
   business_unit_tax_types business_unit_tax_type[]
+  reservationItems        reservation_item[]
 
   @@unique([name, code, is_deleted])
 }
@@ -1708,6 +1709,14 @@ model reservation_item {
 
   ticket_type_id String
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
+
+  is_tax_exclusive Boolean @default(false)
+
+  tax_type_id String?
+  tax_type    tax_type? @relation(fields: [tax_type_id], references: [id])
+
+  tax_nature TaxType?
+  tax_value  Decimal? @db.Decimal(10, 2)
 
   quantity    Int
   unit_price  Decimal  @db.Decimal(10, 2)
@@ -2517,29 +2526,29 @@ model voucher_applicability_scope {
 }
 
 model voucher_usage_limit {
-  id                          Int      @id @default(autoincrement())
-  voucher_id                  Int
+  id                       Int  @id @default(autoincrement())
+  voucher_id               Int
   //redemption limits
-  max_redemptions             Int?
-  max_redemptions_per_user    Int?
+  max_redemptions          Int?
+  max_redemptions_per_user Int?
 
   //time based limits
-  max_redemptions_per_day     Int?
-  max_redemptions_per_week    Int?
-  max_redemptions_per_month   Int?
-  max_redemptions_per_year    Int?
+  max_redemptions_per_day   Int?
+  max_redemptions_per_week  Int?
+  max_redemptions_per_month Int?
+  max_redemptions_per_year  Int?
 
   //per redemption limits
-  min_amount_per_redemption   Decimal? @db.Decimal(10, 2)
-  min_tickets_per_redemption  Int?
+  min_amount_per_redemption  Decimal? @db.Decimal(10, 2)
+  min_tickets_per_redemption Int?
 
   //options
-  allow_partial_redemption    Boolean  @default(false)
-  combinable_with_offers      Boolean  @default(false)
-  combinable_with_bank_offers Boolean  @default(false)
-  
-  created_at                  DateTime @default(now())
-  updated_at                  DateTime @updatedAt
+  allow_partial_redemption    Boolean @default(false)
+  combinable_with_offers      Boolean @default(false)
+  combinable_with_bank_offers Boolean @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   voucher voucher @relation(fields: [voucher_id], references: [id])
 }
