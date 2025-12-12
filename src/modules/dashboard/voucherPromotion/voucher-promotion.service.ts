@@ -557,7 +557,7 @@ export class VoucherPromotionService {
           name,
           description: description || null,
           voucher_type,
-          voucher_status: voucher_status || 'DRAFT',
+          voucher_status: voucher_status || 'ACTIVE',
           valid_from,
           valid_until,
           is_deleted: false,
