@@ -399,7 +399,7 @@ export class MenusService {
       },
     });
 
-    console.log('translations ====>', translations);
+    // console.log('translations ====>', translations);
 
     // Group menus by menu_group
     const menuGroupsMap = new Map<string, any>();
