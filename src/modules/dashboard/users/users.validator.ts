@@ -267,3 +267,15 @@ export const updateBookmarkBodySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const resetPasswordBodySchema = Joi.object({
+  password: passwordSchema.required(),
+  password_confirm: Joi.string()
+    .valid(Joi.ref('password'))
+    .required()
+    .messages({
+      'any.only': 'password_confirm must match password',
+      'any.required': 'password_confirm is required',
+      'string.empty': 'password_confirm cannot be empty',
+    }),
+}).options({ abortEarly: false });
+

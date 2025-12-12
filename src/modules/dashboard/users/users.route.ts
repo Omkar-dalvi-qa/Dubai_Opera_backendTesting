@@ -7,6 +7,7 @@ import {
   createUserBodySchema,
   updateUserBodySchema,
   updateBookmarkBodySchema,
+  resetPasswordBodySchema,
 } from './users.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
@@ -74,6 +75,16 @@ router.delete(
     params: userIdParamsSchema,
   }),
   usersController.deleteUser,
+);
+
+router.post(
+  '/:id/reset-password',
+  verifyUserToken,
+  validateRequest({
+    params: userIdParamsSchema,
+    body: resetPasswordBodySchema,
+  }),
+  usersController.resetPassword,
 );
 
 export default router;

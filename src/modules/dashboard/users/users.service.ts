@@ -915,4 +915,32 @@ export class UsersService {
     // Return updated bookmarks
     return this.getBookmark(userId);
   }
+
+  async resetUserPassword(id: string, password: string, organization_id: string) {
+    // Verify user exists and belongs to the organization
+    const user = await prisma.users.findFirst({
+      where: {
+        id,
+        organization_id,
+        is_deleted: false,
+      },
+    });
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    // Hash the new password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Update user password
+    await prisma.users.update({
+      where: { id },
+      data: {
+        password_hash: hashedPassword,
+      },
+    });
+
+    return { message: 'Password has been reset successfully' };
+  }
 }
