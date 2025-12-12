@@ -292,16 +292,6 @@ export class VoucherPromotionService {
               },
             },
           },
-          voucherProducts: {
-            include: {
-              product: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-            },
-          },
         },
       });
 
@@ -524,16 +514,6 @@ export class VoucherPromotionService {
             },
           },
         },
-        voucherProducts: {
-          include: {
-            product: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-        },
       },
     });
 
@@ -740,7 +720,6 @@ export class VoucherPromotionService {
               organization_id: organization,
             },
           },
-          voucherProducts: true,
           voucherUsageLimit: {
             take: 1,
           },
