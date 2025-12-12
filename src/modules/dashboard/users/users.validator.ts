@@ -157,6 +157,7 @@ export const createUserBodySchema = Joi.object({
   sub_location_id: nullableUuidSchema.optional(),
   email: emailSchema.optional(),
   mobile: mobileSchema.optional(),
+  mobile_country_code: stringOrNull().optional(),
   first_name: stringOrNull().max(100).optional().messages({
     'string.max': 'first_name must not exceed 100 characters',
   }),
@@ -171,6 +172,14 @@ export const createUserBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  gender_id: nullableUuidSchema.optional(),
+  employment_type_id: nullableUuidSchema.optional(),
+  designation: stringOrNull().optional(),
+  employee_id: stringOrNull().optional(),
+  department: stringOrNull().optional(),
+  address: stringOrNull().optional(),
+  city_id: nullableUuidSchema.optional(),
+  country_id: nullableUuidSchema.optional(),
   meta: Joi.object().allow(null).optional().messages({
     'object.base': 'meta must be an object',
   }),
@@ -208,6 +217,7 @@ export const updateUserBodySchema = Joi.object({
   // sub_location_id: nullableUuidSchema.optional(),
   email: emailSchema.optional(),
   mobile: mobileSchema.optional(),
+  mobile_country_code: stringOrNull().optional(),
   first_name: stringOrNull().max(100).optional().messages({
     'string.max': 'first_name must not exceed 100 characters',
   }),
@@ -222,6 +232,14 @@ export const updateUserBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  gender_id: nullableUuidSchema.optional(),
+  employment_type_id: nullableUuidSchema.optional(),
+  designation: stringOrNull().optional(),
+  employee_id: stringOrNull().optional(),
+  department: stringOrNull().optional(),
+  address: stringOrNull().optional(),
+  city_id: nullableUuidSchema.optional(),
+  country_id: nullableUuidSchema.optional(),
   meta: Joi.object().allow(null).optional().messages({
     'object.base': 'meta must be an object',
   }),

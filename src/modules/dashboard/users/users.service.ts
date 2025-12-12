@@ -22,8 +22,13 @@ export class UsersService {
     date_of_joining: true,
     organization_id: true,
     is_active: true,
+    is_verified: true,
     created_at: true,
     updated_at: true,
+    gender_id: true,
+    employment_typeId: true,
+    designation_id: true,
+    meta: true,
     role: {
       select: {
         id: true,
@@ -94,10 +99,44 @@ export class UsersService {
       prisma.users.count({ where }),
     ]);
 
-    const safeUsers = users.map((u: any) => {
-      const { password_hash, ...rest } = u;
-      return rest;
-    });
+    const safeUsers = await Promise.all(
+      users.map(async (u: any) => {
+        const { password_hash, meta, employment_typeId, designation_id, ...rest } = u;
+        
+        // Extract fields from meta JSON
+        const metaData = (meta as Record<string, any>) || {};
+        const employee_id = metaData['employee_id'] || null;
+        const department = metaData['department'] || null;
+        const address = metaData['address'] || null;
+        const city_id = metaData['city_id'] || null;
+        const country_id = metaData['country_id'] || null;
+        const mobile_country_code = metaData['mobile_country_code'] || null;
+        
+        // Get designation name if designation_id exists
+        let designation = null;
+        if (designation_id) {
+          const designationData = await prisma.designation.findUnique({
+            where: { id: designation_id },
+            select: { name: true },
+          });
+          designation = designationData?.name || null;
+        }
+        
+        return {
+          ...rest,
+          // Map camelCase to snake_case for frontend compatibility
+          employment_type_id: employment_typeId || null,
+          // Add extracted fields from meta
+          employee_id,
+          department,
+          address,
+          city_id,
+          country_id,
+          mobile_country_code,
+          designation,
+        };
+      })
+    );
 
     const dataToSend = {
       pageHeader: {
@@ -257,8 +296,38 @@ export class UsersService {
 
       // Remove nested mapping properties and add data_scope
       const { userBusinessUnitMaps, userExpertiseMappers, ...userWithoutMaps } = userData;
+      
+      // Extract fields from meta JSON
+      const meta = (userData.meta as Record<string, any>) || {};
+      const employee_id = meta['employee_id'] || null;
+      const department = meta['department'] || null;
+      const address = meta['address'] || null;
+      const city_id = meta['city_id'] || null;
+      const country_id = meta['country_id'] || null;
+      const mobile_country_code = meta['mobile_country_code'] || null;
+      
+      // Get designation name if designation_id exists
+      let designation = null;
+      if (userData.designation_id) {
+        const designationData = await prisma.designation.findUnique({
+          where: { id: userData.designation_id },
+          select: { name: true },
+        });
+        designation = designationData?.name || null;
+      }
+      
       user = {
         ...userWithoutMaps,
+        // Map camelCase to snake_case for frontend compatibility
+        employment_type_id: userData.employment_typeId || null,
+        // Add extracted fields from meta
+        employee_id,
+        department,
+        address,
+        city_id,
+        country_id,
+        mobile_country_code,
+        designation,
         data_scope,
         expertise: userExpertiseMappers.map(expertise => ({
           id: expertise.expertise.id,
@@ -281,6 +350,7 @@ export class UsersService {
       username,
       email,
       mobile,
+      mobile_country_code,
       first_name,
       last_name,
       date_of_birth,
@@ -289,6 +359,14 @@ export class UsersService {
       password_confirm,
       is_verified,
       is_active,
+      gender_id,
+      employment_type_id,
+      designation,
+      employee_id,
+      department,
+      address,
+      city_id,
+      country_id,
       meta,
       data_scope,
       expertise,
@@ -301,6 +379,7 @@ export class UsersService {
     const existingUser = await prisma.users.findFirst({
       where: {
         username,
+        organization_id,
         is_deleted: false,
       },
     });
@@ -310,6 +389,15 @@ export class UsersService {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Build meta object with fields that don't exist in schema
+    const metaData: Record<string, any> = meta ? { ...meta } : {};
+    if (employee_id !== undefined) metaData['employee_id'] = employee_id || null;
+    if (department !== undefined) metaData['department'] = department || null;
+    if (address !== undefined) metaData['address'] = address || null;
+    if (city_id !== undefined) metaData['city_id'] = city_id || null;
+    if (country_id !== undefined) metaData['country_id'] = country_id || null;
+    if (mobile_country_code !== undefined) metaData['mobile_country_code'] = mobile_country_code || null;
 
     const createData: any = {
       organization_id: organization_id,
@@ -324,8 +412,12 @@ export class UsersService {
       is_active: is_active ?? true,
     };
 
-    if (meta !== undefined) {
-      createData.meta = meta ?? Prisma.JsonNull;
+    if (gender_id !== undefined) {
+      createData.gender_id = gender_id || null;
+    }
+
+    if (employment_type_id !== undefined) {
+      createData.employment_typeId = employment_type_id || null;
     }
 
     if (date_of_birth !== undefined) {
@@ -336,7 +428,34 @@ export class UsersService {
       createData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
     }
 
+    // Set meta with all additional fields
+    createData.meta = Object.keys(metaData).length > 0 ? metaData : Prisma.JsonNull;
+
     const transaction = await prisma.$transaction(async tx => {
+      // Handle designation - find or create designation and use its ID
+      if (designation !== undefined && designation) {
+        const designationData = await tx.designation.findFirst({
+          where: {
+            name: designation.trim(),
+            organization_id,
+            is_deleted: false,
+          },
+        });
+
+        if (designationData) {
+          createData.designation_id = designationData.id;
+        } else {
+          // Create new designation if it doesn't exist
+          const newDesignation = await tx.designation.create({
+            data: {
+              name: designation.trim(),
+              organization_id,
+            },
+          });
+          createData.designation_id = newDesignation.id;
+        }
+      }
+
       const newUser = await tx.users.create({
         data: createData,
         select: this.userWithoutPassword,
@@ -429,12 +548,21 @@ export class UsersService {
       username,
       email,
       mobile,
+      mobile_country_code,
       first_name,
       last_name,
       date_of_birth,
       date_of_joining,
       is_verified,
       is_active,
+      gender_id,
+      employment_type_id,
+      designation,
+      employee_id,
+      department,
+      address,
+      city_id,
+      country_id,
       meta,
       expertise,
       data_scope,
@@ -517,12 +645,64 @@ export class UsersService {
       updateData.is_active = is_active;
     }
 
-    if (meta !== undefined) {
-      updateData.meta = meta ?? Prisma.JsonNull;
+    if (gender_id !== undefined) {
+      updateData.gender_id = gender_id || null;
     }
+
+    if (employment_type_id !== undefined) {
+      updateData.employment_typeId = employment_type_id || null;
+    }
+
+    // Build meta object - merge existing meta with new fields
+    const existingMeta = (existingUser.meta as Record<string, any>) || {};
+    const metaData: Record<string, any> = { ...existingMeta };
+    
+    // Update meta fields if provided
+    if (employee_id !== undefined) metaData['employee_id'] = employee_id || null;
+    if (department !== undefined) metaData['department'] = department || null;
+    if (address !== undefined) metaData['address'] = address || null;
+    if (city_id !== undefined) metaData['city_id'] = city_id || null;
+    if (country_id !== undefined) metaData['country_id'] = country_id || null;
+    if (mobile_country_code !== undefined) metaData['mobile_country_code'] = mobile_country_code || null;
+    
+    // If meta was explicitly provided, merge it (meta takes precedence)
+    if (meta !== undefined) {
+      Object.assign(metaData, meta || {});
+    }
+    
+    updateData.meta = Object.keys(metaData).length > 0 ? metaData : Prisma.JsonNull;
 
     // Use transaction to handle data_scope updates atomically
     const transaction = await prisma.$transaction(async tx => {
+      // Handle designation - find or create designation and use its ID
+      if (designation !== undefined) {
+        if (designation) {
+          const designationData = await tx.designation.findFirst({
+            where: {
+              name: designation.trim(),
+              organization_id,
+              is_deleted: false,
+            },
+          });
+
+          if (designationData) {
+            updateData.designation_id = designationData.id;
+          } else {
+            // Create new designation if it doesn't exist
+            const newDesignation = await tx.designation.create({
+              data: {
+                name: designation.trim(),
+                organization_id,
+              },
+            });
+            updateData.designation_id = newDesignation.id;
+          }
+        } else {
+          // If designation is empty string, set to null
+          updateData.designation_id = null;
+        }
+      }
+
       // Update user basic information
       const updatedUser = await tx.users.update({
         where: { id },
