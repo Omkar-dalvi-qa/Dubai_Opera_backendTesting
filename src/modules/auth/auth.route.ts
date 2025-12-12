@@ -46,5 +46,11 @@ router.post(
   authController.setUserActiveProperties,
 );
 
+router.post(
+  '/logout',
+  verifyUserToken,
+  authController.logout,
+);
+
 export default router;
 
