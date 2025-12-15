@@ -110,6 +110,7 @@ const applicabilityRuleSchema = Joi.object({
 });
 
 // Usage Limits Schema
+// Note: null, undefined, or 0 values are treated as unlimited (no limit)
 const usageLimitsSchema = Joi.object({
   max_redemptions: Joi.number().integer().min(0).allow(null).optional().messages({
     'number.base': 'max_redemptions must be a number',
@@ -437,7 +438,7 @@ export const createVoucherPromotionBodySchema = Joi.object({
   // Notifications
   notifications: notificationSettingsSchema.optional(),
 
-  // Bank Offers
+  // Bank Offers - required only when voucher_type is BANK_OFFER
   bank_offers: Joi.array()
     .items(
       Joi.object({
@@ -463,10 +464,28 @@ export const createVoucherPromotionBodySchema = Joi.object({
             'array.base': 'bin_range_ids must be an array',
             'number.base': 'bin_range_id must be a number',
           }),
-      })
+      }),
     )
-    .min(0)
+    .min(1)
+    .custom((value, helpers) => {
+      const { voucher_type, type } = helpers.state.ancestors[0];
+      const effectiveType = voucher_type || type;
+
+      if (effectiveType === 'BANK_OFFER') {
+        if (!value || value.length === 0) {
+          return helpers.error('any.required', {
+            message: 'bank_offers is required when voucher_type is BANK_OFFER',
+          });
+        }
+      } else if (value && value.length > 0) {
+        return helpers.error('any.custom', {
+          message: 'bank_offers can only be provided when voucher_type is BANK_OFFER',
+        });
+      }
+      return value;
+    })
     .optional()
+    .allow(null)
     .messages({
       'array.base': 'bank_offers must be an array',
     }),
