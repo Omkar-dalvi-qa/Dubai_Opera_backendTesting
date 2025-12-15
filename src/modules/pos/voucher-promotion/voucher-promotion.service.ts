@@ -846,10 +846,7 @@ export class VoucherPromotionService {
     return { offers };
   }
 
-  async applyVoucher(
-    params: ApplyVoucherPayload,
-    user: AuthenticatedRequest['user'],
-  ): Promise<ApplyVoucherResponse> {
+  async applyVoucher(params: ApplyVoucherPayload, user: AuthenticatedRequest['user']): Promise<ApplyVoucherResponse> {
     const { reservation_id, voucher_id, voucher_code } = params;
     const { organization } = user.data_scope;
 
@@ -1165,10 +1162,7 @@ export class VoucherPromotionService {
     });
   }
 
-  async removeVoucher(
-    params: RemoveVoucherPayload,
-    _user: AuthenticatedRequest['user'],
-  ): Promise<RemoveVoucherResponse> {
+  async removeVoucher(params: RemoveVoucherPayload, _user: AuthenticatedRequest['user']): Promise<RemoveVoucherResponse> {
     const { reservation_id } = params;
 
     return await prisma.$transaction(async tx => {

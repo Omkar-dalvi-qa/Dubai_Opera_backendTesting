@@ -1,5 +1,27 @@
 import Joi from 'joi';
 
+// Bank Offer Schema - matches validation from BankOfferTab.tsx
+export const bankOfferSchema = Joi.object({
+  bank_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'bank_id must be a number',
+    'number.integer': 'bank_id must be an integer',
+    'number.positive': 'bank_id must be positive',
+    'any.required': 'bank_id is required',
+  }),
+  card_networks: Joi.array().items(Joi.number().integer().positive()).min(0).optional().messages({
+    'array.base': 'card_networks must be an array',
+    'number.base': 'card_network_id must be a number',
+    'number.integer': 'card_network_id must be an integer',
+    'number.positive': 'card_network_id must be positive',
+  }),
+  bin_range_ids: Joi.array().items(Joi.number().integer().positive()).min(0).optional().messages({
+    'array.base': 'bin_range_ids must be an array',
+    'number.base': 'bin_range_id must be a number',
+    'number.integer': 'bin_range_id must be an integer',
+    'number.positive': 'bin_range_id must be positive',
+  }),
+});
+
 export const getOffersParamsSchema = Joi.object({
   reservation_id: Joi.number().integer().min(0).required().messages({
     'any.required': 'reservation_id is required',

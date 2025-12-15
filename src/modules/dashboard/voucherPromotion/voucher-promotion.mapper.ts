@@ -167,15 +167,34 @@ export function mapUsageLimits(usageLimits: {
   combinable_with_offers: boolean;
   combinable_with_bank_offers: boolean;
 } {
+  // Helper function to convert 0 to null (treat 0 as unlimited/no limit)
+  const normalizeLimit = (value: number | null | undefined): number | null => {
+    if (value === null || value === undefined || value === 0) {
+      return null; // null/undefined/0 means unlimited/no limit
+    }
+    return value;
+  };
+
+  // Helper function to normalize minimum values (0 means no minimum)
+  const normalizeMinValue = (value: number | null | undefined): number | null => {
+    if (value === null || value === undefined || value === 0) {
+      return null; // null/undefined/0 means no minimum requirement
+    }
+    return value;
+  };
+
   return {
-    max_redemptions: usageLimits.max_redemptions ?? null,
-    max_redemptions_per_day: usageLimits.max_redemptions_per_day ?? null,
-    max_redemptions_per_week: usageLimits.max_redemptions_per_week ?? null,
-    max_redemptions_per_month: usageLimits.max_redemptions_per_month ?? null,
-    max_redemptions_per_year: usageLimits.max_redemptions_per_year ?? null,
-    max_redemptions_per_user: usageLimits.max_redemptions_per_user ?? null,
-    min_amount_per_redemption: mapAmount(usageLimits.min_amount_per_redemption),
-    min_tickets_per_redemption: usageLimits.min_tickets_per_redemption ?? null,
+    max_redemptions: normalizeLimit(usageLimits.max_redemptions),
+    max_redemptions_per_day: normalizeLimit(usageLimits.max_redemptions_per_day),
+    max_redemptions_per_week: normalizeLimit(usageLimits.max_redemptions_per_week),
+    max_redemptions_per_month: normalizeLimit(usageLimits.max_redemptions_per_month),
+    max_redemptions_per_year: normalizeLimit(usageLimits.max_redemptions_per_year),
+    max_redemptions_per_user: normalizeLimit(usageLimits.max_redemptions_per_user),
+    min_amount_per_redemption:
+      usageLimits.min_amount_per_redemption && usageLimits.min_amount_per_redemption !== 0
+        ? mapAmount(usageLimits.min_amount_per_redemption)
+        : null,
+    min_tickets_per_redemption: normalizeMinValue(usageLimits.min_tickets_per_redemption),
     allow_partial_redemption: usageLimits.allow_partial_redemption ?? false,
     combinable_with_offers: usageLimits.combinable_with_offers ?? false,
     combinable_with_bank_offers: usageLimits.combinable_with_bank_offers ?? false,
