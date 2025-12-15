@@ -16,6 +16,30 @@ export interface SaleChannel {
   updated_at: Date;
 }
 
+export interface SalesChannelSettings {
+  // Allowed days of week (e.g. ['MON','TUE',...])
+  allowed_days_of_week?: string[] | null;
+
+  // Date range restrictions (YYYY-MM-DD or ISO strings)
+  sales_start_date?: string | Date | null;
+  sales_end_date?: string | Date | null;
+  grace_period_after_end_date?: number | null;
+
+  // Time-of-day restrictions (HH:mm or HH:mm:ss)
+  start_time?: string | null;
+  end_time?: string | null;
+
+  // Quantity restrictions
+  daily_ticket_cap?: number | null;
+  weekly_ticket_cap?: number | null;
+  monthly_ticket_cap?: number | null;
+  yearly_ticket_cap?: number | null;
+  total_ticket_cap?: number | null;
+
+  // Discount rules
+  allow_voucher_promotions?: boolean;
+}
+
 export interface CreateSalesChannelPayload {
   name: string;
   code: string;
@@ -42,6 +66,9 @@ export interface CreateSalesChannelPayload {
     price_card_id: string;
     is_active?: boolean;
   }[];
+
+  // Settings tab
+  settings?: SalesChannelSettings;
 }
 
 export interface UpdateSalesChannelPayload {
@@ -70,4 +97,7 @@ export interface UpdateSalesChannelPayload {
     price_card_id: string;
     is_active?: boolean;
   }[];
+
+  // Settings tab
+  settings?: SalesChannelSettings;
 }

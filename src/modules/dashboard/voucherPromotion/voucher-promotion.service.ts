@@ -464,7 +464,7 @@ export class VoucherPromotionService {
 
         // Validate card networks if provided
         if (offer.card_networks && offer.card_networks.length > 0) {
-          const bankCardNetworks = await prisma.bank_card_network.findMany({
+          const bankCardNetworks = await prisma.bank_card_networks.findMany({
             where: {
               bank_id: offer.bank_id,
               card_network_id: { in: offer.card_networks },
@@ -480,7 +480,7 @@ export class VoucherPromotionService {
 
         // Validate bin ranges if provided
         if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
-          const binRanges = await prisma.bin_range.findMany({
+          const binRanges = await prisma.bank_bin_ranges.findMany({
             where: {
               id: { in: offer.bin_range_ids },
               bank_id: offer.bank_id,
@@ -852,7 +852,7 @@ export class VoucherPromotionService {
 
           // Validate card networks if provided
           if (offer.card_networks && offer.card_networks.length > 0) {
-            const bankCardNetworks = await prisma.bank_card_network.findMany({
+            const bankCardNetworks = await prisma.bank_card_networks.findMany({
               where: {
                 bank_id: offer.bank_id,
                 card_network_id: { in: offer.card_networks },
@@ -868,7 +868,7 @@ export class VoucherPromotionService {
 
           // Validate bin ranges if provided
           if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
-            const binRanges = await prisma.bin_range.findMany({
+            const binRanges = await prisma.bank_bin_ranges.findMany({
               where: {
                 id: { in: offer.bin_range_ids },
                 bank_id: offer.bank_id,

@@ -1,10 +1,8 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
 export const getAllSaleChannelsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -28,7 +26,18 @@ export const getAllSaleChannelsQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc', 'is_active:asc', 'is_active:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'code:asc',
+      'code:desc',
+      'is_active:asc',
+      'is_active:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -44,17 +53,11 @@ export const getAllSaleChannelsQuerySchema = Joi.object({
 });
 
 export const saleChannelIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'sale channel id is required',
-      'string.empty': 'sale channel id cannot be empty',
-      'alternatives.match': 'sale channel id must be a valid UUID or "new"',
-    }),
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'sale channel id is required',
+    'string.empty': 'sale channel id cannot be empty',
+    'alternatives.match': 'sale channel id must be a valid UUID or "new"',
+  }),
 });
 
 const tokenSchema = Joi.object({
@@ -99,6 +102,76 @@ const productPriceSchema = Joi.object({
   is_active: Joi.boolean().optional(),
 });
 
+// Settings schema for Sales Channel Settings tab
+const settingsSchema = Joi.object({
+  // Allowed days of week
+  allowed_days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'allowed_days_of_week must be an array',
+    }),
+
+  // Date range restrictions
+  sales_start_date: Joi.date().optional().allow(null),
+  sales_end_date: Joi.date().optional().allow(null),
+  grace_period_after_end_date: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'grace_period_after_end_date must be a number',
+    'number.integer': 'grace_period_after_end_date must be an integer',
+    'number.min': 'grace_period_after_end_date must be at least 0',
+  }),
+
+  // Time-of-day restrictions (HH:mm or HH:mm:ss)
+  start_time: Joi.string()
+    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$/)
+    .optional()
+    .allow(null, '')
+    .messages({
+      'string.pattern.base': 'start_time must be in HH:mm or HH:mm:ss format',
+    }),
+  end_time: Joi.string()
+    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$/)
+    .optional()
+    .allow(null, '')
+    .messages({
+      'string.pattern.base': 'end_time must be in HH:mm or HH:mm:ss format',
+    }),
+
+  // Quantity restrictions
+  daily_ticket_cap: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'daily_ticket_cap must be a number',
+    'number.integer': 'daily_ticket_cap must be an integer',
+    'number.min': 'daily_ticket_cap must be at least 0',
+  }),
+  weekly_ticket_cap: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'weekly_ticket_cap must be a number',
+    'number.integer': 'weekly_ticket_cap must be an integer',
+    'number.min': 'weekly_ticket_cap must be at least 0',
+  }),
+  monthly_ticket_cap: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'monthly_ticket_cap must be a number',
+    'number.integer': 'monthly_ticket_cap must be an integer',
+    'number.min': 'monthly_ticket_cap must be at least 0',
+  }),
+  yearly_ticket_cap: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'yearly_ticket_cap must be a number',
+    'number.integer': 'yearly_ticket_cap must be an integer',
+    'number.min': 'yearly_ticket_cap must be at least 0',
+  }),
+  total_ticket_cap: Joi.number().integer().min(0).optional().allow(null).messages({
+    'number.base': 'total_ticket_cap must be a number',
+    'number.integer': 'total_ticket_cap must be an integer',
+    'number.min': 'total_ticket_cap must be at least 0',
+  }),
+
+  // Discount rules
+  allow_voucher_promotions: Joi.boolean().optional().messages({
+    'boolean.base': 'allow_voucher_promotions must be a boolean',
+  }),
+});
+
 export const createSaleChannelBodySchema = Joi.object({
   name: Joi.string().min(2).max(255).required().messages({
     'string.base': 'name must be a string',
@@ -135,6 +208,7 @@ export const createSaleChannelBodySchema = Joi.object({
   tokens: Joi.array().items(tokenSchema).min(0).optional(),
   sale_channel_group: Joi.array().items(saleChannelGroupSchema).min(0).optional(),
   product_price: Joi.array().items(productPriceSchema).min(0).optional(),
+  settings: settingsSchema.optional(),
 }).options({ abortEarly: false });
 
 export const updateSaleChannelBodySchema = Joi.object({
@@ -167,10 +241,10 @@ export const updateSaleChannelBodySchema = Joi.object({
   tokens: Joi.array().items(tokenSchema).min(0).optional(),
   sale_channel_group: Joi.array().items(saleChannelGroupSchema).min(0).optional(),
   product_price: Joi.array().items(productPriceSchema).min(0).optional(),
+  settings: settingsSchema.optional(),
 })
   .min(1)
   .messages({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

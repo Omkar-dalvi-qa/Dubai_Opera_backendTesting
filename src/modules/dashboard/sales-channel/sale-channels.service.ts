@@ -255,6 +255,7 @@ export class SaleChannelService {
               },
             },
           },
+          settings: true,
         },
       });
 
@@ -288,6 +289,29 @@ export class SaleChannelService {
           price_card_id: pp.price_card_id,
           is_active: pp.is_active,
         })),
+        settings: saleChannelData.settings
+          ? {
+              allowed_days_of_week:
+                (saleChannelData.settings.allowed_days_of_week as string[]) || null,
+              // Convert Date objects from DB into YYYY-MM-DD strings for the date inputs
+              sales_start_date: saleChannelData.settings.sales_start_date
+                ? saleChannelData.settings.sales_start_date.toISOString().slice(0, 10)
+                : null,
+              sales_end_date: saleChannelData.settings.sales_end_date
+                ? saleChannelData.settings.sales_end_date.toISOString().slice(0, 10)
+                : null,
+              grace_period_after_end_date:
+                saleChannelData.settings.grace_period_after_end_date ?? null,
+              start_time: saleChannelData.settings.start_time || null,
+              end_time: saleChannelData.settings.end_time || null,
+              daily_ticket_cap: saleChannelData.settings.daily_ticket_cap ?? null,
+              weekly_ticket_cap: saleChannelData.settings.weekly_ticket_cap ?? null,
+              monthly_ticket_cap: saleChannelData.settings.monthly_ticket_cap ?? null,
+              yearly_ticket_cap: saleChannelData.settings.yearly_ticket_cap ?? null,
+              total_ticket_cap: saleChannelData.settings.total_ticket_cap ?? null,
+              allow_voucher_promotions: saleChannelData.settings.allow_voucher_promotions ?? false,
+            }
+          : undefined,
       };
     }
 
@@ -307,6 +331,7 @@ export class SaleChannelService {
       tokens,
       sale_channel_group,
       product_price,
+      settings,
     } = payload;
 
     // Validate that sale channel type exists
@@ -452,6 +477,49 @@ export class SaleChannelService {
         });
       }
 
+      // Create settings if provided
+      if (settings) {
+        const hasAnySetting =
+          (settings.allowed_days_of_week && settings.allowed_days_of_week.length > 0) ||
+          settings.sales_start_date ||
+          settings.sales_end_date ||
+          settings.grace_period_after_end_date !== undefined ||
+          settings.start_time ||
+          settings.end_time ||
+          settings.daily_ticket_cap !== undefined ||
+          settings.weekly_ticket_cap !== undefined ||
+          settings.monthly_ticket_cap !== undefined ||
+          settings.yearly_ticket_cap !== undefined ||
+          settings.total_ticket_cap !== undefined ||
+          settings.allow_voucher_promotions !== undefined;
+
+        if (hasAnySetting) {
+          await tx.sale_channel_settings.create({
+            data: {
+              sale_channel_id: saleChannel.id,
+              // Prisma JSON field expects NullableJsonNullValueInput | InputJsonValue | undefined
+              // Use undefined instead of null to satisfy the type and omit the field when not provided.
+              allowed_days_of_week: settings.allowed_days_of_week ?? undefined,
+              sales_start_date: settings.sales_start_date
+                ? new Date(settings.sales_start_date)
+                : null,
+              sales_end_date: settings.sales_end_date ? new Date(settings.sales_end_date) : null,
+              grace_period_after_end_date: settings.grace_period_after_end_date ?? null,
+              start_time: settings.start_time || null,
+              end_time: settings.end_time || null,
+              daily_ticket_cap: settings.daily_ticket_cap ?? null,
+              weekly_ticket_cap: settings.weekly_ticket_cap ?? null,
+              monthly_ticket_cap: settings.monthly_ticket_cap ?? null,
+              yearly_ticket_cap: settings.yearly_ticket_cap ?? null,
+              total_ticket_cap: settings.total_ticket_cap ?? null,
+              allow_voucher_promotions: settings.allow_voucher_promotions ?? false,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
       return saleChannel;
     });
 
@@ -482,6 +550,7 @@ export class SaleChannelService {
       tokens,
       sale_channel_group,
       product_price,
+      settings,
     } = payload;
 
     const existingSaleChannel = await prisma.sale_channel.findFirst({
@@ -726,6 +795,44 @@ export class SaleChannelService {
         }
       }
 
+      // Update settings (upsert semantics)
+      if (settings !== undefined) {
+        const existingSettings = await tx.sale_channel_settings.findFirst({
+          where: { sale_channel_id: id },
+        });
+
+        const dataToSave: any = {
+          allowed_days_of_week: settings.allowed_days_of_week || null,
+          sales_start_date: settings.sales_start_date ? new Date(settings.sales_start_date) : null,
+          sales_end_date: settings.sales_end_date ? new Date(settings.sales_end_date) : null,
+          grace_period_after_end_date: settings.grace_period_after_end_date ?? null,
+          start_time: settings.start_time || null,
+          end_time: settings.end_time || null,
+          daily_ticket_cap: settings.daily_ticket_cap ?? null,
+          weekly_ticket_cap: settings.weekly_ticket_cap ?? null,
+          monthly_ticket_cap: settings.monthly_ticket_cap ?? null,
+          yearly_ticket_cap: settings.yearly_ticket_cap ?? null,
+          total_ticket_cap: settings.total_ticket_cap ?? null,
+          allow_voucher_promotions: settings.allow_voucher_promotions ?? false,
+        };
+
+        if (existingSettings) {
+          await tx.sale_channel_settings.update({
+            where: { id: existingSettings.id },
+            data: dataToSave,
+          });
+        } else {
+          await tx.sale_channel_settings.create({
+            data: {
+              sale_channel_id: id,
+              ...dataToSave,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
       return saleChannel;
     });
 
@@ -773,6 +880,12 @@ export class SaleChannelService {
 
       // Soft delete related product prices
       await tx.product_price.updateMany({
+        where: { sale_channel_id: id, is_deleted: false },
+        data: { is_deleted: true, is_active: false },
+      });
+
+      // Soft delete settings
+      await tx.sale_channel_settings.updateMany({
         where: { sale_channel_id: id, is_deleted: false },
         data: { is_deleted: true, is_active: false },
       });
