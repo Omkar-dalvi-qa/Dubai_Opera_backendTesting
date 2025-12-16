@@ -82,22 +82,44 @@ export class VoucherPromotionService {
       throw new Error(`Voucher is not active. Current status: ${voucher.voucher_status}`);
     }
 
-    // 2. Check date validity
-    const reservationDateOnly = new Date(reservationDate.toDateString());
-    if (voucher.valid_from > reservationDateOnly) {
-      throw new Error(`Voucher is not valid yet. Valid from: ${voucher.valid_from.toDateString()}`);
+    function isSameUTCDate(a: Date, b: Date): boolean {
+      return (
+        a.getUTCFullYear() === b.getUTCFullYear() &&
+        a.getUTCMonth() === b.getUTCMonth() &&
+        a.getUTCDate() === b.getUTCDate()
+      );
     }
 
-    if (voucher.valid_until < reservationDateOnly) {
-      throw new Error(`Voucher has expired. Valid until: ${voucher.valid_until.toDateString()}`);
+
+
+    // 2. Check date validity
+    const reservationDateUTC = reservationDate;
+
+    if (
+      isSameUTCDate(voucher.valid_from, reservationDateUTC) === false &&
+      voucher.valid_from > reservationDateUTC
+    ) {
+      throw new Error(
+        `Voucher is not valid yet. Valid from: ${voucher.valid_from.toISOString()}`
+      );
+    }
+
+    if (
+      isSameUTCDate(voucher.valid_until, reservationDateUTC) === false &&
+      voucher.valid_until < reservationDateUTC
+    ) {
+      throw new Error(
+        `Voucher has expired. Valid until: ${voucher.valid_until.toISOString()}`
+      );
     }
 
     // 3. Check blackout dates
-    const blackoutDates = voucher.voucherBlackoutDates || [];
-    const isBlackoutDate = blackoutDates.some((blackout: any) => {
-      const blackoutDate = new Date(blackout.date.toDateString());
-      return blackoutDate.getTime() === reservationDateOnly.getTime();
-    });
+
+    const isBlackoutDate = (voucher.voucherBlackoutDates || []).some(
+      (blackout: any) => isSameUTCDate(blackout.date, reservationDate)
+    );
+
+    console.log("isblackoutDate: ", isBlackoutDate);
 
     if (isBlackoutDate) {
       throw new Error('Voucher is not valid on this date (blackout date)');
@@ -591,7 +613,9 @@ export class VoucherPromotionService {
         };
       });
 
-      return { offers };
+      // Group offers by voucher_type
+      const groupedOffers = this.groupOffersByType(offers);
+      return groupedOffers;
     }
 
     // Get reservation details for non-zero reservation_id
@@ -636,21 +660,27 @@ export class VoucherPromotionService {
       throw new Error('Reservation not found');
     }
 
+    console.log("reservation: ", JSON.stringify(reservation, null, 2));
+
+
     if (!reservation.reservation_items || reservation.reservation_items.length === 0) {
-      return { offers: [] };
+      // Return empty grouped offers
+      return this.groupOffersByType([]);
     }
 
     // Extract unique values from reservation items
     const reservationDate = reservation.reservation_items[0]?.schedule?.date;
     if (!reservationDate) {
-      return { offers: [] };
+      // Return empty grouped offers
+      return this.groupOffersByType([]);
     }
 
     // Get day of week from schedule table (days_of_week field)
     // The schedule.days_of_week is a string like "MON", "TUE", etc.
     const scheduleDayOfWeek = reservation.reservation_items[0]?.schedule?.days_of_week;
     if (!scheduleDayOfWeek) {
-      return { offers: [] };
+      // Return empty grouped offers
+      return this.groupOffersByType([]);
     }
 
     // Convert string to DayOfWeek enum
@@ -666,7 +696,8 @@ export class VoucherPromotionService {
 
     const dayOfWeek = dayOfWeekMap[scheduleDayOfWeek.toUpperCase()];
     if (!dayOfWeek) {
-      return { offers: [] };
+      // Return empty grouped offers
+      return this.groupOffersByType([]);
     }
 
     // Extract unique product IDs, ticket class IDs, and ticket type IDs
@@ -732,12 +763,9 @@ export class VoucherPromotionService {
           },
         },
         voucherBlackoutDates: {
-          where: {
-            date: {
-              gte: new Date(reservationDate.toDateString()),
-              lt: new Date(new Date(reservationDate).setDate(reservationDate.getDate() + 1)),
-            },
-          },
+          select: {
+            date: true,
+          }
         },
         voucherApplicabilities: {
           where: {
@@ -843,11 +871,101 @@ export class VoucherPromotionService {
       };
     });
 
-    return { offers };
+    // Group offers by voucher_type
+    const groupedOffers = this.groupOffersByType(offers);
+    return groupedOffers;
+  }
+
+  /**
+   * Groups offers into two categories: bank_offers and other_offers
+   * Returns an object with bank_offers (BANK_OFFER type) and other_offers (all other types combined)
+   */
+  private groupOffersByType(offers: Offer[]): { bank_offers: Offer[]; other_offers: Offer[] } {
+    const bankOffers: Offer[] = [];
+    const otherOffers: Offer[] = [];
+
+    // Group offers into bank_offers and other_offers
+    offers.forEach(offer => {
+      if (offer.voucher_type === 'BANK_OFFER') {
+        bankOffers.push(offer);
+      } else {
+        otherOffers.push(offer);
+      }
+    });
+
+    return {
+      bank_offers: bankOffers,
+      other_offers: otherOffers,
+    };
+  }
+
+  /**
+   * Validates if a card number's BIN matches any of the BIN ranges for the voucher's bank offers
+   * @param cardNumber Card number in format "123456xxxx1234"
+   * @param voucherBankOffers Array of voucher bank offers with their BIN ranges
+   * @returns true if BIN matches any range, false otherwise
+   */
+  private validateCardBIN(cardNumber: string, voucherBankOffers: any[]): boolean {
+    // Extract BIN (first 6 digits before "xxxx")
+    const binMatch = cardNumber.match(/^(\d{6})xxxx\d{4}$/);
+    if (!binMatch) {
+      return false;
+    }
+
+    const cardBIN = binMatch[1];
+    if (!cardBIN) {
+      return false;
+    }
+
+    // Check if card BIN matches any BIN range in any bank offer
+    for (const bankOffer of voucherBankOffers) {
+      if (!bankOffer.bin_ranges || bankOffer.bin_ranges.length === 0) {
+        // If no BIN ranges specified, accept all cards for this bank offer
+        continue;
+      }
+
+      for (const binRangeRelation of bankOffer.bin_ranges) {
+        if (!binRangeRelation.is_active || binRangeRelation.is_deleted) {
+          continue;
+        }
+
+        const binRange = binRangeRelation.bin_range;
+        if (!binRange || !binRange.is_active || binRange.is_deleted) {
+          continue;
+        }
+
+        const binStart = binRange.bin_start;
+        if (!binStart) {
+          continue;
+        }
+
+        const binEnd = binRange.bin_end || null;
+
+        // If no end range, check if BIN starts with bin_start
+        if (!binEnd) {
+          if (cardBIN.startsWith(binStart)) {
+            return true;
+          }
+        } else {
+          // Check if BIN is within range (inclusive)
+          const binStartNum = parseInt(binStart, 10);
+          const binEndNum = parseInt(binEnd, 10);
+          const cardBINNum = parseInt(cardBIN, 10);
+
+          if (!isNaN(binStartNum) && !isNaN(binEndNum) && !isNaN(cardBINNum)) {
+            if (cardBINNum >= binStartNum && cardBINNum <= binEndNum) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+
+    return false;
   }
 
   async applyVoucher(params: ApplyVoucherPayload, user: AuthenticatedRequest['user']): Promise<ApplyVoucherResponse> {
-    const { reservation_id, voucher_id, voucher_code } = params;
+    const { reservation_id, voucher_id, voucher_code, card_number } = params;
     const { organization } = user.data_scope;
 
     if (!voucher_id && !voucher_code) {
@@ -981,11 +1099,67 @@ export class VoucherPromotionService {
           voucherUsageLimit: {
             take: 1,
           },
+          voucherBankOffers: {
+            include: {
+              bin_ranges: {
+                where: {
+                  is_active: true,
+                  is_deleted: false,
+                },
+                include: {
+                  bin_range: true,
+                },
+              },
+            },
+          },
         },
       });
 
       if (!voucher) {
         throw new Error('Voucher not found or not active');
+      }
+
+      // Validate card number for bank offers
+      if (voucher.voucher_type === 'BANK_OFFER') {
+        if (!card_number) {
+          throw new Error('Card number is required for bank offer vouchers');
+        }
+
+        // Validate card number format
+        if (!/^\d{6}xxxx\d{4}$/.test(card_number)) {
+          throw new Error('Invalid card number format. Expected format: 123456xxxx1234');
+        }
+
+        // Validate BIN range if bank offers have BIN ranges configured
+        if (voucher.voucherBankOffers && voucher.voucherBankOffers.length > 0) {
+          // Filter out inactive/deleted BIN ranges and their bin_range relations
+          const activeBankOffers = voucher.voucherBankOffers.map((offer: any) => ({
+            ...offer,
+            bin_ranges: offer.bin_ranges
+              .filter((br: any) => br.is_active && !br.is_deleted && br.bin_range && br.bin_range.is_active && !br.bin_range.is_deleted)
+              .map((br: any) => ({
+                ...br,
+                bin_range: br.bin_range,
+              })),
+          }));
+
+          const hasMatchingBIN = this.validateCardBIN(card_number, activeBankOffers);
+
+          if (!hasMatchingBIN) {
+            // Check if any bank offer has BIN ranges configured
+            const hasAnyBINRanges = activeBankOffers.some(
+              (offer: any) => offer.bin_ranges && offer.bin_ranges.length > 0
+            );
+
+            if (hasAnyBINRanges) {
+              throw new Error('Card number does not match any BIN range configured for this bank offer');
+            }
+            // If no BIN ranges are configured, accept any card
+          }
+        }
+      } else if (card_number) {
+        // Card number provided but voucher is not a bank offer
+        throw new Error('Card number is only required for bank offer vouchers');
       }
 
       const subTotal = Number(reservation.sub_total);

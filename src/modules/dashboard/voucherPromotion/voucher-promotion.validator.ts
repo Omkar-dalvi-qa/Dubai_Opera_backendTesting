@@ -466,7 +466,6 @@ export const createVoucherPromotionBodySchema = Joi.object({
           }),
       }),
     )
-    .min(1)
     .custom((value, helpers) => {
       const { voucher_type, type } = helpers.state.ancestors[0];
       const effectiveType = voucher_type || type;

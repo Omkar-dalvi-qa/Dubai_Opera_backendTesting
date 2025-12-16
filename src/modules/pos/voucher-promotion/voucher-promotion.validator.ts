@@ -32,13 +32,17 @@ export const getOffersParamsSchema = Joi.object({
 });
 
 export const applyVoucherSchema = Joi.object({
-  voucher_id: Joi.number().integer().positive().optional().messages({
+  voucher_id: Joi.number().integer().positive().optional().empty('').allow(null).messages({
     'number.base': 'voucher_id must be a number',
     'number.integer': 'voucher_id must be an integer',
     'number.positive': 'voucher_id must be positive',
   }),
-  voucher_code: Joi.string().optional().messages({
+  voucher_code: Joi.string().optional().empty('').allow(null).messages({
     'string.base': 'voucher_code must be a string',
+  }),
+  card_number: Joi.string().optional().empty('').allow(null).pattern(/^\d{6}xxxx\d{4}$/).messages({
+    'string.base': 'card_number must be a string',
+    'string.pattern.base': 'card_number must be in format: 123456xxxx1234',
   }),
 })
   .or('voucher_id', 'voucher_code')
