@@ -307,12 +307,12 @@ export class TimeSlotRangeService {
       if (!mapper.business_unit_id) {
         throw new Error('Business unit is required');
       }
-      if (!mapper.location_id) {
-        throw new Error('Location is required');
-      }
-      if (!mapper.sub_location_id) {
-        throw new Error('Sub location is required');
-      }
+      // if (!mapper.location_id) {
+      //   throw new Error('Location is required');
+      // }
+      // if (!mapper.sub_location_id) {
+      //   throw new Error('Sub location is required');
+      // }
     }
 
     const updateData: any = {};
