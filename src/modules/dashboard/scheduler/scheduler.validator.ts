@@ -54,12 +54,16 @@ export const createScheduleBodySchema = Joi.object({
       'any.required': 'days_of_week is required',
       'any.only': 'days_of_week must contain valid day codes',
     }),
-  time_slots: Joi.array().items(Joi.string().uuid({ version: 'uuidv4' })).min(1).required().messages({
-    'array.base': 'time_slots must be an array',
-    'array.min': 'at least one time slot must be selected',
-    'any.required': 'time_slots is required',
-    'string.guid': 'time slot IDs must be valid UUIDs',
-  }),
+  time_slots: Joi.array()
+    .items(Joi.string().uuid({ version: 'uuidv4' }))
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'time_slots must be an array',
+      'array.min': 'at least one time slot must be selected',
+      'any.required': 'time_slots is required',
+      'string.guid': 'time slot IDs must be valid UUIDs',
+    }),
   date_from: Joi.date().required().messages({
     'date.base': 'date_from must be a valid date',
     'any.required': 'date_from is required',
@@ -151,10 +155,13 @@ export const updateSchedulePriceCardBodySchema = Joi.object({
     'number.integer': 'product_id must be an integer',
     'number.positive': 'product_id must be a positive number',
   }),
-  days_of_week: Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN').optional().messages({
-    'string.base': 'days_of_week must be a string',
-    'any.only': 'days_of_week must be a valid day code',
-  }),
+  days_of_week: Joi.string()
+    .valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')
+    .optional()
+    .messages({
+      'string.base': 'days_of_week must be a string',
+      'any.only': 'days_of_week must be a valid day code',
+    }),
   time_slot_id: uuidSchema.optional().messages({
     'string.guid': 'time_slot_id must be a valid UUID',
   }),
@@ -182,11 +189,17 @@ export const updateScheduleStatusBodySchema = Joi.object({
     'number.integer': 'product_id must be an integer',
     'number.positive': 'product_id must be a positive number',
   }),
-  days_of_week: Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN').optional().messages({
-    'string.base': 'days_of_week must be a string',
-    'any.only': 'days_of_week must be a valid day code',
-  }),
+  days_of_week: Joi.string()
+    .valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')
+    .optional()
+    .messages({
+      'string.base': 'days_of_week must be a string',
+      'any.only': 'days_of_week must be a valid day code',
+    }),
   time_slot_id: uuidSchema.optional().messages({
     'string.guid': 'time_slot_id must be a valid UUID',
+  }),
+  price_card_id: uuidSchema.allow(null, '').optional().messages({
+    'string.guid': 'price_card_id must be a valid UUID',
   }),
 }).options({ abortEarly: false });

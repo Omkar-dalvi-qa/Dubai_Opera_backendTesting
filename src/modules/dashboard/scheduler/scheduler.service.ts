@@ -1257,6 +1257,7 @@ export class SchedulerService {
       productId?: number;
       daysOfWeek?: string;
       timeSlotId?: string;
+      priceCardId?: string | null;
     },
   ): Promise<{ id?: string; is_active?: boolean; count?: number }> {
     // If updateAllForCombination is true, update all matching schedules
@@ -1279,6 +1280,13 @@ export class SchedulerService {
         where.sale_channel_id = null;
       } else if (options.saleChannelId) {
         where.sale_channel_id = options.saleChannelId;
+      }
+
+      // Handle price_card_id as part of the combination (can be null)
+      if (options.priceCardId === null || options.priceCardId === '') {
+        where.price_card_id = null;
+      } else if (options.priceCardId) {
+        where.price_card_id = options.priceCardId;
       }
 
       const result = await prisma.schedule.updateMany({

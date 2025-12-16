@@ -438,6 +438,68 @@ export class VoucherPromotionService {
       throw new Error('Voucher code already exists');
     }
 
+    // Validate bank offers when voucher_type is BANK_OFFER
+    if (voucher_type === 'BANK_OFFER') {
+      if (!bank_offers || bank_offers.length === 0) {
+        throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+      }
+
+      // Validate each bank offer has required bank_id
+      for (const offer of bank_offers) {
+        if (!offer.bank_id) {
+          throw new Error('bank_id is required for each bank offer');
+        }
+
+        // Validate bank exists
+        const bank = await prisma.bank.findFirst({
+          where: {
+            id: offer.bank_id,
+            is_deleted: false,
+          },
+        });
+
+        if (!bank) {
+          throw new Error(`Bank with id ${offer.bank_id} not found`);
+        }
+
+        // Validate card networks if provided
+        if (offer.card_networks && offer.card_networks.length > 0) {
+          const bankCardNetworks = await prisma.bank_card_networks.findMany({
+            where: {
+              bank_id: offer.bank_id,
+              card_network_id: { in: offer.card_networks },
+            },
+          });
+
+          if (bankCardNetworks.length !== offer.card_networks.length) {
+            throw new Error(
+              `One or more card networks are not associated with bank ${offer.bank_id}`,
+            );
+          }
+        }
+
+        // Validate bin ranges if provided
+        if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
+          const binRanges = await prisma.bank_bin_ranges.findMany({
+            where: {
+              id: { in: offer.bin_range_ids },
+              bank_id: offer.bank_id,
+              is_deleted: false,
+            },
+          });
+
+          if (binRanges.length !== offer.bin_range_ids.length) {
+            throw new Error(`One or more BIN ranges are not associated with bank ${offer.bank_id}`);
+          }
+        }
+      }
+    } else {
+      // If voucher_type is not BANK_OFFER, bank_offers should not be provided
+      if (bank_offers && bank_offers.length > 0) {
+        throw new Error('bank_offers can only be provided when voucher_type is BANK_OFFER');
+      }
+    }
+
     // Combine date and time into ISO DateTime
     const valid_from = combineDateAndTime(start_date, start_time);
     const valid_until = combineDateAndTime(end_date, end_time);
@@ -759,8 +821,80 @@ export class VoucherPromotionService {
       }
     }
 
-    // Similar validations as create...
-    // (I'll add them in the actual implementation)
+    // Determine the effective voucher_type (use payload if provided, otherwise existing)
+    const effectiveVoucherType = payload.voucher_type || existingVoucher.voucher_type;
+
+    // Validate bank offers when voucher_type is BANK_OFFER
+    if (effectiveVoucherType === 'BANK_OFFER') {
+      // If bank_offers are being updated, validate them
+      if (payload.bank_offers !== undefined) {
+        if (!payload.bank_offers || payload.bank_offers.length === 0) {
+          throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+        }
+
+        // Validate each bank offer has required bank_id
+        for (const offer of payload.bank_offers) {
+          if (!offer.bank_id) {
+            throw new Error('bank_id is required for each bank offer');
+          }
+
+          // Validate bank exists
+          const bank = await prisma.bank.findFirst({
+            where: {
+              id: offer.bank_id,
+              is_deleted: false,
+            },
+          });
+
+          if (!bank) {
+            throw new Error(`Bank with id ${offer.bank_id} not found`);
+          }
+
+          // Validate card networks if provided
+          if (offer.card_networks && offer.card_networks.length > 0) {
+            const bankCardNetworks = await prisma.bank_card_networks.findMany({
+              where: {
+                bank_id: offer.bank_id,
+                card_network_id: { in: offer.card_networks },
+              },
+            });
+
+            if (bankCardNetworks.length !== offer.card_networks.length) {
+              throw new Error(
+                `One or more card networks are not associated with bank ${offer.bank_id}`,
+              );
+            }
+          }
+
+          // Validate bin ranges if provided
+          if (offer.bin_range_ids && offer.bin_range_ids.length > 0) {
+            const binRanges = await prisma.bank_bin_ranges.findMany({
+              where: {
+                id: { in: offer.bin_range_ids },
+                bank_id: offer.bank_id,
+                is_deleted: false,
+              },
+            });
+
+            if (binRanges.length !== offer.bin_range_ids.length) {
+              throw new Error(
+                `One or more BIN ranges are not associated with bank ${offer.bank_id}`,
+              );
+            }
+          }
+        }
+      } else if (existingVoucher.voucher_type !== 'BANK_OFFER') {
+        // If changing to BANK_OFFER but bank_offers not provided, throw error
+        if (payload.voucher_type === 'BANK_OFFER') {
+          throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+        }
+      }
+    } else {
+      // If voucher_type is not BANK_OFFER, bank_offers should not be provided
+      if (payload.bank_offers && payload.bank_offers.length > 0) {
+        throw new Error('bank_offers can only be provided when voucher_type is BANK_OFFER');
+      }
+    }
 
     // Update voucher
     const updatedVoucher = await prisma.$transaction(async tx => {

@@ -2200,8 +2200,47 @@ model sale_channel {
   product_prices            product_price[]
   schedules                 schedule[]
   productPricingRules       product_pricing_rule[]
+  settings                  sale_channel_settings?
 
   @@unique([name, code, is_deleted])
+}
+
+model sale_channel_settings {
+  id String @id @default(uuid())
+
+  // Foreign key to sale_channel
+  sale_channel_id String       @unique
+  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+  // 1. Allowed days of week (array of day codes like ["MON","TUE",...])
+  allowed_days_of_week Json?
+
+  // 1.2 Date Range Restrictions
+  sales_start_date            DateTime?
+  sales_end_date              DateTime?
+  grace_period_after_end_date Int?
+
+  // Time-of-Day Restrictions (stored as HH:mm or HH:mm:ss strings)
+  start_time String?
+  end_time   String?
+
+  // 3.2 Quantity Restrictions
+  daily_ticket_cap   Int?
+  weekly_ticket_cap  Int?
+  monthly_ticket_cap Int?
+  yearly_ticket_cap  Int?
+  total_ticket_cap   Int?
+
+  // 4.2 Discount Rules
+  allow_voucher_promotions Boolean @default(false)
+
+  // Standard flags and audit fields
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([sale_channel_id])
 }
 
 model sale_channel_group {
