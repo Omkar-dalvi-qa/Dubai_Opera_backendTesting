@@ -11,6 +11,7 @@ export class SaleChannelService {
     commission_type: true,
     support_email: true,
     support_phone: true,
+    is_direct_sales: true,
     is_active: true,
     rate_override_allowed: true,
     sale_channel_type_id: true,
@@ -163,6 +164,13 @@ export class SaleChannelService {
           title: 'Type',
           type: 'text',
           width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_direct_sales',
+          title: 'Is Direct Sales',
+          type: 'boolean',
+          width: 130,
           sortable: false,
         },
         {
@@ -327,6 +335,7 @@ export class SaleChannelService {
       support_phone,
       is_active,
       rate_override_allowed,
+      is_direct_sales,
       sale_channel_type_id,
       tokens,
       sale_channel_group,
@@ -431,6 +440,7 @@ export class SaleChannelService {
           support_phone: support_phone || null,
           is_active: is_active ?? true,
           rate_override_allowed: rate_override_allowed ?? false,
+          is_direct_sales: is_direct_sales ?? true,
           sale_channel_type_id,
           is_deleted: false,
         },
@@ -546,6 +556,7 @@ export class SaleChannelService {
       support_phone,
       is_active,
       rate_override_allowed,
+      is_direct_sales,
       sale_channel_type_id,
       tokens,
       sale_channel_group,
@@ -668,6 +679,7 @@ export class SaleChannelService {
       if (is_active !== undefined) updateData.is_active = is_active;
       if (rate_override_allowed !== undefined)
         updateData.rate_override_allowed = rate_override_allowed;
+      if (is_direct_sales !== undefined) updateData.is_direct_sales = is_direct_sales;
       if (sale_channel_type_id !== undefined)
         updateData.sale_channel_type_id = sale_channel_type_id;
 
