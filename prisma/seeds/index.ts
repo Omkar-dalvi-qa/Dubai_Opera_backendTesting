@@ -31,6 +31,7 @@ import { seedEmploymentTypes } from './employmentType.seed';
 import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
+import { seedBanks } from './bank.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
@@ -50,6 +51,8 @@ async function runAllSeeds() {
     await seedTaxTypes();
 
     await seedCardNetworks();
+
+    await seedBanks();
 
     await seedPaymentModes();
 

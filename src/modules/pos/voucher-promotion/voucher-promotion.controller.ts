@@ -9,14 +9,14 @@ export class VoucherPromotionController {
     try {
       const { reservation_id } = req.params;
 
-      const { offers } = await voucherPromotionService.getOffers(
+      const groupedOffers = await voucherPromotionService.getOffers(
         {
           reservation_id: Number(reservation_id),
         },
         req.user,
       );
 
-      res.success(offers, 'Offers fetched successfully');
+      res.success(groupedOffers, 'Offers fetched successfully');
     } catch (error: any) {
       res.fail(error.message || 'Failed to fetch offers', 500);
     }
@@ -31,6 +31,7 @@ export class VoucherPromotionController {
           reservation_id: Number(reservation_id),
           voucher_id: req.body.voucher_id,
           voucher_code: req.body.voucher_code,
+          card_number: req.body.card_number,
         },
         req.user,
       );

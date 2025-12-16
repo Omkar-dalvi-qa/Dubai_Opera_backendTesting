@@ -2352,6 +2352,7 @@ enum VoucherType {
   SPONSORED
   GIFT_CARD
   BANK_OFFER
+  DISCOUNT
 }
 
 enum VoucherValueType {
