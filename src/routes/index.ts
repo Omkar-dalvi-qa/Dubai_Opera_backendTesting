@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import dashboardRoutes from '@/modules/dashboard/index';
+// import languageRoutes from '@/modules/dashboard/language/language.route';
 import posRoutes from '@/modules/pos/index';
 import authRoutes from '@/modules/auth/auth.route';
 import loyaltyRoutes from '@/modules/loyalty/index';

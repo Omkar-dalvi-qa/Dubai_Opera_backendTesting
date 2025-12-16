@@ -1080,17 +1080,17 @@ export class ProductService {
     if (!business_unit_id) {
       throw new Error('Business unit is required');
     }
-    if (sub_location_id && !location_id) {
-      throw new Error('Location is required if sub location is provided');
-    }
+    // if (sub_location_id && !location_id) {
+    //   throw new Error('Location is required if sub location is provided');
+    // }
 
     const timeSlotRanges = await prisma.time_slot_distribution_mapper.findMany({
       where: {
         is_active: true,
         is_deleted: false,
         business_unit_id,
-        location_id: location_id ?? null,
-        sub_location_id: sub_location_id ?? null,
+        ...(location_id && { location_id }),
+        ...(sub_location_id && { sub_location: { id: sub_location_id } }),
       },
       select: {
         time_slot_range: {

@@ -8,6 +8,7 @@ export interface SaleChannel {
   integration_details: any;
   support_email: string | null;
   support_phone: string | null;
+  is_direct_sales: boolean;
   is_active: boolean;
   is_deleted: boolean;
   rate_override_allowed: boolean;
@@ -48,6 +49,7 @@ export interface CreateSalesChannelPayload {
   support_phone?: string;
   is_active?: boolean;
   rate_override_allowed?: boolean;
+  is_direct_sales?: boolean;
   sale_channel_type_id: string;
   tokens?: {
     token_key: string;
@@ -79,6 +81,7 @@ export interface UpdateSalesChannelPayload {
   support_phone?: string;
   is_active?: boolean;
   rate_override_allowed?: boolean;
+  is_direct_sales?: boolean;
   sale_channel_type_id?: string;
   tokens?: {
     token_key: string;

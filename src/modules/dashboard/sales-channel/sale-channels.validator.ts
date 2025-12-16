@@ -201,6 +201,9 @@ export const createSaleChannelBodySchema = Joi.object({
   rate_override_allowed: Joi.boolean().default(false).messages({
     'boolean.base': 'rate_override_allowed must be a boolean',
   }),
+  is_direct_sales: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_direct_sales must be a boolean',
+  }),
   sale_channel_type_id: uuidSchema.required().messages({
     'any.required': 'sale_channel_type_id is required',
     'string.guid': 'sale_channel_type_id must be a valid UUID',
@@ -234,6 +237,9 @@ export const updateSaleChannelBodySchema = Joi.object({
   }),
   rate_override_allowed: Joi.boolean().optional().messages({
     'boolean.base': 'rate_override_allowed must be a boolean',
+  }),
+  is_direct_sales: Joi.boolean().optional().messages({
+    'boolean.base': 'is_direct_sales must be a boolean',
   }),
   sale_channel_type_id: uuidSchema.optional().messages({
     'string.guid': 'sale_channel_type_id must be a valid UUID',

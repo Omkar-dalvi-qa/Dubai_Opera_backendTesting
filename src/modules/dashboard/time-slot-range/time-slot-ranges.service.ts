@@ -223,9 +223,13 @@ export class TimeSlotRangeService {
         throw new Error('Business unit is required');
       }
 
-      if (mapper.sub_location_id && !mapper.location_id) {
-        throw new Error('Location is required if sub location is provided');
-      }
+      // if (!mapper.location_id) {
+      //   throw new Error('Location is required');
+      // }
+
+      // if (!mapper.sub_location_id) {
+      //   throw new Error('Sub location is required');
+      // }
     }
 
     // Convert time strings to DateTime (using today's date with the time)
@@ -249,6 +253,7 @@ export class TimeSlotRangeService {
       throw new Error('Time slot range already exists');
     }
 
+    console.log('distribution ====>', distribution);
     // Create time slot range
     const timeSlotRange = await prisma.time_slot_range.create({
       data: {
@@ -260,9 +265,11 @@ export class TimeSlotRangeService {
           ? {
               timeSlotDistributionMappers: {
                 create: distribution.map((mapper: any) => ({
-                  business_unit_id: mapper.business_unit_id,
-                  location_id: mapper.location_id || null,
-                  sub_location_id: mapper.sub_location_id || null,
+                  business_unit: {
+                    connect: { id: mapper.business_unit_id },
+                  },
+                  ...(mapper.location_id && { location: { connect: { id: mapper.location_id } } }), 
+                  ...(mapper.sub_location_id && { sub_location: { connect: { id: mapper.sub_location_id } } }),
                   is_active: true,
                   is_deleted: false,
                 })),
@@ -300,9 +307,12 @@ export class TimeSlotRangeService {
       if (!mapper.business_unit_id) {
         throw new Error('Business unit is required');
       }
-      if (mapper.sub_location_id && !mapper.location_id) {
-        throw new Error('Location is required if sub location is provided');
-      }
+      // if (!mapper.location_id) {
+      //   throw new Error('Location is required');
+      // }
+      // if (!mapper.sub_location_id) {
+      //   throw new Error('Sub location is required');
+      // }
     }
 
     const updateData: any = {};
@@ -341,8 +351,8 @@ export class TimeSlotRangeService {
         data: distribution.map((mapper: any) => ({
           time_slot_range_id: id,
           business_unit_id: mapper.business_unit_id,
-          location_id: mapper.location_id || null,
-          sub_location_id: mapper.sub_location_id || null,
+          location_id: mapper.location_id,
+          sub_location_id: mapper.sub_location_id,
           is_active: mapper.is_active,
         })),
       });

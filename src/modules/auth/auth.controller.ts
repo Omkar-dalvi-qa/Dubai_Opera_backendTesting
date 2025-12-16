@@ -57,5 +57,16 @@ export class AuthController {
       res.fail((error as Error).message || 'Internal server error', 500);
     }
   }
+
+  async logout(req: Request, res: Response): Promise<void> {
+    try {
+      const token = req.headers.authorization?.split(' ')[1] ?? '';
+      const result = await authService.logout(token);
+      res.success(result, result.message);
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error', 500);
+    }
+  }
 }
 
