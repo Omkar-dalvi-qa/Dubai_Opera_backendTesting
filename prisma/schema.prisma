@@ -1008,11 +1008,11 @@ model time_slot_distribution_mapper {
   business_unit_id String
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  location_id String
-  location    location @relation(fields: [location_id], references: [id])
+  location_id String?
+  location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String
-  sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
+  sub_location_id String?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
