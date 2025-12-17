@@ -16,8 +16,8 @@ import { seedTicketClasses } from './ticketClass.seed';
 import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
 import { seedPaymentModes } from './paymentMode.seed';
-import { seedSaleChannelTypes } from './saleChannelType.seed';
 import { seedSaleChannels } from './saleChannel.seed';
+// import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
 import { seedTimeSlots } from './timeSlot.seed';
@@ -56,9 +56,9 @@ async function runAllSeeds() {
 
     await seedPaymentModes();
 
-    await seedSaleChannelTypes();
-
     await seedSaleChannels();
+
+    // await seedSaleChannels();
 
     await seedAddons();
 

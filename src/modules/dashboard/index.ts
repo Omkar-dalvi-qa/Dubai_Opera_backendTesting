@@ -29,9 +29,9 @@ import pricingRulesRoute from '@/modules/dashboard/pricing-rules/pricing-rules.r
 import addonsRoute from '@/modules/dashboard/addons/addons.route';
 import attributesRoute from '@/modules/dashboard/attributes/attributes.route';
 import productsRoute from '@/modules/dashboard/products/products.route';
-import saleChannelTypeRoute from '@/modules/dashboard/sale-channel-type/sale-channel-types.route';
+// import saleChannelTypeRoute from '@/modules/dashboard/sale-channel/sale-channel-types.route';
 import voucherRoute from '@/modules/dashboard/voucherPromotion/voucher-promotion.route';
-import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.route';
+import saleChannelRoute from '@/modules/dashboard/sale-channel/sale-channel.route';
 import distributerRoute from '@/modules/dashboard/distributer/distributer.route';
 import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
@@ -75,7 +75,6 @@ router.use('/pricing-rules', pricingRulesRoute);
 router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
-router.use('/sale-channel-types', saleChannelTypeRoute);
 router.use('/vouchers', voucherRoute);
 router.use('/voucher-promotions', voucherRoute);
 router.use('/sales-channel', saleChannelRoute);
@@ -86,7 +85,6 @@ router.use('/employment-types', employmentTypeRoute);
 router.use('/genders', genderRoute);
 router.use('/banks', bankRoute);
 router.use('/distributers', distributerRoute);
-
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);

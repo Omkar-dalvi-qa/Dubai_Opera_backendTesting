@@ -1,10 +1,10 @@
 import { prisma } from '../../../config/prisma';
-import { CreateSaleChannelTypePayload, UpdateSaleChannelTypePayload } from './sale-channel-types.types';
+import { CreateSaleChannelPayload, UpdateSaleChannelPayload } from './sale-channel.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
-export class SaleChannelTypeService {
-  saleChannelTypeSelectFields = {
+export class SaleChannelService {
+  saleChannelSelectFields = {
     id: true,
     name: true,
     code: true,
@@ -13,7 +13,7 @@ export class SaleChannelTypeService {
     updated_at: true,
   };
 
-  async getAllSaleChannelTypes(query: any) {
+  async getAllSaleChannels(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
@@ -32,33 +32,33 @@ export class SaleChannelTypeService {
         { key: 'is_active', field: 'is_active' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
-      modelWhereType: prisma.sale_channel_type,
+      modelWhereType: prisma.sale_channel,
     });
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-        code: true,
-      }
-      : this.saleChannelTypeSelectFields;
+          id: true,
+          name: true,
+          code: true,
+        }
+      : this.saleChannelSelectFields;
 
-    const [saleChannelTypes, total] = await Promise.all([
-      prisma.sale_channel_type.findMany({
+    const [saleChannels, total] = await Promise.all([
+      prisma.sale_channel.findMany({
         skip,
         take,
         where,
         orderBy,
         select: selectFields,
       }),
-      prisma.sale_channel_type.count({ where }),
+      prisma.sale_channel.count({ where }),
     ]);
 
     const dataToSend = {
       pageHeader: {
-        title: 'Sale Channel Types',
-        key: 'sale_channel_types',
+        title: 'Sale Channels',
+        key: 'sale_channels',
         showSearch: true,
         showAdd: true,
         addType: 'page', // drawer,modal,page
@@ -118,61 +118,61 @@ export class SaleChannelTypeService {
           sortable: true,
         },
       ],
-      data: saleChannelTypes,
+      data: saleChannels,
     };
 
-    return { saleChannelTypes: dataToSend, total };
+    return { saleChannels: dataToSend, total };
   }
 
-  async getSaleChannelTypeById(id: string) {
+  async getSaleChannelById(id: string) {
     let saleChannelType = {};
     if (id !== 'new') {
-      const saleChannelTypeData = await prisma.sale_channel_type.findFirst({
+      const saleChannelData = await prisma.sale_channel.findFirst({
         where: { id, is_deleted: false },
       });
 
-      if (!saleChannelTypeData) {
+      if (!saleChannelData) {
         throw new Error('Sale channel type not found');
       }
 
       saleChannelType = {
-        name: saleChannelTypeData.name,
-        code: saleChannelTypeData.code,
-        is_active: saleChannelTypeData.is_active,
+        name: saleChannelData.name,
+        code: saleChannelData.code,
+        is_active: saleChannelData.is_active,
       };
     }
 
     return saleChannelType;
   }
 
-  async createSaleChannelType(payload: CreateSaleChannelTypePayload) {
+  async createSaleChannel(payload: CreateSaleChannelPayload) {
     const { name, code, is_active } = payload;
 
     // Check if sale channel type with same code exists
-    const existingSaleChannelType = await prisma.sale_channel_type.findFirst({
+    const existingSaleChannel = await prisma.sale_channel.findFirst({
       where: {
         code,
         is_deleted: false,
       },
     });
 
-    if (existingSaleChannelType) {
+    if (existingSaleChannel) {
       throw new Error('Sale channel type with the same code already exists');
     }
 
     // Check if sale channel type with same name exists
-    const existingSaleChannelTypeByName = await prisma.sale_channel_type.findFirst({
+    const existingSaleChannelByName = await prisma.sale_channel.findFirst({
       where: {
         name,
         is_deleted: false,
       },
     });
 
-    if (existingSaleChannelTypeByName) {
+    if (existingSaleChannelByName) {
       throw new Error('Sale channel type with the same name already exists');
     }
 
-    const newSaleChannelType = await prisma.sale_channel_type.create({
+    const newSaleChannel = await prisma.sale_channel.create({
       data: {
         name,
         code,
@@ -181,26 +181,26 @@ export class SaleChannelTypeService {
       },
     });
 
-    return newSaleChannelType;
+    return newSaleChannel;
   }
 
-  async updateSaleChannelType(id: string, payload: UpdateSaleChannelTypePayload) {
+  async updateSaleChannel(id: string, payload: UpdateSaleChannelPayload) {
     const { name, code, is_active } = payload;
 
-    const existingSaleChannelType = await prisma.sale_channel_type.findFirst({
+    const existingSaleChannel = await prisma.sale_channel.findFirst({
       where: {
         id,
         is_deleted: false,
       },
     });
 
-    if (!existingSaleChannelType) {
+    if (!existingSaleChannel) {
       throw new Error('Sale channel type not found');
     }
 
     // Check for duplicate code
-    if (code && code !== existingSaleChannelType.code) {
-      const duplicateSaleChannelType = await prisma.sale_channel_type.findFirst({
+    if (code && code !== existingSaleChannel.code) {
+      const duplicateSaleChannel = await prisma.sale_channel.findFirst({
         where: {
           id: { not: id },
           code,
@@ -208,14 +208,14 @@ export class SaleChannelTypeService {
         },
       });
 
-      if (duplicateSaleChannelType) {
+      if (duplicateSaleChannel) {
         throw new Error('Sale channel type with the same code already exists');
       }
     }
 
     // Check for duplicate name
-    if (name && name !== existingSaleChannelType.name) {
-      const duplicateSaleChannelType = await prisma.sale_channel_type.findFirst({
+    if (name && name !== existingSaleChannel.name) {
+      const duplicateSaleChannel = await prisma.sale_channel.findFirst({
         where: {
           id: { not: id },
           name,
@@ -223,7 +223,7 @@ export class SaleChannelTypeService {
         },
       });
 
-      if (duplicateSaleChannelType) {
+      if (duplicateSaleChannel) {
         throw new Error('Sale channel type with the same name already exists');
       }
     }
@@ -242,33 +242,32 @@ export class SaleChannelTypeService {
       updateData.is_active = is_active;
     }
 
-    const updatedSaleChannelType = await prisma.sale_channel_type.update({
+    const updatedSaleChannel = await prisma.sale_channel.update({
       where: { id },
       data: updateData,
     });
 
-    const { is_deleted, ...saleChannelTypeResponse } = updatedSaleChannelType;
+    const { is_deleted, ...saleChannelResponse } = updatedSaleChannel;
 
-    return saleChannelTypeResponse;
+    return saleChannelResponse;
   }
 
-  async deleteSaleChannelType(id: string) {
-    const existingSaleChannelType = await prisma.sale_channel_type.findFirst({
+  async deleteSaleChannel(id: string) {
+    const existingSaleChannel = await prisma.sale_channel.findFirst({
       where: { id, is_deleted: false },
     });
 
-    if (!existingSaleChannelType) {
+    if (!existingSaleChannel) {
       throw new Error('Sale channel type not found');
     }
 
-    const deletedSaleChannelType = await prisma.sale_channel_type.update({
+    const deletedSaleChannel = await prisma.sale_channel.update({
       where: { id },
       data: { is_deleted: true, is_active: false },
     });
 
-    const { is_deleted, ...saleChannelTypeResponse } = deletedSaleChannelType;
+    const { is_deleted, ...saleChannelResponse } = deletedSaleChannel;
 
-    return saleChannelTypeResponse;
+    return saleChannelResponse;
   }
 }
-

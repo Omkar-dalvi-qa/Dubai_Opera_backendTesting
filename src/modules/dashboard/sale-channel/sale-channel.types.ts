@@ -1,4 +1,4 @@
-export interface SaleChannelType {
+export interface SaleChannel {
   id: string;
   name: string;
   code: string;
@@ -8,15 +8,14 @@ export interface SaleChannelType {
   updated_at: Date;
 }
 
-export interface CreateSaleChannelTypePayload {
+export interface CreateSaleChannelPayload {
   name: string;
   code: string;
   is_active?: boolean;
 }
 
-export interface UpdateSaleChannelTypePayload {
+export interface UpdateSaleChannelPayload {
   name?: string;
   code?: string;
   is_active?: boolean;
 }
-

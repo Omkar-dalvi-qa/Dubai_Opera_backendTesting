@@ -174,11 +174,24 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      // {
+      //   key: '/sale-channel-types',
+      //   label: 'Sale Channel Types',
+      //   icon: 'Globe',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
-        key: '/sale-channel-types',
-        label: 'Sale Channel Types',
-        icon: 'Globe',
-        sort_order: 2,
+        key: '/distributers',
+        label: 'Distributors',
+        icon: 'Building2',
+        sort_order: 3,
         permissions: {
           is_allowed: true,
           read: true,
