@@ -81,23 +81,42 @@ export class BusinessUnitService {
     }
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
-    const selectFields = isLimited
-      ? {
-          id: true,
-          name: true,
-        }
-      : undefined;
 
-    const [businessUnits, total] = await Promise.all([
-      prisma.business_unit.findMany({
-        skip,
-        take,
-        where,
-        orderBy,
-        select: selectFields,
-      }),
+    const [businessUnitsData, total] = await Promise.all([
+      isLimited
+        ? prisma.business_unit.findMany({
+            skip,
+            take,
+            where,
+            orderBy,
+            select: {
+              id: true,
+              name: true,
+            },
+          })
+        : prisma.business_unit.findMany({
+            skip,
+            take,
+            where,
+            orderBy,
+            include: {
+              timezone: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          }),
       prisma.business_unit.count({ where }),
     ]);
+
+    // Map the data to include timezone name
+    const businessUnits = isLimited
+      ? businessUnitsData
+      : businessUnitsData.map((unit: any) => ({
+          ...unit,
+          timezone: unit.timezone?.name || null,
+        }));
 
     const dataToSend = {
       pageHeader: {
@@ -143,13 +162,6 @@ export class BusinessUnitService {
         {
           key: 'registration_number',
           title: 'Registration Number',
-          type: 'text',
-          width: 150,
-          sortable: true,
-        },
-        {
-          key: 'organization_name',
-          title: 'Organization',
           type: 'text',
           width: 150,
           sortable: true,
@@ -253,6 +265,7 @@ export class BusinessUnitService {
       country_id,
       timezone_id,
       phone_primary,
+      phone_country_code,
       is_franchise,
       is_active,
       roles,
@@ -371,6 +384,7 @@ export class BusinessUnitService {
       country_id: country_id ?? null,
       timezone_id: timezone_id ?? null,
       phone_primary: phone_primary ?? null,
+      phone_country_code: phone_country_code ?? null,
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -432,6 +446,7 @@ export class BusinessUnitService {
       country_id,
       timezone_id,
       phone_primary,
+      phone_country_code,
       is_franchise,
       is_active,
       roles,
@@ -593,6 +608,10 @@ export class BusinessUnitService {
 
     if (phone_primary !== undefined) {
       updateData.phone_primary = phone_primary ?? null;
+    }
+
+    if (phone_country_code !== undefined) {
+      updateData.phone_country_code = phone_country_code ?? null;
     }
 
     if (is_franchise !== undefined) {
