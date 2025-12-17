@@ -50,11 +50,23 @@ export class VoucherPromotionService {
     return day.toString();
   }
 
-  /**
-   * Validates if a voucher meets all conditions for a given reservation
-   * @param params Validation parameters
-   * @throws Error with descriptive message if validation fails
-   */
+  private async cleanupExpiredLocks(tx: any) {
+    const expiryMinutes = 15;
+
+    const expiryTime = new Date(Date.now() - expiryMinutes * 60 * 1000);
+
+    await tx.offers_log.updateMany({
+      where: {
+        booking_status: 'LOCKED',
+        created_at: { lt: expiryTime },
+        is_deleted: false,
+      },
+      data: {
+        booking_status: 'EXPIRED',
+      },
+    });
+  }
+
   private async validateVoucherForReservation(params: VoucherValidationParams): Promise<void> {
     const {
       voucher,
@@ -222,13 +234,7 @@ export class VoucherPromotionService {
         return productMatches && ticketClassMatches && ticketTypeMatches;
       });
 
-      // Also check voucher_products table
-      const voucherProducts = voucher.voucherProducts || [];
-      const hasMatchingProduct = voucherProducts.some((vp: any) =>
-        productIds.includes(vp.product_id),
-      );
-
-      if (!matchingApplicability && !hasMatchingProduct) {
+      if (!matchingApplicability) {
         throw new Error(
           'Voucher is not applicable for the selected products, ticket classes, or ticket types',
         );
@@ -280,7 +286,7 @@ export class VoucherPromotionService {
           const totalRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
-              booking_status: 'APPLIED',
+              booking_status: 'COMPLETED',
               is_deleted: false,
             },
           });
@@ -300,7 +306,7 @@ export class VoucherPromotionService {
         ) {
           const userRedemptionsWhere: any = {
             voucher_id: voucher.id,
-            booking_status: 'APPLIED',
+            booking_status: 'COMPLETED',
             is_deleted: false,
           };
 
@@ -335,7 +341,7 @@ export class VoucherPromotionService {
           const dayRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
-              booking_status: 'APPLIED',
+              booking_status: 'COMPLETED',
               is_deleted: false,
               created_at: {
                 gte: todayStart,
@@ -366,7 +372,7 @@ export class VoucherPromotionService {
           const weekRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
-              booking_status: 'APPLIED',
+              booking_status: 'COMPLETED',
               is_deleted: false,
               created_at: {
                 gte: weekStart,
@@ -399,7 +405,7 @@ export class VoucherPromotionService {
           const monthRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
-              booking_status: 'APPLIED',
+              booking_status: 'COMPLETED',
               is_deleted: false,
               created_at: {
                 gte: monthStart,
@@ -428,7 +434,7 @@ export class VoucherPromotionService {
           const yearRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
-              booking_status: 'APPLIED',
+              booking_status: 'COMPLETED',
               is_deleted: false,
               created_at: {
                 gte: yearStart,
@@ -480,7 +486,9 @@ export class VoucherPromotionService {
           const existingOffers = await prismaClient.offers_log.findFirst({
             where: {
               reservation_id: reservationId,
-              booking_status: 'APPLIED',
+              booking_status: {
+                in: ['LOCKED', 'APPLIED', 'COMPLETED'],
+              },
               is_deleted: false,
               voucher_id: {
                 not: voucher.id, // Exclude current voucher
@@ -497,6 +505,9 @@ export class VoucherPromotionService {
   }
 
   async getOffers(params: GetOffersParams, user: AuthenticatedRequest['user']) {
+
+    await this.cleanupExpiredLocks(prisma);
+
     const { reservation_id } = params;
     const { organization } = user.data_scope;
 
@@ -757,7 +768,6 @@ export class VoucherPromotionService {
           take: 1,
         },
         voucherValidDays: {
-          // Include all valid days for filtering
           select: {
             day: true,
           },
@@ -876,10 +886,6 @@ export class VoucherPromotionService {
     return groupedOffers;
   }
 
-  /**
-   * Groups offers into two categories: bank_offers and other_offers
-   * Returns an object with bank_offers (BANK_OFFER type) and other_offers (all other types combined)
-   */
   private groupOffersByType(offers: Offer[]): { bank_offers: Offer[]; other_offers: Offer[] } {
     const bankOffers: Offer[] = [];
     const otherOffers: Offer[] = [];
@@ -899,12 +905,6 @@ export class VoucherPromotionService {
     };
   }
 
-  /**
-   * Validates if a card number's BIN matches any of the BIN ranges for the voucher's bank offers
-   * @param cardNumber Card number in format "123456xxxx1234"
-   * @param voucherBankOffers Array of voucher bank offers with their BIN ranges
-   * @returns true if BIN matches any range, false otherwise
-   */
   private validateCardBIN(cardNumber: string, voucherBankOffers: any[]): boolean {
     // Extract BIN (first 6 digits before "xxxx")
     const binMatch = cardNumber.match(/^(\d{6})xxxx\d{4}$/);
@@ -973,11 +973,14 @@ export class VoucherPromotionService {
     }
 
     return await prisma.$transaction(async tx => {
+
+      await this.cleanupExpiredLocks(tx);
+
       // Check if a voucher is already applied to this reservation
       const existingOffer = await tx.offers_log.findFirst({
         where: {
-          reservation_id: reservation_id,
-          booking_status: 'APPLIED',
+          reservation_id,
+          booking_status: { in: ['LOCKED', 'APPLIED'] },
           is_deleted: false,
         },
       });
@@ -1031,6 +1034,8 @@ export class VoucherPromotionService {
       if (!reservation.reservation_items || reservation.reservation_items.length === 0) {
         throw new Error('Reservation has no items');
       }
+
+
 
       // Extract reservation details for validation
       const reservationDate = reservation.reservation_items[0]?.schedule?.date;
@@ -1119,6 +1124,25 @@ export class VoucherPromotionService {
         throw new Error('Voucher not found or not active');
       }
 
+      const userMatch: any[] = [];
+      if (reservation.email) userMatch.push({ email: reservation.email });
+      if (reservation.phone) userMatch.push({ phone: reservation.phone });
+
+      if (userMatch.length > 0) {
+        const activeUserLock = await tx.offers_log.findFirst({
+          where: {
+            voucher_id: voucher.id,
+            booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
+            is_deleted: false,
+            OR: userMatch,
+          },
+        });
+
+        if (activeUserLock) {
+          throw new Error('Voucher is already being used by you');
+        }
+      }
+
       // Validate card number for bank offers
       if (voucher.voucher_type === 'BANK_OFFER') {
         if (!card_number) {
@@ -1163,6 +1187,22 @@ export class VoucherPromotionService {
       }
 
       const subTotal = Number(reservation.sub_total);
+
+      const lockEntry = await tx.offers_log.create({
+        data: {
+          reservation_id,
+          voucher_id: voucher.id,
+          product_id: productIdForLog,
+          customer_name: reservation.customer_name,
+          email: reservation.email,
+          phone: reservation.phone,
+          pos_user_id: user.id,
+          pos_user_name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+          offer_code: voucher.code,
+          offer_name: voucher.name,
+          booking_status: 'LOCKED',
+        },
+      });
 
       // Validate voucher using helper function (with full validation including usage limits)
       await this.validateVoucherForReservation({
@@ -1287,22 +1327,12 @@ export class VoucherPromotionService {
         },
       });
 
-      // Create offers_log entry
-      await tx.offers_log.create({
+      await tx.offers_log.update({
+        where: { id: lockEntry.id },
         data: {
-          reservation_id: reservation_id,
-          voucher_id: voucher.id,
-          product_id: productIdForLog,
-          customer_name: reservation.customer_name || null,
-          email: reservation.email || null,
-          phone: reservation.phone || null,
-          pos_user_id: user.id,
-          pos_user_name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || null,
-          offer_code: voucher.code,
-          offer_name: voucher.name,
-          value_type: valueSettings.value_type || null,
-          discount_amount: newDiscountAmount,
           booking_status: 'APPLIED',
+          value_type: valueSettings.value_type,
+          discount_amount: newDiscountAmount,
         },
       });
 
@@ -1356,7 +1386,7 @@ export class VoucherPromotionService {
       const appliedOffer = await tx.offers_log.findFirst({
         where: {
           reservation_id: reservation_id,
-          booking_status: 'APPLIED',
+          booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
           is_deleted: false,
         },
         include: {
