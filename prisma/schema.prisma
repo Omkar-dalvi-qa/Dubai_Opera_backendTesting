@@ -2681,6 +2681,15 @@ model voucher_notification_recipients {
   customer customer? @relation(fields: [customer_id], references: [id])
 }
 
+enum OfferBookingStatus {
+  LOCKED
+  APPLIED
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
 model offers_log {
   id             Int  @id @default(autoincrement())
   reservation_id Int
@@ -2703,7 +2712,7 @@ model offers_log {
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
 
   // Booking status
-  booking_status String @default("PENDING") // PENDING, APPLIED, CANCELLED, FAILED
+  booking_status OfferBookingStatus @default(LOCKED)
 
   // Additional metadata
   metadata Json?
