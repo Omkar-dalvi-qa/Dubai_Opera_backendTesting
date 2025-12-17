@@ -60,4 +60,10 @@ router.delete(
   saleChannelController.deleteSaleChannel,
 );
 
+router.get(
+  '/by-product/:product_id',
+  verifyUserToken,
+  saleChannelController.getSaleChannelsByProductId,
+);
+
 export default router;

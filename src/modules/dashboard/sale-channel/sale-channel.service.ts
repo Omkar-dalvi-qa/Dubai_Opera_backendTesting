@@ -270,4 +270,51 @@ export class SaleChannelService {
 
     return saleChannelResponse;
   }
+
+  async getSaleChannelsByProductIds(productIds: number[]) {
+    if (!productIds || productIds.length === 0) {
+      return [];
+    }
+
+    const productPrices = await prisma.product_price.findMany({
+      where: {
+        product_id: { in: productIds },
+        is_deleted: false,
+        is_active: true,
+        sale_channel: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: {
+        sale_channel: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            is_active: true,
+          },
+        },
+      },
+    });
+
+    // Deduplicate channels in case multiple price rows exist
+    const map = new Map<
+      string,
+      { id: string; name: string; code: string | null; is_active: boolean }
+    >();
+    productPrices.forEach(pp => {
+      const sc = pp.sale_channel;
+      if (sc && !map.has(sc.id)) {
+        map.set(sc.id, {
+          id: sc.id,
+          name: sc.name,
+          code: sc.code,
+          is_active: sc.is_active,
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }
 }

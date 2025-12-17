@@ -379,6 +379,7 @@ export class BookingService {
                 },
               },
               create: {
+                reservation_id: final_reservation_id,
                 reservation_item_id: reservationItem.id,
                 tax_type_id: tax.tax_type_id,
                 tax_nature: tax.tax_type as TaxType,
@@ -386,6 +387,7 @@ export class BookingService {
                 tax_amount: tax.tax_amount,
               },
               update: {
+                reservation_id: final_reservation_id,
                 tax_nature: tax.tax_type as TaxType,
                 tax_value: tax.tax_value,
                 is_active: true,
