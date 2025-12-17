@@ -174,19 +174,6 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      // {
-      //   key: '/sale-channel-types',
-      //   label: 'Sale Channel Types',
-      //   icon: 'Globe',
-      //   sort_order: 2,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
       {
         key: '/distributers',
         label: 'Distributors',
@@ -529,6 +516,19 @@ const menuSeed: MenuGroup[] = [
           // },
         ],
       },
+      {
+        key: '/banks',
+        label: 'Banks',
+        icon: 'CreditCard',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      }
       // {
       //   key: '/offer-logs',
       //   label: 'Offer Logs',
