@@ -39,6 +39,7 @@ export interface ApplyVoucherPayload {
   reservation_id: number;
   voucher_id?: number;
   voucher_code?: string;
+  card_number?: string; // Format: "123456xxxx1234" for bank offers
 }
 
 export interface ApplyVoucherResponse {

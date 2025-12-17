@@ -77,6 +77,7 @@ router.use('/attributes', attributesRoute);
 router.use('/products', productsRoute);
 router.use('/sale-channel-types', saleChannelTypeRoute);
 router.use('/vouchers', voucherRoute);
+router.use('/voucher-promotions', voucherRoute);
 router.use('/sales-channel', saleChannelRoute);
 router.use('/scheduler', schedulerRoute);
 router.use('/expertise', expertiseRoute);

@@ -11,7 +11,11 @@ export function mapBlackoutDates(blackoutDates?: string[] | null): Date[] | unde
     return undefined;
   }
 
-  return blackoutDates.map(date => new Date(date));
+  return blackoutDates.map(dateStr => {
+    const d = new Date(dateStr);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
 }
 
 /**
