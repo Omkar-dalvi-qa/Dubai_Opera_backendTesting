@@ -60,5 +60,11 @@ router.delete(
   saleChannelController.deleteSaleChannel,
 );
 
-export default router;
+// Get sale channels for a given product (from product_price table)
+router.get(
+  '/by-product/:product_id',
+  verifyUserToken,
+  saleChannelController.getSaleChannelsByProductId,
+);
 
+export default router;

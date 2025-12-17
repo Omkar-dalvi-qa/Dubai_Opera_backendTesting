@@ -446,6 +446,7 @@ model organization {
   employmentTypes           employment_type[]
   posSessions               pos_session[]
   tokens                    token[]
+  distributors              distributor[]
 }
 
 model timezone {
@@ -714,6 +715,7 @@ model business_unit {
   posSessions                  pos_session[]
   tokens                       token[]
   venueCapacities              venue_capacity[]
+  distributorSettings          distributor_setting[]
 }
 
 enum VenueType {
@@ -1308,7 +1310,8 @@ model product {
   schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
-  reservationItems reservation_item[]
+  reservationItems    reservation_item[]
+  distributorSettings distributor_setting[]
 }
 
 model product_image {
@@ -2202,6 +2205,7 @@ model sale_channel {
   schedules                 schedule[]
   productPricingRules       product_pricing_rule[]
   settings                  sale_channel_settings?
+  distributorSettings       distributor_setting[]
 
   @@unique([name, code, is_deleted])
 }
@@ -2279,6 +2283,67 @@ model sale_channel_token {
   updated_at DateTime @updatedAt
 
   @@unique([sale_channel_id, token_key, is_deleted])
+}
+
+// =======================================================
+// DISTRIBUTORS
+// =======================================================
+
+model distributor {
+  id            String  @id @default(uuid())
+  name          String
+  location      String?
+  contact_name  String?
+  contact_email String?
+  contact_phone String?
+  notes         String?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Optional organization scope
+  organization_id String?
+  organization    organization? @relation(fields: [organization_id], references: [id])
+
+  settings distributor_setting[]
+}
+
+model distributor_setting {
+  id String @id @default(uuid())
+
+  distributor_id String
+  distributor    distributor @relation(fields: [distributor_id], references: [id])
+
+  business_unit_id String
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  sale_channel_id String
+  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+  api_key    String
+  api_secret String
+
+  start_date DateTime?
+  end_date   DateTime?
+
+  // Operational settings stored as JSON (SalesChannelSettings shape)
+  settings Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Unique per distributor on BU + product + sales channel, soft-delete aware
+  @@unique([distributor_id, business_unit_id, product_id, sale_channel_id, is_deleted], name: "uniq_distributor_bu_product_channel")
+  @@index([business_unit_id])
+  @@index([product_id])
+  @@index([sale_channel_id])
 }
 
 // =======================================================

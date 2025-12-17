@@ -32,6 +32,7 @@ import productsRoute from '@/modules/dashboard/products/products.route';
 import saleChannelTypeRoute from '@/modules/dashboard/sale-channel-type/sale-channel-types.route';
 import voucherRoute from '@/modules/dashboard/voucherPromotion/voucher-promotion.route';
 import saleChannelRoute from '@/modules/dashboard/sales-channel/sale-channels.route';
+import distributerRoute from '@/modules/dashboard/distributer/distributer.route';
 import schedulerRoute from '@/modules/dashboard/scheduler/scheduler.route';
 import expertiseRoute from '@/modules/dashboard/expertise/expertise.route';
 import designationRoute from '@/modules/dashboard/designation/designation.route';
@@ -84,10 +85,10 @@ router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);
 router.use('/genders', genderRoute);
 router.use('/banks', bankRoute);
+router.use('/distributers', distributerRoute);
 
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
-
 
 export default router;
