@@ -22,3 +22,4 @@ export interface DistributorPayload {
   notes?: string;
   integrations: DistributorIntegration[];
 }
+
