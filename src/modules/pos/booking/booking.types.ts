@@ -12,7 +12,14 @@ export interface UpsertReservationPayload {
   customer_name: string;
   email: string;
   phone: string;
-  reservation_item: ReservationItem;
+  reservation_item: ReservationItem[];
+}
+
+export interface Addon {
+  id: number;
+  name: string;
+  image_url: string;
+  price: number;
 }
 
 export interface ReservationItem {
@@ -22,4 +29,5 @@ export interface ReservationItem {
   ticket_class_id: string;
   quantity: number;
   is_deleted: boolean;
+  addons: Addon[];
 }

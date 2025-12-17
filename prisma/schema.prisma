@@ -427,10 +427,10 @@ model organization {
   reservation_expire_duration_mins Int? @default(10)
   reservation_hold_duration_mins   Int? @default(30)
 
-  has_location     Boolean                       @default(false)
-  has_sublocation Boolean                       @default(false)
-  is_active        Boolean                       @default(true)
-  is_deleted       Boolean                       @default(false)
+  has_location              Boolean                       @default(false)
+  has_sublocation           Boolean                       @default(false)
+  is_active                 Boolean                       @default(true)
+  is_deleted                Boolean                       @default(false)
   created_at                DateTime                      @default(now())
   updated_at                DateTime                      @updatedAt
   business_units            business_unit[]
@@ -685,7 +685,7 @@ model business_unit {
   logo_url            String?
   registration_number String?
   phone_primary       String?
-  phone_country_code String?
+  phone_country_code  String?
   email_primary       String?
   country_id          String?
   country             country?     @relation(fields: [country_id], references: [id])
@@ -1387,13 +1387,15 @@ model addon {
 }
 
 model product_addon {
+  id String @id @default(uuid())
+
   product_id Int
   addon_id   Int
 
   product product @relation(fields: [product_id], references: [id])
   addon   addon   @relation(fields: [addon_id], references: [id])
 
-  @@id([product_id, addon_id])
+  @@unique([product_id, addon_id])
 }
 
 model product_distribution_channel {

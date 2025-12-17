@@ -63,4 +63,15 @@ export class BookingController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getAddons(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const addons = await bookingService.getAddons(Number(reservation_id));
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('getAddons error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }
