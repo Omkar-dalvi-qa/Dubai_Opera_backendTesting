@@ -1,12 +1,10 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
+  'string.guid': 'must be a valid UUID',
+});
 
-export const getAllSaleChannelTypesQuerySchema = Joi.object({
+export const getAllSaleChannelsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
     'number.integer': 'page must be an integer',
@@ -28,7 +26,18 @@ export const getAllSaleChannelTypesQuerySchema = Joi.object({
     'string.base': 'is_limited must be a string',
   }),
   sort: Joi.string()
-    .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'code:asc', 'code:desc', 'is_active:asc', 'is_active:desc')
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'code:asc',
+      'code:desc',
+      'is_active:asc',
+      'is_active:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
@@ -39,21 +48,15 @@ export const getAllSaleChannelTypesQuerySchema = Joi.object({
   created_at_max: Joi.date().optional(),
 });
 
-export const saleChannelTypeIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'sale channel type id is required',
-      'string.empty': 'sale channel type id cannot be empty',
-      'alternatives.match': 'sale channel type id must be a valid UUID or "new"',
-    }),
+export const saleChannelIdParamsSchema = Joi.object({
+  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+    'any.required': 'sale channel id is required',
+    'string.empty': 'sale channel id cannot be empty',
+    'alternatives.match': 'sale channel id must be a valid UUID or "new"',
+  }),
 });
 
-export const createSaleChannelTypeBodySchema = Joi.object({
+export const createSaleChannelBodySchema = Joi.object({
   name: Joi.string().min(2).max(255).required().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 2 characters long',
@@ -73,7 +76,7 @@ export const createSaleChannelTypeBodySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
-export const updateSaleChannelTypeBodySchema = Joi.object({
+export const updateSaleChannelBodySchema = Joi.object({
   name: Joi.string().min(2).max(255).optional().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 2 characters long',
@@ -93,4 +96,3 @@ export const updateSaleChannelTypeBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

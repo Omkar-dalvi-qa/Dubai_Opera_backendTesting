@@ -2165,7 +2165,7 @@ model barcode_scan_link {
 // =======================================================
 
 // pos , kiosk, third party, group
-model sale_channel_type {
+model sale_channel {
   id                         String                        @id @default(uuid())
   name                       String
   code                       String                        @unique
@@ -2173,117 +2173,121 @@ model sale_channel_type {
   is_deleted                 Boolean                       @default(false)
   created_at                 DateTime                      @default(now())
   updated_at                 DateTime                      @updatedAt
-  saleChannels               sale_channel[]
+  // saleChannels               sale_channel[]
   voucherApplicabilityScopes voucher_applicability_scope[]
   voucherRedemptions         voucher_redemption[]
+  schedules                  schedule[]
+  productPrices              product_price[]
+  productPricingRules        product_pricing_rule[]
+  distributorSettings        distributor_setting[]
 }
 
-model sale_channel {
-  id                    String   @id @default(uuid())
-  name                  String
-  code                  String?
-  commission_type       String?
-  commission_definition Json?
-  api_credentials       Json?
-  integration_details   Json?
-  support_email         String?
-  support_phone         String?
-  is_active             Boolean  @default(true)
-  is_deleted            Boolean  @default(false)
-  rate_override_allowed Boolean  @default(false)
-  is_direct_sales       Boolean  @default(true)
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
+// model sale_channel {
+//   id                    String   @id @default(uuid())
+//   name                  String
+//   code                  String?
+//   commission_type       String?
+//   commission_definition Json?
+//   api_credentials       Json?
+//   integration_details   Json?
+//   support_email         String?
+//   support_phone         String?
+//   is_active             Boolean  @default(true)
+//   is_deleted            Boolean  @default(false)
+//   rate_override_allowed Boolean  @default(false)
+//   is_direct_sales       Boolean  @default(true)
+//   created_at            DateTime @default(now())
+//   updated_at            DateTime @updatedAt
 
-  sale_channel_type_id String
-  sale_channel_type    sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
+//   sale_channel_type_id String
+//   sale_channel_type    sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
 
-  tokens                    sale_channel_token[]
-  sale_channel_groups       sale_channel_group[]   @relation("ParentSaleChannel")
-  child_sale_channel_groups sale_channel_group[]   @relation("ChildSaleChannel")
-  product_prices            product_price[]
-  schedules                 schedule[]
-  productPricingRules       product_pricing_rule[]
-  settings                  sale_channel_settings?
-  distributorSettings       distributor_setting[]
+//   tokens                    sale_channel_token[]
+//   sale_channel_groups       sale_channel_group[]   @relation("ParentSaleChannel")
+//   child_sale_channel_groups sale_channel_group[]   @relation("ChildSaleChannel")
+//   product_prices            product_price[]
+//   schedules                 schedule[]
+//   productPricingRules       product_pricing_rule[]
+//   settings                  sale_channel_settings?
+//   distributorSettings       distributor_setting[]
 
-  @@unique([name, code, is_deleted])
-}
+//   @@unique([name, code, is_deleted])
+// }
 
-model sale_channel_settings {
-  id String @id @default(uuid())
+// model sale_channel_settings {
+//   id String @id @default(uuid())
 
-  // Foreign key to sale_channel
-  sale_channel_id String       @unique
-  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+//   // Foreign key to sale_channel
+//   sale_channel_id String       @unique
+//   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
 
-  // 1. Allowed days of week (array of day codes like ["MON","TUE",...])
-  allowed_days_of_week Json?
+//   // 1. Allowed days of week (array of day codes like ["MON","TUE",...])
+//   allowed_days_of_week Json?
 
-  // 1.2 Date Range Restrictions
-  sales_start_date            DateTime?
-  sales_end_date              DateTime?
-  grace_period_after_end_date Int?
+//   // 1.2 Date Range Restrictions
+//   sales_start_date            DateTime?
+//   sales_end_date              DateTime?
+//   grace_period_after_end_date Int?
 
-  // Time-of-Day Restrictions (stored as HH:mm or HH:mm:ss strings)
-  start_time String?
-  end_time   String?
+//   // Time-of-Day Restrictions (stored as HH:mm or HH:mm:ss strings)
+//   start_time String?
+//   end_time   String?
 
-  // 3.2 Quantity Restrictions
-  daily_ticket_cap   Int?
-  weekly_ticket_cap  Int?
-  monthly_ticket_cap Int?
-  yearly_ticket_cap  Int?
-  total_ticket_cap   Int?
+//   // 3.2 Quantity Restrictions
+//   daily_ticket_cap   Int?
+//   weekly_ticket_cap  Int?
+//   monthly_ticket_cap Int?
+//   yearly_ticket_cap  Int?
+//   total_ticket_cap   Int?
 
-  // 4.2 Discount Rules
-  allow_voucher_promotions Boolean @default(false)
+//   // 4.2 Discount Rules
+//   allow_voucher_promotions Boolean @default(false)
 
-  // Standard flags and audit fields
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+//   // Standard flags and audit fields
+//   is_active  Boolean  @default(true)
+//   is_deleted Boolean  @default(false)
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
 
-  @@index([sale_channel_id])
-}
+//   @@index([sale_channel_id])
+// }
 
-model sale_channel_group {
-  id String @id @default(uuid())
+// model sale_channel_group {
+//   id String @id @default(uuid())
 
-  parent_sale_channel_id String
-  parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
-  child_sale_channel_id  String
-  child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
+//   parent_sale_channel_id String
+//   parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
+//   child_sale_channel_id  String
+//   child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+//   is_active  Boolean  @default(true)
+//   is_deleted Boolean  @default(false)
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
 
-  @@unique([is_deleted, parent_sale_channel_id, child_sale_channel_id])
-}
+//   @@unique([is_deleted, parent_sale_channel_id, child_sale_channel_id])
+// }
 
-model sale_channel_token {
-  id              String       @id @default(uuid())
-  sale_channel_id String
-  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+// model sale_channel_token {
+//   id              String       @id @default(uuid())
+//   sale_channel_id String
+//   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
 
-  token_key      String
-  token_secret   String
-  valid_from     DateTime  @default(now())
-  valid_until    DateTime?
-  last_used_at   DateTime?
-  ip_restriction String?
+//   token_key      String
+//   token_secret   String
+//   valid_from     DateTime  @default(now())
+//   valid_until    DateTime?
+//   last_used_at   DateTime?
+//   ip_restriction String?
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_by String?
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+//   is_active  Boolean  @default(true)
+//   is_deleted Boolean  @default(false)
+//   created_by String?
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
 
-  @@unique([sale_channel_id, token_key, is_deleted])
-}
+//   @@unique([sale_channel_id, token_key, is_deleted])
+// }
 
 // =======================================================
 // DISTRIBUTORS
@@ -2556,24 +2560,24 @@ model voucher_value_settings {
 }
 
 model voucher_applicability_scope {
-  id                   Int      @id @default(autoincrement())
-  voucher_id           Int
-  organization_id      String
-  business_unit_id     String?
-  sale_channel_type_id String?
-  product_id           Int?
-  ticket_type_id       String?
-  ticket_class_id      String?
-  created_at           DateTime @default(now())
-  updated_at           DateTime @updatedAt
+  id               Int      @id @default(autoincrement())
+  voucher_id       Int
+  organization_id  String
+  business_unit_id String?
+  sale_channel_id  String?
+  product_id       Int?
+  ticket_type_id   String?
+  ticket_class_id  String?
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
 
-  voucher           voucher            @relation(fields: [voucher_id], references: [id])
-  organization      organization       @relation(fields: [organization_id], references: [id])
-  business_unit     business_unit?     @relation(fields: [business_unit_id], references: [id])
-  product           product?           @relation(fields: [product_id], references: [id])
-  sale_channel_type sale_channel_type? @relation(fields: [sale_channel_type_id], references: [id])
-  ticket_type       ticket_type?       @relation(fields: [ticket_type_id], references: [id])
-  ticket_class      ticket_class?      @relation(fields: [ticket_class_id], references: [id])
+  voucher           voucher        @relation(fields: [voucher_id], references: [id])
+  organization      organization   @relation(fields: [organization_id], references: [id])
+  business_unit     business_unit? @relation(fields: [business_unit_id], references: [id])
+  product           product?       @relation(fields: [product_id], references: [id])
+  sale_channel_type sale_channel?  @relation(fields: [sale_channel_id], references: [id])
+  ticket_type       ticket_type?   @relation(fields: [ticket_type_id], references: [id])
+  ticket_class      ticket_class?  @relation(fields: [ticket_class_id], references: [id])
 }
 
 model voucher_usage_limit {
@@ -2689,7 +2693,7 @@ model voucher_sponsors {
 model voucher_redemption {
   id                Int              @id @default(autoincrement())
   voucher_id        Int
-  channel_type_id   String
+  sale_channel_id   String
   transaction_id    String?
   customer_id       Int?
   phone_number      String?
@@ -2702,9 +2706,9 @@ model voucher_redemption {
   created_at        DateTime         @default(now())
   updated_at        DateTime         @updatedAt
 
-  voucher      voucher           @relation(fields: [voucher_id], references: [id])
-  customer     customer?         @relation(fields: [customer_id], references: [id])
-  channel_type sale_channel_type @relation(fields: [channel_type_id], references: [id])
+  voucher      voucher      @relation(fields: [voucher_id], references: [id])
+  customer     customer?    @relation(fields: [customer_id], references: [id])
+  channel_type sale_channel @relation(fields: [sale_channel_id], references: [id])
 }
 
 model voucher_audit_log {
