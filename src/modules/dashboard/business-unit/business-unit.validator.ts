@@ -96,6 +96,9 @@ export const createBusinessUnitBodySchema = Joi.object({
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
   }),
+  phone_country_code: stringOrNull().max(10).optional().messages({
+    'string.max': 'phone_country_code must not exceed 10 characters',
+  }),
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'is_franchise must be a boolean',
   }),
@@ -178,6 +181,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  phone_country_code: stringOrNull().max(10).optional().messages({
+    'string.max': 'phone_country_code must not exceed 10 characters',
   }),
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'is_franchise must be a boolean',
