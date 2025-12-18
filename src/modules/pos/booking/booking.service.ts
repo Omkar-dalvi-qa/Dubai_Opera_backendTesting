@@ -127,7 +127,6 @@ export class BookingService {
 
         final_reservation_id = existingReservation.id;
         expire_date = existingReservation.expires_at;
-        
       } else {
         // if reservation id is not provided, create a new reservation
         const orgRecord = await prisma.organization.findFirst({
@@ -167,13 +166,15 @@ export class BookingService {
         tax_amount: number;
       }[] = [];
 
-      if (data.reservation_item && data.reservation_item.length > 0) {
-        for (const item of data.reservation_item) {
+      if (data.reservation_items && data.reservation_items.length > 0) {
+        for (const item of data.reservation_items) {
           const { unit_price, venue, is_tax_inclusive } = await getPrice(
-            item.schedule_id,
-            item.ticket_class_id,
-            item.ticket_type_id,
+            item.schedule_id ?? '',
+            item.ticket_class.id,
+            item.ticket_type.id,
           );
+
+          item.price = unit_price ?? 0;
 
           console.log('unit_price', unit_price);
           console.log('venue', venue);
@@ -320,10 +321,10 @@ export class BookingService {
             where: {
               reservation_item_unique: {
                 reservation_id: final_reservation_id,
-                schedule_id: item.schedule_id,
+                schedule_id: item.schedule_id ?? '',
                 product_id: Number(item.product_id),
-                ticket_class_id: item.ticket_class_id,
-                ticket_type_id: item.ticket_type_id,
+                ticket_class_id: item.ticket_class.id,
+                ticket_type_id: item.ticket_type.id,
               },
             },
             update: {
@@ -335,10 +336,10 @@ export class BookingService {
             },
             create: {
               reservation_id: final_reservation_id,
-              schedule_id: item.schedule_id,
+              schedule_id: item.schedule_id ?? '',
               product_id: Number(item.product_id),
-              ticket_class_id: item.ticket_class_id,
-              ticket_type_id: item.ticket_type_id,
+              ticket_class_id: item.ticket_class.id,
+              ticket_type_id: item.ticket_type.id,
               quantity: item.quantity,
               unit_price: unit_price,
               total_price: totalPrice,
@@ -465,7 +466,8 @@ export class BookingService {
 
       return {
         reservation_id: final_reservation_id,
-        expire_date: expire_date,
+        expiry_time: expire_date,
+        reservation_items: data.reservation_items.filter(item => !item.is_deleted),
         summary: {
           sub_total: sub_total,
           taxes: taxesSummary,

@@ -12,7 +12,7 @@ export interface UpsertReservationPayload {
   customer_name: string;
   email: string;
   phone: string;
-  reservation_item: ReservationItem[];
+  reservation_items: ReservationItem[];
 }
 
 export interface Addon {
@@ -24,10 +24,29 @@ export interface Addon {
 
 export interface ReservationItem {
   product_id: string;
-  schedule_id: string;
-  ticket_type_id: string;
-  ticket_class_id: string;
+  schedule_id: string | null;
+  name: string;
+  description: string | null;
+  short_description: string | null;
+  ticket_class: {
+    id: string;
+    name: string;
+  };
+  ticket_type: {
+    id: string;
+    name: string;
+  };
+  price: number;
+  images: string[];
+  currency: {
+    id: string;
+    name: string;
+    code: string;
+    symbol: string;
+    has_time_slots: boolean;
+    has_addons: boolean;
+  };
   quantity: number;
   is_deleted: boolean;
-  addons: Addon[];
+  time_slot_label?: string;
 }
