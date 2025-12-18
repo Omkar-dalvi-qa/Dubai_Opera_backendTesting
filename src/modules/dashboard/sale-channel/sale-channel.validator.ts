@@ -56,6 +56,15 @@ export const saleChannelIdParamsSchema = Joi.object({
   }),
 });
 
+export const productIdParamsSchema = Joi.object({
+  productId: Joi.number().integer().positive().required().messages({
+    'any.required': 'productId is required',
+    'number.base': 'productId must be a number',
+    'number.integer': 'productId must be an integer',
+    'number.positive': 'productId must be positive',
+  }),
+});
+
 export const createSaleChannelBodySchema = Joi.object({
   name: Joi.string().min(2).max(255).required().messages({
     'string.base': 'name must be a string',

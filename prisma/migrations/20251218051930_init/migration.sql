@@ -14,6 +14,15 @@ CREATE TYPE "SupportTicketStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'CLOSED', 'RES
 CREATE TYPE "SupportTicketPriority" AS ENUM ('LOW', 'MEDIUM', 'HIGH');
 
 -- CreateEnum
+CREATE TYPE "LoyaltyPointType" AS ENUM ('EARN', 'REDEEM', 'ADJUST_ADD', 'ADJUST_DEDUCT', 'EXPIRED');
+
+-- CreateEnum
+CREATE TYPE "VenueType" AS ENUM ('BUSINESS_UNIT', 'LOCATION', 'SUB_LOCATION');
+
+-- CreateEnum
+CREATE TYPE "CapacityType" AS ENUM ('FIXED', 'FLEXIBLE');
+
+-- CreateEnum
 CREATE TYPE "TaxType" AS ENUM ('PERCENTAGE', 'FIXED');
 
 -- CreateEnum
@@ -41,13 +50,19 @@ CREATE TYPE "price_adjustment_type" AS ENUM ('FIXED', 'PERCENT');
 CREATE TYPE "WeekDay" AS ENUM ('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN');
 
 -- CreateEnum
-CREATE TYPE "VoucherType" AS ENUM ('FIXED_AMOUNT', 'PERCENTAGE', 'COMPLEMENTARY', 'PROMOTIONAL', 'CORPORATE', 'BXGY', 'SPONSORED', 'GIFT_CARD', 'DISCOUNT');
+CREATE TYPE "reservation_status" AS ENUM ('ACTIVE', 'ON_HOLD', 'EXPIRED', 'CANCELLED', 'CONVERTED');
+
+-- CreateEnum
+CREATE TYPE "payment_status" AS ENUM ('INITIATED', 'PAID', 'REFUNDED', 'VOID');
+
+-- CreateEnum
+CREATE TYPE "VoucherType" AS ENUM ('FIXED_AMOUNT', 'PERCENTAGE', 'COMPLEMENTARY', 'BXGY', 'PROMOTIONAL', 'CORPORATE', 'SPONSORED', 'GIFT_CARD', 'BANK_OFFER', 'DISCOUNT');
+
+-- CreateEnum
+CREATE TYPE "VoucherValueType" AS ENUM ('FIXED_AMOUNT', 'PERCENTAGE', 'BXGY', 'COMPLEMENTARY');
 
 -- CreateEnum
 CREATE TYPE "VoucherStatus" AS ENUM ('DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED', 'REDEEMED');
-
--- CreateEnum
-CREATE TYPE "ValueType" AS ENUM ('FIXED_AMOUNT', 'PERCENTAGE', 'FREE_TICKET', 'BOGO');
 
 -- CreateEnum
 CREATE TYPE "BogoType" AS ENUM ('SAME_TYPE', 'SAME_CLASS', 'ANY', 'SPECIFIC');
@@ -64,6 +79,15 @@ CREATE TYPE "FreeTicketApplyTo" AS ENUM ('LOWEST_PRICED', 'HIGHEST_PRICED', 'SPE
 -- CreateEnum
 CREATE TYPE "AuditAction" AS ENUM ('CREATED', 'UPDATED', 'ACTIVATED', 'INACTIVATED', 'SUSPENDED', 'EXPIRED', 'REDEEMED', 'CANCELLED');
 
+-- CreateEnum
+CREATE TYPE "NotificationStatus" AS ENUM ('PENDING', 'SCHEDULED', 'PARTIALLY_SENT', 'COMPLETED', 'FAILED');
+
+-- CreateEnum
+CREATE TYPE "OfferBookingStatus" AS ENUM ('LOCKED', 'APPLIED', 'COMPLETED', 'FAILED', 'CANCELLED', 'EXPIRED');
+
+-- CreateEnum
+CREATE TYPE "BalanceType" AS ENUM ('OPENING', 'CLOSING');
+
 -- CreateTable
 CREATE TABLE "currency" (
     "id" TEXT NOT NULL,
@@ -79,6 +103,47 @@ CREATE TABLE "currency" (
 );
 
 -- CreateTable
+CREATE TABLE "country" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "iso_code" TEXT,
+    "currency_id" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "country_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "country_denomination" (
+    "id" SERIAL NOT NULL,
+    "country_id" TEXT NOT NULL,
+    "value" INTEGER NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "country_denomination_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "city" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "country_id" TEXT NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "city_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "languages" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
@@ -90,6 +155,19 @@ CREATE TABLE "languages" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "languages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "genders" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "code" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "genders_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -176,10 +254,129 @@ CREATE TABLE "support_ticket_assignments" (
 );
 
 -- CreateTable
+CREATE TABLE "loyalty_member" (
+    "id" TEXT NOT NULL,
+    "customer_id" INTEGER NOT NULL,
+    "total_points" INTEGER NOT NULL DEFAULT 0,
+    "tier_id" TEXT,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "loyalty_member_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_tier" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "min_points" INTEGER NOT NULL,
+    "max_points" INTEGER NOT NULL,
+    "earn_multiplier" DECIMAL(65,30) NOT NULL DEFAULT 1.0,
+    "redemption_cap" DECIMAL(65,30),
+    "perks_json" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "loyalty_tier_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_earn_rule" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "min_spend_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+    "spend_per_point" DECIMAL(65,30) NOT NULL,
+    "base_points" INTEGER NOT NULL,
+    "is_first_time_only" BOOLEAN NOT NULL DEFAULT false,
+    "tier_id" TEXT,
+    "valid_from" TIMESTAMP(3),
+    "valid_until" TIMESTAMP(3),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "loyalty_earn_rule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_redemption_rule" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "tier_id" TEXT,
+    "point_value_in_inr" DECIMAL(65,30) NOT NULL,
+    "min_redeem_points" INTEGER,
+    "max_redeem_points" INTEGER,
+    "daily_cap_points" INTEGER,
+    "weekly_cap_points" INTEGER,
+    "monthly_cap_points" INTEGER,
+    "yearly_cap_points" INTEGER,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "loyalty_redemption_rule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_point_ledger" (
+    "id" TEXT NOT NULL,
+    "member_id" TEXT NOT NULL,
+    "transaction_id" TEXT,
+    "points" INTEGER NOT NULL,
+    "type" "LoyaltyPointType" NOT NULL,
+    "description" TEXT,
+    "expires_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "loyalty_point_ledger_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_earn_rule_audit_log" (
+    "id" TEXT NOT NULL,
+    "rule_id" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "before" JSONB,
+    "after" JSONB,
+    "changed_by" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "loyalty_earn_rule_audit_log_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_redemption_rule_audit_log" (
+    "id" TEXT NOT NULL,
+    "rule_id" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "before" JSONB,
+    "after" JSONB,
+    "changed_by" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "loyalty_redemption_rule_audit_log_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "loyalty_manual_adjustment" (
+    "id" TEXT NOT NULL,
+    "member_id" TEXT NOT NULL,
+    "admin_id" TEXT NOT NULL,
+    "points" INTEGER NOT NULL,
+    "reason" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "loyalty_manual_adjustment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "expertise" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
+    "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -210,6 +407,7 @@ CREATE TABLE "organization" (
     "logo_url" TEXT,
     "code" TEXT,
     "registration_number" TEXT,
+    "date_format" TEXT,
     "phone_primary" TEXT,
     "email_primary" TEXT,
     "currency_id" TEXT,
@@ -223,6 +421,10 @@ CREATE TABLE "organization" (
     "smtp_password" TEXT,
     "smtp_from_email" TEXT,
     "smtp_from_name" TEXT,
+    "reservation_expire_duration_mins" INTEGER DEFAULT 10,
+    "reservation_hold_duration_mins" INTEGER DEFAULT 30,
+    "has_location" BOOLEAN NOT NULL DEFAULT false,
+    "has_sublocation" BOOLEAN NOT NULL DEFAULT false,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -246,30 +448,51 @@ CREATE TABLE "timezone" (
 );
 
 -- CreateTable
-CREATE TABLE "country" (
+CREATE TABLE "designation" (
     "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "code" TEXT NOT NULL,
-    "iso_code" TEXT,
+    "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "country_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "designation_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "city" (
+CREATE TABLE "employment_type" (
     "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "country_id" TEXT NOT NULL,
+    "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "city_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "employment_type_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "token" (
+    "id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "business_unit_id" TEXT,
+    "location_id" TEXT,
+    "sub_location_id" TEXT,
+    "country_id" TEXT,
+    "currency_id" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "expires_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "token_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -282,14 +505,20 @@ CREATE TABLE "users" (
     "last_name" TEXT,
     "password_hash" TEXT NOT NULL,
     "is_verified" BOOLEAN NOT NULL DEFAULT false,
+    "is_pos_user" BOOLEAN NOT NULL DEFAULT false,
     "meta" JSONB,
     "last_login" TIMESTAMP(3),
+    "gender_id" TEXT,
+    "date_of_birth" TIMESTAMP(3),
+    "date_of_joining" TIMESTAMP(3),
     "role_id" TEXT NOT NULL,
     "organization_id" TEXT NOT NULL,
+    "designation_id" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "employment_typeId" TEXT,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -364,12 +593,17 @@ CREATE TABLE "business_unit" (
     "name" TEXT NOT NULL,
     "code" TEXT,
     "description" TEXT,
+    "logo_url" TEXT,
+    "registration_number" TEXT,
     "phone_primary" TEXT,
+    "phone_country_code" TEXT,
     "email_primary" TEXT,
     "country_id" TEXT,
     "city_id" TEXT,
     "address_line1" TEXT,
     "timezone_id" TEXT,
+    "capacity_type" "CapacityType" NOT NULL,
+    "cumulative_capacity" INTEGER NOT NULL,
     "is_franchise" BOOLEAN NOT NULL DEFAULT false,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
@@ -377,6 +611,23 @@ CREATE TABLE "business_unit" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "business_unit_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "venue_capacity" (
+    "id" TEXT NOT NULL,
+    "venue_type" "VenueType" NOT NULL,
+    "business_unit_id" TEXT,
+    "location_id" TEXT,
+    "sub_location_id" TEXT,
+    "ticket_class_id" TEXT NOT NULL,
+    "fixed_capacity" INTEGER,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "venue_capacity_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -465,10 +716,14 @@ CREATE TABLE "location" (
     "phone_primary" TEXT,
     "email_primary" TEXT,
     "country_id" TEXT,
+    "logo_url" TEXT,
+    "address_line1" TEXT,
     "city_id" TEXT,
     "timezone_id" TEXT,
     "latitude" DECIMAL(65,30),
     "longitude" DECIMAL(65,30),
+    "capacity_type" "CapacityType" NOT NULL,
+    "cumulative_capacity" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -487,6 +742,8 @@ CREATE TABLE "sub_location" (
     "registration_number" TEXT,
     "phone_primary" TEXT,
     "email_primary" TEXT,
+    "capacity_type" "CapacityType" NOT NULL,
+    "cumulative_capacity" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -581,8 +838,8 @@ CREATE TABLE "time_slot_distribution_mapper" (
     "id" TEXT NOT NULL,
     "time_slot_range_id" INTEGER NOT NULL,
     "business_unit_id" TEXT NOT NULL,
-    "location_id" TEXT NOT NULL,
-    "sub_location_id" TEXT NOT NULL,
+    "location_id" TEXT,
+    "sub_location_id" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -677,21 +934,6 @@ CREATE TABLE "price_card_ticket_types" (
 );
 
 -- CreateTable
-CREATE TABLE "product_capacity" (
-    "id" TEXT NOT NULL,
-    "price_card_id" TEXT NOT NULL,
-    "ticket_class_id" TEXT NOT NULL,
-    "product_id" INTEGER NOT NULL,
-    "capacity" INTEGER NOT NULL,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "product_capacity_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "product_time_slot" (
     "id" TEXT NOT NULL,
     "product_id" INTEGER NOT NULL,
@@ -709,12 +951,13 @@ CREATE TABLE "schedule" (
     "id" TEXT NOT NULL,
     "business_unit_id" TEXT NOT NULL,
     "sale_channel_id" TEXT,
-    "product_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
     "date" TIMESTAMP(3) NOT NULL,
     "days_of_week" TEXT NOT NULL,
-    "time_slots" INTEGER NOT NULL,
+    "time_slots" TEXT NOT NULL,
     "pricing_rule_id" INTEGER,
     "price_card_id" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -730,6 +973,52 @@ CREATE TABLE "schedule_price_override" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "schedule_price_override_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "schedule_capacity_record" (
+    "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "business_unit_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "schedule_id" TEXT NOT NULL,
+    "ticket_class_id" TEXT NOT NULL,
+    "remaining_capacity" INTEGER NOT NULL,
+    "reserved_capacity" INTEGER NOT NULL,
+    "sold_capacity" INTEGER NOT NULL,
+    "total_capacity" INTEGER NOT NULL,
+    "is_flexible" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "schedule_capacity_record_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "category" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "description" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "category_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "product_category" (
+    "id" SERIAL NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "category_id" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "product_category_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -909,19 +1198,36 @@ CREATE TABLE "wp_product_redemptions" (
 -- CreateTable
 CREATE TABLE "wp_product_pricing_rules" (
     "id" SERIAL NOT NULL,
-    "product_id" INTEGER NOT NULL,
+    "name" TEXT,
+    "description" TEXT,
     "ruleType" "pricing_rule_type" NOT NULL,
     "price_card_id" TEXT,
+    "business_unit_id" TEXT,
     "validFrom" TIMESTAMP(3),
     "validTo" TIMESTAMP(3),
     "time_slot_range_id" INTEGER,
     "sale_channel_id" TEXT,
     "priority" INTEGER NOT NULL DEFAULT 0,
     "isStackable" BOOLEAN NOT NULL DEFAULT false,
+    "isBlocking" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "wp_product_pricing_rules_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "wp_product_pricing_rule_products" (
+    "id" SERIAL NOT NULL,
+    "pricing_rule_id" INTEGER NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "time_slot_range_id" INTEGER,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "wp_product_pricing_rule_products_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -966,8 +1272,23 @@ CREATE TABLE "customer" (
 -- CreateTable
 CREATE TABLE "reservation" (
     "id" SERIAL NOT NULL,
-    "customer_id" INTEGER NOT NULL,
-    "schedule_id" TEXT NOT NULL,
+    "terminal_id" TEXT,
+    "user_id" TEXT NOT NULL,
+    "customer_name" TEXT,
+    "email" TEXT,
+    "phone" TEXT,
+    "status" "reservation_status" NOT NULL DEFAULT 'ACTIVE',
+    "expires_at" TIMESTAMP(3) NOT NULL,
+    "hold_count" INTEGER NOT NULL DEFAULT 0,
+    "discount_type" "discount_type" NOT NULL DEFAULT 'NONE',
+    "discount_code" TEXT,
+    "addon_amount" DECIMAL(10,2),
+    "sub_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "tax_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "grand_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -978,16 +1299,57 @@ CREATE TABLE "reservation" (
 CREATE TABLE "reservation_item" (
     "id" TEXT NOT NULL,
     "reservation_id" INTEGER NOT NULL,
-    "product_id" TEXT NOT NULL,
+    "schedule_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "ticket_class_id" TEXT NOT NULL,
+    "ticket_type_id" TEXT NOT NULL,
+    "is_tax_exclusive" BOOLEAN NOT NULL DEFAULT false,
     "quantity" INTEGER NOT NULL,
-    "price" DECIMAL(65,30) NOT NULL,
-    "total" DECIMAL(65,30) NOT NULL,
+    "unit_price" DECIMAL(10,2) NOT NULL,
+    "addon_amount" DECIMAL(10,2),
+    "tax_amount" DECIMAL(10,2),
+    "total_price" DECIMAL(10,2),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "reservation_item_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "reservation_item_tax" (
+    "id" TEXT NOT NULL,
+    "reservation_id" INTEGER NOT NULL,
+    "reservation_item_id" TEXT NOT NULL,
+    "tax_type_id" TEXT,
+    "tax_nature" "TaxType",
+    "tax_value" DECIMAL(10,2),
+    "tax_amount" DECIMAL(10,2),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "reservation_item_tax_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "reservation_item_addons" (
+    "id" TEXT NOT NULL,
+    "reservation_id" INTEGER NOT NULL,
+    "reservation_item_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "addon_id" INTEGER NOT NULL,
+    "unit_price" DECIMAL(10,2),
+    "quantity" INTEGER NOT NULL,
+    "total_price" DECIMAL(10,2),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "reservation_item_addons_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1008,10 +1370,16 @@ CREATE TABLE "payment_mode" (
 CREATE TABLE "transaction_master" (
     "id" TEXT NOT NULL,
     "reservation_id" INTEGER,
-    "payment_method" TEXT NOT NULL,
-    "payment_status" TEXT NOT NULL,
-    "payment_amount" DECIMAL(65,30) NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "customer_id" INTEGER,
+    "payment_mode_id" TEXT NOT NULL,
+    "terminal_id" TEXT,
+    "payment_status" "payment_status" NOT NULL DEFAULT 'INITIATED',
     "currency_id" TEXT,
+    "sub_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "tax_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "grand_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "payment_date" TIMESTAMP(3) NOT NULL,
     "payment_notes" TEXT,
     "meta" JSONB,
@@ -1021,7 +1389,6 @@ CREATE TABLE "transaction_master" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_by" TEXT,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "terminal_id" TEXT,
 
     CONSTRAINT "transaction_master_pkey" PRIMARY KEY ("id")
 );
@@ -1325,7 +1692,7 @@ CREATE TABLE "barcode_scan_link" (
 );
 
 -- CreateTable
-CREATE TABLE "sale_channel_type" (
+CREATE TABLE "sale_channel" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
@@ -1334,90 +1701,66 @@ CREATE TABLE "sale_channel_type" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "sale_channel_type_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "sale_channel" (
-    "id" TEXT NOT NULL,
-    "name" TEXT NOT NULL,
-    "code" TEXT,
-    "commission_type" TEXT,
-    "commission_definition" JSONB,
-    "api_credentials" JSONB,
-    "integration_details" JSONB,
-    "support_email" TEXT,
-    "support_phone" TEXT,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "rate_override_allowed" BOOLEAN NOT NULL DEFAULT false,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-    "sale_channel_type_id" TEXT NOT NULL,
-
     CONSTRAINT "sale_channel_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "sale_channel_group" (
-    "id" TEXT NOT NULL,
-    "parent_sale_channel_id" TEXT NOT NULL,
-    "child_sale_channel_id" TEXT NOT NULL,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "sale_channel_group_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "sale_channel_token" (
-    "id" TEXT NOT NULL,
-    "sale_channel_id" TEXT NOT NULL,
-    "token_key" TEXT NOT NULL,
-    "token_secret" TEXT NOT NULL,
-    "valid_from" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "valid_until" TIMESTAMP(3),
-    "last_used_at" TIMESTAMP(3),
-    "ip_restriction" TEXT,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_by" TEXT,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "sale_channel_token_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "bank_offer" (
+CREATE TABLE "distributor" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "bank_name" TEXT NOT NULL,
-    "card_network" TEXT,
-    "payment_mode_id" TEXT,
-    "discount_type" TEXT NOT NULL,
-    "discount_value" DECIMAL(65,30) NOT NULL DEFAULT 0,
-    "max_discount_amount" DECIMAL(65,30),
-    "min_transaction_amount" DECIMAL(65,30),
-    "start_date" TIMESTAMP(3) NOT NULL,
-    "end_date" TIMESTAMP(3) NOT NULL,
-    "applicable_days" TEXT,
-    "terms_conditions" TEXT,
+    "location" TEXT,
+    "contact_name" TEXT,
+    "contact_email" TEXT,
+    "contact_phone" TEXT,
+    "notes" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_by" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "organization_id" TEXT,
 
-    CONSTRAINT "bank_offer_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "distributor_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "bank_offer_bin_range" (
+CREATE TABLE "distributor_setting" (
     "id" TEXT NOT NULL,
-    "bank_offer_id" TEXT NOT NULL,
+    "distributor_id" TEXT NOT NULL,
+    "business_unit_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "sale_channel_id" TEXT NOT NULL,
+    "api_key" TEXT NOT NULL,
+    "api_secret" TEXT NOT NULL,
+    "start_date" TIMESTAMP(3),
+    "end_date" TIMESTAMP(3),
+    "settings" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "distributor_setting_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "bank" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "code" TEXT,
+    "description" TEXT,
+    "logo_url" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "bank_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "bank_bin_ranges" (
+    "id" SERIAL NOT NULL,
+    "bank_id" INTEGER NOT NULL,
     "bin_start" TEXT NOT NULL,
     "bin_end" TEXT,
     "card_type" TEXT,
@@ -1426,41 +1769,34 @@ CREATE TABLE "bank_offer_bin_range" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "bank_offer_bin_range_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "bank_bin_ranges_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "promotion" (
-    "id" TEXT NOT NULL,
-    "code" TEXT NOT NULL,
+CREATE TABLE "card_networks" (
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "description" TEXT,
-    "discount_type" TEXT NOT NULL,
-    "day_of_week" JSONB,
-    "time_of_day_start" TEXT,
-    "time_of_day_end" TEXT,
-    "booking_time_from" TIMESTAMP(3),
-    "booking_time_until" TIMESTAMP(3),
-    "show_time_from" TIMESTAMP(3),
-    "show_time_until" TIMESTAMP(3),
-    "discount_value" DECIMAL(65,30) NOT NULL DEFAULT 0,
-    "max_discount_amount" DECIMAL(65,30),
-    "min_transaction_amount" DECIMAL(65,30),
-    "start_date" TIMESTAMP(3) NOT NULL,
-    "end_date" TIMESTAMP(3) NOT NULL,
-    "usage_limit" INTEGER,
-    "per_user_limit" INTEGER,
-    "applicable_channel" TEXT,
-    "applicable_bu_id" TEXT,
-    "applicable_ticket_type_id" TEXT,
-    "applicable_ticket_class_id" TEXT,
+    "code" TEXT,
+    "logo_url" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_by" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "promotion_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "card_networks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "bank_card_networks" (
+    "id" SERIAL NOT NULL,
+    "bank_id" INTEGER NOT NULL,
+    "card_network_id" INTEGER NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "bank_card_networks_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1469,29 +1805,15 @@ CREATE TABLE "voucher" (
     "code" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
-    "type" "VoucherType" NOT NULL,
-    "status" "VoucherStatus" NOT NULL DEFAULT 'DRAFT',
+    "voucher_type" "VoucherType" NOT NULL,
+    "voucher_status" "VoucherStatus" NOT NULL DEFAULT 'DRAFT',
     "is_sponsored" BOOLEAN NOT NULL DEFAULT false,
+    "is_bulk" BOOLEAN NOT NULL DEFAULT false,
+    "bulk_id" TEXT,
     "valid_from" TIMESTAMP(3) NOT NULL,
     "valid_until" TIMESTAMP(3) NOT NULL,
-    "time_start" TIME,
-    "time_end" TIME,
-    "value_type" "ValueType" NOT NULL,
-    "applies_to" "FreeTicketApplyTo",
-    "discount_amount" DECIMAL(10,2),
-    "currency_id" TEXT,
-    "min_transaction_amount" DECIMAL(10,2),
-    "percent" DECIMAL(5,2),
-    "max_discount_amount" DECIMAL(10,2),
-    "free_ticket_quantity" INTEGER,
-    "max_free_tickets_txn" INTEGER,
-    "ticket_type_id" TEXT,
-    "ticket_class_id" TEXT,
-    "buy_quantity" INTEGER,
-    "get_quantity" INTEGER,
-    "max_free_tickets" INTEGER,
-    "bogo_type" "BogoType",
-    "custom_discount_percent" DOUBLE PRECISION,
+    "time_start" TIMESTAMP(3),
+    "time_end" TIMESTAMP(3),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1501,14 +1823,40 @@ CREATE TABLE "voucher" (
 );
 
 -- CreateTable
+CREATE TABLE "voucher_value_settings" (
+    "id" SERIAL NOT NULL,
+    "voucher_id" INTEGER NOT NULL,
+    "value_type" "VoucherValueType",
+    "discount_amount" DECIMAL(10,2),
+    "min_transaction_amount" DECIMAL(10,2),
+    "percent" DECIMAL(5,2),
+    "max_discount_amount" DECIMAL(10,2),
+    "ticket_quantity" INTEGER,
+    "max_free_tickets_txn" INTEGER,
+    "free_ticket_type_id" TEXT,
+    "free_ticket_class_id" TEXT,
+    "applies_to" "FreeTicketApplyTo",
+    "buy_quantity" INTEGER,
+    "get_quantity" INTEGER,
+    "max_free_tickets" INTEGER,
+    "bogo_type" "BogoType",
+    "custom_discount_percent" DOUBLE PRECISION,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "voucher_value_settings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "voucher_applicability_scope" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
     "organization_id" TEXT NOT NULL,
     "business_unit_id" TEXT,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
-    "sale_channel_type_id" TEXT NOT NULL,
+    "sale_channel_id" TEXT,
+    "product_id" INTEGER,
+    "ticket_type_id" TEXT,
+    "ticket_class_id" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -1516,30 +1864,17 @@ CREATE TABLE "voucher_applicability_scope" (
 );
 
 -- CreateTable
-CREATE TABLE "voucher_products" (
-    "id" SERIAL NOT NULL,
-    "voucher_id" INTEGER NOT NULL,
-    "product_id" INTEGER NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "voucher_products_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "voucher_usage_limit" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
-    "usage_type" "UsageType" NOT NULL,
     "max_redemptions" INTEGER,
-    "max_redemptions_per_txn" INTEGER,
+    "max_redemptions_per_user" INTEGER,
     "max_redemptions_per_day" INTEGER,
     "max_redemptions_per_week" INTEGER,
     "max_redemptions_per_month" INTEGER,
     "max_redemptions_per_year" INTEGER,
-    "max_redemptions_per_user" INTEGER,
-    "max_amount_per_redemption" DECIMAL(10,2),
-    "max_tickets_per_redemption" INTEGER,
+    "min_amount_per_redemption" DECIMAL(10,2),
+    "min_tickets_per_redemption" INTEGER,
     "allow_partial_redemption" BOOLEAN NOT NULL DEFAULT false,
     "combinable_with_offers" BOOLEAN NOT NULL DEFAULT false,
     "combinable_with_bank_offers" BOOLEAN NOT NULL DEFAULT false,
@@ -1547,6 +1882,41 @@ CREATE TABLE "voucher_usage_limit" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "voucher_usage_limit_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "voucher_bank_offer" (
+    "id" SERIAL NOT NULL,
+    "voucher_id" INTEGER NOT NULL,
+    "bank_id" INTEGER NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "voucher_bank_offer_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "voucher_bank_offer_bin_range" (
+    "id" SERIAL NOT NULL,
+    "voucher_bank_offer_id" INTEGER NOT NULL,
+    "bin_range_id" INTEGER NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "voucher_bank_offer_bin_range_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "voucher_bank_offer_card_network" (
+    "id" SERIAL NOT NULL,
+    "voucher_bank_offer_id" INTEGER NOT NULL,
+    "card_network_id" INTEGER NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "voucher_bank_offer_card_network_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1595,7 +1965,7 @@ CREATE TABLE "voucher_sponsors" (
 CREATE TABLE "voucher_redemption" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
-    "channel_type_id" TEXT NOT NULL,
+    "sale_channel_id" TEXT NOT NULL,
     "transaction_id" TEXT,
     "customer_id" INTEGER,
     "phone_number" TEXT,
@@ -1634,19 +2004,47 @@ CREATE TABLE "voucher_notification" (
     "email_template_id" TEXT,
     "sms_template_id" TEXT,
     "schedule_at" TIMESTAMP(3),
+    "status" "NotificationStatus" NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "voucher_notification_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "voucher_bank_offer" (
+CREATE TABLE "voucher_notification_recipients" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
-    "bank_offer_id" TEXT NOT NULL,
+    "email" TEXT,
+    "phone" TEXT,
+    "customer_id" INTEGER,
+
+    CONSTRAINT "voucher_notification_recipients_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "offers_log" (
+    "id" SERIAL NOT NULL,
+    "reservation_id" INTEGER NOT NULL,
+    "voucher_id" INTEGER NOT NULL,
+    "product_id" INTEGER,
+    "customer_name" TEXT,
+    "email" TEXT,
+    "phone" TEXT,
+    "pos_user_id" TEXT NOT NULL,
+    "pos_user_name" TEXT,
+    "offer_code" TEXT NOT NULL,
+    "offer_name" TEXT NOT NULL,
+    "value_type" TEXT,
+    "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "booking_status" "OfferBookingStatus" NOT NULL DEFAULT 'LOCKED',
+    "metadata" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "voucher_bank_offer_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "offers_log_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1701,6 +2099,47 @@ CREATE TABLE "sms_log" (
 );
 
 -- CreateTable
+CREATE TABLE "pos_session" (
+    "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "business_unit_id" TEXT,
+    "location_id" TEXT,
+    "sub_location_id" TEXT,
+    "start_time" TIMESTAMP(3) NOT NULL,
+    "end_time" TIMESTAMP(3),
+    "opening_balance_total" DECIMAL(10,2),
+    "closing_balance_total" DECIMAL(10,2),
+    "system_calculated_total" DECIMAL(10,2),
+    "total_difference" DECIMAL(10,2),
+    "total_difference_reason" TEXT,
+    "session_date" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "pos_session_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "pos_session_balance" (
+    "id" TEXT NOT NULL,
+    "balance_type" "BalanceType" NOT NULL,
+    "pos_session_id" TEXT NOT NULL,
+    "denomination_value" INTEGER NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "total_amount" DECIMAL(10,2),
+    "currency_id" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "pos_session_balance_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "_attribute_valueToproduct" (
     "A" INTEGER NOT NULL,
     "B" INTEGER NOT NULL,
@@ -1712,13 +2151,40 @@ CREATE TABLE "_attribute_valueToproduct" (
 CREATE UNIQUE INDEX "currency_code_key" ON "currency"("code");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "country_code_is_deleted_key" ON "country"("code", "is_deleted");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "languages_code_key" ON "languages"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "languages_code_is_deleted_key" ON "languages"("code", "is_deleted");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "genders_code_key" ON "genders"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "genders_name_is_deleted_key" ON "genders"("name", "is_deleted");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "language_translations_language_id_key_is_deleted_key" ON "language_translations"("language_id", "key", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "loyalty_member_customer_id_key" ON "loyalty_member"("customer_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "loyalty_tier_name_key" ON "loyalty_tier"("name");
+
+-- CreateIndex
+CREATE INDEX "loyalty_earn_rule_audit_log_rule_id_idx" ON "loyalty_earn_rule_audit_log"("rule_id");
+
+-- CreateIndex
+CREATE INDEX "loyalty_earn_rule_audit_log_created_at_idx" ON "loyalty_earn_rule_audit_log"("created_at");
+
+-- CreateIndex
+CREATE INDEX "loyalty_redemption_rule_audit_log_rule_id_idx" ON "loyalty_redemption_rule_audit_log"("rule_id");
+
+-- CreateIndex
+CREATE INDEX "loyalty_redemption_rule_audit_log_created_at_idx" ON "loyalty_redemption_rule_audit_log"("created_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "expertise_slug_key" ON "expertise"("slug");
@@ -1733,7 +2199,16 @@ CREATE UNIQUE INDEX "organization_code_key" ON "organization"("code");
 CREATE UNIQUE INDEX "timezone_name_key" ON "timezone"("name");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "country_code_is_deleted_key" ON "country"("code", "is_deleted");
+CREATE UNIQUE INDEX "designation_organization_id_name_is_deleted_key" ON "designation"("organization_id", "name", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "employment_type_organization_id_name_is_deleted_key" ON "employment_type"("organization_id", "name", "is_deleted");
+
+-- CreateIndex
+CREATE INDEX "token_token_idx" ON "token"("token");
+
+-- CreateIndex
+CREATE INDEX "token_user_id_idx" ON "token"("user_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "users_username_organization_id_is_deleted_key" ON "users"("username", "organization_id", "is_deleted");
@@ -1763,6 +2238,9 @@ CREATE UNIQUE INDEX "user_sub_location_map_user_id_loc_map_id_sub_location_id_ke
 CREATE UNIQUE INDEX "roles_name_organization_id_is_deleted_key" ON "roles"("name", "organization_id", "is_deleted");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "venue_capacity_venue_type_business_unit_id_location_id_sub__key" ON "venue_capacity"("venue_type", "business_unit_id", "location_id", "sub_location_id", "ticket_class_id", "is_deleted");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "business_unit_role_mapper_business_unit_id_organization_id__key" ON "business_unit_role_mapper"("business_unit_id", "organization_id", "role_id");
 
 -- CreateIndex
@@ -1790,6 +2268,18 @@ CREATE UNIQUE INDEX "ticket_class_name_organization_id_is_deleted_key" ON "ticke
 CREATE UNIQUE INDEX "ticket_type_name_organization_id_is_deleted_key" ON "ticket_type"("name", "organization_id", "is_deleted");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "product_time_slot_product_id_time_slot_range_id_is_deleted_key" ON "product_time_slot"("product_id", "time_slot_range_id", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "schedule_capacity_record_business_unit_id_product_id_schedu_key" ON "schedule_capacity_record"("business_unit_id", "product_id", "schedule_id", "ticket_class_id", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "category_slug_is_deleted_key" ON "category"("slug", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_category_product_id_category_id_key" ON "product_category"("product_id", "category_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "product_sku_key" ON "product"("sku");
 
 -- CreateIndex
@@ -1797,6 +2287,18 @@ CREATE UNIQUE INDEX "attribute_slug_key" ON "attribute"("slug");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "product_price_product_id_sale_channel_id_is_deleted_key" ON "product_price"("product_id", "sale_channel_id", "is_deleted");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "wp_product_pricing_rule_products_pricing_rule_id_product_id_key" ON "wp_product_pricing_rule_products"("pricing_rule_id", "product_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "reservation_item_reservation_id_schedule_id_product_id_tick_key" ON "reservation_item"("reservation_id", "schedule_id", "product_id", "ticket_class_id", "ticket_type_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "reservation_item_tax_reservation_item_id_tax_type_id_key" ON "reservation_item_tax"("reservation_item_id", "tax_type_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "reservation_item_addons_reservation_item_id_addon_id_key" ON "reservation_item_addons"("reservation_item_id", "addon_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "payment_mode_code_key" ON "payment_mode"("code");
@@ -1862,37 +2364,52 @@ CREATE INDEX "terminal_devices_terminal_id_idx" ON "terminal_devices"("terminal_
 CREATE UNIQUE INDEX "barcode_scan_link_barcode_value_key" ON "barcode_scan_link"("barcode_value");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "sale_channel_type_code_key" ON "sale_channel_type"("code");
+CREATE UNIQUE INDEX "sale_channel_code_key" ON "sale_channel"("code");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "sale_channel_name_code_is_deleted_key" ON "sale_channel"("name", "code", "is_deleted");
+CREATE INDEX "distributor_setting_business_unit_id_idx" ON "distributor_setting"("business_unit_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "sale_channel_group_is_deleted_parent_sale_channel_id_child__key" ON "sale_channel_group"("is_deleted", "parent_sale_channel_id", "child_sale_channel_id");
+CREATE INDEX "distributor_setting_product_id_idx" ON "distributor_setting"("product_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "sale_channel_token_sale_channel_id_token_key_is_deleted_key" ON "sale_channel_token"("sale_channel_id", "token_key", "is_deleted");
+CREATE INDEX "distributor_setting_sale_channel_id_idx" ON "distributor_setting"("sale_channel_id");
 
 -- CreateIndex
-CREATE INDEX "bank_offer_bin_range_bin_start_idx" ON "bank_offer_bin_range"("bin_start");
+CREATE UNIQUE INDEX "distributor_setting_distributor_id_business_unit_id_product_key" ON "distributor_setting"("distributor_id", "business_unit_id", "product_id", "sale_channel_id", "is_deleted");
 
 -- CreateIndex
-CREATE INDEX "bank_offer_bin_range_bank_offer_id_idx" ON "bank_offer_bin_range"("bank_offer_id");
+CREATE UNIQUE INDEX "bank_name_key" ON "bank"("name");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "promotion_code_key" ON "promotion"("code");
+CREATE UNIQUE INDEX "bank_code_key" ON "bank"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "card_networks_name_key" ON "card_networks"("name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "card_networks_code_key" ON "card_networks"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "voucher_code_key" ON "voucher"("code");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "voucher_products_voucher_id_product_id_key" ON "voucher_products"("voucher_id", "product_id");
+CREATE INDEX "voucher_bank_offer_bin_range_voucher_bank_offer_id_idx" ON "voucher_bank_offer_bin_range"("voucher_bank_offer_id");
 
 -- CreateIndex
 CREATE INDEX "voucher_valid_days_voucher_id_idx" ON "voucher_valid_days"("voucher_id");
 
 -- CreateIndex
 CREATE INDEX "voucher_blackout_dates_voucher_id_idx" ON "voucher_blackout_dates"("voucher_id");
+
+-- CreateIndex
+CREATE INDEX "offers_log_reservation_id_idx" ON "offers_log"("reservation_id");
+
+-- CreateIndex
+CREATE INDEX "offers_log_voucher_id_idx" ON "offers_log"("voucher_id");
+
+-- CreateIndex
+CREATE INDEX "offers_log_booking_status_idx" ON "offers_log"("booking_status");
 
 -- CreateIndex
 CREATE INDEX "email_log_to_email_idx" ON "email_log"("to_email");
@@ -1914,6 +2431,15 @@ CREATE INDEX "sms_log_created_at_idx" ON "sms_log"("created_at");
 
 -- CreateIndex
 CREATE INDEX "_attribute_valueToproduct_B_index" ON "_attribute_valueToproduct"("B");
+
+-- AddForeignKey
+ALTER TABLE "country" ADD CONSTRAINT "country_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "country_denomination" ADD CONSTRAINT "country_denomination_country_id_fkey" FOREIGN KEY ("country_id") REFERENCES "country"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "city" ADD CONSTRAINT "city_country_id_fkey" FOREIGN KEY ("country_id") REFERENCES "country"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "language_translations" ADD CONSTRAINT "language_translations_language_id_fkey" FOREIGN KEY ("language_id") REFERENCES "languages"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1946,6 +2472,36 @@ ALTER TABLE "support_ticket_assignments" ADD CONSTRAINT "support_ticket_assignme
 ALTER TABLE "support_ticket_assignments" ADD CONSTRAINT "support_ticket_assignments_usersId_fkey" FOREIGN KEY ("usersId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "loyalty_member" ADD CONSTRAINT "loyalty_member_tier_id_fkey" FOREIGN KEY ("tier_id") REFERENCES "loyalty_tier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_member" ADD CONSTRAINT "loyalty_member_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_earn_rule" ADD CONSTRAINT "loyalty_earn_rule_tier_id_fkey" FOREIGN KEY ("tier_id") REFERENCES "loyalty_tier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_redemption_rule" ADD CONSTRAINT "loyalty_redemption_rule_tier_id_fkey" FOREIGN KEY ("tier_id") REFERENCES "loyalty_tier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_point_ledger" ADD CONSTRAINT "loyalty_point_ledger_member_id_fkey" FOREIGN KEY ("member_id") REFERENCES "loyalty_member"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_point_ledger" ADD CONSTRAINT "loyalty_point_ledger_transaction_id_fkey" FOREIGN KEY ("transaction_id") REFERENCES "transaction_master"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_earn_rule_audit_log" ADD CONSTRAINT "loyalty_earn_rule_audit_log_rule_id_fkey" FOREIGN KEY ("rule_id") REFERENCES "loyalty_earn_rule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_redemption_rule_audit_log" ADD CONSTRAINT "loyalty_redemption_rule_audit_log_rule_id_fkey" FOREIGN KEY ("rule_id") REFERENCES "loyalty_redemption_rule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_manual_adjustment" ADD CONSTRAINT "loyalty_manual_adjustment_member_id_fkey" FOREIGN KEY ("member_id") REFERENCES "loyalty_member"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "loyalty_manual_adjustment" ADD CONSTRAINT "loyalty_manual_adjustment_admin_id_fkey" FOREIGN KEY ("admin_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "user_expertise_mapper" ADD CONSTRAINT "user_expertise_mapper_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1964,13 +2520,46 @@ ALTER TABLE "organization" ADD CONSTRAINT "organization_country_id_fkey" FOREIGN
 ALTER TABLE "organization" ADD CONSTRAINT "organization_city_id_fkey" FOREIGN KEY ("city_id") REFERENCES "city"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "city" ADD CONSTRAINT "city_country_id_fkey" FOREIGN KEY ("country_id") REFERENCES "country"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "designation" ADD CONSTRAINT "designation_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "employment_type" ADD CONSTRAINT "employment_type_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_country_id_fkey" FOREIGN KEY ("country_id") REFERENCES "country"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "token" ADD CONSTRAINT "token_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_gender_id_fkey" FOREIGN KEY ("gender_id") REFERENCES "genders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_designation_id_fkey" FOREIGN KEY ("designation_id") REFERENCES "designation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "users" ADD CONSTRAINT "users_employment_typeId_fkey" FOREIGN KEY ("employment_typeId") REFERENCES "employment_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "password_reset_token" ADD CONSTRAINT "password_reset_token_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2016,6 +2605,18 @@ ALTER TABLE "business_unit" ADD CONSTRAINT "business_unit_city_id_fkey" FOREIGN 
 
 -- AddForeignKey
 ALTER TABLE "business_unit" ADD CONSTRAINT "business_unit_timezone_id_fkey" FOREIGN KEY ("timezone_id") REFERENCES "timezone"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "venue_capacity" ADD CONSTRAINT "venue_capacity_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "venue_capacity" ADD CONSTRAINT "venue_capacity_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "venue_capacity" ADD CONSTRAINT "venue_capacity_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "venue_capacity" ADD CONSTRAINT "venue_capacity_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "business_unit_role_mapper" ADD CONSTRAINT "business_unit_role_mapper_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2087,10 +2688,10 @@ ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distributi
 ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distribution_mapper_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distribution_mapper_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distribution_mapper_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distribution_mapper_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "time_slot_distribution_mapper" ADD CONSTRAINT "time_slot_distribution_mapper_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2114,15 +2715,6 @@ ALTER TABLE "price_card_ticket_types" ADD CONSTRAINT "price_card_ticket_types_pr
 ALTER TABLE "price_card_ticket_types" ADD CONSTRAINT "price_card_ticket_types_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "product_capacity" ADD CONSTRAINT "product_capacity_price_card_id_fkey" FOREIGN KEY ("price_card_id") REFERENCES "price_card"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "product_capacity" ADD CONSTRAINT "product_capacity_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "product_capacity" ADD CONSTRAINT "product_capacity_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "product_time_slot" ADD CONSTRAINT "product_time_slot_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2138,7 +2730,37 @@ ALTER TABLE "schedule" ADD CONSTRAINT "schedule_sale_channel_id_fkey" FOREIGN KE
 ALTER TABLE "schedule" ADD CONSTRAINT "schedule_price_card_id_fkey" FOREIGN KEY ("price_card_id") REFERENCES "price_card"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "schedule" ADD CONSTRAINT "schedule_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule" ADD CONSTRAINT "schedule_time_slots_fkey" FOREIGN KEY ("time_slots") REFERENCES "product_time_slot"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule" ADD CONSTRAINT "schedule_pricing_rule_id_fkey" FOREIGN KEY ("pricing_rule_id") REFERENCES "wp_product_pricing_rules"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "schedule_price_override" ADD CONSTRAINT "schedule_price_override_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "product_category" ADD CONSTRAINT "product_category_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "product_category" ADD CONSTRAINT "product_category_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "category"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "product" ADD CONSTRAINT "product_base_price_card_id_fkey" FOREIGN KEY ("base_price_card_id") REFERENCES "price_card"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -2219,13 +2841,22 @@ ALTER TABLE "wp_product_redemptions" ADD CONSTRAINT "wp_product_redemptions_acce
 ALTER TABLE "wp_product_pricing_rules" ADD CONSTRAINT "wp_product_pricing_rules_price_card_id_fkey" FOREIGN KEY ("price_card_id") REFERENCES "price_card"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "wp_product_pricing_rules" ADD CONSTRAINT "wp_product_pricing_rules_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "wp_product_pricing_rules" ADD CONSTRAINT "wp_product_pricing_rules_time_slot_range_id_fkey" FOREIGN KEY ("time_slot_range_id") REFERENCES "time_slot_range"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wp_product_pricing_rules" ADD CONSTRAINT "wp_product_pricing_rules_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wp_product_pricing_rules" ADD CONSTRAINT "wp_product_pricing_rules_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "wp_product_pricing_rule_products" ADD CONSTRAINT "wp_product_pricing_rule_products_pricing_rule_id_fkey" FOREIGN KEY ("pricing_rule_id") REFERENCES "wp_product_pricing_rules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wp_product_pricing_rule_products" ADD CONSTRAINT "wp_product_pricing_rule_products_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "wp_product_pricing_rule_products" ADD CONSTRAINT "wp_product_pricing_rule_products_time_slot_range_id_fkey" FOREIGN KEY ("time_slot_range_id") REFERENCES "time_slot_range"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wp_product_pricing_rule_dates" ADD CONSTRAINT "wp_product_pricing_rule_dates_pricing_rule_id_fkey" FOREIGN KEY ("pricing_rule_id") REFERENCES "wp_product_pricing_rules"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2234,22 +2865,64 @@ ALTER TABLE "wp_product_pricing_rule_dates" ADD CONSTRAINT "wp_product_pricing_r
 ALTER TABLE "wp_product_pricing_rule_weekdays" ADD CONSTRAINT "wp_product_pricing_rule_weekdays_pricing_rule_id_fkey" FOREIGN KEY ("pricing_rule_id") REFERENCES "wp_product_pricing_rules"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "reservation" ADD CONSTRAINT "reservation_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reservation" ADD CONSTRAINT "reservation_terminal_id_fkey" FOREIGN KEY ("terminal_id") REFERENCES "terminal"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "reservation" ADD CONSTRAINT "reservation_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reservation" ADD CONSTRAINT "reservation_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_reservation_item_id_fkey" FOREIGN KEY ("reservation_item_id") REFERENCES "reservation_item"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_tax_type_id_fkey" FOREIGN KEY ("tax_type_id") REFERENCES "tax_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_reservation_item_id_fkey" FOREIGN KEY ("reservation_item_id") REFERENCES "reservation_item"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_addon_id_fkey" FOREIGN KEY ("addon_id") REFERENCES "addon"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_payment_mode_id_fkey" FOREIGN KEY ("payment_mode_id") REFERENCES "payment_mode"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_terminal_id_fkey" FOREIGN KEY ("terminal_id") REFERENCES "terminal"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "transaction_payment" ADD CONSTRAINT "transaction_payment_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -2324,40 +2997,37 @@ ALTER TABLE "barcode_scan_link" ADD CONSTRAINT "barcode_scan_link_ticket_id_fkey
 ALTER TABLE "barcode_scan_link" ADD CONSTRAINT "barcode_scan_link_transaction_id_fkey" FOREIGN KEY ("transaction_id") REFERENCES "transaction_master"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "sale_channel" ADD CONSTRAINT "sale_channel_sale_channel_type_id_fkey" FOREIGN KEY ("sale_channel_type_id") REFERENCES "sale_channel_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "distributor" ADD CONSTRAINT "distributor_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "sale_channel_group" ADD CONSTRAINT "sale_channel_group_parent_sale_channel_id_fkey" FOREIGN KEY ("parent_sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "distributor_setting" ADD CONSTRAINT "distributor_setting_distributor_id_fkey" FOREIGN KEY ("distributor_id") REFERENCES "distributor"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "sale_channel_group" ADD CONSTRAINT "sale_channel_group_child_sale_channel_id_fkey" FOREIGN KEY ("child_sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "distributor_setting" ADD CONSTRAINT "distributor_setting_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "sale_channel_token" ADD CONSTRAINT "sale_channel_token_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "distributor_setting" ADD CONSTRAINT "distributor_setting_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "bank_offer" ADD CONSTRAINT "bank_offer_payment_mode_id_fkey" FOREIGN KEY ("payment_mode_id") REFERENCES "payment_mode"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "distributor_setting" ADD CONSTRAINT "distributor_setting_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "bank_offer_bin_range" ADD CONSTRAINT "bank_offer_bin_range_bank_offer_id_fkey" FOREIGN KEY ("bank_offer_id") REFERENCES "bank_offer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "bank_bin_ranges" ADD CONSTRAINT "bank_bin_ranges_bank_id_fkey" FOREIGN KEY ("bank_id") REFERENCES "bank"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "promotion" ADD CONSTRAINT "promotion_applicable_bu_id_fkey" FOREIGN KEY ("applicable_bu_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "bank_card_networks" ADD CONSTRAINT "bank_card_networks_bank_id_fkey" FOREIGN KEY ("bank_id") REFERENCES "bank"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "promotion" ADD CONSTRAINT "promotion_applicable_ticket_type_id_fkey" FOREIGN KEY ("applicable_ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "bank_card_networks" ADD CONSTRAINT "bank_card_networks_card_network_id_fkey" FOREIGN KEY ("card_network_id") REFERENCES "card_networks"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "promotion" ADD CONSTRAINT "promotion_applicable_ticket_class_id_fkey" FOREIGN KEY ("applicable_ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "voucher_value_settings" ADD CONSTRAINT "voucher_value_settings_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher" ADD CONSTRAINT "voucher_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "voucher_value_settings" ADD CONSTRAINT "voucher_value_settings_free_ticket_type_id_fkey" FOREIGN KEY ("free_ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher" ADD CONSTRAINT "voucher_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "voucher" ADD CONSTRAINT "voucher_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "voucher_value_settings" ADD CONSTRAINT "voucher_value_settings_free_ticket_class_id_fkey" FOREIGN KEY ("free_ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2369,22 +3039,37 @@ ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_
 ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_sale_channel_type_id_fkey" FOREIGN KEY ("sale_channel_type_id") REFERENCES "sale_channel_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_products" ADD CONSTRAINT "voucher_products_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "voucher_products" ADD CONSTRAINT "voucher_products_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "voucher_applicability_scope" ADD CONSTRAINT "voucher_applicability_scope_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "voucher_usage_limit" ADD CONSTRAINT "voucher_usage_limit_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer" ADD CONSTRAINT "voucher_bank_offer_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer" ADD CONSTRAINT "voucher_bank_offer_bank_id_fkey" FOREIGN KEY ("bank_id") REFERENCES "bank"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer_bin_range" ADD CONSTRAINT "voucher_bank_offer_bin_range_voucher_bank_offer_id_fkey" FOREIGN KEY ("voucher_bank_offer_id") REFERENCES "voucher_bank_offer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer_bin_range" ADD CONSTRAINT "voucher_bank_offer_bin_range_bin_range_id_fkey" FOREIGN KEY ("bin_range_id") REFERENCES "bank_bin_ranges"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer_card_network" ADD CONSTRAINT "voucher_bank_offer_card_network_voucher_bank_offer_id_fkey" FOREIGN KEY ("voucher_bank_offer_id") REFERENCES "voucher_bank_offer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "voucher_bank_offer_card_network" ADD CONSTRAINT "voucher_bank_offer_card_network_card_network_id_fkey" FOREIGN KEY ("card_network_id") REFERENCES "card_networks"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "voucher_valid_days" ADD CONSTRAINT "voucher_valid_days_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2402,7 +3087,7 @@ ALTER TABLE "voucher_redemption" ADD CONSTRAINT "voucher_redemption_voucher_id_f
 ALTER TABLE "voucher_redemption" ADD CONSTRAINT "voucher_redemption_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_redemption" ADD CONSTRAINT "voucher_redemption_channel_type_id_fkey" FOREIGN KEY ("channel_type_id") REFERENCES "sale_channel_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "voucher_redemption" ADD CONSTRAINT "voucher_redemption_sale_channel_id_fkey" FOREIGN KEY ("sale_channel_id") REFERENCES "sale_channel"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "voucher_audit_log" ADD CONSTRAINT "voucher_audit_log_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2411,10 +3096,43 @@ ALTER TABLE "voucher_audit_log" ADD CONSTRAINT "voucher_audit_log_voucher_id_fke
 ALTER TABLE "voucher_notification" ADD CONSTRAINT "voucher_notification_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_bank_offer" ADD CONSTRAINT "voucher_bank_offer_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "voucher_notification_recipients" ADD CONSTRAINT "voucher_notification_recipients_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "voucher_bank_offer" ADD CONSTRAINT "voucher_bank_offer_bank_offer_id_fkey" FOREIGN KEY ("bank_offer_id") REFERENCES "bank_offer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "voucher_notification_recipients" ADD CONSTRAINT "voucher_notification_recipients_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "offers_log" ADD CONSTRAINT "offers_log_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "offers_log" ADD CONSTRAINT "offers_log_voucher_id_fkey" FOREIGN KEY ("voucher_id") REFERENCES "voucher"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "offers_log" ADD CONSTRAINT "offers_log_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "offers_log" ADD CONSTRAINT "offers_log_pos_user_id_fkey" FOREIGN KEY ("pos_user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session" ADD CONSTRAINT "pos_session_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session" ADD CONSTRAINT "pos_session_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session" ADD CONSTRAINT "pos_session_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session" ADD CONSTRAINT "pos_session_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session" ADD CONSTRAINT "pos_session_sub_location_id_fkey" FOREIGN KEY ("sub_location_id") REFERENCES "sub_location"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session_balance" ADD CONSTRAINT "pos_session_balance_pos_session_id_fkey" FOREIGN KEY ("pos_session_id") REFERENCES "pos_session"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "pos_session_balance" ADD CONSTRAINT "pos_session_balance_currency_id_fkey" FOREIGN KEY ("currency_id") REFERENCES "currency"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "_attribute_valueToproduct" ADD CONSTRAINT "_attribute_valueToproduct_A_fkey" FOREIGN KEY ("A") REFERENCES "attribute_value"("id") ON DELETE CASCADE ON UPDATE CASCADE;

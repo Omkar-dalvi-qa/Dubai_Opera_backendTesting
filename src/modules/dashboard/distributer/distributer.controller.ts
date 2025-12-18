@@ -12,7 +12,7 @@ export class DistributerController {
       const { page = 1, limit = 10 } = req.query;
       const { data, total } = await distributerService.getAll(req.query);
 
-      const isAll = String(req.query.is_all) === 'true';
+      const isAll = String(req.query['is_all']) === 'true';
       if (isAll) {
         res.success(data, 'Distributers fetched successfully');
       } else {
@@ -86,4 +86,3 @@ export class DistributerController {
     }
   }
 }
-

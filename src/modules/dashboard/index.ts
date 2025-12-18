@@ -43,6 +43,7 @@ import bankRoute from '@/modules/dashboard/bank/bank.route';
 import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.route';
 import categoryRoute from '@/modules/dashboard/category/categories.route';
 import loyaltyRoutes from '@/modules/loyalty/loyalty.route';
+import printFormatBuilderRoute from '@/modules/dashboard/print-format-builder/print-format-builder.route';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -88,5 +89,6 @@ router.use('/distributers', distributerRoute);
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
+router.use('/print-format-builder', printFormatBuilderRoute);
 
 export default router;
