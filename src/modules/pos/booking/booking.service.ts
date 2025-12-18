@@ -334,7 +334,10 @@ export class BookingService {
             // }
           }
 
-          const totalAddonsPrice = addonPrices.reduce((acc, addon) => acc + addon.price * addon.quantity, 0);
+          const totalAddonsPrice = addonPrices.reduce(
+            (acc, addon) => acc + addon.price * addon.quantity,
+            0,
+          );
 
           console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
 
@@ -486,7 +489,6 @@ export class BookingService {
             }
           }
         }
-      
 
         // get the reservation items
         const finalReservationItems = await tx.reservation_item.findMany({
@@ -507,7 +509,10 @@ export class BookingService {
         // calculate the sub total of the reservation
         sub_total = finalReservationItems.reduce(
           (acc, item) =>
-            acc + (item.unit_price ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount) : 0),
+            acc +
+            (item.unit_price
+              ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount)
+              : 0),
           0,
         );
 
@@ -811,6 +816,13 @@ export class BookingService {
       },
     });
 
+    await prisma.reservation.update({
+      where: { id: reservationId },
+      data: {
+        status: reservation_status.CONVERTED,
+      },
+    });
+
     return transaction;
   }
 
@@ -868,7 +880,6 @@ export class BookingService {
                         id: true,
                         price: true,
                         name: true,
-
                       },
                     },
                     quantity: true,
@@ -903,7 +914,7 @@ export class BookingService {
           id: addon.addon.id,
           name: addon.addon.name,
           price: Number(addon.addon.price),
-          quantity: Number(addon.quantity), 
+          quantity: Number(addon.quantity),
         })),
       })),
     };
