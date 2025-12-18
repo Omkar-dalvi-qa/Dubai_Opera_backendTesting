@@ -683,6 +683,94 @@ export class BookingService {
       throw new Error('Reservation not found or expired or already cancelled');
     }
 
+    // Validate capacity for reservation items
+    const reservationItems = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        schedule_id: true,
+        product_id: true,
+        ticket_class_id: true,
+        quantity: true,
+      },
+    });
+
+    if (reservationItems.length === 0) {
+      throw new Error('Reservation has no items');
+    }
+
+    // Fetch capacity records for all reservation items
+    const scheduleIds = reservationItems.map(item => item.schedule_id);
+    const productIds = [...new Set(reservationItems.map(item => item.product_id))];
+    const ticketClassIds = [...new Set(reservationItems.map(item => item.ticket_class_id))];
+
+    const capacityRecords = await prisma.schedule_capacity_record.findMany({
+      where: {
+        schedule_id: { in: scheduleIds },
+        product_id: { in: productIds },
+        ticket_class_id: { in: ticketClassIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        schedule_id: true,
+        product_id: true,
+        ticket_class_id: true,
+        remaining_capacity: true,
+        is_flexible: true,
+      },
+    });
+
+    // Create a map for quick lookup: key = `${schedule_id}_${product_id}_${ticket_class_id}`
+    const capacityMap = new Map<string, any>();
+    for (const record of capacityRecords) {
+      const key = `${record.schedule_id}_${record.product_id}_${record.ticket_class_id}`;
+      capacityMap.set(key, record);
+    }
+
+    // Validate capacity for each reservation item
+    for (const item of reservationItems) {
+      const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
+      const capacityRecord = capacityMap.get(key);
+
+      if (!capacityRecord) {
+        throw new Error(
+          `Capacity record not found for schedule ${item.schedule_id}, product ${item.product_id}, ticket class ${item.ticket_class_id}`,
+        );
+      }
+
+      // Check if flexible capacity - if so, we need to check all ticket classes for this schedule/product
+      if (capacityRecord.is_flexible) {
+        // For flexible capacity, get all capacity records for this schedule and product
+        const flexibleCapacityRecords = capacityRecords.filter(
+          r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
+        );
+
+        // Sum up remaining capacity across all ticket classes
+        const totalRemainingCapacity = flexibleCapacityRecords.reduce(
+          (sum, record) => sum + (record.remaining_capacity ?? 0),
+          0,
+        );
+
+        if (totalRemainingCapacity < item.quantity) {
+          throw new Error(
+            `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
+          );
+        }
+      } else {
+        // Fixed capacity - check only this ticket class
+        if (capacityRecord.remaining_capacity < item.quantity) {
+          throw new Error(
+            `Insufficient capacity for ticket class ${item.ticket_class_id}. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+          );
+        }
+      }
+    }
+
     let customerId = null;
     const existingCustomer = await prisma.customer.findFirst({
       where: {
