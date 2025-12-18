@@ -7,6 +7,7 @@ import ScheduleRoute from './schedule/schedule.route';
 import ProductRoute from './product/product.route';
 import BookingRoute from './booking/booking.route';
 import VoucherPromotionRoute from './voucher-promotion/voucher-promotion.route';
+import CustomerRoute from './customer/customer.route';
 
 const router = Router();
 
@@ -17,5 +18,6 @@ router.use('/schedule', ScheduleRoute);
 router.use('/product', ProductRoute);
 router.use('/booking', BookingRoute);
 router.use('/voucher-promotion', VoucherPromotionRoute);
+router.use('/customer', CustomerRoute);
 
 export default router;

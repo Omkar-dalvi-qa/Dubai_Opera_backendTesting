@@ -49,4 +49,9 @@ export interface ReservationItem {
   quantity: number;
   is_deleted: boolean;
   time_slot_label?: string;
+  selected_addons: {
+    id: number;
+    quantity: number;
+    price: number;
+  }[];
 }

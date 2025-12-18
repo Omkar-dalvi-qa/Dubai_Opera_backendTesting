@@ -176,9 +176,9 @@ export class BookingService {
 
           item.price = unit_price ?? 0;
 
-          console.log('unit_price', unit_price);
-          console.log('venue', venue);
-          console.log('is_tax_inclusive', is_tax_inclusive);
+          // console.log('unit_price', unit_price);
+          // console.log('venue', venue);
+          // console.log('is_tax_inclusive', is_tax_inclusive);
 
           let taxesArr: {
             tax_type_id: string;
@@ -293,14 +293,59 @@ export class BookingService {
             }
           }
 
-          console.log('taxesArr', taxesArr);
+          // console.log('taxesArr', taxesArr);
+          // let addonsArr: {
+          //   addon_id: string;
+          //   quantity: number;
+
+          // }[] = [];
+
+          let addonPrices: {
+            addon_id: number;
+            price: number;
+            quantity: number;
+          }[] = [];
+
+          if (item.selected_addons && item.selected_addons.length > 0) {
+            const addonIds = item.selected_addons.map(addon => addon.id);
+            const addons = await tx.addon.findMany({
+              where: {
+                id: {
+                  in: addonIds.map(Number),
+                },
+              },
+            });
+
+            addonPrices = addons.map(addon => ({
+              addon_id: addon.id,
+              price: Number(addon.price),
+              quantity: item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0,
+            }));
+
+            console.log('addonPrices', addonPrices);
+
+            // for (const addon of item.selected_addons) {
+
+            //   addonsArr.push({
+            //     addon_id: addon.id,
+            //     quantity: addon.quantity,
+            //     addon_price: addon.price
+            //   });
+            // }
+          }
+
+          const totalAddonsPrice = addonPrices.reduce((acc, addon) => acc + addon.price * addon.quantity, 0);
+
+          console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
+
+          const taxableAmount = unit_price * item.quantity + totalAddonsPrice;
 
           // calculate the tax amount for each tax
           if (taxesArr.length > 0) {
             for (const tax of taxesArr) {
               const taxAmount =
                 tax.tax_type === TaxType.PERCENTAGE
-                  ? (tax.tax_value / 100) * (unit_price * item.quantity)
+                  ? (tax.tax_value / 100) * taxableAmount
                   : tax.tax_value;
 
               tax.tax_amount = taxAmount;
@@ -312,7 +357,7 @@ export class BookingService {
           const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
 
           // calculate the total price of the item
-          const totalPrice = unit_price ? unit_price * item.quantity + totalTaxAmount : 0;
+          const totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
 
           console.log('totalPrice', totalPrice, typeof totalPrice);
 
@@ -333,6 +378,7 @@ export class BookingService {
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               is_deleted: item.is_deleted,
+              addon_amount: totalAddonsPrice,
             },
             create: {
               reservation_id: final_reservation_id,
@@ -345,6 +391,7 @@ export class BookingService {
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               is_deleted: item.is_deleted,
+              addon_amount: totalAddonsPrice,
             },
             select: {
               id: true,
@@ -408,9 +455,38 @@ export class BookingService {
               });
             }
           }
+
+          // if there are addons, upsert the addons for the reservation item
+          if (addonPrices.length > 0) {
+            for (const addon of addonPrices) {
+              await tx.reservation_item_addons.upsert({
+                where: {
+                  reservation_item_addons_unique: {
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.addon_id,
+                  },
+                },
+                create: {
+                  product_id: Number(item.product_id),
+                  reservation_id: final_reservation_id,
+                  reservation_item_id: reservationItem.id,
+                  addon_id: addon.addon_id,
+                  unit_price: addon.price,
+                  quantity: addon.quantity,
+                  total_price: addon.price * addon.quantity,
+                },
+                update: {
+                  reservation_id: final_reservation_id,
+                  addon_id: addon.addon_id,
+                  unit_price: addon.price,
+                  quantity: addon.quantity,
+                  total_price: addon.price * addon.quantity,
+                },
+              });
+            }
+          }
         }
-        // const item = data.reservation_item;
-        // get the price of the item
+      
 
         // get the reservation items
         const finalReservationItems = await tx.reservation_item.findMany({
@@ -424,13 +500,14 @@ export class BookingService {
             unit_price: true,
             tax_amount: true,
             total_price: true,
+            addon_amount: true,
           },
         });
 
         // calculate the sub total of the reservation
         sub_total = finalReservationItems.reduce(
           (acc, item) =>
-            acc + (item.unit_price ? Number(item.unit_price) * Number(item.quantity) : 0),
+            acc + (item.unit_price ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount) : 0),
           0,
         );
 
@@ -467,7 +544,7 @@ export class BookingService {
       return {
         reservation_id: final_reservation_id,
         expiry_time: expire_date,
-        reservation_items: data.reservation_items.filter(item => !item.is_deleted),
+        reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
           sub_total: sub_total,
           taxes: taxesSummary,
@@ -696,6 +773,19 @@ export class BookingService {
                 unit_price: true,
                 tax_amount: true,
                 total_price: true,
+                reservationItemAddons: {
+                  select: {
+                    addon: {
+                      select: {
+                        id: true,
+                        price: true,
+                        name: true,
+
+                      },
+                    },
+                    quantity: true,
+                  },
+                },
               },
             },
           },
@@ -721,6 +811,12 @@ export class BookingService {
         quantity: item.quantity,
         unit_price: item.unit_price,
         total_price: item.total_price,
+        selected_addons: item.reservationItemAddons.map(addon => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          price: Number(addon.addon.price),
+          quantity: Number(addon.quantity), 
+        })),
       })),
     };
 
@@ -744,6 +840,22 @@ export class BookingService {
       },
       select: {
         schedule_id: true,
+        schedule: {
+          select: {
+            product_time_slot: {
+              select: {
+                time_slot_range: {
+                  select: {
+                    id: true,
+                    start_time: true,
+                    end_time: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+
         product_id: true,
         ticket_class_id: true,
         ticket_type_id: true,
@@ -768,6 +880,10 @@ export class BookingService {
 
     const transformedAddons = existingReservationItems.map(item => ({
       schedule_id: item.schedule_id,
+      time_slot_label:
+        item.schedule?.product_time_slot?.time_slot_range?.start_time +
+        ' - ' +
+        item.schedule?.product_time_slot?.time_slot_range?.end_time,
       product_id: item.product_id,
       ticket_class_id: item.ticket_class_id,
       ticket_type_id: item.ticket_type_id,
