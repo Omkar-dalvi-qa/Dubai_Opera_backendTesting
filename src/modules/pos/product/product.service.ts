@@ -25,27 +25,6 @@ export class ProductService {
       throw new Error('Sub location not found');
     }
 
-    // const start = moment(date).startOf('day').toDate();
-    // const end = moment(date).endOf('day').toDate();
-
-    // console.log('start====>', start);
-    // console.log('end====>', end);
-
-    // const schedule = await prisma.schedule.findMany({
-    //   where: {
-    //     ...(business_unit_id && { business_unit_id }),
-    //     date: {
-    //       gte: start,
-    //       lte: end,
-    //     },
-    //     is_active: true,
-    //   },
-    //   select: {
-    //     product_id: true,
-    //   },
-    //   distinct: ['product_id'],
-    // });
-
     const formatted = moment(date).format('YYYY-MM-DD');
 
     const schedule: any = await prisma.$queryRaw`
@@ -56,7 +35,6 @@ export class ProductService {
     AND DATE(date) = ${formatted}
 `;
 
-    // console.log('schedule====>', schedule);
 
     const productIds = schedule.map((s: any) => Number(s.product_id));
 

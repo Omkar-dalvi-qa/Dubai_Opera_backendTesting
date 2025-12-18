@@ -139,99 +139,6 @@ export class ScheduleService {
 
     const formatted = moment(date).format('YYYY-MM-DD');
 
-    // const schedules = await prisma.schedule.findMany({
-    //   where: {
-    //     product_id: product_id,
-    //     date: date,
-    //     is_active: true,
-    //     price_card: {
-    //       priceCardClasses: {
-    //         some: {
-    //           ticket_class_id: class_id,
-    //           priceCardTicketTypes: {
-    //             some: {
-    //               ticket_type_id: type_id,
-    //             },
-    //           },
-    //         },
-    //       },
-    //     },
-    //   },
-    //   select: {
-    //     id: true,
-    //     price_card_id: true,
-    //     product_time_slot: {
-    //       select: {
-    //         time_slot_range: {
-    //           select: {
-    //             id: true,
-    //             start_time: true,
-    //             end_time: true,
-    //           },
-    //         },
-    //       },
-    //     },
-    //     price_card: {
-    //       select: {
-    //         priceCardClasses: {
-    //           where: {
-    //             ticket_class_id: class_id,
-    //           },
-    //           select: {
-    //             price_card_id: true,
-    //             priceCardTicketTypes: {
-    //               where: {
-    //                 ticket_type_id: type_id,
-    //               },
-    //               select: {
-    //                 ticket_type_id: true,
-    //                 price: true,
-    //               },
-    //             },
-    //           },
-    //         },
-    //       },
-    //     },
-    //   },
-    // });
-
-    //     const schedules = await prisma.$queryRaw<
-    //   {
-    //     id: string;
-    //     price_card_id: string | null;
-    //     time_slot_range_id: number;
-    //     start_time: string;
-    //     end_time: string;
-    //     ticket_type_id: string;
-    //     price: number;
-    //   }[]
-    // >`
-    // SELECT DISTINCT
-    //   s.id,
-    //   s.price_card_id,
-    //   tsr.id AS time_slot_range_id,
-    //   tsr.start_time,
-    //   tsr.end_time,
-    //   pctt.ticket_type_id,
-    //   pctt.price
-    // FROM schedule s
-    // JOIN price_card pc
-    //   ON pc.id = s.price_card_id
-    // JOIN price_card_class pcc
-    //   ON pcc.price_card_id = pc.id
-    // JOIN price_card_ticket_types pctt
-    //   ON pctt.price_card_class_id = pcc.id
-    // JOIN product_time_slot pts
-    //   ON pts.id = s.time_slots
-    // JOIN time_slot_range tsr
-    //   ON tsr.id = pts.time_slot_range_id
-    // WHERE s.product_id = ${product_id}
-    //   AND s.is_active = true
-    //   AND pcc.ticket_class_id = ${class_id}
-    //   AND pctt.ticket_type_id = ${type_id}
-    //   AND DATE(s.date) = ${formatted};
-    // `;
-
     const schedules = await prisma.$queryRaw<
       {
         schedule_id: string;
@@ -289,7 +196,52 @@ WHERE s.product_id = ${product_id}
 
     // console.log('schedules====>', schedules);
 
+    // Extract schedule IDs and fetch capacity records
+    const scheduleIds = schedules.map(s => s.schedule_id);
+
+    const capacityRecords = await prisma.schedule_capacity_record.findMany({
+      where: {
+        schedule_id: { in: scheduleIds },
+        product_id: product_id,
+        ticket_class_id: class_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        schedule_id: true,
+        remaining_capacity: true,
+        reserved_capacity: true,
+        sold_capacity: true,
+        total_capacity: true,
+      },
+    });
+
+    // Create a map for quick lookup: key = schedule_id
+    const capacityMap = new Map<string, any>();
+    for (const record of capacityRecords) {
+      capacityMap.set(record.schedule_id, record);
+    }
+
     const productTimeSlots = schedules.map(schedule => {
+      const capacityRecord = capacityMap.get(schedule.schedule_id);
+
+      // Calculate percentage filled and determine label
+      let remaining: number | null = null;
+      let percentFilled: number | null = null;
+
+      if (capacityRecord) {
+        const totalCapacity = capacityRecord.total_capacity;
+        const reservedCapacity = capacityRecord.reserved_capacity ?? 0;
+        const soldCapacity = capacityRecord.sold_capacity ?? 0;
+
+        remaining = capacityRecord.remaining_capacity;
+
+        if (totalCapacity !== null && totalCapacity > 0) {
+          const filledCapacity = soldCapacity + reservedCapacity;
+          percentFilled = Math.round((filledCapacity / totalCapacity) * 100);
+        }
+      }
+
       return {
         id: schedule.schedule_id,
         start_time: formatTimeToString(new Date(schedule.start_time)),
@@ -300,11 +252,14 @@ WHERE s.product_id = ${product_id}
         ticket_type_id: schedule.ticket_type_id,
         ticket_class_name: schedule.ticket_class_name,
         ticket_type_name: schedule.ticket_type_name,
+        remaining: remaining,
+        percent_filled: percentFilled,
       };
     });
 
+
     // const filteredProductTimeSlots = productTimeSlots.filter(
-    //   timeSlot => timeSlot.price !== null,
+    //   timeSlot => timeSlot.remaining !== 0,
     // ) as unknown as ProductTimeSlot[];
 
     return productTimeSlots as unknown as ProductTimeSlot[];
