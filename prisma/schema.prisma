@@ -1041,6 +1041,8 @@ model audit_log {
   ip_address String?
   meta       Json?
   created_at DateTime @default(now())
+is_active Boolean @default(true)
+is_deleted Boolean @default(false)
 
   user users @relation(fields: [user_id], references: [id])
 }
