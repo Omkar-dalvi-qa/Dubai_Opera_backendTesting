@@ -424,13 +424,14 @@ model organization {
   smtp_from_email     String?
   smtp_from_name      String?
 
+
   reservation_expire_duration_mins Int? @default(10)
   reservation_hold_duration_mins   Int? @default(30)
 
-  has_location     Boolean                       @default(false)
-  has_sublocation Boolean                       @default(false)
-  is_active        Boolean                       @default(true)
-  is_deleted       Boolean                       @default(false)
+  has_location              Boolean                       @default(false)
+  has_sublocation           Boolean                       @default(false)
+  is_active                 Boolean                       @default(true)
+  is_deleted                Boolean                       @default(false)
   created_at                DateTime                      @default(now())
   updated_at                DateTime                      @updatedAt
   business_units            business_unit[]
@@ -449,7 +450,7 @@ model organization {
   posSessions               pos_session[]
   tokens                    token[]
   distributors              distributor[]
-  schedule_capacity_records schedule_capacity_record[]
+  scheduleCapacityRecords   schedule_capacity_record[]
 }
 
 model timezone {
@@ -686,7 +687,7 @@ model business_unit {
   logo_url            String?
   registration_number String?
   phone_primary       String?
-  phone_country_code String?
+  phone_country_code  String?
   email_primary       String?
   country_id          String?
   country             country?     @relation(fields: [country_id], references: [id])
@@ -1210,6 +1211,31 @@ model schedule_price_override {
   schedule schedule @relation(fields: [schedule_id], references: [id])
 }
 
+model schedule_capacity_record {
+  id                 String        @id @default(uuid())
+  organization_id    String
+  organization       organization  @relation(fields: [organization_id], references: [id])
+  business_unit_id   String
+  business_unit      business_unit @relation(fields: [business_unit_id], references: [id])
+  product_id         Int
+  product            product       @relation(fields: [product_id], references: [id])
+  schedule_id        String
+  schedule           schedule      @relation(fields: [schedule_id], references: [id])
+  ticket_class_id    String
+  ticket_class       ticket_class  @relation(fields: [ticket_class_id], references: [id])
+  remaining_capacity Int
+  reserved_capacity  Int
+  sold_capacity      Int
+  total_capacity     Int
+  is_flexible        Boolean       @default(false)
+  is_active          Boolean       @default(true)
+  is_deleted         Boolean       @default(false)
+  created_at         DateTime      @default(now())
+  updated_at         DateTime      @updatedAt
+
+  @@unique([business_unit_id, product_id, schedule_id, ticket_class_id, is_deleted], name: "unique_schedule_capacity_record_key")
+}
+
 // =======================================================
 // PRODUCTS & CATEGORIES
 // =======================================================
@@ -1317,9 +1343,10 @@ model product {
   schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
-  reservationItems      reservation_item[]
-  distributorSettings   distributor_setting[]
-  reservationItemAddons reservation_item_addons[]
+  reservationItems        reservation_item[]
+  distributorSettings     distributor_setting[]
+  reservationItemAddons   reservation_item_addons[]
+  scheduleCapacityRecords schedule_capacity_record[]
 }
 
 model product_image {
@@ -1709,30 +1736,6 @@ model reservation {
   offers_logs           offers_log[]
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
-}
-
-model schedule_capacity_record {
-  id                 String        @id @default(uuid())
-  organization_id    String
-  organization       organization  @relation(fields: [organization_id], references: [id])
-  business_unit_id   String
-  business_unit      business_unit @relation(fields: [business_unit_id], references: [id])
-  product_id         Int
-  product            product       @relation(fields: [product_id], references: [id])
-  schedule_id        String
-  schedule           schedule      @relation(fields: [schedule_id], references: [id])
-  ticket_class_id    String
-  ticket_class       ticket_class  @relation(fields: [ticket_class_id], references: [id])
-  remaining_capacity      Int
-  reserved_capacity  Int
-  sold_capacity Int
-  total_capacity     Int
-  is_flexible        Boolean       @default(false)
-  is_active          Boolean       @default(true)
-  is_deleted         Boolean       @default(false)
-  created_at         DateTime      @default(now())
-  updated_at         DateTime      @updatedAt
-  @@unique([business_unit_id, product_id, schedule_id, ticket_class_id, is_deleted], name: "unique_schedule_capacity_record_key")
 }
 
 model reservation_item {

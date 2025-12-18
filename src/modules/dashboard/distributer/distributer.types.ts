@@ -1,4 +1,4 @@
-import type { SalesChannelSettings } from '../sales-channel_old/sale-channels.types';
+import type { SalesChannelSettings } from '../sale-channel/sale-channel.types';
 
 export interface DistributorIntegration {
   business_unit_id: string;
@@ -22,4 +22,3 @@ export interface DistributorPayload {
   notes?: string;
   integrations: DistributorIntegration[];
 }
-

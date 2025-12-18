@@ -423,6 +423,8 @@ CREATE TABLE "organization" (
     "smtp_from_name" TEXT,
     "reservation_expire_duration_mins" INTEGER DEFAULT 10,
     "reservation_hold_duration_mins" INTEGER DEFAULT 30,
+    "has_location" BOOLEAN NOT NULL DEFAULT false,
+    "has_sublocation" BOOLEAN NOT NULL DEFAULT false,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -594,6 +596,7 @@ CREATE TABLE "business_unit" (
     "logo_url" TEXT,
     "registration_number" TEXT,
     "phone_primary" TEXT,
+    "phone_country_code" TEXT,
     "email_primary" TEXT,
     "country_id" TEXT,
     "city_id" TEXT,
@@ -973,6 +976,27 @@ CREATE TABLE "schedule_price_override" (
 );
 
 -- CreateTable
+CREATE TABLE "schedule_capacity_record" (
+    "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "business_unit_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "schedule_id" TEXT NOT NULL,
+    "ticket_class_id" TEXT NOT NULL,
+    "remaining_capacity" INTEGER NOT NULL,
+    "reserved_capacity" INTEGER NOT NULL,
+    "sold_capacity" INTEGER NOT NULL,
+    "total_capacity" INTEGER NOT NULL,
+    "is_flexible" BOOLEAN NOT NULL DEFAULT false,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "schedule_capacity_record_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "category" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
@@ -1256,6 +1280,9 @@ CREATE TABLE "reservation" (
     "status" "reservation_status" NOT NULL DEFAULT 'ACTIVE',
     "expires_at" TIMESTAMP(3) NOT NULL,
     "hold_count" INTEGER NOT NULL DEFAULT 0,
+    "discount_type" "discount_type" NOT NULL DEFAULT 'NONE',
+    "discount_code" TEXT,
+    "addon_amount" DECIMAL(10,2),
     "sub_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "tax_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -1269,28 +1296,6 @@ CREATE TABLE "reservation" (
 );
 
 -- CreateTable
-CREATE TABLE "schedule_capacity_record" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
-    "product_id" INTEGER NOT NULL,
-    "schedule_id" TEXT NOT NULL,
-    "ticket_class_id" TEXT NOT NULL,
-    "ticket_type_id" TEXT NOT NULL,
-    "remaining_capacity" INTEGER NOT NULL,
-    "reserved_capacity" INTEGER NOT NULL,
-    "sold_capacity" INTEGER NOT NULL,
-    "total_capacity" INTEGER NOT NULL,
-    "is_flexible" BOOLEAN NOT NULL DEFAULT false,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "schedule_capacity_record_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "reservation_item" (
     "id" TEXT NOT NULL,
     "reservation_id" INTEGER NOT NULL,
@@ -1301,6 +1306,7 @@ CREATE TABLE "reservation_item" (
     "is_tax_exclusive" BOOLEAN NOT NULL DEFAULT false,
     "quantity" INTEGER NOT NULL,
     "unit_price" DECIMAL(10,2) NOT NULL,
+    "addon_amount" DECIMAL(10,2),
     "tax_amount" DECIMAL(10,2),
     "total_price" DECIMAL(10,2),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -1314,6 +1320,7 @@ CREATE TABLE "reservation_item" (
 -- CreateTable
 CREATE TABLE "reservation_item_tax" (
     "id" TEXT NOT NULL,
+    "reservation_id" INTEGER NOT NULL,
     "reservation_item_id" TEXT NOT NULL,
     "tax_type_id" TEXT,
     "tax_nature" "TaxType",
@@ -1325,6 +1332,24 @@ CREATE TABLE "reservation_item_tax" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "reservation_item_tax_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "reservation_item_addons" (
+    "id" TEXT NOT NULL,
+    "reservation_id" INTEGER NOT NULL,
+    "reservation_item_id" TEXT NOT NULL,
+    "product_id" INTEGER NOT NULL,
+    "addon_id" INTEGER NOT NULL,
+    "unit_price" DECIMAL(10,2),
+    "quantity" INTEGER NOT NULL,
+    "total_price" DECIMAL(10,2),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "reservation_item_addons_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -2246,6 +2271,9 @@ CREATE UNIQUE INDEX "ticket_type_name_organization_id_is_deleted_key" ON "ticket
 CREATE UNIQUE INDEX "product_time_slot_product_id_time_slot_range_id_is_deleted_key" ON "product_time_slot"("product_id", "time_slot_range_id", "is_deleted");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "schedule_capacity_record_business_unit_id_product_id_schedu_key" ON "schedule_capacity_record"("business_unit_id", "product_id", "schedule_id", "ticket_class_id", "is_deleted");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "category_slug_is_deleted_key" ON "category"("slug", "is_deleted");
 
 -- CreateIndex
@@ -2264,13 +2292,13 @@ CREATE UNIQUE INDEX "product_price_product_id_sale_channel_id_is_deleted_key" ON
 CREATE UNIQUE INDEX "wp_product_pricing_rule_products_pricing_rule_id_product_id_key" ON "wp_product_pricing_rule_products"("pricing_rule_id", "product_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "schedule_capacity_record_business_unit_id_product_id_schedu_key" ON "schedule_capacity_record"("business_unit_id", "product_id", "schedule_id", "ticket_class_id", "ticket_type_id", "is_deleted");
-
--- CreateIndex
 CREATE UNIQUE INDEX "reservation_item_reservation_id_schedule_id_product_id_tick_key" ON "reservation_item"("reservation_id", "schedule_id", "product_id", "ticket_class_id", "ticket_type_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "reservation_item_tax_reservation_item_id_tax_type_id_key" ON "reservation_item_tax"("reservation_item_id", "tax_type_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "reservation_item_addons_reservation_item_id_addon_id_key" ON "reservation_item_addons"("reservation_item_id", "addon_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "payment_mode_code_key" ON "payment_mode"("code");
@@ -2714,6 +2742,21 @@ ALTER TABLE "schedule" ADD CONSTRAINT "schedule_pricing_rule_id_fkey" FOREIGN KE
 ALTER TABLE "schedule_price_override" ADD CONSTRAINT "schedule_price_override_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "product_category" ADD CONSTRAINT "product_category_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2828,24 +2871,6 @@ ALTER TABLE "reservation" ADD CONSTRAINT "reservation_terminal_id_fkey" FOREIGN 
 ALTER TABLE "reservation" ADD CONSTRAINT "reservation_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_business_unit_id_fkey" FOREIGN KEY ("business_unit_id") REFERENCES "business_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "schedule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_ticket_class_id_fkey" FOREIGN KEY ("ticket_class_id") REFERENCES "ticket_class"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "schedule_capacity_record" ADD CONSTRAINT "schedule_capacity_record_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2861,10 +2886,25 @@ ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_ticket_class_id_
 ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_ticket_type_id_fkey" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_type"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_reservation_item_id_fkey" FOREIGN KEY ("reservation_item_id") REFERENCES "reservation_item"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "reservation_item_tax" ADD CONSTRAINT "reservation_item_tax_tax_type_id_fkey" FOREIGN KEY ("tax_type_id") REFERENCES "tax_type"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_reservation_item_id_fkey" FOREIGN KEY ("reservation_item_id") REFERENCES "reservation_item"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_addon_id_fkey" FOREIGN KEY ("addon_id") REFERENCES "addon"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE SET NULL ON UPDATE CASCADE;

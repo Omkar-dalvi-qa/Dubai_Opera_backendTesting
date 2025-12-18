@@ -6,7 +6,6 @@ import {
   getAllSaleChannelsQuerySchema,
   saleChannelIdParamsSchema,
   updateSaleChannelBodySchema,
-  productIdParamsSchema,
 } from './sale-channel.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
