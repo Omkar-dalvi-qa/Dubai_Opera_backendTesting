@@ -451,6 +451,7 @@ model organization {
   tokens                    token[]
   distributors              distributor[]
   scheduleCapacityRecords   schedule_capacity_record[]
+  printFormatBuilders       print_format_builder[]
 }
 
 model timezone {
@@ -1825,6 +1826,30 @@ model reservation_item_addons {
   updated_at DateTime @updatedAt
 
   @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
+}
+
+model print_format_builder {
+  id              String   @id @default(uuid())
+  name            String
+  organization_id String
+  organization    organization @relation(fields: [organization_id], references: [id])
+
+  // Optional scoping for layout
+  business_unit_id String?
+
+  html_content String? @db.Text
+  pdf_content  String? @db.Text
+  sdk_content  String? @db.Text
+  elements     Json?   // Store the layout elements as JSON
+  is_active    Boolean @default(true)
+  is_deleted   Boolean @default(false)
+  created_by   String?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@index([organization_id])
+  @@index([name])
+  @@index([business_unit_id])
 }
 
 // =======================================================
