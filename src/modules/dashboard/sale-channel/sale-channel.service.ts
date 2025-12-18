@@ -270,4 +270,54 @@ export class SaleChannelService {
 
     return saleChannelResponse;
   }
+
+  async getSaleChannelsByProduct(productId: string, query: any = {}) {
+    const productIdInt = parseInt(productId);
+
+    if (isNaN(productIdInt)) {
+      throw new Error('Invalid product ID');
+    }
+
+    // Verify product exists
+    const product = await prisma.product.findFirst({
+      where: {
+        id: productIdInt,
+        is_deleted: false,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    const isLimited = query.is_limited === 'true' || query.is_limited === true;
+    const selectFields = isLimited
+      ? {
+          id: true,
+          name: true,
+          code: true,
+        }
+      : this.saleChannelSelectFields;
+
+    // Get sale channels that have product prices for this product
+    const saleChannels = await prisma.sale_channel.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        productPrices: {
+          some: {
+            product_id: productIdInt,
+            is_deleted: false,
+            is_active: true,
+          },
+        },
+      },
+      select: selectFields,
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    return saleChannels;
+  }
 }

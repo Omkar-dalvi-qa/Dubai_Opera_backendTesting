@@ -73,4 +73,18 @@ export class SaleChannelController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getSaleChannelsByProduct(req: Request, res: Response): Promise<void> {
+    const { productId } = req.params;
+    try {
+      const saleChannels = await saleChannelService.getSaleChannelsByProduct(
+        String(productId),
+        req.query,
+      );
+      res.success(saleChannels, 'Sale channels fetched successfully');
+    } catch (error) {
+      console.log('getSaleChannelsByProduct error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }

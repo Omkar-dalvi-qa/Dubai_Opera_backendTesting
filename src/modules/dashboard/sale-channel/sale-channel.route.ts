@@ -6,6 +6,7 @@ import {
   getAllSaleChannelsQuerySchema,
   saleChannelIdParamsSchema,
   updateSaleChannelBodySchema,
+  productIdParamsSchema,
 } from './sale-channel.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -58,6 +59,15 @@ router.delete(
     params: saleChannelIdParamsSchema,
   }),
   saleChannelController.deleteSaleChannel,
+);
+
+router.get(
+  '/by-product/:productId',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  saleChannelController.getSaleChannelsByProduct,
 );
 
 export default router;

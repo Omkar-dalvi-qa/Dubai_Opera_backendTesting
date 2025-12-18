@@ -700,6 +700,24 @@ export class SchedulerService {
       data: scheduleEntries,
     });
 
+    // After creating schedules, create schedule capacity records
+    if (schedules.count > 0) {
+      try {
+        const capacityResult = await this.createScheduleCapacityRecords(
+          business_unit_id,
+          parseInt(product_id),
+          startDateNormalized,
+          endDateNormalized,
+        );
+        console.log(
+          `Successfully created ${capacityResult.createdCount} schedule capacity records`,
+        );
+      } catch (capacityError) {
+        console.error('Error creating schedule capacity records:', capacityError);
+        // Don't fail the entire operation if capacity creation fails
+      }
+    }
+
     // Prepare response message
     const uniqueDuplicateDates = [...new Set(duplicateSchedules)].sort();
     let message = `Successfully created ${schedules.count} schedule entries`;
@@ -1710,6 +1728,253 @@ export class SchedulerService {
     }
 
     return { updatedCount };
+  }
+
+  /**
+   * Create schedule capacity records for newly created schedules
+   * This function fetches capacity data from price card and creates capacity records for all combinations
+   */
+  async createScheduleCapacityRecords(
+    businessUnitId: string,
+    productId: number,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<{ createdCount: number }> {
+    try {
+      // Get capacity data for the product
+      const capacityData = await this.getProductCapacityData(productId);
+
+      if (capacityData.length === 0) {
+        return { createdCount: 0 };
+      }
+
+      // Get the created schedules to know their IDs
+      const createdSchedules = await prisma.schedule.findMany({
+        where: {
+          business_unit_id: businessUnitId,
+          product_id: productId,
+          date: {
+            gte: startDate,
+            lte: endDate,
+          },
+        },
+        select: {
+          id: true,
+          business_unit_id: true,
+          product_id: true,
+        },
+      });
+
+      if (createdSchedules.length === 0) {
+        return { createdCount: 0 };
+      }
+
+      // Get organization ID from business unit
+      const businessUnit = await prisma.business_unit.findUnique({
+        where: { id: businessUnitId },
+        select: { organization_id: true },
+      });
+
+      if (!businessUnit) {
+        throw new Error('Business unit not found');
+      }
+
+      const capacityRecords: any[] = [];
+
+      // Determine if capacity is flexible based on product's location hierarchy
+      const product = await prisma.product.findUnique({
+        where: { id: createdSchedules[0]?.product_id },
+        include: {
+          sub_location: true,
+          location: true,
+          business_unit: true,
+        },
+      });
+
+      let isFlexible = false;
+      if (product) {
+        if (product.sub_location) {
+          isFlexible = product.sub_location.capacity_type === 'FLEXIBLE';
+        } else if (product.location) {
+          isFlexible = product.location.capacity_type === 'FLEXIBLE';
+        } else if (product.business_unit) {
+          isFlexible = product.business_unit.capacity_type === 'FLEXIBLE';
+        }
+      }
+
+      // For each created schedule and each capacity data combination, create capacity record
+      for (const schedule of createdSchedules) {
+        for (const capacity of capacityData) {
+          capacityRecords.push({
+            organization_id: businessUnit.organization_id,
+            business_unit_id: schedule.business_unit_id,
+            product_id: schedule.product_id,
+            schedule_id: schedule.id,
+            ticket_class_id: capacity.ticket_class_id,
+            remaining_capacity: capacity.total_capacity,
+            reserved_capacity: 0,
+            sold_capacity: 0,
+            total_capacity: capacity.total_capacity,
+            is_flexible: isFlexible,
+          });
+        }
+      }
+
+      // Create all capacity records
+      if (capacityRecords.length > 0) {
+        await prisma.schedule_capacity_record.createMany({
+          data: capacityRecords,
+        });
+        console.log(`Created ${capacityRecords.length} schedule capacity records`);
+        return { createdCount: capacityRecords.length };
+      }
+
+      return { createdCount: 0 };
+    } catch (error) {
+      console.error('Error creating schedule capacity records:', error);
+      throw error; // Re-throw to allow caller to handle
+    }
+  }
+
+  /**
+   * Get capacity data for all ticket types and ticket classes associated with a product
+   * This is used when creating schedules to populate schedule_capacity_record table
+   */
+  async getProductCapacityData(productId: number): Promise<
+    Array<{
+      ticket_class_id: string;
+      total_capacity: number;
+    }>
+  > {
+    // Get product with its location hierarchy
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      include: {
+        sub_location: true,
+        location: true,
+        business_unit: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Determine capacity source based on hierarchy
+    let capacitySource: any = null;
+    let capacityType: string = 'FIXED'; // default
+    let cumulativeCapacity: number = 0; // default
+
+    if (product.sub_location) {
+      // Use sub_location
+      capacitySource = product.sub_location;
+      capacityType = product.sub_location.capacity_type;
+      cumulativeCapacity = product.sub_location.cumulative_capacity || 0;
+    } else if (product.location) {
+      // Use location
+      capacitySource = product.location;
+      capacityType = product.location.capacity_type;
+      cumulativeCapacity = product.location.cumulative_capacity || 0;
+    } else if (product.business_unit) {
+      // Use business_unit
+      capacitySource = product.business_unit;
+      capacityType = product.business_unit.capacity_type;
+      cumulativeCapacity = product.business_unit.cumulative_capacity || 0;
+    }
+
+    // Get all price card classes for the product's base price card
+    // If product has no base price card, return empty array
+    if (!product.base_price_card_id) {
+      return [];
+    }
+
+    const priceCardClasses = await prisma.price_card_class.findMany({
+      where: {
+        price_card_id: product.base_price_card_id,
+        price_card: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      include: {
+        ticket_class: true,
+        priceCardTicketTypes: {
+          include: {
+            ticket_type: true,
+          },
+          where: {
+            ticket_type: {
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+        },
+      },
+    });
+
+    const capacityData: Array<{
+      ticket_class_id: string;
+      total_capacity: number;
+    }> = [];
+
+    // For each price card class, get capacity (no longer per ticket type)
+    for (const priceCardClass of priceCardClasses) {
+      if (
+        !priceCardClass.ticket_class ||
+        !priceCardClass.ticket_class.is_active ||
+        priceCardClass.ticket_class.is_deleted
+      )
+        continue;
+
+      const ticketClassId = priceCardClass.ticket_class.id;
+
+      let totalCapacity = 0;
+
+      if (capacityType === 'FIXED' && capacitySource) {
+        // Get capacity from venue_capacity table based on the capacity source
+        let venueWhereCondition: any = {
+          ticket_class_id: ticketClassId,
+          is_deleted: false,
+          is_active: true,
+        };
+
+        if (product.sub_location_id) {
+          venueWhereCondition.sub_location_id = product.sub_location_id;
+        } else if (product.location_id) {
+          venueWhereCondition.location_id = product.location_id;
+        } else if (product.business_unit_id) {
+          venueWhereCondition.business_unit_id = product.business_unit_id;
+        }
+
+        const venueCapacities = await prisma.venue_capacity.findMany({
+          where: venueWhereCondition,
+          select: {
+            fixed_capacity: true,
+          },
+        });
+
+        // Use the maximum capacity found, or fallback to cumulative capacity
+        if (venueCapacities.length > 0) {
+          const capacities = venueCapacities
+            .map(vc => vc.fixed_capacity)
+            .filter(cap => cap !== null) as number[];
+          totalCapacity = capacities.length > 0 ? Math.max(...capacities) : cumulativeCapacity;
+        } else {
+          totalCapacity = cumulativeCapacity;
+        }
+      } else {
+        // FLEXIBLE: Use cumulative capacity from the source (all classes share same capacity)
+        totalCapacity = cumulativeCapacity;
+      }
+
+      // Create one capacity entry per ticket class (not per ticket type)
+      capacityData.push({
+        ticket_class_id: ticketClassId,
+        total_capacity: totalCapacity,
+      });
+    }
+
+    return capacityData;
   }
 
   /**
