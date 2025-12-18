@@ -62,12 +62,9 @@ router.delete(
 );
 
 router.get(
-  '/by-product/:productId',
+  '/by-product/:product_id',
   verifyUserToken,
-  validateRequest({
-    params: productIdParamsSchema,
-  }),
-  saleChannelController.getSaleChannelsByProduct,
+  saleChannelController.getSaleChannelsByProductId,
 );
 
 export default router;

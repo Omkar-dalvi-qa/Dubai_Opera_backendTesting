@@ -427,8 +427,10 @@ model organization {
   reservation_expire_duration_mins Int? @default(10)
   reservation_hold_duration_mins   Int? @default(30)
 
-  is_active                 Boolean                       @default(true)
-  is_deleted                Boolean                       @default(false)
+  has_location     Boolean                       @default(false)
+  has_sublocation Boolean                       @default(false)
+  is_active        Boolean                       @default(true)
+  is_deleted       Boolean                       @default(false)
   created_at                DateTime                      @default(now())
   updated_at                DateTime                      @updatedAt
   business_units            business_unit[]
@@ -684,6 +686,7 @@ model business_unit {
   logo_url            String?
   registration_number String?
   phone_primary       String?
+  phone_country_code String?
   email_primary       String?
   country_id          String?
   country             country?     @relation(fields: [country_id], references: [id])
@@ -1314,9 +1317,9 @@ model product {
   schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
-  reservationItems        reservation_item[]
-  distributorSettings     distributor_setting[]
-  scheduleCapacityRecords schedule_capacity_record[]
+  reservationItems      reservation_item[]
+  distributorSettings   distributor_setting[]
+  reservationItemAddons reservation_item_addons[]
 }
 
 model product_image {
@@ -1383,7 +1386,8 @@ model addon {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  productAddons product_addon[]
+  productAddons         product_addon[]
+  reservationItemAddons reservation_item_addons[]
 }
 
 model product_addon {
@@ -1684,6 +1688,11 @@ model reservation {
   expires_at DateTime
   hold_count Int      @default(0)
 
+  discount_type discount_type @default(NONE)
+  discount_code String?
+
+  addon_amount Decimal? @db.Decimal(10, 2) // for reporting
+
   sub_total       Decimal @default(0) @db.Decimal(10, 2)
   tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
@@ -1695,9 +1704,11 @@ model reservation {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  reservation_items reservation_item[]
-  transactions      transaction_master[]
-  offers_logs       offers_log[]
+  reservation_items     reservation_item[]
+  transactions          transaction_master[]
+  offers_logs           offers_log[]
+  reservationItemTaxes  reservation_item_tax[]
+  reservationItemAddons reservation_item_addons[]
 }
 
 model schedule_capacity_record {
@@ -1743,10 +1754,11 @@ model reservation_item {
 
   is_tax_exclusive Boolean @default(false)
 
-  quantity    Int
-  unit_price  Decimal  @db.Decimal(10, 2)
-  tax_amount  Decimal? @db.Decimal(10, 2)
-  total_price Decimal? @db.Decimal(10, 2)
+  quantity     Int
+  unit_price   Decimal  @db.Decimal(10, 2)
+  addon_amount Decimal? @db.Decimal(10, 2)
+  tax_amount   Decimal? @db.Decimal(10, 2)
+  total_price  Decimal? @db.Decimal(10, 2)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1754,13 +1766,17 @@ model reservation_item {
   updated_at DateTime @updatedAt
 
   // product     product     @relation(fields: [product_id], references: [id])
-  reservationItemTaxes reservation_item_tax[]
+  reservationItemTaxes  reservation_item_tax[]
+  reservationItemAddons reservation_item_addons[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id], name: "reservation_item_unique")
 }
 
 model reservation_item_tax {
-  id                  String           @id @default(uuid())
+  id             String      @id @default(uuid())
+  reservation_id Int
+  reservation    reservation @relation(fields: [reservation_id], references: [id])
+
   reservation_item_id String
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
 
@@ -1777,6 +1793,33 @@ model reservation_item_tax {
   updated_at DateTime @updatedAt
 
   @@unique([reservation_item_id, tax_type_id], name: "reservation_item_tax_unique")
+}
+
+model reservation_item_addons {
+  id String @id @default(uuid())
+
+  reservation_id Int
+  reservation    reservation @relation(fields: [reservation_id], references: [id])
+
+  reservation_item_id String
+  reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  addon_id Int
+  addon    addon @relation(fields: [addon_id], references: [id])
+
+  unit_price  Decimal? @db.Decimal(10, 2)
+  quantity    Int
+  total_price Decimal? @db.Decimal(10, 2)
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
 }
 
 // =======================================================

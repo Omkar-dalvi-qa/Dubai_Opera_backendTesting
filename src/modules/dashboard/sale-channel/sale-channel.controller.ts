@@ -74,16 +74,31 @@ export class SaleChannelController {
     }
   }
 
-  async getSaleChannelsByProduct(req: Request, res: Response): Promise<void> {
-    const { productId } = req.params;
+  async getSaleChannelsByProductId(req: Request, res: Response) {
+    const { product_id } = req.params;
     try {
-      const saleChannels = await saleChannelService.getSaleChannelsByProduct(
-        String(productId),
-        req.query,
-      );
-      res.success(saleChannels, 'Sale channels fetched successfully');
+      if (!product_id) {
+        res.fail('product_id is required');
+        return;
+      }
+
+      // Support single id ("123") or comma-separated ids ("1,2,3")
+      const parts = String(product_id)
+        .split(',')
+        .map(p => p.trim())
+        .filter(p => p.length > 0);
+
+      const productIds = parts.map(p => Number(p)).filter(n => Number.isFinite(n) && n > 0);
+
+      if (productIds.length === 0) {
+        res.fail('product_id must contain at least one valid numeric id');
+        return;
+      }
+
+      const channels = await saleChannelService.getSaleChannelsByProductIds(productIds);
+      res.success(channels, 'Sale channels fetched successfully');
     } catch (error) {
-      console.log('getSaleChannelsByProduct error:', error);
+      console.log('getSaleChannelsByProductId error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

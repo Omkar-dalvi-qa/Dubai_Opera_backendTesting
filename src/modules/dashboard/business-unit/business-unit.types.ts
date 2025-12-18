@@ -25,6 +25,7 @@ export interface CreateBusinessUnitPayload {
   country_id?: string | null;
   timezone_id?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: string[];
@@ -54,6 +55,7 @@ export interface UpdateBusinessUnitPayload {
   country_id?: string | null;
   timezone_id?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: string[];

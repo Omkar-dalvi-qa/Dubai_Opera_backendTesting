@@ -271,53 +271,50 @@ export class SaleChannelService {
     return saleChannelResponse;
   }
 
-  async getSaleChannelsByProduct(productId: string, query: any = {}) {
-    const productIdInt = parseInt(productId);
-
-    if (isNaN(productIdInt)) {
-      throw new Error('Invalid product ID');
+  async getSaleChannelsByProductIds(productIds: number[]) {
+    if (!productIds || productIds.length === 0) {
+      return [];
     }
 
-    // Verify product exists
-    const product = await prisma.product.findFirst({
+    const productPrices = await prisma.product_price.findMany({
       where: {
-        id: productIdInt,
-        is_deleted: false,
-      },
-    });
-
-    if (!product) {
-      throw new Error('Product not found');
-    }
-
-    const isLimited = query.is_limited === 'true' || query.is_limited === true;
-    const selectFields = isLimited
-      ? {
-          id: true,
-          name: true,
-          code: true,
-        }
-      : this.saleChannelSelectFields;
-
-    // Get sale channels that have product prices for this product
-    const saleChannels = await prisma.sale_channel.findMany({
-      where: {
+        product_id: { in: productIds },
         is_deleted: false,
         is_active: true,
-        productPrices: {
-          some: {
-            product_id: productIdInt,
-            is_deleted: false,
+        sale_channel: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: {
+        sale_channel: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
             is_active: true,
           },
         },
       },
-      select: selectFields,
-      orderBy: {
-        name: 'asc',
-      },
     });
 
-    return saleChannels;
+    // Deduplicate channels in case multiple price rows exist
+    const map = new Map<
+      string,
+      { id: string; name: string; code: string | null; is_active: boolean }
+    >();
+    productPrices.forEach(pp => {
+      const sc = pp.sale_channel;
+      if (sc && !map.has(sc.id)) {
+        map.set(sc.id, {
+          id: sc.id,
+          name: sc.name,
+          code: sc.code,
+          is_active: sc.is_active,
+        });
+      }
+    });
+
+    return Array.from(map.values());
   }
 }
