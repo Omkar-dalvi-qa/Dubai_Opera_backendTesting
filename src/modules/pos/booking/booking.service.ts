@@ -1035,6 +1035,9 @@ export class BookingService {
         where: whereClause,
         skip,
         take,
+        orderBy: {
+          created_at: 'desc',
+        },
         select: {
           id: true,
           user: {
@@ -1064,7 +1067,7 @@ export class BookingService {
       customer_email: reservation.email,
       customer_phone: reservation.phone,
       grand_total: reservation.grand_total,
-      expires_at: formatDate(reservation.expires_at, 'DD/MM/YYYY HH:mm'),
+      expires_at: formatDate(reservation.expires_at, 'dd-MM-yyyy hh:mm a'),
       status: reservation.status,
     }));
 
@@ -1087,6 +1090,8 @@ export class BookingService {
 
     const { skip, take } = getPaginationOptions(query, 10);
 
+    const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
+
     const whereClause = {
       user_id: user_id,
       is_deleted: false,
@@ -1098,14 +1103,24 @@ export class BookingService {
           { customer: { phone: { contains: search, mode: 'insensitive' } } },
         ],
       }),
-      ...(status && { payment_status: status as payment_status }),
     };
+
+    if (status === 'ALL') {
+      whereClause.payment_status = { in: allowedStatuses };
+    } else if (allowedStatuses.includes(status as any)) {
+      whereClause.payment_status = status;
+    } else {
+      whereClause.payment_status = { in: allowedStatuses };
+    }
 
     const [transactions, total] = await Promise.all([
       await prisma.transaction_master.findMany({
         where: whereClause,
         skip,
         take,
+        orderBy: {
+          payment_date: 'desc',
+        },
         select: {
           id: true,
           user: {
@@ -1138,7 +1153,7 @@ export class BookingService {
       customer_email: transaction.customer?.email,
       customer_phone: transaction.customer?.phone,
       status: transaction.payment_status,
-      payment_date: transaction.payment_date,
+      payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
       grand_total: transaction.grand_total,
     }));
 
@@ -1286,13 +1301,13 @@ export class BookingService {
         })),
       })),
       summary: {
-        sub_total: existingReservation.sub_total,
+        sub_total: Number(existingReservation.sub_total),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
           tax_name: tax.tax_type?.name ?? '',
           tax_amount: Number(tax.tax_amount ?? 0),
         })),
         discount: [],
-        grand_total: existingReservation.grand_total,
+        grand_total: Number(existingReservation.grand_total),
       },
     };
 

@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { UserDataScope } from '@/types';
-import moment from 'moment';
+// import moment from 'moment';
+import { DateTime } from "luxon";
 
 export const isSuperAdmin = async (role_id: string) => {
   const role = await prisma.roles.findUnique({
@@ -193,7 +194,10 @@ export const formatTimeToString = (dateTime: Date | null): string | null => {
   return `${hours}:${minutes}`;
 };
 
+const TZ = "Asia/Kolkata";
 
 export const formatDate = (date: Date, dateFormat: string) => {
-  return moment(date).format(dateFormat);
+  return DateTime.fromJSDate(date)
+    .setZone(TZ)
+    .toFormat(dateFormat);
 };
