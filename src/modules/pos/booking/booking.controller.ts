@@ -74,4 +74,48 @@ export class BookingController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async voidTransaction(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const transaction = await bookingService.voidTransaction(String(transaction_id));
+      res.success(transaction, 'Transaction voided successfully');
+    } catch (error) {
+      console.log('voidTransaction error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getAllTransactionDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const query = req.query;
+      const transaction = await bookingService.getAllTransactionsDetails(req.user, query);
+      res.success(transaction, 'Transaction details fetched successfully');
+    } catch (error) {
+      console.log('getTransactionDetails error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getAllReservationDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const query = req.query;
+      const reservation = await bookingService.getAllReservationDetails(req.user, query);
+      res.success(reservation, 'Reservation details fetched successfully');
+    } catch (error) {
+      console.log('getAllReservationDetails error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getReservationById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const reservation = await bookingService.getReservationById(Number(reservation_id));
+      res.success(reservation, 'Reservation found successfully');
+    } catch (error) {
+      console.log('getReservationById error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }
