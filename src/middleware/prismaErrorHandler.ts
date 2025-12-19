@@ -20,6 +20,7 @@ export function prismaErrorHandler(
       : 'unknown field';
 
     let message = '';
+    let constraintName: string | undefined = undefined;
 
     switch (err.code) {
       case 'P1000':
@@ -71,9 +72,40 @@ export function prismaErrorHandler(
       case 'P2003':
         message = `Foreign key constraint failed on ${target}.`;
         break;
-      case 'P2004':
-        message = 'Constraint failed on the database.';
+      case 'P2004': {
+        // Extract constraint name from error message
+        const errorMessage = err.message || '';
+
+        // Try to extract constraint name from common error message patterns
+        const constraintMatch =
+          errorMessage.match(/constraint "([^"]+)"/i) ||
+          errorMessage.match(/constraint ([a-z_]+)/i);
+        if (constraintMatch) {
+          constraintName = constraintMatch[1];
+        }
+
+        // Map known capacity constraints to user-friendly messages
+        const constraintMessages: Record<string, string> = {
+          check_remaining_capacity_non_negative:
+            'Capacity constraint failed: Remaining capacity cannot be negative. This usually means you are trying to book more tickets than available.',
+          check_reserved_capacity_non_negative:
+            'Capacity constraint failed: Reserved capacity cannot be negative.',
+          check_sold_capacity_non_negative:
+            'Capacity constraint failed: Sold capacity cannot be negative.',
+        };
+
+        if (constraintName) {
+          const mappedMessage = constraintMessages[constraintName];
+          if (mappedMessage) {
+            message = mappedMessage;
+          } else {
+            message = `Database constraint failed: ${constraintName.replace(/_/g, ' ')}.`;
+          }
+        } else {
+          message = 'Constraint failed on the database.';
+        }
         break;
+      }
       case 'P2005':
         message = `Invalid value stored in ${target}.`;
         break;
@@ -194,7 +226,23 @@ export function prismaErrorHandler(
       'Prisma error occurred',
     );
 
-    res.fail(message, 409, { type: 'PRISMA_ERROR', code: err.code, target });
+    // Use appropriate status codes: 400 for constraint violations (P2004), 409 for conflicts (P2002), etc.
+    const statusCode =
+      err.code === 'P2004'
+        ? 400 // Constraint violation
+        : err.code === 'P2002'
+          ? 409 // Duplicate/Conflict
+          : err.code === 'P2003'
+            ? 400 // Foreign key constraint
+            : err.code === 'P2011'
+              ? 400 // Null constraint
+              : 400; // Default to 400 for other Prisma errors
+    res.fail(message, statusCode, {
+      type: 'PRISMA_ERROR',
+      code: err.code,
+      target,
+      ...(constraintName && { constraint: constraintName }),
+    });
     return;
   }
 
