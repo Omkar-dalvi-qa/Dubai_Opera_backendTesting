@@ -2,6 +2,8 @@ export interface UpdateSettingsPayload {
     name?: string | null;
     description?: string | null;
     logo_url?: string | null;
+    logo_url_light?: string | null;
+    logo_url_dark?: string | null;
     code?: string | null;
     registration_number?: string | null;
     phone_primary?: string | null;
@@ -30,6 +32,8 @@ export interface responseGetSettings {
     timezone_id: string,
     is_active: boolean,
     logo_url: string,
+    logo_url_light: string,
+    logo_url_dark: string,
     phone_primary: string,
     email_primary: string,
     address_line1: string,
