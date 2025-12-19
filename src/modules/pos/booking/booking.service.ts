@@ -2,6 +2,8 @@ import { prisma } from '@/config/prisma';
 import { payment_status, reservation_status, TaxType, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { formatDate } from '@/utils/commonFunctions';
 
 const getLeafVenue = (
   businessUnitId: string | null,
@@ -995,5 +997,330 @@ export class BookingService {
     }));
 
     return transformedAddons;
+  }
+
+  // to get hold reservations or any other status
+  async getAllReservationDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
+    const user_id = user.id;
+
+    const { search, status } = query;
+
+    const { skip, take } = getPaginationOptions(query, 10);
+
+    const allowedStatuses = ['ON_HOLD', 'EXPIRED'] as const;
+
+    const whereClause = {
+      user_id: user_id,
+      is_deleted: false,
+      is_active: true,
+      ...(search && {
+        OR: [
+          { customer_name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+        ],
+      }),
+    };
+
+    if (status === 'ALL') {
+      whereClause.status = { in: allowedStatuses };
+    } else if (allowedStatuses.includes(status as any)) {
+      whereClause.status = status;
+    } else {
+      whereClause.status = { in: allowedStatuses };
+    }
+
+    const [reservations, total] = await Promise.all([
+      prisma.reservation.findMany({
+        where: whereClause,
+        skip,
+        take,
+        select: {
+          id: true,
+          user: {
+            select: {
+              first_name: true,
+              last_name: true,
+            },
+          },
+          customer_name: true,
+          email: true,
+          phone: true,
+          status: true,
+          expires_at: true,
+          grand_total: true,
+        },
+      }),
+
+      prisma.reservation.count({
+        where: whereClause,
+      }),
+    ]);
+
+    const transformedReservations = reservations.map(reservation => ({
+      id: reservation.id,
+      user_name: reservation.user.first_name + ' ' + reservation.user.last_name,
+      customer_name: reservation.customer_name,
+      customer_email: reservation.email,
+      customer_phone: reservation.phone,
+      grand_total: reservation.grand_total,
+      expires_at: formatDate(reservation.expires_at, 'DD/MM/YYYY HH:mm'),
+      status: reservation.status,
+    }));
+
+    return {
+      reservations: transformedReservations,
+      meta: {
+        total: total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  // to get all transactions
+  async getAllTransactionsDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
+    const user_id = user.id;
+
+    const { search, status } = query;
+
+    const { skip, take } = getPaginationOptions(query, 10);
+
+    const whereClause = {
+      user_id: user_id,
+      is_deleted: false,
+      is_active: true,
+      ...(search && {
+        OR: [
+          { customer: { name: { contains: search, mode: 'insensitive' } } },
+          { customer: { email: { contains: search, mode: 'insensitive' } } },
+          { customer: { phone: { contains: search, mode: 'insensitive' } } },
+        ],
+      }),
+      ...(status && { payment_status: status as payment_status }),
+    };
+
+    const [transactions, total] = await Promise.all([
+      await prisma.transaction_master.findMany({
+        where: whereClause,
+        skip,
+        take,
+        select: {
+          id: true,
+          user: {
+            select: {
+              first_name: true,
+              last_name: true,
+            },
+          },
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+          payment_status: true,
+          payment_date: true,
+          grand_total: true,
+        },
+      }),
+      await prisma.transaction_master.count({
+        where: whereClause,
+      }),
+    ]);
+
+    const transformedTransactions = transactions.map(transaction => ({
+      id: transaction.id,
+      user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
+      customer_name: transaction.customer?.name,
+      customer_email: transaction.customer?.email,
+      customer_phone: transaction.customer?.phone,
+      status: transaction.payment_status,
+      payment_date: transaction.payment_date,
+      grand_total: transaction.grand_total,
+    }));
+
+    return {
+      transactions: transformedTransactions,
+      meta: {
+        total: total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async getReservationById(reservationId: number): Promise<any> {
+    const currentDate = new Date();
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+      select: {
+        id: true,
+        customer_name: true,
+        email: true,
+        phone: true,
+        status: true,
+        expires_at: true,
+        sub_total: true,
+        grand_total: true,
+        reservationItemTaxes: {
+          select: {
+            tax_amount: true,
+            tax_type: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        reservation_items: {
+          select: {
+            quantity: true,
+            is_deleted: true,
+            schedule_id: true,
+            schedule: {
+              select: {
+                product_time_slot: {
+                  select: {
+                    time_slot_range: {
+                      select: {
+                        start_time: true,
+                        end_time: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            product_id: true,
+            product: {
+              select: {
+                name: true,
+                description: true,
+                short_description: true,
+                images: {
+                  select: {
+                    imageUrl: true,
+                  },
+                },
+              },
+            },
+            ticket_class_id: true,
+            ticket_class: {
+              select: {
+                name: true,
+              },
+            },
+            ticket_type_id: true,
+            ticket_type: {
+              select: {
+                name: true,
+              },
+            },
+            reservationItemAddons: {
+              select: {
+                quantity: true,
+                unit_price: true,
+                addon: {
+                  select: {
+                    id: true,
+                    name: true,
+                    image_url: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation not found or expired');
+    }
+
+    const transformedReservation = {
+      reservation_id: existingReservation.id,
+      customer_name: existingReservation.customer_name,
+      email: existingReservation.email,
+      phone: existingReservation.phone,
+      expiry_time: existingReservation.expires_at,
+      reservation_items: existingReservation.reservation_items.map(item => ({
+        product_id: item.product_id,
+        schedule_id: item.schedule_id,
+        name: item.product.name,
+        description: item.product.description,
+        short_description: item.product.short_description,
+        ticket_class: {
+          id: item.ticket_class_id,
+          name: item.ticket_class.name,
+        },
+        ticket_type: {
+          id: item.ticket_type_id,
+          name: item.ticket_type.name,
+        },
+        price: 0,
+        images: item.product.images.map(image => image.imageUrl),
+        quantity: item.quantity,
+        is_deleted: item.is_deleted,
+        time_slot_label:
+          item.schedule?.product_time_slot?.time_slot_range?.start_time +
+          ' - ' +
+          item.schedule?.product_time_slot?.time_slot_range?.end_time,
+        selected_addons: item.reservationItemAddons.map(addon => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          image_url: addon.addon.image_url,
+          price: Number(addon.unit_price ?? 0),
+          quantity: Number(addon.quantity ?? 0),
+        })),
+      })),
+      summary: {
+        sub_total: existingReservation.sub_total,
+        taxes: existingReservation.reservationItemTaxes.map(tax => ({
+          tax_name: tax.tax_type?.name ?? '',
+          tax_amount: Number(tax.tax_amount ?? 0),
+        })),
+        discount: [],
+        grand_total: existingReservation.grand_total,
+      },
+    };
+
+    return transformedReservation;
+  }
+
+  async voidTransaction(transactionId: string): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction not found');
+    }
+
+    await prisma.transaction_master.update({
+      where: { id: transactionId },
+      data: {
+        payment_status: payment_status.VOID,
+      },
+    });
+
+    return {
+      message: 'Transaction voided successfully',
+    };
   }
 }

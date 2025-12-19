@@ -65,4 +65,22 @@ router.get(
   printFormatBuilderController.getReservationPrintData,
 );
 
+router.get(
+  '/:id/export/html',
+  verifyUserToken,
+  validateRequest({
+    params: printFormatBuilderIdParamsSchema,
+  }),
+  printFormatBuilderController.exportHtml,
+);
+
+router.get(
+  '/:id/export/sdk',
+  verifyUserToken,
+  validateRequest({
+    params: printFormatBuilderIdParamsSchema,
+  }),
+  printFormatBuilderController.exportSdk,
+);
+
 export default router;
