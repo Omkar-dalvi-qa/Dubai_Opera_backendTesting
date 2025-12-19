@@ -403,6 +403,8 @@ model organization {
   name                String
   description         String?   @db.Text
   logo_url            String?
+  logo_url_light      String?
+  logo_url_dark       String?
   code                String?   @unique
   registration_number String?
   date_format         String?
