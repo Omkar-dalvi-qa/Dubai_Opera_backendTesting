@@ -138,6 +138,52 @@ export class PrintFormatBuilderController {
     }
   }
 
+  async exportHtml(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params as { id?: string };
+
+      if (!id) {
+        res.fail('Print format builder ID is required');
+        return;
+      }
+
+      const html = await printFormatBuilderService.exportHtmlByLayoutId(id);
+
+      if (!html) {
+        res.fail('No HTML content found for this layout');
+        return;
+      }
+
+      res.success(html, 'HTML export generated successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async exportSdk(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params as { id?: string };
+
+      if (!id) {
+        res.fail('Print format builder ID is required');
+        return;
+      }
+
+      const sdk = await printFormatBuilderService.exportSdkByLayoutId(id);
+
+      if (!sdk) {
+        res.fail('No SDK content found for this layout');
+        return;
+      }
+
+      res.success(sdk, 'SDK export generated successfully');
+    } catch (error) {
+      console.log('error ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
   async getReservationPrintData(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { reservation_id } = req.params as { reservation_id?: string };

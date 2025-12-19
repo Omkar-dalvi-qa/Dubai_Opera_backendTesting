@@ -199,6 +199,16 @@ export class PrintFormatBuilderService {
     return { message: 'Print format builder deleted successfully' };
   }
 
+  async exportHtmlByLayoutId(id: string): Promise<string | null> {
+    const layout = await this.getPrintFormatBuilderById(id);
+    return (layout as any).html_content || null;
+  }
+
+  async exportSdkByLayoutId(id: string): Promise<string | null> {
+    const layout = await this.getPrintFormatBuilderById(id);
+    return (layout as any).sdk_content || null;
+  }
+
   async getReservationPrintData(reservationId: number) {
     // Fetch reservation with items and related product & business unit
     const reservation = await prisma.reservation.findFirst({
