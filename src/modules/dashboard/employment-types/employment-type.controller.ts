@@ -53,7 +53,7 @@ export class EmploymentTypeController {
         return;
       }
 
-      const employmentType = await employmentTypeService.getEmploymentTypeById(String(id), organization_id);
+      const employmentType = await employmentTypeService.getEmploymentTypeById(Number(id), organization_id);
       res.success(employmentType, 'Employment type found successfully');
     } catch (error) {
       console.log('getEmploymentTypeById error:', error);
@@ -91,7 +91,7 @@ export class EmploymentTypeController {
       const { id } = req.params;
       const employmentTypeData: UpdateEmploymentTypePayload = req.body;
       const employmentType = await employmentTypeService.updateEmploymentType(
-        String(id),
+        Number(id),
         employmentTypeData,
         organization_id,
       );
@@ -112,7 +112,7 @@ export class EmploymentTypeController {
       }
 
       const { id } = req.params;
-      const employmentType = await employmentTypeService.deleteEmploymentType(String(id), organization_id);
+      const employmentType = await employmentTypeService.deleteEmploymentType(Number(id), organization_id);
       res.success(employmentType, 'Employment type deleted successfully');
     } catch (error) {
       console.log('deleteEmploymentType error:', error);

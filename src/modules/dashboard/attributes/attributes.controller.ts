@@ -47,7 +47,7 @@ export class AttributeController {
   async getAttributeById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const attribute = await attributeService.getAttributeById(String(id));
+      const attribute = await attributeService.getAttributeById(Number(id));
       res.success(attribute, 'Attribute found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -68,7 +68,7 @@ export class AttributeController {
     try {
       const { id } = req.params;
       const payload: UpdateAttributePayload = req.body;
-      const attribute = await attributeService.updateAttribute(String(id), payload);
+        const attribute = await attributeService.updateAttribute(Number(id), payload);
       res.success(attribute, 'Attribute updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -78,7 +78,7 @@ export class AttributeController {
   async deleteAttribute(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const attribute = await attributeService.deleteAttribute(String(id));
+      const attribute = await attributeService.deleteAttribute(Number(id));
       res.success(attribute, 'Attribute deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

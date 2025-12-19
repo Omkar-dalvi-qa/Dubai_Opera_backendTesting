@@ -1,11 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
-
 export const getAllDesignationsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
@@ -40,17 +34,12 @@ export const getAllDesignationsQuerySchema = Joi.object({
 });
 
 export const designationIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'designation id is required',
-      'string.empty': 'designation id cannot be empty',
-      'alternatives.match': 'designation id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const createDesignationBodySchema = Joi.object({

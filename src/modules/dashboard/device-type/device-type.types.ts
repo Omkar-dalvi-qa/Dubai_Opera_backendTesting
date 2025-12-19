@@ -1,5 +1,5 @@
 export interface DeviceType {
-    id: string;
+    id: number;
     name: string;
     code: string;
     is_active: boolean;

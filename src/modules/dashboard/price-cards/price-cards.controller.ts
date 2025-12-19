@@ -42,7 +42,7 @@ export class PriceCardController {
   async getPriceCardById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const priceCard = await priceCardService.getPriceCardById(String(id));
+      const priceCard = await priceCardService.getPriceCardById(Number(id));
       res.success(priceCard, 'Price card found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -66,7 +66,7 @@ export class PriceCardController {
       const payload: UpdatePriceCardPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const priceCard = await priceCardService.updatePriceCard(
-        String(id),
+        Number(id),
         payload,
         organization_id,
       );
@@ -79,7 +79,7 @@ export class PriceCardController {
   async deletePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const priceCard = await priceCardService.deletePriceCard(String(id));
+      const priceCard = await priceCardService.deletePriceCard(Number(id));
       res.success(priceCard, 'Price card deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

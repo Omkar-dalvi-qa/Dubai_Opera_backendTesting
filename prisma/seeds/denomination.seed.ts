@@ -4,7 +4,7 @@ import { prisma } from '../../src/config/prisma';
  * Seed denominations for United Arab Emirates (AED)
  * UAE Dirham denominations: 1000, 500, 200, 100, 50, 20, 10, 5, 1
  */
-export async function seedDenominations(country_id: string): Promise<void> {
+export async function seedDenominations(country_id: number): Promise<void> {
   console.log('💰 Seeding Denominations for UAE...');
 
   if (!country_id) {
@@ -88,7 +88,7 @@ if (require.main === module) {
   (async () => {
     try {
       // Default to UAE country ID if not provided
-      const uaeCountryId = 'dd17639c-e654-4a7b-98d6-e375696e41c2';
+      const uaeCountryId = 1;
       
       // Verify country exists
       const country = await prisma.country.findFirst({

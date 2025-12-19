@@ -35,7 +35,7 @@ export class ExpertiseController {
   async getExpertiseById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const expertise = await expertiseService.getExpertiseById(String(id));
+      const expertise = await expertiseService.getExpertiseById(Number(id));
       res.success(expertise, 'Expertise found successfully');
     } catch (error) {
       console.log('getExpertiseById error:', error);
@@ -58,7 +58,7 @@ export class ExpertiseController {
     try {
       const { id } = req.params;
       const expertiseData: UpdateExpertisePayload = req.body;
-      const expertise = await expertiseService.updateExpertise(String(id), expertiseData);
+      const expertise = await expertiseService.updateExpertise(Number(id), expertiseData);
       res.success(expertise, 'Expertise updated successfully');
     } catch (error) {
       console.log('updateExpertise error:', error);
@@ -69,7 +69,7 @@ export class ExpertiseController {
   async deleteExpertise(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const expertise = await expertiseService.deleteExpertise(String(id));
+      const expertise = await expertiseService.deleteExpertise(Number(id));
       res.success(expertise, 'Expertise deleted successfully');
     } catch (error) {
       console.log('deleteExpertise error:', error);

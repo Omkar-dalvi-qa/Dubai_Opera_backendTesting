@@ -134,24 +134,21 @@ export class ExpertiseService {
     return { expertises: dataToSend, total };
   }
 
-  async getExpertiseById(id: string) {
-    let expertise = {};
-    if (id !== 'new') {
-      const expertiseData = await prisma.expertise.findFirst({
-        where: { id, is_deleted: false },
-      });
+  async getExpertiseById(id: number) {
+    const expertiseData = await prisma.expertise.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-      if (!expertiseData) {
-        throw new Error('Expertise not found');
-      }
-
-      expertise = {
-        name: expertiseData.name,
-        slug: expertiseData.slug,
-        description: expertiseData.description,
-        is_active: expertiseData.is_active,
-      };
+    if (!expertiseData) {
+      throw new Error('Expertise not found');
     }
+
+    const expertise = {
+      name: expertiseData.name,
+      slug: expertiseData.slug,
+      description: expertiseData.description,
+      is_active: expertiseData.is_active,
+    };
 
     return expertise;
   }
@@ -189,7 +186,7 @@ export class ExpertiseService {
     return newExpertise;
   }
 
-  async updateExpertise(id: string, payload: UpdateExpertisePayload) {
+  async updateExpertise(id: number, payload: UpdateExpertisePayload) {
     const { name, description, is_active } = payload;
 
     const existingExpertise = await prisma.expertise.findFirst({
@@ -246,7 +243,7 @@ export class ExpertiseService {
     return expertiseResponse;
   }
 
-  async deleteExpertise(id: string) {
+  async deleteExpertise(id: number) {
     const existingExpertise = await prisma.expertise.findFirst({
       where: { id, is_deleted: false },
     });

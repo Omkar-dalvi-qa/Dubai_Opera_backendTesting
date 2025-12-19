@@ -1,8 +1,8 @@
 export interface Device {
-    id: string;
+    id: number;
     name: string | null;
     code: string;
-    device_type_id: string;
+    device_type_id: number;
     vendor: string | null;
     model_number: string | null;
     supports_print: boolean;
@@ -23,7 +23,7 @@ export interface Device {
 export interface CreateDevicePayload {
     name?: string;
     code: string;
-    device_type_id: string;
+    device_type_id: number;
     vendor?: string;
     model_number?: string;
     supports_print?: boolean;
@@ -41,7 +41,7 @@ export interface CreateDevicePayload {
 export interface UpdateDevicePayload {
     name?: string;
     code?: string;
-    device_type_id?: string;
+    device_type_id?: number;
     vendor?: string;
     model_number?: string;
     supports_print?: boolean;

@@ -6,7 +6,7 @@ export interface LoginPayload {
 export interface LoginResponse {
   token: string;
   user: {
-    id: string;
+    id: number;
     username: string;
     email: string | null;
     mobile: string | null;
@@ -14,11 +14,11 @@ export interface LoginResponse {
     last_name: string | null;
     is_pos_user: boolean;
     role: {
-      id: string;
+      id: number;
       name: string;
     };
     organization: {
-      id: string;
+      id: number;
       name: string;
       logo_url: string | null;
     };
@@ -29,11 +29,11 @@ export interface LoginResponse {
 }
 
 export interface UserProperty {
-  id: string;
+  id: number;
   name: string;
   label: string;
   user_type: 'business_unit' | 'location' | 'sub_location';
-  country_id: string;
+  country_id: number;
 }
 
 export interface ForgotPasswordPayload {

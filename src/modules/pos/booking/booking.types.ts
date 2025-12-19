@@ -2,8 +2,8 @@ export interface CreateTransactionPayload {
   customer_name: string;
   email: string;
   phone: string;
-  payment_mode_id: string;
-  terminal_id: string;
+  payment_mode_id: number;
+  terminal_id: number;
   payment_notes: string;
 }
 
@@ -23,23 +23,23 @@ export interface Addon {
 }
 
 export interface ReservationItem {
-  product_id: string;
-  schedule_id: string | null;
+  product_id: number;
+  schedule_id: number | null;
   name: string;
   description: string | null;
   short_description: string | null;
   ticket_class: {
-    id: string;
+    id: number;
     name: string;
   };
   ticket_type: {
-    id: string;
+    id: number;
     name: string;
   };
   price: number;
   images: string[];
   currency: {
-    id: string;
+    id: number;
     name: string;
     code: string;
     symbol: string;

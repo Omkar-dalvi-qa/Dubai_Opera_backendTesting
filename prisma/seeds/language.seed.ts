@@ -45,12 +45,17 @@ export const seedLanguages = async () => {
 
     for (const lang of languages) {
         try {
+            console.log('finding language===>', lang);
             const existing = await prisma.languages.findFirst({
                 where: { code: lang.code, is_deleted: false },
+                
             });
+
+            console.log('existing===>', existing);
 
             let upsertedLang;
             if (existing) {
+                console.log('updating language===>', lang);
                 upsertedLang = await prisma.languages.update({
                     where: { id: existing.id },
                     data: {
@@ -59,7 +64,9 @@ export const seedLanguages = async () => {
                     },
                 });
                 updatedCount++;
+                console.log('upsertedLang===>1', upsertedLang);
             } else {
+                console.log('creating language===>', lang);
                 upsertedLang = await prisma.languages.create({
                     data: {
                         name: lang.name,
@@ -67,6 +74,7 @@ export const seedLanguages = async () => {
                         is_active: true,
                     },
                 });
+                console.log('upsertedLang===>2', upsertedLang);
                 createdCount++;
             }
             languageMap.set(lang.code, upsertedLang.id);

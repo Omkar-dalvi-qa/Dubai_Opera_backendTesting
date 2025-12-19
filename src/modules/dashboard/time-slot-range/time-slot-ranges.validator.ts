@@ -1,9 +1,23 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
+const numberSchema = Joi.number()
+  .integer()
+  .positive()
   .messages({
-    'string.guid': 'must be a valid UUID',
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
+  });
+
+const optionalNumberSchema = Joi.number()
+  .integer()
+  .positive()
+  .allow(null)
+  .optional()
+  .messages({
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
   });
 
 const timeStringSchema = Joi.string()
@@ -49,22 +63,17 @@ export const getAllTimeSlotRangesQuerySchema = Joi.object({
       'string.base': 'sort must be a string',
       'string.pattern.base': 'sort must be in format "field:order" or "field1:order1,field2:order2"',
     }),
-  business_unit_id: uuidSchema.optional(),
-  location_id: uuidSchema.optional(),
-  sub_location_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
+  location_id: numberSchema.optional(),
+  sub_location_id: numberSchema.optional(),
 }).options({ abortEarly: false });
 
 const distributionItemSchema = Joi.object({
-  business_unit_id: uuidSchema.required().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
+  business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
   }),
-  location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'location_id must be a valid UUID',
-  }),
-  sub_location_id: uuidSchema.allow(null).optional().messages({
-    'string.guid': 'sub_location_id must be a valid UUID',
-  }),
+  location_id: optionalNumberSchema,
+  sub_location_id: optionalNumberSchema,
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),

@@ -1,21 +1,12 @@
 import Joi from 'joi';
 
 export const languageIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive().messages({
-        'number.base': 'language id must be a number',
-        'number.integer': 'language id must be an integer',
-        'number.positive': 'language id must be a positive number',
-      }),
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'language id is required',
-      'string.empty': 'language id cannot be empty',
-      'alternatives.match': 'language id must be a valid integer or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllLanguagesQuerySchema = Joi.object({

@@ -2,10 +2,10 @@ import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedBusinessUnits(
-  organization_id: string,
-  country_id: string,
-  timezone_id: string,
-  city_ids: string[],
+  organization_id: number,
+  country_id: number,
+  timezone_id: number,
+  city_ids: number[],
 ) {
   console.log('➡️ Seeding Business Units...');
 
@@ -64,7 +64,7 @@ export async function seedBusinessUnits(
     throw new Error('Required tax type not found. Please run tax type seed first.');
   }
 
-  const businessUnitIds: string[] = [];
+  const businessUnitIds: number[] = [];
   let createdCount = 0;
   let updatedCount = 0;
 

@@ -123,91 +123,48 @@ export class CountryService {
     return { countries: dataToSend, total };
   }
 
-  async getCountryById(id: string) {
+  async getCountryById(id: number) {
     let country = {};
-    if (id !== 'new') {
-      const countryData = await prisma.country.findFirst({
-        where: { id, is_deleted: false },
-        include: {
-          cities: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          countryDenominations: {
-            select: {
-              value: true,
-              is_active: true,
-            },
+    const countryData = await prisma.country.findFirst({
+      where: { id: id, is_deleted: false },
+      include: {
+        cities: {
+          select: {
+            id: true,
+            name: true,
           },
         },
-      });
+        countryDenominations: {
+          select: {
+            value: true,
+            is_active: true,
+          },
+        },
+      },
+    });
 
-      if (!countryData) {
-        throw new Error('Country not found');
-      }
-
-      country = {
-        // ...countryData
-        name: countryData.name,
-        code: countryData.code,
-        iso_code: countryData.iso_code,
-        is_active: countryData.is_active,
-        created_at: countryData.created_at,
-        updated_at: countryData.updated_at,
-        cities: countryData.cities.map(city => ({
-          id: city.id,
-          name: city.name,
-        })),
-        denominations: countryData.countryDenominations.map(denomination => ({
-          value: denomination.value,
-          is_active: denomination.is_active,
-        })),
-        currency_id: countryData.currency_id,
-      };
+    if (!countryData) {
+      throw new Error('Country not found');
     }
 
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Country',
-    //     key: 'country',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'United States',
-    //     },
-    //     {
-    //       key: 'code',
-    //       label: 'Code',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'US',
-    //     },
-    //     {
-    //       key: 'iso_code',
-    //       label: 'ISO Code',
-    //       type: 'text',
-    //       required: false,
-    //       placeholder: 'USA',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: country,
-    // };
+    country = {
+      // ...countryData
+      name: countryData.name,
+      code: countryData.code,
+      iso_code: countryData.iso_code,
+      is_active: countryData.is_active,
+      created_at: countryData.created_at,
+      updated_at: countryData.updated_at,
+      cities: countryData.cities.map(city => ({
+        id: city.id,
+        name: city.name,
+      })),
+      denominations: countryData.countryDenominations.map(denomination => ({
+        value: denomination.value,
+        is_active: denomination.is_active,
+      })),
+      currency_id: countryData.currency_id,
+    };
 
     return country;
   }
@@ -247,12 +204,12 @@ export class CountryService {
     return newCountry;
   }
 
-  async updateCountry(id: string, payload: UpdateCountryPayload) {
+  async updateCountry(id: number, payload: UpdateCountryPayload) {
     const { name, code, iso_code, is_active, denominations, currency_id } = payload;
 
     const existingCountry = await prisma.country.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -265,7 +222,7 @@ export class CountryService {
       const duplicateCode = await prisma.country.findFirst({
         where: {
           id: { not: id },
-          code,
+          code: code,
           is_deleted: false,
         },
       });
@@ -279,7 +236,7 @@ export class CountryService {
       const duplicateName = await prisma.country.findFirst({
         where: {
           id: { not: id },
-          name,
+          name: name,
           is_deleted: false,
         },
       });
@@ -332,9 +289,9 @@ export class CountryService {
     return countryResponse;
   }
 
-  async deleteCountry(id: string) {
+  async deleteCountry(id: number) {
     const existingCountry = await prisma.country.findFirst({
-      where: { id, is_deleted: false },
+      where: { id: id, is_deleted: false },
     });
 
     if (!existingCountry) {

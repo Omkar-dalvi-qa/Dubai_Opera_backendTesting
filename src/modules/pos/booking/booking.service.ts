@@ -6,10 +6,10 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { formatDate } from '@/utils/commonFunctions';
 
 const getLeafVenue = (
-  businessUnitId: string | null,
-  locationId: string | null,
-  subLocationId: string | null,
-): { id: string | null; type: VenueType | null } => {
+  businessUnitId: number | null,
+  locationId: number | null,
+  subLocationId: number | null,
+): { id: number | null; type: VenueType | null } => {
   if (!businessUnitId)
     return {
       id: null,
@@ -33,7 +33,7 @@ const getLeafVenue = (
   };
 };
 
-const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId: string) => {
+const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -163,7 +163,7 @@ export class BookingService {
       }
 
       const taxesSummary: {
-        reservation_item_tax_id: string;
+        reservation_item_tax_id: number;
         tax_name: string;
         tax_amount: number;
       }[] = [];
@@ -171,7 +171,7 @@ export class BookingService {
       if (data.reservation_items && data.reservation_items.length > 0) {
         for (const item of data.reservation_items) {
           const { unit_price, venue, is_tax_inclusive } = await getPrice(
-            item.schedule_id ?? '',
+            item.schedule_id ?? 0,
             item.ticket_class.id,
             item.ticket_type.id,
           );
@@ -183,7 +183,7 @@ export class BookingService {
           // console.log('is_tax_inclusive', is_tax_inclusive);
 
           let taxesArr: {
-            tax_type_id: string;
+            tax_type_id: number;
             tax_type: string;
             tax_value: number;
             tax_name: string;
@@ -371,8 +371,8 @@ export class BookingService {
             where: {
               reservation_item_unique: {
                 reservation_id: final_reservation_id,
-                schedule_id: item.schedule_id ?? '',
-                product_id: Number(item.product_id),
+                schedule_id: item.schedule_id ?? 0,
+                product_id: item.product_id,
                 ticket_class_id: item.ticket_class.id,
                 ticket_type_id: item.ticket_type.id,
               },
@@ -387,8 +387,8 @@ export class BookingService {
             },
             create: {
               reservation_id: final_reservation_id,
-              schedule_id: item.schedule_id ?? '',
-              product_id: Number(item.product_id),
+              schedule_id: item.schedule_id ?? 0,
+              product_id: item.product_id,
               ticket_class_id: item.ticket_class.id,
               ticket_type_id: item.ticket_type.id,
               quantity: item.quantity,
@@ -472,7 +472,7 @@ export class BookingService {
                   },
                 },
                 create: {
-                  product_id: Number(item.product_id),
+                  product_id: item.product_id,
                   reservation_id: final_reservation_id,
                   reservation_item_id: reservationItem.id,
                   addon_id: addon.addon_id,
@@ -828,7 +828,7 @@ export class BookingService {
     return transaction;
   }
 
-  async getBookingDetails(transaction_id: string): Promise<any> {
+  async getBookingDetails(transaction_id: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transaction_id,
@@ -1314,7 +1314,7 @@ export class BookingService {
     return transformedReservation;
   }
 
-  async voidTransaction(transactionId: string): Promise<any> {
+  async voidTransaction(transactionId: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transactionId,

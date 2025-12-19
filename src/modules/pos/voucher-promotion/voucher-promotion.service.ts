@@ -17,14 +17,14 @@ interface VoucherValidationParams {
   dayOfWeek: DayOfWeek | null; // Day of week enum or null
   dayOfWeekString: string | null; // Day of week string (e.g., 'MON') or null
   productIds: number[];
-  ticketClassIds: (string | null)[];
-  ticketTypeIds: (string | null)[];
-  organizationId: string;
+  ticketClassIds: number[];
+  ticketTypeIds: number[];
+  organizationId: number;
   reservationItems?: any[]; // Optional: full reservation items for more precise matching
   reservationSubTotal?: number; // Optional: reservation subtotal for value settings validation
   reservationId?: number; // Optional: reservation ID for usage limit checks
   customerEmail?: string | null; // Optional: customer email for per-user usage limit checks
-  customerPhone?: string | null; // Optional: customer phone for per-user usage limit checks
+  customerPhone?: number | null; // Optional: customer phone for per-user usage limit checks
   prismaClient?: any; // Optional: Prisma client/transaction for database queries
 }
 
@@ -1218,7 +1218,7 @@ export class VoucherPromotionService {
         reservationSubTotal: subTotal,
         reservationId: reservation_id,
         customerEmail: reservation.email,
-        customerPhone: reservation.phone,
+        customerPhone: reservation.phone ? Number(reservation.phone) : null,
         prismaClient: tx,
       });
 

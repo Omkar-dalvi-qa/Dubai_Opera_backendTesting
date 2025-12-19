@@ -1,9 +1,9 @@
 export interface Organization {
-  id: string;
+  id: number;
   name: string;
   code: string | null;
   base_currency: string | null;
-  timezone_id: string | null;
+  timezone_id: number | null;
   address_line1: string | null;
   phone_primary: string | null;
   is_active: boolean;
@@ -28,7 +28,7 @@ export interface OrganizationPayload {
   description?: string | null;
   logo_url?: string | null;
   base_currency?: string | null;
-  timezone_id?: string | null;
+  timezone_id?: number | null;
   address_line1?: string | null;
   phone_primary?: string | null;
   email_primary?: string | null;

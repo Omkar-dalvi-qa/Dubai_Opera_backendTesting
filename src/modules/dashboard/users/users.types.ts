@@ -1,12 +1,12 @@
 import { Prisma } from "@prisma/client";
 
 export interface User {
-  id: string;
-  organization_id: string;
-  business_unit_id: string | null;
-  location_id: string | null;
-  sub_location_id: string | null;
-  role_id: string;
+  id: number;
+  organization_id: number;
+  business_unit_id: number | null;
+  location_id: number | null;
+  sub_location_id: number | null;
+  role_id: number;
   username: string;
   email: string | null;
   mobile: string | null;
@@ -33,8 +33,8 @@ export interface GetAllUsersParams {
 }
 
 export interface CreateUserPayload {
-  organization_id: string;
-  role_id: string;
+  organization_id: number;
+  role_id: number;
   username: string;
   password: string;
   password_confirm?: string;
@@ -58,9 +58,9 @@ export interface CreateUserPayload {
   meta?: Record<string, any> | typeof Prisma.JsonNull;
   expertise?: string[];
   data_scope?: {
-    business_unit: string;
-    location: string;
-    sub_location: string;
+    business_unit: number;
+    location: number | null;
+    sub_location: number | null;
   }[];
 }
 
@@ -73,14 +73,14 @@ export interface UpdateBookmarkPayload {
 }
 
 export interface UpdateUserPayload {
-  organization_id?: string;
-  role_id?: string;
+  organization_id?: number;
+  role_id?: number;
   username?: string;
   password?: string;
   password_confirm?: string;
-  business_unit_id?: string[] | null;
-  location_id?: string | null;
-  sub_location_id?: string | null;
+  business_unit_id?: number[] | null;
+  location_id?: number | null;
+  sub_location_id?: number | null;
   email?: string | null;
   mobile?: string | null;
   mobile_country_code?: string | null;
@@ -101,9 +101,9 @@ export interface UpdateUserPayload {
   meta?: Record<string, any> | null;
   expertise?: string[];
   data_scope?: {
-    business_unit: string;
-    location: string;
-    sub_location: string;
+    business_unit: number;
+    location: number | null;
+    sub_location: number | null;
   }[];
 }
 

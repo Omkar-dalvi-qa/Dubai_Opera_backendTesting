@@ -20,10 +20,10 @@ export class SchedulerService {
     productId: number,
     date: Date,
     dayOfWeek: string,
-    timeSlotId: string,
-    saleChannelId?: string,
-    businessUnitId?: string,
-  ): Promise<{ id: number; price_card_id: string | null } | null> {
+    timeSlotId: number,
+    saleChannelId?: number,
+    businessUnitId?: number,
+  ): Promise<{ id: number; price_card_id: number | null } | null> {
     // Get the product_time_slot to check time_slot_range_id for matching
     const productTimeSlot = await prisma.product_time_slot.findUnique({
       where: { id: timeSlotId },
@@ -200,11 +200,8 @@ export class SchedulerService {
       where.sale_channel_id = sale_channel_id;
     }
 
-    if (product_id && product_id.trim() !== '') {
-      const parsedProductId = parseInt(product_id);
-      if (!isNaN(parsedProductId) && parsedProductId > 0) {
-        where.product_id = parsedProductId;
-      }
+    if (product_id) {
+      where.product_id = product_id;
     }
 
     if (date_from && date_to) {
@@ -266,8 +263,8 @@ export class SchedulerService {
 
     // Extract unique product IDs and time slot IDs for batch fetching
     const productIds = new Set<number>();
-    const timeSlotRangeIds = new Set<string>();
-    const priceCardIds = new Set<string>();
+    const timeSlotRangeIds = new Set<number>();
+    const priceCardIds = new Set<number>();
 
     schedules.forEach(schedule => {
       productIds.add(schedule.product_id);
@@ -403,11 +400,11 @@ export class SchedulerService {
     return Array.from(scheduleDetailMap.values());
   }
 
-  async getProductTimeSlots(productId: string) {
+  async getProductTimeSlots(productId: number) {
     // First check if product exists
     const product = await prisma.product.findFirst({
       where: {
-        id: parseInt(productId),
+        id: productId,
         is_deleted: false,
       },
       select: {
@@ -423,7 +420,7 @@ export class SchedulerService {
     // Get all time slots for this product with their time slot ranges
     const productTimeSlots = await prisma.product_time_slot.findMany({
       where: {
-        product_id: parseInt(productId),
+        product_id: productId,
         is_deleted: false,
         is_active: true,
         time_slot_range: {
@@ -513,7 +510,7 @@ export class SchedulerService {
     // Fetch product to get base price card ID
     const product = await prisma.product.findFirst({
       where: {
-        id: parseInt(product_id),
+        id: product_id,
         is_deleted: false,
       },
       select: {
@@ -527,13 +524,13 @@ export class SchedulerService {
     }
 
     // Determine price card ID based on sale channel and product
-    let priceCardId: string | null = null;
+    let priceCardId: number | null = null;
 
     // First, check product_price table for channel-specific price card
     if (sale_channel_id) {
       const productPrice = await prisma.product_price.findFirst({
         where: {
-          product_id: parseInt(product_id),
+          product_id: product_id,
           sale_channel_id: sale_channel_id,
           is_deleted: false,
           is_active: true,
@@ -591,7 +588,7 @@ export class SchedulerService {
           // Compare dates by checking if the date falls within the same day (ignoring time)
           const existingSchedule = await prisma.schedule.findFirst({
             where: {
-              product_id: parseInt(product_id),
+                product_id: product_id,
               business_unit_id: business_unit_id,
               time_slots: timeSlotId,
               date: {
@@ -613,7 +610,7 @@ export class SchedulerService {
 
           // Check for applicable pricing rule for this specific date, day, time slot combination
           const applicablePricingRule = await this.findApplicablePricingRule(
-            parseInt(product_id),
+            product_id,
             new Date(currentDate),
             dayOfWeek,
             timeSlotId,
@@ -633,7 +630,7 @@ export class SchedulerService {
 
           const scheduleData: any = {
             business_unit_id,
-            product_id: parseInt(product_id),
+            product_id: product_id,
             date: normalizedDate,
             days_of_week: dayOfWeek, // Single day for this specific entry
             time_slots: timeSlotId, // Product time slot ID
@@ -705,7 +702,7 @@ export class SchedulerService {
       try {
         const capacityResult = await this.createScheduleCapacityRecords(
           business_unit_id,
-          parseInt(product_id),
+          product_id,
           startDateNormalized,
           endDateNormalized,
         );
@@ -747,18 +744,17 @@ export class SchedulerService {
   }
 
   async updateProductPriceCard(
-    productId: string,
-    saleChannelId: string,
-    newPriceCardId: string,
-    timeSlotId: string,
+      productId: number,
+    saleChannelId: number,
+    newPriceCardId: number,
+    timeSlotId: number,
     date?: string,
   ) {
-    const productIdInt = parseInt(productId);
 
     // Validate product exists
     const product = await prisma.product.findFirst({
       where: {
-        id: productIdInt,
+          id: productId,
         is_deleted: false,
       },
     });
@@ -796,7 +792,7 @@ export class SchedulerService {
     // Find existing product_price entry
     const existingProductPrice = await prisma.product_price.findFirst({
       where: {
-        product_id: productIdInt,
+        product_id: productId,
         sale_channel_id: saleChannelId,
         is_deleted: false,
       },
@@ -827,7 +823,7 @@ export class SchedulerService {
         // Build where clause for schedule update
         // Include date filter to update only the specific date's schedule
         const scheduleWhere: any = {
-          product_id: productIdInt, // Int type in schedule
+          product_id: productId, // Int type in schedule
           sale_channel_id: saleChannelId,
           days_of_week: dayOfWeek,
           time_slots: timeSlotId,
@@ -868,7 +864,7 @@ export class SchedulerService {
       // Create new product_price entry with new price card
       const newProductPrice = await tx.product_price.create({
         data: {
-          product_id: productIdInt,
+          product_id: productId,
           sale_channel_id: saleChannelId,
           price_card_id: newPriceCardId,
           is_active: true,
@@ -881,7 +877,7 @@ export class SchedulerService {
         // Update all schedules for this product and sale channel with the old price card
         const updateResult = await tx.schedule.updateMany({
           where: {
-            product_id: productIdInt, // Int type in schedule
+            product_id: productId, // Int type in schedule
             sale_channel_id: saleChannelId,
             price_card_id: oldPriceCardId,
           },
@@ -913,15 +909,15 @@ export class SchedulerService {
   }
 
   async getProductPriceCard(
-    productId: string,
-    saleChannelId: string,
+    productId: number,
+    saleChannelId: number,
     date?: string,
-    timeSlotId?: string,
+    timeSlotId?: number,
   ) {
     // Get product with base price card
     const product = await prisma.product.findFirst({
       where: {
-        id: parseInt(productId),
+        id: productId,
         is_deleted: false,
       },
       select: {
@@ -945,7 +941,7 @@ export class SchedulerService {
 
       // Build where clause for schedule lookup
       const scheduleWhere: any = {
-        product_id: parseInt(productId),
+        product_id: productId,
         sale_channel_id: saleChannelId,
         date: {
           gte: startOfDay,
@@ -954,7 +950,7 @@ export class SchedulerService {
       };
 
       if (timeSlotId !== undefined) {
-        scheduleWhere.time_slots = timeSlotId.toString();
+        scheduleWhere.time_slots = timeSlotId;
       }
 
       // Find a schedule for this product, sale channel, date and optional time slot
@@ -987,7 +983,7 @@ export class SchedulerService {
     // Try to find channel-specific price card from product_price table
     const productPrice = await prisma.product_price.findFirst({
       where: {
-        product_id: parseInt(productId),
+        product_id: productId,
         sale_channel_id: saleChannelId,
         is_deleted: false,
         is_active: true,
@@ -1097,17 +1093,17 @@ export class SchedulerService {
     });
 
     // Group schedules by sale channel and product
-    const saleChannelMap = new Map<string, Map<string, typeof schedules>>();
+    const saleChannelMap = new Map<number, Map<number, typeof schedules>>();
 
     for (const schedule of schedules) {
-      const channelId = schedule.sale_channel_id || 'no-channel';
+      const channelId = schedule.sale_channel_id || 0; // Use 0 as sentinel for "no channel"
 
       if (!saleChannelMap.has(channelId)) {
         saleChannelMap.set(channelId, new Map());
       }
 
       const productMap = saleChannelMap.get(channelId)!;
-      const productIdKey = schedule.product_id.toString();
+      const productIdKey = schedule.product_id;
       if (!productMap.has(productIdKey)) {
         productMap.set(productIdKey, []);
       }
@@ -1117,7 +1113,7 @@ export class SchedulerService {
 
     // Extract unique product IDs and time slot IDs for batch fetching
     const productIds = new Set<number>();
-    const timeSlotRangeIds = new Set<string>();
+    const timeSlotRangeIds = new Set<number>();
 
     schedules.forEach(schedule => {
       productIds.add(schedule.product_id);
@@ -1173,7 +1169,7 @@ export class SchedulerService {
 
       for (const [productId, productSchedules] of productMap.entries()) {
         // Get product from lookup map
-        const product = productLookupMap.get(parseInt(productId));
+        const product = productLookupMap.get(productId);
         const productName = product?.name || 'Unknown Product';
 
         // Collect time ranges for this product
@@ -1237,7 +1233,7 @@ export class SchedulerService {
     };
   }
 
-  async getScheduleDates(businessUnitId: string): Promise<string[]> {
+  async getScheduleDates(businessUnitId: number): Promise<string[]> {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -1266,18 +1262,18 @@ export class SchedulerService {
   }
 
   async updateScheduleStatus(
-    scheduleId: string,
+    scheduleId: number,
     isActive: boolean,
     options?: {
       updateAllForCombination?: boolean;
-      businessUnitId?: string;
-      saleChannelId?: string | null;
+      businessUnitId?: number;
+      saleChannelId?: number | null;
       productId?: number;
       daysOfWeek?: string;
-      timeSlotId?: string;
-      priceCardId?: string | null;
+      timeSlotId?: number;
+      priceCardId?: number | null;
     },
-  ): Promise<{ id?: string; is_active?: boolean; count?: number }> {
+  ): Promise<{ id?: number; is_active?: boolean; count?: number }> {
     // If updateAllForCombination is true, update all matching schedules
     if (
       options?.updateAllForCombination &&
@@ -1294,16 +1290,16 @@ export class SchedulerService {
       };
 
       // Handle null sale_channel_id (schedules without sale channel)
-      if (options.saleChannelId === null || options.saleChannelId === '') {
+      if (options.saleChannelId === null) {
         where.sale_channel_id = null;
-      } else if (options.saleChannelId) {
+      } else if (options.saleChannelId !== undefined) {
         where.sale_channel_id = options.saleChannelId;
       }
 
       // Handle price_card_id as part of the combination (can be null)
-      if (options.priceCardId === null || options.priceCardId === '') {
+      if (options.priceCardId === null) {
         where.price_card_id = null;
-      } else if (options.priceCardId) {
+      } else if (options.priceCardId !== undefined) {
         where.price_card_id = options.priceCardId;
       }
 
@@ -1332,7 +1328,7 @@ export class SchedulerService {
    * Get price card for a specific schedule by schedule ID
    * This is used for the scheduler page to get the current price card for a specific schedule
    */
-  async getSchedulePriceCard(scheduleId: string) {
+  async getSchedulePriceCard(scheduleId: number) {
     const schedule = await prisma.schedule.findUnique({
       where: { id: scheduleId },
       include: {
@@ -1401,18 +1397,18 @@ export class SchedulerService {
    * This is used for the scheduler page to update individual schedules
    */
   async updateSchedulePriceCard(
-    scheduleId: string,
-    priceCardId: string,
+    scheduleId: number,
+    priceCardId: number,
     options?: {
       updateAllForCombination?: boolean;
-      businessUnitId?: string;
-      saleChannelId?: string | null;
+      businessUnitId?: number;
+      saleChannelId?: number | null;
       productId?: number;
       daysOfWeek?: string;
-      timeSlotId?: string;
+      timeSlotId?: number;
       date?: string;
     },
-  ): Promise<{ id?: string; price_card_id?: string; count?: number }> {
+  ): Promise<{ id?: number; price_card_id?: number; count?: number }> {
     // Validate price card exists
     const priceCard = await prisma.price_card.findFirst({
       where: {
@@ -1442,9 +1438,9 @@ export class SchedulerService {
       };
 
       // Handle null sale_channel_id (schedules without sale channel)
-      if (options.saleChannelId === null || options.saleChannelId === '') {
+      if (options.saleChannelId === null) {
         where.sale_channel_id = null;
-      } else if (options.saleChannelId) {
+      } else if (options.saleChannelId !== undefined) {
         where.sale_channel_id = options.saleChannelId;
       }
 
@@ -1735,7 +1731,7 @@ export class SchedulerService {
    * This function fetches capacity data from price card and creates capacity records for all combinations
    */
   async createScheduleCapacityRecords(
-    businessUnitId: string,
+    businessUnitId: number,
     productId: number,
     startDate: Date,
     endDate: Date,
@@ -1842,7 +1838,7 @@ export class SchedulerService {
    */
   async getProductCapacityData(productId: number): Promise<
     Array<{
-      ticket_class_id: string;
+      ticket_class_id: number;
       total_capacity: number;
     }>
   > {
@@ -1913,7 +1909,7 @@ export class SchedulerService {
     });
 
     const capacityData: Array<{
-      ticket_class_id: string;
+      ticket_class_id: number;
       total_capacity: number;
     }> = [];
 
@@ -1983,7 +1979,7 @@ export class SchedulerService {
    * AND groups by continuous date ranges (schedules that form a sequential date range without large gaps)
    * Returns the min-max date range for schedules in the same batch
    */
-  async getScheduleDateRange(scheduleId: string): Promise<ScheduleDateRangeResponse | null> {
+  async getScheduleDateRange(scheduleId: number): Promise<ScheduleDateRangeResponse | null> {
     // Find the clicked schedule
     const clickedSchedule = await prisma.schedule.findUnique({
       where: { id: scheduleId },

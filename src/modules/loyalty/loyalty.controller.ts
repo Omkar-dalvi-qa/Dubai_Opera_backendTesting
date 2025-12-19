@@ -63,12 +63,8 @@ export class LoyaltyController {
   async getTierById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const tier = await loyaltyService.getTierById(String(id));
-      if (tier === null) {
-        res.success(null, 'New tier form');
-      } else {
-        res.success(tier, 'Tier fetched successfully');
-      }
+      const tier = await loyaltyService.getTierById(Number(id));
+      res.success(tier, 'Tier fetched successfully');
     } catch (error) {
       console.log('getTierById error:', error);
       res.fail((error as Error).message || 'Internal server error');
@@ -90,7 +86,7 @@ export class LoyaltyController {
     try {
       const { id } = req.params;
       const payload: UpdateTierPayload = req.body;
-      const tier = await loyaltyService.updateTier(String(id), payload);
+      const tier = await loyaltyService.updateTier(Number(id), payload);
       res.success(tier, 'Tier updated successfully');
     } catch (error) {
       console.log('updateTier error:', error);
@@ -101,7 +97,7 @@ export class LoyaltyController {
   async deleteTier(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const result = await loyaltyService.deleteTier(String(id));
+      const result = await loyaltyService.deleteTier(Number(id));
       res.success(result, 'Tier deleted successfully');
     } catch (error) {
       console.log('deleteTier error:', error);
@@ -119,7 +115,7 @@ export class LoyaltyController {
         page: req.query['page'] ? Number(req.query['page']) : undefined,
         limit: req.query['limit'] ? Number(req.query['limit']) : undefined,
         search: req.query['search'] as string | undefined,
-        tier_id: req.query['tier_id'] as string | undefined,
+        tier_id: req.query['tier_id'] ? Number(req.query['tier_id']) : undefined,
         min_points: req.query['min_points'] ? Number(req.query['min_points']) : undefined,
         max_points: req.query['max_points'] ? Number(req.query['max_points']) : undefined,
         sortBy: req.query['sortBy'] as string | undefined,
@@ -143,7 +139,7 @@ export class LoyaltyController {
   async getMemberById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const member = await loyaltyService.getMemberById(String(id));
+      const member = await loyaltyService.getMemberById(Number(id));
       res.success(member, 'Member fetched successfully');
     } catch (error) {
       console.log('getMemberById error:', error);
@@ -155,7 +151,7 @@ export class LoyaltyController {
     try {
       const { id } = req.params;
       const payload: AdjustPointsPayload = req.body;
-      const member = await loyaltyService.adjustMemberPoints(req.user, String(id), payload);
+      const member = await loyaltyService.adjustMemberPoints(req.user, Number(id), payload);
       res.success(member, 'Points adjusted successfully');
     } catch (error) {
       console.log('adjustMemberPoints error:', error);
@@ -180,12 +176,8 @@ export class LoyaltyController {
   async getEarnRuleById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const rule = await loyaltyService.getEarnRuleById(String(id));
-      if (rule === null) {
-        res.success(null, 'New earn rule form');
-      } else {
-        res.success(rule, 'Earn rule fetched successfully');
-      }
+      const rule = await loyaltyService.getEarnRuleById(Number(id));
+      res.success(rule, 'Earn rule fetched successfully');
     } catch (error) {
       console.log('getEarnRuleById error:', error);
       res.fail((error as Error).message || 'Internal server error');
@@ -207,7 +199,7 @@ export class LoyaltyController {
     try {
       const { id } = req.params;
       const payload: UpdateEarnRulePayload = req.body;
-      const rule = await loyaltyService.updateEarnRule(String(id), payload);
+      const rule = await loyaltyService.updateEarnRule(Number(id), payload);
       res.success(rule, 'Earn rule updated successfully');
     } catch (error) {
       console.log('updateEarnRule error:', error);
@@ -218,7 +210,7 @@ export class LoyaltyController {
   async deleteEarnRule(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const result = await loyaltyService.deleteEarnRule(String(id));
+      const result = await loyaltyService.deleteEarnRule(Number(id));
       res.success(result, 'Earn rule deleted successfully');
     } catch (error) {
       console.log('deleteEarnRule error:', error);
@@ -243,7 +235,7 @@ export class LoyaltyController {
   async getRedemptionRuleById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const rule = await loyaltyService.getRedemptionRuleById(String(id));
+      const rule = await loyaltyService.getRedemptionRuleById(Number(id));
       if (rule === null) {
         res.success(null, 'New redemption rule form');
       } else {
@@ -270,7 +262,7 @@ export class LoyaltyController {
     try {
       const { id } = req.params;
       const payload: UpdateRedemptionRulePayload = req.body;
-      const rule = await loyaltyService.updateRedemptionRule(String(id), payload);
+      const rule = await loyaltyService.updateRedemptionRule(Number(id), payload);
       res.success(rule, 'Redemption rule updated successfully');
     } catch (error) {
       console.log('updateRedemptionRule error:', error);
@@ -281,7 +273,7 @@ export class LoyaltyController {
   async deleteRedemptionRule(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const result = await loyaltyService.deleteRedemptionRule(String(id));
+      const result = await loyaltyService.deleteRedemptionRule(Number(id));
       res.success(result, 'Redemption rule deleted successfully');
     } catch (error) {
       console.log('deleteRedemptionRule error:', error);
@@ -304,7 +296,7 @@ export class LoyaltyController {
         end_date: req.query['end_date'] as string | undefined,
       };
 
-      const result = await loyaltyService.getPointLedger(String(id), query);
+      const result = await loyaltyService.getPointLedger(Number(id), query);
       res.paginated(
         result.entries,
         result.page,

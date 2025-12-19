@@ -29,7 +29,7 @@ function toJsonValue(value: any) {
 }
 
 export class TicketTypeService {
-  async getAllTicketTypes(params: GetAllTicketTypesParams, organization_id: string) {
+  async getAllTicketTypes(params: GetAllTicketTypesParams, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization ID is not assigned to the user');
     }
@@ -176,25 +176,22 @@ export class TicketTypeService {
     return { ticketTypes: dataToSend, total };
   }
 
-  async getTicketTypeById(id: string, organization_id: string) {
+  async getTicketTypeById(id: number, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization ID is not assigned to the user');
     }
 
-    let ticketType = {};
-    if (id !== 'new') {
-      const ticketTypeData = await prisma.ticket_type.findFirst({
-        where: { id, is_deleted: false, organization_id: organization_id },
-      });
+    const ticketTypeData = await prisma.ticket_type.findFirst({
+      where: { id, is_deleted: false, organization_id: organization_id },
+    });
 
-      if (!ticketTypeData) {
-        throw new Error('Ticket type not found');
-      }
-
-      ticketType = {
-        ...ticketTypeData,
-      };
+    if (!ticketTypeData) {
+      throw new Error('Ticket type not found');
     }
+
+    const ticketType = {
+      ...ticketTypeData,
+    };
 
     // const dataToSend = {
     //   pageHeader: {
@@ -264,7 +261,7 @@ export class TicketTypeService {
     return ticketType;
   }
 
-  async createTicketType(payload: TicketTypePayload, organization_id: string) {
+  async createTicketType(payload: TicketTypePayload, organization_id: number) {
     const {
       name,
       description,
@@ -312,7 +309,7 @@ export class TicketTypeService {
     return ticketType;
   }
 
-  async updateTicketType(id: string, payload: UpdateTicketTypePayload, organization_id: string) {
+  async updateTicketType(id: number, payload: UpdateTicketTypePayload, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization ID is not assigned to the user');
     }
@@ -382,7 +379,7 @@ export class TicketTypeService {
     return updatedTicketType;
   }
 
-  async deleteTicketType(id: string, organization_id: string) {
+  async deleteTicketType(id: number, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization ID is not assigned to the user');
     }

@@ -38,7 +38,7 @@ const employmentTypes = [
   },
 ];
 
-export async function seedEmploymentTypes(organization_id: string): Promise<void> {
+export async function seedEmploymentTypes(organization_id: number): Promise<void> {
   console.log('👔 Seeding Employment Types...');
 
   if (!organization_id) {

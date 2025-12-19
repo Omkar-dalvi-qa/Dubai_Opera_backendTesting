@@ -1,7 +1,7 @@
 import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
-export async function seedSubLocations(location_ids: string[]) {
+export async function seedSubLocations(location_ids: number[]) {
   console.log('🏢 Seeding Sub-Locations...');
 
   const subLocations = [
@@ -62,7 +62,7 @@ export async function seedSubLocations(location_ids: string[]) {
     },
   ];
 
-  const subLocationIds: string[] = [];
+  const subLocationIds: number[] = [];
   let createdCount = 0;
   let updatedCount = 0;
 

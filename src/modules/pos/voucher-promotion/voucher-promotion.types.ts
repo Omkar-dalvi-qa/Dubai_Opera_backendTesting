@@ -5,12 +5,12 @@ export interface GetOffersParams {
 export interface ProductApplicability {
   product_id: number | null;
   product_name?: string | null;
-  ticket_class_id: string | null;
+  ticket_class_id: number | null;
   ticket_class_name?: string | null;
-  ticket_type_id: string | null;
+  ticket_type_id: number | null;
   ticket_type_name?: string | null;
-  business_unit_id: string | null;
-  sale_channel_type_id: string | null;
+  business_unit_id: number | null;
+  sale_channel_type_id: number | null;
 }
 
 export interface Offer {

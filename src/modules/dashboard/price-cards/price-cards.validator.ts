@@ -20,19 +20,12 @@ const stringOrNull = (max?: number) => {
 };
 
 export const priceCardIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.string().uuid({ version: 'uuidv4' }).messages({
-        'string.guid': 'must be a valid UUID',
-      }),
-      Joi.string().valid('new'),
-    )
-    .required()
-    .messages({
-      'any.required': 'price_card id is required',
-      'string.empty': 'price_card id cannot be empty',
-      'alternatives.match': 'price_card id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllPriceCardsQuerySchema = Joi.object({
@@ -67,15 +60,19 @@ export const getAllPriceCardsQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 const priceCardClassSchema = Joi.object({
-  ticket_class_id: Joi.string().uuid().required().messages({
-    'string.guid': 'ticket_class_id must be a valid UUID',
+  ticket_class_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'ticket_class_id must be a number',
+    'number.integer': 'ticket_class_id must be an integer',
+    'number.positive': 'ticket_class_id must be positive',
     'any.required': 'ticket_class_id is required',
   }),
   ticket_types: Joi.array()
     .items(
       Joi.object({
-        ticket_type_id: Joi.string().uuid().required().messages({
-          'string.guid': 'ticket_type_id must be a valid UUID',
+        ticket_type_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'ticket_type_id must be a number',
+          'number.integer': 'ticket_type_id must be an integer',
+          'number.positive': 'ticket_type_id must be positive',
           'any.required': 'ticket_type_id is required',
         }),
         price: Joi.number().positive().precision(2).required().messages({

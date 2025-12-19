@@ -1,9 +1,12 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-    .uuid({ version: 'uuidv4' })
+const numberSchema = Joi.number()
+    .integer()
+    .positive()
     .messages({
-        'string.guid': 'must be a valid UUID',
+        'number.base': 'must be a number',
+        'number.integer': 'must be an integer',
+        'number.positive': 'must be positive',
     });
 
 export const getAllTerminalsQuerySchema = Joi.object({
@@ -47,7 +50,7 @@ export const getAllTerminalsQuerySchema = Joi.object({
             'string.base': 'sortBy must be a string',
             'any.only': 'sortBy must be one of: created_at, updated_at, name, code, status, is_active',
         }),
-    sub_location_id: Joi.string().uuid().optional(),
+    sub_location_id: numberSchema.optional(),
     status: Joi.string().optional(),
     is_active: Joi.string().optional(),
     created_at_min: Joi.date().optional(),
@@ -55,20 +58,18 @@ export const getAllTerminalsQuerySchema = Joi.object({
 });
 
 export const terminalIdParamsSchema = Joi.object({
-    id: Joi.alternatives()
-        .try(uuidSchema, Joi.string().valid('new'))
+    id: numberSchema
         .required()
         .messages({
             'any.required': 'terminal id is required',
-            'string.empty': 'terminal id cannot be empty',
-            'alternatives.match': 'terminal id must be a valid UUID or "new"',
+            'number.base': 'terminal id must be a number',
+            'number.integer': 'terminal id must be an integer',
+            'number.positive': 'terminal id must be positive',
         }),
 });
 
 export const createTerminalBodySchema = Joi.object({
-    sub_location_id: Joi.string().uuid().required().messages({
-        'string.base': 'sub_location_id must be a string',
-        'string.guid': 'sub_location_id must be a valid UUID',
+    sub_location_id: numberSchema.required().messages({
         'any.required': 'sub_location_id is required',
     }),
     name: Joi.string().min(2).max(255).required().messages({
@@ -112,10 +113,10 @@ export const createTerminalBodySchema = Joi.object({
     devices: Joi.array()
         .items(
             Joi.object({
-                device_id: uuidSchema.required().messages({
+                device_id: numberSchema.required().messages({
                     'any.required': 'device_id is required',
                 }),
-                device_type_id: uuidSchema.required().messages({
+                device_type_id: numberSchema.required().messages({
                     'any.required': 'device_type_id is required',
                 }),
                 is_primary: Joi.boolean().default(false).messages({
@@ -138,10 +139,7 @@ export const createTerminalBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateTerminalBodySchema = Joi.object({
-    sub_location_id: Joi.string().uuid().optional().messages({
-        'string.base': 'sub_location_id must be a string',
-        'string.guid': 'sub_location_id must be a valid UUID',
-    }),
+    sub_location_id: numberSchema.optional(),
     name: Joi.string().min(2).max(255).optional().messages({
         'string.base': 'name must be a string',
         'string.min': 'name must be at least 2 characters long',
@@ -181,13 +179,11 @@ export const updateTerminalBodySchema = Joi.object({
     devices: Joi.array()
         .items(
             Joi.object({
-                id: uuidSchema.optional().messages({
-                    'string.guid': 'terminal_device id must be a valid UUID',
-                }),
-                device_id: uuidSchema.required().messages({
+                id: numberSchema.optional(),
+                device_id: numberSchema.required().messages({
                     'any.required': 'device_id is required',
                 }),
-                device_type_id: uuidSchema.required().messages({
+                device_type_id: numberSchema.required().messages({
                     'any.required': 'device_type_id is required',
                 }),
                 is_primary: Joi.boolean().default(false).messages({
@@ -218,9 +214,8 @@ export const updateTerminalBodySchema = Joi.object({
     .options({ abortEarly: false });
 
 export const heartbeatBodySchema = Joi.object({
-    terminal_id: uuidSchema.required().messages({
+    terminal_id: numberSchema.required().messages({
         'any.required': 'terminal_id is required',
-        'string.empty': 'terminal_id cannot be empty',
     }),
     status: Joi.string()
         .valid('ACTIVE', 'IDLE', 'BUSY', 'MAINTENANCE', 'OFFLINE')

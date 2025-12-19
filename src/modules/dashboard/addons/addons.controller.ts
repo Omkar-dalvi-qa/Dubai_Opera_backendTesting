@@ -49,7 +49,7 @@ export class AddonController {
   async getAddonById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const addon = await addonService.getAddonById(String(id));
+      const addon = await addonService.getAddonById(Number(id));
       res.success(addon, 'Addon found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -70,7 +70,7 @@ export class AddonController {
     try {
       const { id } = req.params;
       const payload: UpdateAddonPayload = req.body;
-      const addon = await addonService.updateAddon(String(id), payload);
+      const addon = await addonService.updateAddon(Number(id), payload);
       res.success(addon, 'Addon updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -80,7 +80,7 @@ export class AddonController {
   async deleteAddon(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const addon = await addonService.deleteAddon(String(id));
+      const addon = await addonService.deleteAddon(Number(id));
       res.success(addon, 'Addon deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

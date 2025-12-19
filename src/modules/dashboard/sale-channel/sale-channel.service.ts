@@ -124,23 +124,20 @@ export class SaleChannelService {
     return { saleChannels: dataToSend, total };
   }
 
-  async getSaleChannelById(id: string) {
-    let saleChannelType = {};
-    if (id !== 'new') {
-      const saleChannelData = await prisma.sale_channel.findFirst({
-        where: { id, is_deleted: false },
-      });
+  async getSaleChannelById(id: number) {
+    const saleChannelData = await prisma.sale_channel.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-      if (!saleChannelData) {
-        throw new Error('Sale channel type not found');
-      }
-
-      saleChannelType = {
-        name: saleChannelData.name,
-        code: saleChannelData.code,
-        is_active: saleChannelData.is_active,
-      };
+    if (!saleChannelData) {
+      throw new Error('Sale channel type not found');
     }
+
+    const saleChannelType = {
+      name: saleChannelData.name,
+      code: saleChannelData.code,
+      is_active: saleChannelData.is_active,
+    };
 
     return saleChannelType;
   }
@@ -184,7 +181,7 @@ export class SaleChannelService {
     return newSaleChannel;
   }
 
-  async updateSaleChannel(id: string, payload: UpdateSaleChannelPayload) {
+  async updateSaleChannel(id: number, payload: UpdateSaleChannelPayload) {
     const { name, code, is_active } = payload;
 
     const existingSaleChannel = await prisma.sale_channel.findFirst({
@@ -252,7 +249,7 @@ export class SaleChannelService {
     return saleChannelResponse;
   }
 
-  async deleteSaleChannel(id: string) {
+  async deleteSaleChannel(id: number) {
     const existingSaleChannel = await prisma.sale_channel.findFirst({
       where: { id, is_deleted: false },
     });
@@ -300,8 +297,8 @@ export class SaleChannelService {
 
     // Deduplicate channels in case multiple price rows exist
     const map = new Map<
-      string,
-      { id: string; name: string; code: string | null; is_active: boolean }
+      number,
+      { id: number; name: string; code: string | null; is_active: boolean }
     >();
     productPrices.forEach(pp => {
       const sc = pp.sale_channel;

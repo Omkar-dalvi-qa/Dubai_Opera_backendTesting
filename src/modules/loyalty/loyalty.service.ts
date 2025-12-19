@@ -149,11 +149,7 @@ export class LoyaltyService {
     }));
   }
 
-  async getTierById(id: string) {
-    if (id === 'new') {
-      return null;
-    }
-
+  async getTierById(id: number) {
     const tier = await prisma.loyalty_tier.findUnique({
       where: { id },
       include: {
@@ -229,7 +225,7 @@ export class LoyaltyService {
     };
   }
 
-  async updateTier(id: string, payload: UpdateTierPayload) {
+  async updateTier(id: number, payload: UpdateTierPayload) {
     const existingTier = await prisma.loyalty_tier.findUnique({
       where: { id },
     });
@@ -287,7 +283,7 @@ export class LoyaltyService {
     };
   }
 
-  async deleteTier(id: string) {
+  async deleteTier(id: number) {
     const tier = await prisma.loyalty_tier.findUnique({
       where: { id },
       include: {
@@ -447,7 +443,7 @@ export class LoyaltyService {
     };
   }
 
-  async getMemberById(id: string) {
+  async getMemberById(id: number) {
     const member = await prisma.loyalty_member.findUnique({
       where: { id },
       include: {
@@ -539,7 +535,7 @@ export class LoyaltyService {
 
   async adjustMemberPoints(
     user: AuthenticatedRequest['user'],
-    memberId: string,
+    memberId: number,
     payload: AdjustPointsPayload,
   ) {
     const member = await prisma.loyalty_member.findUnique({
@@ -594,7 +590,7 @@ export class LoyaltyService {
     return this.getMemberById(memberId);
   }
 
-  private async reassignMemberToTier(memberId: string, totalPoints: number) {
+  private async reassignMemberToTier(memberId: number, totalPoints: number) {
     const tiers = await prisma.loyalty_tier.findMany({
       where: { is_active: true },
       orderBy: { min_points: 'desc' },
@@ -648,11 +644,7 @@ export class LoyaltyService {
     });
   }
 
-  async getEarnRuleById(id: string) {
-    if (id === 'new') {
-      return null;
-    }
-
+  async getEarnRuleById(id: number) {
     const rule = await prisma.loyalty_earn_rule.findUnique({
       where: { id },
       include: {
@@ -751,7 +743,7 @@ export class LoyaltyService {
     };
   }
 
-  async updateEarnRule(id: string, payload: UpdateEarnRulePayload) {
+  async updateEarnRule(id: number, payload: UpdateEarnRulePayload) {
     const existingRule = await prisma.loyalty_earn_rule.findUnique({
       where: { id },
     });
@@ -829,7 +821,7 @@ export class LoyaltyService {
     };
   }
 
-  async deleteEarnRule(id: string) {
+  async deleteEarnRule(id: number) {
     const rule = await prisma.loyalty_earn_rule.findUnique({
       where: { id },
     });
@@ -887,11 +879,7 @@ export class LoyaltyService {
     }));
   }
 
-  async getRedemptionRuleById(id: string) {
-    if (id === 'new') {
-      return null;
-    }
-
+  async getRedemptionRuleById(id: number) {
     const rule = await prisma.loyalty_redemption_rule.findUnique({
       where: { id },
       include: {
@@ -982,7 +970,7 @@ export class LoyaltyService {
     };
   }
 
-  async updateRedemptionRule(id: string, payload: UpdateRedemptionRulePayload) {
+  async updateRedemptionRule(id: number, payload: UpdateRedemptionRulePayload) {
     const existingRule = await prisma.loyalty_redemption_rule.findUnique({
       where: { id },
       include: {
@@ -1052,7 +1040,7 @@ export class LoyaltyService {
     };
   }
 
-  async getEarnRuleAuditLogs(ruleId: string) {
+  async getEarnRuleAuditLogs(ruleId: number) {
     const logs = await prisma.loyalty_earn_rule_audit_log.findMany({
       where: { rule_id: ruleId },
       orderBy: { created_at: 'desc' },
@@ -1077,7 +1065,7 @@ export class LoyaltyService {
     }));
   }
 
-  async getRedemptionRuleAuditLogs(ruleId: string) {
+  async getRedemptionRuleAuditLogs(ruleId: number) {
     const logs = await prisma.loyalty_redemption_rule_audit_log.findMany({
       where: { rule_id: ruleId },
       orderBy: { created_at: 'desc' },
@@ -1102,7 +1090,7 @@ export class LoyaltyService {
     }));
   }
 
-  async deleteRedemptionRule(id: string) {
+  async deleteRedemptionRule(id: number) {
     const rule = await prisma.loyalty_redemption_rule.findUnique({
       where: { id },
     });
@@ -1122,7 +1110,7 @@ export class LoyaltyService {
   // POINT LEDGER METHODS
   // ============================================
 
-  async getPointLedger(memberId: string, query: PointLedgerQuery) {
+  async getPointLedger(memberId: number, query: PointLedgerQuery) {
     const {
       page = 1,
       limit = 10,

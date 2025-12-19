@@ -1,8 +1,8 @@
 import { Menu } from '@/types';
 
 export interface UpdateMenusByBusinessUnitPayload {
-  business_unit_id: string;
-  role_id: string;
+  business_unit_id: number;
+  role_id: number;
   menus: Menu[];
 }
 
@@ -11,6 +11,6 @@ export interface MenusPayload {
   label: string;
   icon: string;
   sort_order: number;
-  parent_id?: string;
+  parent_id?: number;
   children?: MenusPayload[];
 }

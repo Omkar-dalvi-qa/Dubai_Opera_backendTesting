@@ -123,24 +123,19 @@ export class PaymentModeService {
     return { paymentModes: dataToSend, total };
   }
 
-  async getPaymentModeById(id: string) {
-    let paymentMode = {};
-    if (id !== 'new') {
-      const paymentModeData = await prisma.payment_mode.findFirst({
-        where: {
-          id,
-          is_deleted: false,
-        },
-      });
+  async getPaymentModeById(id: number) {
+    const paymentModeData = await prisma.payment_mode.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
+    });
 
-      if (!paymentModeData) {
-        throw new Error('Payment mode not found');
-      }
-
-      paymentMode = paymentModeData;
+    if (!paymentModeData) {
+      throw new Error('Payment mode not found');
     }
 
-    return paymentMode;
+    return paymentModeData;
   }
 
   async createPaymentMode(payload: CreatePaymentModePayload) {
@@ -185,7 +180,7 @@ export class PaymentModeService {
     return paymentMode;
   }
 
-  async updatePaymentMode(id: string, payload: UpdatePaymentModePayload) {
+  async updatePaymentMode(id: number, payload: UpdatePaymentModePayload) {
     const existingPaymentMode = await prisma.payment_mode.findFirst({
       where: {
         id,
@@ -248,7 +243,7 @@ export class PaymentModeService {
     return updatedPaymentMode;
   }
 
-  async deletePaymentMode(id: string) {
+  async deletePaymentMode(id: number) {
     const existingPaymentMode = await prisma.payment_mode.findFirst({
       where: {
         id,

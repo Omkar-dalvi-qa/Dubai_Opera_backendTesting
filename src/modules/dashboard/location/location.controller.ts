@@ -36,7 +36,7 @@ export class LocationController {
   async getLocationById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const location = await locationService.getLocationById(String(id));
+      const location = await locationService.getLocationById(Number(id));
       res.success(location, 'Location found successfully');
     } catch (error) {
       console.log("getLocationById error:", error);
@@ -59,7 +59,7 @@ export class LocationController {
     try {
       const { id } = req.params;
       const locationData: UpdateLocationPayload = req.body;
-      const location = await locationService.updateLocation(String(id), locationData);
+      const location = await locationService.updateLocation(Number(id), locationData);
       res.success(location, 'Location updated successfully');
     } catch (error) {
       console.log("updateLocation error:", error);
@@ -70,7 +70,7 @@ export class LocationController {
   async deleteLocation(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const location = await locationService.deleteLocation(String(id));
+      const location = await locationService.deleteLocation(Number(id));
       res.success(location, 'Location deleted successfully');
     } catch (error) {
       console.log("deleteLocation error:", error);

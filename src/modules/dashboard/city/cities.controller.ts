@@ -35,7 +35,7 @@ export class CityController {
   async getCityById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const city = await cityService.getCityById(String(id));
+      const city = await cityService.getCityById(Number(id));
       res.success(city, 'City found successfully');
     } catch (error) {
       console.log('getCityById error:', error);
@@ -58,7 +58,7 @@ export class CityController {
     try {
       const { id } = req.params;
       const cityData: UpdateCityPayload = req.body;
-      const city = await cityService.updateCity(String(id), cityData);
+      const city = await cityService.updateCity(Number(id), cityData);
       res.success(city, 'City updated successfully');
     } catch (error) {
       console.log('updateCity error:', error);
@@ -69,7 +69,7 @@ export class CityController {
   async deleteCity(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const city = await cityService.deleteCity(String(id));
+      const city = await cityService.deleteCity(Number(id));
       res.success(city, 'City deleted successfully');
     } catch (error) {
       console.log('deleteCity error:', error);

@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
 });
 
 const stringOrNull = () =>
@@ -29,17 +31,12 @@ const baseCurrencySchema = Joi.string()
   });
 
 export const organizationIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'organization id is required',
-      'string.empty': 'organization id cannot be empty',
-      'alternatives.match': 'organization id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllOrganizationsQuerySchema = Joi.object({
@@ -90,6 +87,9 @@ export const createOrganizationBodySchema = Joi.object({
   description: stringOrNull().optional(),
   logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
+  timezone_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'timezone_id must be a number',
+  }),
   timezone: stringOrNull().max(100).optional().messages({
     'string.max': 'timezone must not exceed 100 characters',
   }),
@@ -123,6 +123,9 @@ export const updateOrganizationBodySchema = Joi.object({
   description: stringOrNull().optional(),
   logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
+  timezone_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'timezone_id must be a number',
+  }),
   timezone: stringOrNull().max(100).optional().messages({
     'string.max': 'timezone must not exceed 100 characters',
   }),

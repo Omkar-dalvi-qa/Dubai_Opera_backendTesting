@@ -3,7 +3,7 @@ import { UserDataScope } from '@/types';
 // import moment from 'moment';
 import { DateTime } from "luxon";
 
-export const isSuperAdmin = async (role_id: string) => {
+export const isSuperAdmin = async (role_id: number) => {
   const role = await prisma.roles.findUnique({
     where: {
       id: role_id,
@@ -17,7 +17,7 @@ export const isSuperAdmin = async (role_id: string) => {
   return role?.name === 'superadmin';
 };
 
-export const checkUserDataScope = async (userId: string) => {
+export const checkUserDataScope = async (userId: number) => {
   const user = await prisma.users.findFirst({
     where: {
       id: userId,
@@ -86,11 +86,11 @@ export const checkUserDataScope = async (userId: string) => {
     ) ?? [];
 
   let properties: {
-    id: string;
+    id: number;
     name: string;
     label: string;
     user_type: 'business_unit' | 'location' | 'sub_location';
-    country_id: string;
+    country_id: number;
   }[] = [];
 
   for (const bu of user.userBusinessUnitMaps) {
@@ -100,7 +100,7 @@ export const checkUserDataScope = async (userId: string) => {
         name: bu.business_unit.name,
         label: bu.business_unit.name,
         user_type: 'business_unit',
-        country_id: bu.business_unit.country_id ?? user.organization.country_id ?? '',
+        country_id: bu.business_unit.country_id ?? user.organization.country_id ?? 0,
       });
       continue;
     }
@@ -112,7 +112,7 @@ export const checkUserDataScope = async (userId: string) => {
           name: bu.business_unit.name + ' - ' + loc.location.name,
           label: bu.business_unit.name,
           user_type: 'location',
-          country_id: loc.location.country_id ?? user.organization.country_id ?? '',
+          country_id: loc.location.country_id ?? user.organization.country_id ?? 0,
         });
         continue;
       }
@@ -123,7 +123,7 @@ export const checkUserDataScope = async (userId: string) => {
           name: bu.business_unit.name + ' - ' + loc.location.name + ' - ' + sub.sub_location.name,
           label: bu.business_unit.name,
           user_type: 'sub_location',
-          country_id: loc.location.country_id ?? user.organization.country_id ?? '',
+          country_id: loc.location.country_id ?? user.organization.country_id ?? 0,
         });
       }
     }

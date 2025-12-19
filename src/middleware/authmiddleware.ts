@@ -57,7 +57,7 @@ export const verifyUserToken = async (
       return;
     }
 
-    const userId = (decoded as { id: string }).id;
+    const userId = (decoded as { id: number }).id;
 
     const user = await prisma.users.findFirst({
       where: { id: userId, is_active: true, is_deleted: false },

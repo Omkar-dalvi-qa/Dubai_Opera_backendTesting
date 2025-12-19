@@ -528,7 +528,7 @@ const menuSeed: MenuGroup[] = [
           update: true,
           delete: true,
         },
-      }
+      },
       // {
       //   key: '/offer-logs',
       //   label: 'Offer Logs',
@@ -979,7 +979,7 @@ const menuSeed: MenuGroup[] = [
   },
 ];
 
-async function syncMenuTree(menuGroups: MenuGroup[], businessUnitRoleId: string) {
+async function syncMenuTree(menuGroups: MenuGroup[], businessUnitRoleId: number) {
   console.log('Syncing menu tree...', businessUnitRoleId);
   // 1) Flatten incoming seed keys from all menu groups
   const seedkeys = new Set<string>();
@@ -1056,9 +1056,9 @@ async function syncMenuTree(menuGroups: MenuGroup[], businessUnitRoleId: string)
 
 async function upsertMenuTree(
   menus: Menu[],
-  businessUnitRoleId: string,
-  parentId: string | null = null,
-  menuGroupId: string,
+  businessUnitRoleId: number,
+  parentId: number | null = null,
+  menuGroupId: number,
 ): Promise<void> {
   for (const menu of menus) {
     const { permissions, children } = menu;
@@ -1122,7 +1122,7 @@ async function upsertMenuTree(
   }
 }
 
-export async function seedMenus(businessUnitRoleId: string): Promise<void> {
+export async function seedMenus(businessUnitRoleId: number): Promise<void> {
   console.log('📋 Seeding menus...');
   // await upsertMenuTree(menuSeed, businessUnitRoleId);
   await syncMenuTree(menuSeed, businessUnitRoleId);

@@ -47,11 +47,11 @@ export interface GetAllVoucherPromotionsParams {
 }
 
 export interface ApplicabilityRule {
-  business_unit_id?: string | null;
+  business_unit_id?: number | null;
   product_id?: number | null;
-  ticket_type_id?: string | null;
-  ticket_class_id?: string | null;
-  sale_channel_type_id?: string | null;
+  ticket_type_id?: number | null;
+  ticket_class_id?: number | null;
+  sale_channel_type_id?: number | null;
 }
 
 export interface UsageLimits {
@@ -124,8 +124,8 @@ export interface CreateVoucherPromotionPayload {
   // COMPLEMENTARY (Free Ticket)
   ticket_quantity?: number | null;
   max_free_tickets_txn?: number | null;
-  ticket_type_id?: string | null;
-  ticket_class_id?: string | null;
+  ticket_type_id?: number | null;
+  ticket_class_id?: number | null;
   applies_to?: FreeTicketApplyTo | null;
 
   // BXGY (Buy X Get Y)
@@ -133,8 +133,8 @@ export interface CreateVoucherPromotionPayload {
   get_quantity?: number | null;
   max_free_tickets?: number | null;
   bogo_type?: BogoType | null;
-  bogo_ticket_type_id?: string | null;
-  bogo_ticket_class_id?: string | null;
+  bogo_ticket_type_id?: number | null;
+  bogo_ticket_class_id?: number | null;
   custom_discount_percent?: number | null;
 
   // Applicability

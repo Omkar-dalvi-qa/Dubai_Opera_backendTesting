@@ -47,18 +47,13 @@ const dateSchema = Joi.alternatives()
   });
 
 export const ticketTypeIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.string().uuid({ version: 'uuidv4' }).messages({
-        'string.guid': 'ticket_type id must be a valid UUID',
-      }),
-      Joi.string().valid('new')
-    )
+  id: Joi.number().integer().positive()
     .required()
     .messages({
+      'number.base': 'ticket_type id must be a number',
+      'number.integer': 'ticket_type id must be an integer',
+      'number.positive': 'ticket_type id must be positive',
       'any.required': 'ticket_type id is required',
-      'string.empty': 'ticket_type id cannot be empty',
-      'alternatives.match': 'ticket_type id must be a valid UUID or "new"',
     }),
 });
 

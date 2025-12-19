@@ -20,20 +20,12 @@ const stringOrNull = (max?: number) => {
 };
 
 export const addonIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive().messages({
-        'number.base': 'id must be a number',
-        'number.integer': 'id must be an integer',
-        'number.positive': 'id must be positive',
-      }),
-      Joi.string().valid('new'),
-    )
-    .required()
-    .messages({
-      'any.required': 'addon id is required',
-      'alternatives.match': 'addon id must be a valid integer or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'addon id is required',
+  }),
 });
 
 export const getAllAddonsQuerySchema = Joi.object({

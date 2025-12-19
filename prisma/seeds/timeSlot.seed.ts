@@ -1,6 +1,6 @@
 import { prisma } from '../../src/config/prisma';
 
-export async function seedTimeSlots(business_unit_ids: string[]): Promise<void> {
+export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> {
   console.log('⏰ Seeding time slots...');
 
   if (business_unit_ids.length === 0) {
@@ -8,7 +8,7 @@ export async function seedTimeSlots(business_unit_ids: string[]): Promise<void> 
   }
 
   // Get locations and sub-locations for each business unit (required by schema)
-  const businessUnitLocationMap = new Map<string, { location_id: string; sub_location_id: string }>();
+  const businessUnitLocationMap = new Map<number, { location_id: number; sub_location_id: number }>();
 
   for (const business_unit_id of business_unit_ids) {
     // Get first location for this business unit

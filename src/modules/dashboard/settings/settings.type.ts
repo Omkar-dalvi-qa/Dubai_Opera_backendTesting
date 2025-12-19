@@ -8,10 +8,11 @@ export interface UpdateSettingsPayload {
     registration_number?: string | null;
     phone_primary?: string | null;
     email_primary?: string | null;
-    currency_id?: string | null;
-    timezone_id?: string | null;
-    country_id?: string | null;
-    city_id?: string | null;
+    currency_id?: number | null;
+    timezone_id?: number | null;
+    country_id?: number | null;
+    city_id?: number | null;
+    tax_type_ids?: number[];
     address_line1?: string | null;
     is_active?: boolean;
     smtp_host?: string | null;
@@ -20,16 +21,18 @@ export interface UpdateSettingsPayload {
     smtp_password?: string | null;
     smtp_from_email?: string | null;
     smtp_from_name?: string | null;
+    has_location?: boolean;
+    has_sublocation?: boolean;
 }
 
 export interface responseGetSettings {
-    id: string,
+    id: number,
     name: string,
     code: string,
     registration_number: string,
     description: string,
-    currency_id: string,
-    timezone_id: string,
+    currency_id: number | null,
+    timezone_id: number | null,
     is_active: boolean,
     logo_url: string,
     logo_url_light: string,
@@ -37,8 +40,8 @@ export interface responseGetSettings {
     phone_primary: string,
     email_primary: string,
     address_line1: string,
-    city_id: string,
-    country_id: string,
+    city_id: number | null,
+    country_id: number | null,
     created_at: string,
     updated_at: string,
     smtp_host: string,

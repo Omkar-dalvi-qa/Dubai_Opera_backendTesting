@@ -23,7 +23,7 @@ export interface SalesChannelSettings {
 }
 
 export interface SaleChannel {
-  id: string;
+  id: number;
   name: string;
   code: string;
   is_active: boolean;

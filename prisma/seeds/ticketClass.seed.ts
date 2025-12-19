@@ -35,7 +35,7 @@ async function upsertTicketClass(data: {
   description?: string | null;
   is_active?: boolean;
   is_deleted?: boolean;
-  organization_id: string;
+  organization_id: number;
 }) {
   const existing = await prisma.ticket_class.findFirst({
     where: {
@@ -65,9 +65,9 @@ async function upsertTicketClass(data: {
   }
 }
 
-export async function seedTicketClasses(organization_id: string) {
+export async function seedTicketClasses(organization_id: number) {
   console.log('🎫 Seeding Ticket Classes...');
-  const createdTicketClasses: string[] = [];
+  const createdTicketClasses: number[] = [];
 
   for (const ticketClass of ticketClasses) {
     const ticketClassData = await upsertTicketClass({

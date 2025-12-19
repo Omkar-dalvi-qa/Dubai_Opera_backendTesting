@@ -2,10 +2,10 @@ import { CapacityType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedLocations(
-  business_unit_ids: string[],
-  country_id: string,
-  city_ids: string[],
-  timezone_id: string,
+  business_unit_ids: number[],
+  country_id: number,
+  city_ids: number[],
+  timezone_id: number,
 ) {
   console.log('📍 Seeding Locations...');
 
@@ -60,7 +60,7 @@ export async function seedLocations(
     },
   ];
 
-  const locationIds: string[] = [];
+  const locationIds: number[] = [];
   let createdCount = 0;
   let updatedCount = 0;
 

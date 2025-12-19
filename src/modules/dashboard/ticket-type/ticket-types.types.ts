@@ -1,5 +1,5 @@
 export interface TicketType {
-  id: string;
+  id: number;
   name: string;
   description: string | null;
   valid_from: Date | null;

@@ -1,11 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-    .uuid({ version: 'uuidv4' })
-    .messages({
-        'string.guid': 'must be a valid UUID',
-    });
-
 export const getAllDevicesQuerySchema = Joi.object({
     page: Joi.number().integer().min(1).default(1).messages({
         'number.base': 'page must be a number',
@@ -50,7 +44,7 @@ export const getAllDevicesQuerySchema = Joi.object({
             'any.only': 'sortBy must be one of: created_at, updated_at, name, code, is_active, vendor, model_number',
         }),
     is_active: Joi.string().optional(),
-    device_type_id: uuidSchema.optional(),
+    device_type_id: Joi.number().integer().positive().optional(),
     supports_print: Joi.string().optional(),
     supports_scan: Joi.string().optional(),
     created_at_min: Joi.date().optional(),
@@ -58,14 +52,12 @@ export const getAllDevicesQuerySchema = Joi.object({
 });
 
 export const deviceIdParamsSchema = Joi.object({
-    id: Joi.alternatives()
-        .try(uuidSchema, Joi.string().valid('new'))
-        .required()
-        .messages({
-            'any.required': 'device id is required',
-            'string.empty': 'device id cannot be empty',
-            'alternatives.match': 'device id must be a valid UUID or "new"',
-        }),
+    id: Joi.number().integer().positive().required().messages({
+        'number.base': 'id must be a number',
+        'number.integer': 'id must be an integer',
+        'number.positive': 'id must be positive',
+        'any.required': 'id is required',
+    }),
 });
 
 export const createDeviceBodySchema = Joi.object({
@@ -81,9 +73,11 @@ export const createDeviceBodySchema = Joi.object({
         'any.required': 'code is required',
         'string.empty': 'code cannot be empty',
     }),
-    device_type_id: uuidSchema.required().messages({
+    device_type_id: Joi.number().integer().positive().required().messages({
+        'number.base': 'device_type_id must be a number',
+        'number.integer': 'device_type_id must be an integer',
+        'number.positive': 'device_type_id must be positive',
         'any.required': 'device_type_id is required',
-        'string.empty': 'device_type_id cannot be empty',
     }),
     vendor: Joi.string().max(255).optional().allow('').messages({
         'string.base': 'vendor must be a string',
@@ -143,8 +137,10 @@ export const updateDeviceBodySchema = Joi.object({
         'string.min': 'code must be at least 1 character long',
         'string.max': 'code must not exceed 50 characters',
     }),
-    device_type_id: uuidSchema.optional().messages({
-        'string.empty': 'device_type_id cannot be empty',
+    device_type_id: Joi.number().integer().positive().optional().messages({
+        'number.base': 'device_type_id must be a number',
+        'number.integer': 'device_type_id must be an integer',
+        'number.positive': 'device_type_id must be positive',
     }),
     vendor: Joi.string().max(255).optional().allow('').messages({
         'string.base': 'vendor must be a string',

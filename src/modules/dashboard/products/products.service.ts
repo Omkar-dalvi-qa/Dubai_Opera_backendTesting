@@ -24,7 +24,7 @@ export class ProductService {
       filterFields: [
         { key: 'product_type', field: 'product_type', type: 'string' },
         { key: 'status', field: 'status', type: 'string' },
-        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
       ],
       sortFields: [
         { key: 'id', field: 'id' },
@@ -165,15 +165,12 @@ export class ProductService {
     return { products: dataToSend, total };
   }
 
-  async getProductById(id: string | number) {
-    let product = {};
-    if (id !== 'new') {
-      const productId = typeof id === 'string' ? parseInt(id, 10) : id;
-      const productData = await prisma.product.findFirst({
-        where: {
-          id: productId,
-          is_deleted: false,
-        },
+  async getProductById(id: number) {
+    const productData = await prisma.product.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
         include: {
           productCategories: {
             include: {
@@ -285,7 +282,7 @@ export class ProductService {
       // console.log('productData', productData);
       // console.log('productData.bundles===>', productData.bundles);
 
-      product = {
+      const product = {
         id: productData.id,
         name: productData.name,
         description: productData.description,
@@ -350,12 +347,11 @@ export class ProductService {
           })) || [],
         product_time_slots: productData.productTimeSlots?.map(ts => ts.time_slot_range_id) || [],
       };
-    }
 
     return product;
   }
 
-  async createProduct(organization_id: string, payload: CreateProductPayload) {
+  async createProduct(organization_id: number, payload: CreateProductPayload) {
     const {
       name,
       description,
@@ -701,8 +697,8 @@ export class ProductService {
     return await this.getProductById(product.id);
   }
 
-  async updateProduct(organization_id: string, id: string | number, payload: UpdateProductPayload) {
-    const productId = typeof id === 'string' ? parseInt(id, 10) : id;
+  async updateProduct(organization_id: number, id: number, payload: UpdateProductPayload) {
+    const productId = id;
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: productId,
@@ -1033,8 +1029,8 @@ export class ProductService {
     return await this.getProductById(updatedProduct!.id);
   }
 
-  async deleteProduct(organization_id: string, id: string | number) {
-    const productId = typeof id === 'string' ? parseInt(id, 10) : id;
+  async deleteProduct(organization_id: number, id: number) {
+    const productId = id;
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: productId,
@@ -1073,9 +1069,9 @@ export class ProductService {
   }
 
   async getAllTimeSlotRanges(
-    business_unit_id: string,
-    location_id: string,
-    sub_location_id: string,
+    business_unit_id: number,
+    location_id: number | null,
+    sub_location_id: number | null,
   ) {
     if (!business_unit_id) {
       throw new Error('Business unit is required');
@@ -1111,7 +1107,7 @@ export class ProductService {
     return transformedTimeSlotRanges;
   }
 
-  async getBundleItems(organization_id: string, product_id?: number) {
+  async getBundleItems(organization_id: number, product_id?: number) {
     // console.log('product_id', product_id);
 
     const bundleItems = await prisma.product.findMany({
@@ -1147,7 +1143,7 @@ export class ProductService {
   }
 
   async getProductsByDistributionChannel(
-    businessUnitId: string,
+    businessUnitId: number,
     user: AuthenticatedRequest['user'],
   ) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
@@ -1218,7 +1214,7 @@ export class ProductService {
    * 1. Reservation items (direct relationship)
    * 2. Price cards -> price card classes -> ticket types
    */
-  async getTicketTypesByProducts(productIds: number[], organizationId: string) {
+  async getTicketTypesByProducts(productIds: number[], organizationId: number) {
     if (!productIds || productIds.length === 0) {
       return [];
     }
@@ -1282,7 +1278,7 @@ export class ProductService {
     });
 
     // Combine and deduplicate ticket types
-    const ticketTypeMap = new Map<string, any>();
+    const ticketTypeMap = new Map<number, any>();
 
     // Add from reservation items
     reservationTicketTypes.forEach((item) => {

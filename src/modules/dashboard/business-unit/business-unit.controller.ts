@@ -36,7 +36,7 @@ export class BusinessUnitController {
   async getBusinessUnitById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const businessUnit = await businessUnitService.getBusinessUnitById(String(id));
+      const businessUnit = await businessUnitService.getBusinessUnitById(Number(id));
       res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
       console.log('getBusinessUnitById error:', error);
@@ -65,7 +65,7 @@ export class BusinessUnitController {
       const businessUnitData: UpdateBusinessUnitPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const businessUnit = await businessUnitService.updateBusinessUnit(
-        String(id),
+        Number(id),
         businessUnitData,
         organization_id,
       );
@@ -79,7 +79,7 @@ export class BusinessUnitController {
   async deleteBusinessUnit(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const businessUnit = await businessUnitService.deleteBusinessUnit(String(id));
+      const businessUnit = await businessUnitService.deleteBusinessUnit(Number(id));
       res.success(businessUnit, 'Business unit deleted successfully');
     } catch (error) {
       console.log('deleteBusinessUnit error:', error);

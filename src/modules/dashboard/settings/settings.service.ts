@@ -30,7 +30,7 @@ export class SettingsService {
         }
 
         const data: Record<string, any> = {};
-        let tax_type_ids: string[] | undefined;
+        let tax_type_ids: number[] | undefined;
 
         Object.entries(payload).forEach(([key, value]) => {
             if (key === 'tax_type_ids') {

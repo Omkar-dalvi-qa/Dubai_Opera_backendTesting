@@ -150,68 +150,18 @@ export class LanguageService {
     return { languages: dataToSend, total };
   }
 
-  async getLanguageById(id: string) {
-    let language = {};
+  async getLanguageById(id: number) {
+    const languageData = await prisma.languages.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-    if (id !== 'new') {
-      const languageId = parseInt(id, 10);
-
-      if (isNaN(languageId)) {
-        throw new Error('Invalid language id');
-      }
-
-      const languageData = await prisma.languages.findFirst({
-        where: { id: languageId, is_deleted: false },
-      });
-
-      if (!languageData) {
-        throw new Error('Language not found');
-      }
-
-      language = {
-        ...languageData,
-      };
+    if (!languageData) {
+      throw new Error('Language not found');
     }
 
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Language',
-    //     key: 'language',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'English',
-    //     },
-    //     {
-    //       key: 'code',
-    //       label: 'Code',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'en',
-    //     },
-    //     {
-    //       key: 'is_translated',
-    //       label: 'Translated',
-    //       type: 'switch',
-    //       required: false,
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: language,
-    // };
+    const language = {
+      ...languageData,
+    };
 
     return language;
   }
@@ -256,16 +206,10 @@ export class LanguageService {
     return language;
   }
 
-  async updateLanguage(id: string, payload: UpdateLanguagePayload) {
-    const languageId = parseInt(id, 10);
-
-    if (isNaN(languageId)) {
-      throw new Error('Invalid language id');
-    }
-
+  async updateLanguage(id: number, payload: UpdateLanguagePayload) {
     const existingLanguage = await prisma.languages.findFirst({
       where: {
-        id: languageId,
+        id,
         is_deleted: false,
       },
     });
@@ -278,7 +222,7 @@ export class LanguageService {
     if (payload.code !== undefined && payload.code !== existingLanguage.code) {
       const duplicateCode = await prisma.languages.findFirst({
         where: {
-          id: { not: languageId },
+          id: { not: id },
           code: payload.code,
           is_deleted: false,
         },
@@ -293,7 +237,7 @@ export class LanguageService {
     if (payload.name !== undefined && payload.name !== existingLanguage.name) {
       const duplicateName = await prisma.languages.findFirst({
         where: {
-          id: { not: languageId },
+          id: { not: id },
           name: payload.name,
           is_deleted: false,
         },
@@ -320,23 +264,17 @@ export class LanguageService {
     }
 
     const updatedLanguage = await prisma.languages.update({
-      where: { id: languageId },
+      where: { id },
       data: updateData,
     });
 
     return updatedLanguage;
   }
 
-  async deleteLanguage(id: string) {
-    const languageId = parseInt(id, 10);
-
-    if (isNaN(languageId)) {
-      throw new Error('Invalid language id');
-    }
-
+  async deleteLanguage(id: number) {
     const existingLanguage = await prisma.languages.findFirst({
       where: {
-        id: languageId,
+        id,
         is_deleted: false,
       },
     });
@@ -346,7 +284,7 @@ export class LanguageService {
     }
 
     const deletedLanguage = await prisma.languages.update({
-      where: { id: languageId },
+      where: { id },
       data: {
         is_deleted: true,
         is_active: false,

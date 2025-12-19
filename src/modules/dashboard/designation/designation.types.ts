@@ -1,6 +1,6 @@
 export interface Designation {
-  id: string;
-  organization_id: string;
+  id: number;
+  organization_id: number;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -11,13 +11,13 @@ export interface Designation {
 
 export interface CreateDesignationPayload {
   name: string;
-  description?: string;
+  description?: string | null;
   is_active?: boolean;
 }
 
 export interface UpdateDesignationPayload {
   name?: string;
-  description?: string;
+  description?: string | null;
   is_active?: boolean;
 }
 

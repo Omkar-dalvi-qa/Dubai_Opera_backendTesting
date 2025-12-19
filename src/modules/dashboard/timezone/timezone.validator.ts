@@ -1,9 +1,12 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
+const numberSchema = Joi.number()
+  .integer()
+  .positive()
   .messages({
-    'string.guid': 'must be a valid UUID',
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
   });
 
 export const getAllTimezonesQuerySchema = Joi.object({
@@ -54,13 +57,13 @@ export const getAllTimezonesQuerySchema = Joi.object({
 });
 
 export const timezoneIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(uuidSchema, Joi.string().valid('new'))
+  id: numberSchema
     .required()
     .messages({
+      'number.base': 'timezone id must be a number',
+      'number.integer': 'timezone id must be an integer',
+      'number.positive': 'timezone id must be positive',
       'any.required': 'timezone id is required',
-      'string.empty': 'timezone id cannot be empty',
-      'alternatives.match': 'timezone id must be a valid UUID or "new"',
     }),
 });
 

@@ -45,7 +45,7 @@ export class CurrencyController {
   async getCurrencyById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const currency = await currencyService.getCurrencyById(String(id));
+      const currency = await currencyService.getCurrencyById(Number(id));
       res.success(currency, 'Currency found successfully');
     } catch (error) {
       console.log('getCurrencyById error:', error);
@@ -68,7 +68,7 @@ export class CurrencyController {
     try {
       const { id } = req.params;
       const payload: UpdateCurrencyPayload = req.body;
-      const currency = await currencyService.updateCurrency(String(id), payload);
+      const currency = await currencyService.updateCurrency(Number(id), payload);
       res.success(currency, 'Currency updated successfully');
     } catch (error) {
       console.log('updateCurrency error:', error);
@@ -79,7 +79,7 @@ export class CurrencyController {
   async deleteCurrency(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const currency = await currencyService.deleteCurrency(String(id));
+      const currency = await currencyService.deleteCurrency(Number(id));
       res.success(currency, 'Currency deleted successfully');
     } catch (error) {
       console.log('deleteCurrency error:', error);

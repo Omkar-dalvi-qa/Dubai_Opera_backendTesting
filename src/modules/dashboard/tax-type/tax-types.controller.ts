@@ -48,7 +48,7 @@ export class TaxTypeController {
   async getTaxTypeById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const taxType = await taxTypeService.getTaxTypeById(String(id));
+      const taxType = await taxTypeService.getTaxTypeById(Number(id));
       res.success(taxType, 'Tax type found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -70,7 +70,7 @@ export class TaxTypeController {
     try {
       const { id } = req.params;
       const payload: UpdateTaxTypePayload = req.body;
-      const taxType = await taxTypeService.updateTaxType(String(id), payload);
+      const taxType = await taxTypeService.updateTaxType(Number(id), payload);
       res.success(taxType, 'Tax type updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -80,7 +80,7 @@ export class TaxTypeController {
   async deleteTaxType(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const taxType = await taxTypeService.deleteTaxType(String(id));
+      const taxType = await taxTypeService.deleteTaxType(Number(id));
       res.success(taxType, 'Tax type deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

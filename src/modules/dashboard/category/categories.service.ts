@@ -133,12 +133,11 @@ export class CategoryService {
     return { categories: dataToSend, total };
   }
 
-  async getCategoryById(id: string) {
+  async getCategoryById(id: number) {
     let category = {};
-    if (id !== 'new') {
       const categoryData = await prisma.category.findFirst({
         where: {
-          id,
+          id: id,
           is_deleted: false,
         },
       });
@@ -147,8 +146,7 @@ export class CategoryService {
         throw new Error('Category not found');
       }
 
-      category = categoryData;
-    }
+    category = categoryData;
 
     return category;
   }
@@ -200,10 +198,10 @@ export class CategoryService {
     return category;
   }
 
-  async updateCategory(id: string, payload: UpdateCategoryPayload) {
+  async updateCategory(id: number, payload: UpdateCategoryPayload) {
     const existingCategory = await prisma.category.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -218,7 +216,7 @@ export class CategoryService {
       // Check for duplicate name if name is being updated
       const duplicateName = await prisma.category.findFirst({
         where: {
-          id: { not: id },
+            id: { not: id },
           name: payload.name,
           is_deleted: false,
         },
@@ -245,10 +243,10 @@ export class CategoryService {
     return updatedCategory;
   }
 
-  async deleteCategory(id: string) {
+  async deleteCategory(id: number) {
     const existingCategory = await prisma.category.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });

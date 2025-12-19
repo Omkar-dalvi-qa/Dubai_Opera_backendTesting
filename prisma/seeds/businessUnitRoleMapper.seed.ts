@@ -1,8 +1,8 @@
 import { prisma } from '../../src/config/prisma';
 
 export async function seedSuperAdminBusinessUnitRoleMapper(
-  organization_id: string,
-  role_id: string,
+  organization_id: number,
+  role_id: number,
 ) {
   console.log('➡️ Mapping Role → Business Units...');
 
@@ -56,13 +56,13 @@ export async function seedSuperAdminBusinessUnitRoleMapper(
 }
 
 export async function seedBusinessUnitRoleMapper(
-  organization_id: string,
-  role_ids: string[],
-  business_unit_ids: string[],
+  organization_id: number,
+  role_ids: number[],
+  business_unit_ids: number[],
 ) {
   console.log('➡️ Mapping Role → Business Units...');
 
-  const createdMapperIDs: string[] = [];
+  const createdMapperIDs: number[] = [];
   for (const role_id of role_ids) {
     for (const business_unit_id of business_unit_ids) {
       // Check for existing mapper without is_deleted filter to catch all records

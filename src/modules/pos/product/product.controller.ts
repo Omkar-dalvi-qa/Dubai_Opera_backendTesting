@@ -16,7 +16,7 @@ export class ProductController {
         token_record.location_id,
         token_record.sub_location_id,
         dateToSend,
-        category_id as string,
+        category_id ? Number(category_id) : null,
         user,
       );
       res.success(products, 'Products fetched successfully');

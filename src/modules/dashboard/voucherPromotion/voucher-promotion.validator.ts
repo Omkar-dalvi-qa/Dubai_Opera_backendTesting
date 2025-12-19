@@ -20,19 +20,13 @@ const stringOrNull = (max?: number) => {
 };
 
 export const voucherPromotionIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive().messages({
-        'number.base': 'id must be a number',
-        'number.integer': 'id must be an integer',
-        'number.positive': 'id must be positive',
-      }),
-      Joi.string().valid('new'),
-    )
+  id: Joi.number().integer().positive()
     .required()
     .messages({
+      'number.base': 'voucher promotion id must be a number',
+      'number.integer': 'voucher promotion id must be an integer',
+      'number.positive': 'voucher promotion id must be positive',
       'any.required': 'voucher promotion id is required',
-      'alternatives.match': 'voucher promotion id must be a valid integer or "new"',
     }),
 });
 
@@ -89,24 +83,37 @@ export const getAllVoucherPromotionsQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 // Applicability Rule Schema
+const numberSchema = Joi.number()
+  .integer()
+  .positive()
+  .messages({
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
+  });
+
+const nullableNumberSchema = Joi.number()
+  .integer()
+  .positive()
+  .allow(null, '')
+  .custom(value => {
+    if (value === '') {
+      return null;
+    }
+    return value;
+  })
+  .messages({
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
+  });
+
 const applicabilityRuleSchema = Joi.object({
-  business_unit_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
-  }),
-  product_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be positive',
-  }),
-  ticket_type_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'ticket_type_id must be a valid UUID',
-  }),
-  ticket_class_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'ticket_class_id must be a valid UUID',
-  }),
-  sale_channel_type_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'sale_channel_type_id must be a valid UUID',
-  }),
+  business_unit_id: nullableNumberSchema.optional(),
+  product_id: nullableNumberSchema.optional(),
+  ticket_type_id: nullableNumberSchema.optional(),
+  ticket_class_id: nullableNumberSchema.optional(),
+  sale_channel_type_id: nullableNumberSchema.optional(),
 });
 
 // Usage Limits Schema
@@ -402,12 +409,8 @@ export const createVoucherPromotionBodySchema = Joi.object({
       'string.base': 'bogo_type must be a string',
       'any.only': 'bogo_type must be one of: SAME_TYPE, SAME_CLASS, ANY, SPECIFIC',
     }),
-  bogo_ticket_type_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'bogo_ticket_type_id must be a valid UUID',
-  }),
-  bogo_ticket_class_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'bogo_ticket_class_id must be a valid UUID',
-  }),
+  bogo_ticket_type_id: nullableNumberSchema.optional(),
+  bogo_ticket_class_id: nullableNumberSchema.optional(),
   custom_discount_percent: Joi.number()
     .min(0)
     .max(100)

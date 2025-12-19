@@ -1,5 +1,5 @@
 export interface Gender {
-  id: string;
+  id: number;
   name: string;
   code: string | null;
   is_active: boolean;

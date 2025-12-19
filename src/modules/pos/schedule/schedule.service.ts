@@ -33,7 +33,7 @@ export class ScheduleService {
     });
 
     // Get distinct dates by creating a Map (using date string as key)
-    const distinctDatesMap = new Map<string, { id: string; date: Date; days_of_week: string }>();
+    const distinctDatesMap = new Map<string, { id: number; date: Date; days_of_week: string }>();
     allSchedules.forEach(schedule => {
       if (!schedule.id || !schedule.date) return;
       const dateKey = schedule.date.toISOString().split('T')[0]; // Use date as key (YYYY-MM-DD)
@@ -122,8 +122,8 @@ export class ScheduleService {
 
   async getProductTimeSlots(
     product_id: number,
-    class_id: string,
-    type_id: string,
+    class_id: number,
+    type_id: number,
     date: Date,
   ): Promise<ProductTimeSlot[]> {
     const existingProduct = await prisma.product.findFirst({
@@ -141,17 +141,17 @@ export class ScheduleService {
 
     const schedules = await prisma.$queryRaw<
       {
-        schedule_id: string;
-        price_card_id: string | null;
+        schedule_id: number;
+        price_card_id: number | null;
 
         time_slot_range_id: number;
         start_time: string;
         end_time: string;
 
-        ticket_class_id: string;
+        ticket_class_id: number;
         ticket_class_name: string;
 
-        ticket_type_id: string;
+        ticket_type_id: number;
         ticket_type_name: string;
 
         price: number;
@@ -197,13 +197,13 @@ WHERE s.product_id = ${product_id}
     // console.log('schedules====>', schedules);
 
     // Extract schedule IDs and fetch capacity records
-    const scheduleIds = schedules.map(s => s.schedule_id);
+    const scheduleIds = schedules.map(s => Number(s.schedule_id));
 
     const capacityRecords = await prisma.schedule_capacity_record.findMany({
       where: {
         schedule_id: { in: scheduleIds },
         product_id: product_id,
-        ticket_class_id: class_id,
+        ticket_class_id: Number(class_id),
         is_deleted: false,
         is_active: true,
       },
@@ -217,7 +217,7 @@ WHERE s.product_id = ${product_id}
     });
 
     // Create a map for quick lookup: key = schedule_id
-    const capacityMap = new Map<string, any>();
+    const capacityMap = new Map<number, any>();
     for (const record of capacityRecords) {
       capacityMap.set(record.schedule_id, record);
     }
@@ -243,13 +243,13 @@ WHERE s.product_id = ${product_id}
       }
 
       return {
-        id: schedule.schedule_id,
+        id: Number(schedule.schedule_id),
         start_time: formatTimeToString(new Date(schedule.start_time)),
         end_time: formatTimeToString(new Date(schedule.end_time)),
-        price_card_id: schedule.price_card_id,
+        price_card_id: schedule.price_card_id ? Number(schedule.price_card_id) : null,
         price: schedule.price,
-        ticket_class_id: schedule.ticket_class_id,
-        ticket_type_id: schedule.ticket_type_id,
+        ticket_class_id: Number(schedule.ticket_class_id),
+        ticket_type_id: Number(schedule.ticket_type_id),
         ticket_class_name: schedule.ticket_class_name,
         ticket_type_name: schedule.ticket_type_name,
         remaining: remaining,

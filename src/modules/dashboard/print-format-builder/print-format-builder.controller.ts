@@ -62,7 +62,7 @@ export class PrintFormatBuilderController {
         return;
       }
 
-      const layout = await printFormatBuilderService.getPrintFormatBuilderById(id as string);
+      const layout = await printFormatBuilderService.getPrintFormatBuilderById(Number(id));
       res.success(layout, 'Print format builder fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -73,8 +73,8 @@ export class PrintFormatBuilderController {
   async createPrintFormatBuilder(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload: CreatePrintFormatBuilderPayload = req.body;
-      const organizationId = req.user?.data_scope?.organization as string | undefined;
-      const userId = req.user?.id as string | undefined;
+      const organizationId = req.user?.data_scope?.organization;
+      const userId = req.user?.id;
 
       if (!organizationId || !userId) {
         res.fail('Organization ID and User ID are required');
@@ -97,7 +97,7 @@ export class PrintFormatBuilderController {
     try {
       const { id } = req.params;
       const payload: UpdatePrintFormatBuilderPayload = req.body;
-      const organizationId = req.user?.data_scope?.organization as string | undefined;
+      const organizationId = req.user?.data_scope?.organization;
 
       if (!id) {
         res.fail('Print format builder ID is required');
@@ -110,7 +110,7 @@ export class PrintFormatBuilderController {
       }
 
       const layout = await printFormatBuilderService.updatePrintFormatBuilder(
-        id as string,
+        Number(id),
         payload,
         organizationId,
       );
@@ -130,7 +130,7 @@ export class PrintFormatBuilderController {
         return;
       }
 
-      await printFormatBuilderService.deletePrintFormatBuilder(id as string);
+      await printFormatBuilderService.deletePrintFormatBuilder(Number(id));
       res.success(null, 'Print format builder deleted successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -147,7 +147,7 @@ export class PrintFormatBuilderController {
         return;
       }
 
-      const html = await printFormatBuilderService.exportHtmlByLayoutId(id);
+      const html = await printFormatBuilderService.exportHtmlByLayoutId(Number(id));
 
       if (!html) {
         res.fail('No HTML content found for this layout');
@@ -170,7 +170,7 @@ export class PrintFormatBuilderController {
         return;
       }
 
-      const sdk = await printFormatBuilderService.exportSdkByLayoutId(id);
+      const sdk = await printFormatBuilderService.exportSdkByLayoutId(Number(id));
 
       if (!sdk) {
         res.fail('No SDK content found for this layout');

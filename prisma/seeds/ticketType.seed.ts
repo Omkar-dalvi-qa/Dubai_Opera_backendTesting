@@ -62,7 +62,7 @@ async function upsertTicketType(data: {
   rules_json?: any;
   is_active?: boolean;
   is_deleted?: boolean;
-  organization_id: string;
+  organization_id: number;
 }) {
   const existing = await prisma.ticket_type.findFirst({
     where: {
@@ -104,9 +104,9 @@ async function upsertTicketType(data: {
   }
 }
 
-export async function seedTicketTypes(organization_id: string) {
+export async function seedTicketTypes(organization_id: number) {
   console.log('🎟️ Seeding Ticket Types...');
-  const createdTicketTypes: string[] = [];
+  const createdTicketTypes: number[] = [];
 
   for (const ticketType of ticketTypes) {
     const ticketTypeData = await upsertTicketType({

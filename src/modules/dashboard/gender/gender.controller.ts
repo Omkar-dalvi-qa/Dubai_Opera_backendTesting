@@ -45,7 +45,7 @@ export class GenderController {
   async getGenderById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const gender = await genderService.getGenderById(String(id));
+      const gender = await genderService.getGenderById(Number(id));
       res.success(gender, 'Gender found successfully');
     } catch (error) {
       console.log('getGenderById error:', error);
@@ -68,7 +68,7 @@ export class GenderController {
     try {
       const { id } = req.params;
       const payload: UpdateGenderPayload = req.body;
-      const gender = await genderService.updateGender(String(id), payload);
+      const gender = await genderService.updateGender(Number(id), payload);
       res.success(gender, 'Gender updated successfully');
     } catch (error) {
       console.log('updateGender error:', error);
@@ -79,7 +79,7 @@ export class GenderController {
   async deleteGender(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const gender = await genderService.deleteGender(String(id));
+      const gender = await genderService.deleteGender(Number(id));
       res.success(gender, 'Gender deleted successfully');
     } catch (error) {
       console.log('deleteGender error:', error);

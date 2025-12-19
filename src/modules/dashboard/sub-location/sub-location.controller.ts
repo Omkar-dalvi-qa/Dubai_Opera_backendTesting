@@ -36,7 +36,7 @@ export class SubLocationController {
   async getSubLocationById(req: AuthenticatedRequest, res: Response) {
     const { id } = req.params;
     try {
-      const subLocation = await subLocationService.getSubLocationById(String(id));
+      const subLocation = await subLocationService.getSubLocationById(Number(id));
       res.success(subLocation, 'Sub location found successfully');
     } catch (error) {
       console.log("getSubLocationById error:", error);
@@ -46,7 +46,24 @@ export class SubLocationController {
 
   async createSubLocation(req: Request, res: Response) {
     try {
-      const subLocationData: CreateSubLocationPayload = req.body;
+      const { location_id, name, is_active, code, description, registration_number, phone_primary, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
+      const subLocationData: CreateSubLocationPayload = {
+        location_id: Number(location_id),
+        name,
+        is_active,
+        code,
+        description,
+        registration_number,
+        phone_primary,
+        email_primary,
+        capacity_type,
+        cumulative_capacity,
+        classes: classes ? classes.map((c: any) => ({
+          ticket_class_id: Number(c.ticket_class_id),
+          fixed_capacity: c.fixed_capacity,
+          is_active: c.is_active,
+        })) : undefined,
+      };
       const subLocation = await subLocationService.createSubLocation(subLocationData);
       res.created(subLocation, 'Sub location created successfully');
     } catch (error) {
@@ -58,8 +75,25 @@ export class SubLocationController {
   async updateSubLocation(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const subLocationData: UpdateSubLocationPayload = req.body;
-      const subLocation = await subLocationService.updateSubLocation(String(id), subLocationData);
+      const { location_id, name, is_active, code, description, registration_number, phone_primary, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
+      const subLocationData: UpdateSubLocationPayload = {
+        location_id: location_id ? Number(location_id) : undefined,
+        name,
+        is_active,
+        code,
+        description,
+        registration_number,
+        phone_primary,
+        email_primary,
+        capacity_type,
+        cumulative_capacity,
+        classes: classes ? classes.map((c: any) => ({
+          ticket_class_id: c.ticket_class_id ? Number(c.ticket_class_id) : undefined,
+          fixed_capacity: c.fixed_capacity,
+          is_active: c.is_active,
+        })) : undefined,
+      };
+      const subLocation = await subLocationService.updateSubLocation(Number(id), subLocationData);
       res.success(subLocation, 'Sub location updated successfully');
     } catch (error) {
       console.log("updateSubLocation error:", error);
@@ -70,7 +104,7 @@ export class SubLocationController {
   async deleteSubLocation(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const subLocation = await subLocationService.deleteSubLocation(String(id));
+      const subLocation = await subLocationService.deleteSubLocation(Number(id));
       res.success(subLocation, 'Sub location deleted successfully');
     } catch (error) {
       console.log("deleteSubLocation error:", error);

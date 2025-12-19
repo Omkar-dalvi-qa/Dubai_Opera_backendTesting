@@ -1,5 +1,5 @@
 export interface Country {
-  id: string;
+  id: number;
   name: string;
   code: string;
   iso_code: string | null;
@@ -18,7 +18,7 @@ export interface CreateCountryPayload {
     value: number;
     is_active?: boolean;
   }[];
-  currency_id?: string | null;
+  currency_id?: number | null;
 }
 
 export interface UpdateCountryPayload {
@@ -30,5 +30,5 @@ export interface UpdateCountryPayload {
     value: number;
     is_active?: boolean;
   }[];
-  currency_id?: string | null;
+  currency_id?: number | null;
 }

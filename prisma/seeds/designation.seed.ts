@@ -43,7 +43,7 @@ const designations = [
   },
 ];
 
-export async function seedDesignations(organization_id: string): Promise<void> {
+export async function seedDesignations(organization_id: number): Promise<void> {
   console.log('💼 Seeding Designations...');
 
   if (!organization_id) {

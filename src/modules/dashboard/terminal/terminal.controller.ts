@@ -34,7 +34,7 @@ export class TerminalController {
     async getTerminalById(req: Request, res: Response) {
         const { id } = req.params;
         try {
-            const terminal = await terminalService.getTerminalById(String(id));
+            const terminal = await terminalService.getTerminalById(Number(id));
             res.success(terminal, 'Terminal found successfully');
         } catch (error) {
             console.log('getTerminalById error:', error);
@@ -57,7 +57,7 @@ export class TerminalController {
         try {
             const { id } = req.params;
             const terminalData: UpdateTerminalPayload = req.body;
-            const terminal = await terminalService.updateTerminal(String(id), terminalData);
+            const terminal = await terminalService.updateTerminal(Number(id), terminalData);
             res.success(terminal, 'Terminal updated successfully');
         } catch (error) {
             console.log('updateTerminal error:', error);
@@ -68,7 +68,7 @@ export class TerminalController {
     async deleteTerminal(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const terminal = await terminalService.deleteTerminal(String(id));
+            const terminal = await terminalService.deleteTerminal(Number(id));
             res.success(terminal, 'Terminal deleted successfully');
         } catch (error) {
             console.log('deleteTerminal error:', error);
@@ -80,7 +80,7 @@ export class TerminalController {
         try {
             const { terminal_id, status, ip_address, metadata } = req.body;
             const result = await terminalService.processHeartbeat(
-                terminal_id,
+                Number(terminal_id),
                 status,
                 ip_address,
                 metadata

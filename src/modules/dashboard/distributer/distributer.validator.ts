@@ -3,24 +3,32 @@ import Joi from 'joi';
 // Params schema for routes like /distributers/:id
 export const distributerIdParamsSchema = Joi.object({
   id: Joi.string().required().messages({
-    'any.required': 'distributer id is required',
-    'string.empty': 'distributer id cannot be empty',
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 });
 
 // Integration row schema (per entry in the Integrations UI)
 const integrationSchema = Joi.object({
-  business_unit_id: Joi.string().required().messages({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be positive',
     'any.required': 'business_unit_id is required',
-    'string.empty': 'business_unit_id cannot be empty',
   }),
-  product_ids: Joi.array().items(Joi.number().integer()).min(1).required().messages({
-    'array.base': 'product_ids must be an array of numbers',
+  product_ids: Joi.array().items(Joi.number().integer().positive()).min(1).required().messages({
+    'number.base': 'product_ids must be an array of numbers',
+    'number.integer': 'product_ids must be an array of integers',
+    'number.positive': 'product_ids must be an array of positive numbers',
     'array.min': 'at least one product must be selected',
     'any.required': 'product_ids is required',
   }),
-  sales_channel_ids: Joi.array().items(Joi.string()).min(1).required().messages({
-    'array.base': 'sales_channel_ids must be an array of strings',
+  sales_channel_ids: Joi.array().items(Joi.number().integer().positive()).min(1).required().messages({
+    'number.base': 'sales_channel_ids must be an array of numbers',
+    'number.integer': 'sales_channel_ids must be an array of integers',
+    'number.positive': 'sales_channel_ids must be an array of positive numbers',
     'array.min': 'at least one sales channel must be selected',
     'any.required': 'sales_channel_ids is required',
   }),

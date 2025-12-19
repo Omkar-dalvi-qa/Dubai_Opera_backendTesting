@@ -32,7 +32,7 @@ export class SaleChannelController {
   async getSaleChannelById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const saleChannel = await saleChannelService.getSaleChannelById(String(id));
+      const saleChannel = await saleChannelService.getSaleChannelById(Number(id));
       res.success(saleChannel, 'Sale channel found successfully');
     } catch (error) {
       console.log('getSaleChannelById error:', error);
@@ -55,7 +55,7 @@ export class SaleChannelController {
     try {
       const { id } = req.params;
       const saleChannelData: UpdateSaleChannelPayload = req.body;
-      const saleChannel = await saleChannelService.updateSaleChannel(String(id), saleChannelData);
+      const saleChannel = await saleChannelService.updateSaleChannel(Number(id), saleChannelData);
       res.success(saleChannel, 'Sale channel updated successfully');
     } catch (error) {
       console.log('updateSaleChannel error:', error);
@@ -66,7 +66,7 @@ export class SaleChannelController {
   async deleteSaleChannel(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const saleChannel = await saleChannelService.deleteSaleChannel(String(id));
+      const saleChannel = await saleChannelService.deleteSaleChannel(Number(id));
       res.success(saleChannel, 'Sale channel deleted successfully');
     } catch (error) {
       console.log('deleteSaleChannelType error:', error);

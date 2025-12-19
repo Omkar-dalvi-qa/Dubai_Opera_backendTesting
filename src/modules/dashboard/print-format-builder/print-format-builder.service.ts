@@ -66,7 +66,7 @@ export class PrintFormatBuilderService {
     };
   }
 
-  async getPrintFormatBuilderById(id: string) {
+  async getPrintFormatBuilderById(id: number) {
     const layout = await prisma.print_format_builder.findFirst({
       where: {
         id,
@@ -95,8 +95,8 @@ export class PrintFormatBuilderService {
 
   async createPrintFormatBuilder(
     payload: CreatePrintFormatBuilderPayload,
-    organizationId: string,
-    userId: string,
+    organizationId: number,
+    userId: number,
   ) {
     const layout = await prisma.print_format_builder.create({
       data: {
@@ -107,7 +107,7 @@ export class PrintFormatBuilderService {
         sdk_content: payload.sdk_content,
         elements: payload.elements || null,
         organization_id: organizationId,
-        created_by: userId,
+        created_by: String(userId),
         is_active: true,
         is_deleted: false,
       },
@@ -129,9 +129,9 @@ export class PrintFormatBuilderService {
   }
 
   async updatePrintFormatBuilder(
-    id: string,
+    id: number,
     payload: UpdatePrintFormatBuilderPayload,
-    organizationId: string,
+    organizationId: number,
   ) {
     // Check if layout exists and belongs to organization
     const existing = await prisma.print_format_builder.findFirst({
@@ -176,7 +176,7 @@ export class PrintFormatBuilderService {
     return layout;
   }
 
-  async deletePrintFormatBuilder(id: string) {
+  async deletePrintFormatBuilder(id: number) {
     // Check if layout exists and belongs to organization
     const existing = await prisma.print_format_builder.findFirst({
       where: {
@@ -199,12 +199,12 @@ export class PrintFormatBuilderService {
     return { message: 'Print format builder deleted successfully' };
   }
 
-  async exportHtmlByLayoutId(id: string): Promise<string | null> {
+  async exportHtmlByLayoutId(id: number): Promise<string | null> {
     const layout = await this.getPrintFormatBuilderById(id);
     return (layout as any).html_content || null;
   }
 
-  async exportSdkByLayoutId(id: string): Promise<string | null> {
+  async exportSdkByLayoutId(id: number): Promise<string | null> {
     const layout = await this.getPrintFormatBuilderById(id);
     return (layout as any).sdk_content || null;
   }

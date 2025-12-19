@@ -194,11 +194,10 @@ export class BusinessUnitService {
     return { businessUnits: dataToSend, total };
   }
 
-  async getBusinessUnitById(id: string) {
+  async getBusinessUnitById(id: number) {
     let businessUnit = {};
-    if (id !== 'new') {
       const businessUnitData = await prisma.business_unit.findFirst({
-        where: { id, is_deleted: false },
+        where: { id: id, is_deleted: false },
         include: {
           business_unit_tax_types: {
             select: {
@@ -250,12 +249,12 @@ export class BusinessUnitService {
           is_active: vc.is_active,
         })),
       };
-    }
+    
 
     return businessUnit;
   }
 
-  async createBusinessUnit(payload: CreateBusinessUnitPayload, organization_id: string) {
+  async createBusinessUnit(payload: CreateBusinessUnitPayload, organization_id: number) {
     const {
       name,
       code,
@@ -433,9 +432,9 @@ export class BusinessUnitService {
   }
 
   async updateBusinessUnit(
-    id: string,
+    id: number,
     payload: UpdateBusinessUnitPayload,
-    organization_id: string,
+    organization_id: number,
   ) {
     const {
       name,
@@ -464,7 +463,7 @@ export class BusinessUnitService {
     }
 
     // Validate and fetch roles only if provided
-    let roleData: Array<{ id: string }> = [];
+    let roleData: Array<{ id: number }> = [];
     if (roles !== undefined && roles.length > 0) {
       roleData = await prisma.roles.findMany({
         where: {
@@ -487,7 +486,7 @@ export class BusinessUnitService {
 
     const existingBusinessUnit = await prisma.business_unit.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -509,7 +508,7 @@ export class BusinessUnitService {
     if (classes && classes.length > 0) {
       const ticketClassIds = classes
         .map(c => c.ticket_class_id)
-        .filter((id): id is string => id !== undefined);
+        .filter((id): id is number => id !== undefined);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
           id: { in: ticketClassIds },
@@ -692,7 +691,7 @@ export class BusinessUnitService {
 
     if (tax_type_id && tax_type_id.length > 0) {
       await prisma.business_unit_tax_type.createMany({
-        data: tax_type_id!.map((t: string) => ({
+        data: tax_type_id!.map((t: number) => ({
           business_unit_id: id,
           tax_type_id: t,
           is_active: true,
@@ -713,7 +712,7 @@ export class BusinessUnitService {
 
       const newTicketClassIds = classes
         .map(c => c.ticket_class_id)
-        .filter((id): id is string => id !== undefined);
+        .filter((id): id is number => id !== undefined);
 
       // Update or create venue capacities for classes in the payload
       if (classes.length > 0) {
@@ -773,9 +772,9 @@ export class BusinessUnitService {
     return businessUnitResponse;
   }
 
-  async deleteBusinessUnit(id: string) {
+  async deleteBusinessUnit(id: number) {
     const existingBusinessUnit = await prisma.business_unit.findFirst({
-      where: { id, is_deleted: false },
+      where: { id: id, is_deleted: false },
     });
 
     if (!existingBusinessUnit) {
@@ -783,7 +782,7 @@ export class BusinessUnitService {
     }
 
     const deletedBusinessUnit = await prisma.business_unit.update({
-      where: { id },
+      where: { id: id },
       data: { is_deleted: true, is_active: false },
     });
 

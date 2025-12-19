@@ -55,7 +55,7 @@ enum SupportTicketPriority {
 // =======================================================
 
 model currency {
-  id     String @id @default(uuid())
+  id     Int @id @default(autoincrement())
   name   String
   code   String @unique
   symbol String
@@ -73,11 +73,11 @@ model currency {
 }
 
 model country {
-  id                   String                 @id @default(uuid())
+  id                   Int                 @id @default(autoincrement())
   name                 String
   code                 String
   iso_code             String?
-  currency_id          String?
+  currency_id          Int?
   currency             currency?              @relation(fields: [currency_id], references: [id])
   is_active            Boolean                @default(true)
   is_deleted           Boolean                @default(false)
@@ -95,7 +95,7 @@ model country {
 
 model country_denomination {
   id         Int      @id @default(autoincrement())
-  country_id String
+  country_id Int
   country    country  @relation(fields: [country_id], references: [id])
   value      Int
   is_active  Boolean  @default(true)
@@ -105,9 +105,9 @@ model country_denomination {
 }
 
 model city {
-  id            String          @id @default(uuid())
+  id            Int          @id @default(autoincrement())
   name          String
-  country_id    String
+  country_id    Int
   country       country         @relation(fields: [country_id], references: [id])
   is_active     Boolean         @default(true)
   is_deleted    Boolean         @default(false)
@@ -133,7 +133,7 @@ model languages {
 }
 
 model genders {
-  id         String   @id @default(uuid())
+  id         Int   @id @default(autoincrement())
   name       String
   code       String?  @unique
   is_active  Boolean  @default(true)
@@ -160,13 +160,13 @@ model language_translations {
 }
 
 model support_tickets {
-  id          String                       @id @default(uuid())
+  id          Int                       @id @default(autoincrement())
   title       String
   description String
   status      SupportTicketStatus          @default(OPEN)
   priority    SupportTicketPriority        @default(LOW)
   type        String
-  user_id     String
+  user_id     Int
   is_active   Boolean                      @default(true)
   is_deleted  Boolean                      @default(false)
   created_at  DateTime                     @default(now())
@@ -180,8 +180,8 @@ model support_tickets {
 }
 
 model support_ticket_tags {
-  id                String   @id @default(uuid())
-  support_ticket_id String
+  id                Int   @id @default(autoincrement())
+  support_ticket_id Int
   tag               String
   is_deleted        Boolean  @default(false)
   created_at        DateTime @default(now())
@@ -191,9 +191,9 @@ model support_ticket_tags {
 }
 
 model support_ticket_comments {
-  id                String   @id @default(uuid())
-  support_ticket_id String
-  user_id           String
+  id                Int   @id @default(autoincrement())
+  support_ticket_id Int
+  user_id           Int
   comment           String
   is_deleted        Boolean  @default(false)
   created_at        DateTime @default(now())
@@ -204,8 +204,8 @@ model support_ticket_comments {
 }
 
 model support_ticket_attachments {
-  id                String   @id @default(uuid())
-  support_ticket_id String
+  id                Int   @id @default(autoincrement())
+  support_ticket_id Int
   file_url          String
   is_deleted        Boolean  @default(false)
   created_at        DateTime @default(now())
@@ -215,10 +215,10 @@ model support_ticket_attachments {
 }
 
 model support_ticket_assignments {
-  id                String   @id @default(uuid())
-  support_ticket_id String
-  assigned_user_id  String
-  assigned_by       String?
+  id                Int   @id @default(autoincrement())
+  support_ticket_id Int
+  assigned_user_id  Int
+  assigned_by       Int?
   is_auto_assigned  Boolean  @default(false)
   is_active         Boolean  @default(true)
   created_at        DateTime @default(now())
@@ -228,16 +228,16 @@ model support_ticket_assignments {
   assigned_user    users           @relation("AssignedUser", fields: [assigned_user_id], references: [id])
   assigned_by_user users?          @relation("AssignedByUser", fields: [assigned_by], references: [id])
   users            users?          @relation(fields: [usersId], references: [id])
-  usersId          String?
+  usersId          Int?
 }
 
 // Loyalty Models
 
 model loyalty_member {
-  id           String   @id @default(uuid())
+  id           Int   @id @default(autoincrement())
   customer_id  Int      @unique
   total_points Int      @default(0)
-  tier_id      String?
+  tier_id      Int?
   updated_at   DateTime @updatedAt
   created_at   DateTime @default(now())
 
@@ -248,7 +248,7 @@ model loyalty_member {
 }
 
 model loyalty_tier {
-  id              String   @id @default(uuid())
+  id              Int   @id @default(autoincrement())
   name            String   @unique // Bronze, Silver, Gold…
   min_points      Int
   max_points      Int
@@ -266,13 +266,13 @@ model loyalty_tier {
 }
 
 model loyalty_earn_rule {
-  id                 String    @id @default(uuid())
+  id                 Int    @id @default(autoincrement())
   name               String
   min_spend_amount   Decimal   @default(0)
   spend_per_point    Decimal // e.g. 200 meaning ₹200 per point unit
   base_points        Int // e.g. 2 points per ₹200
   is_first_time_only Boolean   @default(false)
-  tier_id            String? // If null, applies to all tiers
+  tier_id            Int? // If null, applies to all tiers
   valid_from         DateTime?
   valid_until        DateTime?
   is_active          Boolean   @default(true)
@@ -284,9 +284,9 @@ model loyalty_earn_rule {
 }
 
 model loyalty_redemption_rule {
-  id                 String   @id @default(uuid())
+  id                 Int   @id @default(autoincrement())
   name               String
-  tier_id            String? // If null, applies to all tiers
+  tier_id            Int? // If null, applies to all tiers
   point_value_in_inr Decimal // e.g. 1 point = ₹0.25
   min_redeem_points  Int? // e.g. minimum 100 points
   max_redeem_points  Int? // per redemption event
@@ -303,9 +303,9 @@ model loyalty_redemption_rule {
 }
 
 model loyalty_point_ledger {
-  id             String           @id @default(uuid())
-  member_id      String
-  transaction_id String?
+  id             Int           @id @default(autoincrement())
+  member_id      Int
+  transaction_id Int?
   points         Int // +/- values
   type           LoyaltyPointType
   description    String?
@@ -318,8 +318,8 @@ model loyalty_point_ledger {
 }
 
 model loyalty_earn_rule_audit_log {
-  id         String   @id @default(uuid())
-  rule_id    String
+  id         Int   @id @default(autoincrement())
+  rule_id    Int
   action     String // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
   before     Json? // Previous state
   after      Json? // New state
@@ -333,8 +333,8 @@ model loyalty_earn_rule_audit_log {
 }
 
 model loyalty_redemption_rule_audit_log {
-  id         String   @id @default(uuid())
-  rule_id    String
+  id         Int   @id @default(autoincrement())
+  rule_id    Int
   action     String // CREATED, UPDATED, ACTIVATED, DEACTIVATED, DELETED
   before     Json? // Previous state
   after      Json? // New state
@@ -348,9 +348,9 @@ model loyalty_redemption_rule_audit_log {
 }
 
 model loyalty_manual_adjustment {
-  id         String   @id @default(uuid())
-  member_id  String
-  admin_id   String
+  id         Int   @id @default(autoincrement())
+  member_id  Int
+  admin_id   Int
   points     Int
   reason     String
   created_at DateTime @default(now())
@@ -368,7 +368,7 @@ enum LoyaltyPointType {
 }
 
 model expertise {
-  id                   String                  @id @default(uuid())
+  id                   Int                  @id @default(autoincrement())
   name                 String
   slug                 String                  @unique
   description          String?                 @db.Text
@@ -380,9 +380,9 @@ model expertise {
 }
 
 model user_expertise_mapper {
-  id           String   @id @default(uuid())
-  user_id      String
-  expertise_id String
+  id           Int   @id @default(autoincrement())
+  user_id      Int
+  expertise_id Int
   is_active    Boolean  @default(true)
   is_temporary Boolean  @default(false)
   is_deleted   Boolean  @default(false)
@@ -399,7 +399,7 @@ model user_expertise_mapper {
 // ORGANIZATION & LOCATION HIERARCHY
 // =======================================================
 model organization {
-  id                  String    @id @default(uuid())
+  id                  Int    @id @default(autoincrement())
   name                String
   description         String?   @db.Text
   logo_url            String?
@@ -410,13 +410,13 @@ model organization {
   date_format         String?
   phone_primary       String?
   email_primary       String?
-  currency_id         String?
+  currency_id         Int?
   currency            currency? @relation(fields: [currency_id], references: [id])
-  timezone_id         String?
+  timezone_id         Int?
   timezone            timezone? @relation(fields: [timezone_id], references: [id])
-  country_id          String?
+  country_id          Int?
   country             country?  @relation(fields: [country_id], references: [id])
-  city_id             String?
+  city_id             Int?
   city                city?     @relation(fields: [city_id], references: [id])
   address_line1       String?
   smtp_host           String?
@@ -457,7 +457,7 @@ model organization {
 }
 
 model timezone {
-  id            String          @id @default(uuid())
+  id            Int          @id @default(autoincrement())
   name          String          @unique
   abbreviation  String
   is_dst        Boolean
@@ -471,8 +471,8 @@ model timezone {
 }
 
 model designation {
-  id              String       @id @default(uuid())
-  organization_id String
+  id              Int       @id @default(autoincrement())
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
   name            String
   description     String?      @db.Text
@@ -486,8 +486,8 @@ model designation {
 }
 
 model employment_type {
-  id              String       @id @default(uuid())
-  organization_id String
+  id              Int       @id @default(autoincrement())
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
   name            String
   description     String?      @db.Text
@@ -501,27 +501,27 @@ model employment_type {
 }
 
 model token {
-  id      String @id @default(uuid())
-  user_id String
+  id      Int @id @default(autoincrement())
+  user_id Int
   user    users  @relation(fields: [user_id], references: [id])
   token   String
 
-  organization_id String
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
-  business_unit_id String?
+  business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
+  location_id Int?
   location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String?
+  sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  country_id String?
+  country_id Int?
   country    country? @relation(fields: [country_id], references: [id])
 
-  currency_id String?
+  currency_id Int?
   currency    currency? @relation(fields: [currency_id], references: [id])
 
   is_active  Boolean   @default(true)
@@ -535,17 +535,17 @@ model token {
 }
 
 // model token_active_properties {
-//   id String @id @default(uuid())
+//   id Int @id @default(autoincrement())
 //   token_id String
 //   token token @relation(fields: [token_id], references: [id])
 
-//   business_unit_id String?
+//   business_unit_id Int?
 //   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-//   location_id String?
+//   location_id Int?
 //   location    location? @relation(fields: [location_id], references: [id])
 
-//   sub_location_id String?
+//   sub_location_id Int?
 //   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
 //   is_active  Boolean  @default(true)
@@ -555,7 +555,7 @@ model token {
 // }
 
 model users {
-  id                       String                       @id @default(uuid())
+  id                       Int                       @id @default(autoincrement())
   username                 String
   email                    String?
   mobile                   String?
@@ -566,15 +566,15 @@ model users {
   is_pos_user              Boolean                      @default(false)
   meta                     Json?
   last_login               DateTime?
-  gender_id                String?
+  gender_id                Int?
   gender                   genders?                     @relation(fields: [gender_id], references: [id])
   date_of_birth            DateTime?
   date_of_joining          DateTime?
-  role_id                  String
+  role_id                  Int
   role                     roles                        @relation(fields: [role_id], references: [id])
-  organization_id          String
+  organization_id          Int
   organization             organization                 @relation(fields: [organization_id], references: [id])
-  designation_id           String?
+  designation_id           Int?
   designation              designation?                 @relation(fields: [designation_id], references: [id])
   is_active                Boolean                      @default(true)
   is_deleted               Boolean                      @default(false)
@@ -593,7 +593,7 @@ model users {
   passwordResetTokens      password_reset_token[]
   menuBookmarks            user_menu_bookmark[]
   employmentType           employment_type?             @relation(fields: [employment_typeId], references: [id])
-  employment_typeId        String?
+  employment_typeId        Int?
   posSessions              pos_session[]
   tokens                   token[]
   reservations             reservation[]
@@ -605,8 +605,8 @@ model users {
 }
 
 model password_reset_token {
-  id         String   @id @default(uuid())
-  user_id    String
+  id         Int   @id @default(autoincrement())
+  user_id    Int
   token      String   @unique
   expires_at DateTime
   is_used    Boolean  @default(false)
@@ -621,12 +621,12 @@ model password_reset_token {
 }
 
 model user_business_unit_map {
-  id               String              @id @default(uuid())
-  user_id          String
+  id               Int              @id @default(autoincrement())
+  user_id          Int
   user             users               @relation(fields: [user_id], references: [id])
-  organization_id  String
+  organization_id  Int
   organization     organization        @relation(fields: [organization_id], references: [id])
-  business_unit_id String
+  business_unit_id Int
   business_unit    business_unit       @relation(fields: [business_unit_id], references: [id])
   created_at       DateTime            @default(now())
   updated_at       DateTime            @updatedAt
@@ -636,12 +636,12 @@ model user_business_unit_map {
 }
 
 model user_location_map {
-  id                  String                  @id @default(uuid())
-  user_id             String
+  id                  Int                  @id @default(autoincrement())
+  user_id             Int
   user                users                   @relation(fields: [user_id], references: [id])
-  bu_map_id           String
+  bu_map_id           Int
   bu_map              user_business_unit_map  @relation(fields: [bu_map_id], references: [id])
-  location_id         String
+  location_id         Int
   location            location                @relation(fields: [location_id], references: [id])
   created_at          DateTime                @default(now())
   updated_at          DateTime                @updatedAt
@@ -651,12 +651,12 @@ model user_location_map {
 }
 
 model user_sub_location_map {
-  id              String            @id @default(uuid())
-  user_id         String
+  id              Int            @id @default(autoincrement())
+  user_id         Int
   user            users             @relation(fields: [user_id], references: [id])
-  loc_map_id      String
+  loc_map_id      Int
   loc_map         user_location_map @relation(fields: [loc_map_id], references: [id])
-  sub_location_id String
+  sub_location_id Int
   sub_location    sub_location      @relation(fields: [sub_location_id], references: [id])
   created_at      DateTime          @default(now())
   updated_at      DateTime          @updatedAt
@@ -665,10 +665,10 @@ model user_sub_location_map {
 }
 
 model roles {
-  id                        String                      @id @default(uuid())
+  id                        Int                      @id @default(autoincrement())
   name                      String
   description               String?
-  organization_id           String
+  organization_id           Int
   organization              organization                @relation(fields: [organization_id], references: [id])
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
@@ -681,8 +681,8 @@ model roles {
 }
 
 model business_unit {
-  id                  String       @id @default(uuid())
-  organization_id     String
+  id                  Int       @id @default(autoincrement())
+  organization_id     Int
   organization        organization @relation(fields: [organization_id], references: [id])
   name                String
   code                String?
@@ -692,12 +692,12 @@ model business_unit {
   phone_primary       String?
   phone_country_code  String?
   email_primary       String?
-  country_id          String?
+  country_id          Int?
   country             country?     @relation(fields: [country_id], references: [id])
-  city_id             String?
+  city_id             Int?
   city                city?        @relation(fields: [city_id], references: [id])
   address_line1       String?
-  timezone_id         String?
+  timezone_id         Int?
   timezone            timezone?    @relation(fields: [timezone_id], references: [id])
 
   capacity_type       CapacityType
@@ -739,20 +739,20 @@ enum CapacityType {
 }
 
 model venue_capacity {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
   venue_type VenueType
 
-  business_unit_id String?
+  business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
+  location_id Int?
   location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String?
+  sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  ticket_class_id String
+  ticket_class_id Int
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
   fixed_capacity Int?
@@ -766,12 +766,12 @@ model venue_capacity {
 }
 
 model business_unit_role_mapper {
-  id               String             @id @default(uuid())
-  organization_id  String
+  id               Int             @id @default(autoincrement())
+  organization_id  Int
   organization     organization       @relation(fields: [organization_id], references: [id])
-  business_unit_id String?
+  business_unit_id Int?
   business_unit    business_unit?     @relation(fields: [business_unit_id], references: [id])
-  role_id          String
+  role_id          Int
   role             roles              @relation(fields: [role_id], references: [id])
   is_active        Boolean            @default(true)
   is_deleted       Boolean            @default(false)
@@ -783,7 +783,7 @@ model business_unit_role_mapper {
 }
 
 model menu_group {
-  id          String   @id @default(uuid())
+  id          Int   @id @default(autoincrement())
   name        String
   description String?
   sort_order  Int      @default(0)
@@ -795,14 +795,14 @@ model menu_group {
 }
 
 model menus {
-  id               String             @id @default(uuid())
-  menu_group_id    String
+  id               Int             @id @default(autoincrement())
+  menu_group_id    Int
   menu_group       menu_group         @relation(fields: [menu_group_id], references: [id])
   path             String
   label            String?
   icon             String?
   sort_order       Int                @default(0)
-  parent_id        String?
+  parent_id        Int?
   parent           menus?             @relation("MenuToMenu", fields: [parent_id], references: [id])
   children         menus[]            @relation("MenuToMenu")
   is_active        Boolean            @default(true)
@@ -815,8 +815,8 @@ model menus {
 }
 
 model user_menu_bookmark {
-  id         String   @id @default(uuid())
-  user_id    String
+  id         Int   @id @default(autoincrement())
+  user_id    Int
   menu_path  String
   sort_order Int      @default(0)
   created_at DateTime @default(now())
@@ -830,9 +830,9 @@ model user_menu_bookmark {
 }
 
 model role_menu_access {
-  id                     String                     @id @default(uuid())
-  bussiness_unit_role_id String?
-  menu_id                String
+  id                     Int                     @id @default(autoincrement())
+  bussiness_unit_role_id Int?
+  menu_id                Int
   role                   business_unit_role_mapper? @relation(fields: [bussiness_unit_role_id], references: [id])
   menu                   menus                      @relation(fields: [menu_id], references: [id])
   is_allowed             Boolean                    @default(true)
@@ -849,8 +849,8 @@ model role_menu_access {
 }
 
 model location {
-  id                  String        @id @default(uuid())
-  business_unit_id    String
+  id                  Int        @id @default(autoincrement())
+  business_unit_id    Int
   business_unit       business_unit @relation(fields: [business_unit_id], references: [id])
   name                String
   description         String?       @db.Text
@@ -858,13 +858,13 @@ model location {
   registration_number String?
   phone_primary       String?
   email_primary       String?
-  country_id          String?
+  country_id          Int?
   logo_url            String?
   address_line1       String?
   country             country?      @relation(fields: [country_id], references: [id])
-  city_id             String?
+  city_id             Int?
   city                city?         @relation(fields: [city_id], references: [id])
-  timezone_id         String?
+  timezone_id         Int?
   timezone            timezone?     @relation(fields: [timezone_id], references: [id])
   latitude            Decimal?
   longitude           Decimal?
@@ -888,8 +888,8 @@ model location {
 }
 
 model sub_location {
-  id                  String   @id @default(uuid())
-  location_id         String
+  id                  Int   @id @default(autoincrement())
+  location_id         Int
   location            location @relation(fields: [location_id], references: [id])
   name                String
   description         String?
@@ -927,7 +927,7 @@ enum TaxType {
 }
 
 model tax_type {
-  id                      String                   @id @default(uuid())
+  id                      Int                   @id @default(autoincrement())
   name                    String
   code                    String?
   description             String?
@@ -947,10 +947,10 @@ model tax_type {
 }
 
 model organization_tax_type {
-  id              String       @id @default(uuid())
-  organization_id String
+  id              Int       @id @default(autoincrement())
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
-  tax_type_id     String
+  tax_type_id     Int
   tax_type        tax_type     @relation(fields: [tax_type_id], references: [id])
   is_active       Boolean      @default(true)
   is_deleted      Boolean      @default(false)
@@ -959,10 +959,10 @@ model organization_tax_type {
 }
 
 model business_unit_tax_type {
-  id               String        @id @default(uuid())
-  business_unit_id String
+  id               Int        @id @default(autoincrement())
+  business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-  tax_type_id      String
+  tax_type_id      Int
   tax_type         tax_type      @relation(fields: [tax_type_id], references: [id])
   is_active        Boolean       @default(true)
   is_deleted       Boolean       @default(false)
@@ -971,10 +971,10 @@ model business_unit_tax_type {
 }
 
 model location_tax_type {
-  id          String   @id @default(uuid())
-  location_id String
+  id          Int   @id @default(autoincrement())
+  location_id Int
   location    location @relation(fields: [location_id], references: [id])
-  tax_type_id String
+  tax_type_id     Int
   tax_type    tax_type @relation(fields: [tax_type_id], references: [id])
   is_active   Boolean  @default(true)
   is_deleted  Boolean  @default(false)
@@ -983,10 +983,10 @@ model location_tax_type {
 }
 
 model sub_location_tax_type {
-  id              String       @id @default(uuid())
-  sub_location_id String
+  id              Int       @id @default(autoincrement())
+  sub_location_id Int
   sub_location    sub_location @relation(fields: [sub_location_id], references: [id])
-  tax_type_id     String
+  tax_type_id     Int
   tax_type        tax_type     @relation(fields: [tax_type_id], references: [id])
   is_active       Boolean      @default(true)
   is_deleted      Boolean      @default(false)
@@ -1012,17 +1012,17 @@ model time_slot_range {
 }
 
 model time_slot_distribution_mapper {
-  id                 String          @id @default(uuid())
+  id                 Int          @id @default(autoincrement())
   time_slot_range_id Int
   time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
 
-  business_unit_id String
+  business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
+  location_id Int?
   location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String?
+  sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
   is_active  Boolean  @default(true)
@@ -1036,8 +1036,8 @@ model time_slot_distribution_mapper {
 // =======================================================
 
 model audit_log {
-  id         String   @id @default(cuid())
-  user_id    String
+  id         Int   @id @default(autoincrement())
+  user_id    Int
   action     String
   entity     String?
   entity_id  String?
@@ -1054,9 +1054,9 @@ is_deleted Boolean @default(false)
 // TICKETING CORE
 // =======================================================
 model ticket_class {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
-  organization_id            String
+  organization_id            Int
   organization               organization                  @relation(fields: [organization_id], references: [id])
   name                       String //gold, silver
   description                String?
@@ -1077,8 +1077,8 @@ model ticket_class {
 }
 
 model ticket_type {
-  id                         String                        @id @default(uuid())
-  organization_id            String
+  id                         Int                        @id @default(autoincrement())
+  organization_id            Int
   organization               organization                  @relation(fields: [organization_id], references: [id])
   name                       String // adult, child, senior
   description                String?
@@ -1101,7 +1101,7 @@ model ticket_type {
 }
 
 model price_card {
-  id          String  @id @default(uuid())
+  id          Int  @id @default(autoincrement())
   name        String
   description String?
 
@@ -1120,11 +1120,11 @@ model price_card {
 }
 
 model price_card_class {
-  id            String     @id @default(uuid())
-  price_card_id String
+  id            Int     @id @default(autoincrement())
+  price_card_id Int
   price_card    price_card @relation(fields: [price_card_id], references: [id])
 
-  ticket_class_id String
+  ticket_class_id    Int
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
   created_at           DateTime                  @default(now())
@@ -1133,11 +1133,11 @@ model price_card_class {
 }
 
 model price_card_ticket_types {
-  id                  String           @id @default(uuid())
-  price_card_class_id String
+  id                  Int           @id @default(autoincrement())
+  price_card_class_id Int
   price_card_class    price_card_class @relation(fields: [price_card_class_id], references: [id])
 
-  ticket_type_id String
+  ticket_type_id Int
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
   price Decimal @db.Decimal(10, 2)
@@ -1151,7 +1151,7 @@ model price_card_ticket_types {
 //   price_card_id String
 //   price_card    price_card @relation(fields: [price_card_id], references: [id])
 
-//   ticket_class_id String
+//   ticket_class_id    Int
 //   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
 //   product_id Int
@@ -1166,7 +1166,7 @@ model price_card_ticket_types {
 // }
 
 model product_time_slot {
-  id                 String          @id @default(uuid())
+  id                 Int          @id @default(autoincrement())
   product_id         Int
   product            product         @relation(fields: [product_id], references: [id])
   time_slot_range_id Int
@@ -1181,15 +1181,15 @@ model product_time_slot {
 }
 
 model schedule {
-  id               String   @id @default(uuid())
-  business_unit_id String
-  sale_channel_id  String?
+  id               Int   @id @default(autoincrement())
+  business_unit_id Int
+  sale_channel_id  Int?
   product_id       Int
   date             DateTime
   days_of_week     String // Single day code like "MON"
-  time_slots       String // Product time slot ID
+  time_slots       Int // Product time slot ID
   pricing_rule_id  Int?
-  price_card_id    String?
+  price_card_id    Int?
   is_active        Boolean  @default(true)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
@@ -1207,8 +1207,8 @@ model schedule {
 }
 
 model schedule_price_override {
-  id            String   @id @default(uuid())
-  schedule_id   String
+  id            Int   @id @default(autoincrement())
+  schedule_id   Int
   price_card_id String
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
@@ -1217,16 +1217,16 @@ model schedule_price_override {
 }
 
 model schedule_capacity_record {
-  id                 String        @id @default(uuid())
-  organization_id    String
+  id                 Int        @id @default(autoincrement())
+  organization_id    Int
   organization       organization  @relation(fields: [organization_id], references: [id])
-  business_unit_id   String
+  business_unit_id   Int
   business_unit      business_unit @relation(fields: [business_unit_id], references: [id])
   product_id         Int
   product            product       @relation(fields: [product_id], references: [id])
-  schedule_id        String
+  schedule_id        Int
   schedule           schedule      @relation(fields: [schedule_id], references: [id])
-  ticket_class_id    String
+  ticket_class_id    Int
   ticket_class       ticket_class  @relation(fields: [ticket_class_id], references: [id])
   remaining_capacity Int
   reserved_capacity  Int
@@ -1270,7 +1270,7 @@ enum discount_type {
 }
 
 model category {
-  id                String             @id @default(uuid())
+  id                Int             @id @default(autoincrement())
   name              String
   slug              String
   description       String?
@@ -1286,7 +1286,7 @@ model category {
 model product_category {
   id          Int      @id @default(autoincrement())
   product_id  Int
-  category_id String
+  category_id Int
   product     product  @relation(fields: [product_id], references: [id])
   category    category @relation(fields: [category_id], references: [id])
   created_at  DateTime @default(now())
@@ -1304,21 +1304,21 @@ model product {
   name               String
   description        String?
   short_description  String?
-  base_price_card_id String?
+  base_price_card_id Int?
   base_price_card    price_card?    @relation(fields: [base_price_card_id], references: [id])
   is_tax_inclusive   Boolean        @default(true)
   status             product_status
   is_deleted         Boolean        @default(false)
-  business_unit_id   String?
+  business_unit_id   Int?
   business_unit      business_unit? @relation(fields: [business_unit_id], references: [id])
-  location_id        String?
+  location_id        Int?
   location           location?      @relation(fields: [location_id], references: [id])
-  sub_location_id    String?
+  sub_location_id    Int?
   sub_location       sub_location?  @relation(fields: [sub_location_id], references: [id])
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
-  organization_id String
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // Relations
@@ -1423,7 +1423,7 @@ model addon {
 }
 
 model product_addon {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
   product_id Int
   addon_id   Int
@@ -1435,14 +1435,14 @@ model product_addon {
 }
 
 model product_distribution_channel {
-  id               String        @id @default(uuid())
+  id               Int        @id @default(autoincrement())
   product_id       Int
   product          product       @relation(fields: [product_id], references: [id])
-  business_unit_id String
+  business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-  location_id      String?
+  location_id      Int?
   location         location?     @relation(fields: [location_id], references: [id])
-  sub_location_id  String?
+  sub_location_id  Int?
   sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
 
   created_at DateTime @default(now())
@@ -1450,7 +1450,7 @@ model product_distribution_channel {
 }
 
 model bundle {
-  id                String        @id @default(uuid())
+  id                Int        @id @default(autoincrement())
   parent_product_id Int
   parentProduct     product       @relation("ParentProduct", fields: [parent_product_id], references: [id])
   child_product_id  Int
@@ -1468,11 +1468,11 @@ model product_price {
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
 
-  price_card_id String?
+  price_card_id Int?
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
   // channel price_channel
-  sale_channel_id String?
+  sale_channel_id Int?
   sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
   //   rate_override      Decimal?
@@ -1570,11 +1570,11 @@ model product_pricing_rule {
 
   ruleType pricing_rule_type // DATE_RANGE, TIME_RANGE, FIXED_DATE, DAY_OF_WEEK, ALWAYS
 
-  price_card_id String?
+  price_card_id Int?
   price_card    price_card? @relation(fields: [price_card_id], references: [id])
 
   // Business unit restriction
-  business_unit_id String?
+  business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
   // Date/Time Controls
@@ -1584,7 +1584,7 @@ model product_pricing_rule {
   time_slot_range    time_slot_range? @relation(fields: [time_slot_range_id], references: [id])
 
   // Channel restriction
-  sale_channel_id String?
+  sale_channel_id Int?
   sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
   // Priority handling
@@ -1709,9 +1709,9 @@ model reservation {
   id          Int       @id @default(autoincrement())
   // customer_id Int
   // customer          customer             @relation(fields: [customer_id], references: [id])
-  terminal_id String?
+  terminal_id Int?
   terminal    terminal? @relation(fields: [terminal_id], references: [id])
-  user_id     String
+  user_id     Int
   user        users     @relation(fields: [user_id], references: [id])
 
   customer_name String?
@@ -1746,20 +1746,20 @@ model reservation {
 }
 
 model reservation_item {
-  id             String      @id @default(uuid())
+  id             Int      @id @default(autoincrement())
   reservation_id Int
   reservation    reservation @relation(fields: [reservation_id], references: [id])
 
-  schedule_id String
+  schedule_id Int
   schedule    schedule @relation(fields: [schedule_id], references: [id])
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
 
-  ticket_class_id String
+  ticket_class_id    Int
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
-  ticket_type_id String
+  ticket_type_id Int
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
   is_tax_exclusive Boolean @default(false)
@@ -1783,14 +1783,14 @@ model reservation_item {
 }
 
 model reservation_item_tax {
-  id             String      @id @default(uuid())
+  id             Int      @id @default(autoincrement())
   reservation_id Int
   reservation    reservation @relation(fields: [reservation_id], references: [id])
 
-  reservation_item_id String
+  reservation_item_id Int
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
 
-  tax_type_id String?
+  tax_type_id     Int?
   tax_type    tax_type? @relation(fields: [tax_type_id], references: [id])
 
   tax_nature TaxType?
@@ -1806,12 +1806,12 @@ model reservation_item_tax {
 }
 
 model reservation_item_addons {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
   reservation_id Int
   reservation    reservation @relation(fields: [reservation_id], references: [id])
 
-  reservation_item_id String
+  reservation_item_id Int
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
 
   product_id Int
@@ -1833,13 +1833,13 @@ model reservation_item_addons {
 }
 
 model print_format_builder {
-  id              String   @id @default(uuid())
+  id              Int   @id @default(autoincrement())
   name            String
-  organization_id String
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // Optional scoping for layout
-  business_unit_id String?
+  business_unit_id Int?
 
   html_content String? @db.Text
   pdf_content  String? @db.Text
@@ -1860,7 +1860,7 @@ model print_format_builder {
 // PAYMENTS & TRANSACTIONS
 // =======================================================
 model payment_mode {
-  id          String   @id @default(uuid())
+  id          Int   @id @default(autoincrement())
   name        String
   code        String?  @unique
   description String?
@@ -1881,25 +1881,25 @@ enum payment_status {
 }
 
 model transaction_master {
-  id             String       @id @default(uuid())
+  id             Int       @id @default(autoincrement())
   reservation_id Int?
   reservation    reservation? @relation(fields: [reservation_id], references: [id])
 
-  user_id String
+  user_id Int
   user    users  @relation(fields: [user_id], references: [id])
 
   customer_id Int?
   customer    customer? @relation(fields: [customer_id], references: [id])
 
-  payment_mode_id String
+  payment_mode_id Int
   payment_mode    payment_mode? @relation(fields: [payment_mode_id], references: [id])
 
-  terminal_id String?
+  terminal_id Int?
   terminal    terminal? @relation(fields: [terminal_id], references: [id])
 
   payment_status payment_status @default(INITIATED)
 
-  currency_id String?
+  currency_id Int?
   currency    currency? @relation(fields: [currency_id], references: [id])
 
   sub_total       Decimal @default(0) @db.Decimal(10, 2)
@@ -1929,14 +1929,14 @@ model transaction_master {
 }
 
 model transaction_payment {
-  id                     String    @id @default(uuid())
-  transaction_id         String
-  payment_mode_id        String?
+  id                     Int    @id @default(autoincrement())
+  transaction_id         Int
+  payment_mode_id        Int?
   reference_number       String?
   gateway_name           String?
   gateway_transaction_id String?
   amount                 Decimal   @default(0)
-  currency_id            String?
+  currency_id            Int?
   currency               currency? @relation(fields: [currency_id], references: [id])
   status                 String    @default("INITIATED")
   response_code          String?
@@ -1952,9 +1952,9 @@ model transaction_payment {
 }
 
 model payment_gateway_log {
-  id               String   @id @default(uuid())
-  transaction_id   String
-  payment_id       String?
+  id               Int   @id @default(autoincrement())
+  transaction_id   Int
+  payment_id       Int?
   request_type     String?
   request_payload  Json?
   response_payload Json?
@@ -1971,10 +1971,10 @@ model payment_gateway_log {
 // TICKETS & ACCESS
 // =======================================================
 model ticket {
-  id              String    @id @default(uuid())
-  transaction_id  String
-  schedule_id     String
-  sub_location_id String?
+  id              Int    @id @default(autoincrement())
+  transaction_id  Int
+  schedule_id     Int
+  sub_location_id Int?
   serial_number   String    @unique
   qr_code         String?
   issue_date      DateTime  @default(now())
@@ -1996,8 +1996,8 @@ model ticket {
 }
 
 model media_definition {
-  id                String   @id @default(uuid())
-  organization_id   String?
+  id                Int   @id @default(autoincrement())
+  organization_id   Int?
   business_unit_id  String?
   name              String
   description       String?
@@ -2027,8 +2027,8 @@ model media_definition {
 }
 
 model access_code {
-  id                String    @id @default(uuid())
-  media_id          String
+  id                Int    @id @default(autoincrement())
+  media_id          Int
   code              String    @unique
   use_type          String    @default("SINGLE")
   max_uses          Int?
@@ -2039,7 +2039,7 @@ model access_code {
   status            String    @default("ACTIVE")
   is_deleted        Boolean   @default(false)
   associated_ticket String?
-  ticket_id         String?
+  ticket_id         Int?
   meta              Json?
   created_at        DateTime  @default(now())
   updated_at        DateTime  @updatedAt
@@ -2055,9 +2055,9 @@ model access_code {
 }
 
 model access_calendar {
-  id                String    @id @default(uuid())
-  access_code_id    String
-  event_rule_id     String?
+  id                Int    @id @default(autoincrement())
+  access_code_id    Int
+  event_rule_id     Int?
   valid_from_date   DateTime?
   valid_until_date  DateTime?
   days_of_week      Json?
@@ -2074,7 +2074,7 @@ model access_calendar {
 }
 
 model event_rule {
-  id                 String   @id @default(uuid())
+  id                 Int   @id @default(autoincrement())
   name               String
   event_id           String?
   valid_hours_before Int?
@@ -2093,8 +2093,8 @@ model event_rule {
 // DEVICES & PRINTING
 // =======================================================
 model terminal {
-  id              String    @id @default(uuid())
-  sub_location_id String
+  id              Int    @id @default(autoincrement())
+  sub_location_id Int
   name            String
   code            String?   @unique
   terminal_type   String?
@@ -2124,7 +2124,7 @@ model terminal {
 }
 
 model device_type {
-  id              String             @id @default(uuid())
+  id              Int             @id @default(autoincrement())
   name            String
   code            String             @unique
   is_active       Boolean            @default(true)
@@ -2138,10 +2138,10 @@ model device_type {
 }
 
 model device {
-  id             String  @id @default(uuid())
+  id             Int  @id @default(autoincrement())
   name           String?
   code           String  @unique
-  device_type_id String
+  device_type_id Int
 
   //device info
   vendor         String?
@@ -2171,10 +2171,10 @@ model device {
 }
 
 model terminal_devices {
-  id             String   @id @default(uuid())
-  terminal_id    String
-  device_type_id String
-  device_id      String
+  id             Int   @id @default(autoincrement())
+  terminal_id    Int
+  device_type_id Int
+  device_id      Int
   is_primary     Boolean  @default(false)
   sort_order     Int?     @default(0)
   is_active      Boolean  @default(true)
@@ -2190,7 +2190,7 @@ model terminal_devices {
 }
 
 model print_template {
-  id                String   @id @default(uuid())
+  id                Int   @id @default(autoincrement())
   template_type     String
   name              String
   device_type       String
@@ -2210,8 +2210,8 @@ model print_template {
 }
 
 model print_layout_element {
-  id            String   @id @default(uuid())
-  template_id   String
+  id            Int   @id @default(autoincrement())
+  template_id   Int
   element_type  String
   x_position    Float?
   y_position    Float?
@@ -2229,12 +2229,12 @@ model print_layout_element {
 }
 
 model print_job {
-  id                String   @id @default(uuid())
-  transaction_id    String?
-  ticket_id         String?
-  printer_device_id String?
-  template_id       String?
-  terminal_id       String?
+  id                Int   @id @default(autoincrement())
+  transaction_id    Int?
+  ticket_id         Int?
+  printer_device_id Int?
+  template_id       Int?
+  terminal_id       Int?
   document_type     String
   copies            Int      @default(1)
   status            String   @default("QUEUED")
@@ -2253,10 +2253,10 @@ model print_job {
 }
 
 model barcode_scan_link {
-  id             String   @id @default(uuid())
+  id             Int   @id @default(autoincrement())
   barcode_value  String   @unique
-  ticket_id      String?
-  transaction_id String?
+  ticket_id      Int?
+  transaction_id Int?
   scanned_device String?
   scanned_by     String?
   scanned_at     DateTime @default(now())
@@ -2272,7 +2272,7 @@ model barcode_scan_link {
 
 // pos , kiosk, third party, group
 model sale_channel {
-  id                         String                        @id @default(uuid())
+  id                         Int                        @id @default(autoincrement())
   name                       String
   code                       String                        @unique
   is_active                  Boolean                       @default(true)
@@ -2321,7 +2321,7 @@ model sale_channel {
 // }
 
 // model sale_channel_settings {
-//   id String @id @default(uuid())
+//   id Int @id @default(autoincrement())
 
 //   // Foreign key to sale_channel
 //   sale_channel_id String       @unique
@@ -2359,11 +2359,11 @@ model sale_channel {
 // }
 
 // model sale_channel_group {
-//   id String @id @default(uuid())
+//   id Int @id @default(autoincrement())
 
 //   parent_sale_channel_id String
 //   parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
-//   child_sale_channel_id  String
+//   child_sale_channel_id  Int
 //   child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
 
 //   is_active  Boolean  @default(true)
@@ -2375,7 +2375,7 @@ model sale_channel {
 // }
 
 // model sale_channel_token {
-//   id              String       @id @default(uuid())
+//   id              Int       @id @default(autoincrement())
 //   sale_channel_id String
 //   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
 
@@ -2400,7 +2400,7 @@ model sale_channel {
 // =======================================================
 
 model distributor {
-  id            String  @id @default(uuid())
+  id            Int  @id @default(autoincrement())
   name          String
   location      String?
   contact_name  String?
@@ -2414,25 +2414,25 @@ model distributor {
   updated_at DateTime @updatedAt
 
   // Optional organization scope
-  organization_id String?
+  organization_id Int?
   organization    organization? @relation(fields: [organization_id], references: [id])
 
   settings distributor_setting[]
 }
 
 model distributor_setting {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
-  distributor_id String
+  distributor_id Int
   distributor    distributor @relation(fields: [distributor_id], references: [id])
 
-  business_unit_id String
+  business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
 
-  sale_channel_id String
+  sale_channel_id Int
   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
 
   api_key    String
@@ -2646,8 +2646,8 @@ model voucher_value_settings {
   // FREE_TICKET
   ticket_quantity      Int?
   max_free_tickets_txn Int?
-  free_ticket_type_id  String?
-  free_ticket_class_id String?
+  free_ticket_type_id  Int?
+  free_ticket_class_id    Int?
   applies_to           FreeTicketApplyTo?
 
   // BOGO (Buy X Get Y)
@@ -2668,12 +2668,12 @@ model voucher_value_settings {
 model voucher_applicability_scope {
   id               Int      @id @default(autoincrement())
   voucher_id       Int
-  organization_id  String
-  business_unit_id String?
-  sale_channel_id  String?
+  organization_id  Int
+  business_unit_id Int?
+  sale_channel_id  Int?
   product_id       Int?
-  ticket_type_id   String?
-  ticket_class_id  String?
+  ticket_type_id   Int?
+  ticket_class_id  Int?
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
@@ -2799,7 +2799,7 @@ model voucher_sponsors {
 model voucher_redemption {
   id                Int              @id @default(autoincrement())
   voucher_id        Int
-  sale_channel_id   String
+  sale_channel_id   Int
   transaction_id    String?
   customer_id       Int?
   phone_number      String?
@@ -2877,7 +2877,7 @@ model offers_log {
   phone         String?
 
   // POS user details
-  pos_user_id   String
+  pos_user_id   Int
   pos_user_name String?
 
   // Offer details
@@ -2911,7 +2911,7 @@ model offers_log {
 // COMMUNICATION LOGS
 // =======================================================
 model email_log {
-  id                  String    @id @default(uuid())
+  id                  Int    @id @default(autoincrement())
   organization_id     String?
   business_unit_id    String?
   to_email            String
@@ -2940,7 +2940,7 @@ model email_log {
 }
 
 model sms_log {
-  id                  String    @id @default(uuid())
+  id                  Int    @id @default(autoincrement())
   organization_id     String?
   business_unit_id    String?
   to_phone            String
@@ -2968,21 +2968,21 @@ model sms_log {
 // =======================================================
 
 model pos_session {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
-  organization_id String
+  organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
-  user_id String
+  user_id Int
   user    users  @relation(fields: [user_id], references: [id])
 
-  business_unit_id String?
+  business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  location_id String?
+  location_id Int?
   location    location? @relation(fields: [location_id], references: [id])
 
-  sub_location_id String?
+  sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
   start_time DateTime
@@ -3008,18 +3008,18 @@ enum BalanceType {
 }
 
 model pos_session_balance {
-  id String @id @default(uuid())
+  id Int @id @default(autoincrement())
 
   balance_type BalanceType
 
-  pos_session_id String
+  pos_session_id Int
   pos_session    pos_session @relation(fields: [pos_session_id], references: [id])
 
   denomination_value Int
   quantity           Int
   total_amount       Decimal? @db.Decimal(10, 2)
 
-  currency_id String?
+  currency_id Int?
   currency    currency? @relation(fields: [currency_id], references: [id])
 
   is_active  Boolean  @default(true)

@@ -23,8 +23,8 @@ export class MenusController {
     try {
       const { business_unit_id, role_id } = req.params;
       const user = await menusService.getMenuPermissions(
-        business_unit_id as string,
-        role_id as string,
+        Number(business_unit_id),
+        Number(role_id),
         req.user,
       );
       res.success(user, 'Menu permissions fetched successfully');

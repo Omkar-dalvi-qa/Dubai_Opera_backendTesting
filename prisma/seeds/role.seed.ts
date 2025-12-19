@@ -1,6 +1,6 @@
 import { prisma } from '../../src/config/prisma';
 
-export async function seedSuperAdminRole(organization_id: string): Promise<string> {
+export async function seedSuperAdminRole(organization_id: number): Promise<number> {
   console.log('👑 Seeding Super Admin role...');
 
   const role = await prisma.roles.upsert({
@@ -42,9 +42,9 @@ const roles = [
   },
 ];
 
-export async function seedRoles(organization_id: string) {
+export async function seedRoles(organization_id: number) {
   console.log('👑 Seeding Roles...');
-  const createdRoles: string[] = [];
+  const createdRoles: number[] = [];
   for (const role of roles) {
     const roleData = await prisma.roles.upsert({
       where: {

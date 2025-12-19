@@ -43,7 +43,7 @@ const other_users = [
   },
 ];
 
-export async function seedUser(organization_id: string, role_id: string): Promise<void> {
+export async function seedUser(organization_id: number, role_id: number): Promise<void> {
   console.log('👤 Seeding Super Admin user...');
 
   const hashedPassword = await bcrypt.hash('Super@123', 10);

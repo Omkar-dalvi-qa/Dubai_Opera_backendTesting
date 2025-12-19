@@ -25,7 +25,7 @@ export class SubLocationService {
       searchFields: [{ field: 'name' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'location_id', field: 'location_id', type: 'string' },
+        { key: 'location_id', field: 'location_id', type: 'number' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
@@ -158,12 +158,9 @@ export class SubLocationService {
     return { subLocations: dataToSend, total };
   }
 
-  async getSubLocationById(id: string) {
-    let subLocation = {};
-    // const { location, business_unit } = user.data_scope;
-    if (id !== 'new') {
-      const subLocationData = await prisma.sub_location.findFirst({
-        where: { id, is_deleted: false },
+  async getSubLocationById(id: number) {
+    const subLocationData = await prisma.sub_location.findFirst({
+      where: { id, is_deleted: false },
         include: {
           venueCapacities: {
             where: {
@@ -183,17 +180,16 @@ export class SubLocationService {
         throw new Error('Sub location not found');
       }
 
-      const { venueCapacities, ...subLocationDataWithoutRelations } = subLocationData;
+    const { venueCapacities, ...subLocationDataWithoutRelations } = subLocationData;
 
-      subLocation = {
-        ...subLocationDataWithoutRelations,
-        classes: venueCapacities.map(vc => ({
-          ticket_class_id: vc.ticket_class_id,
-          fixed_capacity: vc.fixed_capacity,
-          is_active: vc.is_active,
-        })),
-      };
-    }
+    const subLocation = {
+      ...subLocationDataWithoutRelations,
+      classes: venueCapacities.map(vc => ({
+        ticket_class_id: vc.ticket_class_id,
+        fixed_capacity: vc.fixed_capacity,
+        is_active: vc.is_active,
+      })),
+    };
 
     // const locationOptions = await prisma.location.findMany({
     //   where: {
@@ -305,9 +301,9 @@ export class SubLocationService {
       throw new Error('cumulative_capacity must be a non-negative number');
     }
 
-    // Validate ticket classes if provided
-    if (classes && classes.length > 0) {
-      const ticketClassIds = classes.map((c: { ticket_class_id: string }) => c.ticket_class_id);
+      // Validate ticket classes if provided
+      if (classes && classes.length > 0) {
+        const ticketClassIds = classes.map((c: { ticket_class_id: number }) => c.ticket_class_id);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
           id: { in: ticketClassIds },
@@ -319,7 +315,7 @@ export class SubLocationService {
         },
       });
 
-      for (const classItem of classes as Array<{ ticket_class_id: string; fixed_capacity?: number; is_active: boolean }>) {
+      for (const classItem of classes as Array<{ ticket_class_id: number; fixed_capacity?: number; is_active: boolean }>) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
           throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
         }
@@ -377,7 +373,7 @@ export class SubLocationService {
     return newSubLocation;
   }
 
-  async updateSubLocation(id: string, payload: UpdateSubLocationPayload) {
+  async updateSubLocation(id: number, payload: UpdateSubLocationPayload) {
     const {
       location_id,
       name,
@@ -437,8 +433,8 @@ export class SubLocationService {
     // Validate ticket classes if provided
     if (classes && classes.length > 0) {
       const ticketClassIds = classes
-        .map((c: { ticket_class_id?: string }) => c.ticket_class_id)
-        .filter((id: string | undefined): id is string => id !== undefined);
+        .map((c: { ticket_class_id?: number }) => c.ticket_class_id)
+        .filter((id: number | undefined): id is number => id !== undefined);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
           id: { in: ticketClassIds },
@@ -549,8 +545,8 @@ export class SubLocationService {
       });
 
       const newTicketClassIds = classes
-        .map((c: { ticket_class_id?: string }) => c.ticket_class_id)
-        .filter((id: string | undefined): id is string => id !== undefined);
+        .map((c: { ticket_class_id?: number }) => c.ticket_class_id)
+        .filter((id: number | undefined): id is number => id !== undefined);
 
       // Update or create venue capacities for classes in the payload
       if (classes.length > 0) {
@@ -610,7 +606,7 @@ export class SubLocationService {
     return subLocationResponse;
   }
 
-  async deleteSubLocation(id: string) {
+  async deleteSubLocation(id: number) {
     const existingSubLocation = await prisma.sub_location.findFirst({
       where: { id, is_deleted: false },
     });

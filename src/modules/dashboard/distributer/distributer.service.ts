@@ -48,13 +48,9 @@ export class DistributerService {
     return { data, total };
   }
 
-  async getById(id: string) {
-    if (id === 'new') {
-      return null;
-    }
-
+    async getById(id: number) {
     const distributor = await prisma.distributor.findFirst({
-      where: { id, is_deleted: false },
+      where: { id: id, is_deleted: false },
       include: {
         settings: {
           where: { is_deleted: false },
@@ -70,14 +66,14 @@ export class DistributerService {
     const map = new Map<
       string,
       {
-        business_unit_id: string;
+        business_unit_id: number;
         api_key: string;
         api_secret: string;
         is_active: boolean;
         start_date: string | null;
         end_date: string | null;
         product_ids: Set<number>;
-        sales_channel_ids: Set<string>;
+        sales_channel_ids: Set<number>;
         settings?: any;
       }
     >();
@@ -100,7 +96,7 @@ export class DistributerService {
           start_date: row.start_date ? row.start_date.toISOString().slice(0, 10) : null,
           end_date: row.end_date ? row.end_date.toISOString().slice(0, 10) : null,
           product_ids: new Set<number>(),
-          sales_channel_ids: new Set<string>(),
+          sales_channel_ids: new Set<number>(),
           settings: row.settings ?? undefined,
         });
       }
@@ -122,7 +118,7 @@ export class DistributerService {
       settings: i.settings,
     }));
 
-    const payload: DistributorPayload & { id: string } = {
+    const payload: DistributorPayload & { id: number } = {
       id: distributor.id,
       name: distributor.name,
       location: distributor.location ?? undefined,
@@ -194,15 +190,15 @@ export class DistributerService {
     });
   }
 
-  async update(id: string, payload: DistributorPayload) {
+  async update(id: number, payload: DistributorPayload) {
     return prisma.$transaction(async tx => {
       const existing = await tx.distributor.findFirst({
-        where: { id, is_deleted: false },
+        where: { id: id, is_deleted: false },
       });
       if (!existing) throw new Error('Distributor not found');
 
       const distributor = await tx.distributor.update({
-        where: { id },
+        where: { id: id },
         data: {
           name: payload.name,
           location: payload.location ?? null,
@@ -216,7 +212,7 @@ export class DistributerService {
 
       // Soft delete old settings
       await tx.distributor_setting.updateMany({
-        where: { distributor_id: id, is_deleted: false },
+        where: { distributor_id: id, is_deleted: false, is_active: true },
         data: { is_deleted: true, is_active: false },
       });
 
@@ -262,15 +258,15 @@ export class DistributerService {
     });
   }
 
-  async delete(id: string) {
+  async delete(id: number) {
     return prisma.$transaction(async tx => {
       const distributor = await tx.distributor.update({
-        where: { id },
+        where: { id: id },
         data: { is_deleted: true, is_active: false },
       });
 
       await tx.distributor_setting.updateMany({
-        where: { distributor_id: id, is_deleted: false },
+        where: { distributor_id: id, is_deleted: false, is_active: true },
         data: { is_deleted: true, is_active: false },
       });
 

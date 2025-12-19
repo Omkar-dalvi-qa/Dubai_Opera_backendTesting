@@ -45,7 +45,7 @@ export class LanguageController {
   async getLanguageById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const language = await languageService.getLanguageById(String(id));
+      const language = await languageService.getLanguageById(Number(id));
       res.success(language, 'Language found successfully');
     } catch (error) {
       console.log('getLanguageById error:', error);
@@ -68,7 +68,7 @@ export class LanguageController {
     try {
       const { id } = req.params;
       const payload: UpdateLanguagePayload = req.body;
-      const language = await languageService.updateLanguage(String(id), payload);
+      const language = await languageService.updateLanguage(Number(id), payload);
       res.success(language, 'Language updated successfully');
     } catch (error) {
       console.log('updateLanguage error:', error);
@@ -79,7 +79,7 @@ export class LanguageController {
   async deleteLanguage(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const language = await languageService.deleteLanguage(String(id));
+      const language = await languageService.deleteLanguage(Number(id));
       res.success(language, 'Language deleted successfully');
     } catch (error) {
       console.log('deleteLanguage error:', error);

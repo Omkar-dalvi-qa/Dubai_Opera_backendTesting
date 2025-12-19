@@ -140,26 +140,23 @@ export class TimezoneService {
     return { timezones: dataToSend, total };
   }
 
-  async getTimezoneById(id: string) {
-    let timezone = {};
-    if (id !== 'new') {
-      const timezoneData = await prisma.timezone.findFirst({
-        where: { id, is_deleted: false },
-      });
+  async getTimezoneById(id: number) {
+    const timezoneData = await prisma.timezone.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-      if (!timezoneData) {
-        throw new Error('Timezone not found');
-      }
-
-      timezone = {
-        name: timezoneData.name,
-        abbreviation: timezoneData.abbreviation,
-        is_dst: timezoneData.is_dst,
-        is_active: timezoneData.is_active,
-        created_at: timezoneData.created_at,
-        updated_at: timezoneData.updated_at,
-      };
+    if (!timezoneData) {
+      throw new Error('Timezone not found');
     }
+
+    const timezone = {
+      name: timezoneData.name,
+      abbreviation: timezoneData.abbreviation,
+      is_dst: timezoneData.is_dst,
+      is_active: timezoneData.is_active,
+      created_at: timezoneData.created_at,
+      updated_at: timezoneData.updated_at,
+    };
 
     return timezone;
   }
@@ -247,7 +244,7 @@ export class TimezoneService {
     return timezoneResponse;
   }
 
-  async deleteTimezone(id: string) {
+  async deleteTimezone(id: number) {
     const existingTimezone = await prisma.timezone.findFirst({
       where: { id, is_deleted: false },
     });

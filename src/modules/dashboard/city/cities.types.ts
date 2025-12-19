@@ -1,7 +1,7 @@
 export interface City {
-  id: string;
+  id: number;
   name: string;
-  country_id: string;
+  country_id: number;
   is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
@@ -10,13 +10,13 @@ export interface City {
 
 export interface CreateCityPayload {
   name: string;
-  country_id: string;
+  country_id: number;
   is_active?: boolean;
 }
 
 export interface UpdateCityPayload {
   name?: string;
-  country_id?: string;
+  country_id?: number;
   is_active?: boolean;
 }
 

@@ -1,6 +1,6 @@
 export interface TicketClass {
-  id: string;
-  business_unit_id: string | null;
+  id: number;
+  business_unit_id: number | null;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -20,7 +20,7 @@ export interface GetAllTicketClassesParams {
 }
 
 export interface TicketClassPayload {
-  business_unit_id?: string | null;
+  business_unit_id?: number | null;
   name: string;
   description?: string | null;
   is_active?: boolean;

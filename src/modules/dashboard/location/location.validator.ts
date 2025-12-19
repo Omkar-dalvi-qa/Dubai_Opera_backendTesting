@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
 });
 
 const decimalSchema = Joi.alternatives()
@@ -74,23 +76,23 @@ export const getAllLocationsQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name, code',
     }),
   is_active: Joi.string().optional(),
-  business_unit_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
 });
 
 export const locationIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
-    'any.required': 'location id is required',
-    'string.empty': 'location id cannot be empty',
-    'alternatives.match': 'location id must be a valid UUID or "new"',
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 });
 
 export const createLocationBodySchema = Joi.object({
-  business_unit_id: uuidSchema.required().messages({
+  business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
-    'string.empty': 'business_unit_id cannot be empty',
   }),
   name: Joi.string().min(3).max(255).required().messages({
     'string.base': 'name must be a string',
@@ -102,21 +104,21 @@ export const createLocationBodySchema = Joi.object({
   code: stringOrNull().max(50).optional().messages({
     'string.max': 'code must not exceed 50 characters',
   }),
-  city_id: uuidSchema.optional().messages({
-    'string.guid': 'city_id must be a valid UUID',
+  city_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'city_id must be a number',
   }),
-  country_id: uuidSchema.optional().messages({
-    'string.guid': 'country_id must be a valid UUID',
+  country_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'country_id must be a number',
   }),
-  timezone_id: uuidSchema.optional().messages({
-    'string.guid': 'timezone_id must be a valid UUID',
+  timezone_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'timezone_id must be a number',
   }),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+  tax_type_id: Joi.array().items(numberSchema).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
   }),
@@ -150,8 +152,8 @@ export const createLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
-          'string.guid': 'ticket_class_id must be a valid UUID',
+        ticket_class_id: numberSchema.required().messages({
+          'number.base': 'ticket_class_id must be a number',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
           'number.base': 'fixed_capacity must be a number',
@@ -171,7 +173,7 @@ export const createLocationBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateLocationBodySchema = Joi.object({
-  business_unit_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
   name: Joi.string().min(3).max(255).optional().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -180,21 +182,21 @@ export const updateLocationBodySchema = Joi.object({
   code: stringOrNull().max(50).optional().messages({
     'string.max': 'code must not exceed 50 characters',
   }),
-  city_id: uuidSchema.optional().messages({
-    'string.guid': 'city_id must be a valid UUID',
+  city_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'city_id must be a number',
   }),
-  country_id: uuidSchema.optional().messages({
-    'string.guid': 'country_id must be a valid UUID',
+  country_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'country_id must be a number',
   }),
-  timezone_id: uuidSchema.optional().messages({
-    'string.guid': 'timezone_id must be a valid UUID',
+  timezone_id: numberSchema.allow(null).optional().messages({
+    'number.base': 'timezone_id must be a number',
   }),
   latitude: decimalSchema.optional(),
   longitude: decimalSchema.optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+  tax_type_id: Joi.array().items(numberSchema).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
   }),
@@ -228,8 +230,8 @@ export const updateLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
-          'string.guid': 'ticket_class_id must be a valid UUID',
+        ticket_class_id: numberSchema.optional().messages({
+          'number.base': 'ticket_class_id must be a number',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
           'number.base': 'fixed_capacity must be a number',
