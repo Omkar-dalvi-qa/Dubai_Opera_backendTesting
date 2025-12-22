@@ -687,4 +687,27 @@ export class MenusService {
 
     return menuGroups;
   }
+
+  // Get active languages for language switcher
+  async getActiveLanguages() {
+    const languages = await prisma.languages.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        is_translated: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        is_active: true,
+        is_translated: true,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    return languages;
+  }
 }
