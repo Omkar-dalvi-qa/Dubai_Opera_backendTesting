@@ -51,7 +51,7 @@ export interface ApplicabilityRule {
   product_id?: number | null;
   ticket_type_id?: number | null;
   ticket_class_id?: number | null;
-  sale_channel_type_id?: number | null;
+  sale_channel_id?: number | null;
 }
 
 export interface UsageLimits {

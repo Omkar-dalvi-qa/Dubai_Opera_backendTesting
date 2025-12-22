@@ -107,6 +107,7 @@ export class VoucherPromotionController {
 
       res.success(voucher, 'Voucher promotion created successfully', 201);
     } catch (error: any) {
+      console.log(error);
       res.fail(error.message || 'Failed to create voucher promotion', 500);
     }
   }
@@ -147,6 +148,7 @@ export class VoucherPromotionController {
 
       res.success(voucher, 'Voucher promotion updated successfully');
     } catch (error: any) {
+      console.log(error);
       res.fail(error.message || 'Failed to update voucher promotion', 500);
     }
   }
@@ -160,6 +162,7 @@ export class VoucherPromotionController {
 
       res.success(null, 'Voucher promotion deleted successfully');
     } catch (error: any) {
+      console.log(error);
       res.fail(error.message || 'Failed to delete voucher promotion', 500);
     }
   }

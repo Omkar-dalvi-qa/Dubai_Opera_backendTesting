@@ -120,13 +120,13 @@ export function mapApplicabilityRules(
     product_id?: number | null;
     ticket_type_id?: number | null;
     ticket_class_id?: number | null;
-    sale_channel_type_id?: number | null;
+    sale_channel_id?: number | null;
   }>,
   organizationId: number,
 ): Array<{
   organization_id: number;
   business_unit_id: number | null;
-  sale_channel_type_id: number | null;
+  sale_channel_id: number | null;
   product_id: number | null;
   ticket_type_id: number | null;
   ticket_class_id: number | null;
@@ -134,7 +134,7 @@ export function mapApplicabilityRules(
   return applicabilityRules.map(rule => ({
     organization_id: organizationId,
     business_unit_id: rule.business_unit_id || null,
-    sale_channel_type_id: rule.sale_channel_type_id || null,
+    sale_channel_id: rule.sale_channel_id || null,
     product_id: rule.product_id || null,
     ticket_type_id: rule.ticket_type_id || null,
     ticket_class_id: rule.ticket_class_id || null,

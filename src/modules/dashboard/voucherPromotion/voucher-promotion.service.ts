@@ -375,7 +375,7 @@ export class VoucherPromotionService {
     // Return applicability rules as-is since each rule now has single values
     return applicabilities.map(app => ({
       business_unit_id: app.business_unit_id,
-      sale_channel_type_id: app.sale_channel_type_id,
+      sale_channel_id: app.sale_channel_id,
       product_id: app.product_id,
       ticket_type_id: app.ticket_type_id,
       ticket_class_id: app.ticket_class_id,
@@ -592,7 +592,7 @@ export class VoucherPromotionService {
 
     // Validate sale channel types (only if provided)
     const saleChannelTypeIds = (applicability || [])
-      .map(app => app.sale_channel_type_id)
+      .map(app => app.sale_channel_id)
       .filter((id): id is number => id !== null && id !== undefined);
 
     const uniqueSaleChannelTypeIds = [...new Set(saleChannelTypeIds)];
@@ -681,7 +681,7 @@ export class VoucherPromotionService {
             voucher_id: newVoucher.id,
             organization_id: rule.organization_id,
             business_unit_id: rule.business_unit_id,
-            sale_channel_type_id: rule.sale_channel_type_id,
+            sale_channel_id: rule.sale_channel_id,
             product_id: rule.product_id,
             ticket_type_id: rule.ticket_type_id,
             ticket_class_id: rule.ticket_class_id,
@@ -1059,7 +1059,7 @@ export class VoucherPromotionService {
               voucher_id: id,
               organization_id: rule.organization_id,
               business_unit_id: rule.business_unit_id,
-              sale_channel_type_id: rule.sale_channel_type_id,
+              sale_channel_id: rule.sale_channel_id,
               product_id: rule.product_id,
               ticket_type_id: rule.ticket_type_id,
               ticket_class_id: rule.ticket_class_id,

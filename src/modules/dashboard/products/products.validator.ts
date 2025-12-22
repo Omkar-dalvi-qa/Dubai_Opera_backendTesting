@@ -191,7 +191,9 @@ export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
   description: stringOrNull(1000).optional(),
   shortDescription: stringOrNull(500).optional(),
-  base_price_card_id: Joi.string().uuid().optional(),
+  base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'base_price_card_id must be a number',
+  }),
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
@@ -220,9 +222,15 @@ export const updateProductBodySchema = Joi.object({
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
-  business_unit_id: Joi.string().uuid().allow(null).optional(),
-  location_id: Joi.string().uuid().allow(null).optional(),
-  sub_location_id: Joi.string().uuid().allow(null).optional(),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
+  location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'location_id must be a number',
+  }),
+  sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sub_location_id must be a number',
+  }),
 })
   .min(1)
   .messages({

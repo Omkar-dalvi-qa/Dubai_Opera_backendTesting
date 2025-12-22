@@ -39,7 +39,9 @@ export const createPricingRuleBodySchema = Joi.object({
   }),
   validFrom: Joi.string().optional(),
   validTo: Joi.string().optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
+  time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'time_slot_range_id must be a number',
+  }),
   sale_channel_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sale_channel_id must be a number',
   }),
@@ -65,7 +67,9 @@ export const updatePricingRuleBodySchema = Joi.object({
   }),
   validFrom: Joi.string().optional(),
   validTo: Joi.string().optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
+  time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'time_slot_range_id must be a number',
+  }),
   sale_channel_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sale_channel_id must be a number',
   }),
