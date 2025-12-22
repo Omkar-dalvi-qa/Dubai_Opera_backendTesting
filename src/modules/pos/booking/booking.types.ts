@@ -43,8 +43,6 @@ export interface ReservationItem {
     name: string;
     code: string;
     symbol: string;
-    has_time_slots: boolean;
-    has_addons: boolean;
   };
   quantity: number;
   is_deleted: boolean;

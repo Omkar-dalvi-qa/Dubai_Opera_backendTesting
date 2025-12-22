@@ -183,6 +183,15 @@ export const createUserBodySchema = Joi.object({
     'object.base': 'meta must be an object',
   }),
   expertise: Joi.array().optional(),
+  data_scope: Joi.array()
+    .items(
+      Joi.object({
+        business_unit: numberSchema.required(),
+        location: numberSchema.optional().allow(null),
+        sub_location: numberSchema.optional().allow(null),
+      }),
+    )
+    .optional(),
 }).options({ abortEarly: false });
 
 export const updateUserBodySchema = Joi.object({
@@ -240,8 +249,8 @@ export const updateUserBodySchema = Joi.object({
     .items(
       Joi.object({
         business_unit: numberSchema.required(),
-        location: numberSchema.required(),
-        sub_location: numberSchema.required(),
+        location: numberSchema.optional().allow(null),
+        sub_location: numberSchema.optional().allow(null),
       }),
     )
     .optional(),
