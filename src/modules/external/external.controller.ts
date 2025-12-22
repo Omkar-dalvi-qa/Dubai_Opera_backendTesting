@@ -33,7 +33,7 @@ export class ExternalController {
       const { business_unit_id } = req.params as { business_unit_id: string };
       const { data, total } = await externalService.getProductsByBusinessUnitForDistributor(
         req,
-        business_unit_id,
+        Number(business_unit_id),
       );
       res.success({ data, total }, 'Products fetched successfully');
     } catch (error) {

@@ -28,13 +28,13 @@ export interface ExternalProductsResponse {
 
 // Lightweight schedule summary used by GET /external/schedules
 export interface ExternalScheduleSummary {
-  id: string;
-  business_unit_id: string;
-  sale_channel_id?: string;
+  id: number;
+  business_unit_id: number;
+  sale_channel_id?: number;
   product_id: number;
   date: Date;
   days_of_week: string;
-  time_slots: string;
+  time_slots: number;
   pricing_rule_id?: number;
   is_active: boolean;
   created_at: Date;
@@ -45,7 +45,7 @@ export interface ExternalScheduleSummary {
     description?: string;
   };
   product_time_slot: {
-    id: string;
+    id: number;
     time_slot_range: {
       id: number;
       start_time: string | null;
@@ -53,15 +53,15 @@ export interface ExternalScheduleSummary {
     };
   };
   business_unit: {
-    id: string;
+    id: number;
     name: string;
   };
   sale_channel?: {
-    id: string;
+    id: number;
     name: string;
   };
   price_card?: {
-    id: string;
+    id: number;
     name: string;
     color: string;
   } | null;
@@ -70,18 +70,18 @@ export interface ExternalScheduleSummary {
 // Detailed schedule used by GET /external/schedules/date/:date/product/:product_id
 // Response is flattened per ticket type + class with shared time_slot_range list
 export interface ExternalScheduleDetail {
-  business_unit_id: string;
-  sale_channel_id: string; // comma-separated sale channel IDs
+  business_unit_id: number;
+  sale_channel_id: number; // comma-separated sale channel IDs
   sales_channels: string[]; // sale channel names, e.g. ["web", "pos"]
   product_id: number;
   date: Date;
   days_of_week: string;
   product_data: Array<{
-    price_card_id: string;
+    price_card_id: number;
     ticket_class: string;
-    ticket_class_id: string;
+    ticket_class_id: number;
     ticket_type: string;
-    ticket_type_id: string;
+    ticket_type_id: number;
     ticketPrice: number;
     time_slot_range: Array<{
       id: number;
@@ -108,7 +108,7 @@ export interface GetSchedulesQuery {
 }
 
 export interface ExternalBusinessUnit {
-  id: string;
+  id: number;
   name: string;
   code: string | null;
   registration_number: string | null;
@@ -136,20 +136,20 @@ export interface ExternalReserveAddon {
 
 export interface ExternalReserveItem {
   date: string; // YYYY-MM-DD
-  category_id?: string | null;
+  category_id?: number | null;
   product_id: number;
   ticket_class: {
-    id: string;
+    id: number;
     name: string;
   };
   ticket_type: {
-    id: string;
+    id: number;
     name: string;
   };
   price: number;
   selcted_addons?: ExternalReserveAddon[]; // note: external field name (typo kept for compatibility)
   quantity: number;
-  schedule_id: string;
+  schedule_id: number;
 }
 
 export interface ExternalReservePayload {

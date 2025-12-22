@@ -3,12 +3,12 @@ import { prisma } from '@/config/prisma';
 
 export interface ExternalRequest extends Request {
   distributor?: {
-    id: string;
+    id: number;
     name: string;
     settings: {
-      business_unit_id: string;
+      business_unit_id: number;
       product_id: number;
-      sale_channel_id: string;
+      sale_channel_id: number;
     }[];
   };
 }

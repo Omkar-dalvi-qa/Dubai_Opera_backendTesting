@@ -87,7 +87,7 @@ export class ExternalService {
 
   async getProductsByBusinessUnitForDistributor(
     req: ExternalRequest,
-    businessUnitId: string | undefined,
+    businessUnitId: number | undefined,
   ): Promise<ExternalProductsResponse> {
     if (!req.distributor) {
       throw new Error('Distributor not authenticated');
@@ -465,7 +465,7 @@ export class ExternalService {
 
     // Resolve sale channel IDs and names from the schedules we actually found
     const uniqueSaleChannelIds = Array.from(
-      new Set(schedules.map(s => s.sale_channel_id).filter((id): id is string => !!id)),
+      new Set(schedules.map(s => s.sale_channel_id).filter((id): id is number => !!id)),
     );
     const sale_channel_id = uniqueSaleChannelIds.join(',');
 
@@ -531,7 +531,7 @@ export class ExternalService {
 
     const externalDetail: ExternalScheduleDetail = {
       business_unit_id: baseSchedule.business_unit_id,
-      sale_channel_id,
+      sale_channel_id: Number(sale_channel_id),
       sales_channels,
       product_id: baseSchedule.product_id,
       date: baseSchedule.date,
@@ -553,9 +553,9 @@ export class ExternalService {
 
     const { settings } = req.distributor;
 
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
-    const allowedSaleChannelIds = [...new Set(settings.map(s => s.sale_channel_id))];
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => Number(s.business_unit_id)))];
+    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))];
+    const allowedSaleChannelIds = [...new Set(settings.map(s => Number(s.sale_channel_id)))];
 
     if (
       !allowedBusinessUnitIds.length ||
@@ -570,7 +570,7 @@ export class ExternalService {
     // Derive organization from the first allowed business unit
     const businessUnit = await prisma.business_unit.findFirst({
       where: {
-        id: { in: allowedBusinessUnitIds },
+        id: { in: allowedBusinessUnitIds.map(Number) },
         is_deleted: false,
         is_active: true,
       },
@@ -614,9 +614,9 @@ export class ExternalService {
       phone: '',
       // Mark as external distributor reservation
       source: 'EXTERNAL',
-      external_distributor_id: req.distributor.id,
+      external_distributor_id: Number(req.distributor.id),
       reservation_items: payload.reservation_items.map(item => ({
-        product_id: String(item.product_id),
+        product_id: Number(item.product_id),
         schedule_id: item.schedule_id,
         name: '',
         description: null,
@@ -633,7 +633,7 @@ export class ExternalService {
         price: item.price,
         images: [],
         currency: {
-          id: '',
+          id: 0,
           name: '',
           code: '',
           symbol: '',

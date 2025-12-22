@@ -243,7 +243,7 @@ export class TerminalService {
         // Validate devices if provided
         if (devices && devices.length > 0) {
             // Verify all devices exist
-            const deviceIds = [...new Set(devices.map((d) => d.device_id))];
+            const deviceIds = [...new Set(devices.map((d) => Number(d.device_id)))];
             const existingDevices = await prisma.device.findMany({
                 where: {
                     id: { in: deviceIds },
@@ -256,7 +256,7 @@ export class TerminalService {
             }
 
             // Verify all device types exist
-            const deviceTypeIds = [...new Set(devices.map((d) => d.device_type_id))];
+            const deviceTypeIds = [...new Set(devices.map((d) => Number(d.device_type_id)))];
             const existingDeviceTypes = await prisma.device_type.findMany({
                 where: {
                     id: { in: deviceTypeIds },
@@ -272,7 +272,7 @@ export class TerminalService {
             const primaryDevicesByType = devices
                 .filter((d) => d.is_primary)
                 .reduce((acc, d) => {
-                    acc[d.device_type_id] = (acc[d.device_type_id] || 0) + 1;
+                    acc[Number(d.device_type_id)] = (acc[Number(d.device_type_id)] || 0) + 1;
                     return acc;
                 }, {} as Record<number, number>);
 
@@ -300,8 +300,8 @@ export class TerminalService {
                 terminalDevices: devices
                     ? {
                         create: devices.map((device) => ({
-                            device_id: device.device_id,
-                            device_type_id: device.device_type_id,
+                            device_id: Number(device.device_id),
+                            device_type_id: Number(device.device_type_id),
                             is_primary: device.is_primary ?? false,
                             sort_order: device.sort_order ?? 0,
                             is_active: device.is_active ?? true,

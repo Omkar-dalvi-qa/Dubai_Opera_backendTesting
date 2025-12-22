@@ -82,15 +82,7 @@ export const getAllVoucherPromotionsQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
-// Applicability Rule Schema
-const numberSchema = Joi.number()
-  .integer()
-  .positive()
-  .messages({
-    'number.base': 'must be a number',
-    'number.integer': 'must be an integer',
-    'number.positive': 'must be positive',
-  });
+
 
 const nullableNumberSchema = Joi.number()
   .integer()
