@@ -73,44 +73,12 @@ export class ScheduleService {
     let formattedSchedules = paginatedSchedules.map(schedule => {
       return {
         id: schedule.id,
-        date: formatDate(schedule.date, dateFormat ?? 'DD/MM/YYYY'),
+        date: formatDate(schedule.date, dateFormat ?? 'dd/MM/yyyy'),
         day_of_week: schedule.days_of_week,
       };
     });
 
-    // let actualTotalCount = totalCount;
-
-    // If no schedules, add dummy data
-    // if (formattedSchedules.length === 0 && totalCount === 0) {
-    //   const today = new Date();
-    //   const endDate = new Date(today);
-    //   endDate.setDate(today.getDate() + 90);
-
-    //   // Generate all dummy dates
-    //   const allDummyDates: Array<{ id: string; date: Date; day_of_week: string }> = [];
-    //   for (let date = new Date(today); date <= endDate; date.setDate(date.getDate() + 1)) {
-    //     allDummyDates.push({
-    //       id: `dummy-schedule-${date.getTime()}`,
-    //       date: new Date(date),
-    //       day_of_week: date.toLocaleDateString('en-US', { weekday: 'long' }),
-    //     });
-    //   }
-
-    //   // Apply pagination to dummy data
-    //   const startIndex = (page - 1) * limit;
-    //   const endIndex = startIndex + limit;
-    //   const paginatedDummyDates = allDummyDates.slice(startIndex, endIndex);
-
-    //   formattedSchedules = paginatedDummyDates.map(item => ({
-    //     id: item.id,
-    //     date: formatDate(item.date, dateFormat ?? 'DD/MM/YYYY'),
-    //     day_of_week: item.day_of_week,
-    //   }));
-
-    //   // Calculate total pages based on dummy data (90 days)
-    //   actualTotalCount = allDummyDates.length;
-    //   totalPages = Math.ceil(actualTotalCount / limit);
-    // }
+    
 
     return {
       schedules: formattedSchedules,
