@@ -15,7 +15,7 @@ export interface UpsertReservationPayload {
   reservation_items: ReservationItem[];
   // External distributor fields (optional)
   source?: 'DIRECT' | 'EXTERNAL';
-  external_distributor_id?: string;
+  external_distributor_id?: number;
 }
 
 export interface Addon {

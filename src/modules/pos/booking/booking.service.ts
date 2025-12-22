@@ -3,7 +3,9 @@ import { payment_status, reservation_status, TaxType, VenueType } from '@prisma/
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
-import { formatDate } from '@/utils/commonFunctions';
+import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import bcrypt from 'bcryptjs';
+import { UserDataScope } from '@/types';
 
 const getLeafVenue = (
   businessUnitId: number | null,
@@ -1367,7 +1369,74 @@ export class BookingService {
     return transformedReservation;
   }
 
-  async voidTransaction(transactionId: number): Promise<any> {
+  async voidTransactionBak(transactionId: number): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction not found');
+    }
+
+    await prisma.transaction_master.update({
+      where: { id: transactionId },
+      data: {
+        payment_status: payment_status.VOID,
+      },
+    });
+
+    return {
+      message: 'Transaction voided successfully',
+    };
+  }
+
+  async voidTransaction(
+    transactionId: number,
+    user: AuthenticatedRequest['user'],
+    supervisor: {
+      username: string;
+      password: string;
+    },
+  ): Promise<any> {
+    const posUserToken = user.token_record;
+
+    const supervisorUser = await prisma.users.findFirst({
+      where: {
+        username: supervisor.username,
+        // password_hash: supervisor.password,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    if (!supervisorUser) {
+      throw new Error('Supervisor not found');
+    }
+    const isPasswordValid = await bcrypt.compare(supervisor.password, supervisorUser.password_hash);
+    if (!isPasswordValid) {
+      throw new Error('Invalid supervisor password');
+    }
+
+    const supervisorDataScope: UserDataScope | null = await checkUserDataScope(supervisorUser.id);
+    if (!supervisorDataScope) {
+      throw new Error('Supervisor is not assigned to any organization');
+    }
+
+    const isAllowed =
+      (posUserToken.business_unit_id &&
+        supervisorDataScope.business_unit.includes(posUserToken.business_unit_id)) ||
+      (posUserToken.location_id &&
+        supervisorDataScope.location.includes(posUserToken.location_id)) ||
+      (posUserToken.sub_location_id &&
+        supervisorDataScope.sub_location.includes(posUserToken.sub_location_id));
+
+    if (!isAllowed) {
+      throw new Error('Supervisor is not allowed to void this transaction');
+    }
+
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transactionId,

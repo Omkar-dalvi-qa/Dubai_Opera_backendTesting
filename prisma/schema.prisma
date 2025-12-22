@@ -569,6 +569,7 @@ model users {
   password_hash            String
   is_verified              Boolean                      @default(false)
   is_pos_user              Boolean                      @default(false)
+  is_supervisor            Boolean                      @default(false)
   meta                     Json?
   last_login               DateTime?
   gender_id                Int?
@@ -1738,7 +1739,7 @@ model reservation {
   grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
   source                   SourceEnum @default(DIRECT)
-  external_distributor_id String?
+  external_distributor_id Int?
   external_distributor   distributor? @relation(fields: [external_distributor_id], references: [id])
 
   is_active  Boolean @default(true)
