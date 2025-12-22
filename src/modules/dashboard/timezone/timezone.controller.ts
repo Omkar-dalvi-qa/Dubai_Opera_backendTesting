@@ -35,7 +35,7 @@ export class TimezoneController {
   async getTimezoneById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const timezone = await timezoneService.getTimezoneById(String(id));
+      const timezone = await timezoneService.getTimezoneById(Number(id));
       res.success(timezone, 'Timezone found successfully');
     } catch (error) {
       console.log('getTimezoneById error:', error);
@@ -58,7 +58,7 @@ export class TimezoneController {
     try {
       const { id } = req.params;
       const timezoneData: UpdateTimezonePayload = req.body;
-      const timezone = await timezoneService.updateTimezone(String(id), timezoneData);
+      const timezone = await timezoneService.updateTimezone(Number(id), timezoneData);
       res.success(timezone, 'Timezone updated successfully');
     } catch (error) {
       console.log('updateTimezone error:', error);
@@ -69,7 +69,7 @@ export class TimezoneController {
   async deleteTimezone(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const timezone = await timezoneService.deleteTimezone(String(id));
+      const timezone = await timezoneService.deleteTimezone(Number(id));
       res.success(timezone, 'Timezone deleted successfully');
     } catch (error) {
       console.log('deleteTimezone error:', error);

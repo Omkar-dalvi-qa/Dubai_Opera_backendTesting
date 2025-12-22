@@ -1,9 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
-});
-
 export const getAllExpertisesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
@@ -49,10 +45,11 @@ export const getAllExpertisesQuerySchema = Joi.object({
 });
 
 export const expertiseIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
-    'any.required': 'expertise id is required',
-    'string.empty': 'expertise id cannot be empty',
-    'alternatives.match': 'expertise id must be a valid UUID or "new"',
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 });
 

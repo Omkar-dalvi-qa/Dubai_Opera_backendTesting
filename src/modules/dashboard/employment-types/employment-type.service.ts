@@ -13,7 +13,7 @@ export class EmploymentTypeService {
     updated_at: true,
   };
 
-  async getAllEmploymentTypes(query: any, organization_id: string) {
+  async getAllEmploymentTypes(query: any, organization_id: number) {
     const { skip, take } = getPaginationOptions(query, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -129,28 +129,25 @@ export class EmploymentTypeService {
     return { employmentTypes: dataToSend, total };
   }
 
-  async getEmploymentTypeById(id: string, organization_id: string) {
-    let employmentType = {};
-    if (id !== 'new') {
-      const employmentTypeData = await prisma.employment_type.findFirst({
-        where: { id, organization_id, is_deleted: false },
-      });
+  async getEmploymentTypeById(id: number, organization_id: number) {
+    const employmentTypeData = await prisma.employment_type.findFirst({
+      where: { id, organization_id, is_deleted: false },
+    });
 
-      if (!employmentTypeData) {
-        throw new Error('Employment type not found');
-      }
-
-      employmentType = {
-        name: employmentTypeData.name,
-        description: employmentTypeData.description,
-        is_active: employmentTypeData.is_active,
-      };
+    if (!employmentTypeData) {
+      throw new Error('Employment type not found');
     }
+
+    const employmentType = {
+      name: employmentTypeData.name,
+      description: employmentTypeData.description,
+      is_active: employmentTypeData.is_active,
+    };
 
     return employmentType;
   }
 
-  async createEmploymentType(payload: CreateEmploymentTypePayload, organization_id: string) {
+  async createEmploymentType(payload: CreateEmploymentTypePayload, organization_id: number) {
     const { name, description, is_active } = payload;
 
     // Check if employment type with same name exists in the organization
@@ -179,7 +176,7 @@ export class EmploymentTypeService {
     return newEmploymentType;
   }
 
-  async updateEmploymentType(id: string, payload: UpdateEmploymentTypePayload, organization_id: string) {
+  async updateEmploymentType(id: number, payload: UpdateEmploymentTypePayload, organization_id: number) {
     const { name, description, is_active } = payload;
 
     const existingEmploymentType = await prisma.employment_type.findFirst({
@@ -234,7 +231,7 @@ export class EmploymentTypeService {
     return employmentTypeResponse;
   }
 
-  async deleteEmploymentType(id: string, organization_id: string) {
+  async deleteEmploymentType(id: number, organization_id: number) {
     const existingEmploymentType = await prisma.employment_type.findFirst({
       where: { id, organization_id, is_deleted: false },
     });

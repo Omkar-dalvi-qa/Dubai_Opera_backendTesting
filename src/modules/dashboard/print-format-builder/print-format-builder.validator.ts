@@ -6,8 +6,8 @@ export const createPrintFormatBuilderBodySchema = Joi.object({
     'string.min': 'Name is required',
     'string.max': 'Name is too long',
   }),
-  business_unit_id: Joi.string().uuid().optional().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
   }),
   html_content: Joi.string().optional().allow(null),
   pdf_content: Joi.string().optional().allow(null),
@@ -20,8 +20,8 @@ export const updatePrintFormatBuilderBodySchema = Joi.object({
     'string.min': 'Name is required',
     'string.max': 'Name is too long',
   }),
-  business_unit_id: Joi.string().uuid().optional().allow(null).messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
   }),
   html_content: Joi.string().optional().allow(null),
   pdf_content: Joi.string().optional().allow(null),
@@ -36,9 +36,11 @@ export const updatePrintFormatBuilderBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const printFormatBuilderIdParamsSchema = Joi.object({
-  id: Joi.string().uuid().required().messages({
-    'string.guid': 'Invalid ID format',
-    'any.required': 'Print format builder ID is required',
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 }).options({ abortEarly: false });
 

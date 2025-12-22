@@ -1,7 +1,7 @@
 import { SupportTicketPriority, SupportTicketStatus } from "@prisma/client";
 
 export interface support_ticketsCreateInput {
-    userId: string;
+    userId: number;
     title: string;
     description: string;
     status: SupportTicketStatus;

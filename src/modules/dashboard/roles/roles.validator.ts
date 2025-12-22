@@ -1,13 +1,14 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
+});
 
-const optionalUuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
+const optionalNumberSchema = Joi.number()
+  .integer()
+  .positive()
   .allow(null, '')
   .custom(value => {
     if (value === '') {
@@ -16,7 +17,9 @@ const optionalUuidSchema = Joi.string()
     return value;
   })
   .messages({
-    'string.guid': 'must be a valid UUID',
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
   });
 
 const descriptionSchema = Joi.string()
@@ -58,27 +61,24 @@ export const getAllRolesQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  organization_id: optionalUuidSchema.optional().messages({
-    'string.guid': 'organization_id must be a valid UUID',
+  organization_id: optionalNumberSchema.optional().messages({
+    'number.base': 'organization_id must be a number',
   }),
 }).options({ abortEarly: false });
 
 export const roleIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'role id is required',
-      'string.empty': 'role id cannot be empty',
-      'alternatives.match': 'role id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const createRoleBodySchema = Joi.object({
-  organization_id: optionalUuidSchema.optional(),
+  organization_id: optionalNumberSchema.optional().messages({
+    'number.base': 'organization_id must be a number',
+  }),
   name: Joi.string().min(3).max(100).required().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -93,8 +93,8 @@ export const createRoleBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateRoleBodySchema = Joi.object({
-  organization_id: optionalUuidSchema.optional().messages({
-    'string.guid': 'organization_id must be a valid UUID',
+  organization_id: optionalNumberSchema.optional().messages({
+    'number.base': 'organization_id must be a number',
   }),
   name: Joi.string().min(3).max(100).optional().messages({
     'string.base': 'name must be a string',

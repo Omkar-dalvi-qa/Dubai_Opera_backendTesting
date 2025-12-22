@@ -1,6 +1,6 @@
 export interface BusinessUnit {
-  id: string;
-  organization_id: string;
+  id: number;
+  organization_id: number;
   name: string;
   code: string | null;
   description: string | null;
@@ -21,15 +21,15 @@ export interface CreateBusinessUnitPayload {
   code?: string | null;
   description?: string | null;
   address_line1?: string | null;
-  city_id?: string | null;
-  country_id?: string | null;
-  timezone_id?: string | null;
+  city_id?: number | null;
+  country_id?: number | null;
+  timezone_id?: number | null;
   phone_primary?: string | null;
   phone_country_code?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
-  roles: string[];
-  tax_type_id?: string[];
+  roles: number[];
+  tax_type_id?: number[];
 
   // new keys
   logo_url?: string | null;
@@ -40,7 +40,7 @@ export interface CreateBusinessUnitPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id: string;
+    ticket_class_id: number;
     fixed_capacity?: number;
     is_active: boolean;
   }[];
@@ -51,15 +51,15 @@ export interface UpdateBusinessUnitPayload {
   code?: string | null;
   description?: string | null;
   address_line1?: string | null;
-  city_id?: string | null;
-  country_id?: string | null;
-  timezone_id?: string | null;
+  city_id?: number | null;
+  country_id?: number | null;
+  timezone_id?: number | null;
   phone_primary?: string | null;
   phone_country_code?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
-  roles: string[];
-  tax_type_id?: string[];
+  roles: number[];
+  tax_type_id?: number[];
   logo_url?: string | null;
   registration_number?: string | null;
   email_primary?: string | null;
@@ -68,7 +68,7 @@ export interface UpdateBusinessUnitPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id?: string;
+    ticket_class_id?: number;
     fixed_capacity?: number;
     is_active?: boolean;
   }[];

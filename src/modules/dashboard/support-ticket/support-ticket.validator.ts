@@ -29,12 +29,13 @@ export const updateSupportTicketSchema = Joi.object({
 }).unknown(true);
 
 export const idParamsSchema = Joi.object({
-    id: Joi.string().uuid({ version: 'uuidv4' })
+    id: Joi.number().integer().positive()
         .required()
         .messages({
-            'string.guid': 'id must be a valid UUID',
+            'number.base': 'id must be a number',
+            'number.integer': 'id must be an integer',
+            'number.positive': 'id must be positive',
             'any.required': 'id is required',
-            'string.empty': 'id cannot be empty',
         }),
 });
 
@@ -76,5 +77,10 @@ export const getAllSupportTicketsQuerySchema = Joi.object({
 })
 
 export const assignTicketSchema = Joi.object({
-    assigned_user_id: Joi.string().uuid({ version: 'uuidv4' }).required(),
+    assigned_user_id: Joi.number().integer().positive().required().messages({
+        'number.base': 'assigned_user_id must be a number',
+        'number.integer': 'assigned_user_id must be an integer',
+        'number.positive': 'assigned_user_id must be positive',
+        'any.required': 'assigned_user_id is required',
+    }),
 }).unknown(true);

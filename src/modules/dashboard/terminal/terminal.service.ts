@@ -11,7 +11,7 @@ export class TerminalService {
             query,
             searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'serial_number' }],
             filterFields: [
-                { key: 'sub_location_id', field: 'sub_location_id', type: 'string' },
+                { key: 'sub_location_id', field: 'sub_location_id', type: 'number' },
                 { key: 'status', field: 'status', type: 'string' },
                 { key: 'is_active', field: 'is_active', type: 'boolean' },
                 { key: 'created_at_min', field: 'created_at', type: 'date' },
@@ -149,56 +149,51 @@ export class TerminalService {
         return { terminals: dataToSend, total };
     }
 
-    async getTerminalById(id: string) {
-        let terminal = {};
-        if (id !== 'new') {
-            const terminalData = await prisma.terminal.findFirst({
-                where: { id, is_deleted: false },
-                include: {
-                    sub_location: {
-                        select: {
-                            id: true,
-                            name: true,
-                        },
-                    },
-                    terminalDevices: {
-                        where: { is_deleted: false },
-                        include: {
-                            device_type: {
-                                select: {
-                                    id: true,
-                                    name: true,
-                                    code: true,
-                                },
-                            },
-                            device: {
-                                select: {
-                                    id: true,
-                                    name: true,
-                                    code: true,
-                                    vendor: true,
-                                    model_number: true,
-                                    supports_print: true,
-                                    supports_scan: true,
-                                    config: true,
-                                },
-                            },
-                        },
-                        orderBy: {
-                            sort_order: 'asc',
-                        },
+    async getTerminalById(id: number) {
+        const terminalData = await prisma.terminal.findFirst({
+            where: { id, is_deleted: false },
+            include: {
+                sub_location: {
+                    select: {
+                        id: true,
+                        name: true,
                     },
                 },
-            });
+                terminalDevices: {
+                    where: { is_deleted: false },
+                    include: {
+                        device_type: {
+                            select: {
+                                id: true,
+                                name: true,
+                                code: true,
+                            },
+                        },
+                        device: {
+                            select: {
+                                id: true,
+                                name: true,
+                                code: true,
+                                vendor: true,
+                                model_number: true,
+                                supports_print: true,
+                                supports_scan: true,
+                                config: true,
+                            },
+                        },
+                    },
+                    orderBy: {
+                        sort_order: 'asc',
+                    },
+                },
+            },
+        });
 
-            if (!terminalData) {
-                throw new Error('Terminal not found');
-            }
-
-            terminal = terminalData;
+        if (!terminalData) {
+            throw new Error('Terminal not found');
         }
 
-        return terminal;
+        return terminalData;
     }
 
     async createTerminal(payload: CreateTerminalPayload) {
@@ -279,7 +274,7 @@ export class TerminalService {
                 .reduce((acc, d) => {
                     acc[d.device_type_id] = (acc[d.device_type_id] || 0) + 1;
                     return acc;
-                }, {} as Record<string, number>);
+                }, {} as Record<number, number>);
 
             const duplicatePrimaries = Object.entries(primaryDevicesByType).filter(([_, count]) => count > 1);
             if (duplicatePrimaries.length > 0) {
@@ -355,7 +350,7 @@ export class TerminalService {
         return newTerminal;
     }
 
-    async updateTerminal(id: string, payload: UpdateTerminalPayload) {
+    async updateTerminal(id: number, payload: UpdateTerminalPayload) {
         const existingTerminal = await prisma.terminal.findFirst({
             where: {
                 id,
@@ -443,7 +438,7 @@ export class TerminalService {
                 .reduce((acc, d) => {
                     acc[d.device_type_id] = (acc[d.device_type_id] || 0) + 1;
                     return acc;
-                }, {} as Record<string, number>);
+                }, {} as Record<number, number>);
 
             const duplicatePrimaries = Object.entries(primaryDevicesByType).filter(([_, count]) => count > 1);
             if (duplicatePrimaries.length > 0) {
@@ -563,7 +558,7 @@ export class TerminalService {
         return terminalResponse;
     }
 
-    async deleteTerminal(id: string) {
+    async deleteTerminal(id: number) {
         const existingTerminal = await prisma.terminal.findFirst({
             where: { id, is_deleted: false },
         });
@@ -586,7 +581,7 @@ export class TerminalService {
      * Process heartbeat from terminal
      * Updates last_sync_at and status
      */
-    async processHeartbeat(terminal_id: string, status?: string, ip_address?: string, metadata?: any) {
+    async processHeartbeat(terminal_id: number, status?: string, ip_address?: string, metadata?: any) {
         // Find terminal
         const terminal = await prisma.terminal.findFirst({
             where: {

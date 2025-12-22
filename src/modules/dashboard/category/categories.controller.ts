@@ -49,7 +49,7 @@ export class CategoryController {
   async getCategoryById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const category = await categoryService.getCategoryById(String(id));
+      const category = await categoryService.getCategoryById(Number(id));
       res.success(category, 'Category found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -70,7 +70,7 @@ export class CategoryController {
     try {
       const { id } = req.params;
       const payload: UpdateCategoryPayload = req.body;
-      const category = await categoryService.updateCategory(String(id), payload);
+      const category = await categoryService.updateCategory(Number(id), payload);
       res.success(category, 'Category updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -80,7 +80,7 @@ export class CategoryController {
   async deleteCategory(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const category = await categoryService.deleteCategory(String(id));
+      const category = await categoryService.deleteCategory(Number(id));
       res.success(category, 'Category deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

@@ -29,7 +29,7 @@ export class TicketClassController {
           is_all: Boolean(is_all),
           sort: String(sort),
           is_limited: Boolean(is_limited),
-          business_unit_id: business_unit_id ? String(business_unit_id) : null,
+          business_unit_id: business_unit_id ? Number(business_unit_id) : null,
         },
         organization_id,
       );
@@ -55,7 +55,7 @@ export class TicketClassController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketClass = await ticketClassService.getTicketClassById(String(id), organization_id);
+      const ticketClass = await ticketClassService.getTicketClassById(Number(id), organization_id);
       res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -79,7 +79,7 @@ export class TicketClassController {
       const payload: UpdateTicketClassPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.updateTicketClass(
-        String(id),
+        Number(id),
         payload,
         organization_id,
       );
@@ -93,7 +93,7 @@ export class TicketClassController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketClass = await ticketClassService.deleteTicketClass(String(id), organization_id);
+      const ticketClass = await ticketClassService.deleteTicketClass(Number(id), organization_id);
       res.success(ticketClass, 'Ticket class deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -111,7 +111,7 @@ export class TicketClassController {
       }
 
       const ticketClasses = await ticketClassService.getTicketClassesByTicketType(
-        String(ticket_type_id),
+        Number(ticket_type_id),
         organization_id,
       );
       res.success(ticketClasses, 'Ticket classes fetched successfully');

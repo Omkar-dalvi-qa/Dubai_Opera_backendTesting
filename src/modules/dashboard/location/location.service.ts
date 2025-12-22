@@ -35,7 +35,7 @@ export class LocationService {
       searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'city' }, { field: 'country' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'business_unit_id', field: 'business_unit_id', type: 'string' },
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
@@ -196,12 +196,9 @@ export class LocationService {
     return { locations: dataToSend, total };
   }
 
-  async getLocationById(id: string) {
-    let locationData = {};
-    // const {  business_unit } = user.data_scope;
-    if (id !== 'new') {
-      const existingLocation = await prisma.location.findFirst({
-        where: { id, is_deleted: false },
+  async getLocationById(id: number) {
+    const existingLocation = await prisma.location.findFirst({
+      where: { id, is_deleted: false },
         include: {
           location_tax_types: {
             where: {
@@ -223,23 +220,22 @@ export class LocationService {
         },
       });
 
-      if (!existingLocation) {
-        throw new Error('Location not found');
-      }
-
-      const { location_tax_types, venueCapacities, ...locationDataWithoutRelations } =
-        existingLocation;
-
-      locationData = {
-        ...locationDataWithoutRelations,
-        tax_type_id: location_tax_types.map((t: any) => t.tax_type_id),
-        classes: venueCapacities.map(vc => ({
-          ticket_class_id: vc.ticket_class_id,
-          fixed_capacity: vc.fixed_capacity,
-          is_active: vc.is_active,
-        })),
-      };
+    if (!existingLocation) {
+      throw new Error('Location not found');
     }
+
+    const { location_tax_types, venueCapacities, ...locationDataWithoutRelations } =
+      existingLocation;
+
+    const locationData = {
+      ...locationDataWithoutRelations,
+      tax_type_id: location_tax_types.map((t: any) => t.tax_type_id),
+      classes: venueCapacities.map(vc => ({
+        ticket_class_id: vc.ticket_class_id,
+        fixed_capacity: vc.fixed_capacity,
+        is_active: vc.is_active,
+      })),
+    };
 
     return locationData;
   }
@@ -321,7 +317,7 @@ export class LocationService {
       const ticketClassIds = classes.map(c => c.ticket_class_id);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
-          id: { in: ticketClassIds },
+          id: { in: ticketClassIds as number[] },
           organization_id: businessUnit.organization_id,
           is_deleted: false,
         },
@@ -402,7 +398,7 @@ export class LocationService {
     return newLocation;
   }
 
-  async updateLocation(id: string, payload: UpdateLocationPayload) {
+  async updateLocation(id: number, payload: UpdateLocationPayload) {
     const {
       business_unit_id,
       name,
@@ -469,7 +465,7 @@ export class LocationService {
     if (classes && classes.length > 0) {
       const ticketClassIds = classes
         .map(c => c.ticket_class_id)
-        .filter((id): id is string => id !== undefined);
+        .filter((id): id is number => id !== undefined);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
           id: { in: ticketClassIds },
@@ -622,7 +618,7 @@ export class LocationService {
 
     if (tax_type_id && tax_type_id.length > 0) {
       await prisma.location_tax_type.createMany({
-        data: tax_type_id!.map((t: string) => ({
+        data: tax_type_id!.map((t: number) => ({
           location_id: id,
           tax_type_id: t,
           is_active: true,
@@ -643,7 +639,7 @@ export class LocationService {
 
       const newTicketClassIds = classes
         .map(c => c.ticket_class_id)
-        .filter((id): id is string => id !== undefined);
+        .filter((id): id is number => id !== undefined);
 
       // Update or create venue capacities for classes in the payload
       if (classes.length > 0) {
@@ -703,7 +699,7 @@ export class LocationService {
     return locationResponse;
   }
 
-  async deleteLocation(id: string) {
+  async deleteLocation(id: number) {
     const existingLocation = await prisma.location.findFirst({
       where: { id, is_deleted: false },
     });

@@ -195,7 +195,7 @@ export class VoucherPromotionService {
     return { vouchers: dataToSend, total };
   }
 
-  async getVoucherPromotionById(id: number, organizationId: string) {
+  async getVoucherPromotionById(id: number, organizationId: number) {
     const voucher = await prisma.voucher.findFirst({
       where: {
         id,
@@ -375,14 +375,14 @@ export class VoucherPromotionService {
     // Return applicability rules as-is since each rule now has single values
     return applicabilities.map(app => ({
       business_unit_id: app.business_unit_id,
-      sale_channel_type_id: app.sale_channel_type_id,
+      sale_channel_id: app.sale_channel_id,
       product_id: app.product_id,
       ticket_type_id: app.ticket_type_id,
       ticket_class_id: app.ticket_class_id,
     }));
   }
 
-  async createVoucherPromotion(organizationId: string, payload: CreateVoucherPromotionPayload) {
+  async createVoucherPromotion(organizationId: number, payload: CreateVoucherPromotionPayload) {
     const {
       code,
       name,
@@ -551,7 +551,7 @@ export class VoucherPromotionService {
     // Validate ticket classes in applicability
     const allTicketClassIds = (applicability || [])
       .map(app => app.ticket_class_id)
-      .filter((id): id is string => id !== null && id !== undefined);
+      .filter((id): id is number => id !== null && id !== undefined);
 
     const uniqueTicketClassIds = [...new Set(allTicketClassIds)];
 
@@ -572,7 +572,7 @@ export class VoucherPromotionService {
     // Validate ticket types in applicability
     const allTicketTypeIds = (applicability || [])
       .map(app => app.ticket_type_id)
-      .filter((id): id is string => id !== null);
+      .filter((id): id is number => id !== null);
 
     const uniqueTicketTypeIds = [...new Set(allTicketTypeIds)];
 
@@ -592,8 +592,8 @@ export class VoucherPromotionService {
 
     // Validate sale channel types (only if provided)
     const saleChannelTypeIds = (applicability || [])
-      .map(app => app.sale_channel_type_id)
-      .filter((id): id is string => id !== null && id !== undefined);
+      .map(app => app.sale_channel_id)
+      .filter((id): id is number => id !== null && id !== undefined);
 
     const uniqueSaleChannelTypeIds = [...new Set(saleChannelTypeIds)];
 
@@ -681,7 +681,7 @@ export class VoucherPromotionService {
             voucher_id: newVoucher.id,
             organization_id: rule.organization_id,
             business_unit_id: rule.business_unit_id,
-            sale_channel_type_id: rule.sale_channel_type_id,
+            sale_channel_id: rule.sale_channel_id,
             product_id: rule.product_id,
             ticket_type_id: rule.ticket_type_id,
             ticket_class_id: rule.ticket_class_id,
@@ -764,7 +764,7 @@ export class VoucherPromotionService {
               await tx.voucher_bank_offer_card_network.createMany({
                 data: offer.card_networks.map(networkId => ({
                   voucher_bank_offer_id: bankOffer.id,
-                  card_network_id: Number(networkId),
+                  card_network_id: networkId,
                 })),
               });
             }
@@ -779,7 +779,7 @@ export class VoucherPromotionService {
 
   async updateVoucherPromotion(
     id: number,
-    organizationId: string,
+    organizationId: number,
     payload: UpdateVoucherPromotionPayload,
   ) {
     // Check if voucher exists
@@ -1059,7 +1059,7 @@ export class VoucherPromotionService {
               voucher_id: id,
               organization_id: rule.organization_id,
               business_unit_id: rule.business_unit_id,
-              sale_channel_type_id: rule.sale_channel_type_id,
+              sale_channel_id: rule.sale_channel_id,
               product_id: rule.product_id,
               ticket_type_id: rule.ticket_type_id,
               ticket_class_id: rule.ticket_class_id,
@@ -1073,7 +1073,7 @@ export class VoucherPromotionService {
               voucher_id: id,
               organization_id: organizationId,
               business_unit_id: null,
-              sale_channel_id: null,
+              sale_channel_type: undefined,
               product_id: null,
               ticket_type_id: null,
               ticket_class_id: null,
@@ -1205,7 +1205,7 @@ export class VoucherPromotionService {
     return this.getVoucherPromotionById(updatedVoucher.id, organizationId);
   }
 
-  async deleteVoucherPromotion(id: number, organizationId: string) {
+  async deleteVoucherPromotion(id: number, organizationId: number) {
     const voucher = await prisma.voucher.findFirst({
       where: {
         id,

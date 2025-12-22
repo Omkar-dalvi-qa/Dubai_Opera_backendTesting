@@ -1,10 +1,10 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+export const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
+});
 
 export const getAllCitiesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -35,7 +35,7 @@ export const getAllCitiesQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name, is_active',
     }),
   is_active: Joi.string().optional(),
-  country_id: uuidSchema.optional().messages({
+  country_id: numberSchema.optional().messages({
     'string.guid': 'country_id must be a valid UUID',
   }),
   created_at_min: Joi.date().optional(),
@@ -45,7 +45,7 @@ export const getAllCitiesQuerySchema = Joi.object({
 export const cityIdParamsSchema = Joi.object({
   id: Joi.alternatives()
     .try(
-      uuidSchema,
+      numberSchema,
       Joi.string().valid('new')
     )
     .required()
@@ -64,11 +64,12 @@ export const createCityBodySchema = Joi.object({
     'any.required': 'name is required',
     'string.empty': 'name cannot be empty',
   }),
-  country_id: uuidSchema.required().messages({
+  country_id: Joi.number().integer().positive().required().messages({ 
+    'number.base': 'country_id must be a number',
+    'number.integer': 'country_id must be an integer',
+    'number.positive': 'country_id must be positive',
     'any.required': 'country_id is required',
-    'string.empty': 'country_id cannot be empty',
-    'string.guid': 'country_id must be a valid UUID',
-  }),
+    }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
@@ -80,8 +81,10 @@ export const updateCityBodySchema = Joi.object({
     'string.min': 'name must be at least 2 characters long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  country_id: uuidSchema.optional().messages({
-    'string.guid': 'country_id must be a valid UUID',
+    country_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'country_id must be a number',
+    'number.integer': 'country_id must be an integer',
+    'number.positive': 'country_id must be positive',
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',

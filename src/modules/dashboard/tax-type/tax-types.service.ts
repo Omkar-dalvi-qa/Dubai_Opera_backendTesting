@@ -158,26 +158,23 @@ export class TaxTypeService {
     return { taxTypes: dataToSend, total };
   }
 
-  async getTaxTypeById(id: string) {
-    let taxType = {};
-    if (id !== 'new') {
-      const taxTypeData = await prisma.tax_type.findFirst({
-        where: { id, is_deleted: false },
-      });
+  async getTaxTypeById(id: number) {
+    const taxTypeData = await prisma.tax_type.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-      if (!taxTypeData) {
-        throw new Error('Tax type not found');
-      }
-
-      taxType = {
-        name: taxTypeData.name,
-        code: taxTypeData.code,
-        description: taxTypeData.description,
-        value: taxTypeData.value,
-        type: taxTypeData.type,
-        is_active: taxTypeData.is_active,
-      };
+    if (!taxTypeData) {
+      throw new Error('Tax type not found');
     }
+
+    const taxType = {
+      name: taxTypeData.name,
+      code: taxTypeData.code,
+      description: taxTypeData.description,
+      value: taxTypeData.value,
+      type: taxTypeData.type,
+      is_active: taxTypeData.is_active,
+    };
 
     // const dataToSend = {
     //   pageHeader: {
@@ -279,7 +276,7 @@ export class TaxTypeService {
     return taxType;
   }
 
-  async updateTaxType(id: string, payload: UpdateTaxTypePayload) {
+  async updateTaxType(id: number, payload: UpdateTaxTypePayload) {
     const existingTaxType = await prisma.tax_type.findFirst({
       where: {
         id,
@@ -350,7 +347,7 @@ export class TaxTypeService {
     return updatedTaxType;
   }
 
-  async deleteTaxType(id: string) {
+  async deleteTaxType(id: number) {
     const existingTaxType = await prisma.tax_type.findFirst({
       where: {
         id,

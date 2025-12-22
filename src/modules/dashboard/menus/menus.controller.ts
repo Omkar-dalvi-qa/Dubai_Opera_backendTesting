@@ -23,8 +23,8 @@ export class MenusController {
     try {
       const { business_unit_id, role_id } = req.params;
       const user = await menusService.getMenuPermissions(
-        business_unit_id as string,
-        role_id as string,
+        Number(business_unit_id),
+        Number(role_id),
         req.user,
       );
       res.success(user, 'Menu permissions fetched successfully');
@@ -42,6 +42,16 @@ export class MenusController {
       res.success(user, 'Menus fetched successfully');
     } catch (error) {
       console.log('error in getMenusByUser ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getLanguages(req: AuthenticatedRequest, res: Response) {
+    try {
+      const languages = await menusService.getActiveLanguages();
+      res.success(languages, 'Languages fetched successfully');
+    } catch (error) {
+      console.log('error in getLanguages ====>', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

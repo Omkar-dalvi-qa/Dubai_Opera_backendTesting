@@ -1,16 +1,13 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid()
-  .allow(null, '')
-  .custom(value => {
-    if (value === '') {
-      return null;
-    }
-    return value;
-  })
+const numberSchema = Joi.number()
+  .integer()
+  .positive()
+  .allow(null)
   .messages({
-    'string.guid': 'must be a valid UUID',
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
   });
 
 const stringOrNull = (max?: number) => {
@@ -33,18 +30,13 @@ const stringOrNull = (max?: number) => {
 };
 
 export const ticketClassIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.string().uuid({ version: 'uuidv4' }).messages({
-        'string.guid': 'must be a valid UUID',
-      }),
-      Joi.string().valid('new')
-    )
+  id: Joi.number().integer().positive()
     .required()
     .messages({
+      'number.base': 'ticket_class id must be a number',
+      'number.integer': 'ticket_class id must be an integer',
+      'number.positive': 'ticket_class id must be positive',
       'any.required': 'ticket_class id is required',
-      'string.empty': 'ticket_class id cannot be empty',
-      'alternatives.match': 'ticket_class id must be a valid UUID or "new"',
     }),
 });
 
@@ -77,11 +69,11 @@ export const getAllTicketClassesQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  business_unit_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
 }).options({ abortEarly: false });
 
 export const createTicketClassBodySchema = Joi.object({
-  business_unit_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
   name: Joi.string().min(3).max(255).required().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -96,7 +88,7 @@ export const createTicketClassBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateTicketClassBodySchema = Joi.object({
-  business_unit_id: uuidSchema.optional(),
+  business_unit_id: numberSchema.optional(),
   name: Joi.string().min(3).max(255).optional().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',

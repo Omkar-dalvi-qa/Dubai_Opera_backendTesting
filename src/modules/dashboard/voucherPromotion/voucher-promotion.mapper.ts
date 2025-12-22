@@ -116,25 +116,25 @@ export function mapDate(dateString: string | Date): Date {
  */
 export function mapApplicabilityRules(
   applicabilityRules: Array<{
-    business_unit_id?: string | null;
+    business_unit_id?: number | null;
     product_id?: number | null;
-    ticket_type_id?: string | null;
-    ticket_class_id?: string | null;
-    sale_channel_type_id?: string | null;
+    ticket_type_id?: number | null;
+    ticket_class_id?: number | null;
+    sale_channel_id?: number | null;
   }>,
-  organizationId: string,
+  organizationId: number,
 ): Array<{
-  organization_id: string;
-  business_unit_id: string | null;
-  sale_channel_type_id: string | null;
+  organization_id: number;
+  business_unit_id: number | null;
+  sale_channel_id: number | null;
   product_id: number | null;
-  ticket_type_id: string | null;
-  ticket_class_id: string | null;
+  ticket_type_id: number | null;
+  ticket_class_id: number | null;
 }> {
   return applicabilityRules.map(rule => ({
     organization_id: organizationId,
     business_unit_id: rule.business_unit_id || null,
-    sale_channel_type_id: rule.sale_channel_type_id || null,
+    sale_channel_id: rule.sale_channel_id || null,
     product_id: rule.product_id || null,
     ticket_type_id: rule.ticket_type_id || null,
     ticket_class_id: rule.ticket_class_id || null,
@@ -218,15 +218,15 @@ export function mapValueSettings(payload: {
   max_discount_amount?: string | number | null;
   ticket_quantity?: number | null;
   max_free_tickets_txn?: number | null;
-  ticket_type_id?: string | null;
-  ticket_class_id?: string | null;
+  ticket_type_id?: number | null;
+  ticket_class_id?: number | null;
   applies_to?: 'LOWEST_PRICED' | 'HIGHEST_PRICED' | 'SPECIFIC_TYPE' | null;
   buy_quantity?: number | null;
   get_quantity?: number | null;
   max_free_tickets?: number | null;
   bogo_type?: 'SAME_TYPE' | 'SAME_CLASS' | 'ANY' | 'SPECIFIC' | null;
-  bogo_ticket_type_id?: string | null;
-  bogo_ticket_class_id?: string | null;
+  bogo_ticket_type_id?: number | null;
+  bogo_ticket_class_id?: number | null;
   custom_discount_percent?: number | null;
 }): {
   value_type: 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY';
@@ -236,8 +236,8 @@ export function mapValueSettings(payload: {
   max_discount_amount: Prisma.Decimal | null;
   ticket_quantity: number | null;
   max_free_tickets_txn: number | null;
-  free_ticket_type_id: string | null;
-  free_ticket_class_id: string | null;
+  free_ticket_type_id: number | null;
+  free_ticket_class_id: number | null;
   applies_to: 'LOWEST_PRICED' | 'HIGHEST_PRICED' | 'SPECIFIC_TYPE' | null;
   buy_quantity: number | null;
   get_quantity: number | null;

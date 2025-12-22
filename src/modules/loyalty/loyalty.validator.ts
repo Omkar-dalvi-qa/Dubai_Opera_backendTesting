@@ -1,9 +1,28 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
+const numberSchema = Joi.number()
+  .integer()
+  .positive()
   .messages({
-    'string.guid': 'must be a valid UUID',
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
+  });
+
+const nullableNumberSchema = Joi.number()
+  .integer()
+  .positive()
+  .allow(null, '')
+  .custom(value => {
+    if (value === '') {
+      return null;
+    }
+    return value;
+  })
+  .messages({
+    'number.base': 'must be a number',
+    'number.integer': 'must be an integer',
+    'number.positive': 'must be positive',
   });
 
 const decimalSchema = Joi.number().min(0).messages({
@@ -42,13 +61,12 @@ export const paginationQuerySchema = Joi.object({
 
 // Tier schemas
 export const tierIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(uuidSchema, Joi.string().valid('new'))
-    .required()
-    .messages({
-      'any.required': 'tier id is required',
-      'alternatives.match': 'tier id must be a valid UUID or "new"',
-    }),
+  id: numberSchema.required().messages({
+    'number.base': 'tier id must be a number',
+    'number.integer': 'tier id must be an integer',
+    'number.positive': 'tier id must be positive',
+    'any.required': 'tier id is required',
+  }),
 });
 
 export const createTierBodySchema = Joi.object({
@@ -103,13 +121,16 @@ export const updateTierBodySchema = Joi.object({
 
 // Member schemas
 export const memberIdParamsSchema = Joi.object({
-  id: uuidSchema.required().messages({
+  id: numberSchema.required().messages({
+    'number.base': 'member id must be a number',
+    'number.integer': 'member id must be an integer',
+    'number.positive': 'member id must be positive',
     'any.required': 'member id is required',
   }),
 });
 
 export const membersQuerySchema = paginationQuerySchema.keys({
-  tier_id: uuidSchema.allow(null, '').optional(),
+  tier_id: nullableNumberSchema.optional(),
   min_points: intSchema.optional(),
   max_points: intSchema.optional(),
   sortBy: Joi.string()
@@ -144,13 +165,12 @@ export const adjustPointsBodySchema = Joi.object({
 
 // Earn Rule schemas
 export const earnRuleIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(uuidSchema, Joi.string().valid('new'))
-    .required()
-    .messages({
-      'any.required': 'earn rule id is required',
-      'alternatives.match': 'earn rule id must be a valid UUID or "new"',
-    }),
+  id: numberSchema.required().messages({
+    'number.base': 'earn rule id must be a number',
+    'number.integer': 'earn rule id must be an integer',
+    'number.positive': 'earn rule id must be positive',
+    'any.required': 'earn rule id is required',
+  }),
 });
 
 export const createEarnRuleBodySchema = Joi.object({
@@ -173,7 +193,7 @@ export const createEarnRuleBodySchema = Joi.object({
   is_first_time_only: Joi.boolean().default(false).messages({
     'boolean.base': 'is_first_time_only must be a boolean',
   }),
-  tier_id: uuidSchema.allow(null, '').optional(),
+  tier_id: nullableNumberSchema.optional(),
   valid_from: Joi.date().allow(null, '').optional().messages({
     'date.base': 'valid_from must be a valid date',
   }),
@@ -205,7 +225,7 @@ export const updateEarnRuleBodySchema = Joi.object({
   is_first_time_only: Joi.boolean().optional().messages({
     'boolean.base': 'is_first_time_only must be a boolean',
   }),
-  tier_id: uuidSchema.allow(null, '').optional(),
+  tier_id: nullableNumberSchema.optional(),
   valid_from: Joi.date().allow(null, '').optional().messages({
     'date.base': 'valid_from must be a valid date',
   }),
@@ -229,13 +249,12 @@ export const updateEarnRuleBodySchema = Joi.object({
 
 // Redemption Rule schemas
 export const redemptionRuleIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(uuidSchema, Joi.string().valid('new'))
-    .required()
-    .messages({
-      'any.required': 'redemption rule id is required',
-      'alternatives.match': 'redemption rule id must be a valid UUID or "new"',
-    }),
+  id: numberSchema.required().messages({
+    'number.base': 'redemption rule id must be a number',
+    'number.integer': 'redemption rule id must be an integer',
+    'number.positive': 'redemption rule id must be positive',
+    'any.required': 'redemption rule id is required',
+  }),
 });
 
 export const createRedemptionRuleBodySchema = Joi.object({
@@ -245,9 +264,7 @@ export const createRedemptionRuleBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
     'any.required': 'name is required',
   }),
-  tier_id: uuidSchema.allow(null, '').optional().messages({
-    'string.guid': 'tier_id must be a valid UUID',
-  }),
+  tier_id: nullableNumberSchema.optional(),
   point_value_in_inr: positiveDecimalSchema.required().messages({
     'any.required': 'point_value_in_inr is required',
   }),
@@ -268,9 +285,7 @@ export const updateRedemptionRuleBodySchema = Joi.object({
     'string.min': 'name must be at least 1 character long',
     'string.max': 'name must not exceed 255 characters',
   }),
-  tier_id: uuidSchema.allow(null, '').optional().messages({
-    'string.guid': 'tier_id must be a valid UUID',
-  }),
+  tier_id: nullableNumberSchema.optional(),
   point_value_in_inr: positiveDecimalSchema.optional(),
   min_redeem_points: intSchema.allow(null).optional(),
   max_redeem_points: intSchema.allow(null).optional(),

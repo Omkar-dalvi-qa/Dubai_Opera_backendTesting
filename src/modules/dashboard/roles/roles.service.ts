@@ -134,11 +134,9 @@ export class RolesService {
     return { roles: dataToSend, total };
   }
 
-  async getRoleById(id: string) {
-    let role = {};
-    if (id !== 'new') {
-      const roleData = await prisma.roles.findFirst({
-        where: { id, is_deleted: false },
+  async getRoleById(id: number) {
+    const roleData = await prisma.roles.findFirst({
+      where: { id, is_deleted: false },
         include: {
           business_unit_role_mapper: {
             where:{
@@ -191,21 +189,20 @@ export class RolesService {
         };
       });
 
-      role = {
-        id: roleData.id,
-        name: roleData.name,
-        description: roleData.description,
-        is_active: roleData.is_active,
-        created_at: roleData.created_at,
-        updated_at: roleData.updated_at,
-        business_units: business_units
-      };
-    }
+    const role = {
+      id: roleData.id,
+      name: roleData.name,
+      description: roleData.description,
+      is_active: roleData.is_active,
+      created_at: roleData.created_at,
+      updated_at: roleData.updated_at,
+      business_units: business_units
+    };
 
     return role;
   }
 
-  async createRole(payload: RolePayload, organization_id: string) {
+  async createRole(payload: RolePayload, organization_id: number) {
     const { name, description, is_active = true } = payload;
 
     if (!organization_id) {
@@ -237,7 +234,7 @@ export class RolesService {
     return newRole;
   }
 
-  async updateRole(id: string, payload: UpdateRolePayload, organization_id: string) {
+  async updateRole(id: number, payload: UpdateRolePayload, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }
@@ -290,7 +287,7 @@ export class RolesService {
     return updatedRole;
   }
 
-  async deleteRole(id: string, organization_id: string) {
+  async deleteRole(id: number, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }

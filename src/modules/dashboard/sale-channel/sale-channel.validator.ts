@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
 });
 
 export const getAllSaleChannelsQuerySchema = Joi.object({
@@ -49,10 +51,11 @@ export const getAllSaleChannelsQuerySchema = Joi.object({
 });
 
 export const saleChannelIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
-    'any.required': 'sale channel id is required',
-    'string.empty': 'sale channel id cannot be empty',
-    'alternatives.match': 'sale channel id must be a valid UUID or "new"',
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 });
 

@@ -148,8 +148,8 @@ export class MenusService {
   }
 
   async getMenuPermissions(
-    business_unit_id: string,
-    role_id: string,
+    business_unit_id: number,
+    role_id: number,
     user: AuthenticatedRequest['user'],
     locale: string = 'en',
   ) {
@@ -246,10 +246,10 @@ export class MenusService {
       throw new Error('Business unit is required');
     }
 
-    return prisma.$transaction(tx =>
+      return prisma.$transaction(tx =>
       this.getMenusByBusinessUnitAndRole(
         user.organization.id,
-        user.data_scope.business_unit[0] ?? '',
+        user.data_scope.business_unit[0] ?? 0,
         user.role.id,
         locale,
         tx,
@@ -259,8 +259,8 @@ export class MenusService {
 
   // helper function to get super admin menus
   async getSuperAdminMenus(
-    organization_id: string,
-    role_id: string,
+    organization_id: number,
+    role_id: number,
     locale: string,
     tx?: Prisma.TransactionClient,
   ) {
@@ -402,10 +402,10 @@ export class MenusService {
     // console.log('translations ====>', translations);
 
     // Group menus by menu_group
-    const menuGroupsMap = new Map<string, any>();
+    const menuGroupsMap = new Map<number, any>();
 
     menus.forEach(menu => {
-      const groupId = menu.menu_group?.id || '';
+      const groupId = menu.menu_group?.id || 0;
       const groupName = menu.menu_group?.name || '';
       const groupDescription = menu.menu_group?.description || '';
       const groupSortOrder = menu.menu_group?.sort_order || 0;
@@ -480,9 +480,9 @@ export class MenusService {
 
   // helper function to get menus by business unit and role
   async getMenusByBusinessUnitAndRole(
-    organization_id: string,
-    business_unit_id: string,
-    role_id: string,
+    organization_id: number,
+    business_unit_id: number,
+    role_id: number,
     locale: string,
     tx?: Prisma.TransactionClient,
   ) {
@@ -617,10 +617,10 @@ export class MenusService {
     });
 
     // Group menus by menu_group
-    const menuGroupsMap = new Map<string, any>();
+    const menuGroupsMap = new Map<number, any>();
 
     menus.forEach(menu => {
-      const groupId = menu.menu_group?.id || '';
+      const groupId = menu.menu_group?.id || 0;
       const groupName = menu.menu_group?.name || '';
       const groupDescription = menu.menu_group?.description || '';
       const groupSortOrder = menu.menu_group?.sort_order || 0;
@@ -686,5 +686,28 @@ export class MenusService {
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
     return menuGroups;
+  }
+
+  // Get active languages for language switcher
+  async getActiveLanguages() {
+    const languages = await prisma.languages.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        is_translated: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        is_active: true,
+        is_translated: true,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    return languages;
   }
 }

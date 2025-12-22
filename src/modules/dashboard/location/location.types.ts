@@ -1,6 +1,6 @@
 export interface Location {
-  id: string;
-  business_unit_id: string;
+  id: number;
+  business_unit_id: number;
   name: string;
   code: string | null;
   city: string | null;
@@ -15,16 +15,16 @@ export interface Location {
 }
 
 export interface CreateLocationPayload {
-  business_unit_id: string;
+  business_unit_id: number;
   name: string;
   code?: string | null;
-  city_id?: string | null;
-  country_id?: string | null;
-  timezone_id?: string | null;
+  city_id?: number | null;
+  country_id?: number | null;
+  timezone_id?: number | null;
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;
-  tax_type_id?: string[];
+  tax_type_id?: number[];
 
   // new keys
   registration_number?: string | null;
@@ -38,23 +38,23 @@ export interface CreateLocationPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id: string;
+    ticket_class_id: number;
     fixed_capacity?: number;
     is_active: boolean;
   }[];
 }
 
 export interface UpdateLocationPayload {
-  business_unit_id?: string;
+  business_unit_id?: number;
   name?: string;
   code?: string | null;
-  city_id?: string | null;
-  country_id?: string | null;
-  timezone_id?: string | null;
+  city_id?: number | null;
+  country_id?: number | null;
+  timezone_id?: number | null;
   latitude?: string | number | null;
   longitude?: string | number | null;
   is_active?: boolean;
-  tax_type_id?: string[];
+  tax_type_id?: number[];
 
   // new keys
   registration_number?: string | null;
@@ -68,7 +68,7 @@ export interface UpdateLocationPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id?: string;
+    ticket_class_id?: number;
     fixed_capacity?: number;
     is_active?: boolean;
   }[];

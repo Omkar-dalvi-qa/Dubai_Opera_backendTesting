@@ -35,7 +35,7 @@ export class DeviceTypeController {
     async getDeviceTypeById(req: Request, res: Response) {
         const { id } = req.params;
         try {
-            const deviceType = await deviceTypeService.getDeviceTypeById(String(id));
+            const deviceType = await deviceTypeService.getDeviceTypeById(Number(id));
             res.success(deviceType, 'Device type found successfully');
         } catch (error) {
             console.log('getDeviceTypeById error:', error);
@@ -58,7 +58,7 @@ export class DeviceTypeController {
         try {
             const { id } = req.params;
             const deviceTypeData: UpdateDeviceTypePayload = req.body;
-            const deviceType = await deviceTypeService.updateDeviceType(String(id), deviceTypeData);
+            const deviceType = await deviceTypeService.updateDeviceType(Number(id), deviceTypeData);
             res.success(deviceType, 'Device type updated successfully');
         } catch (error) {
             console.log('updateDeviceType error:', error);
@@ -69,7 +69,7 @@ export class DeviceTypeController {
     async deleteDeviceType(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const deviceType = await deviceTypeService.deleteDeviceType(String(id));
+            const deviceType = await deviceTypeService.deleteDeviceType(Number(id));
             res.success(deviceType, 'Device type deleted successfully');
         } catch (error) {
             console.log('deleteDeviceType error:', error);

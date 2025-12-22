@@ -34,7 +34,7 @@ export class ProductController {
         is_limited: Boolean(is_limited),
         product_type: product_type ? (String(product_type) as any) : null,
         status: status ? (String(status) as any) : null,
-        business_unit_id: business_unit_id ? String(business_unit_id) : null,
+        business_unit_id: business_unit_id ? Number(business_unit_id) : null,
       }, req.user);
 
       if (is_all) {
@@ -57,7 +57,7 @@ export class ProductController {
   async getProductById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const product = await productService.getProductById(String(id));
+      const product = await productService.getProductById(Number(id));
       res.success(product, 'Product found successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -69,7 +69,7 @@ export class ProductController {
     try {
       const payload: CreateProductPayload = req.body;
       const organization_id = req.user.data_scope.organization;
-      const product = await productService.createProduct(String(organization_id), payload);
+      const product = await productService.createProduct(organization_id, payload);
       res.created(product, 'Product created successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -83,8 +83,8 @@ export class ProductController {
       const payload: UpdateProductPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const product = await productService.updateProduct(
-        String(organization_id),
-        String(id),
+        organization_id,
+        Number(id),
         payload,
       );
       res.success(product, 'Product updated successfully');
@@ -98,7 +98,7 @@ export class ProductController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const product = await productService.deleteProduct(String(organization_id), String(id));
+      const product = await productService.deleteProduct(organization_id, Number(id));
       res.success(product, 'Product deleted successfully');
     } catch (error) {
       console.log('error ====>', error);
@@ -110,9 +110,9 @@ export class ProductController {
     try {
       const { business_unit_id, location_id, sub_location_id } = req.query;
       const timeSlotRanges = await productService.getAllTimeSlotRanges(
-        String(business_unit_id),
-        String(location_id),
-        String(sub_location_id),
+        Number(business_unit_id),
+        location_id ? Number(location_id) : null,
+        sub_location_id ? Number(sub_location_id) : null,
       );
       res.success(timeSlotRanges, 'Time slot ranges fetched successfully');
     } catch (error) {
@@ -143,7 +143,7 @@ export class ProductController {
       }
 
       const products = await productService.getProductsByDistributionChannel(
-        String(business_unit_id),
+        Number(business_unit_id),
         req.user,
       );
       res.success(products, 'Products fetched successfully');

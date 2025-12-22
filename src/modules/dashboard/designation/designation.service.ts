@@ -129,11 +129,11 @@ export class DesignationService {
     return { designations: dataToSend, total };
   }
 
-  async getDesignationById(id: string, organization_id: string) {
+  async getDesignationById(id: number, organization_id: number) {
     let designation = {};
-    if (id !== 'new') {
+    
       const designationData = await prisma.designation.findFirst({
-        where: { id, organization_id, is_deleted: false },
+        where: { id: id, organization_id: organization_id, is_deleted: false },
       });
 
       if (!designationData) {
@@ -145,12 +145,11 @@ export class DesignationService {
         description: designationData.description,
         is_active: designationData.is_active,
       };
-    }
 
     return designation;
   }
 
-  async createDesignation(payload: CreateDesignationPayload, organization_id: string) {
+  async createDesignation(payload: CreateDesignationPayload, organization_id: number) {
     const { name, description, is_active } = payload;
 
     // Check if designation with same name exists in the organization
@@ -179,7 +178,7 @@ export class DesignationService {
     return newDesignation;
   }
 
-  async updateDesignation(id: string, payload: UpdateDesignationPayload, organization_id: string) {
+  async updateDesignation(id: number, payload: UpdateDesignationPayload, organization_id: number) {
     const { name, description, is_active } = payload;
 
     const existingDesignation = await prisma.designation.findFirst({
@@ -234,7 +233,7 @@ export class DesignationService {
     return designationResponse;
   }
 
-  async deleteDesignation(id: string, organization_id: string) {
+  async deleteDesignation(id: number, organization_id: number) {
     const existingDesignation = await prisma.designation.findFirst({
       where: { id, organization_id, is_deleted: false },
     });

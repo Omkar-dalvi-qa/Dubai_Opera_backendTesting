@@ -87,20 +87,16 @@ export class GenderService {
     return { genders: dataToSend, total };
   }
 
-  async getGenderById(id: string) {
-    let gender = {};
+  async getGenderById(id: number) {
+    const genderData = await prisma.genders.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-    if (id !== 'new') {
-      const genderData = await prisma.genders.findFirst({
-        where: { id, is_deleted: false },
-      });
-
-      if (!genderData) {
-        throw new Error('Gender not found');
-      }
-
-      gender = { ...genderData };
+    if (!genderData) {
+      throw new Error('Gender not found');
     }
+
+    const gender = { ...genderData };
 
     return gender;
   }
@@ -142,7 +138,7 @@ export class GenderService {
     return gender;
   }
 
-  async updateGender(id: string, payload: UpdateGenderPayload) {
+  async updateGender(id: number, payload: UpdateGenderPayload) {
     const existingGender = await prisma.genders.findFirst({
       where: { id, is_deleted: false },
     });
@@ -196,7 +192,7 @@ export class GenderService {
     return updatedGender;
   }
 
-  async deleteGender(id: string) {
+  async deleteGender(id: number) {
     const existingGender = await prisma.genders.findFirst({
       where: { id, is_deleted: false },
     });

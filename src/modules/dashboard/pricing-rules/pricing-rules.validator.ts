@@ -11,7 +11,12 @@ export const getAllPricingRulesQuerySchema = Joi.object({
 });
 
 export const pricingRuleIdParamsSchema = Joi.object({
-  id: Joi.string().required(),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 const pricingRuleTypeSchema = Joi.string().valid(
@@ -26,12 +31,20 @@ export const createPricingRuleBodySchema = Joi.object({
   name: Joi.string().optional(),
   description: Joi.string().optional(),
   ruleType: pricingRuleTypeSchema.required(),
-  price_card_id: Joi.string().uuid().optional(),
-  business_unit_id: Joi.string().uuid().optional(),
+  price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'price_card_id must be a number',
+  }),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
   validFrom: Joi.string().optional(),
   validTo: Joi.string().optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
-  sale_channel_id: Joi.string().uuid().optional(),
+  time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'time_slot_range_id must be a number',
+  }),
+  sale_channel_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sale_channel_id must be a number',
+  }),
   priority: Joi.number().integer().min(0).optional(),
   isStackable: Joi.boolean().optional(),
   isBlocking: Joi.boolean().optional(),
@@ -46,12 +59,20 @@ export const updatePricingRuleBodySchema = Joi.object({
   name: Joi.string().optional(),
   description: Joi.string().optional(),
   ruleType: pricingRuleTypeSchema.optional(),
-  price_card_id: Joi.string().uuid().optional(),
-  business_unit_id: Joi.string().uuid().optional(),
+  price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'price_card_id must be a number',
+  }),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
   validFrom: Joi.string().optional(),
   validTo: Joi.string().optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
-  sale_channel_id: Joi.string().uuid().optional(),
+  time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'time_slot_range_id must be a number',
+  }),
+  sale_channel_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sale_channel_id must be a number',
+  }),
   priority: Joi.number().integer().min(0).optional(),
   isStackable: Joi.boolean().optional(),
   isBlocking: Joi.boolean().optional(),

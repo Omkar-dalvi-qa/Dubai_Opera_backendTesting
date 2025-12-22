@@ -1,5 +1,5 @@
 export interface PriceCard {
-  id: string;
+  id: number;
   name: string;
   description?: string | null;
   color: string | null;
@@ -10,17 +10,17 @@ export interface PriceCard {
 }
 
 export interface PriceCardClass {
-  id: string;
-  price_card_id: string;
-  ticket_class_id: string;
+  id: number;
+  price_card_id: number;
+  ticket_class_id: number;
   created_at: Date;
   updated_at: Date;
 }
 
 export interface PriceCardTicketType {
-  id: string;
-  price_card_class_id: string;
-  ticket_type_id: string;
+  id: number;
+  price_card_class_id: number;
+  ticket_type_id: number;
   price: number;
   created_at: Date;
   updated_at: Date;
@@ -42,9 +42,9 @@ export interface GetAllPriceCardsParams {
 }
 
 export interface PriceCardClassPayload {
-  ticket_class_id: string;
+  ticket_class_id: number;
   ticket_types: {
-    ticket_type_id: string;
+    ticket_type_id: number;
     price: number;
   }[];
 }

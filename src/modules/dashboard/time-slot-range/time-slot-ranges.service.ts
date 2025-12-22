@@ -155,62 +155,59 @@ export class TimeSlotRangeService {
     return { timeSlotRanges: dataToSend, total };
   }
 
-  async getTimeSlotRangeById(id: string) {
-    let timeSlotRange = {};
-    if (id !== 'new') {
-      const timeSlotRangeData = await prisma.time_slot_range.findFirst({
-        where: { id: Number(id), is_deleted: false },
-        include: {
-          timeSlotDistributionMappers: {
-            where: {
-              is_deleted: false,
-            },
-            select: {
-              id: true,
-              business_unit_id: true,
-              location_id: true,
-              sub_location_id: true,
-              is_active: true,
-              // business_unit: {
-              //   select: {
-              //     id: true,
-              //     name: true,
-              //   },
-              // },
-              // location: {
-              //   select: {
-              //     id: true,
-              //     name: true,
-              //   },
-              // },
-              // sub_location: {
-              //   select: {
-              //     id: true,
-              //     name: true,
-              //   },
-              // },
-            },
+  async getTimeSlotRangeById(id: number) {
+    const timeSlotRangeData = await prisma.time_slot_range.findFirst({
+      where: { id, is_deleted: false },
+      include: {
+        timeSlotDistributionMappers: {
+          where: {
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            business_unit_id: true,
+            location_id: true,
+            sub_location_id: true,
+            is_active: true,
+            // business_unit: {
+            //   select: {
+            //     id: true,
+            //     name: true,
+            //   },
+            // },
+            // location: {
+            //   select: {
+            //     id: true,
+            //     name: true,
+            //   },
+            // },
+            // sub_location: {
+            //   select: {
+            //     id: true,
+            //     name: true,
+            //   },
+            // },
           },
         },
-      });
+      },
+    });
 
-      if (!timeSlotRangeData) {
-        throw new Error('Time slot range not found');
-      }
-
-      timeSlotRange = {
-        ...timeSlotRangeData,
-        start_time: formatTimeToString(timeSlotRangeData.start_time),
-        end_time: formatTimeToString(timeSlotRangeData.end_time),
-        distribution: timeSlotRangeData.timeSlotDistributionMappers.map((mapper: any) => ({
-          id: mapper.id,
-          business_unit_id: mapper.business_unit_id,
-          location_id: mapper.location_id,
-          sub_location_id: mapper.sub_location_id,
-          is_active: mapper.is_active,
-        })),
-      };
+    if (!timeSlotRangeData) {
+      throw new Error('Time slot range not found');
     }
+
+    const timeSlotRange = {
+      ...timeSlotRangeData,
+      start_time: formatTimeToString(timeSlotRangeData.start_time),
+      end_time: formatTimeToString(timeSlotRangeData.end_time),
+      distribution: timeSlotRangeData.timeSlotDistributionMappers.map((mapper: any) => ({
+        id: mapper.id,
+        business_unit_id: mapper.business_unit_id,
+        location_id: mapper.location_id,
+        sub_location_id: mapper.sub_location_id,
+        is_active: mapper.is_active,
+      })),
+    };
 
     return timeSlotRange;
   }

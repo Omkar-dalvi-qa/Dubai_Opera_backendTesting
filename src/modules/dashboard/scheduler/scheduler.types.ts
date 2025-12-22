@@ -17,21 +17,21 @@ export interface ProductTimeSlotsResponse {
 }
 
 export interface GetSchedulesQuery {
-  business_unit_id: string;
-  sale_channel_id?: string;
-  product_id?: string;
+  business_unit_id: number;
+  sale_channel_id?: number;
+  product_id?: number;
   date_from?: string;
   date_to?: string;
 }
 
 export interface ScheduleWithDetails {
-  id: string;
-  business_unit_id: string;
-  sale_channel_id?: string;
+  id: number;
+  business_unit_id: number;
+  sale_channel_id?: number;
   product_id: number;
   date: Date;
   days_of_week: string;
-  time_slots: string;
+  time_slots: number;
   pricing_rule_id?: number;
   is_active: boolean;
   created_at: Date;
@@ -42,7 +42,7 @@ export interface ScheduleWithDetails {
     description?: string;
   };
   product_time_slot: {
-    id: string;
+    id: number;
     time_slot_range: {
       id: number;
       start_time: string | null;
@@ -50,15 +50,15 @@ export interface ScheduleWithDetails {
     };
   };
   business_unit: {
-    id: string;
+    id: number;
     name: string;
   };
   sale_channel?: {
-    id: string;
+    id: number;
     name: string;
   };
   price_card?: {
-    id: string;
+    id: number;
     name: string;
     color: string;
   } | null;
@@ -71,30 +71,30 @@ export interface GetSchedulesResponse {
   pageSize: number;
 }
 export interface Schedule {
-  id: string;
+  id: number;
   date: string;
   day_of_week: string;
 }
 
 export interface CreateSchedulePayload {
-  business_unit_id: string;
-  sale_channel_id: string;
-  product_id: string;
+  business_unit_id: number;
+  sale_channel_id: number;
+  product_id: number;
   days_of_week: string[];
-  time_slots: string[]; // Array of product time slot IDs
+  time_slots: number[]; // Array of product time slot IDs
   date_from: string;
   date_to: string;
   pricing_rule_id?: number;
 }
 
 export interface GetSchedulesGridQuery {
-  business_unit_id: string;
+  business_unit_id: number;
   date: string; // Single date in YYYY-MM-DD format
-  sale_channel_id?: string;
+  sale_channel_id?: number;
 }
 
 export interface GetScheduleDatesQuery {
-  business_unit_id: string;
+  business_unit_id: number;
 }
 
 export interface GetScheduleDatesResponse {
@@ -105,12 +105,12 @@ export interface ScheduleTimeRange {
   start_time: string; // HH:mm format
   end_time: string; // HH:mm format
   color: string; // Hex color from price card (e.g., '#e74c3c')
-  schedule_id?: string; // Schedule ID for direct updates
+  schedule_id?: number; // Schedule ID for direct updates
   is_active?: boolean; // Schedule active status
 }
 
 export interface ScheduleGridProduct {
-  id: string;
+  id: number;
   name: string;
   color: string; // Hex color from price card
   timeRanges: ScheduleTimeRange[]; // Time ranges instead of pre-filled slots
@@ -118,7 +118,7 @@ export interface ScheduleGridProduct {
 }
 
 export interface ScheduleGridSaleChannel {
-  id: string;
+  id: number;
   name: string;
   isCollapsed?: boolean;
   isActive?: boolean;

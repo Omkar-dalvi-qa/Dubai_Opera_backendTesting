@@ -33,7 +33,7 @@ export class SessionController {
   async endSession(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { session_id } = req.params;
-      const session = await sessionService.closeSession(session_id ?? '');
+      const session = await sessionService.closeSession(Number(session_id));
       res.success(session, 'Session ended successfully');
     } catch (error) {
       console.log('endSession error:', error);

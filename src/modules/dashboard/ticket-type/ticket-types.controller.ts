@@ -46,7 +46,7 @@ export class TicketTypeController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketType = await ticketTypeService.getTicketTypeById(String(id), organization_id);
+      const ticketType = await ticketTypeService.getTicketTypeById(Number(id), organization_id);
       res.success(ticketType, 'Ticket type found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -70,7 +70,7 @@ export class TicketTypeController {
       const payload: UpdateTicketTypePayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketType = await ticketTypeService.updateTicketType(
-        String(id),
+        Number(id),
         payload,
         organization_id,
       );
@@ -84,7 +84,7 @@ export class TicketTypeController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketType = await ticketTypeService.deleteTicketType(String(id), organization_id);
+      const ticketType = await ticketTypeService.deleteTicketType(Number(id), organization_id);
       res.success(ticketType, 'Ticket type deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

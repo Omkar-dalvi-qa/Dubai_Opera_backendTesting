@@ -6,10 +6,10 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { formatDate } from '@/utils/commonFunctions';
 
 const getLeafVenue = (
-  businessUnitId: string | null,
-  locationId: string | null,
-  subLocationId: string | null,
-): { id: string | null; type: VenueType | null } => {
+  businessUnitId: number | null,
+  locationId: number | null,
+  subLocationId: number | null,
+): { id: number | null; type: VenueType | null } => {
   if (!businessUnitId)
     return {
       id: null,
@@ -33,7 +33,7 @@ const getLeafVenue = (
   };
 };
 
-const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId: string) => {
+const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -212,7 +212,7 @@ export class BookingService {
       }
 
       const taxesSummary: {
-        reservation_item_tax_id: string;
+        reservation_item_tax_id: number;
         tax_name: string;
         tax_amount: number;
       }[] = [];
@@ -220,7 +220,7 @@ export class BookingService {
       if (data.reservation_items && data.reservation_items.length > 0) {
         for (const item of data.reservation_items) {
           const { unit_price, venue, is_tax_inclusive } = await getPrice(
-            item.schedule_id ?? '',
+            item.schedule_id ?? 0,
             item.ticket_class.id,
             item.ticket_type.id,
           );
@@ -232,7 +232,7 @@ export class BookingService {
           // console.log('is_tax_inclusive', is_tax_inclusive);
 
           let taxesArr: {
-            tax_type_id: string;
+            tax_type_id: number;
             tax_type: string;
             tax_value: number;
             tax_name: string;
@@ -420,8 +420,8 @@ export class BookingService {
             where: {
               reservation_item_unique: {
                 reservation_id: final_reservation_id,
-                schedule_id: item.schedule_id ?? '',
-                product_id: Number(item.product_id),
+                schedule_id: item.schedule_id ?? 0,
+                product_id: item.product_id,
                 ticket_class_id: item.ticket_class.id,
                 ticket_type_id: item.ticket_type.id,
               },
@@ -436,8 +436,8 @@ export class BookingService {
             },
             create: {
               reservation_id: final_reservation_id,
-              schedule_id: item.schedule_id ?? '',
-              product_id: Number(item.product_id),
+              schedule_id: item.schedule_id ?? 0,
+              product_id: item.product_id,
               ticket_class_id: item.ticket_class.id,
               ticket_type_id: item.ticket_type.id,
               quantity: item.quantity,
@@ -521,7 +521,7 @@ export class BookingService {
                   },
                 },
                 create: {
-                  product_id: Number(item.product_id),
+                  product_id: item.product_id,
                   reservation_id: final_reservation_id,
                   reservation_item_id: reservationItem.id,
                   addon_id: addon.addon_id,
@@ -879,7 +879,7 @@ export class BookingService {
     return transaction;
   }
 
-  async getBookingDetails(transaction_id: string): Promise<any> {
+  async getBookingDetails(transaction_id: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transaction_id,
@@ -1086,6 +1086,9 @@ export class BookingService {
         where: whereClause,
         skip,
         take,
+        orderBy: {
+          created_at: 'desc',
+        },
         select: {
           id: true,
           user: {
@@ -1117,7 +1120,7 @@ export class BookingService {
       customer_email: reservation.email,
       customer_phone: reservation.phone,
       grand_total: reservation.grand_total,
-      expires_at: formatDate(reservation.expires_at, 'DD/MM/YYYY HH:mm'),
+      expires_at: formatDate(reservation.expires_at, 'dd-MM-yyyy hh:mm a'),
       status: reservation.status,
     }));
 
@@ -1140,6 +1143,8 @@ export class BookingService {
 
     const { skip, take } = getPaginationOptions(query, 10);
 
+    const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
+
     const whereClause = {
       user_id: user_id,
       is_deleted: false,
@@ -1151,14 +1156,24 @@ export class BookingService {
           { customer: { phone: { contains: search, mode: 'insensitive' } } },
         ],
       }),
-      ...(status && { payment_status: status as payment_status }),
     };
+
+    if (status === 'ALL') {
+      whereClause.payment_status = { in: allowedStatuses };
+    } else if (allowedStatuses.includes(status as any)) {
+      whereClause.payment_status = status;
+    } else {
+      whereClause.payment_status = { in: allowedStatuses };
+    }
 
     const [transactions, total] = await Promise.all([
       await prisma.transaction_master.findMany({
         where: whereClause,
         skip,
         take,
+        orderBy: {
+          payment_date: 'desc',
+        },
         select: {
           id: true,
           user: {
@@ -1191,7 +1206,7 @@ export class BookingService {
       customer_email: transaction.customer?.email,
       customer_phone: transaction.customer?.phone,
       status: transaction.payment_status,
-      payment_date: transaction.payment_date,
+      payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
       grand_total: transaction.grand_total,
     }));
 
@@ -1339,20 +1354,20 @@ export class BookingService {
         })),
       })),
       summary: {
-        sub_total: existingReservation.sub_total,
+        sub_total: Number(existingReservation.sub_total),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
           tax_name: tax.tax_type?.name ?? '',
           tax_amount: Number(tax.tax_amount ?? 0),
         })),
         discount: [],
-        grand_total: existingReservation.grand_total,
+        grand_total: Number(existingReservation.grand_total),
       },
     };
 
     return transformedReservation;
   }
 
-  async voidTransaction(transactionId: string): Promise<any> {
+  async voidTransaction(transactionId: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transactionId,

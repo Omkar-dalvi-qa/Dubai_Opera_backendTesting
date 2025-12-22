@@ -1,6 +1,6 @@
 export interface Terminal {
-    id: string;
-    sub_location_id: string;
+    id: number;
+    sub_location_id: number;
     name: string;
     code: string | null;
     terminal_type: string | null;
@@ -28,9 +28,9 @@ export interface TerminalDeviceInput {
 }
 
 export interface TerminalDeviceUpdateInput {
-    id?: string; // If provided, update existing terminal_device; if not, create new
-    device_id: string;
-    device_type_id: string;
+    id?: number; // If provided, update existing terminal_device; if not, create new
+    device_id: number;
+    device_type_id: number;
     is_primary?: boolean;
     sort_order?: number;
     is_active?: boolean;
@@ -38,7 +38,7 @@ export interface TerminalDeviceUpdateInput {
 }
 
 export interface CreateTerminalPayload {
-    sub_location_id: string;
+    sub_location_id: number;
     name: string;
     code?: string;
     terminal_type?: string;
@@ -53,7 +53,7 @@ export interface CreateTerminalPayload {
 }
 
 export interface UpdateTerminalPayload {
-    sub_location_id?: string;
+    sub_location_id?: number;
     name?: string;
     code?: string;
     terminal_type?: string;

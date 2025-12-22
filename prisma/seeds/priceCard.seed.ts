@@ -28,9 +28,9 @@ const priceCards = [
   },
 ];
 
-export async function seedPriceCards(organization_id: string) {
+export async function seedPriceCards(organization_id: number) {
   console.log('💳 Seeding Price Cards...');
-  const createdPriceCards: string[] = [];
+  const createdPriceCards: number[] = [];
   let createdCount = 0;
   let updatedCount = 0;
 

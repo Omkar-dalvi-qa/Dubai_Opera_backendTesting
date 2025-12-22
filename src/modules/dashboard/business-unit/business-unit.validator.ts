@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+export const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
 });
 
 const stringOrNull = () =>
@@ -52,18 +54,18 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name, code',
     }),
   is_active: Joi.string().optional(),
-  organization_id: uuidSchema.optional().messages({
-    'string.guid': 'organization_id must be a valid UUID',
+  organization_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'organization_id must be a number',
+    'number.integer': 'organization_id must be an integer',
+    'number.positive': 'organization_id must be positive',
   }),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
 });
 
 export const businessUnitIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+  id: numberSchema.required().messages({
     'any.required': 'business_unit id is required',
-    'string.empty': 'business_unit id cannot be empty',
-    'alternatives.match': 'business_unit id must be a valid UUID or "new"',
   }),
 });
 
@@ -84,14 +86,14 @@ export const createBusinessUnitBodySchema = Joi.object({
   address_line1: stringOrNull().max(255).optional().messages({
     'string.max': 'address_line1 must not exceed 255 characters',
   }),
-  city_id: uuidSchema.optional().messages({
-    'string.guid': 'city_id must be a valid UUID',
+  city_id: numberSchema.optional().messages({
+    'number.base': 'city_id must be a number',
   }),
-  country_id: uuidSchema.optional().messages({
-    'string.guid': 'country_id must be a valid UUID',
+  country_id: numberSchema.optional().messages({
+    'number.base': 'country_id must be a number',
   }),
-  timezone_id: uuidSchema.optional().messages({
-    'string.guid': 'timezone_id must be a valid UUID',
+  timezone_id: numberSchema.optional().messages({
+    'number.base': 'timezone_id must be a number',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
@@ -105,14 +107,19 @@ export const createBusinessUnitBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-  roles: Joi.array().items(uuidSchema).required().messages({
+  roles: Joi.array().items(Joi.number().integer().positive()).required().messages({
     'array.base': 'roles must be an array',
     'array.min': 'roles must be at least 1',
-    'any.required': 'roles is required',
+    'number.base': 'roles must be a number',
+    'number.integer': 'roles must be an integer',
+    'number.positive': 'roles must be positive',
   }),
-  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+  tax_type_id: Joi.array().items(Joi.number().integer().positive()).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
+    'number.base': 'tax_type_id must be a number',
+    'number.integer': 'tax_type_id must be an integer',
+    'number.positive': 'tax_type_id must be positive',
   }),
   logo_url: stringOrNull().max(255).optional().messages({
     'string.max': 'logo_url must not exceed 255 characters',
@@ -135,8 +142,11 @@ export const createBusinessUnitBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
-          'string.guid': 'ticket_class_id must be a valid UUID',
+        ticket_class_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'ticket_class_id must be a number',
+          'number.integer': 'ticket_class_id must be an integer',
+          'number.positive': 'ticket_class_id must be positive',
+          'any.required': 'ticket_class_id is required',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
           'number.base': 'fixed_capacity must be a number',
@@ -170,14 +180,14 @@ export const updateBusinessUnitBodySchema = Joi.object({
   address_line1: stringOrNull().max(255).optional().messages({
     'string.max': 'address_line1 must not exceed 255 characters',
   }),
-  city_id: uuidSchema.optional().messages({
-    'string.guid': 'city_id must be a valid UUID',
+  city_id: numberSchema.optional().messages({
+    'number.base': 'city_id must be a number',
   }),
-  country_id: uuidSchema.optional().messages({
-    'string.guid': 'country_id must be a valid UUID',
+  country_id: numberSchema.optional().messages({
+    'number.base': 'country_id must be a number',
   }),
-  timezone_id: uuidSchema.optional().messages({
-    'string.guid': 'timezone_id must be a valid UUID',
+  timezone_id: numberSchema.optional().messages({
+    'number.base': 'timezone_id must be a number',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
@@ -191,13 +201,19 @@ export const updateBusinessUnitBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
-  roles: Joi.array().items(uuidSchema).optional().messages({
+  roles: Joi.array().items(Joi.number().integer().positive()).optional().messages({
     'array.base': 'roles must be an array',
     'array.min': 'roles must be at least 1',
+    'number.base': 'roles must be a number',
+    'number.integer': 'roles must be an integer',
+    'number.positive': 'roles must be positive',
   }),
-  tax_type_id: Joi.array().items(uuidSchema).optional().messages({
+  tax_type_id: Joi.array().items(Joi.number().integer().positive()).optional().messages({
     'array.base': 'tax_type_id must be an array',
     'array.min': 'tax_type_id must be at least 1',
+    'number.base': 'tax_type_id must be a number',
+    'number.integer': 'tax_type_id must be an integer',
+    'number.positive': 'tax_type_id must be positive',
   }),
   logo_url: stringOrNull().max(255).optional().messages({
     'string.max': 'logo_url must not exceed 255 characters',
@@ -220,8 +236,11 @@ export const updateBusinessUnitBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
-          'string.guid': 'ticket_class_id must be a valid UUID',
+        ticket_class_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'ticket_class_id must be a number',
+          'number.integer': 'ticket_class_id must be an integer',
+          'number.positive': 'ticket_class_id must be positive',
+          'any.required': 'ticket_class_id is required',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
           'number.base': 'fixed_capacity must be a number',
@@ -238,9 +257,4 @@ export const updateBusinessUnitBodySchema = Joi.object({
       'array.base': 'classes must be an array',
       'array.min': 'classes must be at least 1',
     }),
-})
-  .min(1)
-  .messages({
-    'object.min': 'at least one field must be provided for update',
-  })
-  .options({ abortEarly: false });
+}).options({ abortEarly: false });

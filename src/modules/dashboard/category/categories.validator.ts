@@ -1,11 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
-
 const stringOrNull = (max?: number) => {
   let schema = Joi.string()
     .allow(null, '')
@@ -60,17 +54,12 @@ export const getAllCategoriesQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const categoryIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      uuidSchema,
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'category id is required',
-      'string.empty': 'category id cannot be empty',
-      'alternatives.match': 'category id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'category id is required',
+  }),
 });
 
 export const createCategoryBodySchema = Joi.object({
@@ -80,10 +69,6 @@ export const createCategoryBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
     'any.required': 'name is required',
     'string.empty': 'name cannot be empty',
-  }),
-  slug: Joi.string().max(255).allow(null, '').optional().messages({
-    'string.base': 'slug must be a string',
-    'string.max': 'slug must not exceed 255 characters',
   }),
   description: stringOrNull(1000).optional(),
   is_active: Joi.boolean().default(true).messages({

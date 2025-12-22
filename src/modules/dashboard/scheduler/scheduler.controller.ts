@@ -9,7 +9,14 @@ const schedulerService = new SchedulerService();
 export class SchedulerController {
   async getSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const query: GetSchedulesQuery = req.query as any;
+      const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
+      const query: GetSchedulesQuery = {
+        business_unit_id: Number(business_unit_id),
+        sale_channel_id: sale_channel_id ? Number(sale_channel_id) : undefined,
+        product_id: product_id ? Number(product_id) : undefined,
+        date_from: date_from ? String(date_from) : undefined,
+        date_to: date_to ? String(date_to) : undefined,
+      };
       const schedules = await schedulerService.getSchedules(query);
       res.success(schedules, 'Schedules fetched successfully');
     } catch (error) {
@@ -21,7 +28,7 @@ export class SchedulerController {
   async getProductTimeSlots(req: AuthenticatedRequest, res: Response): Promise<void> {
     const { productId } = req.params;
     try {
-      const timeSlots = await schedulerService.getProductTimeSlots(String(productId));
+      const timeSlots = await schedulerService.getProductTimeSlots(Number(productId));
       res.success(timeSlots, 'Product time slots fetched successfully');
     } catch (error) {
       console.log('getProductTimeSlots error:', error);
@@ -31,7 +38,17 @@ export class SchedulerController {
 
   async createSchedule(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const scheduleData: CreateSchedulePayload = req.body;
+      const { business_unit_id, sale_channel_id, product_id, days_of_week, time_slots, date_from, date_to, pricing_rule_id } = req.body;
+      const scheduleData: CreateSchedulePayload = {
+        business_unit_id: Number(business_unit_id),
+        sale_channel_id: Number(sale_channel_id),
+        product_id: Number(product_id),
+        days_of_week,
+        time_slots: time_slots.map((ts: any) => Number(ts)),
+        date_from: String(date_from),
+        date_to: String(date_to),
+        pricing_rule_id: pricing_rule_id ? Number(pricing_rule_id) : undefined,
+      };
       const result = await schedulerService.createSchedule(scheduleData);
       res.created(result, 'Schedules created successfully');
     } catch (error) {
@@ -51,10 +68,10 @@ export class SchedulerController {
       }
 
       const result = await schedulerService.getProductPriceCard(
-        String(productId),
-        String(sale_channel_id),
+        Number(productId),
+        Number(sale_channel_id),
         date ? String(date) : undefined,
-        time_slot_id ? String(time_slot_id) : undefined,
+        time_slot_id ? Number(time_slot_id) : undefined,
       );
       res.success(result, 'Product price card fetched successfully');
     } catch (error) {
@@ -72,7 +89,7 @@ export class SchedulerController {
         return;
       }
 
-      const result = await schedulerService.getSchedulePriceCard(String(scheduleId));
+      const result = await schedulerService.getSchedulePriceCard(Number(scheduleId));
       res.success(result, 'Schedule price card fetched successfully');
     } catch (error) {
       console.log('getSchedulePriceCard error:', error);
@@ -91,10 +108,10 @@ export class SchedulerController {
       }
 
       const result = await schedulerService.updateProductPriceCard(
-        String(productId),
-        String(sale_channel_id),
-        String(price_card_id),
-        String(time_slot_id),
+        Number(productId),
+        Number(sale_channel_id),
+        Number(price_card_id),
+        Number(time_slot_id),
         date ? String(date) : undefined,
       );
       res.success(result, 'Product price card updated successfully');
@@ -106,7 +123,12 @@ export class SchedulerController {
 
   async getSchedulesGrid(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const query: GetSchedulesGridQuery = req.query as any;
+      const { business_unit_id, date, sale_channel_id } = req.query;
+      const query: GetSchedulesGridQuery = {
+        business_unit_id: Number(business_unit_id),
+        date: String(date),
+        sale_channel_id: sale_channel_id ? Number(sale_channel_id) : undefined,
+      };
       const result = await schedulerService.getSchedulesGrid(query);
       res.success(result, 'Schedules grid fetched successfully');
     } catch (error) {
@@ -119,12 +141,12 @@ export class SchedulerController {
     try {
       const { business_unit_id } = req.query;
 
-      if (!business_unit_id || typeof business_unit_id !== 'string') {
+      if (!business_unit_id) {
         res.fail('business_unit_id is required');
         return;
       }
 
-      const dates = await schedulerService.getScheduleDates(String(business_unit_id));
+      const dates = await schedulerService.getScheduleDates(Number(business_unit_id));
       res.success({ dates }, 'Schedule dates fetched successfully');
     } catch (error) {
       console.log('getScheduleDates error:', error);
@@ -154,27 +176,27 @@ export class SchedulerController {
       const options = update_all_for_combination
         ? {
             updateAllForCombination: true,
-            businessUnitId: business_unit_id ? String(business_unit_id) : undefined,
+            businessUnitId: business_unit_id ? Number(business_unit_id) : undefined,
             saleChannelId:
               sale_channel_id !== undefined
                 ? sale_channel_id
-                  ? String(sale_channel_id)
+                  ? Number(sale_channel_id)
                   : null
                 : undefined,
-            productId: product_id ? parseInt(String(product_id)) : undefined,
+            productId: product_id ? Number(product_id) : undefined,
             daysOfWeek: days_of_week ? String(days_of_week) : undefined,
-            timeSlotId: time_slot_id ? String(time_slot_id) : undefined,
+            timeSlotId: time_slot_id ? Number(time_slot_id) : undefined,
             priceCardId:
               price_card_id !== undefined
                 ? price_card_id
-                  ? String(price_card_id)
+                  ? Number(price_card_id)
                   : null
                 : undefined,
           }
         : undefined;
 
       const result = await schedulerService.updateScheduleStatus(
-        String(scheduleId),
+        Number(scheduleId),
         is_active,
         options,
       );
@@ -199,7 +221,7 @@ export class SchedulerController {
         return;
       }
 
-      const result = await schedulerService.getScheduleDateRange(String(scheduleId));
+      const result = await schedulerService.getScheduleDateRange(Number(scheduleId));
 
       if (!result) {
         res.fail('Schedule not found or no date range available');
@@ -235,23 +257,23 @@ export class SchedulerController {
       const options = update_all_for_combination
         ? {
             updateAllForCombination: true,
-            businessUnitId: business_unit_id ? String(business_unit_id) : undefined,
+            businessUnitId: business_unit_id ? Number(business_unit_id) : undefined,
             saleChannelId:
               sale_channel_id !== undefined
                 ? sale_channel_id
-                  ? String(sale_channel_id)
+                  ? Number(sale_channel_id)
                   : null
                 : undefined,
-            productId: product_id ? parseInt(String(product_id)) : undefined,
+            productId: product_id ? Number(product_id) : undefined,
             daysOfWeek: days_of_week ? String(days_of_week) : undefined,
-            timeSlotId: time_slot_id ? String(time_slot_id) : undefined,
+            timeSlotId: time_slot_id ? Number(time_slot_id) : undefined,
             date: date ? String(date) : undefined,
           }
         : undefined;
 
       const result = await schedulerService.updateSchedulePriceCard(
-        String(scheduleId),
-        String(price_card_id),
+        Number(scheduleId),
+        Number(price_card_id),
         options,
       );
       res.success(

@@ -4,11 +4,11 @@ import moment from 'moment';
 
 export class ProductService {
   async getAllProducts(
-    business_unit_id: string | null,
-    location_id: string | null,
-    sub_location_id: string | null,
+    business_unit_id: number | null,
+    location_id: number | null,
+    sub_location_id: number | null,
     date: Date,
-    category_id: string = '',
+    category_id: number | null = null,
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
@@ -42,14 +42,13 @@ export class ProductService {
       where: {
         id: { in: productIds },
         is_deleted: false,
-        ...(category_id &&
-          category_id !== '' && {
-            productCategories: {
-              some: {
-                category_id: category_id,
-              },
+        ...(category_id && {
+          productCategories: {
+            some: {
+              category_id: category_id,
             },
-          }),
+          },
+        }),
       },
       select: {
         id: true,
@@ -111,8 +110,8 @@ export class ProductService {
       },
     });
 
-    const buIds = new Set<string>();
-    const locIds = new Set<string>();
+    const buIds = new Set<number>();
+    const locIds = new Set<number>();
 
     for (const p of products) {
       if (p.business_unit_id) buIds.add(p.business_unit_id);
@@ -166,7 +165,7 @@ export class ProductService {
       },
     });
 
-    const currencyMap = new Map<string, any>();
+    const currencyMap = new Map<number, any>();
     for (const l of locations) {
       currencyMap.set(l.id, l.country?.currency ?? null);
     }

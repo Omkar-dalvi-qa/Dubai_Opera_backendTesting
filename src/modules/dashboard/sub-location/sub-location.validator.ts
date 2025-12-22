@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
 });
 
 const stringOrNull = () =>
@@ -49,23 +51,24 @@ export const getAllSubLocationsQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name',
     }),
   is_active: Joi.string().optional(),
-  location_id: uuidSchema.optional(),
+  location_id: numberSchema.optional(),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
 });
 
 export const subLocationIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
-    'any.required': 'sub location id is required',
-    'string.empty': 'sub location id cannot be empty',
-    'alternatives.match': 'sub location id must be a valid UUID or "new"',
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
   }),
 });
 
 export const createSubLocationBodySchema = Joi.object({
-  location_id: uuidSchema.required().messages({
+  location_id: numberSchema.required().messages({
     'any.required': 'location_id is required',
-    'string.empty': 'location_id cannot be empty',
+    'number.base': 'location_id must be a number',
   }),
   name: Joi.string().min(3).max(255).required().messages({
     'string.base': 'name must be a string',
@@ -104,7 +107,7 @@ export const createSubLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
+        ticket_class_id: numberSchema.required().messages({
           'string.guid': 'ticket_class_id must be a valid UUID',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
@@ -125,7 +128,9 @@ export const createSubLocationBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateSubLocationBodySchema = Joi.object({
-  location_id: uuidSchema.optional(),
+  location_id: numberSchema.optional().messages({
+    'number.base': 'location_id must be a number',
+  }),
   name: Joi.string().min(3).max(255).optional().messages({
     'string.base': 'name must be a string',
     'string.min': 'name must be at least 3 characters long',
@@ -161,7 +166,7 @@ export const updateSubLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
+        ticket_class_id: numberSchema.required().messages({
           'string.guid': 'ticket_class_id must be a valid UUID',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({

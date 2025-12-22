@@ -1,9 +1,9 @@
 import type { SalesChannelSettings } from '../sale-channel/sale-channel.types';
 
 export interface DistributorIntegration {
-  business_unit_id: string;
+  business_unit_id: number;
   product_ids: number[];
-  sales_channel_ids: string[];
+  sales_channel_ids: number[];
   api_key: string;
   api_secret: string;
   is_active?: boolean;

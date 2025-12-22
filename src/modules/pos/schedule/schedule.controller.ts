@@ -21,8 +21,8 @@ export class ScheduleController {
       const { product_id, class_id, type_id, date } = req.query;
       const productTimeSlots = await scheduleService.getProductTimeSlots(
         Number(product_id),
-        String(class_id),
-        String(type_id),
+        Number(class_id),
+        Number(type_id),
         new Date(date as string),
       );
       res.success(productTimeSlots, 'Product time slots fetched successfully');

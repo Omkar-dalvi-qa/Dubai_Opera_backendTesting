@@ -134,63 +134,16 @@ export class CurrencyService {
     return { currencies: dataToSend, total };
   }
 
-  async getCurrencyById(id: string) {
+  async getCurrencyById(id: number) {
     let currency = {};
     
-    if (id !== 'new') {
-      const currencyData = await prisma.currency.findFirst({
-        where: { id, is_deleted: false },
-      });
+    const currencyData = await prisma.currency.findFirst({
+      where: { id: id, is_deleted: false },
+    });
 
-      if (!currencyData) {
-        throw new Error('Currency not found');
-      }
-
-      currency = {
-        ...currencyData,
-      };
+    if (!currencyData) {
+      throw new Error('Currency not found');
     }
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'Currency',
-    //     key: 'currency',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'US Dollar',
-    //     },
-    //     {
-    //       key: 'code',
-    //       label: 'Code',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'USD',
-    //     },
-    //     {
-    //       key: 'symbol',
-    //       label: 'Symbol',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: '$',
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: currency,
-    // };
 
     return currency;
   }
@@ -235,10 +188,10 @@ export class CurrencyService {
     return currency;
   }
 
-  async updateCurrency(id: string, payload: UpdateCurrencyPayload) {
+  async updateCurrency(id: number, payload: UpdateCurrencyPayload) {
     const existingCurrency = await prisma.currency.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -300,10 +253,10 @@ export class CurrencyService {
     return updatedCurrency;
   }
 
-  async deleteCurrency(id: string) {
+  async deleteCurrency(id: number) {
     const existingCurrency = await prisma.currency.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -313,7 +266,7 @@ export class CurrencyService {
     }
 
     const deletedCurrency = await prisma.currency.update({
-      where: { id },
+      where: { id: id },
       data: {
         is_deleted: true,
         is_active: false,

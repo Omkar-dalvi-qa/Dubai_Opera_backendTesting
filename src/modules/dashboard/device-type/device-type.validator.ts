@@ -1,11 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-    .uuid({ version: 'uuidv4' })
-    .messages({
-        'string.guid': 'must be a valid UUID',
-    });
-
 export const getAllDeviceTypesQuerySchema = Joi.object({
     page: Joi.number().integer().min(1).default(1).messages({
         'number.base': 'page must be a number',
@@ -51,14 +45,12 @@ export const getAllDeviceTypesQuerySchema = Joi.object({
 });
 
 export const deviceTypeIdParamsSchema = Joi.object({
-    id: Joi.alternatives()
-        .try(uuidSchema, Joi.string().valid('new'))
-        .required()
-        .messages({
-            'any.required': 'device type id is required',
-            'string.empty': 'device type id cannot be empty',
-            'alternatives.match': 'device type id must be a valid UUID or "new"',
-        }),
+    id: Joi.number().integer().positive().required().messages({
+        'number.base': 'id must be a number',
+        'number.integer': 'id must be an integer',
+        'number.positive': 'id must be positive',
+        'any.required': 'id is required',
+    }),
 });
 
 export const createDeviceTypeBodySchema = Joi.object({

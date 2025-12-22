@@ -27,9 +27,9 @@ export class TimeSlotRangeController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
-        business_unit_id: business_unit_id ? String(business_unit_id) : undefined,
-        location_id: location_id ? String(location_id) : undefined,
-        sub_location_id: sub_location_id ? String(sub_location_id) : undefined,
+        business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+        location_id: location_id ? Number(location_id) : undefined,
+        sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
       });
 
       if (is_all) {
@@ -55,7 +55,7 @@ export class TimeSlotRangeController {
   async getTimeSlotRangeById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(String(id));
+      const timeSlotRange = await timeSlotRangeService.getTimeSlotRangeById(Number(id));
       res.success(timeSlotRange, 'Time slot range found successfully');
     } catch (error) {
       console.error('Error in getTimeSlotRangeById:', error);

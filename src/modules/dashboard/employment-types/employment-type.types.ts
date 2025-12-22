@@ -1,6 +1,6 @@
 export interface EmploymentType {
-  id: string;
-  organization_id: string;
+  id: number;
+  organization_id: number;
   name: string;
   description: string | null;
   is_active: boolean;

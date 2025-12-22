@@ -48,7 +48,7 @@ export class DistributerController {
   async getById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const distributor = await distributerService.getById(String(id));
+      const distributor = await distributerService.getById(Number(id));
       res.success(distributor, 'Distributer fetched successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -69,7 +69,7 @@ export class DistributerController {
     try {
       const { id } = req.params;
       const payload: DistributorPayload = req.body;
-      const distributor = await distributerService.update(String(id), payload);
+      const distributor = await distributerService.update(Number(id), payload);
       res.success(distributor, 'Distributer updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -79,7 +79,7 @@ export class DistributerController {
   async delete(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const distributor = await distributerService.delete(String(id));
+      const distributor = await distributerService.delete(Number(id));
       res.success(distributor, 'Distributer deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

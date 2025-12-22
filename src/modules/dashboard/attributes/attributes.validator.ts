@@ -1,20 +1,12 @@
 import Joi from 'joi';
 
 export const attributeIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive().messages({
-        'number.base': 'id must be a number',
-        'number.integer': 'id must be an integer',
-        'number.positive': 'id must be positive',
-      }),
-      Joi.string().valid('new'),
-    )
-    .required()
-    .messages({
-      'any.required': 'attribute id is required',
-      'alternatives.match': 'attribute id must be a valid integer or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'attribute id is required',
+  }),
 });
 
 export const getAllAttributesQuerySchema = Joi.object({

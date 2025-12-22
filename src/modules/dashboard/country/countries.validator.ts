@@ -1,9 +1,5 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
-});
-
 const stringOrNull = () =>
   Joi.string()
     .allow(null, '')
@@ -69,10 +65,11 @@ export const getAllCountriesQuerySchema = Joi.object({
 });
 
 export const countryIdParamsSchema = Joi.object({
-  id: Joi.alternatives().try(uuidSchema, Joi.string().valid('new')).required().messages({
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
     'any.required': 'country id is required',
-    'string.empty': 'country id cannot be empty',
-    'alternatives.match': 'country id must be a valid UUID or "new"',
   }),
 });
 
@@ -116,8 +113,10 @@ export const createCountryBodySchema = Joi.object({
       'object.base': 'each denomination must be an object',
       'object.min': 'at least one field must be provided for each denomination',
     }),
-  currency_id: uuidSchema.optional().messages({
-    'string.guid': 'currency_id must be a valid UUID',
+  currency_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'currency_id must be a number',
+    'number.integer': 'currency_id must be an integer',
+    'number.positive': 'currency_id must be positive',
   }),
 }).options({ abortEarly: false });
 
@@ -157,8 +156,10 @@ export const updateCountryBodySchema = Joi.object({
       'object.base': 'each denomination must be an object',
       'object.min': 'at least one field must be provided for each denomination',
     }),
-  currency_id: uuidSchema.optional().messages({
-    'string.guid': 'currency_id must be a valid UUID',
+  currency_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'currency_id must be a number',
+    'number.integer': 'currency_id must be an integer',
+    'number.positive': 'currency_id must be positive',
   }),
 })
   .min(1)

@@ -1,17 +1,17 @@
 export interface Schedule {
-  id: string;
+  id: number;
   date: string;
   day_of_week: string;
 }
 
 export interface ProductTimeSlot {
-  id: string;
+  id: number;
   start_time: string;
   end_time: string;
-  price_card_id: string | null;
+  price_card_id: number | null;
   price: number;
-  ticket_class_id: string;
-  ticket_type_id: string;
+  ticket_class_id: number;
+  ticket_type_id: number;
   ticket_class_name: string;
   ticket_type_name: string;
   remaining: number | null;

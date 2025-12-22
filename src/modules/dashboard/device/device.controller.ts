@@ -35,7 +35,7 @@ export class DeviceController {
     async getDeviceById(req: Request, res: Response) {
         const { id } = req.params;
         try {
-            const device = await deviceService.getDeviceById(String(id));
+            const device = await deviceService.getDeviceById(Number(id));
             res.success(device, 'Device found successfully');
         } catch (error) {
             console.log('getDeviceById error:', error);
@@ -58,7 +58,7 @@ export class DeviceController {
         try {
             const { id } = req.params;
             const deviceData: UpdateDevicePayload = req.body;
-            const device = await deviceService.updateDevice(String(id), deviceData);
+            const device = await deviceService.updateDevice(Number(id), deviceData);
             res.success(device, 'Device updated successfully');
         } catch (error) {
             console.log('updateDevice error:', error);
@@ -69,7 +69,7 @@ export class DeviceController {
     async deleteDevice(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const device = await deviceService.deleteDevice(String(id));
+            const device = await deviceService.deleteDevice(Number(id));
             res.success(device, 'Device deleted successfully');
         } catch (error) {
             console.log('deleteDevice error:', error);

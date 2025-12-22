@@ -162,21 +162,18 @@ export class OrganizationsService {
     return { organizations: dataToSend, total };
   }
 
-  async getOrganizationById(id: string) {
-    let organization = {};
-    if (id !== 'new') {
-      const organizationData = await prisma.organization.findFirst({
-        where: { id, is_deleted: false },
-      });
+  async getOrganizationById(id: number) {
+    const organizationData = await prisma.organization.findFirst({
+      where: { id, is_deleted: false },
+    });
 
-      if (!organizationData) {
-        throw new Error('Organization not found');
-      }
-
-      organization = {
-        ...organizationData,
-      };
+    if (!organizationData) {
+      throw new Error('Organization not found');
     }
+
+    const organization = {
+      ...organizationData,
+    };
 
     const dataToSend = {
       pageHeader: {
@@ -289,7 +286,7 @@ export class OrganizationsService {
     return organization;
   }
 
-  async updateOrganization(id: string, payload: UpdateOrganizationPayload) {
+  async updateOrganization(id: number, payload: UpdateOrganizationPayload) {
     const existingOrganization = await prisma.organization.findFirst({
       where: {
         id,
@@ -361,7 +358,7 @@ export class OrganizationsService {
     return updatedOrganization;
   }
 
-  async deleteOrganization(id: string) {
+  async deleteOrganization(id: number) {
     const existingOrganization = await prisma.organization.findFirst({
       where: {
         id,

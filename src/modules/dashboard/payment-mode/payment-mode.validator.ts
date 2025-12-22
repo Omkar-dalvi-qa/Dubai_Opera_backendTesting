@@ -20,19 +20,12 @@ const stringOrNull = (max?: number) => {
 };
 
 export const paymentModeIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.string().uuid().messages({
-        'string.base': 'id must be a string',
-        'string.guid': 'id must be a valid UUID',
-      }),
-      Joi.string().valid('new'),
-    )
-    .required()
-    .messages({
-      'any.required': 'payment mode id is required',
-      'alternatives.match': 'payment mode id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllPaymentModesQuerySchema = Joi.object({

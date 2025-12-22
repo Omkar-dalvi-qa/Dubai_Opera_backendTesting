@@ -1,6 +1,6 @@
 import { prisma } from '../../src/config/prisma';
 
-export async function seedProducts(organization_id: string, business_unit_ids: string[]) {
+export async function seedProducts(organization_id: number, business_unit_ids: number[]) {
   console.log('🎫 Seeding Products...');
 
   if (business_unit_ids.length === 0) {
@@ -8,7 +8,7 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
   }
 
   // Get locations for business units
-  const businessUnitLocations = new Map<string, { location_id: string; sub_location_id: string }>();
+  const businessUnitLocations = new Map<number, { location_id: number; sub_location_id: number }>();
   for (const business_unit_id of business_unit_ids) {
     const location = await prisma.location.findFirst({
       where: {
@@ -58,7 +58,7 @@ export async function seedProducts(organization_id: string, business_unit_ids: s
     select: { id: true, code: true },
   });
 
-  const buMap = new Map<string, string>();
+  const buMap = new Map<string, number>();
   businessUnits.forEach((bu) => {
     if (bu.code) {
       buMap.set(bu.code, bu.id);

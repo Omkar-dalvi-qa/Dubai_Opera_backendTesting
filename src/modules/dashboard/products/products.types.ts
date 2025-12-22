@@ -17,7 +17,7 @@ export interface Product {
   name: string;
   description: string | null;
   short_description: string | null;
-  base_price_card_id: string;
+  base_price_card_id: number | null;
   is_tax_inclusive: boolean;
   status: ProductStatus;
   is_deleted: boolean;
@@ -34,7 +34,7 @@ export interface GetAllProductsParams {
   is_limited: boolean;
   product_type?: ProductType | null;
   status?: ProductStatus | null;
-  business_unit_id?: string | null;
+  business_unit_id?: number | null;
 }
 
 export interface BundleItem {
@@ -43,15 +43,15 @@ export interface BundleItem {
 }
 
 export interface ProductPrice {
-  sale_channel_id: string;
-  price_card_id: string;
+  sale_channel_id: number;
+  price_card_id: number;
   is_active: boolean;
 }
 
 export interface DistributionChannel {
-  business_unit_id: string;
-  location_id: string;
-  sub_location_id: string;
+  business_unit_id: number;
+  location_id: number | null;
+  sub_location_id: number | null;
 }
 
 export interface AccessRule {
@@ -83,12 +83,12 @@ export interface CreateProductPayload {
   name: string;
   description?: string | null;
   shortDescription?: string | null;
-  base_price_card_id?: string;
+  base_price_card_id?: number | null;
   is_tax_inclusive?: boolean;
   product_type: ProductType;
   status: ProductStatus;
   images?: string[];
-  categories?: string[];
+  categories?: number[];
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
@@ -97,9 +97,9 @@ export interface CreateProductPayload {
   access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
-  business_unit_id?: string;
-  location_id?: string;
-  sub_location_id?: string;
+  business_unit_id?: number | null;
+  location_id?: number | null;
+  sub_location_id?: number | null;
 }
 
 export interface UpdateProductPayload {
@@ -107,12 +107,12 @@ export interface UpdateProductPayload {
   description?: string | null;
   shortDescription?: string | null;
   // sku cannot be updated - it's auto-generated and immutable
-  base_price_card_id?: string;
+  base_price_card_id?: number | null;
   is_tax_inclusive?: boolean;
   product_type?: ProductType;
   status?: ProductStatus;
   images?: string[];
-  categories?: string[];
+  categories?: number[];
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
@@ -120,14 +120,14 @@ export interface UpdateProductPayload {
   distribution_channel?: DistributionChannel[];
   access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
-  business_unit_id?: string;
-  location_id?: string;
-  sub_location_id?: string;
+  business_unit_id?: number | null;
+  location_id?: number | null;
+  sub_location_id?: number | null;
   product_time_slots?: number[];
 }
 
 export interface GetAllTimeSlotRangesParams {
-  business_unit_id?: string;
-  location_id?: string;
-  sub_location_id?: string;
+  business_unit_id?: number;
+  location_id?: number | null;
+  sub_location_id?: number | null;
 }

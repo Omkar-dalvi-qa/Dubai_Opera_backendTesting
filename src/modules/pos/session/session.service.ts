@@ -79,7 +79,7 @@ export class SessionService {
     return transaction;
   }
 
-  async closeSession(session_id: string): Promise<any> {
+  async closeSession(session_id: number): Promise<any> {
     if (!session_id) {
       throw new Error('Session ID is required');
     }

@@ -136,35 +136,34 @@ export class AttributeService {
     return { attributes: dataToSend, total };
   }
 
-  async getAttributeById(id: string | number) {
+  async getAttributeById(id: number) {
     let attribute = {};
-    if (id !== 'new') {
-      const attributeId = typeof id === 'string' ? parseInt(id, 10) : id;
-      const attributeData = await prisma.attribute.findFirst({
-        where: {
-          id: attributeId,
-          is_deleted: false,
-        },
-        include: {
-          values: {
-            orderBy: {
-              sort_order: 'asc',
-            },
-            select: {
-              id: true,
-              value: true,
-              sort_order: true,
-            },
+
+    const attributeId = typeof id === 'string' ? parseInt(id, 10) : id;
+    const attributeData = await prisma.attribute.findFirst({
+      where: {
+        id: attributeId,
+        is_deleted: false,
+      },
+      include: {
+        values: {
+          orderBy: {
+            sort_order: 'asc',
+          },
+          select: {
+            id: true,
+            value: true,
+            sort_order: true,
           },
         },
-      });
+      },
+    });
 
-      if (!attributeData) {
-        throw new Error('Attribute not found');
-      }
-
-      attribute = attributeData;
+    if (!attributeData) {
+      throw new Error('Attribute not found');
     }
+
+    attribute = attributeData;
 
     return attribute;
   }
@@ -217,12 +216,11 @@ export class AttributeService {
     return attribute;
   }
 
-  async updateAttribute(id: string | number, payload: UpdateAttributePayload) {
+  async updateAttribute(id: number, payload: UpdateAttributePayload) {
     console.log('payload', payload);
-    const attributeId = typeof id === 'string' ? parseInt(id, 10) : id;
     const existingAttribute = await prisma.attribute.findFirst({
       where: {
-        id: attributeId,
+        id: id,
         is_deleted: false,
       },
     });
@@ -237,7 +235,7 @@ export class AttributeService {
       // Check for duplicate name if name is being updated
       const duplicateName = await prisma.attribute.findFirst({
         where: {
-          id: { not: attributeId },
+          id: { not: id },
           name: payload.name,
           is_deleted: false,
         },
@@ -269,18 +267,17 @@ export class AttributeService {
     }
 
     const updatedAttribute = await prisma.attribute.update({
-      where: { id: attributeId },
+      where: { id: id },
       data: updateData,
     });
 
     return updatedAttribute;
   }
 
-  async deleteAttribute(id: string | number) {
-    const attributeId = typeof id === 'string' ? parseInt(id, 10) : id;
+  async deleteAttribute(id: number) {
     const existingAttribute = await prisma.attribute.findFirst({
       where: {
-        id: attributeId,
+        id: id,
         is_deleted: false,
       },
     });
@@ -292,7 +289,7 @@ export class AttributeService {
     // Check if attribute is used in any products
     const productAttributeCount = await prisma.product_attribute_value.count({
       where: {
-        attribute_id: attributeId,
+        attribute_id: id,
       },
     });
 
@@ -303,7 +300,7 @@ export class AttributeService {
     // Check if attribute has values
     const attributeValueCount = await prisma.attribute_value.count({
       where: {
-        attribute_id: attributeId,
+        attribute_id: id,
       },
     });
 
@@ -314,7 +311,7 @@ export class AttributeService {
     }
 
     const deletedAttribute = await prisma.attribute.update({
-      where: { id: attributeId },
+      where: { id: id },
       data: {
         is_deleted: true,
         is_active: false,

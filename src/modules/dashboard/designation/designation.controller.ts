@@ -53,7 +53,7 @@ export class DesignationController {
         return;
       }
 
-      const designation = await designationService.getDesignationById(String(id), organization_id);
+      const designation = await designationService.getDesignationById(Number(id), organization_id);
       res.success(designation, 'Designation found successfully');
     } catch (error) {
       console.log('getDesignationById error:', error);
@@ -91,7 +91,7 @@ export class DesignationController {
       const { id } = req.params;
       const designationData: UpdateDesignationPayload = req.body;
       const designation = await designationService.updateDesignation(
-        String(id),
+        Number(id),
         designationData,
         organization_id,
       );
@@ -112,7 +112,7 @@ export class DesignationController {
       }
 
       const { id } = req.params;
-      const designation = await designationService.deleteDesignation(String(id), organization_id);
+      const designation = await designationService.deleteDesignation(Number(id), organization_id);
       res.success(designation, 'Designation deleted successfully');
     } catch (error) {
       console.log('deleteDesignation error:', error);

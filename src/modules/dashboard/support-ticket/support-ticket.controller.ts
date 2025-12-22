@@ -34,7 +34,7 @@ export class SupportTicketController {
     async getSupportTicketById(req: Request, res: Response) {
         const { id } = req.params;
         try {
-            const supportTicket = await supportTicketService.getSupportTicketById(id);
+            const supportTicket = await supportTicketService.getSupportTicketById(Number(id));
             res.success(supportTicket, 'Support ticket fetched successfully');
         } catch (error: any) {
             console.log("getSupportTicketById error", error);
@@ -113,7 +113,7 @@ export class SupportTicketController {
                 .filter((url): url is string => Boolean(url));
 
             const supportTicket = await supportTicketService.updateSupportTicket(
-                id,
+                Number(id),
                 req.user.id,
                 {
                     title,
@@ -137,7 +137,7 @@ export class SupportTicketController {
     async deleteSupportTicket(req: Request, res: Response) {
         const { id } = req.params;
         try {
-            const supportTicket = await supportTicketService.deleteSupportTicket(id);
+            const supportTicket = await supportTicketService.deleteSupportTicket(Number(id));
             res.success(supportTicket, 'Support ticket deleted successfully');
         } catch (error: any) {
             console.log("deleteSupportTicket error", error);
@@ -147,12 +147,12 @@ export class SupportTicketController {
 
     async assignTicket(req: AuthenticatedRequest, res: Response) {
         try {
-            const { id } = req.params as { id: string };
+            const { id } = req.params;
             const { assigned_user_id } = req.body;
 
             const assignment = await supportTicketService.assignTicket(
-                id,
-                assigned_user_id,
+                Number(id),
+                Number(assigned_user_id),
                 req.user.id,
             );
 

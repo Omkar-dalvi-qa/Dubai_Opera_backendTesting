@@ -63,7 +63,7 @@ export class UsersService {
       ],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'organization_id', field: 'organization_id', type: 'string' },
+        { key: 'organization_id', field: 'organization_id', type: 'number' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
@@ -228,119 +228,115 @@ export class UsersService {
     return { users: dataToSend, total };
   }
 
-  async getUserById(id: string) {
-    let user = {};
-
-    if (id !== 'new') {
-      const userData = await prisma.users.findFirst({
-        where: { id, is_deleted: false },
-        select: {
-          ...this.userWithoutPassword,
-          userBusinessUnitMaps: {
-            select: {
-              id: true,
-              business_unit_id: true,
-              userLocationMaps: {
-                select: {
-                  id: true,
-                  location_id: true,
-                  userSubLocationMaps: {
-                    select: {
-                      sub_location_id: true,
-                    },
+  async getUserById(id: number) {
+    const userData = await prisma.users.findFirst({
+      where: { id, is_deleted: false },
+      select: {
+        ...this.userWithoutPassword,
+        userBusinessUnitMaps: {
+          select: {
+            id: true,
+            business_unit_id: true,
+            userLocationMaps: {
+              select: {
+                id: true,
+                location_id: true,
+                userSubLocationMaps: {
+                  select: {
+                    sub_location_id: true,
                   },
                 },
               },
             },
           },
         },
-      });
+      },
+    });
 
-      if (!userData) {
-        throw new Error('User not found');
-      }
+    if (!userData) {
+      throw new Error('User not found');
+    }
 
-      // Build data_scope array from hierarchical mappings
-      const data_scope: { business_unit: string; location: string; sub_location: string }[] = [];
+    // Build data_scope array from hierarchical mappings
+    const data_scope: { business_unit: number; location: number | null; sub_location: number | null }[] = [];
 
-      for (const buMap of userData.userBusinessUnitMaps) {
-        if (buMap.userLocationMaps.length === 0) {
-          // Business unit without locations
-          data_scope.push({
-            business_unit: buMap.business_unit_id,
-            location: '',
-            sub_location: '',
-          });
-        } else {
-          for (const locMap of buMap.userLocationMaps) {
-            if (locMap.userSubLocationMaps.length === 0) {
-              // Location without sub-locations
+    for (const buMap of userData.userBusinessUnitMaps) {
+      if (buMap.userLocationMaps.length === 0) {
+        // Business unit without locations
+        data_scope.push({
+          business_unit: buMap.business_unit_id,
+          location: null,
+          sub_location: null,
+        });
+      } else {
+        for (const locMap of buMap.userLocationMaps) {
+          if (locMap.userSubLocationMaps.length === 0) {
+            // Location without sub-locations
+            data_scope.push({
+              business_unit: buMap.business_unit_id,
+              location: locMap.location_id,
+              sub_location: null,
+            });
+          } else {
+            // Location with sub-locations
+            for (const subLocMap of locMap.userSubLocationMaps) {
               data_scope.push({
                 business_unit: buMap.business_unit_id,
                 location: locMap.location_id,
-                sub_location: '',
+                sub_location: subLocMap.sub_location_id,
               });
-            } else {
-              // Location with sub-locations
-              for (const subLocMap of locMap.userSubLocationMaps) {
-                data_scope.push({
-                  business_unit: buMap.business_unit_id,
-                  location: locMap.location_id,
-                  sub_location: subLocMap.sub_location_id,
-                });
-              }
             }
           }
         }
       }
-
-      // Remove nested mapping properties and add data_scope
-      const { userBusinessUnitMaps, userExpertiseMappers, ...userWithoutMaps } = userData;
-      
-      // Extract fields from meta JSON
-      const meta = (userData.meta as Record<string, any>) || {};
-      const employee_id = meta['employee_id'] || null;
-      const department = meta['department'] || null;
-      const address = meta['address'] || null;
-      const city_id = meta['city_id'] || null;
-      const country_id = meta['country_id'] || null;
-      const mobile_country_code = meta['mobile_country_code'] || null;
-      
-      // Get designation name if designation_id exists
-      let designation = null;
-      if (userData.designation_id) {
-        const designationData = await prisma.designation.findUnique({
-          where: { id: userData.designation_id },
-          select: { name: true },
-        });
-        designation = designationData?.name || null;
-      }
-      
-      user = {
-        ...userWithoutMaps,
-        // Map camelCase to snake_case for frontend compatibility
-        employment_type_id: userData.employment_typeId || null,
-        // Add extracted fields from meta
-        employee_id,
-        department,
-        address,
-        city_id,
-        country_id,
-        mobile_country_code,
-        designation,
-        data_scope,
-        expertise: userExpertiseMappers.map(expertise => ({
-          id: expertise.expertise.id,
-          name: expertise.expertise.name,
-          slug: expertise.expertise.slug,
-        })),
-      };
     }
+
+    // Remove nested mapping properties and add data_scope
+    const { userBusinessUnitMaps, userExpertiseMappers, ...userWithoutMaps } = userData;
+    
+    // Extract fields from meta JSON
+    const meta = (userData.meta as Record<string, any>) || {};
+    const employee_id = meta['employee_id'] || null;
+    const department = meta['department'] || null;
+    const address = meta['address'] || null;
+    const city_id = meta['city_id'] || null;
+    const country_id = meta['country_id'] || null;
+    const mobile_country_code = meta['mobile_country_code'] || null;
+    
+    // Get designation name if designation_id exists
+    let designation = null;
+    if (userData.designation_id) {
+      const designationData = await prisma.designation.findUnique({
+        where: { id: userData.designation_id },
+        select: { name: true },
+      });
+      designation = designationData?.name || null;
+    }
+    
+    const user = {
+      ...userWithoutMaps,
+      // Map camelCase to snake_case for frontend compatibility
+      employment_type_id: userData.employment_typeId || null,
+      // Add extracted fields from meta
+      employee_id,
+      department,
+      address,
+      city_id,
+      country_id,
+      mobile_country_code,
+      designation,
+      data_scope,
+      expertise: userExpertiseMappers.map(expertise => ({
+        id: expertise.expertise.id,
+        name: expertise.expertise.name,
+        slug: expertise.expertise.slug,
+      })),
+    };
 
     return user;
   }
 
-  async createUser(payload: CreateUserPayload, organization_id: string) {
+  async createUser(payload: CreateUserPayload, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }
@@ -536,7 +532,7 @@ export class UsersService {
     return transaction;
   }
 
-  async updateUser(id: string, payload: UpdateUserPayload, organization_id: string) {
+  async updateUser(id: number, payload: UpdateUserPayload, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }
@@ -811,7 +807,7 @@ export class UsersService {
     return transaction;
   }
 
-  async deleteUser(id: string, organization_id: string) {
+  async deleteUser(id: number, organization_id: number) {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }
@@ -834,7 +830,7 @@ export class UsersService {
     return userResponse;
   }
 
-  async getBookmark(userId: string): Promise<GetBookmarkResponse> {
+  async getBookmark(userId: number): Promise<GetBookmarkResponse> {
     // Verify user exists and is active
     const user = await prisma.users.findFirst({
       where: {
@@ -870,7 +866,7 @@ export class UsersService {
   }
 
   async updateBookmark(
-    userId: string,
+    userId: number,
     payload: UpdateBookmarkPayload,
   ): Promise<GetBookmarkResponse> {
     const { bookmarks } = payload;
@@ -916,7 +912,7 @@ export class UsersService {
     return this.getBookmark(userId);
   }
 
-  async resetUserPassword(id: string, password: string, organization_id: string) {
+  async resetUserPassword(id: number, password: string, organization_id: number) {
     // Verify user exists and belongs to the organization
     const user = await prisma.users.findFirst({
       where: {

@@ -1,5 +1,5 @@
 export interface Timezone {
-  id: string;
+  id: number;
   name: string;
   abbreviation: string;
   is_dst: boolean;

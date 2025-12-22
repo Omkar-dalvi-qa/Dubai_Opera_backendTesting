@@ -49,7 +49,7 @@ export class PaymentModeController {
   async getPaymentModeById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const paymentMode = await paymentModeService.getPaymentModeById(String(id));
+      const paymentMode = await paymentModeService.getPaymentModeById(Number(id));
       res.success(paymentMode, 'Payment mode found successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -70,7 +70,7 @@ export class PaymentModeController {
     try {
       const { id } = req.params;
       const payload: UpdatePaymentModePayload = req.body;
-      const paymentMode = await paymentModeService.updatePaymentMode(String(id), payload);
+      const paymentMode = await paymentModeService.updatePaymentMode(Number(id), payload);
       res.success(paymentMode, 'Payment mode updated successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
@@ -80,7 +80,7 @@ export class PaymentModeController {
   async deletePaymentMode(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const paymentMode = await paymentModeService.deletePaymentMode(String(id));
+      const paymentMode = await paymentModeService.deletePaymentMode(Number(id));
       res.success(paymentMode, 'Payment mode deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');

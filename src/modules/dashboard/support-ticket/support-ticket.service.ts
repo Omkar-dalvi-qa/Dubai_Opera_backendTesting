@@ -160,7 +160,7 @@ export class SupportTicketService {
 
     }
 
-    async getSupportTicketById(id: string | undefined) {
+    async getSupportTicketById(id: number) {
         const supportTicket = await prisma.support_tickets.findUnique({
             where: { id },
             include: {
@@ -220,7 +220,7 @@ export class SupportTicketService {
 
     }
 
-    async updateSupportTicket(id: string, userId: string, { title, description, status, priority, type, comments = [], attachments = [] }: support_ticketsUpdateInput) {
+    async updateSupportTicket(id: number, userId: number, { title, description, status, priority, type, comments = [], attachments = [] }: support_ticketsUpdateInput) {
         const existing = await prisma.support_tickets.findUnique({ where: { id } });
         if (!existing) throw new Error('Support ticket not found');
 
@@ -259,7 +259,7 @@ export class SupportTicketService {
         return updated;
     }
 
-    async deleteSupportTicket(id: string | undefined) {
+    async deleteSupportTicket(id: number) {
         const existingSupportTicket = await prisma.support_tickets.findUnique({ where: { id } });
 
         if (!existingSupportTicket) {
@@ -270,7 +270,7 @@ export class SupportTicketService {
         return supportTicket;
     }
 
-    async assignTicket(ticketId: string, assignedUserId: string, assignedBy: string) {
+    async assignTicket(ticketId: number, assignedUserId: number, assignedBy: number) {
         const ticket = await prisma.support_tickets.findUnique({ where: { id: ticketId } });
 
         if (!ticket) throw new Error("Support ticket not found");

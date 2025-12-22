@@ -1,5 +1,5 @@
 export interface Category {
-  id: string;
+  id: number;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -28,4 +28,3 @@ export interface UpdateCategoryPayload {
   description?: string | null;
   is_active?: boolean;
 }
-

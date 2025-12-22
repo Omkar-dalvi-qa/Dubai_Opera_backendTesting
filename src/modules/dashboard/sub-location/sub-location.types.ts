@@ -1,6 +1,6 @@
 export interface SubLocation {
-  id: string;
-  location_id: string;
+  id: number;
+  location_id: number;
   name: string;
   is_active: boolean;
   is_deleted: boolean;
@@ -9,7 +9,7 @@ export interface SubLocation {
 }
 
 export interface CreateSubLocationPayload {
-  location_id: string;
+  location_id: number;
   name: string;
   is_active?: boolean;
   code?: string | null;
@@ -22,14 +22,14 @@ export interface CreateSubLocationPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id: string;
+    ticket_class_id: number;
     fixed_capacity?: number;
     is_active: boolean;
   }[];
 }
 
 export interface UpdateSubLocationPayload {
-  location_id?: string;
+  location_id?: number;
   name?: string;
   is_active?: boolean;
   code?: string | null;
@@ -42,7 +42,7 @@ export interface UpdateSubLocationPayload {
   cumulative_capacity?: number;
 
   classes?: {
-    ticket_class_id?: string;
+    ticket_class_id?: number;
     fixed_capacity?: number;
     is_active?: boolean;
   }[];

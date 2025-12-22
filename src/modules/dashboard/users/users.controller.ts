@@ -36,7 +36,7 @@ export class UsersController {
   async getUserById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const user = await usersService.getUserById(String(id));
+      const user = await usersService.getUserById(Number(id));
       res.success(user, 'User found successfully');
     } catch (error) {
       console.log("getUserById error:", error);
@@ -62,7 +62,7 @@ export class UsersController {
       const userData: UpdateUserPayload = req.body;
       // console.log("userData====>", req.body);
       const organization_id = req.user.organization.id;
-      const user = await usersService.updateUser(String(id), userData, organization_id);
+      const user = await usersService.updateUser(Number(id), userData, organization_id);
       res.success(user, 'User updated successfully');
     } catch (error) {
       console.log("updateUser error:", error);
@@ -74,7 +74,7 @@ export class UsersController {
     try {
       const { id } = req.params;
       const organization_id = req.user.organization.id;
-      const user = await usersService.deleteUser(String(id), organization_id);
+      const user = await usersService.deleteUser(Number(id), organization_id);
       res.success(user, 'User deleted successfully');
     } catch (error) {
       console.log("deleteUser error:", error);
@@ -110,7 +110,7 @@ export class UsersController {
       const { id } = req.params;
       const { password } = req.body;
       const organization_id = req.user.organization.id;
-      const result = await usersService.resetUserPassword(String(id), password, organization_id);
+      const result = await usersService.resetUserPassword(Number(id), password, organization_id);
       res.success(result, result.message);
     } catch (error) {
       console.log("resetPassword error:", error);

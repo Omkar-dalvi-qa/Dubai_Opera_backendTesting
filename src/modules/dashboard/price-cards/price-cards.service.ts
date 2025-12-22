@@ -128,14 +128,12 @@ export class PriceCardService {
     return { priceCards: dataToSend, total };
   }
 
-  async getPriceCardById(id: string) {
-    let priceCard = {};
-    if (id !== 'new') {
-      const priceCardData = await prisma.price_card.findFirst({
-        where: {
-          id,
-          is_deleted: false,
-        },
+  async getPriceCardById(id: number) {
+    const priceCardData = await prisma.price_card.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
         include: {
           priceCardClasses: {
             include: {
@@ -164,27 +162,24 @@ export class PriceCardService {
         throw new Error('Price card not found');
       }
 
-      const transformedPriceCard = {
-        id: priceCardData.id,
-        name: priceCardData.name,
-        description: priceCardData.description,
-        color: priceCardData.color,
-        classes: priceCardData.priceCardClasses.map(pc => ({
-          ticket_class_id: pc.ticket_class_id,
-          ticket_types: pc.priceCardTicketTypes.map(pt => ({
-            ticket_type_id: pt.ticket_type_id,
-            price: pt.price,
-          })),
+    const transformedPriceCard = {
+      id: priceCardData.id,
+      name: priceCardData.name,
+      description: priceCardData.description,
+      color: priceCardData.color,
+      classes: priceCardData.priceCardClasses.map(pc => ({
+        ticket_class_id: pc.ticket_class_id,
+        ticket_types: pc.priceCardTicketTypes.map(pt => ({
+          ticket_type_id: pt.ticket_type_id,
+          price: pt.price,
         })),
-      };
+      })),
+    };
 
-      priceCard = transformedPriceCard;
-    }
-
-    return priceCard;
+    return transformedPriceCard;
   }
 
-  async createPriceCard(payload: CreatePriceCardPayload, organization_id: string) {
+  async createPriceCard(payload: CreatePriceCardPayload, organization_id: number) {
     const { name, description, color, is_active = true, classes } = payload;
 
     // Validate ticket classes and ticket types
@@ -263,7 +258,7 @@ export class PriceCardService {
     return priceCard;
   }
 
-  async updatePriceCard(id: string, payload: UpdatePriceCardPayload, organization_id: string) {
+  async updatePriceCard(id: number, payload: UpdatePriceCardPayload, organization_id: number) {
     const existingPriceCard = await prisma.price_card.findFirst({
       where: {
         id,
@@ -367,7 +362,7 @@ export class PriceCardService {
     return updatedPriceCard;
   }
 
-  async deletePriceCard(id: string) {
+  async deletePriceCard(id: number) {
     const existingPriceCard = await prisma.price_card.findFirst({
       where: {
         id,

@@ -35,7 +35,7 @@ export class CountryController {
   async getCountryById(req: Request, res: Response) {
     const { id } = req.params;
     try {
-      const country = await countryService.getCountryById(String(id));
+      const country = await countryService.getCountryById(Number(id));
       res.success(country, 'Country found successfully');
     } catch (error) {
       console.log("getCountryById error:", error);
@@ -58,7 +58,7 @@ export class CountryController {
     try {
       const { id } = req.params;
       const countryData: UpdateCountryPayload = req.body;
-      const country = await countryService.updateCountry(String(id), countryData);
+      const country = await countryService.updateCountry(Number(id), countryData);
       res.success(country, 'Country updated successfully');
     } catch (error) {
       console.log("updateCountry error:", error);
@@ -69,7 +69,7 @@ export class CountryController {
   async deleteCountry(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const country = await countryService.deleteCountry(String(id));
+      const country = await countryService.deleteCountry(Number(id));
       res.success(country, 'Country deleted successfully');
     } catch (error) {
       console.log("deleteCountry error:", error);

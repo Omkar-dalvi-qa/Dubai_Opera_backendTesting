@@ -438,14 +438,14 @@ export type Menu = {
 };
 
 export type UserDataScope = {
-  organization: string;
-  business_unit: string[];
-  location: string[];
-  sub_location: string[];
+  organization: number;
+  business_unit: number[];
+  location: number[];
+  sub_location: number[];
   properties: {
-    id: string;
+    id: number;
     name: string;
     user_type: 'business_unit' | 'location' | 'sub_location';
-    country_id: string;
+    country_id: number;
   }[];
 };

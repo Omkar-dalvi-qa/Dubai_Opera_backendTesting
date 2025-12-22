@@ -161,11 +161,10 @@ export class CityService {
     return { cities: dataToSend, total };
   }
 
-  async getCityById(id: string) {
+  async getCityById(id: number) {
     let city = {};
-    if (id !== 'new') {
       const cityData = await prisma.city.findFirst({
-        where: { id, is_deleted: false },
+        where: { id: id, is_deleted: false },
         include: {
           country: {
             select: {
@@ -185,8 +184,7 @@ export class CityService {
         name: cityData.name,
         country_id: cityData.country_id,
         is_active: cityData.is_active,
-      };
-    }
+    };
 
     // const countryOptions = await prisma.country.findMany({
     //   where: {
@@ -289,12 +287,12 @@ export class CityService {
     return newCity;
   }
 
-  async updateCity(id: string, payload: UpdateCityPayload) {
+  async updateCity(id: number, payload: UpdateCityPayload) {
     const { name, country_id, is_active } = payload;
 
     const existingCity = await prisma.city.findFirst({
       where: {
-        id,
+        id: id,
         is_deleted: false,
       },
     });
@@ -367,9 +365,9 @@ export class CityService {
     return cityResponse;
   }
 
-  async deleteCity(id: string) {
+  async deleteCity(id: number) {
     const existingCity = await prisma.city.findFirst({
-      where: { id, is_deleted: false },
+      where: { id: id, is_deleted: false },
     });
 
     if (!existingCity) {
@@ -377,7 +375,7 @@ export class CityService {
     }
 
     const deletedCity = await prisma.city.update({
-      where: { id },
+      where: { id: id },
       data: { is_deleted: true, is_active: false },
       include: {
         country: {

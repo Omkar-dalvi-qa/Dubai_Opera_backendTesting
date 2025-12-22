@@ -20,20 +20,12 @@ const stringOrNull = (max?: number) => {
 };
 
 export const productIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive().messages({
-        'number.base': 'id must be a number',
-        'number.integer': 'id must be an integer',
-        'number.positive': 'id must be positive',
-      }),
-      Joi.string().valid('new'),
-    )
-    .required()
-    .messages({
-      'any.required': 'product id is required',
-      'alternatives.match': 'product id must be a valid integer or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllProductsQuerySchema = Joi.object({
@@ -92,12 +84,16 @@ const bundleItemSchema = Joi.object({
 });
 
 const productPriceSchema = Joi.object({
-  sale_channel_id: Joi.string().uuid().required().messages({
-    'string.guid': 'sale_channel_id must be a valid UUID',
+  sale_channel_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'sale_channel_id must be a number',
+    'number.integer': 'sale_channel_id must be an integer',
+    'number.positive': 'sale_channel_id must be positive',
     'any.required': 'sale_channel_id is required',
   }),
-  price_card_id: Joi.string().uuid().required().messages({
-    'string.guid': 'price_card_id must be a valid UUID',
+  price_card_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'price_card_id must be a number',
+    'number.integer': 'price_card_id must be an integer',
+    'number.positive': 'price_card_id must be positive',
     'any.required': 'price_card_id is required',
   }),
   is_active: Joi.boolean().required().messages({
@@ -148,15 +144,15 @@ export const createProductBodySchema = Joi.object({
   description: stringOrNull(1000).optional(),
   shortDescription: stringOrNull(500).optional(),
 
-  base_price_card_id: Joi.string().uuid().optional().messages({
-    'string.guid': 'base_price_card_id must be a valid UUID',
+  base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'base_price_card_id must be a number',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
-  categories: Joi.array().items(Joi.string().uuid()).min(0).optional(),
+  categories: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
@@ -164,9 +160,15 @@ export const createProductBodySchema = Joi.object({
   distribution_channel: Joi.array()
     .items(
       Joi.object({
-        business_unit_id: Joi.string().uuid().required(),
-        location_id: Joi.string().uuid().allow(null).optional(),
-        sub_location_id: Joi.string().uuid().allow(null).optional(),
+        business_unit_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'business_unit_id must be a number',
+        }),
+        location_id: Joi.number().integer().positive().allow(null).optional().messages({
+          'number.base': 'location_id must be a number',
+        }),
+        sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+          'number.base': 'sub_location_id must be a number',
+        }),
       }),
     )
     .min(0)
@@ -174,21 +176,29 @@ export const createProductBodySchema = Joi.object({
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
-  business_unit_id: Joi.string().uuid().optional(),
-  location_id: Joi.string().uuid().allow(null).optional(),
-  sub_location_id: Joi.string().uuid().allow(null).optional(),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
+  location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'location_id must be a number',
+  }),
+  sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sub_location_id must be a number',
+  }),
 }).options({ abortEarly: false });
 
 export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
   description: stringOrNull(1000).optional(),
   shortDescription: stringOrNull(500).optional(),
-  base_price_card_id: Joi.string().uuid().optional(),
+  base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'base_price_card_id must be a number',
+  }),
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
-  categories: Joi.array().items(Joi.string().uuid()).min(0).optional(),
+  categories: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
@@ -196,9 +206,15 @@ export const updateProductBodySchema = Joi.object({
   distribution_channel: Joi.array()
     .items(
       Joi.object({
-        business_unit_id: Joi.string().uuid().required(),
-        location_id: Joi.string().uuid().allow(null).optional(),
-        sub_location_id: Joi.string().uuid().allow(null).optional(),
+        business_unit_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'business_unit_id must be a number',
+        }),
+        location_id: Joi.number().integer().positive().allow(null).optional().messages({
+          'number.base': 'location_id must be a number',
+        }),
+        sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+          'number.base': 'sub_location_id must be a number',
+        }),
       }),
     )
     .min(0)
@@ -206,9 +222,15 @@ export const updateProductBodySchema = Joi.object({
   access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
-  business_unit_id: Joi.string().uuid().allow(null).optional(),
-  location_id: Joi.string().uuid().allow(null).optional(),
-  sub_location_id: Joi.string().uuid().allow(null).optional(),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
+  location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'location_id must be a number',
+  }),
+  sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sub_location_id must be a number',
+  }),
 })
   .min(1)
   .messages({
@@ -217,14 +239,14 @@ export const updateProductBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const getAllTimeSlotRangesParamsSchema = Joi.object({
-  business_unit_id: Joi.string().uuid().required().messages({
-    'string.guid': 'business_unit_id must be a valid UUID',
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'business_unit_id must be a number',
     'any.required': 'business_unit_id is required',
   }),
-  location_id: Joi.string().uuid().allow(null).optional().messages({
-    'string.guid': 'location_id must be a valid UUID',
+  location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'location_id must be a number',
   }),
-  sub_location_id: Joi.string().uuid().allow(null).optional().messages({
-    'string.guid': 'sub_location_id must be a valid UUID',
+  sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'sub_location_id must be a number',
   }),
 }).options({ abortEarly: false });

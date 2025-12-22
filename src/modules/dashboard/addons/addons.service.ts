@@ -150,25 +150,23 @@ export class AddonService {
     return { addons: dataToSend, total };
   }
 
-  async getAddonById(id: string | number) {
+  async getAddonById(id: number) {
     let addon = {};
-    if (id !== 'new') {
-      const addonId = typeof id === 'string' ? parseInt(id, 10) : id;
-      const addonData = await prisma.addon.findFirst({
-        where: {
-          id: addonId,
-        },
-      });
 
-      if (!addonData) {
-        throw new Error('Addon not found');
-      }
+    const addonData = await prisma.addon.findFirst({
+      where: {
+        id: id,
+      },
+    });
 
-      addon = {
-        ...addonData,
-        price: typeof addonData.price === 'object' ? addonData.price.toNumber() : addonData.price,
-      };
+    if (!addonData) {
+      throw new Error('Addon not found');
     }
+
+    addon = {
+      ...addonData,
+      price: typeof addonData.price === 'object' ? addonData.price.toNumber() : addonData.price,
+    };
 
     return addon;
   }
@@ -214,11 +212,10 @@ export class AddonService {
     };
   }
 
-  async updateAddon(id: string | number, payload: UpdateAddonPayload) {
-    const addonId = typeof id === 'string' ? parseInt(id, 10) : id;
+  async updateAddon(id: number, payload: UpdateAddonPayload) {
     const existingAddon = await prisma.addon.findFirst({
       where: {
-        id: addonId,
+        id: id,
       },
     });
 
@@ -232,7 +229,7 @@ export class AddonService {
       // Check for duplicate name if name is being updated
       const duplicateName = await prisma.addon.findFirst({
         where: {
-          id: { not: addonId },
+          id: { not: id },
           name: payload.name,
         },
       });
@@ -265,7 +262,7 @@ export class AddonService {
     }
 
     const updatedAddon = await prisma.addon.update({
-      where: { id: addonId },
+      where: { id: id },
       data: updateData,
     });
 
@@ -276,11 +273,10 @@ export class AddonService {
     };
   }
 
-  async deleteAddon(id: string | number) {
-    const addonId = typeof id === 'string' ? parseInt(id, 10) : id;
+  async deleteAddon(id: number) {
     const existingAddon = await prisma.addon.findFirst({
       where: {
-        id: addonId,
+        id: id,
       },
     });
 
@@ -291,7 +287,7 @@ export class AddonService {
     // Check if addon is used in any products
     const productAddonCount = await prisma.product_addon.count({
       where: {
-        addon_id: addonId,
+        addon_id: id,
       },
     });
 
@@ -300,7 +296,7 @@ export class AddonService {
     }
 
     const deletedAddon = await prisma.addon.delete({
-      where: { id: addonId },
+      where: { id: id },
     });
 
     return {

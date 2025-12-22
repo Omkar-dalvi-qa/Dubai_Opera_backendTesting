@@ -1,19 +1,12 @@
 import Joi from 'joi';
 
 export const currencyIdParamsSchema = Joi.object({
-  id: Joi.alternatives()
-    .try(
-      Joi.string().uuid({ version: 'uuidv4' }).messages({
-        'string.guid': 'currency id must be a valid UUID',
-      }),
-      Joi.string().valid('new')
-    )
-    .required()
-    .messages({
-      'any.required': 'currency id is required',
-      'string.empty': 'currency id cannot be empty',
-      'alternatives.match': 'currency id must be a valid UUID or "new"',
-    }),
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'id is required',
+  }),
 });
 
 export const getAllCurrenciesQuerySchema = Joi.object({
