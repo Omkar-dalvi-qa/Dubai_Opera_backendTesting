@@ -79,7 +79,7 @@ export class TicketClassController {
       const payload: UpdateTicketClassPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.updateTicketClass(
-        String(id),
+        Number(id),
         payload,
         organization_id,
       );

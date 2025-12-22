@@ -51,7 +51,7 @@ export const getAllSubLocationsQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name',
     }),
   is_active: Joi.string().optional(),
-  location_id: uuidSchema.optional(),
+  location_id: numberSchema.optional(),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
 });
@@ -107,7 +107,7 @@ export const createSubLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
+        ticket_class_id: numberSchema.required().messages({
           'string.guid': 'ticket_class_id must be a valid UUID',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
@@ -166,7 +166,7 @@ export const updateSubLocationBodySchema = Joi.object({
   classes: Joi.array()
     .items(
       Joi.object({
-        ticket_class_id: uuidSchema.required().messages({
+        ticket_class_id: numberSchema.required().messages({
           'string.guid': 'ticket_class_id must be a valid UUID',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({

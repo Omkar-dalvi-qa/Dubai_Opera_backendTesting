@@ -16,7 +16,7 @@ export interface GetAllTicketClassesParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
-  business_unit_id?: string | null;
+  business_unit_id?: number | null;
 }
 
 export interface TicketClassPayload {

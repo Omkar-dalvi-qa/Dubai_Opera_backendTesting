@@ -1,10 +1,10 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string()
-  .uuid({ version: 'uuidv4' })
-  .messages({
-    'string.guid': 'must be a valid UUID',
-  });
+export const numberSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
+});
 
 export const getAllCitiesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -35,7 +35,7 @@ export const getAllCitiesQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: created_at, updated_at, name, is_active',
     }),
   is_active: Joi.string().optional(),
-  country_id: uuidSchema.optional().messages({
+  country_id: numberSchema.optional().messages({
     'string.guid': 'country_id must be a valid UUID',
   }),
   created_at_min: Joi.date().optional(),
@@ -45,7 +45,7 @@ export const getAllCitiesQuerySchema = Joi.object({
 export const cityIdParamsSchema = Joi.object({
   id: Joi.alternatives()
     .try(
-      uuidSchema,
+      numberSchema,
       Joi.string().valid('new')
     )
     .required()
