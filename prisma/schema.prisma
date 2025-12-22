@@ -10,6 +10,11 @@ datasource db {
 // ENUMS
 // =======================================================
 
+enum SourceEnum {
+  DIRECT
+  EXTERNAL
+}
+
 enum DayOfWeek {
   MON
   TUE
@@ -1711,8 +1716,8 @@ model reservation {
   // customer          customer             @relation(fields: [customer_id], references: [id])
   terminal_id String?
   terminal    terminal? @relation(fields: [terminal_id], references: [id])
-  user_id     String
-  user        users     @relation(fields: [user_id], references: [id])
+  user_id     String?
+  user        users?    @relation(fields: [user_id], references: [id])
 
   customer_name String?
   email         String?
@@ -1731,6 +1736,10 @@ model reservation {
   tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
   grand_total     Decimal @default(0) @db.Decimal(10, 2)
+
+  source                   SourceEnum @default(DIRECT)
+  external_distributor_id String?
+  external_distributor   distributor? @relation(fields: [external_distributor_id], references: [id])
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
@@ -2418,6 +2427,7 @@ model distributor {
   organization    organization? @relation(fields: [organization_id], references: [id])
 
   settings distributor_setting[]
+  reservations reservation[]
 }
 
 model distributor_setting {

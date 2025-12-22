@@ -1,0 +1,127 @@
+import { Response, NextFunction } from 'express';
+import type { ExternalRequest } from '@/middleware/externalAuth';
+import { ExternalService } from './external.service';
+import type { ExternalScheduleDetail, ExternalReservePayload } from './external.types';
+
+const externalService = new ExternalService();
+
+export class ExternalController {
+  /**
+   * Get all products accessible to the distributor
+   * Filtered by distributor settings (business_unit_id, product_id, sale_channel_id)
+   */
+  async getProducts(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { data, total } = await externalService.getProductsForDistributor(req);
+      res.success({ data, total }, 'Products fetched successfully');
+    } catch (error) {
+      console.log('getProducts error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get products by business unit
+   * Filtered by distributor settings
+   */
+  async getProductsByBusinessUnit(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { business_unit_id } = req.params as { business_unit_id: string };
+      const { data, total } = await externalService.getProductsByBusinessUnitForDistributor(
+        req,
+        business_unit_id,
+      );
+      res.success({ data, total }, 'Products fetched successfully');
+    } catch (error) {
+      console.log('getProductsByBusinessUnit error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get all schedules accessible to the distributor
+   * Filtered by distributor settings (business_unit_id, product_id, sale_channel_id)
+   */
+  async getAllSchedules(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { data, total } = await externalService.getAllSchedulesForDistributor(req);
+      res.success({ data, total }, 'Schedules fetched successfully');
+    } catch (error) {
+      console.log('getAllSchedules error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get all business units accessible to the distributor
+   * Filtered by distributor settings (only returns business units assigned to the distributor)
+   */
+  async getBusinessUnits(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { data, total } = await externalService.getBusinessUnitsForDistributor(req);
+      res.success({ data, total }, 'Business units fetched successfully');
+    } catch (error) {
+      console.log('getBusinessUnits error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get detailed schedule (with ticket types/classes) by date and product id
+   */
+  async getScheduleByDateProductId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { date, product_id } = req.params;
+
+      const productIdNum = Number(product_id);
+      if (!date || Number.isNaN(productIdNum)) {
+        res.fail('date and valid product_id are required');
+        return;
+      }
+
+      const detail = await externalService.getScheduleDetailByDateProductId(
+        req,
+        date,
+        productIdNum,
+      );
+
+      if (!detail) {
+        res.fail('Schedule not found for given date and product_id', 404);
+        return;
+      }
+
+      res.success(detail as ExternalScheduleDetail, 'Schedule fetched successfully');
+    } catch (error) {
+      console.log('getScheduleByDateProductId error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Create / update reservation for external distributors
+   * Wraps POS BookingService.upsertReservation with external payload structure
+   */
+  async reserve(req: ExternalRequest, res: Response, _next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalReservePayload;
+      const reservation = await externalService.reserve(req, payload);
+      res.success(reservation, 'Reservation created successfully');
+    } catch (error) {
+      console.log('external reserve error:', error);
+      // Fallback to standard JSON response to avoid relying on res.fail in error middleware chain
+      res.status(400).json({
+        success: false,
+        message: (error as Error).message || 'Failed to create reservation',
+        data: null,
+      });
+    }
+  }
+}

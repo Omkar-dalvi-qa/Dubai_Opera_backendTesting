@@ -1,0 +1,163 @@
+/**
+ * External API Type Definitions
+ * Types for third-party distributor API endpoints
+ */
+
+export interface ExternalProduct {
+  id: number;
+  name: string;
+  sku: string;
+  description: string | null;
+  short_description: string | null;
+  product_type: string;
+  status: string;
+  business_unit_id: string;
+  is_tax_inclusive: boolean;
+  created_at: Date;
+  updated_at: Date;
+  business_unit: {
+    id: string;
+    name: string;
+  };
+}
+
+export interface ExternalProductsResponse {
+  data: ExternalProduct[];
+  total: number;
+}
+
+// Lightweight schedule summary used by GET /external/schedules
+export interface ExternalScheduleSummary {
+  id: string;
+  business_unit_id: string;
+  sale_channel_id?: string;
+  product_id: number;
+  date: Date;
+  days_of_week: string;
+  time_slots: string;
+  pricing_rule_id?: number;
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+  product: {
+    id: number;
+    name: string;
+    description?: string;
+  };
+  product_time_slot: {
+    id: string;
+    time_slot_range: {
+      id: number;
+      start_time: string | null;
+      end_time: string | null;
+    };
+  };
+  business_unit: {
+    id: string;
+    name: string;
+  };
+  sale_channel?: {
+    id: string;
+    name: string;
+  };
+  price_card?: {
+    id: string;
+    name: string;
+    color: string;
+  } | null;
+}
+
+// Detailed schedule used by GET /external/schedules/date/:date/product/:product_id
+// Response is flattened per ticket type + class with shared time_slot_range list
+export interface ExternalScheduleDetail {
+  business_unit_id: string;
+  sale_channel_id: string; // comma-separated sale channel IDs
+  sales_channels: string[]; // sale channel names, e.g. ["web", "pos"]
+  product_id: number;
+  date: Date;
+  days_of_week: string;
+  product_data: Array<{
+    price_card_id: string;
+    ticket_class: string;
+    ticket_class_id: string;
+    ticket_type: string;
+    ticket_type_id: string;
+    ticketPrice: number;
+    time_slot_range: Array<{
+      id: number;
+      start_time: string | null;
+      end_time: string | null;
+    }>;
+  }>;
+}
+
+export interface ExternalSchedulesResponse {
+  data: ExternalScheduleSummary[];
+  total: number;
+}
+
+export interface GetProductsQuery {
+  search?: string;
+  product_type?: string;
+  status?: string;
+}
+
+export interface GetSchedulesQuery {
+  date_from?: string; // YYYY-MM-DD format
+  date_to?: string; // YYYY-MM-DD format
+}
+
+export interface ExternalBusinessUnit {
+  id: string;
+  name: string;
+  code: string | null;
+  registration_number: string | null;
+  phone_primary: string | null;
+  email_primary: string | null;
+  is_franchise: boolean;
+  is_active: boolean;
+  timezone: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface ExternalBusinessUnitsResponse {
+  data: ExternalBusinessUnit[];
+  total: number;
+}
+
+// ---------- External Reservation Payload ----------
+
+export interface ExternalReserveAddon {
+  id: number;
+  quantity: number;
+  price: number;
+}
+
+export interface ExternalReserveItem {
+  date: string; // YYYY-MM-DD
+  category_id?: string | null;
+  product_id: number;
+  ticket_class: {
+    id: string;
+    name: string;
+  };
+  ticket_type: {
+    id: string;
+    name: string;
+  };
+  price: number;
+  selcted_addons?: ExternalReserveAddon[]; // note: external field name (typo kept for compatibility)
+  quantity: number;
+  schedule_id: string;
+}
+
+export interface ExternalReservePayload {
+  expiry_time?: string; // ISO datetime, optional (informational only)
+  reservation_items: ExternalReserveItem[];
+}
+
+export interface GetBusinessUnitsQuery {
+  search?: string;
+  is_active?: boolean;
+}

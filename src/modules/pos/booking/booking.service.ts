@@ -95,11 +95,11 @@ const getPrice = async (scheduleId: string, ticketClassId: string, ticketTypeId:
 
 export class BookingService {
   async upsertReservation(
-    user: AuthenticatedRequest['user'],
+    user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
   ): Promise<any> {
     const currentDate = new Date();
-    const { organization } = user.data_scope;
+    const organization = user?.data_scope?.organization;
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
@@ -131,22 +131,69 @@ export class BookingService {
         expire_date = existingReservation.expires_at;
       } else {
         // if reservation id is not provided, create a new reservation
-        const orgRecord = await prisma.organization.findFirst({
-          where: {
-            id: organization,
-            is_deleted: false,
-            is_active: true,
-          },
-          select: {
-            reservation_expire_duration_mins: true,
-          },
-        });
+        // For external distributors, organization may come from business unit
+        let orgRecord = null;
+        if (organization) {
+          orgRecord = await tx.organization.findFirst({
+            where: {
+              id: organization,
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              reservation_expire_duration_mins: true,
+            },
+          });
+
+          if (!orgRecord) {
+            throw new Error('Organization not found');
+          }
+        } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+          // For external distributors, get organization from distributor's business unit
+          const distributor = await tx.distributor.findFirst({
+            where: {
+              id: data.external_distributor_id,
+              is_deleted: false,
+            },
+            include: {
+              settings: {
+                take: 1,
+                where: { is_deleted: false },
+              },
+            },
+          });
+
+          if (distributor?.settings?.[0]?.business_unit_id) {
+            const businessUnit = await tx.business_unit.findFirst({
+              where: {
+                id: distributor.settings[0].business_unit_id,
+                is_deleted: false,
+              },
+              select: {
+                organization_id: true,
+              },
+            });
+
+            if (businessUnit?.organization_id) {
+              orgRecord = await tx.organization.findFirst({
+                where: {
+                  id: businessUnit.organization_id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  reservation_expire_duration_mins: true,
+                },
+              });
+            }
+          }
+        }
 
         if (!orgRecord) {
           throw new Error('Organization not found');
         }
 
-        const newReservation = await prisma.reservation.create({
+        const newReservation = await tx.reservation.create({
           data: {
             customer_name: data.customer_name,
             email: data.email,
@@ -154,7 +201,9 @@ export class BookingService {
             expires_at: new Date(
               currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
             ),
-            user_id: user.id,
+            user_id: user?.id ?? null,
+            source: data.source ?? 'DIRECT',
+            external_distributor_id: data.external_distributor_id ?? null,
           },
         });
 
@@ -539,7 +588,9 @@ export class BookingService {
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
-            user_id: user.id,
+            user_id: user?.id ?? null,
+            source: data.source ?? 'DIRECT',
+            external_distributor_id: data.external_distributor_id ?? null,
             sub_total: sub_total,
             tax_amount: tax_amount,
             discount_amount: discount_amount,
@@ -1059,7 +1110,9 @@ export class BookingService {
 
     const transformedReservations = reservations.map(reservation => ({
       id: reservation.id,
-      user_name: reservation.user.first_name + ' ' + reservation.user.last_name,
+      user_name: reservation.user
+        ? reservation.user.first_name + ' ' + reservation.user.last_name
+        : '',
       customer_name: reservation.customer_name,
       customer_email: reservation.email,
       customer_phone: reservation.phone,
