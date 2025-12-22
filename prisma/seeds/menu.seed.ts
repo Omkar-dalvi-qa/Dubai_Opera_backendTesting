@@ -3,6 +3,149 @@ import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
 const menuSeed: MenuGroup[] = [
+  // Dashboard - A separate menu
+  {
+    name: 'Dashboard',
+    description: '',
+    sort_order: 1,
+    menus: [
+      {
+        key: '/',
+        label: 'Dashboard',
+        icon: 'LayoutDashboard',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Entity Management
+  {
+    name: 'Entity Management',
+    description: '',
+    sort_order: 2,
+    menus: [
+      {
+        key: '/business-units',
+        label: 'Business Units',
+        icon: 'Building2',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/locations',
+        label: 'Locations',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/sub-locations',
+        label: 'Sub Locations',
+        icon: 'Building2',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/tax-types',
+        label: 'Tax Types',
+        icon: 'Receipt',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Product Catalogue
+  {
+    name: 'Product Catalogue',
+    description: '',
+    sort_order: 3,
+    menus: [
+      {
+        key: '/products',
+        label: 'Products',
+        icon: 'Package',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/addons',
+        label: 'Addons',
+        icon: 'PlusCircle',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      // {
+      //   key: '/bundles',
+      //   label: 'Bundles',
+      //   icon: 'Layers',
+      //   sort_order: 3,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
+      {
+        key: '/attributes',
+        label: 'Attributes',
+        icon: 'Tag',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+
+
   // {
   //   name: 'Customers & Reservations',
   //   description: '',
@@ -110,10 +253,14 @@ const menuSeed: MenuGroup[] = [
   //     },
   //   ],
   // },
+
+
+
+  // Ticketing
   {
     name: 'Ticketing',
     description: '',
-    sort_order: 3,
+    sort_order: 4,
     menus: [
       {
         key: '/ticket-classes',
@@ -154,12 +301,81 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/pricing-rules',
+        label: 'Pricing Rules',
+        icon: 'DollarSign',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
+  // Scheduling
   {
-    name: 'Sales Channels',
+    name: 'Scheduling',
     description: '',
-    sort_order: 4,
+    sort_order: 5,
+    menus: [
+      {
+        key: '/time-slots',
+        label: 'Time Slots',
+        icon: 'Clock',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/scheduler',
+        label: 'Scheduler',
+        icon: 'Calendar',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Vouchers & Promotions
+  {
+    name: 'Vouchers & Promotions',
+    description: '',
+    sort_order: 6,
+    menus: [
+      {
+        key: '/vouchers',
+        label: 'Voucher',
+        icon: 'Ticket',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Sales Channel / Aggregators
+  {
+    name: 'Sales Channel / Aggregators',
+    description: '',
+    sort_order: 7,
     menus: [
       {
         key: '/sales-channel',
@@ -174,298 +390,10 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/distributers',
-        label: 'Distributors',
-        icon: 'Building2',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
-  {
-    name: 'Products',
-    description: '',
-    sort_order: 4,
-    menus: [
-      {
-        key: '/products',
-        label: 'Products',
-        icon: 'Package',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/addons',
-        label: 'Addons',
-        icon: 'PlusCircle',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/attributes',
-        label: 'Attributes',
-        icon: 'Tag',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/bundles',
-        label: 'Bundles',
-        icon: 'Layers',
-        sort_order: 4,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/pricing-rules',
-        label: 'Pricing Rules',
-        icon: 'DollarSign',
-        sort_order: 5,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
-  {
-    name: 'Pricing',
-    description: '',
-    sort_order: 5,
-    menus: [
-      {
-        key: '/tax-types',
-        label: 'Tax Types',
-        icon: 'Receipt',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
-  {
-    name: 'Scheduling',
-    description: '',
-    sort_order: 6,
-    menus: [
-      {
-        key: 'schedules',
-        label: 'Schedules',
-        icon: 'Calendar',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-        children: [
-          {
-            key: '/scheduler',
-            label: 'Scheduler',
-            icon: 'Calendar',
-            sort_order: 1,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-          // {
-          //   key: '/price-overrides',
-          //   label: 'Price Overrides',
-          //   icon: 'DollarSign',
-          //   sort_order: 2,
-          //   permissions: {
-          //     is_allowed: true,
-          //     read: true,
-          //     create: true,
-          //     update: true,
-          //     delete: true,
-          //   },
-          // },
-        ],
-      },
-      {
-        key: '/time-slots',
-        label: 'Time Slots',
-        icon: 'Clock',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
-  // {
-  //   name: 'Aggregators',
-  //   description: '',
-  //   sort_order: 7,
-  //   menus: [
-  //     {
-  //       key: 'aggregators',
-  //       label: 'Aggregators',
-  //       icon: 'Network',
-  //       sort_order: 1,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //       children: [
-  //         {
-  //           key: '/aggregators',
-  //           label: 'Aggregators',
-  //           icon: 'Network',
-  //           sort_order: 1,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //         {
-  //           key: '/api-tokens',
-  //           label: 'API Tokens',
-  //           icon: 'Key',
-  //           sort_order: 2,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //         {
-  //           key: '/product-mappings',
-  //           label: 'Product Mappings',
-  //           icon: 'Link',
-  //           sort_order: 3,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //         {
-  //           key: '/pricing',
-  //           label: 'Pricing',
-  //           icon: 'DollarSign',
-  //           sort_order: 4,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //       ],
-  //     },
-  //   ],
-  // },
-  {
-    name: 'Offers & Promotions',
-    description: '',
-    sort_order: 8,
-    menus: [
       // {
-      //   key: 'bank-offers',
-      //   label: 'Bank Offers',
-      //   icon: 'CreditCard',
-      //   sort_order: 1,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      //   children: [
-      //     {
-      //       key: '/bank-offers',
-      //       label: 'Bank Offers',
-      //       icon: 'CreditCard',
-      //       sort_order: 1,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //     {
-      //       key: '/bin-ranges',
-      //       label: 'BIN Ranges',
-      //       icon: 'Hash',
-      //       sort_order: 2,
-      //       permissions: {
-      //         is_allowed: true,
-      //         read: true,
-      //         create: true,
-      //         update: true,
-      //         delete: true,
-      //       },
-      //     },
-      //   ],
-      // },
-      // {
-      //   key: '/promotions',
-      //   label: 'Promotions',
-      //   icon: 'Tag',
+      //   key: '/sales-channel-types',
+      //   label: 'Sales Channel Types',
+      //   icon: 'Network',
       //   sort_order: 2,
       //   permissions: {
       //     is_allowed: true,
@@ -475,170 +403,30 @@ const menuSeed: MenuGroup[] = [
       //     delete: true,
       //   },
       // },
-      {
-        key: 'vouchers',
-        label: 'Vouchers',
-        icon: 'Ticket',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-        children: [
-          {
-            key: '/vouchers',
-            label: 'Vouchers',
-            icon: 'Ticket',
-            sort_order: 1,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-          // {
-          //   key: '/redemptions',
-          //   label: 'Redemptions',
-          //   icon: 'CheckCircle',
-          //   sort_order: 2,
-          //   permissions: {
-          //     is_allowed: true,
-          //     read: true,
-          //     create: true,
-          //     update: true,
-          //     delete: true,
-          //   },
-          // },
-        ],
-      },
-      {
-        key: '/banks',
-        label: 'Banks',
-        icon: 'CreditCard',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      // {
-      //   key: '/offer-logs',
-      //   label: 'Offer Logs',
-      //   icon: 'FileText',
-      //   sort_order: 4,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
     ],
   },
-  // {
-  //   name: 'Payments & Transactions',
-  //   description: '',
-  //   sort_order: 9,
-  //   menus: [
-  //     {
-  //       key: '/payment-modes',
-  //       label: 'Payment Modes',
-  //       icon: 'CreditCard',
-  //       sort_order: 1,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //     },
-  //     {
-  //       key: 'transactions',
-  //       label: 'Transactions',
-  //       icon: 'DollarSign',
-  //       sort_order: 2,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //       children: [
-  //         {
-  //           key: '/transaction',
-  //           label: 'Transaction',
-  //           icon: 'DollarSign',
-  //           sort_order: 1,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //         {
-  //           key: '/payments',
-  //           label: 'Payments',
-  //           icon: 'CreditCard',
-  //           sort_order: 2,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //       ],
-  //     },
-  //     {
-  //       key: '/gateway-logs',
-  //       label: 'Gateway Logs',
-  //       icon: 'FileText',
-  //       sort_order: 3,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //     },
-  //   ],
-  // },
+  // Terminals & Devices
   {
     name: 'Terminals & Devices',
     description: '',
-    sort_order: 10,
+    sort_order: 8,
     menus: [
-      // {
-      //   key: '/terminals',
-      //   label: 'Terminals',
-      //   icon: 'Monitor',
-      //   sort_order: 1,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
+      {
+        key: '/devices',
+        label: 'Devices',
+        icon: 'Monitor',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
       {
         key: '/device-type',
-        label: 'Device Type',
+        label: 'Device Types',
         icon: 'Settings',
         sort_order: 2,
         permissions: {
@@ -651,90 +439,30 @@ const menuSeed: MenuGroup[] = [
       },
     ],
   },
-  // {
-  //   name: 'Print Layout',
-  //   description: '',
-  //   sort_order: 11,
-  //   menus: [
-  //     {
-  //       key: 'print-templates',
-  //       label: 'Print Templates',
-  //       icon: 'FileText',
-  //       sort_order: 1,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //       children: [
-  //         {
-  //           key: '/templates',
-  //           label: 'Templates',
-  //           icon: 'FileText',
-  //           sort_order: 1,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //         {
-  //           key: '/layout-elements',
-  //           label: 'Layout Elements',
-  //           icon: 'Layout',
-  //           sort_order: 2,
-  //           permissions: {
-  //             is_allowed: true,
-  //             read: true,
-  //             create: true,
-  //             update: true,
-  //             delete: true,
-  //           },
-  //         },
-  //       ],
-  //     },
-  //   ],
-  // },
+  // Shift Management
   {
-    name: 'Entity',
+    name: 'Shift Management',
     description: '',
-    sort_order: 12,
+    sort_order: 9,
     menus: [
       {
-        key: '/business-units',
-        label: 'Business Units',
-        icon: 'Building2',
+        key: '/shift-master',
+        label: 'Shift Master',
+        icon: 'Clock',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/shift-mapping',
+        label: 'Shift Mapping',
+        icon: 'Calendar',
         sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/locations',
-        label: 'Locations',
-        icon: 'Building2',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/sub-locations',
-        label: 'Sub Locations',
-        icon: 'Building2',
-        sort_order: 4,
         permissions: {
           is_allowed: true,
           read: true,
@@ -745,10 +473,79 @@ const menuSeed: MenuGroup[] = [
       },
     ],
   },
+  // Transactions
   {
-    name: 'Localization',
+    name: 'Transactions',
     description: '',
-    sort_order: 13,
+    sort_order: 10,
+    menus: [
+      {
+        key: '/transaction-history',
+        label: 'Transaction history',
+        icon: 'DollarSign',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Reporting
+  {
+    name: 'Reporting',
+    description: '',
+    sort_order: 11,
+    menus: [
+      {
+        key: '/transaction-reports',
+        label: 'Transaction Reports',
+        icon: 'FileText',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/shift-user-session-reports',
+        label: 'Shift User Session Reports',
+        icon: 'FileText',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/occupancy-reports',
+        label: 'Occupancy Reports',
+        icon: 'FileText',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // Localisation
+  {
+    name: 'Localisation',
+    description: '',
+    sort_order: 12,
     menus: [
       {
         key: '/currencies',
@@ -764,7 +561,7 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
-        key: 'languages',
+        key: '/languages',
         label: 'Languages',
         icon: 'Globe',
         sort_order: 2,
@@ -775,34 +572,6 @@ const menuSeed: MenuGroup[] = [
           update: true,
           delete: true,
         },
-        children: [
-          {
-            key: '/languages',
-            label: 'Languages',
-            icon: 'Globe',
-            sort_order: 1,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-          {
-            key: '/translations',
-            label: 'Translations',
-            icon: 'Languages',
-            sort_order: 2,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-        ],
       },
       {
         key: '/countries',
@@ -832,43 +601,11 @@ const menuSeed: MenuGroup[] = [
       },
     ],
   },
-  // {
-  //   name: 'Communication Logs',
-  //   description: '',
-  //   sort_order: 14,
-  //   menus: [
-  //     {
-  //       key: '/email-logs',
-  //       label: 'Email Logs',
-  //       icon: 'Mail',
-  //       sort_order: 1,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //     },
-  //     {
-  //       key: '/sms-logs',
-  //       label: 'SMS Logs',
-  //       icon: 'MessageSquare',
-  //       sort_order: 2,
-  //       permissions: {
-  //         is_allowed: true,
-  //         read: true,
-  //         create: true,
-  //         update: true,
-  //         delete: true,
-  //       },
-  //     },
-  //   ],
-  // },
+  // Masters
   {
     name: 'Masters',
     description: '',
-    sort_order: 14,
+    sort_order: 13,
     menus: [
       {
         key: '/designations',
@@ -896,18 +633,11 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-    ],
-  },
-  {
-    name: 'Smart Support',
-    description: '',
-    sort_order: 15,
-    menus: [
       {
-        key: '/support-tickets',
-        label: 'Support Tickets',
-        icon: 'Ticket',
-        sort_order: 1,
+        key: '/gender',
+        label: 'Gender',
+        icon: 'User',
+        sort_order: 3,
         permissions: {
           is_allowed: true,
           read: true,
@@ -920,7 +650,7 @@ const menuSeed: MenuGroup[] = [
         key: '/expertise',
         label: 'Expertise',
         icon: 'Brain',
-        sort_order: 2,
+        sort_order: 4,
         permissions: {
           is_allowed: true,
           read: true,
@@ -931,10 +661,32 @@ const menuSeed: MenuGroup[] = [
       },
     ],
   },
+  // Support & Tickets
   {
-    name: 'System',
+    name: 'Support & Tickets',
     description: '',
-    sort_order: 16,
+    sort_order: 14,
+    menus: [
+      {
+        key: '/tickets',
+        label: 'Tickets',
+        icon: 'Ticket',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
+  // System Administration
+  {
+    name: 'System Administration',
+    description: '',
+    sort_order: 15,
     menus: [
       {
         key: '/users',
