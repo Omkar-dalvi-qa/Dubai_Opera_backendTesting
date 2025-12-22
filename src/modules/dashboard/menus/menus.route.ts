@@ -14,5 +14,6 @@ router.get(
   menusController.getPermissions,
 );
 router.get('/', verifyUserToken, menusController.getUserMenus);
+router.get('/languages', verifyUserToken, menusController.getLanguages);
 
 export default router;

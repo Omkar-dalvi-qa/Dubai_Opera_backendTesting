@@ -45,4 +45,14 @@ export class MenusController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async getLanguages(req: AuthenticatedRequest, res: Response) {
+    try {
+      const languages = await menusService.getActiveLanguages();
+      res.success(languages, 'Languages fetched successfully');
+    } catch (error) {
+      console.log('error in getLanguages ====>', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }
