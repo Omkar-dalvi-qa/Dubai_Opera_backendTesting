@@ -187,8 +187,8 @@ export const createUserBodySchema = Joi.object({
     .items(
       Joi.object({
         business_unit: numberSchema.required(),
-        location: nullableNumberSchema.optional(),
-        sub_location: nullableNumberSchema.optional(),
+        location: numberSchema.optional().allow(null),
+        sub_location: numberSchema.optional().allow(null),
       }),
     )
     .optional(),
@@ -249,8 +249,8 @@ export const updateUserBodySchema = Joi.object({
     .items(
       Joi.object({
         business_unit: numberSchema.required(),
-        location: nullableNumberSchema.optional(),
-        sub_location: nullableNumberSchema.optional(),
+        location: numberSchema.optional().allow(null),
+        sub_location: numberSchema.optional().allow(null),
       }),
     )
     .optional(),

@@ -86,6 +86,7 @@ router.use('/employment-types', employmentTypeRoute);
 router.use('/genders', genderRoute);
 router.use('/banks', bankRoute);
 router.use('/distributers', distributerRoute);
+router.use('/distributors', distributerRoute); // Alias for /distributers
 router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);

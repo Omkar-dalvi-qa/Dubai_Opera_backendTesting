@@ -3,7 +3,9 @@ import { payment_status, reservation_status, TaxType, VenueType } from '@prisma/
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
-import { formatDate } from '@/utils/commonFunctions';
+import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import bcrypt from 'bcryptjs';
+import { UserDataScope } from '@/types';
 
 const getLeafVenue = (
   businessUnitId: number | null,
@@ -95,11 +97,11 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 
 export class BookingService {
   async upsertReservation(
-    user: AuthenticatedRequest['user'],
+    user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
   ): Promise<any> {
     const currentDate = new Date();
-    const { organization } = user.data_scope;
+    const organization = user?.data_scope?.organization;
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
@@ -131,22 +133,69 @@ export class BookingService {
         expire_date = existingReservation.expires_at;
       } else {
         // if reservation id is not provided, create a new reservation
-        const orgRecord = await prisma.organization.findFirst({
-          where: {
-            id: organization,
-            is_deleted: false,
-            is_active: true,
-          },
-          select: {
-            reservation_expire_duration_mins: true,
-          },
-        });
+        // For external distributors, organization may come from business unit
+        let orgRecord = null;
+        if (organization) {
+          orgRecord = await tx.organization.findFirst({
+            where: {
+              id: organization,
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              reservation_expire_duration_mins: true,
+            },
+          });
+
+          if (!orgRecord) {
+            throw new Error('Organization not found');
+          }
+        } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+          // For external distributors, get organization from distributor's business unit
+          const distributor = await tx.distributor.findFirst({
+            where: {
+              id: data.external_distributor_id,
+              is_deleted: false,
+            },
+            include: {
+              settings: {
+                take: 1,
+                where: { is_deleted: false },
+              },
+            },
+          });
+
+          if (distributor?.settings?.[0]?.business_unit_id) {
+            const businessUnit = await tx.business_unit.findFirst({
+              where: {
+                id: distributor.settings[0].business_unit_id,
+                is_deleted: false,
+              },
+              select: {
+                organization_id: true,
+              },
+            });
+
+            if (businessUnit?.organization_id) {
+              orgRecord = await tx.organization.findFirst({
+                where: {
+                  id: businessUnit.organization_id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  reservation_expire_duration_mins: true,
+                },
+              });
+            }
+          }
+        }
 
         if (!orgRecord) {
           throw new Error('Organization not found');
         }
 
-        const newReservation = await prisma.reservation.create({
+        const newReservation = await tx.reservation.create({
           data: {
             customer_name: data.customer_name,
             email: data.email,
@@ -154,7 +203,9 @@ export class BookingService {
             expires_at: new Date(
               currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
             ),
-            user_id: user.id,
+            user_id: user?.id ?? null,
+            source: data.source ?? 'DIRECT',
+            external_distributor_id: data.external_distributor_id ?? null,
           },
         });
 
@@ -539,7 +590,9 @@ export class BookingService {
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
-            user_id: user.id,
+            user_id: user?.id ?? null,
+            source: data.source ?? 'DIRECT',
+            external_distributor_id: data.external_distributor_id ?? null,
             sub_total: sub_total,
             tax_amount: tax_amount,
             discount_amount: discount_amount,
@@ -1062,7 +1115,9 @@ export class BookingService {
 
     const transformedReservations = reservations.map(reservation => ({
       id: reservation.id,
-      user_name: reservation.user.first_name + ' ' + reservation.user.last_name,
+      user_name: reservation.user
+        ? reservation.user.first_name + ' ' + reservation.user.last_name
+        : '',
       customer_name: reservation.customer_name,
       customer_email: reservation.email,
       customer_phone: reservation.phone,
@@ -1314,7 +1369,74 @@ export class BookingService {
     return transformedReservation;
   }
 
-  async voidTransaction(transactionId: number): Promise<any> {
+  async voidTransactionBak(transactionId: number): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction not found');
+    }
+
+    await prisma.transaction_master.update({
+      where: { id: transactionId },
+      data: {
+        payment_status: payment_status.VOID,
+      },
+    });
+
+    return {
+      message: 'Transaction voided successfully',
+    };
+  }
+
+  async voidTransaction(
+    transactionId: number,
+    user: AuthenticatedRequest['user'],
+    supervisor: {
+      username: string;
+      password: string;
+    },
+  ): Promise<any> {
+    const posUserToken = user.token_record;
+
+    const supervisorUser = await prisma.users.findFirst({
+      where: {
+        username: supervisor.username,
+        // password_hash: supervisor.password,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    if (!supervisorUser) {
+      throw new Error('Supervisor not found');
+    }
+    const isPasswordValid = await bcrypt.compare(supervisor.password, supervisorUser.password_hash);
+    if (!isPasswordValid) {
+      throw new Error('Invalid supervisor password');
+    }
+
+    const supervisorDataScope: UserDataScope | null = await checkUserDataScope(supervisorUser.id);
+    if (!supervisorDataScope) {
+      throw new Error('Supervisor is not assigned to any organization');
+    }
+
+    const isAllowed =
+      (posUserToken.business_unit_id &&
+        supervisorDataScope.business_unit.includes(posUserToken.business_unit_id)) ||
+      (posUserToken.location_id &&
+        supervisorDataScope.location.includes(posUserToken.location_id)) ||
+      (posUserToken.sub_location_id &&
+        supervisorDataScope.sub_location.includes(posUserToken.sub_location_id));
+
+    if (!isAllowed) {
+      throw new Error('Supervisor is not allowed to void this transaction');
+    }
+
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transactionId,

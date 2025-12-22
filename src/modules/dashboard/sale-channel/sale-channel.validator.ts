@@ -1,11 +1,5 @@
 import Joi from 'joi';
 
-const numberSchema = Joi.number().integer().positive().messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be positive',
-});
-
 export const getAllSaleChannelsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',

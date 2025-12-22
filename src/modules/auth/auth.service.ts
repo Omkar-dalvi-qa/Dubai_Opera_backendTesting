@@ -15,7 +15,7 @@ import {
   UserProperty,
 } from './auth.types';
 import { UserDataScope } from '@/types';
-import { checkUserDataScope, isBusinessUnitUser } from '@/utils/commonFunctions';
+import { checkUserDataScope } from '@/utils/commonFunctions';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -72,7 +72,7 @@ export class AuthService {
     if(user.is_pos_user) {
       const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
       console.log('userDataScope ====>', userDataScope);
-      if(!userDataScope || !isBusinessUnitUser(userDataScope)) {
+      if(!userDataScope || userDataScope.business_unit.length === 0) {
         throw new Error('User is not assigned to any business unit');
       }
     }

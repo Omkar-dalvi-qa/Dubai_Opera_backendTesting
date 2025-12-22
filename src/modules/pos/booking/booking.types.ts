@@ -13,6 +13,9 @@ export interface UpsertReservationPayload {
   email: string;
   phone: string;
   reservation_items: ReservationItem[];
+  // External distributor fields (optional)
+  source?: 'DIRECT' | 'EXTERNAL';
+  external_distributor_id?: number;
 }
 
 export interface Addon {
@@ -43,8 +46,6 @@ export interface ReservationItem {
     name: string;
     code: string;
     symbol: string;
-    has_time_slots: boolean;
-    has_addons: boolean;
   };
   quantity: number;
   is_deleted: boolean;

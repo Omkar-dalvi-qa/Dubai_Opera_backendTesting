@@ -1,10 +1,6 @@
 import Joi from 'joi';
 
-const numberSchema = Joi.number().integer().positive().messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be positive',
-});
+
 
 const optionalNumberSchema = Joi.number()
   .integer()

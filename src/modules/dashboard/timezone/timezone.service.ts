@@ -188,7 +188,7 @@ export class TimezoneService {
     return newTimezone;
   }
 
-  async updateTimezone(id: string, payload: UpdateTimezonePayload) {
+  async updateTimezone(id: number, payload: UpdateTimezonePayload) {
     const { name, abbreviation, is_dst, is_active } = payload;
 
     const existingTimezone = await prisma.timezone.findFirst({

@@ -1,0 +1,75 @@
+import { Router } from 'express';
+import { ExternalController } from './external.controller';
+import { verifyExternalAccessKey } from '@/middleware/externalAuth';
+import { validateRequest } from '@/middleware/validateRequest';
+import {
+  getProductsQuerySchema,
+  businessUnitIdParamsSchema,
+  getAllSchedulesQuerySchema,
+  getBusinessUnitsQuerySchema,
+  scheduleDateProductIdParamsSchema,
+  externalReserveBodySchema,
+} from './external.validator';
+
+const externalController = new ExternalController();
+
+const router = Router();
+
+// All external API routes require external access key authentication
+router.use(verifyExternalAccessKey);
+
+// Get all business units accessible to the distributor
+router.get(
+  '/business-units',
+  validateRequest({
+    query: getBusinessUnitsQuerySchema,
+  }),
+  externalController.getBusinessUnits.bind(externalController),
+);
+
+// Get all products accessible to the distributor
+router.get(
+  '/products',
+  validateRequest({
+    query: getProductsQuerySchema,
+  }),
+  externalController.getProducts.bind(externalController),
+);
+
+// Get products by business unit
+router.get(
+  '/products/business-unit/:business_unit_id',
+  validateRequest({
+    params: businessUnitIdParamsSchema,
+  }),
+  externalController.getProductsByBusinessUnit.bind(externalController),
+);
+
+// Get all schedules accessible to the distributor
+router.get(
+  '/schedules',
+  validateRequest({
+    query: getAllSchedulesQuerySchema,
+  }),
+  externalController.getAllSchedules.bind(externalController),
+);
+
+// Get detailed schedule by date and product id
+router.get(
+  '/schedules/date/:date/product/:product_id',
+  validateRequest({
+    params: scheduleDateProductIdParamsSchema,
+  }),
+  externalController.getScheduleByDateProductId.bind(externalController),
+);
+
+// Create / update reservation via external API (wraps POS upsertReservation)
+router.post(
+  '/reserve',
+  validateRequest({
+    body: externalReserveBodySchema,
+  }),
+  externalController.reserve.bind(externalController),
+);
+
+export default router;

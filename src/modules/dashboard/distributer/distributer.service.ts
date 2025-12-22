@@ -48,7 +48,7 @@ export class DistributerService {
     return { data, total };
   }
 
-    async getById(id: number) {
+  async getById(id: number) {
     const distributor = await prisma.distributor.findFirst({
       where: { id: id, is_deleted: false },
       include: {
@@ -210,10 +210,9 @@ export class DistributerService {
         },
       });
 
-      // Soft delete old settings
-      await tx.distributor_setting.updateMany({
-        where: { distributor_id: id, is_deleted: false, is_active: true },
-        data: { is_deleted: true, is_active: false },
+      // Remove all existing settings for this distributor before inserting new ones
+      await tx.distributor_setting.deleteMany({
+        where: { distributor_id: id },
       });
 
       const settingsRows: any[] = [];
@@ -265,14 +264,12 @@ export class DistributerService {
         data: { is_deleted: true, is_active: false },
       });
 
-      await tx.distributor_setting.updateMany({
-        where: { distributor_id: id, is_deleted: false, is_active: true },
-        data: { is_deleted: true, is_active: false },
+      // Hard delete all settings for this distributor
+      await tx.distributor_setting.deleteMany({
+        where: { distributor_id: id },
       });
 
       return distributor;
     });
   }
 }
-
-

@@ -78,7 +78,8 @@ export class BookingController {
   async voidTransaction(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { transaction_id } = req.params;
-      const transaction = await bookingService.voidTransaction(Number(transaction_id));
+      const payload = req.body;
+      const transaction = await bookingService.voidTransaction(Number(transaction_id), req.user, payload);
       res.success(transaction, 'Transaction voided successfully');
     } catch (error) {
       console.log('voidTransaction error:', error);

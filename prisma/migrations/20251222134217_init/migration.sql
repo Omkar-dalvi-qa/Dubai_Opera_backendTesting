@@ -1,4 +1,7 @@
 -- CreateEnum
+CREATE TYPE "SourceEnum" AS ENUM ('DIRECT', 'EXTERNAL');
+
+-- CreateEnum
 CREATE TYPE "DayOfWeek" AS ENUM ('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN');
 
 -- CreateEnum
@@ -90,7 +93,7 @@ CREATE TYPE "BalanceType" AS ENUM ('OPENING', 'CLOSING');
 
 -- CreateTable
 CREATE TABLE "currency" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "symbol" TEXT NOT NULL,
@@ -104,11 +107,11 @@ CREATE TABLE "currency" (
 
 -- CreateTable
 CREATE TABLE "country" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "iso_code" TEXT,
-    "currency_id" TEXT,
+    "currency_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -120,7 +123,7 @@ CREATE TABLE "country" (
 -- CreateTable
 CREATE TABLE "country_denomination" (
     "id" SERIAL NOT NULL,
-    "country_id" TEXT NOT NULL,
+    "country_id" INTEGER NOT NULL,
     "value" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
@@ -132,9 +135,9 @@ CREATE TABLE "country_denomination" (
 
 -- CreateTable
 CREATE TABLE "city" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "country_id" TEXT NOT NULL,
+    "country_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -159,7 +162,7 @@ CREATE TABLE "languages" (
 
 -- CreateTable
 CREATE TABLE "genders" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -186,13 +189,13 @@ CREATE TABLE "language_translations" (
 
 -- CreateTable
 CREATE TABLE "support_tickets" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "status" "SupportTicketStatus" NOT NULL DEFAULT 'OPEN',
     "priority" "SupportTicketPriority" NOT NULL DEFAULT 'LOW',
     "type" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -203,8 +206,8 @@ CREATE TABLE "support_tickets" (
 
 -- CreateTable
 CREATE TABLE "support_ticket_tags" (
-    "id" TEXT NOT NULL,
-    "support_ticket_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "support_ticket_id" INTEGER NOT NULL,
     "tag" TEXT NOT NULL,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -215,9 +218,9 @@ CREATE TABLE "support_ticket_tags" (
 
 -- CreateTable
 CREATE TABLE "support_ticket_comments" (
-    "id" TEXT NOT NULL,
-    "support_ticket_id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "support_ticket_id" INTEGER NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "comment" TEXT NOT NULL,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -228,8 +231,8 @@ CREATE TABLE "support_ticket_comments" (
 
 -- CreateTable
 CREATE TABLE "support_ticket_attachments" (
-    "id" TEXT NOT NULL,
-    "support_ticket_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "support_ticket_id" INTEGER NOT NULL,
     "file_url" TEXT NOT NULL,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -240,25 +243,25 @@ CREATE TABLE "support_ticket_attachments" (
 
 -- CreateTable
 CREATE TABLE "support_ticket_assignments" (
-    "id" TEXT NOT NULL,
-    "support_ticket_id" TEXT NOT NULL,
-    "assigned_user_id" TEXT NOT NULL,
-    "assigned_by" TEXT,
+    "id" SERIAL NOT NULL,
+    "support_ticket_id" INTEGER NOT NULL,
+    "assigned_user_id" INTEGER NOT NULL,
+    "assigned_by" INTEGER,
     "is_auto_assigned" BOOLEAN NOT NULL DEFAULT false,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "usersId" TEXT,
+    "usersId" INTEGER,
 
     CONSTRAINT "support_ticket_assignments_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "loyalty_member" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "customer_id" INTEGER NOT NULL,
     "total_points" INTEGER NOT NULL DEFAULT 0,
-    "tier_id" TEXT,
+    "tier_id" INTEGER,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -267,7 +270,7 @@ CREATE TABLE "loyalty_member" (
 
 -- CreateTable
 CREATE TABLE "loyalty_tier" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "min_points" INTEGER NOT NULL,
     "max_points" INTEGER NOT NULL,
@@ -283,13 +286,13 @@ CREATE TABLE "loyalty_tier" (
 
 -- CreateTable
 CREATE TABLE "loyalty_earn_rule" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "min_spend_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
     "spend_per_point" DECIMAL(65,30) NOT NULL,
     "base_points" INTEGER NOT NULL,
     "is_first_time_only" BOOLEAN NOT NULL DEFAULT false,
-    "tier_id" TEXT,
+    "tier_id" INTEGER,
     "valid_from" TIMESTAMP(3),
     "valid_until" TIMESTAMP(3),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -301,9 +304,9 @@ CREATE TABLE "loyalty_earn_rule" (
 
 -- CreateTable
 CREATE TABLE "loyalty_redemption_rule" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "tier_id" TEXT,
+    "tier_id" INTEGER,
     "point_value_in_inr" DECIMAL(65,30) NOT NULL,
     "min_redeem_points" INTEGER,
     "max_redeem_points" INTEGER,
@@ -320,9 +323,9 @@ CREATE TABLE "loyalty_redemption_rule" (
 
 -- CreateTable
 CREATE TABLE "loyalty_point_ledger" (
-    "id" TEXT NOT NULL,
-    "member_id" TEXT NOT NULL,
-    "transaction_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "member_id" INTEGER NOT NULL,
+    "transaction_id" INTEGER,
     "points" INTEGER NOT NULL,
     "type" "LoyaltyPointType" NOT NULL,
     "description" TEXT,
@@ -335,8 +338,8 @@ CREATE TABLE "loyalty_point_ledger" (
 
 -- CreateTable
 CREATE TABLE "loyalty_earn_rule_audit_log" (
-    "id" TEXT NOT NULL,
-    "rule_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "rule_id" INTEGER NOT NULL,
     "action" TEXT NOT NULL,
     "before" JSONB,
     "after" JSONB,
@@ -348,8 +351,8 @@ CREATE TABLE "loyalty_earn_rule_audit_log" (
 
 -- CreateTable
 CREATE TABLE "loyalty_redemption_rule_audit_log" (
-    "id" TEXT NOT NULL,
-    "rule_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "rule_id" INTEGER NOT NULL,
     "action" TEXT NOT NULL,
     "before" JSONB,
     "after" JSONB,
@@ -361,9 +364,9 @@ CREATE TABLE "loyalty_redemption_rule_audit_log" (
 
 -- CreateTable
 CREATE TABLE "loyalty_manual_adjustment" (
-    "id" TEXT NOT NULL,
-    "member_id" TEXT NOT NULL,
-    "admin_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "member_id" INTEGER NOT NULL,
+    "admin_id" INTEGER NOT NULL,
     "points" INTEGER NOT NULL,
     "reason" TEXT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -373,7 +376,7 @@ CREATE TABLE "loyalty_manual_adjustment" (
 
 -- CreateTable
 CREATE TABLE "expertise" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "description" TEXT,
@@ -387,9 +390,9 @@ CREATE TABLE "expertise" (
 
 -- CreateTable
 CREATE TABLE "user_expertise_mapper" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
-    "expertise_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
+    "expertise_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_temporary" BOOLEAN NOT NULL DEFAULT false,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
@@ -401,19 +404,21 @@ CREATE TABLE "user_expertise_mapper" (
 
 -- CreateTable
 CREATE TABLE "organization" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "logo_url" TEXT,
+    "logo_url_light" TEXT,
+    "logo_url_dark" TEXT,
     "code" TEXT,
     "registration_number" TEXT,
     "date_format" TEXT,
     "phone_primary" TEXT,
     "email_primary" TEXT,
-    "currency_id" TEXT,
-    "timezone_id" TEXT,
-    "country_id" TEXT,
-    "city_id" TEXT,
+    "currency_id" INTEGER,
+    "timezone_id" INTEGER,
+    "country_id" INTEGER,
+    "city_id" INTEGER,
     "address_line1" TEXT,
     "smtp_host" TEXT,
     "smtp_port" TEXT,
@@ -435,7 +440,7 @@ CREATE TABLE "organization" (
 
 -- CreateTable
 CREATE TABLE "timezone" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "abbreviation" TEXT NOT NULL,
     "is_dst" BOOLEAN NOT NULL,
@@ -449,8 +454,8 @@ CREATE TABLE "timezone" (
 
 -- CreateTable
 CREATE TABLE "designation" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -463,8 +468,8 @@ CREATE TABLE "designation" (
 
 -- CreateTable
 CREATE TABLE "employment_type" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -477,15 +482,15 @@ CREATE TABLE "employment_type" (
 
 -- CreateTable
 CREATE TABLE "token" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "token" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
-    "country_id" TEXT,
-    "currency_id" TEXT,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
+    "country_id" INTEGER,
+    "currency_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "expires_at" TIMESTAMP(3),
@@ -497,7 +502,7 @@ CREATE TABLE "token" (
 
 -- CreateTable
 CREATE TABLE "users" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "username" TEXT NOT NULL,
     "email" TEXT,
     "mobile" TEXT,
@@ -506,27 +511,28 @@ CREATE TABLE "users" (
     "password_hash" TEXT NOT NULL,
     "is_verified" BOOLEAN NOT NULL DEFAULT false,
     "is_pos_user" BOOLEAN NOT NULL DEFAULT false,
+    "is_supervisor" BOOLEAN NOT NULL DEFAULT false,
     "meta" JSONB,
     "last_login" TIMESTAMP(3),
-    "gender_id" TEXT,
+    "gender_id" INTEGER,
     "date_of_birth" TIMESTAMP(3),
     "date_of_joining" TIMESTAMP(3),
-    "role_id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "designation_id" TEXT,
+    "role_id" INTEGER NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "designation_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "employment_typeId" TEXT,
+    "employment_typeId" INTEGER,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "password_reset_token" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "token" TEXT NOT NULL,
     "expires_at" TIMESTAMP(3) NOT NULL,
     "is_used" BOOLEAN NOT NULL DEFAULT false,
@@ -538,10 +544,10 @@ CREATE TABLE "password_reset_token" (
 
 -- CreateTable
 CREATE TABLE "user_business_unit_map" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -550,10 +556,10 @@ CREATE TABLE "user_business_unit_map" (
 
 -- CreateTable
 CREATE TABLE "user_location_map" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
-    "bu_map_id" TEXT NOT NULL,
-    "location_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
+    "bu_map_id" INTEGER NOT NULL,
+    "location_id" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -562,10 +568,10 @@ CREATE TABLE "user_location_map" (
 
 -- CreateTable
 CREATE TABLE "user_sub_location_map" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
-    "loc_map_id" TEXT NOT NULL,
-    "sub_location_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
+    "loc_map_id" INTEGER NOT NULL,
+    "sub_location_id" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -574,10 +580,10 @@ CREATE TABLE "user_sub_location_map" (
 
 -- CreateTable
 CREATE TABLE "roles" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
-    "organization_id" TEXT NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -588,8 +594,8 @@ CREATE TABLE "roles" (
 
 -- CreateTable
 CREATE TABLE "business_unit" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT,
     "description" TEXT,
@@ -598,10 +604,10 @@ CREATE TABLE "business_unit" (
     "phone_primary" TEXT,
     "phone_country_code" TEXT,
     "email_primary" TEXT,
-    "country_id" TEXT,
-    "city_id" TEXT,
+    "country_id" INTEGER,
+    "city_id" INTEGER,
     "address_line1" TEXT,
-    "timezone_id" TEXT,
+    "timezone_id" INTEGER,
     "capacity_type" "CapacityType" NOT NULL,
     "cumulative_capacity" INTEGER NOT NULL,
     "is_franchise" BOOLEAN NOT NULL DEFAULT false,
@@ -615,12 +621,12 @@ CREATE TABLE "business_unit" (
 
 -- CreateTable
 CREATE TABLE "venue_capacity" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "venue_type" "VenueType" NOT NULL,
-    "business_unit_id" TEXT,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
-    "ticket_class_id" TEXT NOT NULL,
+    "business_unit_id" INTEGER,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
+    "ticket_class_id" INTEGER NOT NULL,
     "fixed_capacity" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
@@ -632,10 +638,10 @@ CREATE TABLE "venue_capacity" (
 
 -- CreateTable
 CREATE TABLE "business_unit_role_mapper" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT,
-    "role_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER,
+    "role_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -646,7 +652,7 @@ CREATE TABLE "business_unit_role_mapper" (
 
 -- CreateTable
 CREATE TABLE "menu_group" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
@@ -660,13 +666,13 @@ CREATE TABLE "menu_group" (
 
 -- CreateTable
 CREATE TABLE "menus" (
-    "id" TEXT NOT NULL,
-    "menu_group_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "menu_group_id" INTEGER NOT NULL,
     "path" TEXT NOT NULL,
     "label" TEXT,
     "icon" TEXT,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
-    "parent_id" TEXT,
+    "parent_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -677,8 +683,8 @@ CREATE TABLE "menus" (
 
 -- CreateTable
 CREATE TABLE "user_menu_bookmark" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "menu_path" TEXT NOT NULL,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -689,9 +695,9 @@ CREATE TABLE "user_menu_bookmark" (
 
 -- CreateTable
 CREATE TABLE "role_menu_access" (
-    "id" TEXT NOT NULL,
-    "bussiness_unit_role_id" TEXT,
-    "menu_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "bussiness_unit_role_id" INTEGER,
+    "menu_id" INTEGER NOT NULL,
     "is_allowed" BOOLEAN NOT NULL DEFAULT true,
     "can_read" BOOLEAN NOT NULL DEFAULT true,
     "can_create" BOOLEAN NOT NULL DEFAULT true,
@@ -707,19 +713,19 @@ CREATE TABLE "role_menu_access" (
 
 -- CreateTable
 CREATE TABLE "location" (
-    "id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "code" TEXT,
     "registration_number" TEXT,
     "phone_primary" TEXT,
     "email_primary" TEXT,
-    "country_id" TEXT,
+    "country_id" INTEGER,
     "logo_url" TEXT,
     "address_line1" TEXT,
-    "city_id" TEXT,
-    "timezone_id" TEXT,
+    "city_id" INTEGER,
+    "timezone_id" INTEGER,
     "latitude" DECIMAL(65,30),
     "longitude" DECIMAL(65,30),
     "capacity_type" "CapacityType" NOT NULL,
@@ -734,8 +740,8 @@ CREATE TABLE "location" (
 
 -- CreateTable
 CREATE TABLE "sub_location" (
-    "id" TEXT NOT NULL,
-    "location_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "location_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "code" TEXT,
@@ -754,7 +760,7 @@ CREATE TABLE "sub_location" (
 
 -- CreateTable
 CREATE TABLE "tax_type" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT,
     "description" TEXT,
@@ -770,9 +776,9 @@ CREATE TABLE "tax_type" (
 
 -- CreateTable
 CREATE TABLE "organization_tax_type" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "tax_type_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "tax_type_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -783,9 +789,9 @@ CREATE TABLE "organization_tax_type" (
 
 -- CreateTable
 CREATE TABLE "business_unit_tax_type" (
-    "id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
-    "tax_type_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
+    "tax_type_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -796,9 +802,9 @@ CREATE TABLE "business_unit_tax_type" (
 
 -- CreateTable
 CREATE TABLE "location_tax_type" (
-    "id" TEXT NOT NULL,
-    "location_id" TEXT NOT NULL,
-    "tax_type_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "location_id" INTEGER NOT NULL,
+    "tax_type_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -809,9 +815,9 @@ CREATE TABLE "location_tax_type" (
 
 -- CreateTable
 CREATE TABLE "sub_location_tax_type" (
-    "id" TEXT NOT NULL,
-    "sub_location_id" TEXT NOT NULL,
-    "tax_type_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "sub_location_id" INTEGER NOT NULL,
+    "tax_type_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -835,11 +841,11 @@ CREATE TABLE "time_slot_range" (
 
 -- CreateTable
 CREATE TABLE "time_slot_distribution_mapper" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "time_slot_range_id" INTEGER NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
+    "business_unit_id" INTEGER NOT NULL,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -850,22 +856,24 @@ CREATE TABLE "time_slot_distribution_mapper" (
 
 -- CreateTable
 CREATE TABLE "audit_log" (
-    "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "action" TEXT NOT NULL,
     "entity" TEXT,
     "entity_id" TEXT,
     "ip_address" TEXT,
     "meta" JSONB,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
 
     CONSTRAINT "audit_log_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "ticket_class" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -878,8 +886,8 @@ CREATE TABLE "ticket_class" (
 
 -- CreateTable
 CREATE TABLE "ticket_type" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "image_url" TEXT,
@@ -898,7 +906,7 @@ CREATE TABLE "ticket_type" (
 
 -- CreateTable
 CREATE TABLE "price_card" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "color" TEXT,
@@ -912,9 +920,9 @@ CREATE TABLE "price_card" (
 
 -- CreateTable
 CREATE TABLE "price_card_class" (
-    "id" TEXT NOT NULL,
-    "price_card_id" TEXT NOT NULL,
-    "ticket_class_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "price_card_id" INTEGER NOT NULL,
+    "ticket_class_id" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -923,9 +931,9 @@ CREATE TABLE "price_card_class" (
 
 -- CreateTable
 CREATE TABLE "price_card_ticket_types" (
-    "id" TEXT NOT NULL,
-    "price_card_class_id" TEXT NOT NULL,
-    "ticket_type_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "price_card_class_id" INTEGER NOT NULL,
+    "ticket_type_id" INTEGER NOT NULL,
     "price" DECIMAL(10,2) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -935,7 +943,7 @@ CREATE TABLE "price_card_ticket_types" (
 
 -- CreateTable
 CREATE TABLE "product_time_slot" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "product_id" INTEGER NOT NULL,
     "time_slot_range_id" INTEGER NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -948,15 +956,15 @@ CREATE TABLE "product_time_slot" (
 
 -- CreateTable
 CREATE TABLE "schedule" (
-    "id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
-    "sale_channel_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
+    "sale_channel_id" INTEGER,
     "product_id" INTEGER NOT NULL,
     "date" TIMESTAMP(3) NOT NULL,
     "days_of_week" TEXT NOT NULL,
-    "time_slots" TEXT NOT NULL,
+    "time_slots" INTEGER NOT NULL,
     "pricing_rule_id" INTEGER,
-    "price_card_id" TEXT,
+    "price_card_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -966,8 +974,8 @@ CREATE TABLE "schedule" (
 
 -- CreateTable
 CREATE TABLE "schedule_price_override" (
-    "id" TEXT NOT NULL,
-    "schedule_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "schedule_id" INTEGER NOT NULL,
     "price_card_id" TEXT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -977,12 +985,12 @@ CREATE TABLE "schedule_price_override" (
 
 -- CreateTable
 CREATE TABLE "schedule_capacity_record" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "schedule_id" TEXT NOT NULL,
-    "ticket_class_id" TEXT NOT NULL,
+    "schedule_id" INTEGER NOT NULL,
+    "ticket_class_id" INTEGER NOT NULL,
     "remaining_capacity" INTEGER NOT NULL,
     "reserved_capacity" INTEGER NOT NULL,
     "sold_capacity" INTEGER NOT NULL,
@@ -998,7 +1006,7 @@ CREATE TABLE "schedule_capacity_record" (
 
 -- CreateTable
 CREATE TABLE "category" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "description" TEXT,
@@ -1014,7 +1022,7 @@ CREATE TABLE "category" (
 CREATE TABLE "product_category" (
     "id" SERIAL NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "category_id" TEXT NOT NULL,
+    "category_id" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -1029,16 +1037,16 @@ CREATE TABLE "product" (
     "name" TEXT NOT NULL,
     "description" TEXT,
     "short_description" TEXT,
-    "base_price_card_id" TEXT,
+    "base_price_card_id" INTEGER,
     "is_tax_inclusive" BOOLEAN NOT NULL DEFAULT true,
     "status" "product_status" NOT NULL,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
-    "business_unit_id" TEXT,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
+    "business_unit_id" INTEGER,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "organization_id" TEXT NOT NULL,
+    "organization_id" INTEGER NOT NULL,
 
     CONSTRAINT "product_pkey" PRIMARY KEY ("id")
 );
@@ -1106,19 +1114,20 @@ CREATE TABLE "addon" (
 
 -- CreateTable
 CREATE TABLE "product_addon" (
+    "id" SERIAL NOT NULL,
     "product_id" INTEGER NOT NULL,
     "addon_id" INTEGER NOT NULL,
 
-    CONSTRAINT "product_addon_pkey" PRIMARY KEY ("product_id","addon_id")
+    CONSTRAINT "product_addon_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "product_distribution_channel" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
+    "business_unit_id" INTEGER NOT NULL,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -1127,7 +1136,7 @@ CREATE TABLE "product_distribution_channel" (
 
 -- CreateTable
 CREATE TABLE "bundle" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "parent_product_id" INTEGER NOT NULL,
     "child_product_id" INTEGER NOT NULL,
     "quantity" INTEGER NOT NULL,
@@ -1142,8 +1151,8 @@ CREATE TABLE "bundle" (
 CREATE TABLE "product_price" (
     "id" SERIAL NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "price_card_id" TEXT,
-    "sale_channel_id" TEXT,
+    "price_card_id" INTEGER,
+    "sale_channel_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1201,12 +1210,12 @@ CREATE TABLE "wp_product_pricing_rules" (
     "name" TEXT,
     "description" TEXT,
     "ruleType" "pricing_rule_type" NOT NULL,
-    "price_card_id" TEXT,
-    "business_unit_id" TEXT,
+    "price_card_id" INTEGER,
+    "business_unit_id" INTEGER,
     "validFrom" TIMESTAMP(3),
     "validTo" TIMESTAMP(3),
     "time_slot_range_id" INTEGER,
-    "sale_channel_id" TEXT,
+    "sale_channel_id" INTEGER,
     "priority" INTEGER NOT NULL DEFAULT 0,
     "isStackable" BOOLEAN NOT NULL DEFAULT false,
     "isBlocking" BOOLEAN NOT NULL DEFAULT false,
@@ -1272,8 +1281,8 @@ CREATE TABLE "customer" (
 -- CreateTable
 CREATE TABLE "reservation" (
     "id" SERIAL NOT NULL,
-    "terminal_id" TEXT,
-    "user_id" TEXT NOT NULL,
+    "terminal_id" INTEGER,
+    "user_id" INTEGER,
     "customer_name" TEXT,
     "email" TEXT,
     "phone" TEXT,
@@ -1287,6 +1296,8 @@ CREATE TABLE "reservation" (
     "tax_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "grand_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "source" "SourceEnum" NOT NULL DEFAULT 'DIRECT',
+    "external_distributor_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1297,12 +1308,12 @@ CREATE TABLE "reservation" (
 
 -- CreateTable
 CREATE TABLE "reservation_item" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "reservation_id" INTEGER NOT NULL,
-    "schedule_id" TEXT NOT NULL,
+    "schedule_id" INTEGER NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "ticket_class_id" TEXT NOT NULL,
-    "ticket_type_id" TEXT NOT NULL,
+    "ticket_class_id" INTEGER NOT NULL,
+    "ticket_type_id" INTEGER NOT NULL,
     "is_tax_exclusive" BOOLEAN NOT NULL DEFAULT false,
     "quantity" INTEGER NOT NULL,
     "unit_price" DECIMAL(10,2) NOT NULL,
@@ -1319,10 +1330,10 @@ CREATE TABLE "reservation_item" (
 
 -- CreateTable
 CREATE TABLE "reservation_item_tax" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "reservation_id" INTEGER NOT NULL,
-    "reservation_item_id" TEXT NOT NULL,
-    "tax_type_id" TEXT,
+    "reservation_item_id" INTEGER NOT NULL,
+    "tax_type_id" INTEGER,
     "tax_nature" "TaxType",
     "tax_value" DECIMAL(10,2),
     "tax_amount" DECIMAL(10,2),
@@ -1336,9 +1347,9 @@ CREATE TABLE "reservation_item_tax" (
 
 -- CreateTable
 CREATE TABLE "reservation_item_addons" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "reservation_id" INTEGER NOT NULL,
-    "reservation_item_id" TEXT NOT NULL,
+    "reservation_item_id" INTEGER NOT NULL,
     "product_id" INTEGER NOT NULL,
     "addon_id" INTEGER NOT NULL,
     "unit_price" DECIMAL(10,2),
@@ -1353,8 +1364,27 @@ CREATE TABLE "reservation_item_addons" (
 );
 
 -- CreateTable
+CREATE TABLE "print_format_builder" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER,
+    "html_content" TEXT,
+    "pdf_content" TEXT,
+    "sdk_content" TEXT,
+    "elements" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
+    "created_by" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "print_format_builder_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "payment_mode" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT,
     "description" TEXT,
@@ -1368,14 +1398,14 @@ CREATE TABLE "payment_mode" (
 
 -- CreateTable
 CREATE TABLE "transaction_master" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "reservation_id" INTEGER,
-    "user_id" TEXT NOT NULL,
+    "user_id" INTEGER NOT NULL,
     "customer_id" INTEGER,
-    "payment_mode_id" TEXT NOT NULL,
-    "terminal_id" TEXT,
+    "payment_mode_id" INTEGER NOT NULL,
+    "terminal_id" INTEGER,
     "payment_status" "payment_status" NOT NULL DEFAULT 'INITIATED',
-    "currency_id" TEXT,
+    "currency_id" INTEGER,
     "sub_total" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "tax_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "discount_amount" DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -1395,14 +1425,14 @@ CREATE TABLE "transaction_master" (
 
 -- CreateTable
 CREATE TABLE "transaction_payment" (
-    "id" TEXT NOT NULL,
-    "transaction_id" TEXT NOT NULL,
-    "payment_mode_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "transaction_id" INTEGER NOT NULL,
+    "payment_mode_id" INTEGER,
     "reference_number" TEXT,
     "gateway_name" TEXT,
     "gateway_transaction_id" TEXT,
     "amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
-    "currency_id" TEXT,
+    "currency_id" INTEGER,
     "status" TEXT NOT NULL DEFAULT 'INITIATED',
     "response_code" TEXT,
     "response_message" TEXT,
@@ -1416,9 +1446,9 @@ CREATE TABLE "transaction_payment" (
 
 -- CreateTable
 CREATE TABLE "payment_gateway_log" (
-    "id" TEXT NOT NULL,
-    "transaction_id" TEXT NOT NULL,
-    "payment_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "transaction_id" INTEGER NOT NULL,
+    "payment_id" INTEGER,
     "request_type" TEXT,
     "request_payload" JSONB,
     "response_payload" JSONB,
@@ -1432,10 +1462,10 @@ CREATE TABLE "payment_gateway_log" (
 
 -- CreateTable
 CREATE TABLE "ticket" (
-    "id" TEXT NOT NULL,
-    "transaction_id" TEXT NOT NULL,
-    "schedule_id" TEXT NOT NULL,
-    "sub_location_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "transaction_id" INTEGER NOT NULL,
+    "schedule_id" INTEGER NOT NULL,
+    "sub_location_id" INTEGER,
     "serial_number" TEXT NOT NULL,
     "qr_code" TEXT,
     "issue_date" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1453,8 +1483,8 @@ CREATE TABLE "ticket" (
 
 -- CreateTable
 CREATE TABLE "media_definition" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER,
     "business_unit_id" TEXT,
     "name" TEXT NOT NULL,
     "description" TEXT,
@@ -1481,8 +1511,8 @@ CREATE TABLE "media_definition" (
 
 -- CreateTable
 CREATE TABLE "access_code" (
-    "id" TEXT NOT NULL,
-    "media_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "media_id" INTEGER NOT NULL,
     "code" TEXT NOT NULL,
     "use_type" TEXT NOT NULL DEFAULT 'SINGLE',
     "max_uses" INTEGER,
@@ -1493,7 +1523,7 @@ CREATE TABLE "access_code" (
     "status" TEXT NOT NULL DEFAULT 'ACTIVE',
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "associated_ticket" TEXT,
-    "ticket_id" TEXT,
+    "ticket_id" INTEGER,
     "meta" JSONB,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -1503,9 +1533,9 @@ CREATE TABLE "access_code" (
 
 -- CreateTable
 CREATE TABLE "access_calendar" (
-    "id" TEXT NOT NULL,
-    "access_code_id" TEXT NOT NULL,
-    "event_rule_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "access_code_id" INTEGER NOT NULL,
+    "event_rule_id" INTEGER,
     "valid_from_date" TIMESTAMP(3),
     "valid_until_date" TIMESTAMP(3),
     "days_of_week" JSONB,
@@ -1522,7 +1552,7 @@ CREATE TABLE "access_calendar" (
 
 -- CreateTable
 CREATE TABLE "event_rule" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "event_id" TEXT,
     "valid_hours_before" INTEGER,
@@ -1539,8 +1569,8 @@ CREATE TABLE "event_rule" (
 
 -- CreateTable
 CREATE TABLE "terminal" (
-    "id" TEXT NOT NULL,
-    "sub_location_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "sub_location_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT,
     "terminal_type" TEXT,
@@ -1563,7 +1593,7 @@ CREATE TABLE "terminal" (
 
 -- CreateTable
 CREATE TABLE "device_type" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -1576,10 +1606,10 @@ CREATE TABLE "device_type" (
 
 -- CreateTable
 CREATE TABLE "device" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT,
     "code" TEXT NOT NULL,
-    "device_type_id" TEXT NOT NULL,
+    "device_type_id" INTEGER NOT NULL,
     "vendor" TEXT,
     "model_number" TEXT,
     "supports_print" BOOLEAN NOT NULL DEFAULT false,
@@ -1601,10 +1631,10 @@ CREATE TABLE "device" (
 
 -- CreateTable
 CREATE TABLE "terminal_devices" (
-    "id" TEXT NOT NULL,
-    "terminal_id" TEXT NOT NULL,
-    "device_type_id" TEXT NOT NULL,
-    "device_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "terminal_id" INTEGER NOT NULL,
+    "device_type_id" INTEGER NOT NULL,
+    "device_id" INTEGER NOT NULL,
     "is_primary" BOOLEAN NOT NULL DEFAULT false,
     "sort_order" INTEGER DEFAULT 0,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -1617,7 +1647,7 @@ CREATE TABLE "terminal_devices" (
 
 -- CreateTable
 CREATE TABLE "print_template" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "template_type" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "device_type" TEXT NOT NULL,
@@ -1637,8 +1667,8 @@ CREATE TABLE "print_template" (
 
 -- CreateTable
 CREATE TABLE "print_layout_element" (
-    "id" TEXT NOT NULL,
-    "template_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "template_id" INTEGER NOT NULL,
     "element_type" TEXT NOT NULL,
     "x_position" DOUBLE PRECISION,
     "y_position" DOUBLE PRECISION,
@@ -1657,12 +1687,12 @@ CREATE TABLE "print_layout_element" (
 
 -- CreateTable
 CREATE TABLE "print_job" (
-    "id" TEXT NOT NULL,
-    "transaction_id" TEXT,
-    "ticket_id" TEXT,
-    "printer_device_id" TEXT,
-    "template_id" TEXT,
-    "terminal_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "transaction_id" INTEGER,
+    "ticket_id" INTEGER,
+    "printer_device_id" INTEGER,
+    "template_id" INTEGER,
+    "terminal_id" INTEGER,
     "document_type" TEXT NOT NULL,
     "copies" INTEGER NOT NULL DEFAULT 1,
     "status" TEXT NOT NULL DEFAULT 'QUEUED',
@@ -1679,10 +1709,10 @@ CREATE TABLE "print_job" (
 
 -- CreateTable
 CREATE TABLE "barcode_scan_link" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "barcode_value" TEXT NOT NULL,
-    "ticket_id" TEXT,
-    "transaction_id" TEXT,
+    "ticket_id" INTEGER,
+    "transaction_id" INTEGER,
     "scanned_device" TEXT,
     "scanned_by" TEXT,
     "scanned_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1693,7 +1723,7 @@ CREATE TABLE "barcode_scan_link" (
 
 -- CreateTable
 CREATE TABLE "sale_channel" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -1706,7 +1736,7 @@ CREATE TABLE "sale_channel" (
 
 -- CreateTable
 CREATE TABLE "distributor" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "location" TEXT,
     "contact_name" TEXT,
@@ -1717,18 +1747,18 @@ CREATE TABLE "distributor" (
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "organization_id" TEXT,
+    "organization_id" INTEGER,
 
     CONSTRAINT "distributor_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "distributor_setting" (
-    "id" TEXT NOT NULL,
-    "distributor_id" TEXT NOT NULL,
-    "business_unit_id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
+    "distributor_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER NOT NULL,
     "product_id" INTEGER NOT NULL,
-    "sale_channel_id" TEXT NOT NULL,
+    "sale_channel_id" INTEGER NOT NULL,
     "api_key" TEXT NOT NULL,
     "api_secret" TEXT NOT NULL,
     "start_date" TIMESTAMP(3),
@@ -1833,8 +1863,8 @@ CREATE TABLE "voucher_value_settings" (
     "max_discount_amount" DECIMAL(10,2),
     "ticket_quantity" INTEGER,
     "max_free_tickets_txn" INTEGER,
-    "free_ticket_type_id" TEXT,
-    "free_ticket_class_id" TEXT,
+    "free_ticket_type_id" INTEGER,
+    "free_ticket_class_id" INTEGER,
     "applies_to" "FreeTicketApplyTo",
     "buy_quantity" INTEGER,
     "get_quantity" INTEGER,
@@ -1851,12 +1881,12 @@ CREATE TABLE "voucher_value_settings" (
 CREATE TABLE "voucher_applicability_scope" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "business_unit_id" TEXT,
-    "sale_channel_id" TEXT,
+    "organization_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER,
+    "sale_channel_id" INTEGER,
     "product_id" INTEGER,
-    "ticket_type_id" TEXT,
-    "ticket_class_id" TEXT,
+    "ticket_type_id" INTEGER,
+    "ticket_class_id" INTEGER,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -1965,7 +1995,7 @@ CREATE TABLE "voucher_sponsors" (
 CREATE TABLE "voucher_redemption" (
     "id" SERIAL NOT NULL,
     "voucher_id" INTEGER NOT NULL,
-    "sale_channel_id" TEXT NOT NULL,
+    "sale_channel_id" INTEGER NOT NULL,
     "transaction_id" TEXT,
     "customer_id" INTEGER,
     "phone_number" TEXT,
@@ -2031,7 +2061,7 @@ CREATE TABLE "offers_log" (
     "customer_name" TEXT,
     "email" TEXT,
     "phone" TEXT,
-    "pos_user_id" TEXT NOT NULL,
+    "pos_user_id" INTEGER NOT NULL,
     "pos_user_name" TEXT,
     "offer_code" TEXT NOT NULL,
     "offer_name" TEXT NOT NULL,
@@ -2049,7 +2079,7 @@ CREATE TABLE "offers_log" (
 
 -- CreateTable
 CREATE TABLE "email_log" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "organization_id" TEXT,
     "business_unit_id" TEXT,
     "to_email" TEXT NOT NULL,
@@ -2077,7 +2107,7 @@ CREATE TABLE "email_log" (
 
 -- CreateTable
 CREATE TABLE "sms_log" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "organization_id" TEXT,
     "business_unit_id" TEXT,
     "to_phone" TEXT NOT NULL,
@@ -2100,12 +2130,12 @@ CREATE TABLE "sms_log" (
 
 -- CreateTable
 CREATE TABLE "pos_session" (
-    "id" TEXT NOT NULL,
-    "organization_id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
-    "business_unit_id" TEXT,
-    "location_id" TEXT,
-    "sub_location_id" TEXT,
+    "id" SERIAL NOT NULL,
+    "organization_id" INTEGER NOT NULL,
+    "user_id" INTEGER NOT NULL,
+    "business_unit_id" INTEGER,
+    "location_id" INTEGER,
+    "sub_location_id" INTEGER,
     "start_time" TIMESTAMP(3) NOT NULL,
     "end_time" TIMESTAMP(3),
     "opening_balance_total" DECIMAL(10,2),
@@ -2124,13 +2154,13 @@ CREATE TABLE "pos_session" (
 
 -- CreateTable
 CREATE TABLE "pos_session_balance" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "balance_type" "BalanceType" NOT NULL,
-    "pos_session_id" TEXT NOT NULL,
+    "pos_session_id" INTEGER NOT NULL,
     "denomination_value" INTEGER NOT NULL,
     "quantity" INTEGER NOT NULL,
     "total_amount" DECIMAL(10,2),
-    "currency_id" TEXT,
+    "currency_id" INTEGER,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2286,6 +2316,9 @@ CREATE UNIQUE INDEX "product_sku_key" ON "product"("sku");
 CREATE UNIQUE INDEX "attribute_slug_key" ON "attribute"("slug");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "product_addon_product_id_addon_id_key" ON "product_addon"("product_id", "addon_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "product_price_product_id_sale_channel_id_is_deleted_key" ON "product_price"("product_id", "sale_channel_id", "is_deleted");
 
 -- CreateIndex
@@ -2299,6 +2332,15 @@ CREATE UNIQUE INDEX "reservation_item_tax_reservation_item_id_tax_type_id_key" O
 
 -- CreateIndex
 CREATE UNIQUE INDEX "reservation_item_addons_reservation_item_id_addon_id_key" ON "reservation_item_addons"("reservation_item_id", "addon_id");
+
+-- CreateIndex
+CREATE INDEX "print_format_builder_organization_id_idx" ON "print_format_builder"("organization_id");
+
+-- CreateIndex
+CREATE INDEX "print_format_builder_name_idx" ON "print_format_builder"("name");
+
+-- CreateIndex
+CREATE INDEX "print_format_builder_business_unit_id_idx" ON "print_format_builder"("business_unit_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "payment_mode_code_key" ON "payment_mode"("code");
@@ -2868,7 +2910,10 @@ ALTER TABLE "wp_product_pricing_rule_weekdays" ADD CONSTRAINT "wp_product_pricin
 ALTER TABLE "reservation" ADD CONSTRAINT "reservation_terminal_id_fkey" FOREIGN KEY ("terminal_id") REFERENCES "terminal"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "reservation" ADD CONSTRAINT "reservation_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "reservation" ADD CONSTRAINT "reservation_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "reservation" ADD CONSTRAINT "reservation_external_distributor_id_fkey" FOREIGN KEY ("external_distributor_id") REFERENCES "distributor"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "reservation_item" ADD CONSTRAINT "reservation_item_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2905,6 +2950,9 @@ ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_pr
 
 -- AddForeignKey
 ALTER TABLE "reservation_item_addons" ADD CONSTRAINT "reservation_item_addons_addon_id_fkey" FOREIGN KEY ("addon_id") REFERENCES "addon"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "print_format_builder" ADD CONSTRAINT "print_format_builder_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "transaction_master" ADD CONSTRAINT "transaction_master_reservation_id_fkey" FOREIGN KEY ("reservation_id") REFERENCES "reservation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3139,3 +3187,325 @@ ALTER TABLE "_attribute_valueToproduct" ADD CONSTRAINT "_attribute_valueToproduc
 
 -- AddForeignKey
 ALTER TABLE "_attribute_valueToproduct" ADD CONSTRAINT "_attribute_valueToproduct_B_fkey" FOREIGN KEY ("B") REFERENCES "product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+
+-- ---------------------------------------------- first migration ----------------------------------------------
+-- Remove ticket_type_id from schedule_capacity_record and update triggers for flexible capacity
+
+-- Step 1: Drop the old unique constraint
+ALTER TABLE "schedule_capacity_record" DROP CONSTRAINT IF EXISTS "unique_schedule_capacity_record_key";
+
+-- Step 2: Drop the foreign key constraint on ticket_type_id
+ALTER TABLE "schedule_capacity_record" DROP CONSTRAINT IF EXISTS "schedule_capacity_record_ticket_type_id_fkey";
+
+-- Step 3: Merge duplicate records (same schedule/class but different ticket_type_id)
+-- This step is already done by fix_duplicates.sql, but keeping for completeness
+-- The duplicates should already be merged, so we can proceed to drop the column
+
+-- Step 6: Drop the ticket_type_id column
+ALTER TABLE "schedule_capacity_record" DROP COLUMN IF EXISTS "ticket_type_id";
+
+-- Step 7: Create new unique constraint without ticket_type_id
+ALTER TABLE "schedule_capacity_record" 
+ADD CONSTRAINT "unique_schedule_capacity_record_key" 
+UNIQUE ("business_unit_id", "product_id", "schedule_id", "ticket_class_id", "is_deleted");
+
+-- Step 5: Update triggers to handle flexible capacity
+DROP TRIGGER IF EXISTS reservation_item_capacity_trigger ON reservation_item;
+DROP TRIGGER IF EXISTS reservation_status_update_trigger ON reservation;
+DROP FUNCTION IF EXISTS update_capacity_on_reservation_item_change();
+DROP FUNCTION IF EXISTS update_capacity_on_reservation_status_change();
+
+-- Trigger function for reservation_item changes (handles flexible capacity)
+CREATE OR REPLACE FUNCTION update_capacity_on_reservation_item_change()
+RETURNS TRIGGER AS $$
+DECLARE
+    reservation_status reservation_status;
+    qty_old INTEGER := COALESCE(OLD.quantity, 0);
+    qty_new INTEGER := COALESCE(NEW.quantity, 0);
+    qty_delta INTEGER := 0;
+    is_flexible_capacity BOOLEAN;
+BEGIN
+    -- Find reservation status
+    SELECT status INTO reservation_status
+    FROM reservation
+    WHERE id = COALESCE(NEW.reservation_id, OLD.reservation_id) AND is_deleted = false;
+
+    IF reservation_status IS NULL THEN
+        RETURN COALESCE(NEW, OLD);
+    END IF;
+
+    -- Only affect capacity for ACTIVE / ON_HOLD reservations
+    IF reservation_status NOT IN ('ACTIVE', 'ON_HOLD') THEN
+        RETURN COALESCE(NEW, OLD);
+    END IF;
+
+    qty_delta := qty_new - qty_old;
+
+    IF qty_delta = 0 THEN
+        RETURN COALESCE(NEW, OLD);
+    END IF;
+
+    -- Check if capacity is flexible for this schedule
+    SELECT is_flexible INTO is_flexible_capacity
+    FROM schedule_capacity_record
+    WHERE schedule_id = COALESCE(NEW.schedule_id, OLD.schedule_id)
+      AND product_id = COALESCE(NEW.product_id, OLD.product_id)
+      AND ticket_class_id = COALESCE(NEW.ticket_class_id, OLD.ticket_class_id)
+      AND is_deleted = false
+    LIMIT 1;
+
+    -- If flexible: update ALL ticket classes for this schedule
+    -- If fixed: update only the specific ticket class
+    IF is_flexible_capacity = true THEN
+        -- Update all classes for this schedule/product
+        IF qty_delta > 0 THEN
+            UPDATE schedule_capacity_record
+            SET
+                reserved_capacity = reserved_capacity + qty_delta,
+                remaining_capacity = remaining_capacity - qty_delta,
+                updated_at = NOW()
+            WHERE
+                schedule_id = COALESCE(NEW.schedule_id, OLD.schedule_id) AND
+                product_id = COALESCE(NEW.product_id, OLD.product_id) AND
+                is_deleted = false;
+        ELSE
+            UPDATE schedule_capacity_record
+            SET
+                reserved_capacity = GREATEST(0, reserved_capacity + qty_delta),
+                remaining_capacity = remaining_capacity - qty_delta,
+                updated_at = NOW()
+            WHERE
+                schedule_id = COALESCE(NEW.schedule_id, OLD.schedule_id) AND
+                product_id = COALESCE(NEW.product_id, OLD.product_id) AND
+                is_deleted = false;
+        END IF;
+    ELSE
+        -- Fixed capacity: update only the specific ticket class
+        IF qty_delta > 0 THEN
+            UPDATE schedule_capacity_record
+            SET
+                reserved_capacity = reserved_capacity + qty_delta,
+                remaining_capacity = remaining_capacity - qty_delta,
+                updated_at = NOW()
+            WHERE
+                schedule_id = COALESCE(NEW.schedule_id, OLD.schedule_id) AND
+                product_id = COALESCE(NEW.product_id, OLD.product_id) AND
+                ticket_class_id = COALESCE(NEW.ticket_class_id, OLD.ticket_class_id) AND
+                is_deleted = false;
+        ELSE
+            UPDATE schedule_capacity_record
+            SET
+                reserved_capacity = GREATEST(0, reserved_capacity + qty_delta),
+                remaining_capacity = remaining_capacity - qty_delta,
+                updated_at = NOW()
+            WHERE
+                schedule_id = COALESCE(NEW.schedule_id, OLD.schedule_id) AND
+                product_id = COALESCE(NEW.product_id, OLD.product_id) AND
+                ticket_class_id = COALESCE(NEW.ticket_class_id, OLD.ticket_class_id) AND
+                is_deleted = false;
+        END IF;
+    END IF;
+
+    RETURN COALESCE(NEW, OLD);
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger function for reservation status changes (handles flexible capacity)
+CREATE OR REPLACE FUNCTION update_capacity_on_reservation_status_change()
+RETURNS TRIGGER AS $$
+DECLARE
+    item RECORD;
+    is_flexible_capacity BOOLEAN;
+BEGIN
+    -- Only proceed if status actually changed
+    IF OLD.status = NEW.status THEN
+        RETURN NEW;
+    END IF;
+
+    -- For each reservation_item of this reservation
+    FOR item IN
+        SELECT
+            ri.quantity,
+            ri.schedule_id,
+            ri.product_id,
+            ri.ticket_class_id
+        FROM reservation_item ri
+        WHERE ri.reservation_id = NEW.id
+    LOOP
+        -- Check if capacity is flexible for this schedule
+        SELECT is_flexible INTO is_flexible_capacity
+        FROM schedule_capacity_record
+        WHERE schedule_id = item.schedule_id
+          AND product_id = item.product_id
+          AND ticket_class_id = item.ticket_class_id
+          AND is_deleted = false
+        LIMIT 1;
+
+        -- Case 1: To CONVERTED => everything becomes SOLD
+        IF NEW.status = 'CONVERTED' THEN
+            IF is_flexible_capacity = true THEN
+                -- Update all classes for this schedule
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = GREATEST(0, reserved_capacity - item.quantity),
+                    sold_capacity      = sold_capacity + item.quantity,
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    is_deleted     = false;
+            ELSE
+                -- Update only this class
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = GREATEST(0, reserved_capacity - item.quantity),
+                    sold_capacity      = sold_capacity + item.quantity,
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    ticket_class_id = item.ticket_class_id AND
+                    is_deleted     = false;
+            END IF;
+
+        -- Case 2: To CANCELLED or EXPIRED => release back to remaining
+        ELSIF NEW.status IN ('CANCELLED', 'EXPIRED') THEN
+            IF OLD.status IN ('ACTIVE', 'ON_HOLD') THEN
+                -- reserved -> remaining
+                IF is_flexible_capacity = true THEN
+                    UPDATE schedule_capacity_record
+                    SET
+                        reserved_capacity  = GREATEST(0, reserved_capacity - item.quantity),
+                        remaining_capacity = remaining_capacity + item.quantity,
+                        updated_at         = NOW()
+                    WHERE
+                        schedule_id    = item.schedule_id AND
+                        product_id     = item.product_id AND
+                        is_deleted     = false;
+                ELSE
+                    UPDATE schedule_capacity_record
+                    SET
+                        reserved_capacity  = GREATEST(0, reserved_capacity - item.quantity),
+                        remaining_capacity = remaining_capacity + item.quantity,
+                        updated_at         = NOW()
+                    WHERE
+                        schedule_id    = item.schedule_id AND
+                        product_id     = item.product_id AND
+                        ticket_class_id = item.ticket_class_id AND
+                        is_deleted     = false;
+                END IF;
+            ELSIF OLD.status = 'CONVERTED' THEN
+                -- sold -> remaining
+                IF is_flexible_capacity = true THEN
+                    UPDATE schedule_capacity_record
+                    SET
+                        sold_capacity      = GREATEST(0, sold_capacity - item.quantity),
+                        remaining_capacity = remaining_capacity + item.quantity,
+                        updated_at         = NOW()
+                    WHERE
+                        schedule_id    = item.schedule_id AND
+                        product_id     = item.product_id AND
+                        is_deleted     = false;
+                ELSE
+                    UPDATE schedule_capacity_record
+                    SET
+                        sold_capacity      = GREATEST(0, sold_capacity - item.quantity),
+                        remaining_capacity = remaining_capacity + item.quantity,
+                        updated_at         = NOW()
+                    WHERE
+                        schedule_id    = item.schedule_id AND
+                        product_id     = item.product_id AND
+                        ticket_class_id = item.ticket_class_id AND
+                        is_deleted     = false;
+                END IF;
+            END IF;
+
+        -- Case 3: From CANCELLED/EXPIRED back to ACTIVE/ON_HOLD => remaining -> reserved
+        ELSIF OLD.status IN ('CANCELLED', 'EXPIRED') AND NEW.status IN ('ACTIVE', 'ON_HOLD') THEN
+            IF is_flexible_capacity = true THEN
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = reserved_capacity + item.quantity,
+                    remaining_capacity = remaining_capacity - item.quantity,
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    is_deleted     = false;
+            ELSE
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = reserved_capacity + item.quantity,
+                    remaining_capacity = remaining_capacity - item.quantity,
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    ticket_class_id = item.ticket_class_id AND
+                    is_deleted     = false;
+            END IF;
+
+        -- Case 4: From CONVERTED back to ACTIVE/ON_HOLD => sold -> reserved
+        ELSIF OLD.status = 'CONVERTED' AND NEW.status IN ('ACTIVE', 'ON_HOLD') THEN
+            IF is_flexible_capacity = true THEN
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = reserved_capacity + item.quantity,
+                    sold_capacity      = GREATEST(0, sold_capacity - item.quantity),
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    is_deleted     = false;
+            ELSE
+                UPDATE schedule_capacity_record
+                SET
+                    reserved_capacity  = reserved_capacity + item.quantity,
+                    sold_capacity      = GREATEST(0, sold_capacity - item.quantity),
+                    updated_at         = NOW()
+                WHERE
+                    schedule_id    = item.schedule_id AND
+                    product_id     = item.product_id AND
+                    ticket_class_id = item.ticket_class_id AND
+                    is_deleted     = false;
+            END IF;
+        END IF;
+    END LOOP;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Recreate triggers
+CREATE TRIGGER reservation_item_capacity_trigger
+    AFTER INSERT OR UPDATE OR DELETE ON reservation_item
+    FOR EACH ROW
+    EXECUTE FUNCTION update_capacity_on_reservation_item_change();
+
+CREATE TRIGGER reservation_status_update_trigger
+    AFTER UPDATE OF status ON reservation
+    FOR EACH ROW
+    EXECUTE FUNCTION update_capacity_on_reservation_status_change();
+
+
+
+-- ---------------------------------------------- second migration ----------------------------------------------
+
+-- Add check constraints to prevent negative capacity values
+-- This ensures data integrity and prevents overbooking scenarios
+
+-- Constraint to prevent negative remaining capacity
+ALTER TABLE "schedule_capacity_record"
+ADD CONSTRAINT "check_remaining_capacity_non_negative"
+CHECK ("remaining_capacity" >= 0);
+
+-- Constraint to prevent negative reserved capacity
+ALTER TABLE "schedule_capacity_record"
+ADD CONSTRAINT "check_reserved_capacity_non_negative"
+CHECK ("reserved_capacity" >= 0);
+
+-- Constraint to prevent negative sold capacity
+ALTER TABLE "schedule_capacity_record"
+ADD CONSTRAINT "check_sold_capacity_non_negative"
+CHECK ("sold_capacity" >= 0);

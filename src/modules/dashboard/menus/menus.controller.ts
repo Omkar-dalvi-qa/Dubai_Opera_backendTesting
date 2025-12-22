@@ -46,7 +46,7 @@ export class MenusController {
     }
   }
 
-  async getLanguages(req: AuthenticatedRequest, res: Response) {
+  async getLanguages(_req: AuthenticatedRequest, res: Response) {
     try {
       const languages = await menusService.getActiveLanguages();
       res.success(languages, 'Languages fetched successfully');
