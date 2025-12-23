@@ -145,6 +145,7 @@ const menuSeed: MenuGroup[] = [
     ],
   },
 
+
   // {
   //   name: 'Customers & Reservations',
   //   description: '',
@@ -252,6 +253,8 @@ const menuSeed: MenuGroup[] = [
   //     },
   //   ],
   // },
+
+
 
   // Ticketing
   {
@@ -387,19 +390,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/distributors',
-        label: 'External Distributors',
-        icon: 'Network',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/sales-channel-types',
+      //   label: 'Sales Channel Types',
+      //   icon: 'Network',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
     ],
   },
   // Terminals & Devices
@@ -421,76 +424,76 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/device-type',
-        label: 'Device Types',
-        icon: 'Settings',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/device-type',
+      //   label: 'Device Types',
+      //   icon: 'Settings',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
     ],
   },
   // Shift Management
-  {
-    name: 'Shift Management',
-    description: '',
-    sort_order: 9,
-    menus: [
-      {
-        key: '/shift-master',
-        label: 'Shift Master',
-        icon: 'Clock',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/shift-mapping',
-        label: 'Shift Mapping',
-        icon: 'Calendar',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
+  // {
+  //   name: 'Shift Management',
+  //   description: '',
+  //   sort_order: 9,
+  //   menus: [
+  //     {
+  //       key: '/shift-master',
+  //       label: 'Shift Master',
+  //       icon: 'Clock',
+  //       sort_order: 1,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //     {
+  //       key: '/shift-mapping',
+  //       label: 'Shift Mapping',
+  //       icon: 'Calendar',
+  //       sort_order: 2,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //   ],
+  // },
   // Transactions
-  {
-    name: 'Transactions',
-    description: '',
-    sort_order: 10,
-    menus: [
-      {
-        key: '/transaction-history',
-        label: 'Transaction history',
-        icon: 'DollarSign',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
+  // {
+  //   name: 'Transactions',
+  //   description: '',
+  //   sort_order: 10,
+  //   menus: [
+  //     {
+  //       key: '/transaction-history',
+  //       label: 'Transaction history',
+  //       icon: 'DollarSign',
+  //       sort_order: 1,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //   ],
+  // },
   // Reporting
   {
     name: 'Reporting',
@@ -630,19 +633,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/gender',
-        label: 'Gender',
-        icon: 'User',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/gender',
+      //   label: 'Gender',
+      //   icon: 'User',
+      //   sort_order: 3,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/expertise',
         label: 'Expertise',
@@ -716,19 +719,6 @@ const menuSeed: MenuGroup[] = [
         label: 'Settings',
         icon: 'Settings',
         sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/print-format-builder',
-        label: 'Print Format Builder',
-        icon: 'Printer',
-        sort_order: 4,
         permissions: {
           is_allowed: true,
           read: true,
