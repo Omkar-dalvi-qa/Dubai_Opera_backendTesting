@@ -145,7 +145,6 @@ const menuSeed: MenuGroup[] = [
     ],
   },
 
-
   // {
   //   name: 'Customers & Reservations',
   //   description: '',
@@ -253,8 +252,6 @@ const menuSeed: MenuGroup[] = [
   //     },
   //   ],
   // },
-
-
 
   // Ticketing
   {
@@ -390,19 +387,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      // {
-      //   key: '/sales-channel-types',
-      //   label: 'Sales Channel Types',
-      //   icon: 'Network',
-      //   sort_order: 2,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
+      {
+        key: '/distributors',
+        label: 'External Distributors',
+        icon: 'Network',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Terminals & Devices
@@ -732,6 +729,19 @@ const menuSeed: MenuGroup[] = [
         label: 'Settings',
         icon: 'Settings',
         sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/print-format-builder',
+        label: 'Print Format Builder',
+        icon: 'Printer',
+        sort_order: 4,
         permissions: {
           is_allowed: true,
           read: true,
