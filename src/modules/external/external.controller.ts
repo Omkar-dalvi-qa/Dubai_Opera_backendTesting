@@ -45,11 +45,41 @@ export class ExternalController {
   /**
    * Get all schedules accessible to the distributor
    * Filtered by distributor settings (business_unit_id, product_id, sale_channel_id)
+   * If product_id and date are provided as query params, returns detailed schedule with nested structure
    */
   async getAllSchedules(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { data, total } = await externalService.getAllSchedulesForDistributor(req);
-      res.success({ data, total }, 'Schedules fetched successfully');
+      const { product_id, date } = req.query;
+
+      // If product_id and date are provided, return detailed schedule
+      if (product_id && date) {
+        const productIdNum = Number(product_id);
+        const dateStr = date as string;
+
+        if (Number.isNaN(productIdNum) || !dateStr) {
+          res.fail('product_id must be a valid number and date must be provided');
+          return;
+        }
+
+        const detail = await externalService.getScheduleDetailByDateProductId(
+          req,
+          dateStr,
+          productIdNum,
+        );
+
+        if (!detail) {
+          res.fail('Schedule not found for given date and product_id', 404);
+          return;
+        }
+
+        res.success(detail, 'Schedule fetched successfully');
+        return;
+      }
+
+      // Otherwise, return list of schedules
+      const { data } = await externalService.getAllSchedulesForDistributor(req);
+      // For external API: return data as array (multi-product)
+      res.success(data, 'Schedules fetched successfully');
     } catch (error) {
       console.log('getAllSchedules error:', error);
       next(error);

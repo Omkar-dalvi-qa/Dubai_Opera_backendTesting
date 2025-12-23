@@ -68,31 +68,68 @@ export interface ExternalScheduleSummary {
 }
 
 // Detailed schedule used by GET /external/schedules/date/:date/product/:product_id
-// Response is flattened per ticket type + class with shared time_slot_range list
+// Response has nested structure: ticket_classes -> ticket_types -> time_slots
 export interface ExternalScheduleDetail {
   business_unit_id: number;
-  sale_channel_id: number; // comma-separated sale channel IDs
-  sales_channels: string[]; // sale channel names, e.g. ["web", "pos"]
   product_id: number;
-  date: Date;
-  days_of_week: string;
-  product_data: Array<{
-    price_card_id: number;
+  date: string; // YYYY-MM-DD
+  days_of_week: string; // computed from date (MON/TUE/...)
+  ticket_classes: Array<{
     ticket_class: string;
     ticket_class_id: number;
-    ticket_type: string;
-    ticket_type_id: number;
-    ticketPrice: number;
-    time_slot_range: Array<{
-      id: number;
-      start_time: string | null;
-      end_time: string | null;
+    ticket_types: Array<{
+      ticket_type: string;
+      ticket_type_id: number;
+      time_slots: Array<{
+        schedule_id: number;
+        price_card_id: number;
+        price: number;
+        sale_channel_id: number;
+        sale_channel: string | null;
+        pricing_rule_id: number | null;
+        schedule_date: string; // ISO
+        schedule_days_of_week: string;
+        time_slot_range: {
+          id: number;
+          start_time: string | null; // ISO
+          end_time: string | null; // ISO
+        } | null;
+      }>;
+    }>;
+  }>;
+}
+
+// No-price version used by GET /external/schedules (sync endpoint).
+export interface ExternalScheduleDetailNoPrice {
+  business_unit_id: number;
+  product_id: number;
+  date: string; // YYYY-MM-DD
+  days_of_week: string; // computed from date (MON/TUE/...)
+  ticket_classes: Array<{
+    ticket_class: string;
+    ticket_class_id: number;
+    ticket_types: Array<{
+      ticket_type: string;
+      ticket_type_id: number;
+      time_slots: Array<{
+        schedule_id: number;
+        sale_channel_id: number;
+        sale_channel: string | null;
+        pricing_rule_id: number | null;
+        schedule_date: string; // ISO
+        schedule_days_of_week: string;
+        time_slot_range: {
+          id: number;
+          start_time: string | null; // ISO
+          end_time: string | null; // ISO
+        } | null;
+      }>;
     }>;
   }>;
 }
 
 export interface ExternalSchedulesResponse {
-  data: ExternalScheduleSummary[];
+  data: ExternalScheduleDetailNoPrice[];
   total: number;
 }
 

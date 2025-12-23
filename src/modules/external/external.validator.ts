@@ -50,6 +50,13 @@ export const getAllSchedulesQuerySchema = Joi.object({
   date_to: dateStringSchema.optional().messages({
     'string.pattern.base': 'date_to must be in YYYY-MM-DD format',
   }),
+  product_id: Joi.number().integer().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+  }),
+  date: dateStringSchema.optional().messages({
+    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+  }),
 }).options({ abortEarly: false });
 
 /**
