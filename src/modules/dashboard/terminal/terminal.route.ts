@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { TerminalController } from './terminal.controller';
 import {
-    createTerminalBodySchema,
-    getAllTerminalsQuerySchema,
-    terminalIdParamsSchema,
-    updateTerminalBodySchema,
-    heartbeatBodySchema,
+  getAllTerminalsQuerySchema,
+  terminalIdParamsSchema,
+  updateTerminalBodySchema,
+  getAllTerminalDevicesQuerySchema,
+  terminalDeviceIdParamsSchema,
+  createTerminalDeviceBodySchema,
+  updateTerminalDeviceBodySchema,
+  getAllTerminalCommandsQuerySchema,
+  terminalCommandIdParamsSchema,
+  createTerminalCommandBodySchema,
+  updateTerminalCommandBodySchema,
 } from './terminal.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -14,62 +20,154 @@ const terminalController = new TerminalController();
 
 const router = Router();
 
+// ============================================
+// TERMINAL ROUTES
+// ============================================
+
 router.get(
-    '/',
-    verifyUserToken,
-    validateRequest({
-        query: getAllTerminalsQuerySchema,
-    }),
-    terminalController.getAllTerminals,
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: getAllTerminalsQuerySchema,
+  }),
+  terminalController.getAllTerminals,
 );
 
 router.get(
-    '/:id',
-    verifyUserToken,
-    validateRequest({
-        params: terminalIdParamsSchema,
-    }),
-    terminalController.getTerminalById,
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalIdParamsSchema,
+  }),
+  terminalController.getTerminalById,
 );
 
-router.post(
-    '/',
-    verifyUserToken,
-    validateRequest({
-        body: createTerminalBodySchema,
-    }),
-    terminalController.createTerminal,
-);
+// router.post(
+//   '/',
+//   verifyUserToken,
+//   validateRequest({
+//     body: createTerminalBodySchema,
+//   }),
+//   terminalController.createTerminal,
+// );
 
 router.put(
-    '/:id',
-    verifyUserToken,
-    validateRequest({
-        params: terminalIdParamsSchema,
-        body: updateTerminalBodySchema,
-    }),
-    terminalController.updateTerminal,
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalIdParamsSchema,
+    body: updateTerminalBodySchema,
+  }),
+  terminalController.updateTerminal,
 );
 
 router.delete(
-    '/:id',
-    verifyUserToken,
-    validateRequest({
-        params: terminalIdParamsSchema,
-    }),
-    terminalController.deleteTerminal,
+  '/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalIdParamsSchema,
+  }),
+  terminalController.deleteTerminal,
 );
 
-// Heartbeat endpoint (no auth required for POS terminals)
+// ============================================
+// TERMINAL DEVICE ROUTES
+// ============================================
+
+router.get(
+  '/devices',
+  verifyUserToken,
+  validateRequest({
+    query: getAllTerminalDevicesQuerySchema,
+  }),
+  terminalController.getAllTerminalDevices,
+);
+
+router.get(
+  '/devices/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalDeviceIdParamsSchema,
+  }),
+  terminalController.getTerminalDeviceById,
+);
+
 router.post(
-    '/heartbeat',
-    validateRequest({
-        body: heartbeatBodySchema,
-    }),
-    terminalController.receiveHeartbeat,
+  '/devices',
+  verifyUserToken,
+  validateRequest({
+    body: createTerminalDeviceBodySchema,
+  }),
+  terminalController.createTerminalDevice,
 );
 
-// Check offline terminals (can be called by cron job or manually)
-router.get('/check-offline', terminalController.checkOfflineTerminals);
+router.put(
+  '/devices/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalDeviceIdParamsSchema,
+    body: updateTerminalDeviceBodySchema,
+  }),
+  terminalController.updateTerminalDevice,
+);
+
+router.delete(
+  '/devices/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalDeviceIdParamsSchema,
+  }),
+  terminalController.deleteTerminalDevice,
+);
+
+// ============================================
+// TERMINAL COMMAND ROUTES
+// ============================================
+
+router.get(
+  '/commands',
+  verifyUserToken,
+  validateRequest({
+    query: getAllTerminalCommandsQuerySchema,
+  }),
+  terminalController.getAllTerminalCommands,
+);
+
+router.get(
+  '/commands/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalCommandIdParamsSchema,
+  }),
+  terminalController.getTerminalCommandById,
+);
+
+router.post(
+  '/commands',
+  verifyUserToken,
+  validateRequest({
+    body: createTerminalCommandBodySchema,
+  }),
+  terminalController.createTerminalCommand,
+);
+
+router.put(
+  '/commands/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalCommandIdParamsSchema,
+    body: updateTerminalCommandBodySchema,
+  }),
+  terminalController.updateTerminalCommand,
+);
+
+router.delete(
+  '/commands/:id',
+  verifyUserToken,
+  validateRequest({
+    params: terminalCommandIdParamsSchema,
+  }),
+  terminalController.deleteTerminalCommand,
+);
 
 export default router;

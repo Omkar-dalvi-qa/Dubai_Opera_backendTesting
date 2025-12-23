@@ -2,24 +2,31 @@ import { prisma } from '../../../config/prisma';
 import { CreateDevicePayload, UpdateDevicePayload } from './device.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class DeviceService {
-  async getAllDevices(query: any) {
+  async getAllDevices(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const { where, orderBy } = buildPrismaQuery({
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
       query,
       searchFields: [
         { field: 'name' },
-        { field: 'code' },
-        { field: 'vendor' },
-        { field: 'model_number' },
+        { field: 'device_code' },
+        { field: 'manufacturer' },
+        { field: 'model' },
       ],
       filterFields: [
+        { key: 'device_category', field: 'device_category', type: 'string' },
+        { key: 'device_type', field: 'device_type', type: 'string' },
+        { key: 'connection_type', field: 'connection_type', type: 'string' },
         { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'device_type_id', field: 'device_type_id', type: 'string' },
-        { key: 'supports_print', field: 'supports_print', type: 'boolean' },
-        { key: 'supports_scan', field: 'supports_scan', type: 'boolean' },
+        { key: 'is_portable', field: 'is_portable', type: 'boolean' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
@@ -27,60 +34,54 @@ export class DeviceService {
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
-        { key: 'code', field: 'code' },
+        { key: 'device_code', field: 'device_code' },
+        { key: 'manufacturer', field: 'manufacturer' },
+        { key: 'model', field: 'model' },
+        { key: 'device_category', field: 'device_category' },
+        { key: 'device_type', field: 'device_type' },
         { key: 'is_active', field: 'is_active' },
-        { key: 'vendor', field: 'vendor' },
-        { key: 'model_number', field: 'model_number' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.device,
     });
 
+    // Always filter by organization_id and is_deleted = false
+    const where = {
+      ...queryWhere,
+      organization_id: organization,
+      is_deleted: false,
+    };
+
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
-    const selectFields = isLimited
-      ? {
-          id: true,
-          name: true,
-          code: true,
-          vendor: true,
-          model_number: true,
-        }
-      : {
-          id: true,
-          name: true,
-          code: true,
-          device_type_id: true,
-          vendor: true,
-          model_number: true,
-          supports_print: true,
-          supports_scan: true,
-          paper_width_mm: true,
-          dpi: true,
-          color_supported: true,
-          scan_mode: true,
-          max_scan_dpi: true,
-          scan_color: true,
-          config: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-          device_type: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
+
+    const queryArgs: any = {
+      skip,
+      take,
+      where,
+      orderBy,
+    };
+
+    if (isLimited) {
+      queryArgs.select = {
+        id: true,
+        name: true,
+        device_code: true,
+        device_category: true,
+        device_type: true,
+      };
+    } else {
+      queryArgs.include = {
+        organization: {
+          select: {
+            id: true,
+            name: true,
           },
-        };
+        },
+      };
+    }
 
     const [devices, total] = await Promise.all([
-      prisma.device.findMany({
-        skip,
-        take,
-        where,
-        orderBy,
-        select: selectFields,
-      }),
+      prisma.device.findMany(queryArgs),
       prisma.device.count({ where }),
     ]);
 
@@ -95,48 +96,70 @@ export class DeviceService {
         is_all_records: true,
         filterBy: [
           {
+            key: 'device_category',
+            label: 'Device Category',
+            type: 'select',
+            options: [
+              { label: 'Input', value: 'INPUT' },
+              { label: 'Output', value: 'OUTPUT' },
+              { label: 'Payment', value: 'PAYMENT' },
+              { label: 'Cash', value: 'CASH' },
+              { label: 'Security', value: 'SECURITY' },
+              { label: 'Display', value: 'DISPLAY' },
+              { label: 'Other', value: 'OTHER' },
+            ],
+          },
+          {
+            key: 'device_type',
+            label: 'Device Type',
+            type: 'select',
+            options: [
+              { label: 'Barcode Scanner', value: 'BARCODE_SCANNER' },
+              { label: 'QR Scanner', value: 'QR_SCANNER' },
+              { label: 'RFID Reader', value: 'RFID_READER' },
+              { label: 'MSR Reader', value: 'MSR_READER' },
+              { label: 'Receipt Printer', value: 'RECEIPT_PRINTER' },
+              { label: 'Ticket Printer', value: 'TICKET_PRINTER' },
+              { label: 'Cash Drawer', value: 'CASH_DRAWER' },
+              { label: 'Payment Terminal', value: 'PAYMENT_TERMINAL' },
+              { label: 'PIN Pad', value: 'PIN_PAD' },
+              { label: 'NFC Reader', value: 'NFC_READER' },
+              { label: 'Customer Display', value: 'CUSTOMER_DISPLAY' },
+              { label: 'Other', value: 'OTHER' },
+            ],
+          },
+          {
+            key: 'connection_type',
+            label: 'Connection Type',
+            type: 'select',
+            options: [
+              { label: 'USB', value: 'USB' },
+              { label: 'Serial', value: 'SERIAL' },
+              { label: 'Ethernet', value: 'ETHERNET' },
+              { label: 'Bluetooth', value: 'BLUETOOTH' },
+              { label: 'WiFi', value: 'WIFI' },
+              { label: 'RJ11', value: 'RJ11' },
+              { label: 'RJ12', value: 'RJ12' },
+              { label: 'HDMI', value: 'HDMI' },
+              { label: 'Display Port', value: 'DISPLAY_PORT' },
+            ],
+          },
+          {
             key: 'is_active',
             label: 'Active',
             type: 'boolean',
             options: [
-              {
-                label: 'Active',
-                value: true,
-              },
-              {
-                label: 'Inactive',
-                value: false,
-              },
+              { label: 'Active', value: true },
+              { label: 'Inactive', value: false },
             ],
           },
           {
-            key: 'supports_print',
-            label: 'Supports Print',
+            key: 'is_portable',
+            label: 'Portable',
             type: 'boolean',
             options: [
-              {
-                label: 'Yes',
-                value: true,
-              },
-              {
-                label: 'No',
-                value: false,
-              },
-            ],
-          },
-          {
-            key: 'supports_scan',
-            label: 'Supports Scan',
-            type: 'boolean',
-            options: [
-              {
-                label: 'Yes',
-                value: true,
-              },
-              {
-                label: 'No',
-                value: false,
-              },
+              { label: 'Portable', value: true },
+              { label: 'Fixed', value: false },
             ],
           },
         ],
@@ -150,59 +173,52 @@ export class DeviceService {
           sortable: true,
         },
         {
-          key: 'code',
-          title: 'Code',
-          type: 'text',
-          width: 120,
-          sortable: true,
-        },
-        {
-          key: 'device_type.name',
-          title: 'Device Type',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'vendor',
-          title: 'Vendor',
+          key: 'manufacturer',
+          title: 'Manufacturer',
           type: 'text',
           width: 150,
           sortable: true,
         },
         {
-          key: 'model_number',
+          key: 'model',
           title: 'Model',
           type: 'text',
           width: 150,
           sortable: true,
         },
         {
-          key: 'supports_print',
-          title: 'Print',
-          type: 'boolean',
-          width: 80,
+          key: 'device_category',
+          title: 'Category',
+          type: 'badge',
+          width: 120,
+          sortable: true,
+        },
+        {
+          key: 'device_type',
+          title: 'Type',
+          type: 'badge',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'connection_type',
+          title: 'Connection',
+          type: 'badge',
+          width: 120,
           sortable: false,
         },
         {
-          key: 'supports_scan',
-          title: 'Scan',
+          key: 'is_portable',
+          title: 'Portable',
           type: 'boolean',
-          width: 80,
-          sortable: false,
+          width: 100,
+          sortable: true,
         },
         {
           key: 'is_active',
           title: 'Active',
           type: 'boolean',
           width: 80,
-          sortable: true,
-        },
-        {
-          key: 'created_at',
-          title: 'Created At',
-          type: 'date',
-          width: 150,
           sortable: true,
         },
       ],
@@ -212,19 +228,17 @@ export class DeviceService {
     return { devices: dataToSend, total };
   }
 
-  async getDeviceById(id: number) {
-    let device = {};
+  async getDeviceById(id: number, user: AuthenticatedRequest['user']) {
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
 
     const deviceData = await prisma.device.findFirst({
-      where: { id, is_deleted: false },
-      include: {
-        device_type: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
+      where: {
+        id,
+        organization_id: organization,
+        is_deleted: false,
       },
     });
 
@@ -232,76 +246,61 @@ export class DeviceService {
       throw new Error('Device not found');
     }
 
-    device = deviceData;
-
-    return device;
+    return deviceData;
   }
 
-  async createDevice(payload: CreateDevicePayload) {
+  async createDevice(payload: CreateDevicePayload, user: AuthenticatedRequest['user']) {
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('Organization ID is required');
+    }
+
     const {
+      device_category,
+      device_type,
+      connection_type,
+      manufacturer,
+      model,
       name,
-      code,
-      device_type_id,
-      vendor,
-      model_number,
-      supports_print,
-      supports_scan,
-      paper_width_mm,
-      dpi,
-      color_supported,
-      scan_mode,
-      max_scan_dpi,
-      scan_color,
-      config,
+      description,
+      is_portable,
+      specifications,
       is_active,
     } = payload;
 
-    // Verify device type exists
-    const deviceType = await prisma.device_type.findFirst({
-      where: { id: device_type_id, is_deleted: false },
-    });
-
-    if (!deviceType) {
-      throw new Error('Device type not found');
-    }
-
-    // Check for existing device with same code
-    const existingByCode = await prisma.device.findFirst({
+    // Check if manufacturer + model combination is unique (considering is_deleted)
+    const existingByManufacturerModel = await prisma.device.findFirst({
       where: {
-        code,
+        manufacturer,
+        model,
         is_deleted: false,
       },
     });
 
-    if (existingByCode) {
-      throw new Error('Device with this code already exists');
+    if (existingByManufacturerModel) {
+      throw new Error('Device with this manufacturer and model combination already exists');
     }
 
     const newDevice = await prisma.device.create({
       data: {
-        name: name || null,
-        code,
-        device_type_id,
-        vendor: vendor || null,
-        model_number: model_number || null,
-        supports_print: supports_print ?? false,
-        supports_scan: supports_scan ?? false,
-        paper_width_mm: paper_width_mm ?? 80,
-        dpi: dpi ?? 203,
-        color_supported: color_supported ?? false,
-        scan_mode: scan_mode || null,
-        max_scan_dpi: max_scan_dpi || null,
-        scan_color: scan_color ?? false,
-        config: config || null,
+        organization_id: organization,
+        device_category: device_category as any,
+        device_type: device_type as any,
+        connection_type: connection_type as any,
+        manufacturer,
+        model,
+        name,
+        description: description || null,
+        is_portable: is_portable ?? false,
+        specifications: specifications || null,
         is_active: is_active ?? true,
         is_deleted: false,
       },
       include: {
-        device_type: {
+        organization: {
           select: {
             id: true,
             name: true,
-            code: true,
           },
         },
       },
@@ -310,10 +309,16 @@ export class DeviceService {
     return newDevice;
   }
 
-  async updateDevice(id: number, payload: UpdateDevicePayload) {
+  async updateDevice(id: number, payload: UpdateDevicePayload, user: AuthenticatedRequest['user']) {
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
     const existingDevice = await prisma.device.findFirst({
       where: {
-        id: id,
+        id,
+        organization_id: organization,
         is_deleted: false,
       },
     });
@@ -322,29 +327,25 @@ export class DeviceService {
       throw new Error('Device not found');
     }
 
-    // Verify device type exists if being updated
-    if (payload.device_type_id) {
-      const deviceType = await prisma.device_type.findFirst({
-        where: { id: payload.device_type_id, is_deleted: false },
-      });
+    // Check for duplicate manufacturer + model combination
+    if (
+      (payload.manufacturer && payload.manufacturer !== existingDevice.manufacturer) ||
+      (payload.model && payload.model !== existingDevice.model)
+    ) {
+      const manufacturer = payload.manufacturer || existingDevice.manufacturer;
+      const model = payload.model || existingDevice.model;
 
-      if (!deviceType) {
-        throw new Error('Device type not found');
-      }
-    }
-
-    // Check for duplicate code
-    if (payload.code && payload.code !== existingDevice.code) {
-      const duplicateCode = await prisma.device.findFirst({
+      const duplicateManufacturerModel = await prisma.device.findFirst({
         where: {
           id: { not: id },
-          code: payload.code,
+          manufacturer,
+          model,
           is_deleted: false,
         },
       });
 
-      if (duplicateCode) {
-        throw new Error('Device with the same code already exists');
+      if (duplicateManufacturerModel) {
+        throw new Error('Device with this manufacturer and model combination already exists');
       }
     }
 
@@ -352,50 +353,55 @@ export class DeviceService {
 
     Object.keys(payload).forEach(key => {
       if (payload[key as keyof UpdateDevicePayload] !== undefined) {
-        updateData[key] = payload[key as keyof UpdateDevicePayload];
+        if (key === 'device_category' || key === 'device_type' || key === 'connection_type') {
+          updateData[key] = payload[key as keyof UpdateDevicePayload] as any;
+        } else {
+          updateData[key] = payload[key as keyof UpdateDevicePayload];
+        }
       }
     });
 
     const updatedDevice = await prisma.device.update({
       where: { id },
       data: updateData,
-      include: {
-        device_type: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-      },
+      
     });
 
-    const { is_deleted, ...deviceResponse } = updatedDevice;
-
-    return deviceResponse;
+    return updatedDevice;
   }
 
-  async deleteDevice(id: number) {
+  async deleteDevice(id: number, user: AuthenticatedRequest['user']) {
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
     const existingDevice = await prisma.device.findFirst({
-      where: { id: id, is_deleted: false },
+      where: {
+        id,
+        organization_id: organization,
+        is_deleted: false,
+      },
     });
 
     if (!existingDevice) {
       throw new Error('Device not found');
     }
 
-    const deletedDevice = await prisma.device.update({
-      where: { id: id },
-      data: { is_deleted: true, is_active: false },
-      include: {
-        device_type: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
+    // Check if device is being used by any terminals
+    const terminalDevicesCount = await prisma.terminal_device.count({
+      where: {
+        device_id: id,
       },
+    });
+
+    if (terminalDevicesCount > 0) {
+      throw new Error('Cannot delete device that is assigned to terminals');
+    }
+
+    const deletedDevice = await prisma.device.update({
+      where: { id },
+      data: { is_deleted: true, is_active: false },
     });
 
     const { is_deleted, ...deviceResponse } = deletedDevice;

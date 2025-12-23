@@ -8,32 +8,32 @@ const employmentTypes = [
   },
   {
     name: 'Part-Time',
-    description: 'Part-time employment with reduced working hours',
+    description: 'Part-time employment with reduced or flexible working hours',
     is_active: true,
   },
   {
     name: 'Contract',
-    description: 'Contract-based employment for a specific duration',
+    description: 'Fixed-term employment based on a contractual agreement',
     is_active: true,
   },
   {
     name: 'Temporary',
-    description: 'Temporary employment for short-term assignments',
+    description: 'Short-term employment for a defined duration or project',
     is_active: true,
   },
   {
-    name: 'Intern',
-    description: 'Internship position for learning and training',
+    name: 'Internship',
+    description: 'Trainee-based employment focused on learning and skill development',
     is_active: true,
   },
   {
     name: 'Freelance',
-    description: 'Freelance or consultant-based employment',
+    description: 'Independent, task-based engagement without long-term commitment',
     is_active: true,
   },
   {
-    name: 'Seasonal',
-    description: 'Seasonal employment for peak periods',
+    name: 'Consultant',
+    description: 'Advisory or specialist role engaged for expertise over a specific period',
     is_active: true,
   },
 ];

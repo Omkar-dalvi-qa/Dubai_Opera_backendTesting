@@ -7,37 +7,44 @@ export async function seedPaymentModes(): Promise<void> {
     {
       name: 'Cash',
       code: 'CASH',
-      description: 'Cash payment method',
+      description: 'Cash payment method for on-ground and POS transactions',
       is_active: true,
     },
     {
-      name: 'Card',
-      code: 'CARD',
-      description: 'Card payment method (Credit/Debit)',
+      name: 'Credit Card',
+      code: 'CREDIT_CARD',
+      description: 'Payment via credit cards including Visa, Mastercard, and Amex',
       is_active: true,
     },
     {
-      name: 'Points',
-      code: 'POINTS',
-      description: 'Loyalty points redemption',
+      name: 'Debit Card',
+      code: 'DEBIT_CARD',
+      description: 'Payment via debit cards at POS terminals',
       is_active: true,
     },
     {
-      name: 'Gift Card',
-      code: 'GIFT_CARD',
-      description: 'Gift card payment method',
+      name: 'Apple Pay',
+      code: 'APPLE_PAY',
+      description: 'Contactless payment using Apple Pay on supported devices',
       is_active: true,
     },
     {
-      name: 'Scan Pay',
-      code: 'SCAN_PAY',
-      description: 'Scan and pay using QR code or mobile payment',
+      name: 'Google Pay',
+      code: 'GOOGLE_PAY',
+      description: 'Contactless payment using Google Pay at POS and mobile devices',
       is_active: true,
     },
     {
-      name: 'Split Bill',
-      code: 'SPLIT_BILL',
-      description: 'Split bill payment method',
+      name: 'Online Wallet',
+      code: 'WALLET',
+      description: 'Digital wallet payments through supported wallet providers',
+      is_active: true,
+    },
+    {
+      name: 'Loyalty Points',
+      code: 'LOYALTY',
+      description:
+        'Payment using loyalty points or rewards balance redeemed fully or partially during transactions',
       is_active: true,
     },
   ];
@@ -79,4 +86,3 @@ if (require.main === module) {
     }
   })();
 }
-
