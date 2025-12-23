@@ -32,9 +32,11 @@ export const getProductsQuerySchema = Joi.object({
  * Params validation for Get Products by Business Unit endpoint
  */
 export const businessUnitIdParamsSchema = Joi.object({
-  business_unit_id: uuidSchema.required().messages({
+  business_unit_id: Joi.number().integer().positive().required().messages({
     'any.required': 'business_unit_id is required',
-    'string.guid': 'business_unit_id must be a valid UUID',
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be a positive number',
   }),
 });
 
