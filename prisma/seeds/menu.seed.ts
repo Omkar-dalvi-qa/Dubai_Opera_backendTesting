@@ -412,6 +412,19 @@ const menuSeed: MenuGroup[] = [
     sort_order: 8,
     menus: [
       {
+        key: '/terminals',
+        label: 'Terminals',
+        icon: 'Computer',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/devices',
         label: 'Devices',
         icon: 'Monitor',
@@ -425,7 +438,7 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
-        key: '/device-type',
+        key: '/device-types',
         label: 'Device Types',
         icon: 'Settings',
         sort_order: 2,
