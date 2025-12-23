@@ -68,25 +68,30 @@ export interface ExternalScheduleSummary {
 }
 
 // Detailed schedule used by GET /external/schedules/date/:date/product/:product_id
-// Response is flattened per ticket type + class with shared time_slot_range list
+// Response has nested structure: ticket_classes -> ticket_types -> time_slots
 export interface ExternalScheduleDetail {
   business_unit_id: number;
-  sale_channel_id: number; // comma-separated sale channel IDs
-  sales_channels: string[]; // sale channel names, e.g. ["web", "pos"]
   product_id: number;
   date: Date;
-  days_of_week: string;
   product_data: Array<{
-    price_card_id: number;
     ticket_class: string;
     ticket_class_id: number;
-    ticket_type: string;
-    ticket_type_id: number;
-    ticketPrice: number;
-    time_slot_range: Array<{
-      id: number;
-      start_time: string | null;
-      end_time: string | null;
+    ticket_types: Array<{
+      ticket_type: string;
+      ticket_type_id: number;
+      time_slots: Array<{
+        price_card_id: number;
+        price: number;
+        time_slot_range: Array<{
+          id: number;
+          schedule_id: number;
+          sale_channel_id: number;
+          sales_channel: string | null;
+          days_of_week: string;
+          start_time: string | null;
+          end_time: string | null;
+        }>;
+      }>;
     }>;
   }>;
 }
