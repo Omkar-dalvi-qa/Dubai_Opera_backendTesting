@@ -77,8 +77,9 @@ export class ExternalController {
       }
 
       // Otherwise, return list of schedules
-      const { data, total } = await externalService.getAllSchedulesForDistributor(req);
-      res.success({ data, total }, 'Schedules fetched successfully');
+      const { data } = await externalService.getAllSchedulesForDistributor(req);
+      // For external API: return data as array (multi-product)
+      res.success(data, 'Schedules fetched successfully');
     } catch (error) {
       console.log('getAllSchedules error:', error);
       next(error);

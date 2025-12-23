@@ -99,8 +99,37 @@ export interface ExternalScheduleDetail {
   }>;
 }
 
+// No-price version used by GET /external/schedules (sync endpoint).
+export interface ExternalScheduleDetailNoPrice {
+  business_unit_id: number;
+  product_id: number;
+  date: string; // YYYY-MM-DD
+  days_of_week: string; // computed from date (MON/TUE/...)
+  ticket_classes: Array<{
+    ticket_class: string;
+    ticket_class_id: number;
+    ticket_types: Array<{
+      ticket_type: string;
+      ticket_type_id: number;
+      time_slots: Array<{
+        schedule_id: number;
+        sale_channel_id: number;
+        sale_channel: string | null;
+        pricing_rule_id: number | null;
+        schedule_date: string; // ISO
+        schedule_days_of_week: string;
+        time_slot_range: {
+          id: number;
+          start_time: string | null; // ISO
+          end_time: string | null; // ISO
+        } | null;
+      }>;
+    }>;
+  }>;
+}
+
 export interface ExternalSchedulesResponse {
-  data: ExternalScheduleSummary[];
+  data: ExternalScheduleDetailNoPrice[];
   total: number;
 }
 
