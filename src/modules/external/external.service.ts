@@ -405,6 +405,17 @@ export class ExternalService {
       where.sale_channel_id = { in: allowedSaleChannelIds };
     }
 
+    // Compute day from requested date (UTC) and fetch only that day's schedules
+    const dayIndex = new Date(`${date}T00:00:00.000Z`).getUTCDay(); // 0=SUN ... 6=SAT
+    const DAYS_OF_WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+    const computedDaysOfWeek = DAYS_OF_WEEK[dayIndex];
+    if (computedDaysOfWeek) {
+      where.days_of_week = computedDaysOfWeek;
+    }
+
+    // Ensure date match is UTC midnight to avoid local timezone drift
+    where.date = new Date(`${date}T00:00:00.000Z`);
+
     const schedules = await prisma.schedule.findMany({
       where,
       include: {
@@ -440,107 +451,117 @@ export class ExternalService {
       return null;
     }
 
-    // Use base schedule for shared fields (business_unit_id/product_id/date).
-    // Sale channel + days_of_week are returned per-slot (inside time_slot_range) as requested.
     const baseSchedule = schedules[0]!;
 
-    // Build time slot ranges from schedules for this date + product.
-    // NOTE: key by (time_slot_range_id + schedule_id) so we don't collapse multiple schedules
-    // that share the same time_slot_range but differ in sale channel / days_of_week.
-    const timeSlotRangeMap = new Map<
-      string,
-      {
-        id: number;
-        schedule_id: number;
-        sale_channel_id: number;
-        sales_channel: string | null;
-        days_of_week: string;
-        start_time: string | null;
-        end_time: string | null;
-      }
-    >();
+    // Fetch all price cards referenced by these schedules so we can build
+    // ticket_class -> ticket_type -> price mapping.
+    const priceCardIds = Array.from(
+      new Set(
+        schedules
+          .map(s => s.price_card_id)
+          .filter((id): id is number => typeof id === 'number' && !Number.isNaN(id)),
+      ),
+    );
 
-    for (const s of schedules) {
-      if (!s.product_time_slot?.time_slot_range) continue;
-      const ts = s.product_time_slot.time_slot_range;
-      const key = `${ts.id}-${s.id}`;
-      const existing = timeSlotRangeMap.get(key);
-      if (!existing) {
-        timeSlotRangeMap.set(key, {
-          id: ts.id,
-          schedule_id: s.id,
-          sale_channel_id: s.sale_channel_id ?? 0,
-          sales_channel: s.sale_channel?.name ?? null,
-          days_of_week: s.days_of_week,
-          start_time: ts.start_time ? (ts.start_time as Date).toISOString() : null,
-          end_time: ts.end_time ? (ts.end_time as Date).toISOString() : null,
-        });
-      }
-    }
-
-    const allTimeSlots = Array.from(timeSlotRangeMap.values());
-
-    // Build nested structure: ticket_classes -> ticket_types -> time_slots
-    const product_data: ExternalScheduleDetail['product_data'] = [];
-
-    // For now we assume all schedules share the same price card for this product/date,
-    // so we use the first schedule that has a price_card_id.
-    const scheduleWithPriceCard = schedules.find(s => s.price_card_id);
-
-    if (scheduleWithPriceCard?.price_card_id) {
-      const fullPriceCard = await prisma.price_card.findFirst({
-        where: {
-          id: scheduleWithPriceCard.price_card_id,
-          is_deleted: false,
-        },
-        include: {
-          priceCardClasses: {
-            include: {
-              ticket_class: true,
-              priceCardTicketTypes: {
-                include: {
-                  ticket_type: true,
+    const priceCards = priceCardIds.length
+      ? await prisma.price_card.findMany({
+          where: { id: { in: priceCardIds }, is_deleted: false },
+          include: {
+            priceCardClasses: {
+              include: {
+                ticket_class: true,
+                priceCardTicketTypes: {
+                  include: { ticket_type: true },
                 },
               },
             },
           },
-        },
-      });
+        })
+      : [];
 
-      if (fullPriceCard) {
-        // Group by ticket class
-        fullPriceCard.priceCardClasses.forEach(pcClass => {
-          const ticket_types: ExternalScheduleDetail['product_data'][0]['ticket_types'] = [];
+    const priceCardMap = new Map(priceCards.map(pc => [pc.id, pc]));
 
-          // Group ticket types under this class
-          pcClass.priceCardTicketTypes.forEach(pcTicketType => {
-            ticket_types.push({
-              ticket_type: pcTicketType.ticket_type.name,
-              ticket_type_id: pcTicketType.ticket_type.id,
-              time_slots: [
-                {
-                  price_card_id: fullPriceCard.id,
-                  price: Number(pcTicketType.price),
-                  time_slot_range: allTimeSlots,
-                },
-              ],
-            });
-          });
+    // Build ticket_classes -> ticket_types
+    const ticketClassMap = new Map<
+      number,
+      {
+        ticket_class: string;
+        ticket_class_id: number;
+        ticketTypeMap: Map<
+          number,
+          {
+            ticket_type: string;
+            ticket_type_id: number;
+            time_slots: ExternalScheduleDetail['ticket_classes'][0]['ticket_types'][0]['time_slots'];
+          }
+        >;
+      }
+    >();
 
-          product_data.push({
+    for (const s of schedules) {
+      if (!s.price_card_id) continue;
+      const pc = priceCardMap.get(s.price_card_id);
+      if (!pc) continue;
+
+      for (const pcClass of pc.priceCardClasses) {
+        let classEntry = ticketClassMap.get(pcClass.ticket_class.id);
+        if (!classEntry) {
+          classEntry = {
             ticket_class: pcClass.ticket_class.name,
             ticket_class_id: pcClass.ticket_class.id,
-            ticket_types,
+            ticketTypeMap: new Map(),
+          };
+          ticketClassMap.set(pcClass.ticket_class.id, classEntry);
+        }
+
+        for (const pcTicketType of pcClass.priceCardTicketTypes) {
+          let typeEntry = classEntry.ticketTypeMap.get(pcTicketType.ticket_type.id);
+          if (!typeEntry) {
+            typeEntry = {
+              ticket_type: pcTicketType.ticket_type.name,
+              ticket_type_id: pcTicketType.ticket_type.id,
+              time_slots: [],
+            };
+            classEntry.ticketTypeMap.set(pcTicketType.ticket_type.id, typeEntry);
+          }
+
+          const tsr = s.product_time_slot?.time_slot_range ?? null;
+
+          typeEntry.time_slots.push({
+            schedule_id: s.id,
+            price_card_id: pc.id,
+            price: Number(pcTicketType.price),
+            sale_channel_id: s.sale_channel_id ?? 0,
+            sale_channel: s.sale_channel?.name ?? null,
+            pricing_rule_id: s.pricing_rule_id ?? null,
+            schedule_date: (s.date as Date).toISOString(),
+            schedule_days_of_week: s.days_of_week,
+            time_slot_range: tsr
+              ? {
+                  id: tsr.id,
+                  start_time: tsr.start_time ? (tsr.start_time as Date).toISOString() : null,
+                  end_time: tsr.end_time ? (tsr.end_time as Date).toISOString() : null,
+                }
+              : null,
           });
-        });
+        }
       }
     }
+
+    const ticket_classes: ExternalScheduleDetail['ticket_classes'] = Array.from(
+      ticketClassMap.values(),
+    ).map(tc => ({
+      ticket_class: tc.ticket_class,
+      ticket_class_id: tc.ticket_class_id,
+      ticket_types: Array.from(tc.ticketTypeMap.values()),
+    }));
 
     const externalDetail: ExternalScheduleDetail = {
       business_unit_id: baseSchedule.business_unit_id,
       product_id: baseSchedule.product_id,
-      date: baseSchedule.date,
-      product_data,
+      date,
+      days_of_week: computedDaysOfWeek ?? baseSchedule.days_of_week,
+      ticket_classes,
     };
 
     return externalDetail;

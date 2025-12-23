@@ -72,25 +72,28 @@ export interface ExternalScheduleSummary {
 export interface ExternalScheduleDetail {
   business_unit_id: number;
   product_id: number;
-  date: Date;
-  product_data: Array<{
+  date: string; // YYYY-MM-DD
+  days_of_week: string; // computed from date (MON/TUE/...)
+  ticket_classes: Array<{
     ticket_class: string;
     ticket_class_id: number;
     ticket_types: Array<{
       ticket_type: string;
       ticket_type_id: number;
       time_slots: Array<{
+        schedule_id: number;
         price_card_id: number;
         price: number;
-        time_slot_range: Array<{
+        sale_channel_id: number;
+        sale_channel: string | null;
+        pricing_rule_id: number | null;
+        schedule_date: string; // ISO
+        schedule_days_of_week: string;
+        time_slot_range: {
           id: number;
-          schedule_id: number;
-          sale_channel_id: number;
-          sales_channel: string | null;
-          days_of_week: string;
-          start_time: string | null;
-          end_time: string | null;
-        }>;
+          start_time: string | null; // ISO
+          end_time: string | null; // ISO
+        } | null;
       }>;
     }>;
   }>;
