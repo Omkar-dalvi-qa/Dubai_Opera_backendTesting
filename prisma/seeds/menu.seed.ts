@@ -738,6 +738,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/print-format-builder',
+        label: 'Print Format Builder',
+        icon: 'Printer',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
 ];
