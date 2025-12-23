@@ -44,6 +44,7 @@ import paymentModeRoute from '@/modules/dashboard/payment-mode/payment-mode.rout
 import categoryRoute from '@/modules/dashboard/category/categories.route';
 import loyaltyRoutes from '@/modules/loyalty/loyalty.route';
 import printFormatBuilderRoute from '@/modules/dashboard/print-format-builder/print-format-builder.route';
+import imageSetsRoute from '@/modules/dashboard/image-sets/image-sets.route';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -91,5 +92,6 @@ router.use('/payment-modes', paymentModeRoute);
 router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
 router.use('/print-format-builder', printFormatBuilderRoute);
+router.use('/image-sets', imageSetsRoute);
 
 export default router;
