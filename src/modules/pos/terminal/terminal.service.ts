@@ -52,4 +52,37 @@ export class TerminalService {
       status: terminal.status,
     };
   }
+
+  //check alive
+  async checkTerminalAlive(terminal_code: string | undefined) {
+    if (!terminal_code) {
+      throw new Error('Terminal code is required');
+    }
+
+    const terminal = await prisma.terminal.findUnique({
+      where: {
+        code: terminal_code,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        code: true,
+        terminal_type: true,
+        is_active: true,
+        status: true,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal not found');
+    }
+
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      is_active: terminal.is_active,
+    };
+  }
 }
