@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const idSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be a positive number',
 });
 
 // Date format: YYYY-MM-DD
@@ -87,6 +89,18 @@ export const transactionIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params validation for External Addons endpoint
+ */
+export const reservationIdParamsSchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+});
+
+/**
  * Query validation for Get Business Units endpoint
  */
 export const getBusinessUnitsQuerySchema = Joi.object({
@@ -119,7 +133,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.integer': 'product_id must be an integer',
         }),
         ticket_class: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_class.id is required',
           }),
           name: Joi.string().required().messages({
@@ -127,7 +141,7 @@ export const externalReserveBodySchema = Joi.object({
           }),
         }).required(),
         ticket_type: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_type.id is required',
           }),
           name: Joi.string().required().messages({
@@ -160,7 +174,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.base': 'quantity must be a number',
           'number.integer': 'quantity must be an integer',
         }),
-        schedule_id: uuidSchema.required().messages({
+        schedule_id: idSchema.required().messages({
           'any.required': 'schedule_id is required',
         }),
       }),
@@ -206,8 +220,7 @@ export const externalBookBodySchema = Joi.object({
     'number.integer': 'payment_mode_id must be an integer',
     'number.positive': 'payment_mode_id must be a positive number',
   }),
-  terminal_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'terminal_id is required',
+  terminal_id: Joi.number().integer().positive().optional().allow(null).messages({
     'number.base': 'terminal_id must be a number',
     'number.integer': 'terminal_id must be an integer',
     'number.positive': 'terminal_id must be a positive number',

@@ -14,19 +14,33 @@ http://localhost:3000/endpoint/v1/external
 
 ## Authentication
 
-All endpoints require authentication using access keys. You can provide them via:
+All endpoints require authentication using **JWT**.
 
-**Option 1: Headers (Recommended)**
+**Option 1: Header (Recommended)**
 
-```bash
--H "X-Access-Key-Id: your-access-key-id"
--H "X-Access-Key-Secret: your-access-key-secret"
+You can also send a **JWT** in `X-Access-Key-Secret` (recommended for expiry/rotation). The JWT must be signed with `EXTERNAL_JWT_SECRET` (or fallback `JWT_SECRET`) and include at least:
+
+- `distributor_id` (number)
+- `api_key` (string, optional but recommended)
+
+Example token payload:
+
+```json
+{ "distributor_id": 12, "api_key": "your-access-key-id" }
 ```
 
-**Option 2: Query Parameters**
+**Non-expiry (current setup):** JWT expiry is not enforced right now. You can generate tokens without `expiresIn`.
+
+**Header Example:**
 
 ```bash
-?access_key_id=your-access-key-id&access_key_secret=your-access-key-secret
+-H "X-Access-Key-Secret: <your-jwt-token>"
+```
+
+**Option 2: Query Parameter**
+
+```bash
+?access_key_secret=<your-jwt-token>
 ```
 
 ---
@@ -46,8 +60,7 @@ Get all business units accessible to the distributor (filtered by distributor se
 
 ```bash
 curl -X GET "http://localhost:3000/endpoint/v1/external/business-units?search=main&is_active=true" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json"
 ```
 
@@ -96,8 +109,7 @@ Get all products accessible to the distributor.
 
 ```bash
 curl -X GET "http://localhost:3000/endpoint/v1/external/products?search=adult&product_type=SINGLE&status=PUBLISHED" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json"
 ```
 
@@ -148,8 +160,7 @@ Get products for a specific business unit.
 
 ```bash
 curl -X GET "http://localhost:3000/endpoint/v1/external/products/business-unit/123e4567-e89b-12d3-a456-426614174000" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json"
 ```
 
@@ -197,8 +208,7 @@ Get all schedules accessible to the distributor.
 
 ```bash
 curl -X GET "http://localhost:3000/endpoint/v1/external/schedules?date_from=2025-12-01&date_to=2025-12-31" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json"
 ```
 
@@ -260,8 +270,7 @@ Get detailed schedule information for a specific date and product, including tic
 
 ```bash
 curl -X GET "http://localhost:3000/endpoint/v1/external/schedules/date/2025-12-18/product/9" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json"
 ```
 
@@ -338,19 +347,18 @@ Create or update a reservation using the external API. This wraps the internal P
   - `date` - Visit date in `YYYY-MM-DD` format
   - `category_id` - Optional category or package identifier
   - `product_id` - Product ID (number)
-  - `ticket_class` - Object with `id` (UUID) and `name`
-  - `ticket_type` - Object with `id` (UUID) and `name`
+  - `ticket_class` - Object with `id` (number) and `name`
+  - `ticket_type` - Object with `id` (number) and `name`
   - `price` - Unit price from your side (system will validate/override with its own pricing)
   - `selcted_addons` - Array of selected addons: `{ id, quantity, price }`
   - `quantity` - Number of tickets
-  - `schedule_id` - Schedule ID (UUID) returned from the schedules APIs
+  - `schedule_id` - Schedule ID (number) returned from the schedules APIs
 
 **cURL Request:**
 
 ```bash
 curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
-  -H "X-Access-Key-Id: your-access-key-id" \
-  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
   -H "Content-Type: application/json" \
   -d '{
     "reservation_items": [
@@ -359,11 +367,11 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
         "category_id": "",
         "product_id": 9,
         "ticket_class": {
-          "id": "cc196e4b-3599-4559-b2b5-e508ca85a60a",
+          "id": 1,
           "name": "Gold"
         },
         "ticket_type": {
-          "id": "d3d9cbab-0c1d-4bbe-ac93-ea9e2f267dfb",
+          "id": 1,
           "name": "Adult"
         },
         "price": 100,
@@ -375,7 +383,7 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
           }
         ],
         "quantity": 1,
-        "schedule_id": "128e0e82-ca52-4501-9130-824ed5a5d8cf"
+        "schedule_id": 123
       }
     ]
   }'
@@ -414,6 +422,81 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
     ]
   }
 }
+```
+
+---
+
+## 7. Create Booking (Convert Reservation to Transaction)
+
+Create a booking/transaction for an existing reservation using the external API. This wraps the internal POS `createTransaction` logic.
+
+**Endpoint:** `POST /external/book`
+
+**Request Body:**
+
+- `reservation_id` (required) - Reservation ID (number)
+- `pos_user_id` (optional) - POS user ID to attribute the booking (number). If omitted, server picks a default POS user for the distributor’s organization.
+- `customer_name` (required) - Customer name (string)
+- `email` (required) - Customer email (string)
+- `phone` (required) - Customer phone (string)
+- `payment_mode_id` (required) - Payment mode ID (number)
+- `terminal_id` (optional) - Terminal ID (number)
+- `payment_notes` (optional) - Notes (string)
+
+**cURL Request:**
+
+```bash
+curl -X POST "http://localhost:3000/endpoint/v1/external/book" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reservation_id": 123,
+    "customer_name": "John Doe",
+    "email": "john@example.com",
+    "phone": "+971500000000",
+    "payment_mode_id": 1,
+    "payment_notes": "External booking"
+  }'
+```
+
+---
+
+## 8. Get Booking Details
+
+Fetch booking (transaction) details for a previously created booking. This wraps the internal POS `getBookingDetails` logic.
+
+**Endpoint:** `GET /external/book/:transaction_id`
+
+**Path Parameters:**
+
+- `transaction_id` (required) - Transaction ID (number)
+
+**cURL Request:**
+
+```bash
+curl -X GET "http://localhost:3000/endpoint/v1/external/book/456" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
+  -H "Content-Type: application/json"
+```
+
+---
+
+## 9. Get Addons for Reservation
+
+Fetch available addons for items in a reservation. This wraps the internal POS `getAddons` logic.
+
+**Endpoint:** `GET /external/addons/:reservation_id`
+
+**Path Parameters:**
+
+- `reservation_id` (required) - Reservation ID (number)
+
+**cURL Request:**
+
+```bash
+curl -X GET "http://localhost:3000/endpoint/v1/external/addons/123" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
+  -H "Content-Type: application/json"
 ```
 
 ## Error Responses
@@ -501,6 +584,9 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
 | Get All Schedules                  | GET    | Required | -                | date_from, date_to           |
 | Get Detailed Schedule by Date/Prod | GET    | Required | date, product_id | -                            |
 | Create / Update Reservation        | POST   | Required | -                | -                            |
+| Create Booking (Transaction)       | POST   | Required | -                | -                            |
+| Get Booking Details                | GET    | Required | transaction_id   | -                            |
+| Get Addons for Reservation         | GET    | Required | reservation_id   | -                            |
 
 ---
 
@@ -510,11 +596,9 @@ You can set environment variables for easier testing:
 
 ```bash
 export API_BASE_URL="http://localhost:3000"
-export ACCESS_KEY_ID="your-access-key-id"
-export ACCESS_KEY_SECRET="your-access-key-secret"
+export ACCESS_KEY_SECRET="<your-jwt-token>"
 
 # Then use in curl:
 curl -X GET "${API_BASE_URL}/endpoint/v1/external/products?search=adult&product_type=SINGLE&status=PUBLISHED" \
-  -H "X-Access-Key-Id: ${ACCESS_KEY_ID}" \
   -H "X-Access-Key-Secret: ${ACCESS_KEY_SECRET}"
 ```

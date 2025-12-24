@@ -9,6 +9,7 @@ import {
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
   transactionIdParamsSchema,
+  reservationIdParamsSchema,
   externalReserveBodySchema,
   externalBookBodySchema,
 } from './external.validator';
@@ -90,6 +91,15 @@ router.get(
     params: transactionIdParamsSchema,
   }),
   externalController.getBookingDetails.bind(externalController),
+);
+
+// Get addons for a reservation via external API (wraps POS getAddons)
+router.get(
+  '/addons/:reservation_id',
+  validateRequest({
+    params: reservationIdParamsSchema,
+  }),
+  externalController.getAddons.bind(externalController),
 );
 
 export default router;

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '@/config/prisma';
+import jwt from 'jsonwebtoken';
 
 export interface ExternalRequest extends Request {
   distributor?: {
@@ -14,10 +15,18 @@ export interface ExternalRequest extends Request {
 }
 
 /**
- * Middleware to authenticate external distributors using access_key_id and access_key_secret
- * Keys can be provided via:
- * - Headers: X-Access-Key-Id and X-Access-Key-Secret
- * - Query params: access_key_id and access_key_secret
+ * Middleware to authenticate external distributors using JWT only.
+ *
+ * Token can be provided via:
+ * - Header: X-Access-Key-Secret (JWT)
+ * - Query param: access_key_secret (JWT)
+ *
+ * JWT payload must include:
+ * - distributor_id (number)
+ * - api_key (string, optional)
+ *
+ * Notes:
+ * - Non-expiry mode for now: JWT expiration is ignored.
  */
 export const verifyExternalAccessKey = async (
   req: ExternalRequest,
@@ -25,20 +34,42 @@ export const verifyExternalAccessKey = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const accessKeyId =
-      (req.headers['x-access-key-id'] as string) || (req.query['access_key_id'] as string);
     const accessKeySecret =
       (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
 
-    if (!accessKeyId || !accessKeySecret) {
-      res.unauthorized('Access key ID and secret are required');
+    if (!accessKeySecret) {
+      res.unauthorized('Access key secret is required');
+      return;
+    }
+
+    const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
+
+    const parseJwtToken = (token: string): { distributor_id: number; api_key?: string } | null => {
+      if (!jwtSecret) return null;
+      try {
+        // Non-expiry mode for now: accept tokens even if exp is present/expired.
+        // NOTE: Re-enable expiration checks later by removing ignoreExpiration.
+        const decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
+        if (!decoded || typeof decoded !== 'object') return null;
+        const distributor_id = Number((decoded as any).distributor_id);
+        const api_key = (decoded as any).api_key ? String((decoded as any).api_key) : undefined;
+        if (Number.isNaN(distributor_id) || distributor_id <= 0) return null;
+        return { distributor_id, api_key };
+      } catch {
+        return null;
+      }
+    };
+
+    const jwtPayload = parseJwtToken(accessKeySecret);
+    if (!jwtPayload) {
+      res.unauthorized('Invalid JWT token');
       return;
     }
 
     const distributorSetting = await prisma.distributor_setting.findFirst({
       where: {
-        api_key: accessKeyId,
-        api_secret: accessKeySecret,
+        distributor_id: jwtPayload.distributor_id,
+        ...(jwtPayload.api_key ? { api_key: jwtPayload.api_key } : {}),
         is_active: true,
         is_deleted: false,
         distributor: {
