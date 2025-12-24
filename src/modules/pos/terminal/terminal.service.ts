@@ -1,9 +1,10 @@
 import { prisma } from '../../../config/prisma';
 import { v4 as uuidv4 } from 'uuid';
+import { CreateTerminalPayload } from './terminal.types';
 
 export class TerminalService {
   // register new terminal
-  async createTerminal() {
+  async createTerminal(payload: CreateTerminalPayload) {
     const uuid = uuidv4();
 
     const terminal = await prisma.terminal.create({
@@ -14,6 +15,8 @@ export class TerminalService {
         is_active: false,
         is_deleted: false,
         status: 'PENDING',
+        mac_address: payload.mac_address,
+        ip_address: payload.ip_address,
       },
     });
 

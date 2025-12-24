@@ -151,12 +151,19 @@ export class TerminalService {
           width: 120,
           sortable: false,
         },
+        // {
+        //   key: 'mac_address',
+        //   title: 'MAC Address',
+        //   type: 'text',
+        //   width: 150,
+        //   sortable: false,
+        // },
         {
-          key: 'mac_address',
-          title: 'MAC Address',
-          type: 'text',
-          width: 150,
-          sortable: false,
+          key: 'status',
+          title: 'Status',
+          type: 'badge',
+          width: 100,
+          sortable: true,
         },
         {
           key: 'is_active',
@@ -275,6 +282,9 @@ export class TerminalService {
       updateData.status = payload.status as any;
     }
 
+    console.log('payload===>', updateData);
+
+
     Object.keys(payload).forEach(key => {
       if (payload[key as keyof UpdateTerminalPayload] !== undefined) {
         if (key === 'terminal_type') {
@@ -284,6 +294,8 @@ export class TerminalService {
         }
       }
     });
+
+    console.log('updateData', updateData);
 
     const updatedTerminal = await prisma.terminal.update({
       where: { id },

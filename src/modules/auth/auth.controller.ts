@@ -14,7 +14,8 @@ export class AuthController {
   async login(req: Request, res: Response): Promise<void> {
     try {
       const payload: LoginPayload = req.body;
-      const result = await authService.login(payload);
+      const { terminal_code } = req.query;
+      const result = await authService.login(payload, (terminal_code as string | null) || null);
       res.success(result, 'Login successful');
     } catch (error) {
       console.log('error ====>', error);
@@ -41,7 +42,12 @@ export class AuthController {
     } catch (error) {
       console.log('error ====>', error);
       const errorMessage = (error as Error).message || 'Internal server error';
-      const statusCode = errorMessage.includes('Invalid') || errorMessage.includes('expired') || errorMessage.includes('already been used') ? 400 : 500;
+      const statusCode =
+        errorMessage.includes('Invalid') ||
+        errorMessage.includes('expired') ||
+        errorMessage.includes('already been used')
+          ? 400
+          : 500;
       res.fail(errorMessage, statusCode);
     }
   }
@@ -69,4 +75,3 @@ export class AuthController {
     }
   }
 }
-

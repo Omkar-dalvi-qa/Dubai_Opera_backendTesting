@@ -102,6 +102,10 @@ export class BookingService {
   ): Promise<any> {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
+    const terminal_id = user?.token_record?.terminal_id;
+    if (!terminal_id) {
+      throw new Error('Terminal not assigned to the user');
+    }
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
@@ -197,6 +201,7 @@ export class BookingService {
 
         const newReservation = await tx.reservation.create({
           data: {
+            terminal_id: terminal_id,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
@@ -727,12 +732,21 @@ export class BookingService {
     payload: CreateTransactionPayload,
   ): Promise<any> {
     const currentDate = new Date();
-    const { currency_id } = user.token_record;
+    const { currency_id, terminal_id } = user.token_record;
+    if (!terminal_id) {
+      throw new Error('Terminal not assigned to the user');
+    }
     const existingReservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
         is_deleted: false,
         is_active: true,
+        // NOT: {
+        //   status: {
+        //     in: [reservation_status.CONVERTED, reservation_status.CANCELLED, reservation_status.EXPIRED],
+        //   },
+        // },
+        status: reservation_status.ACTIVE,
         expires_at: {
           gte: currentDate,
         },
@@ -859,7 +873,7 @@ export class BookingService {
         user_id: user.id,
         customer_id: customerId,
         payment_mode_id: payload.payment_mode_id,
-        terminal_id: payload.terminal_id,
+        terminal_id: terminal_id,
         currency_id: currency_id,
         sub_total: existingReservation.sub_total,
         tax_amount: existingReservation.tax_amount,
@@ -893,6 +907,7 @@ export class BookingService {
         tax_amount: true,
         discount_amount: true,
         grand_total: true,
+        payment_status: true,
         customer: {
           select: {
             name: true,
@@ -954,6 +969,7 @@ export class BookingService {
     const transformedTransaction = {
       customer: existingTransaction.customer,
       payment_mode: existingTransaction.payment_mode?.name,
+      payment_status: existingTransaction.payment_status,
       sub_total: existingTransaction.sub_total,
       tax_amount: existingTransaction.tax_amount,
       discount_amount: existingTransaction.discount_amount,
@@ -1223,6 +1239,7 @@ export class BookingService {
     };
   }
 
+  // to get reservation by id (use case: to get reservation which is on hold)
   async getReservationById(reservationId: number): Promise<any> {
     const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
