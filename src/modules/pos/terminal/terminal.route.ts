@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { TerminalController } from './terminal.controller';
-import { verifyUserToken } from '@/middleware/authmiddleware';
+// import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const terminalController = new TerminalController();
 
