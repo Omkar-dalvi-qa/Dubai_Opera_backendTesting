@@ -1,7 +1,11 @@
 import { Response, NextFunction } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
-import type { ExternalScheduleDetail, ExternalReservePayload } from './external.types';
+import type {
+  ExternalBookPayload,
+  ExternalScheduleDetail,
+  ExternalReservePayload,
+} from './external.types';
 
 const externalService = new ExternalService();
 
@@ -150,6 +154,25 @@ export class ExternalController {
       res.status(400).json({
         success: false,
         message: (error as Error).message || 'Failed to create reservation',
+        data: null,
+      });
+    }
+  }
+
+  /**
+   * Create booking / transaction for external distributors
+   * Wraps POS BookingService.createTransaction with external payload structure
+   */
+  async book(req: ExternalRequest, res: Response, _next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalBookPayload;
+      const transaction = await externalService.book(req, payload);
+      res.success(transaction, 'Booking created successfully');
+    } catch (error) {
+      console.log('external book error:', error);
+      res.status(400).json({
+        success: false,
+        message: (error as Error).message || 'Failed to create booking',
         data: null,
       });
     }

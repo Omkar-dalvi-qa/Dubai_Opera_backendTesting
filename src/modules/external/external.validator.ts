@@ -160,3 +160,45 @@ export const externalReserveBodySchema = Joi.object({
       'array.min': 'reservation_items must contain at least one item',
     }),
 }).options({ abortEarly: false });
+
+/**
+ * Body validation for External Book endpoint (wraps POS createTransaction)
+ */
+export const externalBookBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+  pos_user_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'pos_user_id must be a number',
+    'number.integer': 'pos_user_id must be an integer',
+    'number.positive': 'pos_user_id must be a positive number',
+  }),
+  customer_name: Joi.string().allow('').required().messages({
+    'any.required': 'customer_name is required',
+    'string.base': 'customer_name must be a string',
+  }),
+  email: Joi.string().email().allow('').required().messages({
+    'any.required': 'email is required',
+    'string.email': 'email must be a valid email',
+  }),
+  phone: Joi.string().allow('').required().messages({
+    'any.required': 'phone is required',
+    'string.base': 'phone must be a string',
+  }),
+  payment_mode_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'payment_mode_id is required',
+    'number.base': 'payment_mode_id must be a number',
+    'number.integer': 'payment_mode_id must be an integer',
+    'number.positive': 'payment_mode_id must be a positive number',
+  }),
+  terminal_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'terminal_id is required',
+    'number.base': 'terminal_id must be a number',
+    'number.integer': 'terminal_id must be an integer',
+    'number.positive': 'terminal_id must be a positive number',
+  }),
+  payment_notes: Joi.string().allow('', null).optional(),
+}).options({ abortEarly: false });

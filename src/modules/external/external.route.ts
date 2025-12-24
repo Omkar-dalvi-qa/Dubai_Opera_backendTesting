@@ -9,6 +9,7 @@ import {
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
   externalReserveBodySchema,
+  externalBookBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -70,6 +71,15 @@ router.post(
     body: externalReserveBodySchema,
   }),
   externalController.reserve.bind(externalController),
+);
+
+// Create booking / transaction via external API (wraps POS createTransaction)
+router.post(
+  '/book',
+  validateRequest({
+    body: externalBookBodySchema,
+  }),
+  externalController.book.bind(externalController),
 );
 
 export default router;
