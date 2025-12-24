@@ -6,6 +6,7 @@ export interface DistributorIntegration {
   sales_channel_ids: number[];
   api_key: string;
   api_secret?: string; // auto-generated JWT, returned by API for copy
+  refresh_token?: boolean; // if true on update, regenerate token for this integration only
   is_active?: boolean;
   start_date?: string | null;
   end_date?: string | null;

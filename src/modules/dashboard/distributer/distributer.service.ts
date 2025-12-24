@@ -220,7 +220,7 @@ export class DistributerService {
       });
       if (!existing) throw new Error('Distributor not found');
 
-      const shouldRefreshToken = payload.refresh_token === true;
+      const shouldRefreshAllTokens = payload.refresh_token === true;
 
       // Capture existing tokens per integration signature (BU + api_key + dates) before deleting
       const existingSettings = await tx.distributor_setting.findMany({
@@ -273,6 +273,7 @@ export class DistributerService {
           sales_channel_ids = [],
           api_key,
           api_secret,
+          refresh_token,
           is_active = true,
           start_date,
           end_date,
@@ -288,7 +289,9 @@ export class DistributerService {
 
         const existingSecret = existingSecretByIntegrationKey.get(integrationKey);
 
-        const finalSecret = shouldRefreshToken
+        const shouldRefreshThisIntegration = shouldRefreshAllTokens || refresh_token === true;
+
+        const finalSecret = shouldRefreshThisIntegration
           ? this.generateExternalJwt(id, api_key)
           : api_secret && String(api_secret).trim().length > 0
             ? String(api_secret).trim()

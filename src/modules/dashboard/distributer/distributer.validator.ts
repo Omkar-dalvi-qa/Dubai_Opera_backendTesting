@@ -42,6 +42,7 @@ const integrationSchema = Joi.object({
   api_secret: Joi.string().optional().allow('', null).messages({
     'string.base': 'api_secret must be a string',
   }),
+  refresh_token: Joi.boolean().optional(),
   is_active: Joi.boolean().optional(),
   start_date: Joi.string().optional().allow(null, ''),
   end_date: Joi.string().optional().allow(null, ''),
