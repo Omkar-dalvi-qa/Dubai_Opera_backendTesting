@@ -10,6 +10,10 @@ export interface ExternalRequest extends Request {
       business_unit_id: number;
       product_id: number;
       sale_channel_id: number;
+      start_date: Date | null;
+      end_date: Date | null;
+      settings: any | null;
+      api_key: string;
     }[];
   };
 }
@@ -108,27 +112,15 @@ export const verifyExternalAccessKey = async (
         distributor_id: distributorSetting.distributor.id,
         is_active: true,
         is_deleted: false,
-        OR: [
-          {
-            start_date: null,
-            end_date: null,
-          },
-          {
-            AND: [
-              {
-                OR: [{ start_date: null }, { start_date: { lte: new Date() } }],
-              },
-              {
-                OR: [{ end_date: null }, { end_date: { gte: new Date() } }],
-              },
-            ],
-          },
-        ],
       },
       select: {
         business_unit_id: true,
         product_id: true,
         sale_channel_id: true,
+        start_date: true,
+        end_date: true,
+        settings: true,
+        api_key: true,
       },
     });
 
@@ -139,6 +131,10 @@ export const verifyExternalAccessKey = async (
         business_unit_id: s.business_unit_id,
         product_id: s.product_id,
         sale_channel_id: s.sale_channel_id,
+        start_date: s.start_date,
+        end_date: s.end_date,
+        settings: (s as any).settings ?? null,
+        api_key: s.api_key,
       })),
     };
 

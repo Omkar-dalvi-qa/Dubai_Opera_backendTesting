@@ -593,18 +593,86 @@ export class ExternalService {
 
     const { settings } = req.distributor;
 
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
-    const allowedSaleChannelIds = [...new Set(settings.map(s => s.sale_channel_id))];
-
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      throw new Error('No allowed business units or products configured for this distributor');
+    const requestedDate = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(requestedDate.getTime())) {
+      throw new Error('Invalid date format, expected YYYY-MM-DD');
     }
+
+    // Compute day from requested date (UTC)
+    const dayIndex = requestedDate.getUTCDay(); // 0=SUN ... 6=SAT
+    const DAYS_OF_WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+    const computedDaysOfWeek = DAYS_OF_WEEK[dayIndex];
+
+    const toUtcStart = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const toUtcEnd = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T23:59:59.999Z`);
+
+    const isDateWithin = (target: Date, start: Date | null, end: Date | null) => {
+      const t = target.getTime();
+      const s = start ? toUtcStart(start).getTime() : -Infinity;
+      const e = end ? toUtcEnd(end).getTime() : Infinity;
+      return t >= s && t <= e;
+    };
+
+    const parseYmdStart = (ymd?: string | null) =>
+      ymd ? new Date(`${ymd}T00:00:00.000Z`) : null;
+    const parseYmdEnd = (ymd?: string | null) =>
+      ymd ? new Date(`${ymd}T23:59:59.999Z`) : null;
+
+    const addDaysUtc = (d: Date, days: number) => {
+      const out = new Date(d);
+      out.setUTCDate(out.getUTCDate() + days);
+      return out;
+    };
+
+    const allowedDays = (s: any): string[] | null => {
+      const days = s?.settings?.allowed_days_of_week;
+      return Array.isArray(days) ? days.map(String) : null;
+    };
+
+    const isAllowedBySettings = (s: any) => {
+      // Distributor setting date range (start_date/end_date)
+      if (!isDateWithin(requestedDate, s.start_date ?? null, s.end_date ?? null)) return false;
+
+      // Allowed days of week (from settings JSON)
+      const days = allowedDays(s);
+      if (days && days.length > 0 && computedDaysOfWeek && !days.includes(computedDaysOfWeek)) {
+        return false;
+      }
+
+      // Sales start/end (from settings JSON) + grace
+      const salesStart = parseYmdStart(s?.settings?.sales_start_date ?? null);
+      const salesEndRaw = parseYmdEnd(s?.settings?.sales_end_date ?? null);
+      const grace = Number(s?.settings?.grace_period_after_end_date ?? 0);
+      const salesEnd =
+        salesEndRaw && Number.isFinite(grace) && grace > 0 ? addDaysUtc(salesEndRaw, grace) : salesEndRaw;
+
+      if (salesStart && requestedDate.getTime() < salesStart.getTime()) return false;
+      if (salesEnd && requestedDate.getTime() > salesEnd.getTime()) return false;
+
+      return true;
+    };
+
+    const productSettings = settings.filter(s => Number(s.product_id) === Number(productId));
+    if (!productSettings.length) {
+      throw new Error('Access denied to this product');
+    }
+
+    const allowedSettingsForDate = productSettings.filter(isAllowedBySettings);
+    if (!allowedSettingsForDate.length) {
+      throw new Error('No allowed schedules for this date based on distributor settings');
+    }
+
+    const allowedBusinessUnitIds = [
+      ...new Set(allowedSettingsForDate.map(s => Number(s.business_unit_id)).filter(Boolean)),
+    ];
+    const allowedSaleChannelIds = [
+      ...new Set(allowedSettingsForDate.map(s => Number(s.sale_channel_id)).filter(Boolean)),
+    ];
 
     const where: any = {
       is_active: true,
       product_id: productId,
-      date: new Date(date),
+      date: requestedDate,
       product: {
         is_deleted: false,
       },
@@ -617,23 +685,16 @@ export class ExternalService {
     if (allowedBusinessUnitIds.length) {
       where.business_unit_id = { in: allowedBusinessUnitIds };
     }
-    if (allowedProductIds.length) {
-      where.product_id = { in: allowedProductIds };
-    }
     if (allowedSaleChannelIds.length) {
       where.sale_channel_id = { in: allowedSaleChannelIds };
     }
 
-    // Compute day from requested date (UTC) and fetch only that day's schedules
-    const dayIndex = new Date(`${date}T00:00:00.000Z`).getUTCDay(); // 0=SUN ... 6=SAT
-    const DAYS_OF_WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
-    const computedDaysOfWeek = DAYS_OF_WEEK[dayIndex];
     if (computedDaysOfWeek) {
       where.days_of_week = computedDaysOfWeek;
     }
 
     // Ensure date match is UTC midnight to avoid local timezone drift
-    where.date = new Date(`${date}T00:00:00.000Z`);
+    where.date = requestedDate;
 
     const schedules = await prisma.schedule.findMany({
       where,
@@ -671,6 +732,47 @@ export class ExternalService {
     }
 
     const baseSchedule = schedules[0]!;
+
+    // Time-of-day restrictions from distributor settings JSON (optional)
+    const toMinutes = (hhmm?: string | null) => {
+      if (!hhmm) return null;
+      const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+      if (!m) return null;
+      const hh = Number(m[1]);
+      const mm = Number(m[2]);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return hh * 60 + mm;
+    };
+    const dateToMinutesUtc = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
+
+    const matchingSettingsByCombo = new Map<string, any[]>();
+    for (const s of allowedSettingsForDate) {
+      const key = `${Number(s.business_unit_id)}-${Number(s.sale_channel_id)}`;
+      const arr = matchingSettingsByCombo.get(key) ?? [];
+      arr.push(s);
+      matchingSettingsByCombo.set(key, arr);
+    }
+
+    const isTimeSlotAllowed = (schedule: any) => {
+      const key = `${Number(schedule.business_unit_id)}-${Number(schedule.sale_channel_id ?? 0)}`;
+      const rules = matchingSettingsByCombo.get(key) ?? [];
+      if (!rules.length) return false;
+      const tsr = schedule.product_time_slot?.time_slot_range ?? null;
+      if (!tsr?.start_time || !tsr?.end_time) return true;
+
+      const startMin = dateToMinutesUtc(tsr.start_time as Date);
+      const endMin = dateToMinutesUtc(tsr.end_time as Date);
+
+      // Allow if ANY rule allows the time window
+      for (const r of rules) {
+        const minStart = toMinutes(r?.settings?.start_time ?? null);
+        const maxEnd = toMinutes(r?.settings?.end_time ?? null);
+        if (minStart != null && startMin < minStart) continue;
+        if (maxEnd != null && endMin > maxEnd) continue;
+        return true;
+      }
+      return false;
+    };
 
     // Fetch all price cards referenced by these schedules so we can build
     // ticket_class -> ticket_type -> price mapping.
@@ -718,6 +820,7 @@ export class ExternalService {
     >();
 
     for (const s of schedules) {
+      if (!isTimeSlotAllowed(s)) continue;
       if (!s.price_card_id) continue;
       const pc = priceCardMap.get(s.price_card_id);
       if (!pc) continue;
