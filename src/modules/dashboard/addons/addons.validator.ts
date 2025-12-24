@@ -54,14 +54,6 @@ export const getAllAddonsQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  type: Joi.string()
-    .valid('CHECKBOX', 'RADIO', 'DROPDOWN', 'TEXT', 'QUANTITY')
-    .allow(null, '')
-    .optional()
-    .messages({
-      'string.base': 'type must be a string',
-      'any.only': 'type must be one of: CHECKBOX, RADIO, DROPDOWN, TEXT, QUANTITY',
-    }),
 }).options({ abortEarly: false });
 
 export const createAddonBodySchema = Joi.object({
@@ -73,14 +65,6 @@ export const createAddonBodySchema = Joi.object({
     'string.empty': 'name cannot be empty',
   }),
   description: stringOrNull(1000).optional(),
-  type: Joi.string()
-    .valid('CHECKBOX', 'RADIO', 'DROPDOWN', 'TEXT', 'QUANTITY')
-    .required()
-    .messages({
-      'string.base': 'type must be a string',
-      'any.only': 'type must be one of: CHECKBOX, RADIO, DROPDOWN, TEXT, QUANTITY',
-      'any.required': 'type is required',
-    }),
   is_required: Joi.boolean().default(false).messages({
     'boolean.base': 'is_required must be a boolean',
   }),
@@ -94,6 +78,18 @@ export const createAddonBodySchema = Joi.object({
     'number.integer': 'sort_order must be an integer',
     'number.min': 'sort_order must be at least 0',
   }),
+  valid_from: Joi.date().allow(null).optional().messages({
+    'date.base': 'valid_from must be a valid date',
+  }),
+  valid_to: Joi.date().allow(null).optional().messages({
+    'date.base': 'valid_to must be a valid date',
+  }),
+  days_of_week: Joi.array().items(Joi.string()).default([]).messages({
+    'array.base': 'days_of_week must be an array',
+  }),
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
 }).options({ abortEarly: false });
 
 export const updateAddonBodySchema = Joi.object({
@@ -103,13 +99,6 @@ export const updateAddonBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
   }),
   description: stringOrNull(1000).optional(),
-  type: Joi.string()
-    .valid('CHECKBOX', 'RADIO', 'DROPDOWN', 'TEXT', 'QUANTITY')
-    .optional()
-    .messages({
-      'string.base': 'type must be a string',
-      'any.only': 'type must be one of: CHECKBOX, RADIO, DROPDOWN, TEXT, QUANTITY',
-    }),
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'is_required must be a boolean',
   }),
@@ -122,6 +111,65 @@ export const updateAddonBodySchema = Joi.object({
     'number.base': 'sort_order must be a number',
     'number.integer': 'sort_order must be an integer',
     'number.min': 'sort_order must be at least 0',
+  }),
+  valid_from: Joi.date().allow(null).optional().messages({
+    'date.base': 'valid_from must be a valid date',
+  }),
+  valid_to: Joi.date().allow(null).optional().messages({
+    'date.base': 'valid_to must be a valid date',
+  }),
+  days_of_week: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'days_of_week must be an array',
+  }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+})
+  .min(1)
+  .messages({
+    'object.min': 'at least one field must be provided for update',
+  })
+  .options({ abortEarly: false });
+
+export const addonAvailabilityIdParamsSchema = Joi.object({
+  id: Joi.number().integer().positive().required().messages({
+    'number.base': 'id must be a number',
+    'number.integer': 'id must be an integer',
+    'number.positive': 'id must be positive',
+    'any.required': 'addon availability id is required',
+  }),
+});
+
+export const createAddonAvailabilityBodySchema = Joi.object({
+  addon_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'addon_id must be a number',
+    'number.integer': 'addon_id must be an integer',
+    'number.positive': 'addon_id must be positive',
+    'any.required': 'addon_id is required',
+  }),
+  start_time: Joi.date().required().messages({
+    'date.base': 'start_time must be a valid date',
+    'any.required': 'start_time is required',
+  }),
+  end_time: Joi.date().required().greater(Joi.ref('start_time')).messages({
+    'date.base': 'end_time must be a valid date',
+    'any.required': 'end_time is required',
+    'date.greater': 'end_time must be after start_time',
+  }),
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+}).options({ abortEarly: false });
+
+export const updateAddonAvailabilityBodySchema = Joi.object({
+  start_time: Joi.date().optional().messages({
+    'date.base': 'start_time must be a valid date',
+  }),
+  end_time: Joi.date().optional().messages({
+    'date.base': 'end_time must be a valid date',
+  }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
   }),
 })
   .min(1)

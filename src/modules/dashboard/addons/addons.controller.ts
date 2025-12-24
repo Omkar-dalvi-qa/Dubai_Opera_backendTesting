@@ -1,7 +1,12 @@
 import { Response } from 'express';
 
 import { AddonService } from './addons.service';
-import { CreateAddonPayload, UpdateAddonPayload } from './addons.types';
+import {
+  CreateAddonPayload,
+  UpdateAddonPayload,
+  CreateAddonAvailabilityPayload,
+  UpdateAddonAvailabilityPayload,
+} from './addons.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const addonService = new AddonService();
@@ -16,7 +21,6 @@ export class AddonController {
         is_all,
         sort = 'sort_order:asc',
         is_limited,
-        type,
       } = req.query;
 
       const { addons, total } = await addonService.getAllAddons({
@@ -26,7 +30,6 @@ export class AddonController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
-        type: type ? (String(type) as any) : null,
       });
 
       if (is_all) {
@@ -82,6 +85,61 @@ export class AddonController {
       const { id } = req.params;
       const addon = await addonService.deleteAddon(Number(id));
       res.success(addon, 'Addon deleted successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  // ============================================
+  // ADDON AVAILABILITY CONTROLLER METHODS
+  // ============================================
+
+  async getAllAddonAvailabilities(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { addonId } = req.params;
+      const availabilities = await addonService.getAllAddonAvailabilities(Number(addonId));
+      res.success(availabilities, 'Addon availabilities fetched successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async getAddonAvailabilityById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const availability = await addonService.getAddonAvailabilityById(Number(id));
+      res.success(availability, 'Addon availability found successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async createAddonAvailability(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const payload: CreateAddonAvailabilityPayload = req.body;
+      const availability = await addonService.createAddonAvailability(payload);
+      res.created(availability, 'Addon availability created successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async updateAddonAvailability(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const payload: UpdateAddonAvailabilityPayload = req.body;
+      const availability = await addonService.updateAddonAvailability(Number(id), payload);
+      res.success(availability, 'Addon availability updated successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async deleteAddonAvailability(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const availability = await addonService.deleteAddonAvailability(Number(id));
+      res.success(availability, 'Addon availability deleted successfully');
     } catch (error) {
       res.fail((error as Error).message || 'Internal server error');
     }

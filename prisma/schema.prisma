@@ -1277,14 +1277,6 @@ enum product_status {
   ARCHIVED
 }
 
-enum addon_type {
-  CHECKBOX
-  RADIO
-  DROPDOWN
-  TEXT
-  QUANTITY
-}
-
 enum discount_type {
   NONE
   PERCENT
@@ -1425,15 +1417,24 @@ model product_attribute_value {
 
 // ---------- ADD-ONS & OPTIONS ----------
 
+// enum addon_type {
+//   DATE
+//   DAY_OF_WEEK
+// }_ty
+
 model addon {
-  id          Int        @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   name        String
   description String?
-  type        addon_type
-  is_required Boolean    @default(false)
+  is_required Boolean @default(false)
   image_url   String?
-  price       Decimal    @default(0) @db.Decimal(10, 2)
-  sort_order  Int        @default(0)
+  price       Decimal @default(0) @db.Decimal(10, 2)
+  sort_order  Int     @default(0)
+
+  valid_from DateTime?
+  valid_to   DateTime?
+
+  days_of_week String[]
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1442,6 +1443,20 @@ model addon {
 
   productAddons         product_addon[]
   reservationItemAddons reservation_item_addons[]
+  addonAvailabilities   addon_availability[]
+}
+
+model addon_availability {
+  id         Int      @id @default(autoincrement())
+  addon_id   Int
+  addon      addon    @relation(fields: [addon_id], references: [id])
+  start_time DateTime
+  end_time   DateTime
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model product_addon {
@@ -2144,8 +2159,8 @@ model terminal {
 
   user_id Int?
   user    users? @relation(fields: [user_id], references: [id])
-  
-  status    terminal_status @default(PENDING)
+
+  status terminal_status @default(PENDING)
 
   name          String
   code          String?       @unique

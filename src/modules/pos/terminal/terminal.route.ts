@@ -6,6 +6,7 @@ const terminalController = new TerminalController();
 
 const router = Router();
 
-router.post('/', terminalController.createTerminal);
+router.post('/register', terminalController.createTerminal);
+router.get('/verification-status/:terminal_code', terminalController.getTerminalVerificationStatus);
 
 export default router;

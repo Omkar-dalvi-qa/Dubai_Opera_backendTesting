@@ -51,8 +51,8 @@ export const getAllTerminalsQuerySchema = Joi.object({
       'any.only': 'sort must be one of the valid sort options',
     }),
   business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional(),
-  sub_location_id: numberSchema.optional(),
+  location_id: numberSchema.optional().allow(null),
+  sub_location_id: numberSchema.optional().allow(null),
   terminal_type: Joi.string().valid('POS', 'KIOSK').optional().messages({
     'string.base': 'terminal_type must be a string',
     'any.only': 'terminal_type must be one of: POS, KIOSK',
@@ -77,8 +77,8 @@ export const terminalIdParamsSchema = Joi.object({
 
 export const createTerminalBodySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional(),
-  sub_location_id: numberSchema.optional(),
+  location_id: numberSchema.optional().allow(null),
+  sub_location_id: numberSchema.optional().allow(null),
   user_id: numberSchema.optional(),
   name: Joi.string().min(1).max(255).required().messages({
     'string.base': 'name must be a string',
@@ -111,8 +111,8 @@ export const createTerminalBodySchema = Joi.object({
 
 export const updateTerminalBodySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional(),
-  sub_location_id: numberSchema.optional(),
+  location_id: numberSchema.optional().allow(null),
+  sub_location_id: numberSchema.optional().allow(null),
   user_id: numberSchema.optional(),
   name: Joi.string().min(1).max(255).optional().messages({
     'string.base': 'name must be a string',
