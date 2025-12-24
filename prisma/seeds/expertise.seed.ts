@@ -11,42 +11,44 @@ function generateSlug(name: string): string {
 const expertises = [
   {
     name: 'Event Management',
-    description: 'Expertise in planning and managing events',
+    description:
+      'Expertise in planning, configuring, and executing large-scale consumer and corporate events using the Nuvio platform',
     is_active: true,
   },
   {
-    name: 'Customer Service',
-    description: 'Expertise in customer service and support',
+    name: 'Venue & Space Management',
+    description:
+      'Managing venue layouts, zones, capacities, and space allocation for malls, arenas, and premium properties like Emaar venues',
     is_active: true,
   },
   {
-    name: 'Sales',
-    description: 'Expertise in sales and business development',
+    name: 'Ticketing & Access Control',
+    description:
+      'Configuring ticket types, pricing rules, QR access, and entry validation for seamless guest flow and security',
     is_active: true,
   },
   {
-    name: 'Marketing',
-    description: 'Expertise in marketing and promotion',
+    name: 'POS Operations & Billing',
+    description:
+      'Hands-on expertise in using POS systems for on-ground ticket sales, add-ons, refunds, and real-time transaction handling during events',
     is_active: true,
   },
   {
-    name: 'Operations',
-    description: 'Expertise in operations management',
+    name: 'Vendor & Partner Coordination',
+    description:
+      'Managing external vendors, performers, security, and service partners within event workflows',
     is_active: true,
   },
   {
-    name: 'Finance',
-    description: 'Expertise in finance and accounting',
+    name: 'Audience Engagement & Promotions',
+    description:
+      'Driving customer engagement through campaigns, offers, loyalty integration, and event-based promotions',
     is_active: true,
   },
   {
-    name: 'IT Support',
-    description: 'Expertise in IT support and technical assistance',
-    is_active: true,
-  },
-  {
-    name: 'Human Resources',
-    description: 'Expertise in human resources management',
+    name: 'Reporting & Event Analytics',
+    description:
+      'Analyzing attendance, revenue, footfall patterns, and post-event performance insights for stakeholders',
     is_active: true,
   },
 ];
@@ -112,4 +114,3 @@ if (require.main === module) {
     }
   })();
 }
-

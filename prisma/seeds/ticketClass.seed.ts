@@ -8,20 +8,20 @@ const ticketClasses = [
     is_deleted: false,
   },
   {
-    name: 'Silver',
-    description: 'Standard ticket class with good seats',
-    is_active: true,
-    is_deleted: false,
-  },
-  {
-    name: 'Bronze',
-    description: 'Economy ticket class',
-    is_active: true,
-    is_deleted: false,
-  },
-  {
     name: 'Platinum',
-    description: 'Ultra-premium ticket class with VIP access',
+    description: 'Luxury Ticket Class with the best in class comfort and amenities',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'Silver',
+    description: 'Comfortable Ticket class with affordable experience',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'General',
+    description: 'General Admission Ticket Class',
     is_active: true,
     is_deleted: false,
   },

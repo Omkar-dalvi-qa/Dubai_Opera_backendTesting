@@ -471,6 +471,7 @@ model organization {
   distributors              distributor[]
   scheduleCapacityRecords   schedule_capacity_record[]
   printFormatBuilders       print_format_builder[]
+  devices                   device[]
 }
 
 model timezone {
@@ -618,6 +619,7 @@ model users {
   transactionMasters       transaction_master[]
   loyaltyManualAdjustments loyalty_manual_adjustment[]
   offersLogs               offers_log[]
+  terminals                terminal[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -743,6 +745,7 @@ model business_unit {
   venueCapacities              venue_capacity[]
   distributorSettings          distributor_setting[]
   scheduleCapacityRecords      schedule_capacity_record[]
+  terminals                    terminal[]
 }
 
 enum VenueType {
@@ -903,6 +906,7 @@ model location {
   posSessions                 pos_session[]
   tokens                      token[]
   venueCapacities             venue_capacity[]
+  terminals                   terminal[]
 }
 
 model sub_location {
@@ -925,7 +929,6 @@ model sub_location {
   updated_at                  DateTime                        @updatedAt
   sub_location_tax_types      sub_location_tax_type[]
   tickets                     ticket[]
-  terminals                   terminal[]
   userSubLocationMaps         user_sub_location_map[]
   productDistributionChannels product_distribution_channel[]
   products                    product[]
@@ -933,6 +936,7 @@ model sub_location {
   posSessions                 pos_session[]
   tokens                      token[]
   venueCapacities             venue_capacity[]
+  terminals                   terminal[]
 }
 
 // =======================================================
@@ -2114,101 +2118,186 @@ model event_rule {
 // =======================================================
 // DEVICES & PRINTING
 // =======================================================
+
+enum terminal_type {
+  POS
+  KIOSK
+}
+
+enum terminal_status {
+  PENDING
+  REJECTED
+  APPROVED
+}
+
 model terminal {
-  id              Int       @id @default(autoincrement())
-  sub_location_id Int
-  name            String
-  code            String?   @unique
-  terminal_type   String?
-  ip_address      String?
-  mac_address     String?
-  serial_number   String?   @unique
-  status          String    @default("ACTIVE")
-  last_sync_at    DateTime?
-  api_key         String?   @unique
-  configuration   Json?
-  is_active       Boolean   @default(true)
-  is_deleted      Boolean   @default(false)
-  created_by      String?
-  created_at      DateTime  @default(now())
-  updated_by      String?
-  updated_at      DateTime  @updatedAt
+  id Int @id @default(autoincrement())
 
-  terminalDevices terminal_devices[]
-  sub_location    sub_location         @relation(fields: [sub_location_id], references: [id])
-  transactions    transaction_master[]
-  print_jobs      print_job[]
-  reservations    reservation[]
+  business_unit_id Int?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
-  @@index([sub_location_id])
-  @@index([code])
-  @@index([status])
-}
+  location_id Int?
+  location    location? @relation(fields: [location_id], references: [id])
 
-model device_type {
-  id              Int                @id @default(autoincrement())
-  name            String
-  code            String             @unique
-  is_active       Boolean            @default(true)
-  is_deleted      Boolean            @default(false)
-  created_at      DateTime           @default(now())
-  updated_at      DateTime           @updatedAt
-  devices         device[]
-  terminalDevices terminal_devices[]
+  sub_location_id Int?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  @@unique([name, is_deleted])
-}
+  user_id Int?
+  user    users? @relation(fields: [user_id], references: [id])
+  
+  status    terminal_status @default(PENDING)
 
-model device {
-  id             Int     @id @default(autoincrement())
-  name           String?
-  code           String  @unique
-  device_type_id Int
-
-  //device info
-  vendor         String?
-  model_number   String?
-  supports_print Boolean @default(false)
-  supports_scan  Boolean @default(false)
-
-  //printer
-  paper_width_mm  Int?     @default(80)
-  dpi             Int?     @default(203)
-  color_supported Boolean? @default(false)
-
-  //scanner
-  scan_mode    String?
-  max_scan_dpi Int?
-  scan_color   Boolean? @default(false)
-
-  config Json?
+  name          String
+  code          String?       @unique
+  terminal_type terminal_type
+  ip_address    String?
+  mac_address   String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  device_type     device_type        @relation(fields: [device_type_id], references: [id])
-  terminalDevices terminal_devices[]
+  reservations       reservation[]
+  transactionMasters transaction_master[]
+  printJobs          print_job[]
+  terminalDevices    terminal_device[]
+  terminalCommands   terminal_commands[]
 }
 
-model terminal_devices {
-  id             Int      @id @default(autoincrement())
-  terminal_id    Int
-  device_type_id Int
-  device_id      Int
-  is_primary     Boolean  @default(false)
-  sort_order     Int?     @default(0)
-  is_active      Boolean  @default(true)
-  is_deleted     Boolean  @default(false)
-  created_at     DateTime @default(now())
-  updated_at     DateTime @updatedAt
+enum DeviceStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+  FAULTY
+  RETIRED
+}
 
-  terminal    terminal    @relation(fields: [terminal_id], references: [id])
-  device_type device_type @relation(fields: [device_type_id], references: [id])
-  device      device      @relation(fields: [device_id], references: [id])
+model terminal_device {
+  id          Int      @id @default(autoincrement())
+  terminal_id Int
+  terminal    terminal @relation(fields: [terminal_id], references: [id])
 
-  @@index([terminal_id])
+  device_id Int
+  device    device @relation(fields: [device_id], references: [id])
+
+  device_code   String  @unique // Internal asset code
+  serial_number String? @unique
+
+  ip_address  String?
+  mac_address String?
+
+  firmware_version String?
+  driver_version   String?
+
+  status DeviceStatus @default(ACTIVE)
+
+  installation_date DateTime?
+  purchase_date     DateTime?
+  warranty_expiry   DateTime?
+}
+
+enum CommandType {
+  SHOW_LABEL
+  SHOW_DEBUG_INFO
+  REBOOT
+  SHUTDOWN
+  UPDATE_FIRMWARE
+  UPDATE_DRIVER
+  CLEAR_CACHE
+  GET_STATUS
+  GET_DEVICE_INFO
+  GET_DEVICE_LOG
+}
+
+enum CommandStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  TIMEOUT
+  CANCELLED
+}
+
+model terminal_commands {
+  id Int @id @default(autoincrement())
+
+  terminal_id Int
+  terminal    terminal @relation(fields: [terminal_id], references: [id])
+
+  command_type    CommandType
+  command_payload Json?
+
+  status    CommandStatus @default(PENDING)
+  logged_at DateTime      @default(now())
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+}
+
+enum DeviceCategory {
+  INPUT // scanner, keyboard, scale
+  OUTPUT // printer, display
+  PAYMENT // card reader, pin pad
+  CASH // cash drawer, coin dispenser
+  SECURITY // biometric, lock, RFID
+  DISPLAY // customer display, signage
+  OTHER
+}
+
+enum DeviceType {
+  BARCODE_SCANNER
+  QR_SCANNER
+  RFID_READER
+  MSR_READER
+  RECEIPT_PRINTER
+  TICKET_PRINTER
+  CASH_DRAWER
+  PAYMENT_TERMINAL
+  PIN_PAD
+  NFC_READER
+  CUSTOMER_DISPLAY
+  OTHER
+}
+
+enum DeviceConnectionType {
+  USB
+  SERIAL
+  ETHERNET
+  BLUETOOTH
+  WIFI
+  RJ11
+  RJ12
+  HDMI
+  DISPLAY_PORT
+}
+
+model device {
+  id Int @id @default(autoincrement())
+
+  organization_id Int
+  organization    organization @relation(fields: [organization_id], references: [id])
+
+  device_category DeviceCategory
+  device_type     DeviceType
+  connection_type DeviceConnectionType
+
+  manufacturer String
+  model        String
+
+  name        String
+  description String? @db.Text
+  is_portable Boolean @default(false)
+
+  specifications Json?
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+  terminalDevices terminal_device[]
+
+  @@unique([manufacturer, model, is_deleted])
 }
 
 model print_template {

@@ -29,14 +29,51 @@ export async function seedSuperAdminRole(organization_id: number): Promise<numbe
 
 const roles = [
   {
-    name: 'admin',
-    description: 'Admin role with full access',
+    name: 'Client Admin',
+    description:
+      'Emaar client administrator responsible for managing venues, events, users, and configurations within assigned properties',
     is_active: true,
     is_deleted: false,
   },
   {
-    name: 'user',
-    description: 'User role with limited access',
+    name: 'Event Manager',
+    description:
+      'Responsible for creating, managing, and overseeing end-to-end event execution on the Nuvio platform',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'Operations Manager',
+    description:
+      'Manages on-ground operations including staff coordination, schedules, and operational readiness during events',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'POS Supervisor',
+    description:
+      'Supervises POS users, monitors transactions, handles overrides, refunds, and end-of-day reconciliation',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'POS User',
+    description:
+      'Handles ticket sales, add-ons, and customer transactions through POS systems during events',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'Finance & Reporting',
+    description:
+      'Access to financial reports, settlements, revenue summaries, and audit-related data',
+    is_active: true,
+    is_deleted: false,
+  },
+  {
+    name: 'Support & Helpdesk',
+    description:
+      'Provides operational support, issue resolution, and system assistance during live events',
     is_active: true,
     is_deleted: false,
   },

@@ -21,7 +21,7 @@ import supportTicketRoute from '@/modules/dashboard/support-ticket/support-ticke
 import settingsRoute from '@/modules/dashboard/settings/settings.route';
 import timezoneRoute from '@/modules/dashboard/timezone/timezone.route';
 // import typeMappingsRoute from '@/modules/dashboard/type-mappings/type-mappings.route';
-import deviceTypeRoute from '@/modules/dashboard/device-type/device-type.route';
+// import deviceTypeRoute from '@/modules/dashboard/device-type/device-type.route';
 import deviceRoute from '@/modules/dashboard/device/device.route';
 import terminalRoute from '@/modules/dashboard/terminal/terminal.route';
 import priceCardsRoute from '@/modules/dashboard/price-cards/price-cards.route';
@@ -69,7 +69,7 @@ router.use('/upload', uploadRoutes);
 router.use('/support-tickets', supportTicketRoute);
 router.use('/settings', settingsRoute);
 router.use('/timezones', timezoneRoute);
-router.use('/device-types', deviceTypeRoute);
+// router.use('/device-types', deviceTypeRoute);
 router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
 router.use('/price-cards', priceCardsRoute);

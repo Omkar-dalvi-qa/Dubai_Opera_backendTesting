@@ -1,69 +1,113 @@
 export interface Terminal {
-    id: number;
-    sub_location_id: number;
-    name: string;
-    code: string | null;
-    terminal_type: string | null;
-    ip_address: string | null;
-    mac_address: string | null;
-    serial_number: string | null;
-    status: string;
-    last_sync_at: Date | null;
-    api_key: string | null;
-    configuration: any;
-    is_active: boolean;
-    is_deleted: boolean;
-    created_by: string | null;
-    created_at: Date;
-    updated_by: string | null;
-    updated_at: Date;
+  id: number;
+  business_unit_id: number | null;
+  location_id: number | null;
+  sub_location_id: number | null;
+  user_id: number | null;
+  name: string;
+  code: string | null;
+  terminal_type: string;
+  ip_address: string | null;
+  mac_address: string | null;
+  is_active: boolean;
+  is_deleted: boolean;
+  created_at: Date;
+  updated_at: Date;
 }
 
-export interface TerminalDeviceInput {
-    device_id: string;
-    device_type_id: string;
-    is_primary?: boolean;
-    sort_order?: number;
-    is_active?: boolean;
-}
-
-export interface TerminalDeviceUpdateInput {
-    id?: number; // If provided, update existing terminal_device; if not, create new
-    device_id: number;
-    device_type_id: number;
-    is_primary?: boolean;
-    sort_order?: number;
-    is_active?: boolean;
-    _delete?: boolean; // Flag to mark terminal_device for deletion
-}
-
-export interface CreateTerminalPayload {
-    sub_location_id: number;
-    name: string;
-    code?: string;
-    terminal_type?: string;
-    ip_address?: string;
-    mac_address?: string;
-    serial_number?: string;
-    status?: string;
-    api_key?: string;
-    configuration?: any;
-    is_active?: boolean;
-    devices?: TerminalDeviceInput[];
-}
+// export interface CreateTerminalPayload {
+//   business_unit_id?: number;
+//   location_id?: number;
+//   sub_location_id?: number;
+//   user_id?: number;
+//   name: string;
+//   code?: string;
+//   terminal_type: string;
+//   ip_address?: string;
+//   mac_address?: string;
+//   is_active?: boolean;
+// }
 
 export interface UpdateTerminalPayload {
-    sub_location_id?: number;
-    name?: string;
-    code?: string;
-    terminal_type?: string;
-    ip_address?: string;
-    mac_address?: string;
-    serial_number?: string;
-    status?: string;
-    api_key?: string;
-    configuration?: any;
-    is_active?: boolean;
-    devices?: TerminalDeviceUpdateInput[];
+  business_unit_id?: number;
+  location_id?: number;
+  sub_location_id?: number;
+  user_id?: number;
+  name?: string;
+  code?: string;
+  terminal_type?: string;
+  ip_address?: string;
+  mac_address?: string;
+  is_active?: boolean;
+  status?: string;
+}
+
+export interface TerminalDevice {
+  id: number;
+  terminal_id: number;
+  device_id: number;
+  device_code: string;
+  serial_number: string | null;
+  ip_address: string | null;
+  mac_address: string | null;
+  firmware_version: string | null;
+  driver_version: string | null;
+  status: string;
+  installation_date: Date | null;
+  purchase_date: Date | null;
+  warranty_expiry: Date | null;
+}
+
+export interface CreateTerminalDevicePayload {
+  terminal_id: number;
+  device_id: number;
+  device_code: string;
+  serial_number?: string;
+  ip_address?: string;
+  mac_address?: string;
+  firmware_version?: string;
+  driver_version?: string;
+  status?: string;
+  installation_date?: Date;
+  purchase_date?: Date;
+  warranty_expiry?: Date;
+}
+
+export interface UpdateTerminalDevicePayload {
+  device_id?: number;
+  device_code?: string;
+  serial_number?: string;
+  ip_address?: string;
+  mac_address?: string;
+  firmware_version?: string;
+  driver_version?: string;
+  status?: string;
+  installation_date?: Date;
+  purchase_date?: Date;
+  warranty_expiry?: Date;
+}
+
+export interface TerminalCommand {
+  id: number;
+  terminal_id: number;
+  command_type: string;
+  command_payload: any;
+  status: string;
+  logged_at: Date;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface CreateTerminalCommandPayload {
+  terminal_id: number;
+  command_type: string;
+  command_payload?: any;
+  status?: string;
+}
+
+export interface UpdateTerminalCommandPayload {
+  command_type?: string;
+  command_payload?: any;
+  status?: string;
 }
 
