@@ -524,6 +524,9 @@ model token {
   user    users  @relation(fields: [user_id], references: [id])
   token   String
 
+  terminal_id Int?
+  terminal    terminal? @relation(fields: [terminal_id], references: [id])
+
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
@@ -2178,6 +2181,8 @@ model terminal {
   printJobs          print_job[]
   terminalDevices    terminal_device[]
   terminalCommands   terminal_commands[]
+  tokens             token[]
+  posSessions        pos_session[]
 }
 
 enum DeviceStatus {
@@ -3096,6 +3101,9 @@ model sms_log {
 
 model pos_session {
   id Int @id @default(autoincrement())
+
+  terminal_id Int?
+  terminal    terminal? @relation(fields: [terminal_id], references: [id])
 
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])

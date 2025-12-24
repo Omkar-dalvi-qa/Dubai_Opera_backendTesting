@@ -75,39 +75,39 @@ export const terminalIdParamsSchema = Joi.object({
     }),
 });
 
-export const createTerminalBodySchema = Joi.object({
-  business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional().allow(null),
-  sub_location_id: numberSchema.optional().allow(null),
-  user_id: numberSchema.optional(),
-  name: Joi.string().min(1).max(255).required().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 1 character long',
-    'string.max': 'name must not exceed 255 characters',
-    'any.required': 'name is required',
-    'string.empty': 'name cannot be empty',
-  }),
-  code: Joi.string().min(1).max(100).optional().allow('', null).messages({
-    'string.base': 'code must be a string',
-    'string.min': 'code must be at least 1 character long',
-    'string.max': 'code must not exceed 100 characters',
-  }),
-  terminal_type: Joi.string().valid('POS', 'KIOSK').required().messages({
-    'string.base': 'terminal_type must be a string',
-    'any.only': 'terminal_type must be one of: POS, KIOSK',
-    'any.required': 'terminal_type is required',
-  }),
-  ip_address: Joi.string().ip().optional().allow('', null).messages({
-    'string.base': 'ip_address must be a string',
-    'string.ip': 'ip_address must be a valid IP address',
-  }),
-  mac_address: Joi.string().optional().allow('', null).messages({
-    'string.base': 'mac_address must be a string',
-  }),
-  is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
-  }),
-}).options({ abortEarly: false });
+// export const createTerminalBodySchema = Joi.object({
+//   business_unit_id: numberSchema.optional(),
+//   location_id: numberSchema.optional().allow(null),
+//   sub_location_id: numberSchema.optional().allow(null),
+//   user_id: numberSchema.optional(),
+//   name: Joi.string().min(1).max(255).required().messages({
+//     'string.base': 'name must be a string',
+//     'string.min': 'name must be at least 1 character long',
+//     'string.max': 'name must not exceed 255 characters',
+//     'any.required': 'name is required',
+//     'string.empty': 'name cannot be empty',
+//   }),
+//   code: Joi.string().min(1).max(100).optional().allow('', null).messages({
+//     'string.base': 'code must be a string',
+//     'string.min': 'code must be at least 1 character long',
+//     'string.max': 'code must not exceed 100 characters',
+//   }),
+//   terminal_type: Joi.string().valid('POS', 'KIOSK').required().messages({
+//     'string.base': 'terminal_type must be a string',
+//     'any.only': 'terminal_type must be one of: POS, KIOSK',
+//     'any.required': 'terminal_type is required',
+//   }),
+//   ip_address: Joi.string().ip().optional().allow('', null).messages({
+//     'string.base': 'ip_address must be a string',
+//     'string.ip': 'ip_address must be a valid IP address',
+//   }),
+//   mac_address: Joi.string().optional().allow('', null).messages({
+//     'string.base': 'mac_address must be a string',
+//   }),
+//   is_active: Joi.boolean().default(true).messages({
+//     'boolean.base': 'is_active must be a boolean',
+//   }),
+// }).options({ abortEarly: false });
 
 export const updateTerminalBodySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
@@ -137,6 +137,10 @@ export const updateTerminalBodySchema = Joi.object({
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  status: Joi.string().valid('PENDING', 'APPROVED', 'REJECTED').optional().messages({
+    'string.base': 'status must be a string',
+    'any.only': 'status must be one of: PENDING, APPROVED, REJECTED',
   }),
 })
   .min(1)

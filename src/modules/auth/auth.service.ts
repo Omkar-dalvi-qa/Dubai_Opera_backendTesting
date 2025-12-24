@@ -16,9 +16,10 @@ import {
 } from './auth.types';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
+import { terminal_status } from '@prisma/client';
 
 export class AuthService {
-  async login(payload: LoginPayload): Promise<LoginResponse> {
+  async login(payload: LoginPayload, terminal_code: string | null): Promise<LoginResponse> {
     const { username, password } = payload;
 
     const user = await prisma.users.findFirst({
@@ -69,10 +70,26 @@ export class AuthService {
       throw new Error('Invalid username or password');
     }
 
-    if(user.is_pos_user) {
+    let terminal_id: number | null = null;
+    if (user.is_pos_user) {
+      if (!terminal_code) {
+        throw new Error('This Terminal is not approved. Contact administrator');
+      }
+      const terminal = await prisma.terminal.findFirst({
+        where: {
+          code: terminal_code,
+          is_deleted: false,
+          status: terminal_status.APPROVED,
+          is_active: true,
+        },
+      });
+      if (!terminal) {
+        throw new Error('This Terminal is not approved. Contact administrator');
+      }
+      terminal_id = terminal.id;
       const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
       console.log('userDataScope ====>', userDataScope);
-      if(!userDataScope || userDataScope.business_unit.length === 0) {
+      if (!userDataScope || userDataScope.business_unit.length === 0) {
         throw new Error('User is not assigned to any business unit');
       }
     }
@@ -100,6 +117,7 @@ export class AuthService {
         token: token,
         user_id: user.id,
         expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
+        terminal_id: terminal_id,
       },
     });
 

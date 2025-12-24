@@ -75,7 +75,7 @@ export class ProductService {
                 id: true,
                 name: true,
                 price: true,
-                type: true,
+
                 image_url: true,
               },
             },
@@ -194,7 +194,6 @@ export class ProductService {
           id: a.addon.id,
           name: a.addon.name,
           price: a.addon.price,
-          type: a.addon.type,
           image_url: a.addon.image_url,
         })) ?? [];
 
