@@ -1,17 +1,8 @@
-// import { PrismaClient } from '@prisma/client';
-// const prisma = new PrismaClient();
+
 import { prisma } from '../../src/config/prisma';
 import bcrypt from 'bcryptjs';
 
 const other_users = [
-  // {
-  //   username: 'superadmin',
-  //   first_name: 'Super',
-  //   last_name: 'Admin',
-  //   email: 'superadmin@nuvio.com',
-  //   is_active: true,
-  //   is_pos_user: false,
-  // },
   {
     username: 'clientadmin',
     first_name: 'Client',

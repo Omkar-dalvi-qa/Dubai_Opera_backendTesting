@@ -2,20 +2,51 @@ import { prisma } from '../../../config/prisma';
 import { v4 as uuidv4 } from 'uuid';
 
 export class TerminalService {
+  // register new terminal
   async createTerminal() {
     const uuid = uuidv4();
-    
+
     const terminal = await prisma.terminal.create({
       data: {
         name: `Terminal-${uuid.substring(0, 8)}`,
         code: uuid,
         terminal_type: 'POS',
-        is_active: true,
+        is_active: false,
         is_deleted: false,
         status: 'PENDING',
       },
     });
 
-    return terminal;
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      status: terminal.status,
+    };
+  }
+
+  // get terminal verification status
+  async getTerminalVerificationStatus(terminal_code: string | undefined) {
+    if (!terminal_code) {
+      throw new Error('Terminal code is required');
+    }
+
+    const terminal = await prisma.terminal.findUnique({
+      where: {
+        code: terminal_code,
+        is_deleted: false,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal not found');
+    }
+
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      status: terminal.status,
+    };
   }
 }
