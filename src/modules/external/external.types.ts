@@ -82,12 +82,6 @@ export interface ExternalScheduleDetail {
   product_id: number;
   date: string; // YYYY-MM-DD
   days_of_week: string; // computed from date (MON/TUE/...)
-  currency?: {
-    id: number;
-    name: string;
-    code: string;
-    symbol: string;
-  } | null;
   ticket_classes: Array<{
     ticket_class: string;
     ticket_class_id: number;
