@@ -35,6 +35,13 @@ export interface CreateAddonPayload {
   valid_to?: Date | string | null;
   days_of_week?: string[];
   is_active?: boolean;
+  availability: AddonAvailability[];
+}
+
+interface AddonAvailability {
+  start_time: Date | string;
+  end_time: Date | string;
+  is_active?: boolean;
 }
 
 export interface UpdateAddonPayload {
@@ -48,29 +55,5 @@ export interface UpdateAddonPayload {
   valid_to?: Date | string | null;
   days_of_week?: string[];
   is_active?: boolean;
+  availability?: AddonAvailability[];
 }
-
-export interface AddonAvailability {
-  id: number;
-  addon_id: number;
-  start_time: Date;
-  end_time: Date;
-  is_active: boolean;
-  is_deleted: boolean;
-  created_at: Date;
-  updated_at: Date;
-}
-
-export interface CreateAddonAvailabilityPayload {
-  addon_id: number;
-  start_time: Date | string;
-  end_time: Date | string;
-  is_active?: boolean;
-}
-
-export interface UpdateAddonAvailabilityPayload {
-  start_time?: Date | string;
-  end_time?: Date | string;
-  is_active?: boolean;
-}
-

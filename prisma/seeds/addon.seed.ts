@@ -1,11 +1,9 @@
-import { addon_type } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 const addons = [
   {
     name: 'Limited Edition Gold Note',
     description: 'Exclusive limited edition gold commemorative note',
-    type: 'CHECKBOX',
     is_required: false,
     price: 129,
     sort_order: 0,
@@ -13,7 +11,6 @@ const addons = [
   {
     name: 'Luxury Package',
     description: 'Habibi Come to Dubai Collection',
-    type: 'CHECKBOX',
     is_required: false,
     price: 199,
     sort_order: 0,
@@ -21,7 +18,6 @@ const addons = [
   {
     name: 'Premium Package',
     description: 'Burj Khalifa Pictorial Collection',
-    type: 'CHECKBOX',
     is_required: false,
     price: 125,
     sort_order: 0,
@@ -30,7 +26,6 @@ const addons = [
     name: 'VR Experience',
     description:
       'Experience the thrill of climbing up and flying around Burj Khalifa with our Virtual Reality experiences.',
-    type: 'CHECKBOX',
     is_required: false,
     price: 45,
     sort_order: 0,
@@ -39,7 +34,6 @@ const addons = [
     name: 'Gloves',
     description:
       'Due to the cool nature of the ice, we recommend a cosy pair of gloves to keep you warm.',
-    type: 'CHECKBOX',
     is_required: false,
     price: 10,
     sort_order: 0,
@@ -48,7 +42,6 @@ const addons = [
     name: 'Snowman',
     description:
       'A skating aid is the perfect tool to give you something to hold onto, whilst heading for the centre of the ice.',
-    type: 'CHECKBOX',
     is_required: false,
     price: 45,
     sort_order: 0,
@@ -57,7 +50,6 @@ const addons = [
     name: 'Seal',
     description:
       'This is great for our little skaters and toddlers. Children under 6 will sit on the seal,',
-    type: 'CHECKBOX',
     is_required: false,
     price: 45,
     sort_order: 0,
@@ -65,7 +57,6 @@ const addons = [
   {
     name: 'Classic Package',
     description: 'Iconic Collection – Travel Mug & Notebook',
-    type: 'CHECKBOX',
     is_required: false,
     price: 79,
     sort_order: 0,
@@ -93,7 +84,6 @@ export async function seedAddons() {
           where: { id: existing.id },
           data: {
             description: addon.description,
-            type: addon.type as addon_type,
             is_required: addon.is_required,
             price: addon.price,
             sort_order: addon.sort_order,
@@ -106,10 +96,10 @@ export async function seedAddons() {
           data: {
             name: addon.name,
             description: addon.description,
-            type: addon.type as addon_type,
             is_required: addon.is_required,
             price: addon.price,
             sort_order: addon.sort_order,
+            days_of_week: [],
             is_active: true,
             is_deleted: false,
           },
