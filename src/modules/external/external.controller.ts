@@ -177,4 +177,25 @@ export class ExternalController {
       });
     }
   }
+
+  /**
+   * Get booking details for external distributors
+   * Wraps POS BookingService.getBookingDetails
+   */
+  async getBookingDetails(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { transaction_id } = req.params as { transaction_id: string };
+      const transactionIdNum = Number(transaction_id);
+      if (Number.isNaN(transactionIdNum)) {
+        res.fail('transaction_id must be a valid number');
+        return;
+      }
+
+      const details = await externalService.getBookingDetails(req, transactionIdNum);
+      res.success(details, 'Booking details fetched successfully');
+    } catch (error) {
+      console.log('external getBookingDetails error:', error);
+      next(error);
+    }
+  }
 }

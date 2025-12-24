@@ -75,6 +75,18 @@ export const scheduleDateProductIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params validation for External Booking Details endpoint
+ */
+export const transactionIdParamsSchema = Joi.object({
+  transaction_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'transaction_id is required',
+    'number.base': 'transaction_id must be a number',
+    'number.integer': 'transaction_id must be an integer',
+    'number.positive': 'transaction_id must be a positive number',
+  }),
+});
+
+/**
  * Query validation for Get Business Units endpoint
  */
 export const getBusinessUnitsQuerySchema = Joi.object({

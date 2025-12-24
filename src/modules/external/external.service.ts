@@ -931,4 +931,38 @@ export class ExternalService {
 
     return transaction;
   }
+
+  /**
+   * Get booking details (transaction details) for external distributors.
+   * Wraps POS BookingService.getBookingDetails.
+   *
+   * Security: transaction must belong to a reservation created by this distributor.
+   */
+  async getBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          external_distributor_id: distributorId,
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction not found');
+    }
+
+    return await bookingService.getBookingDetails(transactionId);
+  }
 }

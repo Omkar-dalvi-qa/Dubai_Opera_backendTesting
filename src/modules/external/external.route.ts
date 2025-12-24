@@ -8,6 +8,7 @@ import {
   getAllSchedulesQuerySchema,
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
+  transactionIdParamsSchema,
   externalReserveBodySchema,
   externalBookBodySchema,
 } from './external.validator';
@@ -80,6 +81,15 @@ router.post(
     body: externalBookBodySchema,
   }),
   externalController.book.bind(externalController),
+);
+
+// Get booking details via external API (wraps POS getBookingDetails)
+router.get(
+  '/book/:transaction_id',
+  validateRequest({
+    params: transactionIdParamsSchema,
+  }),
+  externalController.getBookingDetails.bind(externalController),
 );
 
 export default router;
