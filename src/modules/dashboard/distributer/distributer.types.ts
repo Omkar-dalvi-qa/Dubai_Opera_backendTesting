@@ -5,7 +5,7 @@ export interface DistributorIntegration {
   product_ids: number[];
   sales_channel_ids: number[];
   api_key: string;
-  api_secret: string;
+  api_secret?: string; // auto-generated JWT, returned by API for copy
   is_active?: boolean;
   start_date?: string | null;
   end_date?: string | null;
@@ -20,5 +20,6 @@ export interface DistributorPayload {
   contact_phone?: string;
   is_active?: boolean;
   notes?: string;
+  refresh_token?: boolean;
   integrations: DistributorIntegration[];
 }
