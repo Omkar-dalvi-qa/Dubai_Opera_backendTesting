@@ -12,6 +12,8 @@ export interface ExternalProduct {
   product_type: string;
   status: string;
   business_unit_id: string;
+  base_price_card_id?: number | null;
+  base_price_card_min_price?: number | null;
   is_tax_inclusive: boolean;
   created_at: Date;
   updated_at: Date;
