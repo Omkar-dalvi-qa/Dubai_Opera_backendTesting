@@ -20,6 +20,12 @@ export interface ExternalProduct {
   business_unit: {
     id: string;
     name: string;
+    currency?: {
+      id: number;
+      name: string;
+      code: string;
+      symbol: string;
+    } | null;
   };
 }
 

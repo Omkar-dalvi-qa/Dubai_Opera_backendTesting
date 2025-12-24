@@ -103,6 +103,20 @@ export class ExternalService {
             select: {
               id: true,
               name: true,
+              organization: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
+              country: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
             },
           },
         },
@@ -126,6 +140,13 @@ export class ExternalService {
         typeof p.base_price_card_id === 'number'
           ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
           : null,
+      business_unit: p.business_unit
+        ? {
+            ...p.business_unit,
+            currency:
+              p.business_unit.organization?.currency ?? p.business_unit.country?.currency ?? null,
+          }
+        : p.business_unit,
     }));
 
     return {
@@ -181,6 +202,20 @@ export class ExternalService {
             select: {
               id: true,
               name: true,
+              organization: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
+              country: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
             },
           },
         },
@@ -204,6 +239,13 @@ export class ExternalService {
         typeof p.base_price_card_id === 'number'
           ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
           : null,
+      business_unit: p.business_unit
+        ? {
+            ...p.business_unit,
+            currency:
+              p.business_unit.organization?.currency ?? p.business_unit.country?.currency ?? null,
+          }
+        : p.business_unit,
     }));
 
     return {
