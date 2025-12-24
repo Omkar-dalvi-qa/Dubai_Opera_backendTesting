@@ -338,12 +338,12 @@ Create or update a reservation using the external API. This wraps the internal P
   - `date` - Visit date in `YYYY-MM-DD` format
   - `category_id` - Optional category or package identifier
   - `product_id` - Product ID (number)
-  - `ticket_class` - Object with `id` (UUID) and `name`
-  - `ticket_type` - Object with `id` (UUID) and `name`
+  - `ticket_class` - Object with `id` (number) and `name`
+  - `ticket_type` - Object with `id` (number) and `name`
   - `price` - Unit price from your side (system will validate/override with its own pricing)
   - `selcted_addons` - Array of selected addons: `{ id, quantity, price }`
   - `quantity` - Number of tickets
-  - `schedule_id` - Schedule ID (UUID) returned from the schedules APIs
+  - `schedule_id` - Schedule ID (number) returned from the schedules APIs
 
 **cURL Request:**
 
@@ -359,11 +359,11 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
         "category_id": "",
         "product_id": 9,
         "ticket_class": {
-          "id": "cc196e4b-3599-4559-b2b5-e508ca85a60a",
+          "id": 1,
           "name": "Gold"
         },
         "ticket_type": {
-          "id": "d3d9cbab-0c1d-4bbe-ac93-ea9e2f267dfb",
+          "id": 1,
           "name": "Adult"
         },
         "price": 100,
@@ -375,7 +375,7 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
           }
         ],
         "quantity": 1,
-        "schedule_id": "128e0e82-ca52-4501-9130-824ed5a5d8cf"
+        "schedule_id": 123
       }
     ]
   }'

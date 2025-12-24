@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const idSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be a positive number',
 });
 
 // Date format: YYYY-MM-DD
@@ -131,7 +133,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.integer': 'product_id must be an integer',
         }),
         ticket_class: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_class.id is required',
           }),
           name: Joi.string().required().messages({
@@ -139,7 +141,7 @@ export const externalReserveBodySchema = Joi.object({
           }),
         }).required(),
         ticket_type: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_type.id is required',
           }),
           name: Joi.string().required().messages({
@@ -172,7 +174,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.base': 'quantity must be a number',
           'number.integer': 'quantity must be an integer',
         }),
-        schedule_id: uuidSchema.required().messages({
+        schedule_id: idSchema.required().messages({
           'any.required': 'schedule_id is required',
         }),
       }),
