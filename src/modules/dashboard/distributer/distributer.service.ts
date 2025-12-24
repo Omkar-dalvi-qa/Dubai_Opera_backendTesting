@@ -6,9 +6,10 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 
 export class DistributerService {
-  private ensureIntegrationGroupId(
-    settings: any | null | undefined,
-  ): { groupId: string; settings: any } {
+  private ensureIntegrationGroupId(settings: any | null | undefined): {
+    groupId: string;
+    settings: any;
+  } {
     const s: any = settings && typeof settings === 'object' ? { ...(settings as any) } : {};
     const existing =
       typeof s._integration_group_id === 'string' ? s._integration_group_id.trim() : '';
@@ -32,9 +33,10 @@ export class DistributerService {
   private generateExternalJwt(distributorId: number, apiKey: string): string {
     const secret = this.getExternalJwtSecret();
     // Non-expiry token (no expiresIn)
-    const jti = typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : crypto.randomBytes(16).toString('hex');
+    const jti =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : crypto.randomBytes(16).toString('hex');
     return jwt.sign({ distributor_id: distributorId, api_key: apiKey, jti }, secret);
   }
 
@@ -332,7 +334,8 @@ export class DistributerService {
 
         const { groupId, settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
         const existingSecret =
-          existingSecretByGroupId.get(groupId) ?? existingSecretByIntegrationKey.get(integrationKey);
+          existingSecretByGroupId.get(groupId) ??
+          existingSecretByIntegrationKey.get(integrationKey);
 
         const shouldRefreshThisIntegration = shouldRefreshAllTokens || refresh_token === true;
 
@@ -343,7 +346,7 @@ export class DistributerService {
           ? this.generateExternalJwt(id, api_key)
           : providedSecret
             ? providedSecret
-            : existingSecret ?? this.generateExternalJwt(id, api_key);
+            : (existingSecret ?? this.generateExternalJwt(id, api_key));
 
         for (const productId of product_ids) {
           for (const saleChannelId of sales_channel_ids) {
