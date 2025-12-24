@@ -87,6 +87,18 @@ export const transactionIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params validation for External Addons endpoint
+ */
+export const reservationIdParamsSchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+});
+
+/**
  * Query validation for Get Business Units endpoint
  */
 export const getBusinessUnitsQuerySchema = Joi.object({
@@ -206,8 +218,7 @@ export const externalBookBodySchema = Joi.object({
     'number.integer': 'payment_mode_id must be an integer',
     'number.positive': 'payment_mode_id must be a positive number',
   }),
-  terminal_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'terminal_id is required',
+  terminal_id: Joi.number().integer().positive().optional().allow(null).messages({
     'number.base': 'terminal_id must be a number',
     'number.integer': 'terminal_id must be an integer',
     'number.positive': 'terminal_id must be a positive number',

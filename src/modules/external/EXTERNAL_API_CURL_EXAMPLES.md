@@ -416,6 +416,84 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
 }
 ```
 
+---
+
+## 7. Create Booking (Convert Reservation to Transaction)
+
+Create a booking/transaction for an existing reservation using the external API. This wraps the internal POS `createTransaction` logic.
+
+**Endpoint:** `POST /external/book`
+
+**Request Body:**
+
+- `reservation_id` (required) - Reservation ID (number)
+- `pos_user_id` (optional) - POS user ID to attribute the booking (number). If omitted, server picks a default POS user for the distributor’s organization.
+- `customer_name` (required) - Customer name (string)
+- `email` (required) - Customer email (string)
+- `phone` (required) - Customer phone (string)
+- `payment_mode_id` (required) - Payment mode ID (number)
+- `terminal_id` (optional) - Terminal ID (number)
+- `payment_notes` (optional) - Notes (string)
+
+**cURL Request:**
+
+```bash
+curl -X POST "http://localhost:3000/endpoint/v1/external/book" \
+  -H "X-Access-Key-Id: your-access-key-id" \
+  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reservation_id": 123,
+    "customer_name": "John Doe",
+    "email": "john@example.com",
+    "phone": "+971500000000",
+    "payment_mode_id": 1,
+    "payment_notes": "External booking"
+  }'
+```
+
+---
+
+## 8. Get Booking Details
+
+Fetch booking (transaction) details for a previously created booking. This wraps the internal POS `getBookingDetails` logic.
+
+**Endpoint:** `GET /external/book/:transaction_id`
+
+**Path Parameters:**
+
+- `transaction_id` (required) - Transaction ID (number)
+
+**cURL Request:**
+
+```bash
+curl -X GET "http://localhost:3000/endpoint/v1/external/book/456" \
+  -H "X-Access-Key-Id: your-access-key-id" \
+  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "Content-Type: application/json"
+```
+
+---
+
+## 9. Get Addons for Reservation
+
+Fetch available addons for items in a reservation. This wraps the internal POS `getAddons` logic.
+
+**Endpoint:** `GET /external/addons/:reservation_id`
+
+**Path Parameters:**
+
+- `reservation_id` (required) - Reservation ID (number)
+
+**cURL Request:**
+
+```bash
+curl -X GET "http://localhost:3000/endpoint/v1/external/addons/123" \
+  -H "X-Access-Key-Id: your-access-key-id" \
+  -H "X-Access-Key-Secret: your-access-key-secret" \
+  -H "Content-Type: application/json"
+```
+
 ## Error Responses
 
 ### Authentication Error (401)
@@ -501,6 +579,9 @@ curl -X POST "http://localhost:3000/endpoint/v1/external/reserve" \
 | Get All Schedules                  | GET    | Required | -                | date_from, date_to           |
 | Get Detailed Schedule by Date/Prod | GET    | Required | date, product_id | -                            |
 | Create / Update Reservation        | POST   | Required | -                | -                            |
+| Create Booking (Transaction)       | POST   | Required | -                | -                            |
+| Get Booking Details                | GET    | Required | transaction_id   | -                            |
+| Get Addons for Reservation         | GET    | Required | reservation_id   | -                            |
 
 ---
 

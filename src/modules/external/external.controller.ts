@@ -198,4 +198,25 @@ export class ExternalController {
       next(error);
     }
   }
+
+  /**
+   * Get addons for a reservation for external distributors
+   * Wraps POS BookingService.getAddons
+   */
+  async getAddons(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { reservation_id } = req.params as { reservation_id: string };
+      const reservationIdNum = Number(reservation_id);
+      if (Number.isNaN(reservationIdNum)) {
+        res.fail('reservation_id must be a valid number');
+        return;
+      }
+
+      const addons = await externalService.getAddons(req, reservationIdNum);
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('external getAddons error:', error);
+      next(error);
+    }
+  }
 }

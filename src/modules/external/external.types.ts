@@ -201,7 +201,7 @@ export interface ExternalBookPayload {
   email: string;
   phone: string;
   payment_mode_id: number;
-  terminal_id: number;
+  terminal_id?: number;
   payment_notes?: string;
 }
 

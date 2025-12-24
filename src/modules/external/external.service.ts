@@ -914,12 +914,12 @@ export class ExternalService {
       token_record: { currency_id },
     };
 
-    const transactionPayload = {
+    const transactionPayload: any = {
       customer_name: payload.customer_name,
       email: payload.email,
       phone: payload.phone,
       payment_mode_id: payload.payment_mode_id,
-      terminal_id: payload.terminal_id,
+      ...(typeof payload.terminal_id === 'number' ? { terminal_id: payload.terminal_id } : {}),
       payment_notes: payload.payment_notes ?? '',
     };
 
@@ -964,5 +964,35 @@ export class ExternalService {
     }
 
     return await bookingService.getBookingDetails(transactionId);
+  }
+
+  /**
+   * Get addons for a reservation for external distributors.
+   * Wraps POS BookingService.getAddons.
+   *
+   * Security: reservation must belong to this distributor.
+   */
+  async getAddons(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+      },
+      select: { id: true },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation not found');
+    }
+
+    return await bookingService.getAddons(reservationId);
   }
 }
