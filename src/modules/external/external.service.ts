@@ -654,12 +654,14 @@ export class ExternalService {
 
     const productSettings = settings.filter(s => Number(s.product_id) === Number(productId));
     if (!productSettings.length) {
-      throw new Error('Access denied to this product');
+      // Keep response consistent with "not found" for external API consumers
+      return null;
     }
 
     const allowedSettingsForDate = productSettings.filter(isAllowedBySettings);
     if (!allowedSettingsForDate.length) {
-      throw new Error('No allowed schedules for this date based on distributor settings');
+      // Let controller respond with 404: "Schedule not found for given date and product_id"
+      return null;
     }
 
     const allowedBusinessUnitIds = [
@@ -877,6 +879,11 @@ export class ExternalService {
       ticket_class_id: tc.ticket_class_id,
       ticket_types: Array.from(tc.ticketTypeMap.values()),
     }));
+
+    if (!ticket_classes.length) {
+      // All schedules were filtered out (e.g. time-window restrictions)
+      return null;
+    }
 
     const externalDetail: ExternalScheduleDetail = {
       business_unit_id: baseSchedule.business_unit_id,
