@@ -7,12 +7,32 @@ import {
 } from './addons.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { formatTimeToString } from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | undefined): Decimal {
   if (value === undefined) {
     return new Decimal(0);
   }
   return new Decimal(typeof value === 'string' ? value : value.toString());
+}
+
+function convertTimeStringToDateTime(timeString: string | Date): Date {
+  // If it's already a Date object, return it
+  if (timeString instanceof Date) {
+    return timeString;
+  }
+
+  // If it's a time string in HH:mm format, convert it
+  if (typeof timeString === 'string' && timeString.includes(':')) {
+    const today = new Date();
+    const [hours, minutes] = timeString.split(':').map(Number);
+    const dateTime = new Date(today);
+    dateTime.setHours(hours!, minutes!, 0, 0);
+    return dateTime;
+  }
+
+  // Otherwise, try to parse it as a date string
+  return new Date(timeString);
 }
 
 export class AddonService {
@@ -64,6 +84,11 @@ export class AddonService {
     const formattedAddons = addons.map(addon => ({
       ...addon,
       price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     }));
 
     const dataToSend = {
@@ -184,6 +209,11 @@ export class AddonService {
     return {
       ...addonData,
       price: typeof addonData.price === 'object' ? addonData.price.toNumber() : addonData.price,
+      availability: addonData.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -222,7 +252,9 @@ export class AddonService {
     // Validate availability time ranges
     if (availability && availability.length > 0) {
       for (const avail of availability) {
-        if (new Date(avail.start_time) >= new Date(avail.end_time)) {
+        const startDateTime = convertTimeStringToDateTime(avail.start_time);
+        const endDateTime = convertTimeStringToDateTime(avail.end_time);
+        if (startDateTime >= endDateTime) {
           throw new Error('end_time must be after start_time for all availability entries');
         }
       }
@@ -243,8 +275,8 @@ export class AddonService {
         is_deleted: false,
         addonAvailabilities: {
           create: availability.map(avail => ({
-            start_time: new Date(avail.start_time),
-            end_time: new Date(avail.end_time),
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
             is_active: avail.is_active ?? true,
             is_deleted: false,
           })),
@@ -260,6 +292,11 @@ export class AddonService {
     return {
       ...addon,
       price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -342,7 +379,9 @@ export class AddonService {
       // Validate availability time ranges
       if (payload.availability.length > 0) {
         for (const avail of payload.availability) {
-          if (new Date(avail.start_time) >= new Date(avail.end_time)) {
+          const startDateTime = convertTimeStringToDateTime(avail.start_time);
+          const endDateTime = convertTimeStringToDateTime(avail.end_time);
+          if (startDateTime >= endDateTime) {
             throw new Error('end_time must be after start_time for all availability entries');
           }
         }
@@ -365,8 +404,8 @@ export class AddonService {
         await prisma.addon_availability.createMany({
           data: payload.availability.map(avail => ({
             addon_id: id,
-            start_time: new Date(avail.start_time),
-            end_time: new Date(avail.end_time),
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
             is_active: avail.is_active ?? true,
             is_deleted: false,
           })),
@@ -388,6 +427,11 @@ export class AddonService {
       ...updatedAddon,
       price:
         typeof updatedAddon.price === 'object' ? updatedAddon.price.toNumber() : updatedAddon.price,
+        availability: updatedAddon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 

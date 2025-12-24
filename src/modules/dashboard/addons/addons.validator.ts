@@ -93,14 +93,30 @@ export const createAddonBodySchema = Joi.object({
   availability: Joi.array()
     .items(
       Joi.object({
-        start_time: Joi.date().required().messages({
-          'date.base': 'start_time must be a valid date',
-          'any.required': 'start_time is required',
-        }),
-        end_time: Joi.date().required().messages({
-          'date.base': 'end_time must be a valid date',
-          'any.required': 'end_time is required',
-        }),
+        start_time: Joi.alternatives()
+          .try(
+            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
+              'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+            }),
+            Joi.date(),
+          )
+          .required()
+          .messages({
+            'any.required': 'start_time is required',
+            'alternatives.match': 'start_time must be a valid time string (HH:mm) or date',
+          }),
+        end_time: Joi.alternatives()
+          .try(
+            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
+              'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+            }),
+            Joi.date(),
+          )
+          .required()
+          .messages({
+            'any.required': 'end_time is required',
+            'alternatives.match': 'end_time must be a valid time string (HH:mm) or date',
+          }),
         is_active: Joi.boolean().default(true).messages({
           'boolean.base': 'is_active must be a boolean',
         }),
@@ -148,14 +164,30 @@ export const updateAddonBodySchema = Joi.object({
   availability: Joi.array()
     .items(
       Joi.object({
-        start_time: Joi.date().required().messages({
-          'date.base': 'start_time must be a valid date',
-          'any.required': 'start_time is required',
-        }),
-        end_time: Joi.date().required().messages({
-          'date.base': 'end_time must be a valid date',
-          'any.required': 'end_time is required',
-        }),
+        start_time: Joi.alternatives()
+          .try(
+            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
+              'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+            }),
+            Joi.date(),
+          )
+          .required()
+          .messages({
+            'any.required': 'start_time is required',
+            'alternatives.match': 'start_time must be a valid time string (HH:mm) or date',
+          }),
+        end_time: Joi.alternatives()
+          .try(
+            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
+              'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+            }),
+            Joi.date(),
+          )
+          .required()
+          .messages({
+            'any.required': 'end_time is required',
+            'alternatives.match': 'end_time must be a valid time string (HH:mm) or date',
+          }),
         is_active: Joi.boolean().default(true).messages({
           'boolean.base': 'is_active must be a boolean',
         }),
