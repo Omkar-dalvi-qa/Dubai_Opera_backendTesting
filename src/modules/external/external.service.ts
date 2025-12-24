@@ -15,6 +15,39 @@ import type { UpsertReservationPayload } from '@/modules/pos/booking/booking.typ
 const bookingService = new BookingService();
 
 export class ExternalService {
+  private async getMinPriceByPriceCardIds(priceCardIds: number[]): Promise<Map<number, number>> {
+    const ids = Array.from(new Set(priceCardIds.filter(id => typeof id === 'number' && id > 0)));
+    if (!ids.length) return new Map();
+
+    const priceCards = await prisma.price_card.findMany({
+      where: { id: { in: ids }, is_deleted: false },
+      select: {
+        id: true,
+        priceCardClasses: {
+          select: {
+            priceCardTicketTypes: {
+              select: { price: true },
+            },
+          },
+        },
+      },
+    });
+
+    const map = new Map<number, number>();
+    for (const pc of priceCards) {
+      let min: number | null = null;
+      for (const cls of pc.priceCardClasses) {
+        for (const tt of cls.priceCardTicketTypes) {
+          const p = Number(tt.price);
+          if (Number.isNaN(p)) continue;
+          if (min === null || p < min) min = p;
+        }
+      }
+      if (min !== null) map.set(pc.id, min);
+    }
+    return map;
+  }
+
   async getProductsForDistributor(req: ExternalRequest): Promise<ExternalProductsResponse> {
     if (!req.distributor) {
       throw new Error('Distributor not authenticated');
@@ -80,8 +113,23 @@ export class ExternalService {
       prisma.product.count({ where }),
     ]);
 
+    const minPriceByCardId = await this.getMinPriceByPriceCardIds(
+      (data as any[])
+        .map(p => p.base_price_card_id)
+        .filter((id): id is number => typeof id === 'number'),
+    );
+
+    const enriched = (data as any[]).map(p => ({
+      ...p,
+      base_price_card_id: p.base_price_card_id ?? null,
+      base_price_card_min_price:
+        typeof p.base_price_card_id === 'number'
+          ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
+          : null,
+    }));
+
     return {
-      data: data as unknown as ExternalProduct[],
+      data: enriched as unknown as ExternalProduct[],
       total,
     };
   }
@@ -143,8 +191,23 @@ export class ExternalService {
       prisma.product.count({ where }),
     ]);
 
+    const minPriceByCardId = await this.getMinPriceByPriceCardIds(
+      (data as any[])
+        .map(p => p.base_price_card_id)
+        .filter((id): id is number => typeof id === 'number'),
+    );
+
+    const enriched = (data as any[]).map(p => ({
+      ...p,
+      base_price_card_id: p.base_price_card_id ?? null,
+      base_price_card_min_price:
+        typeof p.base_price_card_id === 'number'
+          ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
+          : null,
+    }));
+
     return {
-      data: data as unknown as ExternalProduct[],
+      data: enriched as unknown as ExternalProduct[],
       total,
     };
   }
