@@ -4,17 +4,35 @@ import {
   GetAllAddonsParams,
   CreateAddonPayload,
   UpdateAddonPayload,
-  CreateAddonAvailabilityPayload,
-  UpdateAddonAvailabilityPayload,
 } from './addons.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { formatTimeToString } from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | undefined): Decimal {
   if (value === undefined) {
     return new Decimal(0);
   }
   return new Decimal(typeof value === 'string' ? value : value.toString());
+}
+
+function convertTimeStringToDateTime(timeString: string | Date): Date {
+  // If it's already a Date object, return it
+  if (timeString instanceof Date) {
+    return timeString;
+  }
+
+  // If it's a time string in HH:mm format, convert it
+  if (typeof timeString === 'string' && timeString.includes(':')) {
+    const today = new Date();
+    const [hours, minutes] = timeString.split(':').map(Number);
+    const dateTime = new Date(today);
+    dateTime.setHours(hours!, minutes!, 0, 0);
+    return dateTime;
+  }
+
+  // Otherwise, try to parse it as a date string
+  return new Date(timeString);
 }
 
 export class AddonService {
@@ -66,6 +84,11 @@ export class AddonService {
     const formattedAddons = addons.map(addon => ({
       ...addon,
       price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     }));
 
     const dataToSend = {
@@ -186,6 +209,11 @@ export class AddonService {
     return {
       ...addonData,
       price: typeof addonData.price === 'object' ? addonData.price.toNumber() : addonData.price,
+      availability: addonData.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -201,6 +229,7 @@ export class AddonService {
       valid_to,
       days_of_week = [],
       is_active = true,
+      availability,
     } = payload;
 
     // Check for duplicate name
@@ -220,6 +249,17 @@ export class AddonService {
       throw new Error('valid_to must be after valid_from');
     }
 
+    // Validate availability time ranges
+    if (availability && availability.length > 0) {
+      for (const avail of availability) {
+        const startDateTime = convertTimeStringToDateTime(avail.start_time);
+        const endDateTime = convertTimeStringToDateTime(avail.end_time);
+        if (startDateTime >= endDateTime) {
+          throw new Error('end_time must be after start_time for all availability entries');
+        }
+      }
+    }
+
     const addon = await prisma.addon.create({
       data: {
         name,
@@ -233,12 +273,30 @@ export class AddonService {
         days_of_week: days_of_week || [],
         is_active,
         is_deleted: false,
+        addonAvailabilities: {
+          create: availability.map(avail => ({
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
+            is_active: avail.is_active ?? true,
+            is_deleted: false,
+          })),
+        },
+      },
+      include: {
+        addonAvailabilities: {
+          where: { is_deleted: false },
+        },
       },
     });
 
     return {
       ...addon,
       price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -316,15 +374,64 @@ export class AddonService {
       }
     }
 
+    // Handle availability updates
+    if (payload.availability !== undefined) {
+      // Validate availability time ranges
+      if (payload.availability.length > 0) {
+        for (const avail of payload.availability) {
+          const startDateTime = convertTimeStringToDateTime(avail.start_time);
+          const endDateTime = convertTimeStringToDateTime(avail.end_time);
+          if (startDateTime >= endDateTime) {
+            throw new Error('end_time must be after start_time for all availability entries');
+          }
+        }
+      }
+
+      // Soft delete all existing availabilities
+      await prisma.addon_availability.updateMany({
+        where: {
+          addon_id: id,
+          is_deleted: false,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      // Create new availabilities if provided
+      if (payload.availability.length > 0) {
+        await prisma.addon_availability.createMany({
+          data: payload.availability.map(avail => ({
+            addon_id: id,
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
+            is_active: avail.is_active ?? true,
+            is_deleted: false,
+          })),
+        });
+      }
+    }
+
     const updatedAddon = await prisma.addon.update({
       where: { id: id },
       data: updateData,
+      include: {
+        addonAvailabilities: {
+          where: { is_deleted: false },
+        },
+      },
     });
 
     return {
       ...updatedAddon,
       price:
         typeof updatedAddon.price === 'object' ? updatedAddon.price.toNumber() : updatedAddon.price,
+        availability: updatedAddon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -364,169 +471,5 @@ export class AddonService {
       price:
         typeof deletedAddon.price === 'object' ? deletedAddon.price.toNumber() : deletedAddon.price,
     };
-  }
-
-  // ============================================
-  // ADDON AVAILABILITY CRUD OPERATIONS
-  // ============================================
-
-  async getAllAddonAvailabilities(addonId: number) {
-    const addon = await prisma.addon.findFirst({
-      where: {
-        id: addonId,
-        is_deleted: false,
-      },
-    });
-
-    if (!addon) {
-      throw new Error('Addon not found');
-    }
-
-    const availabilities = await prisma.addon_availability.findMany({
-      where: {
-        addon_id: addonId,
-        is_deleted: false,
-      },
-      orderBy: {
-        start_time: 'asc',
-      },
-    });
-
-    return availabilities;
-  }
-
-  async getAddonAvailabilityById(id: number) {
-    const availability = await prisma.addon_availability.findFirst({
-      where: {
-        id: id,
-        is_deleted: false,
-      },
-      include: {
-        addon: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
-
-    if (!availability) {
-      throw new Error('Addon availability not found');
-    }
-
-    return availability;
-  }
-
-  async createAddonAvailability(payload: CreateAddonAvailabilityPayload) {
-    const { addon_id, start_time, end_time, is_active = true } = payload;
-
-    // Verify addon exists
-    const addon = await prisma.addon.findFirst({
-      where: {
-        id: addon_id,
-        is_deleted: false,
-      },
-    });
-
-    if (!addon) {
-      throw new Error('Addon not found');
-    }
-
-    // Validate time range
-    if (new Date(start_time) >= new Date(end_time)) {
-      throw new Error('end_time must be after start_time');
-    }
-
-    const availability = await prisma.addon_availability.create({
-      data: {
-        addon_id,
-        start_time: new Date(start_time),
-        end_time: new Date(end_time),
-        is_active,
-        is_deleted: false,
-      },
-      include: {
-        addon: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
-
-    return availability;
-  }
-
-  async updateAddonAvailability(id: number, payload: UpdateAddonAvailabilityPayload) {
-    const existingAvailability = await prisma.addon_availability.findFirst({
-      where: {
-        id: id,
-        is_deleted: false,
-      },
-    });
-
-    if (!existingAvailability) {
-      throw new Error('Addon availability not found');
-    }
-
-    const updateData: any = {};
-
-    if (payload.start_time !== undefined) {
-      updateData.start_time = new Date(payload.start_time);
-    }
-    if (payload.end_time !== undefined) {
-      updateData.end_time = new Date(payload.end_time);
-    }
-    if (payload.is_active !== undefined) {
-      updateData.is_active = payload.is_active;
-    }
-
-    // Validate time range
-    const startTime = updateData.start_time || existingAvailability.start_time;
-    const endTime = updateData.end_time || existingAvailability.end_time;
-
-    if (new Date(startTime) >= new Date(endTime)) {
-      throw new Error('end_time must be after start_time');
-    }
-
-    const updatedAvailability = await prisma.addon_availability.update({
-      where: { id: id },
-      data: updateData,
-      include: {
-        addon: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
-
-    return updatedAvailability;
-  }
-
-  async deleteAddonAvailability(id: number) {
-    const existingAvailability = await prisma.addon_availability.findFirst({
-      where: {
-        id: id,
-        is_deleted: false,
-      },
-    });
-
-    if (!existingAvailability) {
-      throw new Error('Addon availability not found');
-    }
-
-    const deletedAvailability = await prisma.addon_availability.update({
-      where: { id: id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
-    });
-
-    return deletedAvailability;
   }
 }
