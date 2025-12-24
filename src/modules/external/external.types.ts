@@ -194,6 +194,17 @@ export interface ExternalReservePayload {
   reservation_items: ExternalReserveItem[];
 }
 
+export interface ExternalBookPayload {
+  reservation_id: number;
+  pos_user_id?: number;
+  customer_name: string;
+  email: string;
+  phone: string;
+  payment_mode_id: number;
+  terminal_id: number;
+  payment_notes?: string;
+}
+
 export interface GetBusinessUnitsQuery {
   search?: string;
   is_active?: boolean;

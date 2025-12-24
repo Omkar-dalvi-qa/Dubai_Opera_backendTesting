@@ -6,6 +6,7 @@ import type {
   ExternalProductsResponse,
   ExternalScheduleDetail,
   ExternalScheduleDetailNoPrice,
+  ExternalBookPayload,
   ExternalReservePayload,
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
@@ -792,5 +793,176 @@ export class ExternalService {
     const reservation = await bookingService.upsertReservation(null, upsertPayload);
 
     return reservation;
+  }
+
+  /**
+   * Create booking / transaction for external distributors.
+   * Wraps POS BookingService.createTransaction.
+   *
+   * NOTE: transaction_master.user_id is required. If external payload doesn't provide `pos_user_id`,
+   * we will auto-pick the first active POS user in the distributor's organization.
+   */
+  async book(req: ExternalRequest, payload: ExternalBookPayload): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    // Ensure reservation belongs to this distributor and is valid
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: Number(payload.reservation_id),
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+        expires_at: {
+          gte: new Date(),
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation not found or expired');
+    }
+
+    // Derive organization from distributor's first active setting business unit
+    const distributor = await prisma.distributor.findFirst({
+      where: { id: distributorId, is_deleted: false, is_active: true },
+      include: {
+        settings: {
+          take: 1,
+          where: { is_deleted: false, is_active: true },
+          select: { business_unit_id: true },
+        },
+      },
+    });
+
+    const businessUnitId = distributor?.settings?.[0]?.business_unit_id;
+    if (!businessUnitId) {
+      throw new Error('Distributor business unit not configured');
+    }
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: { id: businessUnitId, is_deleted: false, is_active: true },
+      select: { organization_id: true },
+    });
+
+    const organizationId = businessUnit?.organization_id;
+    if (!organizationId) {
+      throw new Error('Organization not found for distributor business unit');
+    }
+
+    // Find currency from organization (fallback to first active currency)
+    const org = await prisma.organization.findFirst({
+      where: { id: organizationId, is_deleted: false, is_active: true },
+      select: { currency_id: true },
+    });
+
+    let currency_id = org?.currency_id ?? null;
+    if (!currency_id) {
+      const fallbackCurrency = await prisma.currency.findFirst({
+        where: { is_deleted: false, is_active: true },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      currency_id = fallbackCurrency?.id ?? null;
+    }
+
+    if (!currency_id) {
+      throw new Error('Currency not configured');
+    }
+
+    // Validate / resolve POS user
+    const posUser = payload.pos_user_id
+      ? await prisma.users.findFirst({
+          where: {
+            id: Number(payload.pos_user_id),
+            is_deleted: false,
+            is_active: true,
+            is_pos_user: true,
+            organization_id: organizationId,
+          },
+          select: { id: true },
+        })
+      : await prisma.users.findFirst({
+          where: {
+            is_deleted: false,
+            is_active: true,
+            is_pos_user: true,
+            organization_id: organizationId,
+          },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+
+    if (!posUser) {
+      throw new Error(
+        payload.pos_user_id
+          ? 'Invalid pos_user_id for this distributor organization'
+          : 'No active POS user found for this distributor organization',
+      );
+    }
+
+    // Build synthetic user object expected by BookingService.createTransaction
+    const syntheticUser: any = {
+      id: posUser.id,
+      data_scope: { organization: organizationId },
+      token_record: { currency_id },
+    };
+
+    const transactionPayload = {
+      customer_name: payload.customer_name,
+      email: payload.email,
+      phone: payload.phone,
+      payment_mode_id: payload.payment_mode_id,
+      terminal_id: payload.terminal_id,
+      payment_notes: payload.payment_notes ?? '',
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      Number(payload.reservation_id),
+      transactionPayload,
+    );
+
+    return transaction;
+  }
+
+  /**
+   * Get booking details (transaction details) for external distributors.
+   * Wraps POS BookingService.getBookingDetails.
+   *
+   * Security: transaction must belong to a reservation created by this distributor.
+   */
+  async getBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          external_distributor_id: distributorId,
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction not found');
+    }
+
+    return await bookingService.getBookingDetails(transactionId);
   }
 }
