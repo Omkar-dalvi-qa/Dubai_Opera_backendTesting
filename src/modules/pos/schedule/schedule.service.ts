@@ -15,22 +15,23 @@ export class ScheduleService {
     const { organization } = user.data_scope;
     const currentDate = new Date();
 
-    // Get all schedules to extract distinct dates
-    const allSchedules = await prisma.schedule.findMany({
-      where: {
-        date: {
-          gte: currentDate,
-        },
-      },
-      select: {
-        id: true,
-        date: true,
-        days_of_week: true,
-      },
-      orderBy: {
-        date: 'asc',
-      },
-    });
+    const formatted = moment(currentDate).format('YYYY-MM-DD');
+
+    const allSchedules = await prisma.$queryRaw<
+      {
+        id: number;
+        date: Date;
+        days_of_week: string | null;
+      }[]
+    >`
+      SELECT
+        id,
+        date,
+        days_of_week
+      FROM schedule
+      WHERE date >= ${formatted}::date
+      ORDER BY date ASC
+    `;
 
     // Get distinct dates by creating a Map (using date string as key)
     const distinctDatesMap = new Map<string, { id: number; date: Date; days_of_week: string }>();
@@ -77,8 +78,6 @@ export class ScheduleService {
         day_of_week: schedule.days_of_week,
       };
     });
-
-    
 
     return {
       schedules: formattedSchedules,
@@ -224,7 +223,6 @@ WHERE s.product_id = ${product_id}
         percent_filled: percentFilled,
       };
     });
-
 
     // const filteredProductTimeSlots = productTimeSlots.filter(
     //   timeSlot => timeSlot.remaining !== 0,

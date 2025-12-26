@@ -22,14 +22,12 @@ export class CommonService {
       where: {
         is_deleted: false,
         is_active: true,
-        productCategories: {
+        products: {
           some: {
-            product: {
-              is_deleted: false,
-              status: product_status.PUBLISHED,
-            }
-          }
-        }
+            is_deleted: false,
+            status: product_status.PUBLISHED,
+          },
+        },
       },
       select: {
         id: true,
