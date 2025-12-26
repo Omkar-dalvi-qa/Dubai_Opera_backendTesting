@@ -3,7 +3,7 @@ import { payment_status, reservation_status, TaxType, VenueType } from '@prisma/
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
-import { checkUserDataScope, formatDate, formatTimeToString } from '@/utils/commonFunctions';
+import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 
@@ -115,6 +115,8 @@ export class BookingService {
       let tax_amount = 0;
       let discount_amount = 0;
       let grand_total = 0;
+      let taxExclusiveTaxAmount = 0;
+      let taxInclusiveTaxAmount = 0;
 
       if (data.reservation_id) {
         // if reservation id is provided, update the reservation
@@ -279,108 +281,106 @@ export class BookingService {
             tax_amount?: number;
           }[] = [];
 
-          // if the product is not tax inclusive, get the taxes for the venue
-          if (!is_tax_inclusive) {
-            if (!venue?.id || !venue?.type) {
-              throw new Error('Product venue not found');
+          // Get the taxes for the venue (both for tax-inclusive and tax-exclusive)
+          if (!venue?.id || !venue?.type) {
+            throw new Error('Product venue not found');
+          }
+          switch (venue?.type) {
+            case VenueType.BUSINESS_UNIT: {
+              const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
+                where: {
+                  business_unit_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
+                    },
+                  },
+                },
+              });
+
+              const taxes = businessUnitTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: Number(tax.tax_type.value),
+                tax_name: tax.tax_type.name,
+              }));
+
+              console.log('businessUnitTaxes', taxes);
+
+              taxesArr = taxes;
+
+              break;
             }
-            switch (venue?.type) {
-              case VenueType.BUSINESS_UNIT: {
-                const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
-                  where: {
-                    business_unit_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
+            case VenueType.LOCATION: {
+              const locationTaxes = await tx.location_tax_type.findMany({
+                where: {
+                  location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
                     },
                   },
-                });
+                },
+              });
 
-                const taxes = businessUnitTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
+              const taxes = locationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: Number(tax.tax_type.value),
+                tax_name: tax.tax_type.name,
+              }));
 
-                console.log('businessUnitTaxes', taxes);
+              console.log('locationTaxes', taxes);
 
-                taxesArr = taxes;
+              taxesArr = taxes;
 
-                break;
-              }
-              case VenueType.LOCATION: {
-                const locationTaxes = await tx.location_tax_type.findMany({
-                  where: {
-                    location_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
+              break;
+            }
+            case VenueType.SUB_LOCATION: {
+              const subLocationTaxes = await tx.sub_location_tax_type.findMany({
+                where: {
+                  sub_location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
                     },
                   },
-                });
+                },
+              });
 
-                const taxes = locationTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
+              const taxes = subLocationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: Number(tax.tax_type.value),
+                tax_name: tax.tax_type.name,
+              }));
 
-                console.log('locationTaxes', taxes);
+              console.log('subLocationTaxes', taxes);
 
-                taxesArr = taxes;
+              taxesArr = taxes;
 
-                break;
-              }
-              case VenueType.SUB_LOCATION: {
-                const subLocationTaxes = await tx.sub_location_tax_type.findMany({
-                  where: {
-                    sub_location_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
-                    },
-                  },
-                });
-
-                const taxes = subLocationTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
-
-                console.log('subLocationTaxes', taxes);
-
-                taxesArr = taxes;
-
-                break;
-              }
+              break;
             }
           }
 
@@ -416,27 +416,75 @@ export class BookingService {
 
           console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
 
-          const taxableAmount = unit_price * item.quantity + totalAddonsPrice;
+          let taxableAmount: number;
+          let totalTaxAmount: number;
+          let totalPrice: number;
 
-          // calculate the tax amount for each tax
-          if (taxesArr.length > 0) {
-            for (const tax of taxesArr) {
-              const taxAmount =
-                tax.tax_type === TaxType.PERCENTAGE
-                  ? (tax.tax_value / 100) * taxableAmount
-                  : tax.tax_value;
+          if (is_tax_inclusive) {
+            // For tax-inclusive pricing: price already includes tax
+            // Calculate base amount (price without tax) by reverse calculation
+            const inclusivePrice = unit_price * item.quantity + totalAddonsPrice;
 
-              tax.tax_amount = taxAmount;
+            // Separate percentage and fixed taxes
+            const percentageTaxes = taxesArr.filter(tax => tax.tax_type === TaxType.PERCENTAGE);
+            const fixedTaxes = taxesArr.filter(tax => tax.tax_type === TaxType.FIXED);
+
+            // Calculate the total percentage tax rate (sum of all percentage taxes)
+            const totalTaxRate = percentageTaxes.reduce((acc, tax) => acc + tax.tax_value, 0);
+
+            // Calculate total fixed tax amount
+            const totalFixedTax = fixedTaxes.reduce((acc, tax) => acc + tax.tax_value, 0);
+
+            // Calculate base amount: base = (inclusive_price - fixed_taxes) / (1 + total_percentage_rate / 100)
+            // Fixed taxes are subtracted first, then percentage taxes are reverse-calculated
+            const baseAmount =
+              totalTaxRate > 0
+                ? (inclusivePrice - totalFixedTax) / (1 + totalTaxRate / 100)
+                : inclusivePrice - totalFixedTax;
+
+            taxableAmount = baseAmount;
+
+            // Calculate tax amount for each tax
+            if (taxesArr.length > 0) {
+              for (const tax of taxesArr) {
+                const taxAmount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * baseAmount
+                    : tax.tax_value;
+
+                tax.tax_amount = taxAmount;
+              }
             }
+
+            totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
+
+            // Total price is the inclusive price (already includes tax)
+            totalPrice = unit_price ? inclusivePrice : 0;
+          } else {
+            // For tax-exclusive pricing: add tax to the price
+            taxableAmount = unit_price * item.quantity + totalAddonsPrice;
+
+            // calculate the tax amount for each tax
+            if (taxesArr.length > 0) {
+              for (const tax of taxesArr) {
+                const taxAmount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * taxableAmount
+                    : tax.tax_value;
+
+                tax.tax_amount = taxAmount;
+              }
+            }
+
+            totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
+
+            // calculate the total price of the item (base + tax)
+            totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
           }
 
           console.log('taxesArr after calculation', taxesArr);
-
-          const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
-
-          // calculate the total price of the item
-          const totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
-
+          console.log('is_tax_inclusive', is_tax_inclusive);
+          console.log('totalTaxAmount', totalTaxAmount);
           console.log('totalPrice', totalPrice, typeof totalPrice);
 
           // upsert the reservation item
@@ -460,6 +508,7 @@ export class BookingService {
               date: scheduleDate,
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
+              is_tax_exclusive: !is_tax_inclusive,
             },
             create: {
               reservation_id: final_reservation_id,
@@ -476,14 +525,15 @@ export class BookingService {
               date: scheduleDate,
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
+              is_tax_exclusive: !is_tax_inclusive,
             },
             select: {
               id: true,
             },
           });
 
-          // if there are taxes, upsert the taxes for the reservation item
-          if (taxesArr.length > 0 && !is_tax_inclusive) {
+          // if there are taxes, upsert the taxes for the reservation item (both inclusive and exclusive)
+          if (taxesArr.length > 0) {
             for (const tax of taxesArr) {
               // update tax amount in reservation item
               const updatedTax = await tx.reservation_item_tax.upsert({
@@ -584,6 +634,7 @@ export class BookingService {
             tax_amount: true,
             total_price: true,
             addon_amount: true,
+            is_tax_exclusive: true,
           },
         });
 
@@ -607,7 +658,25 @@ export class BookingService {
         discount_amount = 0;
 
         // calculate the grand total of the reservation
-        grand_total = sub_total + tax_amount - discount_amount;
+        // For tax-exclusive items: add tax to subtotal (tax is added on top)
+        // For tax-inclusive items: subtract tax from subtotal (tax is already included in price)
+        taxExclusiveTaxAmount = finalReservationItems.reduce(
+          (acc, item) =>
+            acc +
+            (item.is_tax_exclusive && item.tax_amount ? Number(item.tax_amount) : 0),
+          0,
+        );
+        console.log('taxExclusiveTaxAmount', taxExclusiveTaxAmount);
+        taxInclusiveTaxAmount = finalReservationItems.reduce(
+          (acc, item) =>
+            acc +
+            (!item.is_tax_exclusive && item.tax_amount ? Number(item.tax_amount) : 0),
+          0,
+        );
+        console.log('taxInclusiveTaxAmount', taxInclusiveTaxAmount);
+        grand_total = sub_total + taxExclusiveTaxAmount - discount_amount;
+
+        const subtotalToSave = sub_total +  taxExclusiveTaxAmount - taxInclusiveTaxAmount;
 
         // Update reservation with calculated totals
         await tx.reservation.update({
@@ -621,7 +690,7 @@ export class BookingService {
             user_id: user?.id ?? null,
             source: data.source ?? 'DIRECT',
             external_distributor_id: data.external_distributor_id ?? null,
-            sub_total: sub_total,
+            sub_total: subtotalToSave,
             tax_amount: tax_amount,
             discount_amount: discount_amount,
             grand_total: grand_total,
@@ -634,7 +703,7 @@ export class BookingService {
         expiry_time: expire_date,
         reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
-          sub_total: sub_total,
+          sub_total: sub_total + taxExclusiveTaxAmount - taxInclusiveTaxAmount,
           taxes: taxesSummary,
           discounts: [],
           grand_total: grand_total,
