@@ -662,106 +662,106 @@ export class BookingService {
    * Instead of: schedule -> product -> price_card -> priceCardClasses -> priceCardTicketTypes
    * We do: schedule (minimal), product (minimal), price_card_ticket_types (direct query)
    */
-  private async getPriceOptimized(
-    scheduleId: number,
-    ticketClassId: number,
-    ticketTypeId: number,
-  ): Promise<{
-    unit_price: number | null;
-    venue: { id: number | null; type: VenueType | null };
-    is_tax_inclusive: boolean | null;
-  }> {
-    // Fetch schedule with minimal fields - only what we need
-    const schedule = await prisma.schedule.findFirst({
-      where: {
-        id: scheduleId,
-        is_active: true,
-      },
-      select: {
-        price_card_id: true,
-        product_id: true,
-      },
-    });
+  // private async getPriceOptimized(
+  //   scheduleId: number,
+  //   ticketClassId: number,
+  //   ticketTypeId: number,
+  // ): Promise<{
+  //   unit_price: number | null;
+  //   venue: { id: number | null; type: VenueType | null };
+  //   is_tax_inclusive: boolean | null;
+  // }> {
+  //   // Fetch schedule with minimal fields - only what we need
+  //   const schedule = await prisma.schedule.findFirst({
+  //     where: {
+  //       id: scheduleId,
+  //       is_active: true,
+  //     },
+  //     select: {
+  //       price_card_id: true,
+  //       product_id: true,
+  //     },
+  //   });
 
-    if (!schedule) {
-      return {
-        unit_price: null,
-        venue: { id: null, type: null },
-        is_tax_inclusive: null,
-      };
-    }
+  //   if (!schedule) {
+  //     return {
+  //       unit_price: null,
+  //       venue: { id: null, type: null },
+  //       is_tax_inclusive: null,
+  //     };
+  //   }
 
-    // OPTIMIZATION: Fetch product and price_card_class in parallel (they don't depend on each other)
-    const [product, priceCardClass] = await Promise.all([
-      prisma.product.findFirst({
-        where: {
-          id: schedule.product_id,
-        },
-        select: {
-          is_tax_inclusive: true,
-          business_unit_id: true,
-          location_id: true,
-          sub_location_id: true,
-        },
-      }),
-      schedule.price_card_id
-        ? prisma.price_card_class.findFirst({
-            where: {
-              price_card_id: schedule.price_card_id,
-              ticket_class_id: ticketClassId,
-            },
-            select: {
-              id: true,
-            },
-          })
-        : Promise.resolve(null),
-    ]);
+  //   // OPTIMIZATION: Fetch product and price_card_class in parallel (they don't depend on each other)
+  //   const [product, priceCardClass] = await Promise.all([
+  //     prisma.product.findFirst({
+  //       where: {
+  //         id: schedule.product_id,
+  //       },
+  //       select: {
+  //         is_tax_inclusive: true,
+  //         business_unit_id: true,
+  //         location_id: true,
+  //         sub_location_id: true,
+  //       },
+  //     }),
+  //     schedule.price_card_id
+  //       ? prisma.price_card_class.findFirst({
+  //           where: {
+  //             price_card_id: schedule.price_card_id,
+  //             ticket_class_id: ticketClassId,
+  //           },
+  //           select: {
+  //             id: true,
+  //           },
+  //         })
+  //       : Promise.resolve(null),
+  //   ]);
 
-    if (!product) {
-      return {
-        unit_price: null,
-        venue: { id: null, type: null },
-        is_tax_inclusive: null,
-      };
-    }
+  //   if (!product) {
+  //     return {
+  //       unit_price: null,
+  //       venue: { id: null, type: null },
+  //       is_tax_inclusive: null,
+  //     };
+  //   }
 
-    // Fetch price directly from price_card_ticket_types using direct query
-    // This avoids the nested joins: price_card -> priceCardClasses -> priceCardTicketTypes
-    let unitPrice = 0;
-    if (priceCardClass) {
-      const priceCardTicketType = await prisma.price_card_ticket_types.findFirst({
-        where: {
-          price_card_class_id: priceCardClass.id,
-          ticket_type_id: ticketTypeId,
-        },
-        select: {
-          price: true,
-        },
-      });
+  //   // Fetch price directly from price_card_ticket_types using direct query
+  //   // This avoids the nested joins: price_card -> priceCardClasses -> priceCardTicketTypes
+  //   let unitPrice = 0;
+  //   if (priceCardClass) {
+  //     const priceCardTicketType = await prisma.price_card_ticket_types.findFirst({
+  //       where: {
+  //         price_card_class_id: priceCardClass.id,
+  //         ticket_type_id: ticketTypeId,
+  //       },
+  //       select: {
+  //         price: true,
+  //       },
+  //     });
 
-      unitPrice = Number(priceCardTicketType?.price ?? 0);
-    }
+  //     unitPrice = Number(priceCardTicketType?.price ?? 0);
+  //   }
 
-    const leafVenue = this.getLeafVenueOptimized(
-      product.business_unit_id ?? null,
-      product.location_id ?? null,
-      product.sub_location_id ?? null,
-    );
+  //   const leafVenue = this.getLeafVenueOptimized(
+  //     product.business_unit_id ?? null,
+  //     product.location_id ?? null,
+  //     product.sub_location_id ?? null,
+  //   );
 
-    if (!leafVenue.id || !leafVenue.type) {
-      return {
-        unit_price: null,
-        venue: { id: null, type: null },
-        is_tax_inclusive: null,
-      };
-    }
+  //   if (!leafVenue.id || !leafVenue.type) {
+  //     return {
+  //       unit_price: null,
+  //       venue: { id: null, type: null },
+  //       is_tax_inclusive: null,
+  //     };
+  //   }
 
-    return {
-      unit_price: unitPrice,
-      venue: leafVenue,
-      is_tax_inclusive: product.is_tax_inclusive,
-    };
-  }
+  //   return {
+  //     unit_price: unitPrice,
+  //     venue: leafVenue,
+  //     is_tax_inclusive: product.is_tax_inclusive,
+  //   };
+  // }
 
   /**
    * Batch fetch prices for multiple items - reduces N+1 queries
@@ -1070,6 +1070,8 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
+
+    
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
