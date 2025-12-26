@@ -219,4 +219,29 @@ export class ExternalController {
       next(error);
     }
   }
+
+  /**
+   * Get addons for a product for external distributors
+   * Returns addons grouped by schedules based on product_id
+   */
+  async getAddonsByProductId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { product_id } = req.params as { product_id: string };
+      const productIdNum = Number(product_id);
+      if (Number.isNaN(productIdNum)) {
+        res.fail('product_id must be a valid number');
+        return;
+      }
+
+      const addons = await externalService.getAddonsByProductId(req, productIdNum);
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('external getAddonsByProductId error:', error);
+      next(error);
+    }
+  }
 }

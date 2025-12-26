@@ -11,6 +11,7 @@ import type {
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import type { UpsertReservationPayload } from '@/modules/pos/booking/booking.types';
+import { formatTimeToString } from '@/utils/commonFunctions';
 
 const bookingService = new BookingService();
 
@@ -1209,5 +1210,129 @@ export class ExternalService {
     }
 
     return await bookingService.getAddons(reservationId);
+  }
+
+  /**
+   * Get addons for a product for external distributors.
+   * Returns addons grouped by schedules, similar to getAddons but based on product_id.
+   *
+   * Security: product must be accessible to this distributor.
+   */
+  async getAddonsByProductId(req: ExternalRequest, productId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))];
+
+    if (!allowedProductIds.includes(productId)) {
+      throw new Error('Product is not allowed for this distributor');
+    }
+
+    // Get product with addons
+    const product = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        product_addon: {
+          select: {
+            addon: {
+              select: {
+                id: true,
+                name: true,
+                image_url: true,
+                price: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Get active schedules for this product to group addons by schedule
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: productId,
+        is_active: true,
+        product: {
+          is_deleted: false,
+        },
+        business_unit: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: {
+        id: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                id: true,
+                start_time: true,
+                end_time: true,
+              },
+            },
+          },
+        },
+      },
+      distinct: ['id'],
+    });
+
+    // Transform addons grouped by schedule
+    const transformedAddons = schedules.map(schedule => {
+      const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+      const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+      const formattedStartTime = formatTimeToString(startTime as Date | null);
+      const formattedEndTime = formatTimeToString(endTime as Date | null);
+      const timeSlotLabel =
+        formattedStartTime && formattedEndTime
+          ? `${formattedStartTime} - ${formattedEndTime}`
+          : null;
+
+      return {
+        schedule_id: schedule.id,
+        time_slot_label: timeSlotLabel,
+        product_id: productId,
+        ticket_class_id: null,
+        ticket_type_id: null,
+        addons: product.product_addon.map((addon: any) => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          image_url: addon.addon.image_url,
+          price: addon.addon.price,
+        })),
+      };
+    });
+
+    // If no schedules exist, return addons without schedule grouping
+    if (transformedAddons.length === 0) {
+      return [
+        {
+          schedule_id: null,
+          time_slot_label: null,
+          product_id: productId,
+          ticket_class_id: null,
+          ticket_type_id: null,
+          addons: product.product_addon.map((addon: any) => ({
+            id: addon.addon.id,
+            name: addon.addon.name,
+            image_url: addon.addon.image_url,
+            price: addon.addon.price,
+          })),
+        },
+      ];
+    }
+
+    return transformedAddons;
   }
 }

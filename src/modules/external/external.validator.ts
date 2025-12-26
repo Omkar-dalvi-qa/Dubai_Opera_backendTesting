@@ -101,6 +101,18 @@ export const reservationIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params validation for External Addons by Product endpoint
+ */
+export const productIdParamsSchema = Joi.object({
+  product_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'product_id is required',
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+});
+
+/**
  * Query validation for Get Business Units endpoint
  */
 export const getBusinessUnitsQuerySchema = Joi.object({

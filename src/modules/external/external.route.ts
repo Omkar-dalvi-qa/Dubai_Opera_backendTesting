@@ -10,6 +10,7 @@ import {
   scheduleDateProductIdParamsSchema,
   transactionIdParamsSchema,
   reservationIdParamsSchema,
+  productIdParamsSchema,
   externalReserveBodySchema,
   externalBookBodySchema,
 } from './external.validator';
@@ -100,6 +101,15 @@ router.get(
     params: reservationIdParamsSchema,
   }),
   externalController.getAddons.bind(externalController),
+);
+
+// Get addons for a product via external API
+router.get(
+  '/addons/product/:product_id',
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  externalController.getAddonsByProductId.bind(externalController),
 );
 
 export default router;
