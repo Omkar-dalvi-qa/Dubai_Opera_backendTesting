@@ -1786,6 +1786,10 @@ model reservation_item {
   schedule_id Int
   schedule    schedule @relation(fields: [schedule_id], references: [id])
 
+  date DateTime?
+  start_time DateTime?
+  end_time DateTime?
+
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
 
