@@ -39,37 +39,37 @@ async function runAllSeeds() {
 
   try {
     await seedLanguages();
-    console.log('done===>languages');
+    // console.log('done===>languages');
 
     await seedCurrencies();
-    console.log('done===>currencies');
+    // console.log('done===>currencies');
 
     await seedCountries();
-    console.log('done===>countries');
+    // console.log('done===>countries');
     await seedCities();
-    console.log('done===>cities');
+    // console.log('done===>cities');
     await seedTimezone();
-    console.log('done===>timezones');
+    // console.log('done===>timezones');
     await seedTaxTypes();
-    console.log('done===>tax types');
+    // console.log('done===>tax types');
     await seedCardNetworks();
-    console.log('done===>card networks');
+    // console.log('done===>card networks');
     await seedBanks();
-    console.log('done===>banks');
+    // console.log('done===>banks');
     await seedPaymentModes();
-    console.log('done===>payment modes');
+    // console.log('done===>payment modes');
     await seedSaleChannels();
-    console.log('done===>sale channels');
+    // console.log('done===>sale channels');
     // await seedSaleChannels();
 
     await seedAddons();
-    console.log('done===>addons');
+    // console.log('done===>addons');
     await seedAttributes();
-    console.log('done===>attributes');
+    // console.log('done===>attributes');
     await seedCategories();
-    console.log('done===>categories');
+    // console.log('done===>categories');
     await seedExpertises();
-    console.log('done===>expertises');
+    // console.log('done===>expertises');
     const dubaiTimeZone = await prisma.timezone.findFirst({
       where: { name: 'Asia/Dubai', is_deleted: false },
       select: { id: true },
@@ -108,7 +108,7 @@ async function runAllSeeds() {
 
     // Seed denominations for UAE
     await seedDenominations(areCountry.id);
-    console.log('done===>denominations');
+    // console.log('done===>denominations');
 
     // 1. Create organization
     const organization_id = await seedOrganization(
@@ -117,26 +117,26 @@ async function runAllSeeds() {
       usdCurrency.id,
       dubaiTimeZone.id,
     );
-    console.log('done===>organization');
+    // console.log('done===>organization');
 
     await seedTicketClasses(organization_id);
-    console.log('done===>ticket classes');
+    // console.log('done===>ticket classes');
     await seedTicketTypes(organization_id);
-    console.log('done===>ticket types');
+    // console.log('done===>ticket types');
     // Seed price cards with classes and ticket types
     await seedPriceCards(organization_id);
-    console.log('done===>price cards');
+    // console.log('done===>price cards');
     // 2. Create base role (Admin)
     const superadmin_role_id = await seedSuperAdminRole(organization_id);
     const roles_ids = await seedRoles(organization_id);
-    console.log('done===>roles');
+    // console.log('done===>roles');
     // 3. Create user
     await seedUser(organization_id, superadmin_role_id);
-    console.log('done===>user');
+    // console.log('done===>user');
     // 3.5. Seed designations and employment types
     await seedDesignations(organization_id);
     await seedEmploymentTypes(organization_id);
-    console.log('done===>employment types');
+    // console.log('done===>employment types');
     // 4. Create TWO business units
 
     const business_unit_ids = await seedBusinessUnits(
@@ -145,7 +145,7 @@ async function runAllSeeds() {
       dubaiTimeZone.id,
       [dubaiCity.id],
     );
-    console.log('done===>business units');
+    // console.log('done===>business units');
     // 5. Create locations for business units
     const location_ids = await seedLocations(
       business_unit_ids,
@@ -153,30 +153,30 @@ async function runAllSeeds() {
       [dubaiCity.id],
       dubaiTimeZone.id,
     );
-    console.log('done===>locations');
+    // console.log('done===>locations');
     // 6. Create sub-locations for locations
     await seedSubLocations(location_ids);
-    console.log('done===>sub locations');
+    // console.log('done===>sub locations');
     // 6.5. Create time slots and mappers
     await seedTimeSlots(business_unit_ids);
-    console.log('done===>time slots');
+    // console.log('done===>time slots');
     // 6.6. Seed products
     await seedProducts(organization_id, business_unit_ids);
-    console.log('done===>products');
+    // console.log('done===>products');
     // 6.7. Seed pricing rules (depends on products, price cards, time slots, sale channels)
     //  await seedPricingRules();
 
     // 7. Map role → both business units
     await seedBusinessUnitRoleMapper(organization_id, roles_ids, business_unit_ids);
-    console.log('done===>business unit role mapper');
+    // console.log('done===>business unit role mapper');
     const superadmin_mapper_id = await seedSuperAdminBusinessUnitRoleMapper(
       organization_id,
       superadmin_role_id,
     );
-    console.log('done===>superadmin business unit role mapper');
+    // console.log('done===>superadmin business unit role mapper');
     // 8. Seed menus
     await seedMenus(superadmin_mapper_id);
-    console.log('done===>menus');
+    // console.log('done===>menus');
     console.log('\n✅ All seeds completed successfully!');
   } catch (error) {
     console.error('❌ Error running seeds:', error);

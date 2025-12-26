@@ -499,6 +499,83 @@ curl -X GET "http://localhost:3000/endpoint/v1/external/addons/123" \
   -H "Content-Type: application/json"
 ```
 
+---
+
+## 10. Get Addons for Product
+
+Fetch available addons for a specific product. Returns addons grouped by schedules (if schedules exist) or all addons for the product.
+
+**Endpoint:** `GET /external/addons/product/:product_id`
+
+**Path Parameters:**
+
+- `product_id` (required) - Product ID (number)
+
+**cURL Request:**
+
+```bash
+curl -X GET "http://localhost:3000/endpoint/v1/external/addons/product/9" \
+  -H "X-Access-Key-Secret: <your-jwt-token>" \
+  -H "Content-Type: application/json"
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Addons fetched successfully",
+  "data": [
+    {
+      "schedule_id": 123,
+      "time_slot_label": "09:00 - 17:00",
+      "product_id": 9,
+      "ticket_class_id": null,
+      "ticket_type_id": null,
+      "addons": [
+        {
+          "id": 1,
+          "name": "Photo Package",
+          "image_url": "https://example.com/images/photo-package.jpg",
+          "price": 25.00
+        },
+        {
+          "id": 2,
+          "name": "Audio Guide",
+          "image_url": "https://example.com/images/audio-guide.jpg",
+          "price": 10.00
+        }
+      ]
+    },
+    {
+      "schedule_id": 124,
+      "time_slot_label": "18:00 - 21:00",
+      "product_id": 9,
+      "ticket_class_id": null,
+      "ticket_type_id": null,
+      "addons": [
+        {
+          "id": 1,
+          "name": "Photo Package",
+          "image_url": "https://example.com/images/photo-package.jpg",
+          "price": 25.00
+        },
+        {
+          "id": 2,
+          "name": "Audio Guide",
+          "image_url": "https://example.com/images/audio-guide.jpg",
+          "price": 10.00
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Note:** If the product has no schedules, the response will contain a single object with `schedule_id` and `time_slot_label` set to `null`, but still include all addons for the product.
+
+---
+
 ## Error Responses
 
 ### Authentication Error (401)
@@ -587,6 +664,7 @@ curl -X GET "http://localhost:3000/endpoint/v1/external/addons/123" \
 | Create Booking (Transaction)       | POST   | Required | -                | -                            |
 | Get Booking Details                | GET    | Required | transaction_id   | -                            |
 | Get Addons for Reservation         | GET    | Required | reservation_id   | -                            |
+| Get Addons for Product             | GET    | Required | product_id       | -                            |
 
 ---
 

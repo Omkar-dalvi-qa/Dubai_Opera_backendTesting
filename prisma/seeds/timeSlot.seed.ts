@@ -49,15 +49,23 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
     });
   }
 
-  // Define time slot ranges (using today's date with different times)
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Define time slot ranges (using a fixed reference date to normalize times)
+  const referenceDate = new Date('2000-01-01T00:00:00.000Z');
 
-  // Helper function to create a date with specific time
+  // Helper function to create a date with specific time (normalized to reference date)
   const createTimeSlotDate = (hours: number, minutes: number, seconds: number, ms: number = 0): Date => {
-    const date = new Date(today);
+    const date = new Date(referenceDate);
     date.setHours(hours, minutes, seconds, ms);
     return date;
+  };
+
+  // Helper function to extract time string (HH:mm:ss) from a date
+  const getTimeString = (date: Date): string => {
+    const hours = date.getHours().toString().padStart(2, '0');
+    const minutes = date.getMinutes().toString().padStart(2, '0');
+    const seconds = date.getSeconds().toString().padStart(2, '0');
+    const ms = date.getMilliseconds().toString().padStart(3, '0');
+    return `${hours}:${minutes}:${seconds}.${ms}`;
   };
 
   const timeSlotRanges = [
@@ -83,6 +91,25 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
     },
   ];
 
+  // Get all existing time slot ranges to compare by time portion
+  const existingTimeSlotRanges = await prisma.time_slot_range.findMany({
+    where: {
+      is_deleted: false,
+    },
+    select: {
+      id: true,
+      start_time: true,
+      end_time: true,
+    },
+  });
+
+  // Create a map of existing time slots by their time string (HH:mm:ss.mmm)
+  const existingTimeSlotMap = new Map<string, typeof existingTimeSlotRanges[0]>();
+  for (const tsr of existingTimeSlotRanges) {
+    const timeKey = `${getTimeString(tsr.start_time)}-${getTimeString(tsr.end_time)}`;
+    existingTimeSlotMap.set(timeKey, tsr);
+  }
+
   let createdTimeSlotCount = 0;
   let updatedTimeSlotCount = 0;
   let createdMapperCount = 0;
@@ -90,29 +117,48 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
 
   for (const timeSlot of timeSlotRanges) {
     try {
-      // Check if time slot range already exists
-      const existingTimeSlot = await prisma.time_slot_range.findFirst({
-        where: {
-          start_time: timeSlot.start_time,
-          end_time: timeSlot.end_time,
-          is_deleted: false,
-        },
-      });
+      // Check if time slot range already exists by comparing time portion
+      const timeKey = `${getTimeString(timeSlot.start_time)}-${getTimeString(timeSlot.end_time)}`;
+      const existingTimeSlot = existingTimeSlotMap.get(timeKey);
 
       let timeSlotRange;
       if (existingTimeSlot) {
+        // Reuse existing time slot range
         timeSlotRange = existingTimeSlot;
         updatedTimeSlotCount++;
       } else {
+        // Create new time slot range with normalized date (using today's date)
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        const newStartTime = new Date(today);
+        newStartTime.setHours(
+          timeSlot.start_time.getHours(),
+          timeSlot.start_time.getMinutes(),
+          timeSlot.start_time.getSeconds(),
+          timeSlot.start_time.getMilliseconds(),
+        );
+        
+        const newEndTime = new Date(today);
+        newEndTime.setHours(
+          timeSlot.end_time.getHours(),
+          timeSlot.end_time.getMinutes(),
+          timeSlot.end_time.getSeconds(),
+          timeSlot.end_time.getMilliseconds(),
+        );
+
         timeSlotRange = await prisma.time_slot_range.create({
           data: {
-            start_time: timeSlot.start_time,
-            end_time: timeSlot.end_time,
+            start_time: newStartTime,
+            end_time: newEndTime,
             is_active: true,
             is_deleted: false,
           },
         });
         createdTimeSlotCount++;
+        
+        // Add to map to avoid duplicates in same seed run
+        existingTimeSlotMap.set(timeKey, timeSlotRange);
       }
 
       console.log(`  ✅ Time slot range: (${timeSlot.start_time.toTimeString()} - ${timeSlot.end_time.toTimeString()})`);
