@@ -152,7 +152,9 @@ export const createProductBodySchema = Joi.object({
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
-  categories: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  category_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'category_id must be a number',
+  }),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
@@ -198,7 +200,9 @@ export const updateProductBodySchema = Joi.object({
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
-  categories: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  category_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'category_id must be a number',
+  }),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),

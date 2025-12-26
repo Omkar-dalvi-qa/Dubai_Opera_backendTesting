@@ -88,7 +88,7 @@ export interface CreateProductPayload {
   product_type: ProductType;
   status: ProductStatus;
   images?: string[];
-  categories?: number[];
+  category_id?: number;
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
@@ -112,7 +112,7 @@ export interface UpdateProductPayload {
   product_type?: ProductType;
   status?: ProductStatus;
   images?: string[];
-  categories?: number[];
+  category_id?: number;
   addons?: number[];
   attributes?: number[];
   bundle_items?: BundleItem[];
