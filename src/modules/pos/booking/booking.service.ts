@@ -103,9 +103,9 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
-    if (!terminal_id) {
-      throw new Error('Terminal not assigned to the user');
-    }
+    // if (!terminal_id) {
+    //   throw new Error('Terminal not assigned to the user');
+    // }
 
     const transaction = await prisma.$transaction(async tx => {
       let final_reservation_id = null;
@@ -733,9 +733,9 @@ export class BookingService {
   ): Promise<any> {
     const currentDate = new Date();
     const { currency_id, terminal_id } = user.token_record;
-    if (!terminal_id) {
-      throw new Error('Terminal not assigned to the user');
-    }
+    // if (!terminal_id) {
+    //   throw new Error('Terminal not assigned to the user');
+    // }
     const existingReservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
