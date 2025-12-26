@@ -40,7 +40,7 @@ export const verifyExternalAccessKey = async (
   try {
     const accessKeySecret =
       // (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3Qta2V5IiwianRpIjoiZTljMjY1MmItZTQ0Ny00NTgzLWJhM2UtNDY3YTg4MDE2ZjE3IiwiaWF0IjoxNzY2NTgzMTY2fQ.dq6HT2k41F6K7-a_BmshM3NiPAA_3TGf9GKN3zCmRuo';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3Rfa2V5IiwianRpIjoiODUzN2VhYzAtZTE5YS00MjkxLTg0YzAtZjIwZmQ5N2M5MDgzIiwiaWF0IjoxNzY2NzQ2NzQ3fQ.GPpq2Ir5VvbbKrm7d1bRF3_yrel-GgNbzMv7NPwDZi0';
 
     if (!accessKeySecret) {
       res.unauthorized('Access key secret is required');
