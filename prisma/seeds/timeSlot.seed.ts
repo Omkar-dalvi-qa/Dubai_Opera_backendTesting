@@ -1,59 +1,69 @@
 import { prisma } from '../../src/config/prisma';
 
-export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> {
+export async function seedTimeSlots(organization_id: number): Promise<void> {
   console.log('⏰ Seeding time slots...');
 
-  if (business_unit_ids.length === 0) {
-    throw new Error('Business units must be seeded first. Please run business unit seed.');
+  // Get business units, locations, and sub-locations for the organization
+  const businessUnits = await prisma.business_unit.findMany({
+    where: {
+      organization_id,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: { id: true, name: true },
+  });
+
+  const locations = await prisma.location.findMany({
+    where: {
+      business_unit: {
+        organization_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      is_deleted: false,
+      is_active: true,
+    },
+    select: { id: true, name: true, business_unit_id: true },
+  });
+
+  const subLocations = await prisma.sub_location.findMany({
+    where: {
+      location: {
+        business_unit: {
+          organization_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        is_deleted: false,
+        is_active: true,
+      },
+      is_deleted: false,
+      is_active: true,
+    },
+    select: { id: true, name: true, location_id: true },
+  });
+
+  if (businessUnits.length === 0 || locations.length === 0 || subLocations.length === 0) {
+    console.warn(
+      '⚠️  No business units, locations, or sub-locations found. Skipping time slot distribution mappers.',
+    );
   }
 
-  // Get locations and sub-locations for each business unit (required by schema)
-  const businessUnitLocationMap = new Map<number, { location_id: number; sub_location_id: number }>();
-
-  for (const business_unit_id of business_unit_ids) {
-    // Get first location for this business unit
-    const location = await prisma.location.findFirst({
-      where: {
-        business_unit_id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
-
-    if (!location) {
-      console.warn(
-        `⚠️ No location found for business unit ${business_unit_id}. Skipping time slot mappers for this business unit.`,
-      );
-      continue;
-    }
-
-    // Get first sub-location for this location
-    const subLocation = await prisma.sub_location.findFirst({
-      where: {
-        location_id: location.id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
-
-    if (!subLocation) {
-      console.warn(
-        `⚠️ No sub-location found for location ${location.id}. Skipping time slot mappers for this business unit.`,
-      );
-      continue;
-    }
-
-    businessUnitLocationMap.set(business_unit_id, {
-      location_id: location.id,
-      sub_location_id: subLocation.id,
-    });
-  }
+  // Create maps for quick lookup by name
+  const businessUnitMap = new Map(businessUnits.map(bu => [bu.name, bu.id]));
+  const locationMap = new Map(locations.map(loc => [loc.name, loc.id]));
+  const subLocationMap = new Map(subLocations.map(sl => [sl.name, sl.id]));
 
   // Define time slot ranges (using a fixed reference date to normalize times)
   const referenceDate = new Date('2000-01-01T00:00:00.000Z');
 
   // Helper function to create a date with specific time (normalized to reference date)
-  const createTimeSlotDate = (hours: number, minutes: number, seconds: number, ms: number = 0): Date => {
+  const createTimeSlotDate = (
+    hours: number,
+    minutes: number,
+    seconds: number,
+    ms: number = 0,
+  ): Date => {
     const date = new Date(referenceDate);
     date.setHours(hours, minutes, seconds, ms);
     return date;
@@ -70,24 +80,134 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
 
   const timeSlotRanges = [
     {
-      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
+      start_time: createTimeSlotDate(11, 45, 0, 0), // 11:45 AM
+      end_time: createTimeSlotDate(12, 30, 0, 0), // 12:30 PM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
+      end_time: createTimeSlotDate(10, 45, 0, 0), // 10:45 AM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(15, 0, 0, 0), // 3:00 PM
+      end_time: createTimeSlotDate(16, 0, 0, 0), // 4:00 PM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(13, 0, 0, 0), // 1:00 PM
+      end_time: createTimeSlotDate(14, 0, 0, 0), // 2:00 PM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(11, 0, 0, 0), // 11:00 AM
       end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
+      end_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
+      distribution: [
+        {
+          business_unit: 'Dubai Ice Rink',
+          location: null,
+          sub_location: null,
+        },
+      ],
     },
     {
       start_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
       end_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
+      distribution: [
+        {
+          business_unit: 'SkyViews Attraction',
+          location: null,
+          sub_location: null,
+        },
+        {
+          business_unit: 'At The Top',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
+      end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
+      distribution: [
+        {
+          business_unit: 'SkyViews Attraction',
+          location: null,
+          sub_location: null,
+        },
+        {
+          business_unit: 'At The Top',
+          location: null,
+          sub_location: null,
+        },
+      ],
     },
     {
       start_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
       end_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
+      distribution: [
+        {
+          business_unit: 'SkyViews Attraction',
+          location: null,
+          sub_location: null,
+        },
+        {
+          business_unit: 'At The Top',
+          location: null,
+          sub_location: null,
+        },
+      ],
     },
     {
       start_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
       end_time: createTimeSlotDate(23, 59, 59, 999), // 11:59 PM
-    },
-    {
-      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
-      end_time: createTimeSlotDate(23, 59, 59, 999), // 11:59 PM
+      distribution: [
+        {
+          business_unit: 'SkyViews Attraction',
+          location: null,
+          sub_location: null,
+        },
+        {
+          business_unit: 'At The Top',
+          location: null,
+          sub_location: null,
+        },
+      ],
     },
   ];
 
@@ -104,7 +224,7 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
   });
 
   // Create a map of existing time slots by their time string (HH:mm:ss.mmm)
-  const existingTimeSlotMap = new Map<string, typeof existingTimeSlotRanges[0]>();
+  const existingTimeSlotMap = new Map<string, (typeof existingTimeSlotRanges)[0]>();
   for (const tsr of existingTimeSlotRanges) {
     const timeKey = `${getTimeString(tsr.start_time)}-${getTimeString(tsr.end_time)}`;
     existingTimeSlotMap.set(timeKey, tsr);
@@ -130,7 +250,7 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
         // Create new time slot range with normalized date (using today's date)
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        
+
         const newStartTime = new Date(today);
         newStartTime.setHours(
           timeSlot.start_time.getHours(),
@@ -138,7 +258,7 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
           timeSlot.start_time.getSeconds(),
           timeSlot.start_time.getMilliseconds(),
         );
-        
+
         const newEndTime = new Date(today);
         newEndTime.setHours(
           timeSlot.end_time.getHours(),
@@ -156,54 +276,25 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
           },
         });
         createdTimeSlotCount++;
-        
+
         // Add to map to avoid duplicates in same seed run
         existingTimeSlotMap.set(timeKey, timeSlotRange);
       }
 
-      console.log(`  ✅ Time slot range: (${timeSlot.start_time.toTimeString()} - ${timeSlot.end_time.toTimeString()})`);
+      console.log(
+        `  ✅ Time slot range: (${timeSlot.start_time.toTimeString()} - ${timeSlot.end_time.toTimeString()})`,
+      );
 
-      // Create mappers for each business unit
-      for (const business_unit_id of business_unit_ids) {
-        const locationData = businessUnitLocationMap.get(business_unit_id);
-        if (!locationData) {
-          continue; // Skip if no location data available
-        }
-
-        try {
-          // Check if mapper already exists
-          const existingMapper = await prisma.time_slot_distribution_mapper.findFirst({
-            where: {
-              time_slot_range_id: timeSlotRange.id,
-              business_unit_id,
-              location_id: locationData.location_id,
-              sub_location_id: locationData.sub_location_id,
-              is_deleted: false,
-            },
-          });
-
-          if (existingMapper) {
-            updatedMapperCount++;
-          } else {
-            await prisma.time_slot_distribution_mapper.create({
-              data: {
-                time_slot_range_id: timeSlotRange.id,
-                business_unit_id,
-                location_id: locationData.location_id,
-                sub_location_id: locationData.sub_location_id,
-                is_active: true,
-                is_deleted: false,
-              },
-            });
-            createdMapperCount++;
-          }
-        } catch (error) {
-          console.error(
-            `❌ Error creating mapper for business unit ${business_unit_id} and time slot ${timeSlotRange.id}:`,
-            error,
-          );
-        }
-      }
+      // Create mappers for each distribution entry
+      const mapperCounts = await seedTimeSlotMappers(
+        timeSlotRange.id,
+        timeSlot.distribution,
+        businessUnitMap,
+        locationMap,
+        subLocationMap,
+      );
+      createdMapperCount += mapperCounts.created;
+      updatedMapperCount += mapperCounts.updated;
     } catch (error) {
       console.error(`❌ Error seeding time slot:`, error);
     }
@@ -214,23 +305,102 @@ export async function seedTimeSlots(business_unit_ids: number[]): Promise<void> 
   );
 }
 
+async function seedTimeSlotMappers(
+  timeSlotRangeId: number,
+  distribution: Array<{
+    business_unit: string;
+    location: string | null;
+    sub_location: string | null;
+  }>,
+  businessUnitMap: Map<string, number>,
+  locationMap: Map<string, number>,
+  subLocationMap: Map<string, number>,
+): Promise<{ created: number; updated: number }> {
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  for (const dist of distribution) {
+    try {
+      // Find business unit ID by name
+      const businessUnitId = businessUnitMap.get(dist.business_unit);
+      if (!businessUnitId) {
+        console.warn(
+          `⚠️  Business unit "${dist.business_unit}" not found. Skipping time slot mapper.`,
+        );
+        continue;
+      }
+
+      // Find location ID by name (optional)
+      let locationId: number | null = null;
+      if (dist.location) {
+        const foundLocationId = locationMap.get(dist.location);
+        if (!foundLocationId) {
+          console.warn(
+            `⚠️  Location "${dist.location}" not found. Skipping time slot mapper for business unit "${dist.business_unit}".`,
+          );
+          continue;
+        }
+        locationId = foundLocationId;
+      }
+
+      // Find sub-location ID by name (optional)
+      let subLocationId: number | null = null;
+      if (dist.sub_location) {
+        const foundSubLocationId = subLocationMap.get(dist.sub_location);
+        if (!foundSubLocationId) {
+          console.warn(
+            `⚠️  Sub-location "${dist.sub_location}" not found. Skipping time slot mapper for business unit "${dist.business_unit}", location "${dist.location || 'null'}".`,
+          );
+          continue;
+        }
+        subLocationId = foundSubLocationId;
+      }
+
+      // Check if mapper already exists
+      const existingMapper = await prisma.time_slot_distribution_mapper.findFirst({
+        where: {
+          time_slot_range_id: timeSlotRangeId,
+          business_unit_id: businessUnitId,
+          location_id: locationId,
+          sub_location_id: subLocationId,
+          is_deleted: false,
+        },
+      });
+
+      if (existingMapper) {
+        updatedCount++;
+      } else {
+        await prisma.time_slot_distribution_mapper.create({
+          data: {
+            time_slot_range_id: timeSlotRangeId,
+            business_unit_id: businessUnitId,
+            location_id: locationId,
+            sub_location_id: subLocationId,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+        createdCount++;
+      }
+    } catch (error) {
+      console.error(
+        `❌ Error seeding time slot mapper for business unit "${dist.business_unit}", location "${dist.location || 'null'}", sub-location "${dist.sub_location || 'null'}":`,
+        error,
+      );
+    }
+  }
+
+  return { created: createdCount, updated: updatedCount };
+}
+
 if (require.main === module) {
   (async () => {
     try {
-      // Get business units
-      const businessUnits = await prisma.business_unit.findMany({
-        where: { is_deleted: false },
-        select: { id: true },
+      const organization = await prisma.organization.findFirst({
+        where: { is_deleted: false, is_active: true },
       });
-
-      if (businessUnits.length === 0) {
-        throw new Error(
-          'Required seed data (business units) not found. Please run business unit seed first.',
-        );
-      }
-
-      const business_unit_ids = businessUnits.map((bu) => bu.id);
-      await seedTimeSlots(business_unit_ids);
+      if (!organization) throw new Error('Organization must be seeded first.');
+      await seedTimeSlots(organization.id);
       console.log('Time slot seeding completed.');
     } catch (err) {
       console.error('Time slot seeding failed:', err);
@@ -240,4 +410,3 @@ if (require.main === module) {
     }
   })();
 }
-

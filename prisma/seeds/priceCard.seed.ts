@@ -2,100 +2,246 @@ import { prisma } from '../../src/config/prisma';
 
 const priceCards = [
   {
-    name: 'Weekday',
+    name: 'Web - ATT',
     description: 'Standard weekday pricing for Monday to Thursday',
     color: '#3498db',
     classes: [
       {
-        name: 'Gold',
+        name: 'Bronze',
         ticket_types: [
           {
-            name: 'Adult',
-            price: 100,
+            name: 'General',
+            price: 79,
           },
           {
-            name: 'Child',
-            price: 50,
+            name: 'Senior Citizen',
+            price: 59,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 99,
+          },
+          {
+            name: 'Senior Citizen',
+            price: 79,
           },
         ],
       },
     ],
   },
   {
-    name: 'Weekend',
+    name: 'Kiosk - ATT',
     description: 'Weekend pricing for Friday and Saturday',
     color: '#e74c3c',
     classes: [
       {
-        name: 'Gold',
+        name: 'Bronze',
         ticket_types: [
           {
-            name: 'Adult',
-            price: 100,
+            name: 'General',
+            price: 99,
           },
           {
-            name: 'Child',
-            price: 50,
+            name: 'Senior Citizen',
+            price: 69,
           },
         ],
       },
-    ],
-  },
-  {
-    name: 'Ramzan',
-    description: 'Special Ramadan pricing during the holy month',
-    color: '#2ecc71',
-    classes: [
       {
-        name: 'Gold',
+        name: 'Platinum',
         ticket_types: [
           {
-            name: 'Adult',
-            price: 100,
+            name: 'Senior Citizen',
+            price: 149,
           },
           {
-            name: 'Child',
-            price: 50,
+            name: 'General',
+            price: 99,
           },
         ],
       },
     ],
   },
   {
-    name: 'New Years',
-    description: 'Premium New Year pricing for December 31st and January 1st',
+    name: 'Standard DIR - Single Entry',
+    description: 'Single Entry Pass for Dubai Ice Rink',
     color: '#f39c12',
     classes: [
       {
-        name: 'Gold',
+        name: 'General',
         ticket_types: [
           {
             name: 'Adult',
-            price: 100,
+            price: 80,
           },
           {
             name: 'Child',
-            price: 50,
+            price: 65,
           },
         ],
       },
     ],
   },
   {
-    name: 'Student Vacation',
-    description: 'Student vacation pricing during school holidays',
+    name: 'Skating Academy - DIR',
+    description: 'Skating Academy Tickets per session',
     color: '#9b59b6',
     classes: [
+      {
+        name: 'General',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 185,
+          },
+          {
+            name: 'Child',
+            price: 145,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'General - Weekday SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 199,
+          },
+          {
+            name: 'Child',
+            price: 149,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Child',
+            price: 249,
+          },
+          {
+            name: 'Adult',
+            price: 219,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'General - Weekend - SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 219,
+          },
+          {
+            name: 'Child',
+            price: 169,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Child',
+            price: 219,
+          },
+          {
+            name: 'Adult',
+            price: 249,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Web - ATT - 125',
+    description: null,
+    color: '#f97316',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 75,
+          },
+          {
+            name: 'Child',
+            price: 45,
+          },
+        ],
+      },
       {
         name: 'Gold',
         ticket_types: [
           {
             name: 'Adult',
-            price: 100,
+            price: 65,
           },
           {
             name: 'Child',
-            price: 50,
+            price: 35,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Premium - SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 219,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 279,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'VIP - SKYVW',
+    description: null,
+    color: '#06b6d4',
+    classes: [
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 299,
           },
         ],
       },
@@ -167,12 +313,7 @@ export async function seedPriceCards(organization_id: number) {
       createdPriceCards.push(card.id);
 
       // Seed mapper tables
-      await seedPriceCardMappers(
-        card.id,
-        priceCard,
-        ticketClasses,
-        ticketTypes,
-      );
+      await seedPriceCardMappers(card.id, priceCard, ticketClasses, ticketTypes);
     } catch (error) {
       console.error(`❌ Error seeding price card ${priceCard.name}:`, error);
     }
@@ -188,7 +329,7 @@ async function seedPriceCardMappers(
   priceCardId: number,
   priceCard: {
     name: string;
-    description: string;
+    description: string | null;
     color: string;
     classes: Array<{
       name: string;
@@ -205,12 +346,8 @@ async function seedPriceCardMappers(
   let priceCardTicketTypeCount = 0;
 
   // Create maps for quick lookup by name
-  const ticketClassMap = new Map(
-    ticketClasses.map((tc) => [tc.name, tc.id]),
-  );
-  const ticketTypeMap = new Map(
-    ticketTypes.map((tt) => [tt.name, tt.id]),
-  );
+  const ticketClassMap = new Map(ticketClasses.map(tc => [tc.name, tc.id]));
+  const ticketTypeMap = new Map(ticketTypes.map(tt => [tt.name, tt.id]));
 
   // Seed price_card_class mappers for each class defined in priceCard
   for (const classData of priceCard.classes) {

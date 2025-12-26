@@ -1,136 +1,269 @@
 import { prisma } from '../../src/config/prisma';
+import { product_type, product_status } from '@prisma/client';
+
+// const products = [
+//   // Dubai Ice Rink Products
+//   {
+//     name: 'Public Skating Session',
+//     short_description: 'Enjoy a fun public skating session',
+//     description: 'Join us for a public skating session at Dubai Ice Rink. Perfect for individuals and families looking to enjoy ice skating in a fun and relaxed environment.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ICE-RNK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'adventure-sports',
+//     time_slots: ['09:00-12:00', '12:00-17:00', '17:00-21:00'],
+//     addons: ['Gloves'],
+//     sale_channels: ['APP', 'WEB', 'POS'],
+//   },
+//   {
+//     name: 'Private Skating Session',
+//     short_description: 'Exclusive private ice skating session',
+//     description: 'Book a private skating session for your group. Perfect for parties, team building, or special occasions. Includes exclusive rink access.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ICE-RNK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'adventure-sports',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['Gloves'],
+//     sale_channels: ['APP', 'WEB', 'POS'],
+//   },
+//   {
+//     name: 'Ice Skating Lesson',
+//     short_description: 'Learn to ice skate with professional instructors',
+//     description: 'Professional ice skating lessons for beginners to advanced skaters. Learn proper techniques, improve your skills, and build confidence on the ice.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ICE-RNK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'adventure-sports',
+//     time_slots: ['09:00-12:00', '12:00-17:00'],
+//     addons: ['Gloves'],
+//     sale_channels: ['APP', 'WEB'],
+//   },
+
+//   // SkyViews Attraction Products
+//   {
+//     name: 'SkyViews Standard Admission',
+//     short_description: 'Standard admission to SkyViews observation deck',
+//     description: 'Experience breathtaking panoramic views of Dubai from the SkyViews observation deck. Includes access to the observation deck and interactive exhibits.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'SKY-VIEW',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: [],
+//     sale_channels: ['APP', 'WEB', 'POS', 'KIOSK'],
+//   },
+//   {
+//     name: 'SkyViews Premium Experience',
+//     short_description: 'Premium experience with fast track and photo package',
+//     description: 'Upgrade your SkyViews experience with fast track access, professional photo package, and complimentary refreshments. Perfect for special occasions.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'SKY-VIEW',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['Premium Package'],
+//     sale_channels: ['APP', 'WEB', 'POS'],
+//   },
+//   {
+//     name: 'SkyViews VIP Experience',
+//     short_description: 'Exclusive VIP experience with private guide',
+//     description: 'Ultimate SkyViews experience with private guide, VIP lounge access, premium photo package, and exclusive viewing areas. Includes refreshments.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'SKY-VIEW',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['Luxury Package', 'Premium Package'],
+//     sale_channels: ['APP', 'WEB', 'POS'],
+//   },
+
+//   // At The Top (Burj Khalifa) Products
+//   {
+//     name: 'At The Top - Level 124',
+//     short_description: 'Admission to Level 124 observation deck',
+//     description: 'Visit the world-famous Burj Khalifa observation deck on Level 124. Experience stunning 360-degree views of Dubai from 452 meters above ground.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ATT-BURJK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['VR Experience'],
+//     sale_channels: ['APP', 'WEB', 'POS', 'KIOSK', 'THIRD_PARTY'],
+//   },
+//   {
+//     name: 'At The Top - Level 125',
+//     short_description: 'Admission to Level 125 observation deck',
+//     description: 'Access to Level 125 observation deck with enhanced viewing experience. Includes interactive exhibits and multimedia presentations about Dubai.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ATT-BURJK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['VR Experience', 'Premium Package'],
+//     sale_channels: ['APP', 'WEB', 'POS', 'KIOSK'],
+//   },
+//   {
+//     name: 'At The Top Sky - Level 148',
+//     short_description: 'Premium access to Level 148 (At The Top Sky)',
+//     description: 'Ultimate Burj Khalifa experience at Level 148 - the highest outdoor observation deck in the world. Includes fast track access, refreshments, and premium photo package.',
+//     product_type: 'SINGLE' as const,
+//     status: 'PUBLISHED' as const,
+//     business_unit_code: 'ATT-BURJK',
+//     is_tax_inclusive: true,
+//     base_price_card: 'Weekday',
+//     category: 'tours-sightseeing',
+//     time_slots: ['09:00-23:59'],
+//     addons: ['Limited Edition Gold Note', 'Luxury Package', 'Premium Package', 'VR Experience'],
+//     sale_channels: ['APP', 'WEB', 'POS'],
+//   },
+// ];
 
 const products = [
-  // Dubai Ice Rink Products
   {
-    name: 'Public Skating Session',
-    short_description: 'Enjoy a fun public skating session',
-    description: 'Join us for a public skating session at Dubai Ice Rink. Perfect for individuals and families looking to enjoy ice skating in a fun and relaxed environment.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    name: 'Ice Skating',
+    short_description: 'Learn to ice skate with professional instructors',
+    description:
+      'Professional ice skating lessons for beginners to advanced skaters. Learn proper techniques, improve your skills, and build confidence on the ice.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'ICE-RNK',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
+    base_price_card: 'Standard DIR - Single Entry',
     category: 'adventure-sports',
-    time_slots: ['09:00-12:00', '12:00-17:00', '17:00-21:00'],
-    addons: ['Gloves'],
-    sale_channels: ['APP', 'WEB', 'POS'],
-  },
-  {
-    name: 'Private Skating Session',
-    short_description: 'Exclusive private ice skating session',
-    description: 'Book a private skating session for your group. Perfect for parties, team building, or special occasions. Includes exclusive rink access.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
-    business_unit_code: 'ICE-RNK',
-    is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'adventure-sports',
-    time_slots: ['09:00-23:59'],
-    addons: ['Gloves'],
-    sale_channels: ['APP', 'WEB', 'POS'],
+    time_slots: ['11:45-12:30', '10:00-10:45', '15:00-16:00', '13:00-14:00', '11:00-12:00'],
+    addons: ['Gloves', 'Seal', 'Snowman'],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
   {
     name: 'Ice Skating Lesson',
     short_description: 'Learn to ice skate with professional instructors',
-    description: 'Professional ice skating lessons for beginners to advanced skaters. Learn proper techniques, improve your skills, and build confidence on the ice.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Professional ice skating lessons for beginners to advanced skaters. Learn proper techniques, improve your skills, and build confidence on the ice.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'ICE-RNK',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'adventure-sports',
-    time_slots: ['09:00-12:00', '12:00-17:00'],
-    addons: ['Gloves'],
-    sale_channels: ['APP', 'WEB'],
+    base_price_card: 'Skating Academy - DIR',
+    category: null,
+    time_slots: ['11:45-12:30', '10:00-10:45', '15:00-16:00', '13:00-14:00', '11:00-12:00'],
+    addons: ['Snowman', 'Seal', 'Gloves'],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
-
-  // SkyViews Attraction Products
   {
     name: 'SkyViews Standard Admission',
     short_description: 'Standard admission to SkyViews observation deck',
-    description: 'Experience breathtaking panoramic views of Dubai from the SkyViews observation deck. Includes access to the observation deck and interactive exhibits.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Experience breathtaking panoramic views of Dubai from the SkyViews observation deck. Includes access to the observation deck and interactive exhibits.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'SKY-VIEW',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: [],
-    sale_channels: ['APP', 'WEB', 'POS', 'KIOSK'],
+    base_price_card: 'General - Weekday SKYVW',
+    category: null,
+    time_slots: ['9:00-10:00', '12:00-17:00', '9:00-12:00', '17:00-21:00', '21:00-23:59'],
+    addons: [
+      'Limited Edition Gold Note',
+      'Luxury Package',
+      'Cafe',
+      'Cafe + Retail',
+      'Classic Package',
+      'VR Experience',
+      'Premium Package',
+    ],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
   {
     name: 'SkyViews Premium Experience',
     short_description: 'Premium experience with fast track and photo package',
-    description: 'Upgrade your SkyViews experience with fast track access, professional photo package, and complimentary refreshments. Perfect for special occasions.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Upgrade your SkyViews experience with fast track access, professional photo package, and complimentary refreshments. Perfect for special occasions.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'SKY-VIEW',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: ['Premium Package'],
-    sale_channels: ['APP', 'WEB', 'POS'],
+    base_price_card: 'Premium - SKYVW',
+    category: null,
+    time_slots: ['9:00-10:00', '12:00-17:00', '9:00-12:00', '17:00-21:00', '21:00-23:59'],
+    addons: [
+      'Classic Package',
+      'Limited Edition Gold Note',
+      'Luxury Package',
+      'Premium Package',
+      'VR Experience',
+      'Cafe + Retail',
+      'Cafe',
+    ],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
   {
     name: 'SkyViews VIP Experience',
     short_description: 'Exclusive VIP experience with private guide',
-    description: 'Ultimate SkyViews experience with private guide, VIP lounge access, premium photo package, and exclusive viewing areas. Includes refreshments.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Ultimate SkyViews experience with private guide, VIP lounge access, premium photo package, and exclusive viewing areas. Includes refreshments.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'SKY-VIEW',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: ['Luxury Package', 'Premium Package'],
-    sale_channels: ['APP', 'WEB', 'POS'],
+    base_price_card: 'VIP - SKYVW',
+    category: null,
+    time_slots: ['9:00-10:00', '12:00-17:00', '9:00-12:00', '17:00-21:00', '21:00-23:59'],
+    addons: [
+      'Classic Package',
+      'Limited Edition Gold Note',
+      'Luxury Package',
+      'Premium Package',
+      'Cafe',
+      'Cafe + Retail',
+    ],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
 
-  // At The Top (Burj Khalifa) Products
-  {
-    name: 'At The Top - Level 124',
-    short_description: 'Admission to Level 124 observation deck',
-    description: 'Visit the world-famous Burj Khalifa observation deck on Level 124. Experience stunning 360-degree views of Dubai from 452 meters above ground.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
-    business_unit_code: 'ATT-BURJK',
-    is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: ['VR Experience'],
-    sale_channels: ['APP', 'WEB', 'POS', 'KIOSK', 'THIRD_PARTY'],
-  },
   {
     name: 'At The Top - Level 125',
     short_description: 'Admission to Level 125 observation deck',
-    description: 'Access to Level 125 observation deck with enhanced viewing experience. Includes interactive exhibits and multimedia presentations about Dubai.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Access to Level 125 observation deck with enhanced viewing experience. Includes interactive exhibits and multimedia presentations about Dubai.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'ATT-BURJK',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
+    base_price_card: 'Web - ATT - 125',
     category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: ['VR Experience', 'Premium Package'],
-    sale_channels: ['APP', 'WEB', 'POS', 'KIOSK'],
+    time_slots: ['9:00-10:00', '12:00-17:00', '9:00-12:00', '17:00-21:00', '21:00-23:59'],
+    addons: ['Classic Package', 'Limited Edition Gold Note', 'Luxury Package', 'Premium Package'],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
   {
     name: 'At The Top Sky - Level 148',
     short_description: 'Premium access to Level 148 (At The Top Sky)',
-    description: 'Ultimate Burj Khalifa experience at Level 148 - the highest outdoor observation deck in the world. Includes fast track access, refreshments, and premium photo package.',
-    product_type: 'SINGLE' as const,
-    status: 'PUBLISHED' as const,
+    description:
+      'Ultimate Burj Khalifa experience at Level 148 - the highest outdoor observation deck in the world. Includes fast track access, refreshments, and premium photo package.',
+    product_type: 'SINGLE',
+    status: 'PUBLISHED',
     business_unit_code: 'ATT-BURJK',
     is_tax_inclusive: true,
-    base_price_card: 'Weekday',
-    category: 'tours-sightseeing',
-    time_slots: ['09:00-23:59'],
-    addons: ['Limited Edition Gold Note', 'Luxury Package', 'Premium Package', 'VR Experience'],
-    sale_channels: ['APP', 'WEB', 'POS'],
+    base_price_card: 'Web - ATT',
+    category: null,
+    time_slots: ['9:00-10:00', '12:00-17:00', '9:00-12:00', '17:00-21:00', '21:00-23:59'],
+    addons: ['Classic Package', 'Limited Edition Gold Note', 'Luxury Package'],
+    sale_channels: ['POS', 'WEB', 'APP'],
   },
 ];
 
@@ -142,33 +275,33 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
   }
 
   // Get locations for business units
-  const businessUnitLocations = new Map<number, { location_id: number; sub_location_id: number }>();
-  for (const business_unit_id of business_unit_ids) {
-    const location = await prisma.location.findFirst({
-      where: {
-        business_unit_id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
+  // const businessUnitLocations = new Map<number, { location_id: number; sub_location_id: number }>();
+  // for (const business_unit_id of business_unit_ids) {
+  //   const location = await prisma.location.findFirst({
+  //     where: {
+  //       business_unit_id,
+  //       is_deleted: false,
+  //     },
+  //     select: { id: true },
+  //   });
 
-    if (location) {
-      const subLocation = await prisma.sub_location.findFirst({
-        where: {
-          location_id: location.id,
-          is_deleted: false,
-        },
-        select: { id: true },
-      });
+  //   if (location) {
+  //     const subLocation = await prisma.sub_location.findFirst({
+  //       where: {
+  //         location_id: location.id,
+  //         is_deleted: false,
+  //       },
+  //       select: { id: true },
+  //     });
 
-      if (subLocation) {
-        businessUnitLocations.set(business_unit_id, {
-          location_id: location.id,
-          sub_location_id: subLocation.id,
-        });
-      }
-    }
-  }
+  //     if (subLocation) {
+  //       businessUnitLocations.set(business_unit_id, {
+  //         location_id: location.id,
+  //         sub_location_id: subLocation.id,
+  //       });
+  //     }
+  //   }
+  // }
 
   // Get all price cards for lookup by name
   const priceCards = await prisma.price_card.findMany({
@@ -177,7 +310,7 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
     },
     select: { id: true, name: true },
   });
-  const priceCardMap = new Map(priceCards.map((pc) => [pc.name, pc.id]));
+  const priceCardMap = new Map(priceCards.map(pc => [pc.name, pc.id]));
 
   // Get business units with their codes for mapping
   const businessUnits = await prisma.business_unit.findMany({
@@ -189,7 +322,7 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
   });
 
   const buMap = new Map<string, number>();
-  businessUnits.forEach((bu) => {
+  businessUnits.forEach(bu => {
     if (bu.code) {
       buMap.set(bu.code, bu.id);
     }
@@ -229,8 +362,6 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
     return `${businessUnitCode}-${nextNumber.toString().padStart(3, '0')}`;
   };
 
-  
-
   let createdCount = 0;
   let updatedCount = 0;
 
@@ -247,12 +378,12 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
       // Generate SKU based on business unit code
       const sku = await generateSku(product.business_unit_code);
 
-      const locationData = businessUnitLocations.get(business_unit_id);
-      if (!locationData) {
-        console.warn(
-          `⚠️ No location found for business unit ${product.business_unit_code}. Creating product without location.`,
-        );
-      }
+      // const locationData = businessUnitLocations.get(business_unit_id);
+      // if (!locationData) {
+      //   console.warn(
+      //     `⚠️ No location found for business unit ${product.business_unit_code}. Creating product without location.`,
+      //   );
+      // }
 
       // Check if product exists by name and business unit (since SKU is auto-generated)
       const existing = await prisma.product.findFirst({
@@ -282,13 +413,13 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
             name: product.name,
             description: product.description,
             short_description: product.short_description,
-            product_type: product.product_type,
-            status: product.status,
+            product_type: product.product_type as product_type,
+            status: product.status as product_status,
             base_price_card_id: basePriceCardId,
             is_tax_inclusive: product.is_tax_inclusive,
             business_unit_id,
-            ...(locationData?.location_id && { location_id: locationData.location_id }),
-            ...(locationData?.sub_location_id && { sub_location_id: locationData.sub_location_id }),
+            // ...(locationData?.location_id && { location_id: locationData.location_id }),
+            // ...(locationData?.sub_location_id && { sub_location_id: locationData.sub_location_id }),
             organization_id,
           },
         });
@@ -300,13 +431,13 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
             name: product.name,
             description: product.description,
             short_description: product.short_description,
-            product_type: product.product_type,
-            status: product.status,
+            product_type: product.product_type as product_type,
+            status: product.status as product_status,
             base_price_card_id: basePriceCardId,
             is_tax_inclusive: product.is_tax_inclusive,
             business_unit_id,
-            ...(locationData?.location_id && { location_id: locationData.location_id }),
-            ...(locationData?.sub_location_id && { sub_location_id: locationData.sub_location_id }),
+            // ...(locationData?.location_id && { location_id: locationData.location_id }),
+            // ...(locationData?.sub_location_id && { sub_location_id: locationData.sub_location_id }),
             organization_id,
           },
         });
@@ -332,7 +463,7 @@ async function seedProductMappers(
   // business_unit_ids: number[],
   productData: Array<{
     name: string;
-    category: string;
+    category: string | null;
     time_slots: string[];
     addons: string[];
     sale_channels: string[];
@@ -416,7 +547,7 @@ async function seedProductMappers(
       slug: true,
     },
   });
-  const categoryMap = new Map(categories.map((cat) => [cat.slug, cat.id]));
+  const categoryMap = new Map(categories.map(cat => [cat.slug, cat.id]));
 
   // Get addons
   const addons = await prisma.addon.findMany({
@@ -429,7 +560,7 @@ async function seedProductMappers(
       name: true,
     },
   });
-  const addonMap = new Map(addons.map((addon) => [addon.name, addon.id]));
+  const addonMap = new Map(addons.map(addon => [addon.name, addon.id]));
 
   // Get sale channels
   const saleChannels = await prisma.sale_channel.findMany({
@@ -441,7 +572,7 @@ async function seedProductMappers(
       code: true,
     },
   });
-  const saleChannelMap = new Map(saleChannels.map((sc) => [sc.code, sc.id]));
+  const saleChannelMap = new Map(saleChannels.map(sc => [sc.code, sc.id]));
 
   // Get price cards for product prices
   const priceCards = await prisma.price_card.findMany({
@@ -454,10 +585,10 @@ async function seedProductMappers(
       name: true,
     },
   });
-  const priceCardMap = new Map(priceCards.map((pc) => [pc.name, pc.id]));
+  const priceCardMap = new Map(priceCards.map(pc => [pc.name, pc.id]));
 
   // Create a map of product names to product data
-  const productDataMap = new Map(productData.map((pd) => [pd.name, pd]));
+  const productDataMap = new Map(productData.map(pd => [pd.name, pd]));
 
   let productTimeSlotCount = 0;
   let productCategoryCount = 0;
@@ -504,12 +635,8 @@ async function seedProductMappers(
       }
 
       // 2. Seed product_category
-      const categoryId = categoryMap.get(productInfo.category);
-      if (!categoryId) {
-        console.warn(
-          `⚠️  Category "${productInfo.category}" not found for product "${product.name}". Skipping category mapping.`,
-        );
-      } else {
+      const categoryId = productInfo.category ? categoryMap.get(productInfo.category) : null;
+      if (categoryId) {
         const existingProductCategory = await prisma.product_category.findFirst({
           where: {
             product_id: product.id,
@@ -617,7 +744,7 @@ if (require.main === module) {
         throw new Error('Business units must be seeded first.');
       }
 
-      const business_unit_ids = businessUnits.map((bu) => bu.id);
+      const business_unit_ids = businessUnits.map(bu => bu.id);
       await seedProducts(organization.id, business_unit_ids);
       console.log('Product seeding completed.');
     } catch (err) {
@@ -628,4 +755,3 @@ if (require.main === module) {
     }
   })();
 }
-

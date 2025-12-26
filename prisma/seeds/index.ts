@@ -158,7 +158,7 @@ async function runAllSeeds() {
     await seedSubLocations(location_ids);
     // console.log('done===>sub locations');
     // 6.5. Create time slots and mappers
-    await seedTimeSlots(business_unit_ids);
+    await seedTimeSlots(organization_id);
     // console.log('done===>time slots');
     // 6.6. Seed products
     await seedProducts(organization_id, business_unit_ids);
