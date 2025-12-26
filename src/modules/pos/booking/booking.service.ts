@@ -1656,11 +1656,7 @@ export class BookingService {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        // NOT: {
-        //   status: {
-        //     in: [reservation_status.CONVERTED, reservation_status.CANCELLED, reservation_status.EXPIRED],
-        //   },
-        // },
+
         status: reservation_status.ACTIVE,
         expires_at: {
           gte: currentDate,
@@ -1761,6 +1757,7 @@ export class BookingService {
     }
 
     let customerId = null;
+    let customerData: any = null;
     const existingCustomer = await prisma.customer.findFirst({
       where: {
         email: payload.email,
@@ -1778,8 +1775,10 @@ export class BookingService {
         },
       });
       customerId = newCustomer.id;
+      customerData = newCustomer;
     } else {
       customerId = existingCustomer.id;
+      customerData = existingCustomer;
     }
 
     const transaction = await prisma.transaction_master.create({
@@ -1804,6 +1803,9 @@ export class BookingService {
       where: { id: reservationId },
       data: {
         status: reservation_status.CONVERTED,
+        customer_name: customerData.name,
+        email: customerData.email,
+        phone: customerData.phone,
       },
     });
 
