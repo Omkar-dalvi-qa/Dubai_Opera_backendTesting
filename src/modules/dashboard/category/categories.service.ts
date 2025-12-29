@@ -256,15 +256,15 @@ export class CategoryService {
     }
 
     // Check if category is used in any products
-    const productCategoryCount = await prisma.product_category.count({
-      where: {
-        category_id: id,
-      },
-    });
+    // const productCategoryCount = await prisma.product_category.count({
+    //   where: {
+    //     category_id: id,
+    //   },
+    // });
 
-    if (productCategoryCount > 0) {
-      throw new Error('Cannot delete category as it is associated with products');
-    }
+    // if (productCategoryCount > 0) {
+    //   throw new Error('Cannot delete category as it is associated with products');
+    // }
 
     // Soft delete
     const deletedCategory = await prisma.category.update({

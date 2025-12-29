@@ -1,0 +1,88 @@
+import { prisma } from '../../../config/prisma';
+import { v4 as uuidv4 } from 'uuid';
+import { CreateTerminalPayload } from './terminal.types';
+
+export class TerminalService {
+  // register new terminal
+  async createTerminal(payload: CreateTerminalPayload) {
+    const uuid = uuidv4();
+
+    const terminal = await prisma.terminal.create({
+      data: {
+        name: `Terminal-${uuid.substring(0, 8)}`,
+        code: uuid,
+        terminal_type: 'POS',
+        is_active: false,
+        is_deleted: false,
+        status: 'PENDING',
+        mac_address: payload.mac_address,
+        ip_address: payload.ip_address,
+      },
+    });
+
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      status: terminal.status,
+    };
+  }
+
+  // get terminal verification status
+  async getTerminalVerificationStatus(terminal_code: string | undefined) {
+    if (!terminal_code) {
+      throw new Error('Terminal code is required');
+    }
+
+    const terminal = await prisma.terminal.findUnique({
+      where: {
+        code: terminal_code,
+        is_deleted: false,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal not found');
+    }
+
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      status: terminal.status,
+    };
+  }
+
+  //check alive
+  async checkTerminalAlive(terminal_code: string | undefined) {
+    if (!terminal_code) {
+      throw new Error('Terminal code is required');
+    }
+
+    const terminal = await prisma.terminal.findUnique({
+      where: {
+        code: terminal_code,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        code: true,
+        terminal_type: true,
+        is_active: true,
+        status: true,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal not found');
+    }
+
+    return {
+      id: terminal.id,
+      code: terminal.code,
+      terminal_type: terminal.terminal_type,
+      is_active: terminal.is_active,
+    };
+  }
+}

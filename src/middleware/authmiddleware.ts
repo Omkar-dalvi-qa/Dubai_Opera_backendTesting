@@ -3,8 +3,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
 import { checkUserDataScope } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
-
-
+// import { terminal_status } from '@prisma/client';
 
 export interface AuthenticatedRequest extends Request {
   user?: any;
@@ -86,6 +85,25 @@ export const verifyUserToken = async (
       return;
     }
 
+    // if (user.is_pos_user) {
+    //   const { terminal_code } = req.query;
+    //   if (!terminal_code) {
+    //     res.unauthorized('Terminal code is required');
+    //     return;
+    //   }
+    //   const terminal = await prisma.terminal.findFirst({
+    //     where: {
+    //       code: terminal_code as string,
+    //       is_deleted: false,
+    //       is_active: true,
+    //       status: terminal_status.APPROVED,
+    //     },
+    //   });
+    //   if (!terminal) {
+    //     res.unauthorized('This Terminal is not approved. Contact administrator');
+    //     return;
+    //   }
+    // }
 
     req.user = { ...user, data_scope: userDataScope, token_record: tokenRecord };
     next();

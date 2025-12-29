@@ -96,32 +96,585 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 };
 
 export class BookingService {
+
+  //DON'T REMOVE THIS COMMENTED CODE - FOR REFERENCE ONLY
+  // async upsertReservation(
+  //   user: AuthenticatedRequest['user'] | null,
+  //   data: UpsertReservationPayload,
+  // ): Promise<any> {
+  //   const currentDate = new Date();
+  //   const organization = user?.data_scope?.organization;
+  //   const terminal_id = user?.token_record?.terminal_id;
+  //   // if (!terminal_id) {
+  //   //   throw new Error('Terminal not assigned to the user');
+  //   // }
+
+  //   const transaction = await prisma.$transaction(async tx => {
+  //     let final_reservation_id = null;
+  //     let expire_date = null;
+
+  //     let sub_total = 0;
+  //     let tax_amount = 0;
+  //     let discount_amount = 0;
+  //     let grand_total = 0;
+
+  //     if (data.reservation_id) {
+  //       // if reservation id is provided, update the reservation
+  //       const existingReservation = await tx.reservation.findFirst({
+  //         where: {
+  //           id: Number(data.reservation_id),
+  //           is_deleted: false,
+  //           is_active: true,
+  //           expires_at: {
+  //             gt: currentDate,
+  //           },
+  //         },
+  //       });
+
+  //       if (!existingReservation) {
+  //         throw new Error('Reservation not found or expired');
+  //       }
+
+  //       final_reservation_id = existingReservation.id;
+  //       expire_date = existingReservation.expires_at;
+  //     } else {
+  //       // if reservation id is not provided, create a new reservation
+  //       // For external distributors, organization may come from business unit
+  //       let orgRecord = null;
+  //       if (organization) {
+  //         orgRecord = await tx.organization.findFirst({
+  //           where: {
+  //             id: organization,
+  //             is_deleted: false,
+  //             is_active: true,
+  //           },
+  //           select: {
+  //             reservation_expire_duration_mins: true,
+  //           },
+  //         });
+
+  //         if (!orgRecord) {
+  //           throw new Error('Organization not found');
+  //         }
+  //       } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+  //         // For external distributors, get organization from distributor's business unit
+  //         const distributor = await tx.distributor.findFirst({
+  //           where: {
+  //             id: data.external_distributor_id,
+  //             is_deleted: false,
+  //           },
+  //           include: {
+  //             settings: {
+  //               take: 1,
+  //               where: { is_deleted: false },
+  //             },
+  //           },
+  //         });
+
+  //         if (distributor?.settings?.[0]?.business_unit_id) {
+  //           const businessUnit = await tx.business_unit.findFirst({
+  //             where: {
+  //               id: distributor.settings[0].business_unit_id,
+  //               is_deleted: false,
+  //             },
+  //             select: {
+  //               organization_id: true,
+  //             },
+  //           });
+
+  //           if (businessUnit?.organization_id) {
+  //             orgRecord = await tx.organization.findFirst({
+  //               where: {
+  //                 id: businessUnit.organization_id,
+  //                 is_deleted: false,
+  //                 is_active: true,
+  //               },
+  //               select: {
+  //                 reservation_expire_duration_mins: true,
+  //               },
+  //             });
+  //           }
+  //         }
+  //       }
+
+  //       if (!orgRecord) {
+  //         throw new Error('Organization not found');
+  //       }
+
+  //       const newReservation = await tx.reservation.create({
+  //         data: {
+  //           terminal_id: terminal_id,
+  //           customer_name: data.customer_name,
+  //           email: data.email,
+  //           phone: data.phone,
+  //           expires_at: new Date(
+  //             currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+  //           ),
+  //           user_id: user?.id ?? null,
+  //           source: data.source ?? 'DIRECT',
+  //           external_distributor_id: data.external_distributor_id ?? null,
+  //         },
+  //       });
+
+  //       final_reservation_id = newReservation.id;
+  //       expire_date = newReservation.expires_at;
+  //     }
+
+  //     const taxesSummary: {
+  //       reservation_item_tax_id: number;
+  //       tax_name: string;
+  //       tax_amount: number;
+  //     }[] = [];
+
+  //     if (data.reservation_items && data.reservation_items.length > 0) {
+  //       for (const item of data.reservation_items) {
+  //         const { unit_price, venue, is_tax_inclusive } = await getPrice(
+  //           item.schedule_id ?? 0,
+  //           item.ticket_class.id,
+  //           item.ticket_type.id,
+  //         );
+
+  //         item.price = unit_price ?? 0;
+
+  //         // console.log('unit_price', unit_price);
+  //         // console.log('venue', venue);
+  //         // console.log('is_tax_inclusive', is_tax_inclusive);
+
+  //         // Fetch schedule with date and time_slot_range (start_time, end_time)
+  //         let scheduleDate: Date | null = null;
+  //         let scheduleStartTime: Date | null = null;
+  //         let scheduleEndTime: Date | null = null;
+
+  //         if (item.schedule_id) {
+  //           const schedule = await tx.schedule.findFirst({
+  //             where: {
+  //               id: item.schedule_id,
+  //               is_active: true,
+  //             },
+  //             select: {
+  //               date: true,
+  //               product_time_slot: {
+  //                 select: {
+  //                   time_slot_range: {
+  //                     select: {
+  //                       start_time: true,
+  //                       end_time: true,
+  //                     },
+  //                   },
+  //                 },
+  //               },
+  //             },
+  //           });
+
+  //           if (schedule) {
+  //             scheduleDate = schedule.date;
+  //             scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
+  //             scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+  //           }
+  //         }
+
+  //         let taxesArr: {
+  //           tax_type_id: number;
+  //           tax_type: string;
+  //           tax_value: number;
+  //           tax_name: string;
+  //           tax_amount?: number;
+  //         }[] = [];
+
+  //         // if the product is not tax inclusive, get the taxes for the venue
+  //         if (!is_tax_inclusive) {
+  //           if (!venue?.id || !venue?.type) {
+  //             throw new Error('Product venue not found');
+  //           }
+  //           switch (venue?.type) {
+  //             case VenueType.BUSINESS_UNIT: {
+  //               const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
+  //                 where: {
+  //                   business_unit_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = businessUnitTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('businessUnitTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //             case VenueType.LOCATION: {
+  //               const locationTaxes = await tx.location_tax_type.findMany({
+  //                 where: {
+  //                   location_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = locationTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('locationTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //             case VenueType.SUB_LOCATION: {
+  //               const subLocationTaxes = await tx.sub_location_tax_type.findMany({
+  //                 where: {
+  //                   sub_location_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = subLocationTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('subLocationTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //           }
+  //         }
+
+  //         let addonPrices: {
+  //           addon_id: number;
+  //           price: number;
+  //           quantity: number;
+  //         }[] = [];
+
+  //         if (item.selected_addons && item.selected_addons.length > 0) {
+  //           const addonIds = item.selected_addons.map(addon => addon.id);
+  //           const addons = await tx.addon.findMany({
+  //             where: {
+  //               id: {
+  //                 in: addonIds.map(Number),
+  //               },
+  //             },
+  //           });
+
+  //           addonPrices = addons.map(addon => ({
+  //             addon_id: addon.id,
+  //             price: Number(addon.price),
+  //             quantity: item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0,
+  //           }));
+
+  //           console.log('addonPrices', addonPrices);
+  //         }
+
+  //         const totalAddonsPrice = addonPrices.reduce(
+  //           (acc, addon) => acc + addon.price * addon.quantity,
+  //           0,
+  //         );
+
+  //         console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
+
+  //         const taxableAmount = unit_price * item.quantity + totalAddonsPrice;
+
+  //         // calculate the tax amount for each tax
+  //         if (taxesArr.length > 0) {
+  //           for (const tax of taxesArr) {
+  //             const taxAmount =
+  //               tax.tax_type === TaxType.PERCENTAGE
+  //                 ? (tax.tax_value / 100) * taxableAmount
+  //                 : tax.tax_value;
+
+  //             tax.tax_amount = taxAmount;
+  //           }
+  //         }
+
+  //         console.log('taxesArr after calculation', taxesArr);
+
+  //         const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
+
+  //         // calculate the total price of the item
+  //         const totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
+
+  //         console.log('totalPrice', totalPrice, typeof totalPrice);
+
+  //         // upsert the reservation item
+  //         const reservationItem = await tx.reservation_item.upsert({
+  //           where: {
+  //             reservation_item_unique: {
+  //               reservation_id: final_reservation_id,
+  //               schedule_id: item.schedule_id ?? 0,
+  //               product_id: item.product_id,
+  //               ticket_class_id: item.ticket_class.id,
+  //               ticket_type_id: item.ticket_type.id,
+  //             },
+  //           },
+  //           update: {
+  //             quantity: item.quantity,
+  //             unit_price: unit_price,
+  //             total_price: totalPrice,
+  //             tax_amount: totalTaxAmount,
+  //             is_deleted: item.is_deleted,
+  //             addon_amount: totalAddonsPrice,
+  //             date: scheduleDate,
+  //             start_time: scheduleStartTime,
+  //             end_time: scheduleEndTime,
+  //           },
+  //           create: {
+  //             reservation_id: final_reservation_id,
+  //             schedule_id: item.schedule_id ?? 0,
+  //             product_id: item.product_id,
+  //             ticket_class_id: item.ticket_class.id,
+  //             ticket_type_id: item.ticket_type.id,
+  //             quantity: item.quantity,
+  //             unit_price: unit_price,
+  //             total_price: totalPrice,
+  //             tax_amount: totalTaxAmount,
+  //             is_deleted: item.is_deleted,
+  //             addon_amount: totalAddonsPrice,
+  //             date: scheduleDate,
+  //             start_time: scheduleStartTime,
+  //             end_time: scheduleEndTime,
+  //           },
+  //           select: {
+  //             id: true,
+  //           },
+  //         });
+
+  //         // if there are taxes, upsert the taxes for the reservation item
+  //         if (taxesArr.length > 0 && !is_tax_inclusive) {
+  //           for (const tax of taxesArr) {
+  //             // update tax amount in reservation item
+  //             const updatedTax = await tx.reservation_item_tax.upsert({
+  //               where: {
+  //                 reservation_item_tax_unique: {
+  //                   reservation_item_id: reservationItem.id,
+  //                   tax_type_id: tax.tax_type_id,
+  //                 },
+  //               },
+  //               create: {
+  //                 reservation_id: final_reservation_id,
+  //                 reservation_item_id: reservationItem.id,
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_nature: tax.tax_type as TaxType,
+  //                 tax_value: tax.tax_value,
+  //                 tax_amount: tax.tax_amount,
+  //               },
+  //               update: {
+  //                 reservation_id: final_reservation_id,
+  //                 tax_nature: tax.tax_type as TaxType,
+  //                 tax_value: tax.tax_value,
+  //                 is_active: true,
+  //                 is_deleted: false,
+  //                 tax_amount: tax.tax_amount,
+  //               },
+  //               select: {
+  //                 id: true,
+  //                 tax_type_id: true,
+  //                 tax_value: true,
+  //                 tax_amount: true,
+  //               },
+  //             });
+
+  //             taxesSummary.push({
+  //               reservation_item_tax_id: updatedTax.id,
+  //               tax_name:
+  //                 tax.tax_name + ' - ' + tax.tax_value + (tax.tax_type === 'PERCENTAGE' ? '%' : ''),
+  //               tax_amount: Number(updatedTax.tax_amount ?? 0),
+  //             });
+
+  //             // remove other taxes for this reservation item
+  //             await tx.reservation_item_tax.updateMany({
+  //               where: {
+  //                 reservation_item_id: reservationItem.id,
+  //                 tax_type_id: {
+  //                   not: tax.tax_type_id,
+  //                 },
+  //               },
+  //               data: {
+  //                 is_active: false,
+  //                 is_deleted: true,
+  //               },
+  //             });
+  //           }
+  //         }
+
+  //         // if there are addons, upsert the addons for the reservation item
+  //         if (addonPrices.length > 0) {
+  //           for (const addon of addonPrices) {
+  //             await tx.reservation_item_addons.upsert({
+  //               where: {
+  //                 reservation_item_addons_unique: {
+  //                   reservation_item_id: reservationItem.id,
+  //                   addon_id: addon.addon_id,
+  //                 },
+  //               },
+  //               create: {
+  //                 product_id: item.product_id,
+  //                 reservation_id: final_reservation_id,
+  //                 reservation_item_id: reservationItem.id,
+  //                 addon_id: addon.addon_id,
+  //                 unit_price: addon.price,
+  //                 quantity: addon.quantity,
+  //                 total_price: addon.price * addon.quantity,
+  //               },
+  //               update: {
+  //                 reservation_id: final_reservation_id,
+  //                 addon_id: addon.addon_id,
+  //                 unit_price: addon.price,
+  //                 quantity: addon.quantity,
+  //                 total_price: addon.price * addon.quantity,
+  //               },
+  //             });
+  //           }
+  //         }
+  //       }
+
+  //       // get the reservation items
+  //       const finalReservationItems = await tx.reservation_item.findMany({
+  //         where: {
+  //           reservation_id: final_reservation_id,
+  //           is_deleted: false,
+  //           is_active: true,
+  //         },
+  //         select: {
+  //           quantity: true,
+  //           unit_price: true,
+  //           tax_amount: true,
+  //           total_price: true,
+  //           addon_amount: true,
+  //         },
+  //       });
+
+  //       // calculate the sub total of the reservation
+  //       sub_total = finalReservationItems.reduce(
+  //         (acc, item) =>
+  //           acc +
+  //           (item.unit_price
+  //             ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount)
+  //             : 0),
+  //         0,
+  //       );
+
+  //       // calculate the tax amount of the reservation
+  //       tax_amount = finalReservationItems.reduce(
+  //         (acc, item) => acc + (item.tax_amount ? Number(item.tax_amount) : 0),
+  //         0,
+  //       );
+
+  //       // calculate the discount amount of the reservation
+  //       discount_amount = 0;
+
+  //       // calculate the grand total of the reservation
+  //       grand_total = sub_total + tax_amount - discount_amount;
+
+  //       // Update reservation with calculated totals
+  //       await tx.reservation.update({
+  //         where: {
+  //           id: final_reservation_id,
+  //         },
+  //         data: {
+  //           customer_name: data.customer_name,
+  //           email: data.email,
+  //           phone: data.phone,
+  //           user_id: user?.id ?? null,
+  //           source: data.source ?? 'DIRECT',
+  //           external_distributor_id: data.external_distributor_id ?? null,
+  //           sub_total: sub_total,
+  //           tax_amount: tax_amount,
+  //           discount_amount: discount_amount,
+  //           grand_total: grand_total,
+  //         },
+  //       });
+  //     }
+
+  //     return {
+  //       reservation_id: final_reservation_id,
+  //       expiry_time: expire_date,
+  //       reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
+  //       summary: {
+  //         sub_total: sub_total,
+  //         taxes: taxesSummary,
+  //         discounts: [],
+  //         grand_total: grand_total,
+  //       },
+  //     };
+  //   });
+
+  //   return transaction;
+  // }
+
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
   ): Promise<any> {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
+    const terminal_id = user?.token_record?.terminal_id;
 
-    const transaction = await prisma.$transaction(async tx => {
-      let final_reservation_id = null;
-      let expire_date = null;
+    return prisma.$transaction(async tx => {
+      let final_reservation_id: number;
+      let expire_date: Date | null = null;
 
       let sub_total = 0;
       let tax_amount = 0;
       let discount_amount = 0;
       let grand_total = 0;
 
+      /* ------------------------------------------------------------------ */
+      /* RESERVATION CREATE / FETCH                                          */
+      /* ------------------------------------------------------------------ */
+
       if (data.reservation_id) {
-        // if reservation id is provided, update the reservation
         const existingReservation = await tx.reservation.findFirst({
           where: {
             id: Number(data.reservation_id),
             is_deleted: false,
             is_active: true,
-            expires_at: {
-              gt: currentDate,
-            },
+            expires_at: { gt: currentDate },
           },
         });
 
@@ -132,31 +685,16 @@ export class BookingService {
         final_reservation_id = existingReservation.id;
         expire_date = existingReservation.expires_at;
       } else {
-        // if reservation id is not provided, create a new reservation
-        // For external distributors, organization may come from business unit
         let orgRecord = null;
+
         if (organization) {
           orgRecord = await tx.organization.findFirst({
-            where: {
-              id: organization,
-              is_deleted: false,
-              is_active: true,
-            },
-            select: {
-              reservation_expire_duration_mins: true,
-            },
+            where: { id: organization, is_deleted: false, is_active: true },
+            select: { reservation_expire_duration_mins: true },
           });
-
-          if (!orgRecord) {
-            throw new Error('Organization not found');
-          }
         } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
-          // For external distributors, get organization from distributor's business unit
           const distributor = await tx.distributor.findFirst({
-            where: {
-              id: data.external_distributor_id,
-              is_deleted: false,
-            },
+            where: { id: data.external_distributor_id, is_deleted: false },
             include: {
               settings: {
                 take: 1,
@@ -165,38 +703,31 @@ export class BookingService {
             },
           });
 
-          if (distributor?.settings?.[0]?.business_unit_id) {
-            const businessUnit = await tx.business_unit.findFirst({
-              where: {
-                id: distributor.settings[0].business_unit_id,
-                is_deleted: false,
-              },
-              select: {
-                organization_id: true,
-              },
+          const buId = distributor?.settings?.[0]?.business_unit_id;
+          if (buId) {
+            const bu = await tx.business_unit.findFirst({
+              where: { id: buId, is_deleted: false },
+              select: { organization_id: true },
             });
 
-            if (businessUnit?.organization_id) {
+            if (bu?.organization_id) {
               orgRecord = await tx.organization.findFirst({
                 where: {
-                  id: businessUnit.organization_id,
+                  id: bu.organization_id,
                   is_deleted: false,
                   is_active: true,
                 },
-                select: {
-                  reservation_expire_duration_mins: true,
-                },
+                select: { reservation_expire_duration_mins: true },
               });
             }
           }
         }
 
-        if (!orgRecord) {
-          throw new Error('Organization not found');
-        }
+        if (!orgRecord) throw new Error('Organization not found');
 
         const newReservation = await tx.reservation.create({
           data: {
+            terminal_id,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
@@ -213,13 +744,17 @@ export class BookingService {
         expire_date = newReservation.expires_at;
       }
 
+      /* ------------------------------------------------------------------ */
+      /* ITEMS PROCESSING                                                    */
+      /* ------------------------------------------------------------------ */
+
       const taxesSummary: {
         reservation_item_tax_id: number;
         tax_name: string;
         tax_amount: number;
       }[] = [];
 
-      if (data.reservation_items && data.reservation_items.length > 0) {
+      if (data.reservation_items?.length) {
         for (const item of data.reservation_items) {
           const { unit_price, venue, is_tax_inclusive } = await getPrice(
             item.schedule_id ?? 0,
@@ -227,197 +762,207 @@ export class BookingService {
             item.ticket_type.id,
           );
 
-          item.price = unit_price ?? 0;
+          const baseItemPrice = (unit_price ?? 0) * item.quantity;
 
-          // console.log('unit_price', unit_price);
-          // console.log('venue', venue);
-          // console.log('is_tax_inclusive', is_tax_inclusive);
+          /* ------------------- Schedule Info ------------------- */
+
+          let scheduleDate = null;
+          let scheduleStartTime = null;
+          let scheduleEndTime = null;
+
+          if (item.schedule_id) {
+            const schedule = await tx.schedule.findFirst({
+              where: { id: item.schedule_id, is_active: true },
+              select: {
+                date: true,
+                product_time_slot: {
+                  select: {
+                    time_slot_range: {
+                      select: { start_time: true, end_time: true },
+                    },
+                  },
+                },
+              },
+            });
+
+            if (schedule) {
+              scheduleDate = schedule.date;
+              scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
+              scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+            }
+          }
+
+          /* ------------------- Taxes ------------------- */
+
+          if (!venue?.id || !venue?.type) {
+            throw new Error('Product venue not found');
+          }
 
           let taxesArr: {
             tax_type_id: number;
-            tax_type: string;
+            tax_type: TaxType;
             tax_value: number;
             tax_name: string;
             tax_amount?: number;
           }[] = [];
 
-          // if the product is not tax inclusive, get the taxes for the venue
-          if (!is_tax_inclusive) {
-            if (!venue?.id || !venue?.type) {
-              throw new Error('Product venue not found');
+          switch (venue?.type) {
+            case VenueType.BUSINESS_UNIT: {
+              const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
+                where: {
+                  business_unit_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
+                    },
+                  },
+                },
+              });
+
+              const taxes = businessUnitTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
+
+              console.log('businessUnitTaxes', taxes);
+
+              taxesArr = taxes;
+
+              break;
             }
-            switch (venue?.type) {
-              case VenueType.BUSINESS_UNIT: {
-                const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
-                  where: {
-                    business_unit_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
+            case VenueType.LOCATION: {
+              const locationTaxes = await tx.location_tax_type.findMany({
+                where: {
+                  location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
                     },
                   },
-                });
+                },
+              });
 
-                const taxes = businessUnitTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
+              const taxes = locationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
 
-                console.log('businessUnitTaxes', taxes);
+              console.log('locationTaxes', taxes);
 
-                taxesArr = taxes;
+              taxesArr = taxes;
 
-                break;
-              }
-              case VenueType.LOCATION: {
-                const locationTaxes = await tx.location_tax_type.findMany({
-                  where: {
-                    location_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
+              break;
+            }
+            case VenueType.SUB_LOCATION: {
+              const subLocationTaxes = await tx.sub_location_tax_type.findMany({
+                where: {
+                  sub_location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
                     },
                   },
-                });
+                },
+              });
 
-                const taxes = locationTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
+              const taxes = subLocationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
 
-                console.log('locationTaxes', taxes);
+              console.log('subLocationTaxes', taxes);
 
-                taxesArr = taxes;
+              taxesArr = taxes;
 
-                break;
-              }
-              case VenueType.SUB_LOCATION: {
-                const subLocationTaxes = await tx.sub_location_tax_type.findMany({
-                  where: {
-                    sub_location_id: venue.id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    tax_type_id: true,
-                    tax_type: {
-                      select: {
-                        type: true,
-                        value: true,
-                        name: true,
-                      },
-                    },
-                  },
-                });
-
-                const taxes = subLocationTaxes.map((tax: any) => ({
-                  tax_type_id: tax.tax_type_id,
-                  tax_type: tax.tax_type.type,
-                  tax_value: tax.tax_type.value,
-                  tax_name: tax.tax_type.name,
-                }));
-
-                console.log('subLocationTaxes', taxes);
-
-                taxesArr = taxes;
-
-                break;
-              }
+              break;
             }
           }
 
-          // console.log('taxesArr', taxesArr);
-          // let addonsArr: {
-          //   addon_id: string;
-          //   quantity: number;
+          /* ------------------- Addons ------------------- */
 
-          // }[] = [];
+          let addonAmount = 0;
 
-          let addonPrices: {
-            addon_id: number;
-            price: number;
-            quantity: number;
-          }[] = [];
-
-          if (item.selected_addons && item.selected_addons.length > 0) {
-            const addonIds = item.selected_addons.map(addon => addon.id);
+          if (item.selected_addons?.length) {
             const addons = await tx.addon.findMany({
-              where: {
-                id: {
-                  in: addonIds.map(Number),
-                },
-              },
+              where: { id: { in: item.selected_addons.map(a => a.id) } },
             });
 
-            addonPrices = addons.map(addon => ({
-              addon_id: addon.id,
-              price: Number(addon.price),
-              quantity: item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0,
-            }));
-
-            console.log('addonPrices', addonPrices);
-
-            // for (const addon of item.selected_addons) {
-
-            //   addonsArr.push({
-            //     addon_id: addon.id,
-            //     quantity: addon.quantity,
-            //     addon_price: addon.price
-            //   });
-            // }
+            addonAmount = addons.reduce((sum, addon) => {
+              const qty = item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0;
+              return sum + Number(addon.price) * qty;
+            }, 0);
           }
 
-          const totalAddonsPrice = addonPrices.reduce(
-            (acc, addon) => acc + addon.price * addon.quantity,
-            0,
-          );
+          /* ------------------- TAX CALCULATION ------------------- */
 
-          console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
+          let taxableAmount = baseItemPrice + addonAmount;
+          let totalTaxAmount = 0;
+          let totalPrice = 0;
 
-          const taxableAmount = unit_price * item.quantity + totalAddonsPrice;
+          if (is_tax_inclusive) {
+            const percentageTaxes = taxesArr.filter(t => t.tax_type === TaxType.PERCENTAGE);
+            const fixedTaxes = taxesArr.filter(t => t.tax_type === TaxType.FIXED);
 
-          // calculate the tax amount for each tax
-          if (taxesArr.length > 0) {
+            const totalPercent = percentageTaxes.reduce((a, t) => a + t.tax_value, 0);
+            const totalFixed = fixedTaxes.reduce((a, t) => a + t.tax_value, 0);
+
+            const baseAmount =
+              totalPercent > 0
+                ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+                : taxableAmount - totalFixed;
+
+            taxableAmount = baseAmount;
+
             for (const tax of taxesArr) {
-              const taxAmount =
+              tax.tax_amount =
+                tax.tax_type === TaxType.PERCENTAGE
+                  ? (tax.tax_value / 100) * baseAmount
+                  : tax.tax_value;
+            }
+
+            totalTaxAmount = taxesArr.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+            totalPrice = baseAmount + totalTaxAmount;
+          } else {
+            for (const tax of taxesArr) {
+              tax.tax_amount =
                 tax.tax_type === TaxType.PERCENTAGE
                   ? (tax.tax_value / 100) * taxableAmount
                   : tax.tax_value;
-
-              tax.tax_amount = taxAmount;
             }
+
+            totalTaxAmount = taxesArr.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+            totalPrice = taxableAmount + totalTaxAmount;
           }
 
-          console.log('taxesArr after calculation', taxesArr);
+          /* ------------------- UPSERT ITEM ------------------- */
 
-          const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
-
-          // calculate the total price of the item
-          const totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
-
-          console.log('totalPrice', totalPrice, typeof totalPrice);
-
-          // upsert the reservation item
           const reservationItem = await tx.reservation_item.upsert({
             where: {
               reservation_item_unique: {
@@ -430,11 +975,15 @@ export class BookingService {
             },
             update: {
               quantity: item.quantity,
-              unit_price: unit_price,
+              unit_price,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
+              addon_amount: addonAmount,
+              date: scheduleDate,
+              start_time: scheduleStartTime,
+              end_time: scheduleEndTime,
               is_deleted: item.is_deleted,
-              addon_amount: totalAddonsPrice,
+              is_tax_exclusive: !is_tax_inclusive,
             },
             create: {
               reservation_id: final_reservation_id,
@@ -443,179 +992,110 @@ export class BookingService {
               ticket_class_id: item.ticket_class.id,
               ticket_type_id: item.ticket_type.id,
               quantity: item.quantity,
-              unit_price: unit_price,
+              unit_price,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
+              addon_amount: addonAmount,
+              date: scheduleDate,
+              start_time: scheduleStartTime,
+              end_time: scheduleEndTime,
               is_deleted: item.is_deleted,
-              addon_amount: totalAddonsPrice,
+              is_tax_exclusive: !is_tax_inclusive,
             },
-            select: {
-              id: true,
-            },
+            select: { id: true },
           });
 
-          // if there are taxes, upsert the taxes for the reservation item
-          if (taxesArr.length > 0 && !is_tax_inclusive) {
-            for (const tax of taxesArr) {
-              // update tax amount in reservation item
-              const updatedTax = await tx.reservation_item_tax.upsert({
-                where: {
-                  reservation_item_tax_unique: {
-                    reservation_item_id: reservationItem.id,
-                    tax_type_id: tax.tax_type_id,
-                  },
-                },
-                create: {
-                  reservation_id: final_reservation_id,
+          /* ------------------- ITEM TAX UPSERT ------------------- */
+
+          for (const tax of taxesArr) {
+            const savedTax = await tx.reservation_item_tax.upsert({
+              where: {
+                reservation_item_tax_unique: {
                   reservation_item_id: reservationItem.id,
                   tax_type_id: tax.tax_type_id,
-                  tax_nature: tax.tax_type as TaxType,
-                  tax_value: tax.tax_value,
-                  tax_amount: tax.tax_amount,
                 },
-                update: {
-                  reservation_id: final_reservation_id,
-                  tax_nature: tax.tax_type as TaxType,
-                  tax_value: tax.tax_value,
-                  is_active: true,
-                  is_deleted: false,
-                  tax_amount: tax.tax_amount,
-                },
-                select: {
-                  id: true,
-                  tax_type_id: true,
-                  tax_value: true,
-                  tax_amount: true,
-                },
-              });
+              },
+              create: {
+                reservation_id: final_reservation_id,
+                reservation_item_id: reservationItem.id,
+                tax_type_id: tax.tax_type_id,
+                tax_nature: tax.tax_type,
+                tax_value: tax.tax_value,
+                tax_amount: tax.tax_amount,
+              },
+              update: {
+                tax_value: tax.tax_value,
+                tax_amount: tax.tax_amount,
+                is_active: true,
+                is_deleted: false,
+              },
+            });
 
-              taxesSummary.push({
-                reservation_item_tax_id: updatedTax.id,
-                tax_name:
-                  tax.tax_name + ' - ' + tax.tax_value + (tax.tax_type === 'PERCENTAGE' ? '%' : ''),
-                tax_amount: Number(updatedTax.tax_amount ?? 0),
-              });
-
-              // remove other taxes for this reservation item
-              await tx.reservation_item_tax.updateMany({
-                where: {
-                  reservation_item_id: reservationItem.id,
-                  tax_type_id: {
-                    not: tax.tax_type_id,
-                  },
-                },
-                data: {
-                  is_active: false,
-                  is_deleted: true,
-                },
-              });
-            }
-          }
-
-          // if there are addons, upsert the addons for the reservation item
-          if (addonPrices.length > 0) {
-            for (const addon of addonPrices) {
-              await tx.reservation_item_addons.upsert({
-                where: {
-                  reservation_item_addons_unique: {
-                    reservation_item_id: reservationItem.id,
-                    addon_id: addon.addon_id,
-                  },
-                },
-                create: {
-                  product_id: item.product_id,
-                  reservation_id: final_reservation_id,
-                  reservation_item_id: reservationItem.id,
-                  addon_id: addon.addon_id,
-                  unit_price: addon.price,
-                  quantity: addon.quantity,
-                  total_price: addon.price * addon.quantity,
-                },
-                update: {
-                  reservation_id: final_reservation_id,
-                  addon_id: addon.addon_id,
-                  unit_price: addon.price,
-                  quantity: addon.quantity,
-                  total_price: addon.price * addon.quantity,
-                },
-              });
-            }
+            taxesSummary.push({
+              reservation_item_tax_id: savedTax.id,
+              tax_name:
+                tax.tax_name +
+                ' ' +
+                tax.tax_value +
+                (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
+              tax_amount: Number(savedTax.tax_amount ?? 0),
+            });
           }
         }
-
-        // get the reservation items
-        const finalReservationItems = await tx.reservation_item.findMany({
-          where: {
-            reservation_id: final_reservation_id,
-            is_deleted: false,
-            is_active: true,
-          },
-          select: {
-            quantity: true,
-            unit_price: true,
-            tax_amount: true,
-            total_price: true,
-            addon_amount: true,
-          },
-        });
-
-        // calculate the sub total of the reservation
-        sub_total = finalReservationItems.reduce(
-          (acc, item) =>
-            acc +
-            (item.unit_price
-              ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount)
-              : 0),
-          0,
-        );
-
-        // calculate the tax amount of the reservation
-        tax_amount = finalReservationItems.reduce(
-          (acc, item) => acc + (item.tax_amount ? Number(item.tax_amount) : 0),
-          0,
-        );
-
-        // calculate the discount amount of the reservation
-        discount_amount = 0;
-
-        // calculate the grand total of the reservation
-        grand_total = sub_total + tax_amount - discount_amount;
-
-        // Update reservation with calculated totals
-        await tx.reservation.update({
-          where: {
-            id: final_reservation_id,
-          },
-          data: {
-            customer_name: data.customer_name,
-            email: data.email,
-            phone: data.phone,
-            user_id: user?.id ?? null,
-            source: data.source ?? 'DIRECT',
-            external_distributor_id: data.external_distributor_id ?? null,
-            sub_total: sub_total,
-            tax_amount: tax_amount,
-            discount_amount: discount_amount,
-            grand_total: grand_total,
-          },
-        });
       }
+
+      /* ------------------------------------------------------------------ */
+      /* FINAL TOTALS                                                        */
+      /* ------------------------------------------------------------------ */
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: final_reservation_id, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+
+      sub_total = finalItems.reduce((acc, item) => {
+        const base =
+          Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+
+        return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
+      }, 0);
+
+      tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
+
+      discount_amount = 0;
+      grand_total = sub_total + tax_amount - discount_amount;
+
+      await tx.reservation.update({
+        where: { id: final_reservation_id },
+        data: {
+          sub_total,
+          tax_amount,
+          discount_amount,
+          grand_total,
+        },
+      });
 
       return {
         reservation_id: final_reservation_id,
         expiry_time: expire_date,
         reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
-          sub_total: sub_total,
+          sub_total,
           taxes: taxesSummary,
           discounts: [],
-          grand_total: grand_total,
+          grand_total,
         },
       };
     });
-
-    return transaction;
   }
+
+  
 
   async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
     const currentDate = new Date();
@@ -727,12 +1207,17 @@ export class BookingService {
     payload: CreateTransactionPayload,
   ): Promise<any> {
     const currentDate = new Date();
-    const { currency_id } = user.token_record;
+    const { currency_id, terminal_id } = user.token_record;
+    // if (!terminal_id) {
+    //   throw new Error('Terminal not assigned to the user');
+    // }
     const existingReservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
         is_deleted: false,
         is_active: true,
+
+        status: reservation_status.ACTIVE,
         expires_at: {
           gte: currentDate,
         },
@@ -832,6 +1317,7 @@ export class BookingService {
     }
 
     let customerId = null;
+    let customerData: any = null;
     const existingCustomer = await prisma.customer.findFirst({
       where: {
         email: payload.email,
@@ -849,8 +1335,10 @@ export class BookingService {
         },
       });
       customerId = newCustomer.id;
+      customerData = newCustomer;
     } else {
       customerId = existingCustomer.id;
+      customerData = existingCustomer;
     }
 
     const transaction = await prisma.transaction_master.create({
@@ -859,7 +1347,7 @@ export class BookingService {
         user_id: user.id,
         customer_id: customerId,
         payment_mode_id: payload.payment_mode_id,
-        terminal_id: payload.terminal_id,
+        terminal_id: terminal_id,
         currency_id: currency_id,
         sub_total: existingReservation.sub_total,
         tax_amount: existingReservation.tax_amount,
@@ -875,6 +1363,9 @@ export class BookingService {
       where: { id: reservationId },
       data: {
         status: reservation_status.CONVERTED,
+        customer_name: customerData.name,
+        email: customerData.email,
+        phone: customerData.phone,
       },
     });
 
@@ -893,6 +1384,7 @@ export class BookingService {
         tax_amount: true,
         discount_amount: true,
         grand_total: true,
+        payment_status: true,
         customer: {
           select: {
             name: true,
@@ -954,6 +1446,7 @@ export class BookingService {
     const transformedTransaction = {
       customer: existingTransaction.customer,
       payment_mode: existingTransaction.payment_mode?.name,
+      payment_status: existingTransaction.payment_status,
       sub_total: existingTransaction.sub_total,
       tax_amount: existingTransaction.tax_amount,
       discount_amount: existingTransaction.discount_amount,
@@ -1223,6 +1716,7 @@ export class BookingService {
     };
   }
 
+  // to get reservation by id (use case: to get reservation which is on hold)
   async getReservationById(reservationId: number): Promise<any> {
     const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({

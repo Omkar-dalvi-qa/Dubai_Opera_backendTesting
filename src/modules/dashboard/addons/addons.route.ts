@@ -14,6 +14,7 @@ const addonController = new AddonController();
 
 const router = Router();
 
+// Addon routes
 router.get(
   '/',
   verifyUserToken,
@@ -61,4 +62,3 @@ router.delete(
 );
 
 export default router;
-

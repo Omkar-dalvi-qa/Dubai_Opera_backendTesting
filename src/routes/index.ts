@@ -7,6 +7,7 @@ import authRoutes from '@/modules/auth/auth.route';
 import loyaltyRoutes from '@/modules/loyalty/index';
 import externalRoutes from '@/modules/external/external.route';
 import reportRoutes from '@/modules/report/report.route';
+import testRoutes from '@/modules/test/test.route';
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use('/report', reportRoutes);
 router.use('/pos', posRoutes);
 router.use('/', loyaltyRoutes);
 router.use('/external', externalRoutes);
+router.use('/test', testRoutes);
 
 export default router;

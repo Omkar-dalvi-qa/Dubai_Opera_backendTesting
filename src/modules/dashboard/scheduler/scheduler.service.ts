@@ -1423,42 +1423,114 @@ export class SchedulerService {
     }
 
     // If updateAllForCombination is true, update all matching schedules
-    if (
-      options?.updateAllForCombination &&
-      options.businessUnitId &&
-      options.productId &&
-      options.daysOfWeek &&
-      options.timeSlotId
-    ) {
-      const where: any = {
-        business_unit_id: options.businessUnitId,
-        product_id: options.productId,
-        days_of_week: options.daysOfWeek,
-        time_slots: options.timeSlotId,
+    if (options?.updateAllForCombination) {
+      // Always scope "update all" to the *same schedule batch/chain* as the clicked schedule:
+      // - same combination (business unit, product, sale channel, day, time slot, price card)
+      // - AND same continuous date range group (gap <= 7 days), which is what the UI shows in "Schedule Date Range".
+      const clickedSchedule = await prisma.schedule.findUnique({
+        where: { id: scheduleId },
+        select: {
+          id: true,
+          business_unit_id: true,
+          product_id: true,
+          sale_channel_id: true,
+          days_of_week: true,
+          time_slots: true,
+          price_card_id: true,
+          date: true,
+        },
+      });
+
+      if (!clickedSchedule) {
+        throw new Error('Schedule not found');
+      }
+
+      const combinationWhere: any = {
+        business_unit_id: clickedSchedule.business_unit_id,
+        product_id: clickedSchedule.product_id,
+        days_of_week: clickedSchedule.days_of_week,
+        time_slots: clickedSchedule.time_slots,
+        sale_channel_id: clickedSchedule.sale_channel_id ?? null,
+        price_card_id: clickedSchedule.price_card_id ?? null,
       };
 
-      // Handle null sale_channel_id (schedules without sale channel)
-      if (options.saleChannelId === null) {
-        where.sale_channel_id = null;
-      } else if (options.saleChannelId !== undefined) {
-        where.sale_channel_id = options.saleChannelId;
+      // Fetch all schedule dates for this exact combination (including price card)
+      const matchingSchedules = await prisma.schedule.findMany({
+        where: combinationWhere,
+        select: { date: true },
+        orderBy: { date: 'asc' },
+      });
+
+      if (matchingSchedules.length === 0) {
+        return { count: 0 };
       }
 
-      // If date is provided, filter by date as well
-      if (options.date) {
-        const targetDate = new Date(options.date);
-        const startOfDay = new Date(targetDate);
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(targetDate);
-        endOfDay.setHours(23, 59, 59, 999);
-        where.date = {
-          gte: startOfDay,
-          lte: endOfDay,
-        };
+      const clickedDate = new Date(clickedSchedule.date);
+      clickedDate.setHours(0, 0, 0, 0);
+
+      const allDates = matchingSchedules
+        .map(s => {
+          const d = new Date(s.date);
+          d.setHours(0, 0, 0, 0);
+          return d;
+        })
+        .sort((a, b) => a.getTime() - b.getTime());
+
+      // Identify the continuous date range group (gap <= 7 days) that contains the clicked schedule date.
+      let currentMin: Date | null = null;
+      let currentMax: Date | null = null;
+      let groupMin: Date | null = null;
+      let groupMax: Date | null = null;
+
+      for (const date of allDates) {
+        if (!currentMin || !currentMax) {
+          currentMin = date;
+          currentMax = date;
+        } else {
+          const daysDiff = Math.abs(
+            (date.getTime() - currentMax.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          if (daysDiff <= 7) {
+            currentMax = date;
+          } else {
+            // Finalize previous range
+            if (clickedDate >= currentMin && clickedDate <= currentMax) {
+              groupMin = currentMin;
+              groupMax = currentMax;
+              break;
+            }
+            // Start new range
+            currentMin = date;
+            currentMax = date;
+          }
+        }
       }
+
+      // If not found in-loop, check last range
+      if (!groupMin || !groupMax) {
+        if (currentMin && currentMax && clickedDate >= currentMin && clickedDate <= currentMax) {
+          groupMin = currentMin;
+          groupMax = currentMax;
+        }
+      }
+
+      // Fallback: if grouping fails for any reason, scope to the clicked date only (safe default).
+      const minDate = groupMin ?? clickedDate;
+      const maxDate = groupMax ?? clickedDate;
+
+      const start = new Date(minDate);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(maxDate);
+      end.setHours(23, 59, 59, 999);
 
       const result = await prisma.schedule.updateMany({
-        where,
+        where: {
+          ...combinationWhere,
+          date: {
+            gte: start,
+            lte: end,
+          },
+        },
         data: { price_card_id: priceCardId },
       });
 

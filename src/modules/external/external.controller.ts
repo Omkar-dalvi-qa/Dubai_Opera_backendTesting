@@ -1,7 +1,11 @@
 import { Response, NextFunction } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
-import type { ExternalScheduleDetail, ExternalReservePayload } from './external.types';
+import type {
+  ExternalBookPayload,
+  ExternalScheduleDetail,
+  ExternalReservePayload,
+} from './external.types';
 
 const externalService = new ExternalService();
 
@@ -152,6 +156,92 @@ export class ExternalController {
         message: (error as Error).message || 'Failed to create reservation',
         data: null,
       });
+    }
+  }
+
+  /**
+   * Create booking / transaction for external distributors
+   * Wraps POS BookingService.createTransaction with external payload structure
+   */
+  async book(req: ExternalRequest, res: Response, _next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalBookPayload;
+      const transaction = await externalService.book(req, payload);
+      res.success(transaction, 'Booking created successfully');
+    } catch (error) {
+      console.log('external book error:', error);
+      res.status(400).json({
+        success: false,
+        message: (error as Error).message || 'Failed to create booking',
+        data: null,
+      });
+    }
+  }
+
+  /**
+   * Get booking details for external distributors
+   * Wraps POS BookingService.getBookingDetails
+   */
+  async getBookingDetails(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { transaction_id } = req.params as { transaction_id: string };
+      const transactionIdNum = Number(transaction_id);
+      if (Number.isNaN(transactionIdNum)) {
+        res.fail('transaction_id must be a valid number');
+        return;
+      }
+
+      const details = await externalService.getBookingDetails(req, transactionIdNum);
+      res.success(details, 'Booking details fetched successfully');
+    } catch (error) {
+      console.log('external getBookingDetails error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get addons for a reservation for external distributors
+   * Wraps POS BookingService.getAddons
+   */
+  async getAddons(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { reservation_id } = req.params as { reservation_id: string };
+      const reservationIdNum = Number(reservation_id);
+      if (Number.isNaN(reservationIdNum)) {
+        res.fail('reservation_id must be a valid number');
+        return;
+      }
+
+      const addons = await externalService.getAddons(req, reservationIdNum);
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('external getAddons error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * Get addons for a product for external distributors
+   * Returns addons grouped by schedules based on product_id
+   */
+  async getAddonsByProductId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { product_id } = req.params as { product_id: string };
+      const productIdNum = Number(product_id);
+      if (Number.isNaN(productIdNum)) {
+        res.fail('product_id must be a valid number');
+        return;
+      }
+
+      const addons = await externalService.getAddonsByProductId(req, productIdNum);
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('external getAddonsByProductId error:', error);
+      next(error);
     }
   }
 }

@@ -2,29 +2,250 @@ import { prisma } from '../../src/config/prisma';
 
 const priceCards = [
   {
-    name: 'Weekday',
+    name: 'Web - ATT',
     description: 'Standard weekday pricing for Monday to Thursday',
     color: '#3498db',
+    classes: [
+      {
+        name: 'Bronze',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 79,
+          },
+          {
+            name: 'Senior Citizen',
+            price: 59,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 99,
+          },
+          {
+            name: 'Senior Citizen',
+            price: 79,
+          },
+        ],
+      },
+    ],
   },
   {
-    name: 'Weekend',
+    name: 'Kiosk - ATT',
     description: 'Weekend pricing for Friday and Saturday',
     color: '#e74c3c',
+    classes: [
+      {
+        name: 'Bronze',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 99,
+          },
+          {
+            name: 'Senior Citizen',
+            price: 69,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'Senior Citizen',
+            price: 149,
+          },
+          {
+            name: 'General',
+            price: 99,
+          },
+        ],
+      },
+    ],
   },
   {
-    name: 'Ramzan',
-    description: 'Special Ramadan pricing during the holy month',
-    color: '#2ecc71',
-  },
-  {
-    name: 'New Years',
-    description: 'Premium New Year pricing for December 31st and January 1st',
+    name: 'Standard DIR - Single Entry',
+    description: 'Single Entry Pass for Dubai Ice Rink',
     color: '#f39c12',
+    classes: [
+      {
+        name: 'General',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 80,
+          },
+          {
+            name: 'Child',
+            price: 65,
+          },
+        ],
+      },
+    ],
   },
   {
-    name: 'Student Vacation',
-    description: 'Student vacation pricing during school holidays',
+    name: 'Skating Academy - DIR',
+    description: 'Skating Academy Tickets per session',
     color: '#9b59b6',
+    classes: [
+      {
+        name: 'General',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 185,
+          },
+          {
+            name: 'Child',
+            price: 145,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'General - Weekday SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 199,
+          },
+          {
+            name: 'Child',
+            price: 149,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Child',
+            price: 249,
+          },
+          {
+            name: 'Adult',
+            price: 219,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'General - Weekend - SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 219,
+          },
+          {
+            name: 'Child',
+            price: 169,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Child',
+            price: 219,
+          },
+          {
+            name: 'Adult',
+            price: 249,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Web - ATT - 125',
+    description: null,
+    color: '#f97316',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 75,
+          },
+          {
+            name: 'Child',
+            price: 45,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 65,
+          },
+          {
+            name: 'Child',
+            price: 35,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Premium - SKYVW',
+    description: null,
+    color: '#8b5cf6',
+    classes: [
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 219,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 279,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'VIP - SKYVW',
+    description: null,
+    color: '#06b6d4',
+    classes: [
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 299,
+          },
+        ],
+      },
+    ],
   },
 ];
 
@@ -52,26 +273,10 @@ export async function seedPriceCards(organization_id: number) {
   });
 
   if (ticketClasses.length === 0 || ticketTypes.length === 0) {
-    console.warn('⚠️  No ticket classes or types found. Skipping price card class and ticket type mappings.');
+    console.warn(
+      '⚠️  No ticket classes or types found. Skipping price card class and ticket type mappings.',
+    );
   }
-
-  // Base prices for different ticket types (in USD)
-  const basePrices: Record<string, Record<string, number>> = {
-    Adult: { Platinum: 150, Gold: 100, Silver: 75, Bronze: 50 },
-    Child: { Platinum: 100, Gold: 70, Silver: 50, Bronze: 35 },
-    Senior: { Platinum: 120, Gold: 85, Silver: 60, Bronze: 40 },
-    Infant: { Platinum: 0, Gold: 0, Silver: 0, Bronze: 0 },
-    Student: { Platinum: 90, Gold: 65, Silver: 45, Bronze: 30 },
-  };
-
-  // Price multipliers for different price cards
-  const priceMultipliers: Record<string, number> = {
-    'Weekday': 1.0,
-    'Weekend': 1.25,
-    'Ramzan': 0.9,
-    'New Years': 1.5,
-    'Student Vacation': 0.85,
-  };
 
   for (const priceCard of priceCards) {
     try {
@@ -107,54 +312,8 @@ export async function seedPriceCards(organization_id: number) {
       }
       createdPriceCards.push(card.id);
 
-      // Create price_card_class entries for each ticket class
-      if (ticketClasses.length > 0) {
-        for (const ticketClass of ticketClasses) {
-          const existingPriceCardClass = await prisma.price_card_class.findFirst({
-            where: {
-              price_card_id: card.id,
-              ticket_class_id: ticketClass.id,
-            },
-          });
-
-          let priceCardClass;
-          if (!existingPriceCardClass) {
-            priceCardClass = await prisma.price_card_class.create({
-              data: {
-                price_card_id: card.id,
-                ticket_class_id: ticketClass.id,
-              },
-            });
-
-            // Create price_card_ticket_types for each ticket type
-            if (ticketTypes.length > 0) {
-              for (const ticketType of ticketTypes) {
-                const basePriceMap = basePrices[ticketType.name] || {};
-                const basePrice = basePriceMap[ticketClass.name] || 50;
-                const multiplier = priceMultipliers[priceCard.name] || 1.0;
-                const finalPrice = Math.round(basePrice * multiplier * 100) / 100; // Round to 2 decimals
-
-                const existingPriceCardTicketType = await prisma.price_card_ticket_types.findFirst({
-                  where: {
-                    price_card_class_id: priceCardClass.id,
-                    ticket_type_id: ticketType.id,
-                  },
-                });
-
-                if (!existingPriceCardTicketType) {
-                  await prisma.price_card_ticket_types.create({
-                    data: {
-                      price_card_class_id: priceCardClass.id,
-                      ticket_type_id: ticketType.id,
-                      price: finalPrice,
-                    },
-                  });
-                }
-              }
-            }
-          }
-        }
-      }
+      // Seed mapper tables
+      await seedPriceCardMappers(card.id, priceCard, ticketClasses, ticketTypes);
     } catch (error) {
       console.error(`❌ Error seeding price card ${priceCard.name}:`, error);
     }
@@ -164,6 +323,125 @@ export async function seedPriceCards(organization_id: number) {
     `✅ Price Cards seeded successfully! (Created: ${createdCount}, Updated: ${updatedCount})`,
   );
   return createdPriceCards;
+}
+
+async function seedPriceCardMappers(
+  priceCardId: number,
+  priceCard: {
+    name: string;
+    description: string | null;
+    color: string;
+    classes: Array<{
+      name: string;
+      ticket_types: Array<{
+        name: string;
+        price: number;
+      }>;
+    }>;
+  },
+  ticketClasses: Array<{ id: number; name: string }>,
+  ticketTypes: Array<{ id: number; name: string }>,
+) {
+  let priceCardClassCount = 0;
+  let priceCardTicketTypeCount = 0;
+
+  // Create maps for quick lookup by name
+  const ticketClassMap = new Map(ticketClasses.map(tc => [tc.name, tc.id]));
+  const ticketTypeMap = new Map(ticketTypes.map(tt => [tt.name, tt.id]));
+
+  // Seed price_card_class mappers for each class defined in priceCard
+  for (const classData of priceCard.classes) {
+    try {
+      // Find ticket class ID by name
+      const ticketClassId = ticketClassMap.get(classData.name);
+      if (!ticketClassId) {
+        console.warn(
+          `⚠️  Ticket class "${classData.name}" not found. Skipping for price card "${priceCard.name}".`,
+        );
+        continue;
+      }
+
+      // Check if price_card_class mapper already exists
+      let priceCardClass = await prisma.price_card_class.findFirst({
+        where: {
+          price_card_id: priceCardId,
+          ticket_class_id: ticketClassId,
+        },
+      });
+
+      // Create price_card_class if it doesn't exist
+      if (!priceCardClass) {
+        priceCardClass = await prisma.price_card_class.create({
+          data: {
+            price_card_id: priceCardId,
+            ticket_class_id: ticketClassId,
+          },
+        });
+        priceCardClassCount++;
+      }
+
+      // Seed price_card_ticket_types mappers for each ticket type defined in classData
+      for (const ticketTypeData of classData.ticket_types) {
+        try {
+          // Find ticket type ID by name
+          const ticketTypeId = ticketTypeMap.get(ticketTypeData.name);
+          if (!ticketTypeId) {
+            console.warn(
+              `⚠️  Ticket type "${ticketTypeData.name}" not found. Skipping for price card "${priceCard.name}", class "${classData.name}".`,
+            );
+            continue;
+          }
+
+          // Check if price_card_ticket_types mapper already exists
+          const existingPriceCardTicketType = await prisma.price_card_ticket_types.findFirst({
+            where: {
+              price_card_class_id: priceCardClass.id,
+              ticket_type_id: ticketTypeId,
+            },
+          });
+
+          // Use price directly from the data structure
+          const finalPrice = Math.round(ticketTypeData.price * 100) / 100; // Round to 2 decimals
+
+          // Create or update price_card_ticket_types mapper
+          if (!existingPriceCardTicketType) {
+            await prisma.price_card_ticket_types.create({
+              data: {
+                price_card_class_id: priceCardClass.id,
+                ticket_type_id: ticketTypeId,
+                price: finalPrice,
+              },
+            });
+            priceCardTicketTypeCount++;
+          } else {
+            // Update price if it exists
+            await prisma.price_card_ticket_types.update({
+              where: { id: existingPriceCardTicketType.id },
+              data: {
+                price: finalPrice,
+              },
+            });
+          }
+        } catch (error) {
+          console.error(
+            `❌ Error seeding price_card_ticket_types for price card ${priceCardId}, ticket class ${classData.name}, ticket type ${ticketTypeData.name}:`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        `❌ Error seeding price_card_class for price card ${priceCardId}, ticket class ${classData.name}:`,
+        error,
+      );
+    }
+  }
+
+  if (priceCardClassCount > 0 || priceCardTicketTypeCount > 0) {
+    console.log(
+      `  ✅ Price Card Mappers seeded for ${priceCard.name} (Classes: ${priceCardClassCount}, Ticket Types: ${priceCardTicketTypeCount})`,
+    );
+  }
 }
 
 if (require.main === module) {
@@ -183,4 +461,3 @@ if (require.main === module) {
     }
   })();
 }
-

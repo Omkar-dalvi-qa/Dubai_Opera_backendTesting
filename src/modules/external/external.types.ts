@@ -12,12 +12,20 @@ export interface ExternalProduct {
   product_type: string;
   status: string;
   business_unit_id: string;
+  base_price_card_id?: number | null;
+  base_price_card_min_price?: number | null;
   is_tax_inclusive: boolean;
   created_at: Date;
   updated_at: Date;
   business_unit: {
     id: string;
     name: string;
+    currency?: {
+      id: number;
+      name: string;
+      code: string;
+      symbol: string;
+    } | null;
   };
 }
 
@@ -192,6 +200,17 @@ export interface ExternalReserveItem {
 export interface ExternalReservePayload {
   expiry_time?: string; // ISO datetime, optional (informational only)
   reservation_items: ExternalReserveItem[];
+}
+
+export interface ExternalBookPayload {
+  reservation_id: number;
+  pos_user_id?: number;
+  customer_name: string;
+  email: string;
+  phone: string;
+  payment_mode_id: number;
+  terminal_id?: number;
+  payment_notes?: string;
 }
 
 export interface GetBusinessUnitsQuery {

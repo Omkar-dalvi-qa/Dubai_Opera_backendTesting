@@ -2,8 +2,44 @@ import { prisma } from '../../../config/prisma';
 import type { DistributorPayload } from './distributer.types';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { getPaginationOptions } from '@/utils/pagination';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 
 export class DistributerService {
+  private ensureIntegrationGroupId(settings: any | null | undefined): {
+    groupId: string;
+    settings: any;
+  } {
+    const s: any = settings && typeof settings === 'object' ? { ...(settings as any) } : {};
+    const existing =
+      typeof s._integration_group_id === 'string' ? s._integration_group_id.trim() : '';
+    const groupId =
+      existing ||
+      (typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : crypto.randomBytes(16).toString('hex'));
+    s._integration_group_id = groupId;
+    return { groupId, settings: s };
+  }
+
+  private getExternalJwtSecret(): string {
+    const secret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
+    if (!secret) {
+      throw new Error('EXTERNAL_JWT_SECRET is not configured');
+    }
+    return secret;
+  }
+
+  private generateExternalJwt(distributorId: number, apiKey: string): string {
+    const secret = this.getExternalJwtSecret();
+    // Non-expiry token (no expiresIn)
+    const jti =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : crypto.randomBytes(16).toString('hex');
+    return jwt.sign({ distributor_id: distributorId, api_key: apiKey, jti }, secret);
+  }
+
   async getAll(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -62,7 +98,8 @@ export class DistributerService {
       throw new Error('Distributor not found');
     }
 
-    // Group settings rows back into integrations keyed by BU + api creds + dates
+    // Group settings rows back into integrations keyed by a per-integration group id.
+    // This allows multiple integration rows to share the same token (api_secret) and still remain separate rows in UI.
     const map = new Map<
       string,
       {
@@ -79,13 +116,23 @@ export class DistributerService {
     >();
 
     for (const row of distributor.settings) {
-      const key = [
-        row.business_unit_id,
-        row.api_key,
-        row.api_secret,
-        row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
-        row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
-      ].join('|');
+      const groupId =
+        row.settings &&
+        typeof row.settings === 'object' &&
+        typeof (row.settings as any)._integration_group_id === 'string'
+          ? String((row.settings as any)._integration_group_id)
+          : null;
+
+      // Fallback for legacy rows without group id
+      const key =
+        groupId ??
+        [
+          row.business_unit_id,
+          row.api_key,
+          row.api_secret,
+          row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
+          row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
+        ].join('|');
 
       if (!map.has(key)) {
         map.set(key, {
@@ -134,7 +181,7 @@ export class DistributerService {
   }
 
   async create(payload: DistributorPayload) {
-    return prisma.$transaction(async tx => {
+    const created = await prisma.$transaction(async tx => {
       const distributor = await tx.distributor.create({
         data: {
           name: payload.name,
@@ -163,6 +210,12 @@ export class DistributerService {
           settings,
         } = integration;
 
+        const { settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
+        const finalSecret =
+          api_secret && String(api_secret).trim().length > 0
+            ? String(api_secret).trim()
+            : this.generateExternalJwt(distributor.id, api_key);
+
         for (const productId of product_ids) {
           for (const saleChannelId of sales_channel_ids) {
             settingsRows.push({
@@ -171,11 +224,11 @@ export class DistributerService {
               product_id: productId,
               sale_channel_id: saleChannelId,
               api_key,
-              api_secret,
+              api_secret: finalSecret,
               is_active,
               start_date: start_date ? new Date(start_date) : null,
               end_date: end_date ? new Date(end_date) : null,
-              settings: settings ?? null,
+              settings: normalizedSettings ?? null,
               is_deleted: false,
             });
           }
@@ -188,14 +241,55 @@ export class DistributerService {
 
       return distributor;
     });
+
+    // Return full payload (includes generated api_secret JWT in integrations)
+    return this.getById(created.id);
   }
 
   async update(id: number, payload: DistributorPayload) {
-    return prisma.$transaction(async tx => {
+    const updated = await prisma.$transaction(async tx => {
       const existing = await tx.distributor.findFirst({
         where: { id: id, is_deleted: false },
       });
       if (!existing) throw new Error('Distributor not found');
+
+      const shouldRefreshAllTokens = payload.refresh_token === true;
+
+      // Capture existing tokens for legacy matching (BU + api_key + dates) AND for stable matching by group id.
+      const existingSettings = await tx.distributor_setting.findMany({
+        where: { distributor_id: id },
+        select: {
+          business_unit_id: true,
+          api_key: true,
+          api_secret: true,
+          start_date: true,
+          end_date: true,
+          settings: true,
+        },
+      });
+      const existingSecretByIntegrationKey = new Map<string, string>();
+      const existingSecretByGroupId = new Map<string, string>();
+      for (const row of existingSettings) {
+        const key = [
+          row.business_unit_id,
+          row.api_key,
+          row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
+          row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
+        ].join('|');
+        if (!existingSecretByIntegrationKey.has(key) && row.api_secret) {
+          existingSecretByIntegrationKey.set(key, row.api_secret);
+        }
+
+        const groupId =
+          row.settings &&
+          typeof row.settings === 'object' &&
+          typeof (row.settings as any)._integration_group_id === 'string'
+            ? String((row.settings as any)._integration_group_id)
+            : null;
+        if (groupId && row.api_secret && !existingSecretByGroupId.has(groupId)) {
+          existingSecretByGroupId.set(groupId, row.api_secret);
+        }
+      }
 
       const distributor = await tx.distributor.update({
         where: { id: id },
@@ -224,11 +318,35 @@ export class DistributerService {
           sales_channel_ids = [],
           api_key,
           api_secret,
+          refresh_token,
           is_active = true,
           start_date,
           end_date,
           settings,
         } = integration;
+
+        const integrationKey = [
+          business_unit_id,
+          api_key,
+          start_date ? String(start_date).slice(0, 10) : '',
+          end_date ? String(end_date).slice(0, 10) : '',
+        ].join('|');
+
+        const { groupId, settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
+        const existingSecret =
+          existingSecretByGroupId.get(groupId) ??
+          existingSecretByIntegrationKey.get(integrationKey);
+
+        const shouldRefreshThisIntegration = shouldRefreshAllTokens || refresh_token === true;
+
+        const providedSecret =
+          api_secret && String(api_secret).trim().length > 0 ? String(api_secret).trim() : null;
+
+        const finalSecret = shouldRefreshThisIntegration
+          ? this.generateExternalJwt(id, api_key)
+          : providedSecret
+            ? providedSecret
+            : (existingSecret ?? this.generateExternalJwt(id, api_key));
 
         for (const productId of product_ids) {
           for (const saleChannelId of sales_channel_ids) {
@@ -238,11 +356,11 @@ export class DistributerService {
               product_id: productId,
               sale_channel_id: saleChannelId,
               api_key,
-              api_secret,
+              api_secret: finalSecret,
               is_active,
               start_date: start_date ? new Date(start_date) : null,
               end_date: end_date ? new Date(end_date) : null,
-              settings: settings ?? null,
+              settings: normalizedSettings ?? null,
               is_deleted: false,
             });
           }
@@ -255,6 +373,9 @@ export class DistributerService {
 
       return distributor;
     });
+
+    // Return full payload (includes generated api_secret JWT in integrations)
+    return this.getById(updated.id);
   }
 
   async delete(id: number) {

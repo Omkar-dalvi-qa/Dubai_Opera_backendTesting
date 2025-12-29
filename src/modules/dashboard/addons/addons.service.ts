@@ -1,8 +1,13 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import { prisma } from '../../../config/prisma';
-import { GetAllAddonsParams, CreateAddonPayload, UpdateAddonPayload } from './addons.types';
+import {
+  GetAllAddonsParams,
+  CreateAddonPayload,
+  UpdateAddonPayload,
+} from './addons.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { formatTimeToString } from '@/utils/commonFunctions';
 
 function toDecimal(value: string | number | undefined): Decimal {
   if (value === undefined) {
@@ -11,22 +16,46 @@ function toDecimal(value: string | number | undefined): Decimal {
   return new Decimal(typeof value === 'string' ? value : value.toString());
 }
 
+function convertTimeStringToDateTime(timeString: string | Date): Date {
+  // If it's already a Date object, return it
+  if (timeString instanceof Date) {
+    return timeString;
+  }
+
+  // If it's a time string in HH:mm format, convert it
+  if (typeof timeString === 'string' && timeString.includes(':')) {
+    const today = new Date();
+    const [hours, minutes] = timeString.split(':').map(Number);
+    const dateTime = new Date(today);
+    dateTime.setHours(hours!, minutes!, 0, 0);
+    return dateTime;
+  }
+
+  // Otherwise, try to parse it as a date string
+  return new Date(timeString);
+}
+
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all, type } = params;
+    const { page, limit, search, sort, is_all } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
-        { key: 'type', field: 'type', type: 'string' },
         { key: 'is_required', field: 'is_required', type: 'boolean' },
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'valid_from_min', field: 'valid_from', type: 'date' },
+        { key: 'valid_from_max', field: 'valid_from', type: 'date' },
+        { key: 'valid_to_min', field: 'valid_to', type: 'date' },
+        { key: 'valid_to_max', field: 'valid_to', type: 'date' },
       ],
       sortFields: [
         { key: 'sort_order', field: 'sort_order' },
         { key: 'id', field: 'id' },
         { key: 'name', field: 'name' },
+        { key: 'created_at', field: 'created_at' },
       ],
       defaultSort: { key: 'sort_order', sortOrder: 'asc' },
       modelWhereType: prisma.addon,
@@ -34,21 +63,7 @@ export class AddonService {
 
     const where: any = {
       ...queryWhere,
-    };
-
-    if (type) {
-      where.type = type;
-    }
-
-    const selectFields = {
-      id: true,
-      name: true,
-      description: true,
-      type: true,
-      is_required: true,
-      image_url: true,
-      price: true,
-      sort_order: true,
+      is_deleted: false,
     };
 
     const [addons, total] = await Promise.all([
@@ -57,10 +72,24 @@ export class AddonService {
         take,
         where,
         orderBy,
-        select: selectFields,
+        include: {
+          addonAvailabilities: {
+            where: { is_deleted: false },
+          },
+        },
       }),
       prisma.addon.count({ where }),
     ]);
+
+    const formattedAddons = addons.map(addon => ({
+      ...addon,
+      price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
+    }));
 
     const dataToSend = {
       pageHeader: {
@@ -69,20 +98,8 @@ export class AddonService {
         showSearch: true,
         showAdd: true,
         addType: 'page',
-        showDateRangeFilter: false,
+        showDateRangeFilter: true,
         filterBy: [
-          {
-            key: 'type',
-            label: 'Type',
-            type: 'string',
-            options: [
-              { label: 'Checkbox', value: 'CHECKBOX' },
-              { label: 'Radio', value: 'RADIO' },
-              { label: 'Dropdown', value: 'DROPDOWN' },
-              { label: 'Text', value: 'TEXT' },
-              { label: 'Quantity', value: 'QUANTITY' },
-            ],
-          },
           {
             key: 'is_required',
             label: 'Required',
@@ -98,6 +115,21 @@ export class AddonService {
               },
             ],
           },
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
         ],
       },
       tableHeader: [
@@ -107,13 +139,6 @@ export class AddonService {
           type: 'text',
           width: 150,
           sortable: true,
-        },
-        {
-          key: 'type',
-          title: 'Type',
-          type: 'text',
-          width: 120,
-          sortable: false,
         },
         {
           key: 'description',
@@ -137,6 +162,20 @@ export class AddonService {
           sortable: true,
         },
         {
+          key: 'valid_from',
+          title: 'Valid From',
+          type: 'date',
+          width: 120,
+          sortable: false,
+        },
+        {
+          key: 'valid_to',
+          title: 'Valid To',
+          type: 'date',
+          width: 120,
+          sortable: false,
+        },
+        {
           key: 'sort_order',
           title: 'Sort Order',
           type: 'text',
@@ -144,18 +183,22 @@ export class AddonService {
           sortable: true,
         },
       ],
-      data: addons,
+      data: formattedAddons,
     };
 
     return { addons: dataToSend, total };
   }
 
   async getAddonById(id: number) {
-    let addon = {};
-
     const addonData = await prisma.addon.findFirst({
       where: {
         id: id,
+        is_deleted: false,
+      },
+      include: {
+        addonAvailabilities: {
+          where: { is_deleted: false },
+        },
       },
     });
 
@@ -163,29 +206,37 @@ export class AddonService {
       throw new Error('Addon not found');
     }
 
-    addon = {
+    return {
       ...addonData,
       price: typeof addonData.price === 'object' ? addonData.price.toNumber() : addonData.price,
+      availability: addonData.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
-
-    return addon;
   }
 
   async createAddon(payload: CreateAddonPayload) {
     const {
       name,
       description,
-      type,
       is_required = false,
       image_url,
       price = 0,
       sort_order = 0,
+      valid_from,
+      valid_to,
+      days_of_week = [],
+      is_active = true,
+      availability,
     } = payload;
 
     // Check for duplicate name
     const duplicateName = await prisma.addon.findFirst({
       where: {
         name,
+        is_deleted: false,
       },
     });
 
@@ -193,22 +244,59 @@ export class AddonService {
       throw new Error('Addon name already exists');
     }
 
+    // Validate date range
+    if (valid_from && valid_to && new Date(valid_from) > new Date(valid_to)) {
+      throw new Error('valid_to must be after valid_from');
+    }
+
+    // Validate availability time ranges
+    if (availability && availability.length > 0) {
+      for (const avail of availability) {
+        const startDateTime = convertTimeStringToDateTime(avail.start_time);
+        const endDateTime = convertTimeStringToDateTime(avail.end_time);
+        if (startDateTime >= endDateTime) {
+          throw new Error('end_time must be after start_time for all availability entries');
+        }
+      }
+    }
+
     const addon = await prisma.addon.create({
       data: {
         name,
         description: description ?? null,
-        type,
         is_required,
         image_url: image_url ?? null,
         price: toDecimal(price),
         sort_order,
-        is_active: true,
+        valid_from: valid_from ? new Date(valid_from) : null,
+        valid_to: valid_to ? new Date(valid_to) : null,
+        days_of_week: days_of_week || [],
+        is_active,
+        is_deleted: false,
+        addonAvailabilities: {
+          create: availability.map(avail => ({
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
+            is_active: avail.is_active ?? true,
+            is_deleted: false,
+          })),
+        },
+      },
+      include: {
+        addonAvailabilities: {
+          where: { is_deleted: false },
+        },
       },
     });
 
     return {
       ...addon,
       price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -216,6 +304,7 @@ export class AddonService {
     const existingAddon = await prisma.addon.findFirst({
       where: {
         id: id,
+        is_deleted: false,
       },
     });
 
@@ -231,6 +320,7 @@ export class AddonService {
         where: {
           id: { not: id },
           name: payload.name,
+          is_deleted: false,
         },
       });
 
@@ -241,9 +331,6 @@ export class AddonService {
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
-    }
-    if (payload.type !== undefined) {
-      updateData.type = payload.type;
     }
     if (payload.is_required !== undefined) {
       updateData.is_required = payload.is_required;
@@ -257,19 +344,94 @@ export class AddonService {
     if (payload.sort_order !== undefined) {
       updateData.sort_order = payload.sort_order;
     }
+    if (payload.valid_from !== undefined) {
+      updateData.valid_from = payload.valid_from ? new Date(payload.valid_from) : null;
+    }
+    if (payload.valid_to !== undefined) {
+      updateData.valid_to = payload.valid_to ? new Date(payload.valid_to) : null;
+    }
+    if (payload.days_of_week !== undefined) {
+      updateData.days_of_week = payload.days_of_week;
+    }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;
+    }
+
+    // Validate date range if both dates are being updated
+    if (updateData.valid_from !== undefined && updateData.valid_to !== undefined) {
+      const validFrom = updateData.valid_from || existingAddon.valid_from;
+      const validTo = updateData.valid_to || existingAddon.valid_to;
+      if (validFrom && validTo && new Date(validFrom) > new Date(validTo)) {
+        throw new Error('valid_to must be after valid_from');
+      }
+    } else if (updateData.valid_from !== undefined && existingAddon.valid_to) {
+      if (new Date(updateData.valid_from) > new Date(existingAddon.valid_to)) {
+        throw new Error('valid_to must be after valid_from');
+      }
+    } else if (updateData.valid_to !== undefined && existingAddon.valid_from) {
+      if (new Date(existingAddon.valid_from) > new Date(updateData.valid_to)) {
+        throw new Error('valid_to must be after valid_from');
+      }
+    }
+
+    // Handle availability updates
+    if (payload.availability !== undefined) {
+      // Validate availability time ranges
+      if (payload.availability.length > 0) {
+        for (const avail of payload.availability) {
+          const startDateTime = convertTimeStringToDateTime(avail.start_time);
+          const endDateTime = convertTimeStringToDateTime(avail.end_time);
+          if (startDateTime >= endDateTime) {
+            throw new Error('end_time must be after start_time for all availability entries');
+          }
+        }
+      }
+
+      // Soft delete all existing availabilities
+      await prisma.addon_availability.updateMany({
+        where: {
+          addon_id: id,
+          is_deleted: false,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      // Create new availabilities if provided
+      if (payload.availability.length > 0) {
+        await prisma.addon_availability.createMany({
+          data: payload.availability.map(avail => ({
+            addon_id: id,
+            start_time: convertTimeStringToDateTime(avail.start_time),
+            end_time: convertTimeStringToDateTime(avail.end_time),
+            is_active: avail.is_active ?? true,
+            is_deleted: false,
+          })),
+        });
+      }
     }
 
     const updatedAddon = await prisma.addon.update({
       where: { id: id },
       data: updateData,
+      include: {
+        addonAvailabilities: {
+          where: { is_deleted: false },
+        },
+      },
     });
 
     return {
       ...updatedAddon,
       price:
         typeof updatedAddon.price === 'object' ? updatedAddon.price.toNumber() : updatedAddon.price,
+        availability: updatedAddon.addonAvailabilities.map(avail => ({
+        ...avail,
+        start_time: formatTimeToString(avail.start_time),
+        end_time: formatTimeToString(avail.end_time),
+      })),
     };
   }
 
@@ -277,6 +439,7 @@ export class AddonService {
     const existingAddon = await prisma.addon.findFirst({
       where: {
         id: id,
+        is_deleted: false,
       },
     });
 
@@ -295,8 +458,12 @@ export class AddonService {
       throw new Error('Cannot delete addon as it is associated with products');
     }
 
-    const deletedAddon = await prisma.addon.delete({
+    const deletedAddon = await prisma.addon.update({
       where: { id: id },
+      data: {
+        is_deleted: true,
+        is_active: false,
+      },
     });
 
     return {

@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { UserDataScope } from '@/types';
-// import moment from 'moment';
-import { DateTime } from "luxon";
+import { DateTime } from 'luxon';
+import { Request } from 'express';
 
 export const isSuperAdmin = async (role_id: number) => {
   const role = await prisma.roles.findUnique({
@@ -26,10 +26,10 @@ export const checkUserDataScope = async (userId: number) => {
     },
     select: {
       organization_id: true,
-      organization:{
-        select:{
+      organization: {
+        select: {
           country_id: true,
-        }
+        },
       },
       userBusinessUnitMaps: {
         select: {
@@ -194,10 +194,14 @@ export const formatTimeToString = (dateTime: Date | null): string | null => {
   return `${hours}:${minutes}`;
 };
 
-const TZ = "Asia/Kolkata";
+const TZ = 'Asia/Kolkata';
 
 export const formatDate = (date: Date, dateFormat: string) => {
-  return DateTime.fromJSDate(date)
-    .setZone(TZ)
-    .toFormat(dateFormat);
+  return DateTime.fromJSDate(date).setZone(TZ).toFormat(dateFormat);
+};
+
+export const getClientIp = (req: Request): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
+  return ip || req.ip || req.socket.remoteAddress || '';
 };

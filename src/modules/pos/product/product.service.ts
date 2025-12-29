@@ -13,7 +13,7 @@ export class ProductService {
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
-    // console.log('data_scope====>', business_unit_id, date);
+    console.log('business_unit===', category_id);
 
     if (!business_unit.includes(business_unit_id)) {
       throw new Error('Business unit not found');
@@ -27,27 +27,51 @@ export class ProductService {
 
     const formatted = moment(date).format('YYYY-MM-DD');
 
-    const schedule: any = await prisma.$queryRaw`
-  SELECT DISTINCT product_id
-  FROM schedule
-  WHERE is_active = true
-    AND business_unit_id = ${business_unit_id}
-    AND DATE(date) = ${formatted}
-`;
+    const schedules = await prisma.$queryRaw<
+      {
+        product_id: number;
+        business_unit_id: number | null;
+        location_id: number | null;
+        sub_location_id: number | null;
+        pdc_business_unit_id: number | null;
+        pdc_location_id: number | null;
+        pdc_sub_location_id: number | null;
+      }[]
+    >`
+      SELECT
+        s.product_id,
 
+        p.business_unit_id,
+        p.location_id,
+        p.sub_location_id,
 
-    const productIds = schedule.map((s: any) => Number(s.product_id));
+        pdc.business_unit_id  AS pdc_business_unit_id,
+        pdc.location_id       AS pdc_location_id,
+        pdc.sub_location_id   AS pdc_sub_location_id
+
+      FROM schedule s
+      INNER JOIN product p
+        ON p.id = s.product_id
+
+      LEFT JOIN product_distribution_channel pdc
+        ON pdc.product_id = p.id
+
+      WHERE
+        s.is_active = true
+        
+        AND s.date >= ${formatted}::date
+    `;
+
+    // AND s.business_unit_id = ${business_unit_id}
+
+    const productIds = Array.from(schedules).map(s => Number(s.product_id));
 
     const products = await prisma.product.findMany({
       where: {
         id: { in: productIds },
         is_deleted: false,
         ...(category_id && {
-          productCategories: {
-            some: {
-              category_id: category_id,
-            },
-          },
+          category_id: category_id,
         }),
       },
       select: {
@@ -68,6 +92,12 @@ export class ProductService {
             imageUrl: true,
           },
         },
+        category: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         product_addon: {
           select: {
             addon: {
@@ -75,7 +105,7 @@ export class ProductService {
                 id: true,
                 name: true,
                 price: true,
-                type: true,
+
                 image_url: true,
               },
             },
@@ -194,7 +224,6 @@ export class ProductService {
           id: a.addon.id,
           name: a.addon.name,
           price: a.addon.price,
-          type: a.addon.type,
           image_url: a.addon.image_url,
         })) ?? [];
 
@@ -211,7 +240,10 @@ export class ProductService {
         for (const tt of ticketTypes) {
           productList.push({
             date: (date as Date).toISOString().split('T')[0],
-            category_id: category_id,
+            category: {
+              id: product.category?.id,
+              name: product.category?.name,
+            },
             product_id: id,
             name,
             description: description ?? null,

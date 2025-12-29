@@ -9,15 +9,7 @@ const addonService = new AddonService();
 export class AddonController {
   async getAllAddons(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'sort_order:asc',
-        is_limited,
-        type,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited } = req.query;
 
       const { addons, total } = await addonService.getAllAddons({
         page: Number(page),
@@ -26,7 +18,6 @@ export class AddonController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
-        type: type ? (String(type) as any) : null,
       });
 
       if (is_all) {
@@ -87,4 +78,3 @@ export class AddonController {
     }
   }
 }
-

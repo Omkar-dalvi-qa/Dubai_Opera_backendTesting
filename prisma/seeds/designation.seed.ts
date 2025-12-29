@@ -7,38 +7,47 @@ const designations = [
     is_active: true,
   },
   {
-    name: 'Senior Manager',
-    description: 'Senior management position with advanced responsibilities',
+    name: 'Intern',
+    description: 'Entry-level role focused on learning, training, and supporting team operations',
     is_active: true,
   },
   {
-    name: 'Executive',
-    description: 'Executive level position',
+    name: 'Shift Supervisor',
+    description:
+      'Responsible for supervising staff during assigned shifts and ensuring smooth operations',
     is_active: true,
   },
   {
-    name: 'Supervisor',
-    description: 'Supervisory role with team management',
+    name: 'POS User',
+    description:
+      'Handles point-of-sale operations including billing, payments, and customer transactions',
     is_active: true,
   },
   {
-    name: 'Coordinator',
-    description: 'Coordination and administrative role',
+    name: 'Finance Head',
+    description: 'Oversees financial planning, budgeting, reporting, and compliance',
     is_active: true,
   },
   {
-    name: 'Specialist',
-    description: 'Specialized role with domain expertise',
+    name: 'Finance Team',
+    description: 'Manages day-to-day financial operations, accounting, and reconciliations',
     is_active: true,
   },
   {
-    name: 'Associate',
-    description: 'Entry-level or associate position',
+    name: 'IT',
+    description:
+      'Responsible for system administration, technical support, and infrastructure management',
     is_active: true,
   },
   {
-    name: 'Director',
-    description: 'Director level position with strategic responsibilities',
+    name: 'Intern',
+    description: 'Temporary trainee role assisting teams while gaining practical experience',
+    is_active: true,
+  },
+  {
+    name: 'Operations',
+    description:
+      'Responsible for day-to-day IT infrastructure, system monitoring, incident management, and operational support',
     is_active: true,
   },
 ];
@@ -112,4 +121,3 @@ if (require.main === module) {
     }
   })();
 }
-

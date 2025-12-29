@@ -6,14 +6,49 @@ import type {
   ExternalProductsResponse,
   ExternalScheduleDetail,
   ExternalScheduleDetailNoPrice,
+  ExternalBookPayload,
   ExternalReservePayload,
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import type { UpsertReservationPayload } from '@/modules/pos/booking/booking.types';
+import { formatTimeToString } from '@/utils/commonFunctions';
 
 const bookingService = new BookingService();
 
 export class ExternalService {
+  private async getMinPriceByPriceCardIds(priceCardIds: number[]): Promise<Map<number, number>> {
+    const ids = Array.from(new Set(priceCardIds.filter(id => typeof id === 'number' && id > 0)));
+    if (!ids.length) return new Map();
+
+    const priceCards = await prisma.price_card.findMany({
+      where: { id: { in: ids }, is_deleted: false },
+      select: {
+        id: true,
+        priceCardClasses: {
+          select: {
+            priceCardTicketTypes: {
+              select: { price: true },
+            },
+          },
+        },
+      },
+    });
+
+    const map = new Map<number, number>();
+    for (const pc of priceCards) {
+      let min: number | null = null;
+      for (const cls of pc.priceCardClasses) {
+        for (const tt of cls.priceCardTicketTypes) {
+          const p = Number(tt.price);
+          if (Number.isNaN(p)) continue;
+          if (min === null || p < min) min = p;
+        }
+      }
+      if (min !== null) map.set(pc.id, min);
+    }
+    return map;
+  }
+
   async getProductsForDistributor(req: ExternalRequest): Promise<ExternalProductsResponse> {
     if (!req.distributor) {
       throw new Error('Distributor not authenticated');
@@ -69,6 +104,20 @@ export class ExternalService {
             select: {
               id: true,
               name: true,
+              organization: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
+              country: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
             },
           },
         },
@@ -79,8 +128,30 @@ export class ExternalService {
       prisma.product.count({ where }),
     ]);
 
+    const minPriceByCardId = await this.getMinPriceByPriceCardIds(
+      (data as any[])
+        .map(p => p.base_price_card_id)
+        .filter((id): id is number => typeof id === 'number'),
+    );
+
+    const enriched = (data as any[]).map(p => ({
+      ...p,
+      base_price_card_id: p.base_price_card_id ?? null,
+      base_price_card_min_price:
+        typeof p.base_price_card_id === 'number'
+          ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
+          : null,
+      business_unit: p.business_unit
+        ? {
+            ...p.business_unit,
+            currency:
+              p.business_unit.organization?.currency ?? p.business_unit.country?.currency ?? null,
+          }
+        : p.business_unit,
+    }));
+
     return {
-      data: data as unknown as ExternalProduct[],
+      data: enriched as unknown as ExternalProduct[],
       total,
     };
   }
@@ -132,6 +203,20 @@ export class ExternalService {
             select: {
               id: true,
               name: true,
+              organization: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
+              country: {
+                select: {
+                  currency: {
+                    select: { id: true, name: true, code: true, symbol: true },
+                  },
+                },
+              },
             },
           },
         },
@@ -142,8 +227,30 @@ export class ExternalService {
       prisma.product.count({ where }),
     ]);
 
+    const minPriceByCardId = await this.getMinPriceByPriceCardIds(
+      (data as any[])
+        .map(p => p.base_price_card_id)
+        .filter((id): id is number => typeof id === 'number'),
+    );
+
+    const enriched = (data as any[]).map(p => ({
+      ...p,
+      base_price_card_id: p.base_price_card_id ?? null,
+      base_price_card_min_price:
+        typeof p.base_price_card_id === 'number'
+          ? (minPriceByCardId.get(p.base_price_card_id) ?? null)
+          : null,
+      business_unit: p.business_unit
+        ? {
+            ...p.business_unit,
+            currency:
+              p.business_unit.organization?.currency ?? p.business_unit.country?.currency ?? null,
+          }
+        : p.business_unit,
+    }));
+
     return {
-      data: data as unknown as ExternalProduct[],
+      data: enriched as unknown as ExternalProduct[],
       total,
     };
   }
@@ -487,18 +594,88 @@ export class ExternalService {
 
     const { settings } = req.distributor;
 
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
-    const allowedSaleChannelIds = [...new Set(settings.map(s => s.sale_channel_id))];
-
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      throw new Error('No allowed business units or products configured for this distributor');
+    const requestedDate = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(requestedDate.getTime())) {
+      throw new Error('Invalid date format, expected YYYY-MM-DD');
     }
+
+    // Compute day from requested date (UTC)
+    const dayIndex = requestedDate.getUTCDay(); // 0=SUN ... 6=SAT
+    const DAYS_OF_WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+    const computedDaysOfWeek = DAYS_OF_WEEK[dayIndex];
+
+    const toUtcStart = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const toUtcEnd = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T23:59:59.999Z`);
+
+    const isDateWithin = (target: Date, start: Date | null, end: Date | null) => {
+      const t = target.getTime();
+      const s = start ? toUtcStart(start).getTime() : -Infinity;
+      const e = end ? toUtcEnd(end).getTime() : Infinity;
+      return t >= s && t <= e;
+    };
+
+    const parseYmdStart = (ymd?: string | null) =>
+      ymd ? new Date(`${ymd}T00:00:00.000Z`) : null;
+    const parseYmdEnd = (ymd?: string | null) =>
+      ymd ? new Date(`${ymd}T23:59:59.999Z`) : null;
+
+    const addDaysUtc = (d: Date, days: number) => {
+      const out = new Date(d);
+      out.setUTCDate(out.getUTCDate() + days);
+      return out;
+    };
+
+    const allowedDays = (s: any): string[] | null => {
+      const days = s?.settings?.allowed_days_of_week;
+      return Array.isArray(days) ? days.map(String) : null;
+    };
+
+    const isAllowedBySettings = (s: any) => {
+      // Distributor setting date range (start_date/end_date)
+      if (!isDateWithin(requestedDate, s.start_date ?? null, s.end_date ?? null)) return false;
+
+      // Allowed days of week (from settings JSON)
+      const days = allowedDays(s);
+      if (days && days.length > 0 && computedDaysOfWeek && !days.includes(computedDaysOfWeek)) {
+        return false;
+      }
+
+      // Sales start/end (from settings JSON) + grace
+      const salesStart = parseYmdStart(s?.settings?.sales_start_date ?? null);
+      const salesEndRaw = parseYmdEnd(s?.settings?.sales_end_date ?? null);
+      const grace = Number(s?.settings?.grace_period_after_end_date ?? 0);
+      const salesEnd =
+        salesEndRaw && Number.isFinite(grace) && grace > 0 ? addDaysUtc(salesEndRaw, grace) : salesEndRaw;
+
+      if (salesStart && requestedDate.getTime() < salesStart.getTime()) return false;
+      if (salesEnd && requestedDate.getTime() > salesEnd.getTime()) return false;
+
+      return true;
+    };
+
+    const productSettings = settings.filter(s => Number(s.product_id) === Number(productId));
+    if (!productSettings.length) {
+      // Keep response consistent with "not found" for external API consumers
+      return null;
+    }
+
+    const allowedSettingsForDate = productSettings.filter(isAllowedBySettings);
+    if (!allowedSettingsForDate.length) {
+      // Let controller respond with 404: "Schedule not found for given date and product_id"
+      return null;
+    }
+
+    const allowedBusinessUnitIds = [
+      ...new Set(allowedSettingsForDate.map(s => Number(s.business_unit_id)).filter(Boolean)),
+    ];
+    const allowedSaleChannelIds = [
+      ...new Set(allowedSettingsForDate.map(s => Number(s.sale_channel_id)).filter(Boolean)),
+    ];
 
     const where: any = {
       is_active: true,
       product_id: productId,
-      date: new Date(date),
+      date: requestedDate,
       product: {
         is_deleted: false,
       },
@@ -511,23 +688,16 @@ export class ExternalService {
     if (allowedBusinessUnitIds.length) {
       where.business_unit_id = { in: allowedBusinessUnitIds };
     }
-    if (allowedProductIds.length) {
-      where.product_id = { in: allowedProductIds };
-    }
     if (allowedSaleChannelIds.length) {
       where.sale_channel_id = { in: allowedSaleChannelIds };
     }
 
-    // Compute day from requested date (UTC) and fetch only that day's schedules
-    const dayIndex = new Date(`${date}T00:00:00.000Z`).getUTCDay(); // 0=SUN ... 6=SAT
-    const DAYS_OF_WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
-    const computedDaysOfWeek = DAYS_OF_WEEK[dayIndex];
     if (computedDaysOfWeek) {
       where.days_of_week = computedDaysOfWeek;
     }
 
     // Ensure date match is UTC midnight to avoid local timezone drift
-    where.date = new Date(`${date}T00:00:00.000Z`);
+    where.date = requestedDate;
 
     const schedules = await prisma.schedule.findMany({
       where,
@@ -565,6 +735,47 @@ export class ExternalService {
     }
 
     const baseSchedule = schedules[0]!;
+
+    // Time-of-day restrictions from distributor settings JSON (optional)
+    const toMinutes = (hhmm?: string | null) => {
+      if (!hhmm) return null;
+      const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+      if (!m) return null;
+      const hh = Number(m[1]);
+      const mm = Number(m[2]);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return hh * 60 + mm;
+    };
+    const dateToMinutesUtc = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
+
+    const matchingSettingsByCombo = new Map<string, any[]>();
+    for (const s of allowedSettingsForDate) {
+      const key = `${Number(s.business_unit_id)}-${Number(s.sale_channel_id)}`;
+      const arr = matchingSettingsByCombo.get(key) ?? [];
+      arr.push(s);
+      matchingSettingsByCombo.set(key, arr);
+    }
+
+    const isTimeSlotAllowed = (schedule: any) => {
+      const key = `${Number(schedule.business_unit_id)}-${Number(schedule.sale_channel_id ?? 0)}`;
+      const rules = matchingSettingsByCombo.get(key) ?? [];
+      if (!rules.length) return false;
+      const tsr = schedule.product_time_slot?.time_slot_range ?? null;
+      if (!tsr?.start_time || !tsr?.end_time) return true;
+
+      const startMin = dateToMinutesUtc(tsr.start_time as Date);
+      const endMin = dateToMinutesUtc(tsr.end_time as Date);
+
+      // Allow if ANY rule allows the time window
+      for (const r of rules) {
+        const minStart = toMinutes(r?.settings?.start_time ?? null);
+        const maxEnd = toMinutes(r?.settings?.end_time ?? null);
+        if (minStart != null && startMin < minStart) continue;
+        if (maxEnd != null && endMin > maxEnd) continue;
+        return true;
+      }
+      return false;
+    };
 
     // Fetch all price cards referenced by these schedules so we can build
     // ticket_class -> ticket_type -> price mapping.
@@ -612,6 +823,7 @@ export class ExternalService {
     >();
 
     for (const s of schedules) {
+      if (!isTimeSlotAllowed(s)) continue;
       if (!s.price_card_id) continue;
       const pc = priceCardMap.get(s.price_card_id);
       if (!pc) continue;
@@ -668,6 +880,11 @@ export class ExternalService {
       ticket_class_id: tc.ticket_class_id,
       ticket_types: Array.from(tc.ticketTypeMap.values()),
     }));
+
+    if (!ticket_classes.length) {
+      // All schedules were filtered out (e.g. time-window restrictions)
+      return null;
+    }
 
     const externalDetail: ExternalScheduleDetail = {
       business_unit_id: baseSchedule.business_unit_id,
@@ -792,5 +1009,330 @@ export class ExternalService {
     const reservation = await bookingService.upsertReservation(null, upsertPayload);
 
     return reservation;
+  }
+
+  /**
+   * Create booking / transaction for external distributors.
+   * Wraps POS BookingService.createTransaction.
+   *
+   * NOTE: transaction_master.user_id is required. If external payload doesn't provide `pos_user_id`,
+   * we will auto-pick the first active POS user in the distributor's organization.
+   */
+  async book(req: ExternalRequest, payload: ExternalBookPayload): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    // Ensure reservation belongs to this distributor and is valid
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: Number(payload.reservation_id),
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+        expires_at: {
+          gte: new Date(),
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation not found or expired');
+    }
+
+    // Derive organization from distributor's first active setting business unit
+    const distributor = await prisma.distributor.findFirst({
+      where: { id: distributorId, is_deleted: false, is_active: true },
+      include: {
+        settings: {
+          take: 1,
+          where: { is_deleted: false, is_active: true },
+          select: { business_unit_id: true },
+        },
+      },
+    });
+
+    const businessUnitId = distributor?.settings?.[0]?.business_unit_id;
+    if (!businessUnitId) {
+      throw new Error('Distributor business unit not configured');
+    }
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: { id: businessUnitId, is_deleted: false, is_active: true },
+      select: { organization_id: true },
+    });
+
+    const organizationId = businessUnit?.organization_id;
+    if (!organizationId) {
+      throw new Error('Organization not found for distributor business unit');
+    }
+
+    // Find currency from organization (fallback to first active currency)
+    const org = await prisma.organization.findFirst({
+      where: { id: organizationId, is_deleted: false, is_active: true },
+      select: { currency_id: true },
+    });
+
+    let currency_id = org?.currency_id ?? null;
+    if (!currency_id) {
+      const fallbackCurrency = await prisma.currency.findFirst({
+        where: { is_deleted: false, is_active: true },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      currency_id = fallbackCurrency?.id ?? null;
+    }
+
+    if (!currency_id) {
+      throw new Error('Currency not configured');
+    }
+
+    // Validate / resolve POS user
+    const posUser = payload.pos_user_id
+      ? await prisma.users.findFirst({
+          where: {
+            id: Number(payload.pos_user_id),
+            is_deleted: false,
+            is_active: true,
+            is_pos_user: true,
+            organization_id: organizationId,
+          },
+          select: { id: true },
+        })
+      : await prisma.users.findFirst({
+          where: {
+            is_deleted: false,
+            is_active: true,
+            is_pos_user: true,
+            organization_id: organizationId,
+          },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+
+    if (!posUser) {
+      throw new Error(
+        payload.pos_user_id
+          ? 'Invalid pos_user_id for this distributor organization'
+          : 'No active POS user found for this distributor organization',
+      );
+    }
+
+    // Build synthetic user object expected by BookingService.createTransaction
+    const syntheticUser: any = {
+      id: posUser.id,
+      data_scope: { organization: organizationId },
+      token_record: { currency_id },
+    };
+
+    const transactionPayload: any = {
+      customer_name: payload.customer_name,
+      email: payload.email,
+      phone: payload.phone,
+      payment_mode_id: payload.payment_mode_id,
+      ...(typeof payload.terminal_id === 'number' ? { terminal_id: payload.terminal_id } : {}),
+      payment_notes: payload.payment_notes ?? '',
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      Number(payload.reservation_id),
+      transactionPayload,
+    );
+
+    return transaction;
+  }
+
+  /**
+   * Get booking details (transaction details) for external distributors.
+   * Wraps POS BookingService.getBookingDetails.
+   *
+   * Security: transaction must belong to a reservation created by this distributor.
+   */
+  async getBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          external_distributor_id: distributorId,
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction not found');
+    }
+
+    return await bookingService.getBookingDetails(transactionId);
+  }
+
+  /**
+   * Get addons for a reservation for external distributors.
+   * Wraps POS BookingService.getAddons.
+   *
+   * Security: reservation must belong to this distributor.
+   */
+  async getAddons(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+      },
+      select: { id: true },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation not found');
+    }
+
+    return await bookingService.getAddons(reservationId);
+  }
+
+  /**
+   * Get addons for a product for external distributors.
+   * Returns addons grouped by schedules, similar to getAddons but based on product_id.
+   *
+   * Security: product must be accessible to this distributor.
+   */
+  async getAddonsByProductId(req: ExternalRequest, productId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))];
+
+    if (!allowedProductIds.includes(productId)) {
+      throw new Error('Product is not allowed for this distributor');
+    }
+
+    // Get product with addons
+    const product = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        product_addon: {
+          select: {
+            addon: {
+              select: {
+                id: true,
+                name: true,
+                image_url: true,
+                price: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Get active schedules for this product to group addons by schedule
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: productId,
+        is_active: true,
+        product: {
+          is_deleted: false,
+        },
+        business_unit: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      select: {
+        id: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                id: true,
+                start_time: true,
+                end_time: true,
+              },
+            },
+          },
+        },
+      },
+      distinct: ['id'],
+    });
+
+    // Transform addons grouped by schedule
+    const transformedAddons = schedules.map(schedule => {
+      const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+      const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+      const formattedStartTime = formatTimeToString(startTime as Date | null);
+      const formattedEndTime = formatTimeToString(endTime as Date | null);
+      const timeSlotLabel =
+        formattedStartTime && formattedEndTime
+          ? `${formattedStartTime} - ${formattedEndTime}`
+          : null;
+
+      return {
+        schedule_id: schedule.id,
+        time_slot_label: timeSlotLabel,
+        product_id: productId,
+        ticket_class_id: null,
+        ticket_type_id: null,
+        addons: product.product_addon.map((addon: any) => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          image_url: addon.addon.image_url,
+          price: addon.addon.price,
+        })),
+      };
+    });
+
+    // If no schedules exist, return addons without schedule grouping
+    if (transformedAddons.length === 0) {
+      return [
+        {
+          schedule_id: null,
+          time_slot_label: null,
+          product_id: productId,
+          ticket_class_id: null,
+          ticket_type_id: null,
+          addons: product.product_addon.map((addon: any) => ({
+            id: addon.addon.id,
+            name: addon.addon.name,
+            image_url: addon.addon.image_url,
+            price: addon.addon.price,
+          })),
+        },
+      ];
+    }
+
+    return transformedAddons;
   }
 }

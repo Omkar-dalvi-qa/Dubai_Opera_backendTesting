@@ -39,6 +39,10 @@ export class SessionService {
       throw new Error('Business unit, location or sub location not assigned to the user');
     }
 
+    if (!token_record.terminal_id) {
+      throw new Error('Terminal not assigned to the user');
+    }
+
     if (
       !payload.opening_balance_denominations ||
       payload.opening_balance_denominations.length === 0
@@ -51,11 +55,10 @@ export class SessionService {
       0,
     );
 
-    
-
     const transaction = await prisma.$transaction(async tx => {
       await tx.pos_session.create({
         data: {
+          terminal_id: token_record.terminal_id,
           organization_id: organization,
           user_id: user.id,
           business_unit_id: token_record.business_unit_id,

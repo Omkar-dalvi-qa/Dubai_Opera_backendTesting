@@ -8,7 +8,11 @@ import {
   getAllSchedulesQuerySchema,
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
+  transactionIdParamsSchema,
+  reservationIdParamsSchema,
+  productIdParamsSchema,
   externalReserveBodySchema,
+  externalBookBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -70,6 +74,42 @@ router.post(
     body: externalReserveBodySchema,
   }),
   externalController.reserve.bind(externalController),
+);
+
+// Create booking / transaction via external API (wraps POS createTransaction)
+router.post(
+  '/book',
+  validateRequest({
+    body: externalBookBodySchema,
+  }),
+  externalController.book.bind(externalController),
+);
+
+// Get booking details via external API (wraps POS getBookingDetails)
+router.get(
+  '/book/:transaction_id',
+  validateRequest({
+    params: transactionIdParamsSchema,
+  }),
+  externalController.getBookingDetails.bind(externalController),
+);
+
+// Get addons for a reservation via external API (wraps POS getAddons)
+router.get(
+  '/addons/:reservation_id',
+  validateRequest({
+    params: reservationIdParamsSchema,
+  }),
+  externalController.getAddons.bind(externalController),
+);
+
+// Get addons for a product via external API
+router.get(
+  '/addons/product/:product_id',
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  externalController.getAddonsByProductId.bind(externalController),
 );
 
 export default router;

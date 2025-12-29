@@ -1,7 +1,9 @@
 import Joi from 'joi';
 
-const uuidSchema = Joi.string().uuid({ version: 'uuidv4' }).messages({
-  'string.guid': 'must be a valid UUID',
+const idSchema = Joi.number().integer().positive().messages({
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be a positive number',
 });
 
 // Date format: YYYY-MM-DD
@@ -75,6 +77,42 @@ export const scheduleDateProductIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params validation for External Booking Details endpoint
+ */
+export const transactionIdParamsSchema = Joi.object({
+  transaction_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'transaction_id is required',
+    'number.base': 'transaction_id must be a number',
+    'number.integer': 'transaction_id must be an integer',
+    'number.positive': 'transaction_id must be a positive number',
+  }),
+});
+
+/**
+ * Params validation for External Addons endpoint
+ */
+export const reservationIdParamsSchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+});
+
+/**
+ * Params validation for External Addons by Product endpoint
+ */
+export const productIdParamsSchema = Joi.object({
+  product_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'product_id is required',
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+});
+
+/**
  * Query validation for Get Business Units endpoint
  */
 export const getBusinessUnitsQuerySchema = Joi.object({
@@ -107,7 +145,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.integer': 'product_id must be an integer',
         }),
         ticket_class: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_class.id is required',
           }),
           name: Joi.string().required().messages({
@@ -115,7 +153,7 @@ export const externalReserveBodySchema = Joi.object({
           }),
         }).required(),
         ticket_type: Joi.object({
-          id: uuidSchema.required().messages({
+          id: idSchema.required().messages({
             'any.required': 'ticket_type.id is required',
           }),
           name: Joi.string().required().messages({
@@ -148,7 +186,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.base': 'quantity must be a number',
           'number.integer': 'quantity must be an integer',
         }),
-        schedule_id: uuidSchema.required().messages({
+        schedule_id: idSchema.required().messages({
           'any.required': 'schedule_id is required',
         }),
       }),
@@ -159,4 +197,45 @@ export const externalReserveBodySchema = Joi.object({
       'any.required': 'reservation_items is required',
       'array.min': 'reservation_items must contain at least one item',
     }),
+}).options({ abortEarly: false });
+
+/**
+ * Body validation for External Book endpoint (wraps POS createTransaction)
+ */
+export const externalBookBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+  pos_user_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'pos_user_id must be a number',
+    'number.integer': 'pos_user_id must be an integer',
+    'number.positive': 'pos_user_id must be a positive number',
+  }),
+  customer_name: Joi.string().allow('').required().messages({
+    'any.required': 'customer_name is required',
+    'string.base': 'customer_name must be a string',
+  }),
+  email: Joi.string().email().allow('').required().messages({
+    'any.required': 'email is required',
+    'string.email': 'email must be a valid email',
+  }),
+  phone: Joi.string().allow('').required().messages({
+    'any.required': 'phone is required',
+    'string.base': 'phone must be a string',
+  }),
+  payment_mode_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'payment_mode_id is required',
+    'number.base': 'payment_mode_id must be a number',
+    'number.integer': 'payment_mode_id must be an integer',
+    'number.positive': 'payment_mode_id must be a positive number',
+  }),
+  terminal_id: Joi.number().integer().positive().optional().allow(null).messages({
+    'number.base': 'terminal_id must be a number',
+    'number.integer': 'terminal_id must be an integer',
+    'number.positive': 'terminal_id must be a positive number',
+  }),
+  payment_notes: Joi.string().allow('', null).optional(),
 }).options({ abortEarly: false });
