@@ -1,6 +1,6 @@
 import { prisma } from "@/config/prisma";
 import { reservation_status } from "@prisma/client";
-import { SalesSummaryQuery, ReportRow, POSAndBusinessUnitsResponse  } from "./report.type";
+import { SalesSummaryQuery, ReportRow, POSAndBusinessUnitsResponse, TransactionReportRow  } from "./report.type";
 
 export class ReportService {
     async getAllPOSAndBusinessUnits(): Promise<POSAndBusinessUnitsResponse> {
@@ -214,8 +214,10 @@ export class ReportService {
         },
 
         select: {
+            id: true,
             payment_date: true,
             payment_status: true,
+            payment_notes: true,
 
             user: {
             select: {
@@ -269,6 +271,7 @@ export class ReportService {
                     unit_price: true,
                     tax_amount: true,
                     total_price: true,
+                    start_time: true,
 
                     product: {
                     select: {
@@ -291,15 +294,18 @@ export class ReportService {
 
         /* ---------------- FLATTEN RESULT ---------------- */
 
-        const rows = [];
+        const rows: TransactionReportRow[] = [];
 
         for (const txn of transactions) {
         const txnDate = txn.payment_date;
 
         for (const item of txn.reservation?.reservation_items ?? []) {
             rows.push({
+            transaction_id: txn.id,
             transaction_date: txnDate.toISOString().split("T")[0],
             transaction_time: txnDate.toTimeString().slice(0, 8),
+            visit_date: item.start_time?.toISOString().split("T")[0],
+            visit_time: item.start_time?.toTimeString().slice(0, 8),
 
             customer_name: txn.reservation?.customer_name ?? "N/A",
             customer_email: txn.reservation?.email ?? "N/A",
@@ -318,7 +324,7 @@ export class ReportService {
             mode_of_payment: txn.payment_mode?.name ?? "N/A",
             source: txn.reservation?.source ?? "DIRECT",
             cashier_name: txn.user.username,
-
+            payment_notes: txn.payment_notes,
             transaction_status: txn.payment_status,
             });
         }
