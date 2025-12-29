@@ -183,7 +183,6 @@ export class ReportService {
         toDate?: Date;
         businessUnitId?: number;
         userId?: number;
-        consolidated?: boolean;
         search?: string;
     }) {
         const {

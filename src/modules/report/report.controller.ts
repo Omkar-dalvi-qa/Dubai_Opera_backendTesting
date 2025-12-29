@@ -79,9 +79,6 @@ export class ReportController {
         ? Number(req.query["userId"])
         : undefined;
 
-      const consolidated =
-        String(req.query["consolidated"]).toLowerCase() === "true";
-
       const search = req.query["search"]
         ? String(req.query["search"])
         : undefined;
@@ -91,7 +88,6 @@ export class ReportController {
         toDate,
         businessUnitId,
         userId,
-        consolidated,
         search,
       });
 
