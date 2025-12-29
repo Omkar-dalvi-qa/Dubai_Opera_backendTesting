@@ -9,13 +9,14 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class TerminalService {
   // ============================================
   // TERMINAL CRUD OPERATIONS
   // ============================================
 
-  async getAllTerminals(query: any, _user: AuthenticatedRequest['user']) {
+  async getAllTerminals(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -42,9 +43,14 @@ export class TerminalService {
       modelWhereType: prisma.terminal,
     });
 
+    const { business_unit, location, sub_location } = user.data_scope;
+
     const where = {
       ...queryWhere,
       is_deleted: false,
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
@@ -97,7 +103,7 @@ export class TerminalService {
         title: 'Terminals',
         key: 'terminals',
         showSearch: true,
-        showAdd: true,
+        showAdd: false,
         addType: 'page',
         showDateRangeFilter: true,
         is_all_records: true,
@@ -283,7 +289,6 @@ export class TerminalService {
     }
 
     console.log('payload===>', updateData);
-
 
     Object.keys(payload).forEach(key => {
       if (payload[key as keyof UpdateTerminalPayload] !== undefined) {

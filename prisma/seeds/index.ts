@@ -28,6 +28,7 @@ import { seedProducts } from './product.seed';
 import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
+import { seedGenders } from './gender.seed';
 import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
@@ -141,6 +142,9 @@ async function runAllSeeds() {
     await seedDesignations(organization_id);
     await seedEmploymentTypes(organization_id);
     // console.log('done===>employment types');
+    // 3.6. Seed genders
+    await seedGenders(organization_id);
+    // console.log('done===>genders');
     // 4. Create TWO business units
 
     const business_unit_ids = await seedBusinessUnits(

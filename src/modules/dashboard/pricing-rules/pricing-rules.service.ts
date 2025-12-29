@@ -7,6 +7,8 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { SchedulerService } from '../scheduler/scheduler.service';
+import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class PricingRuleService {
   private schedulerService: SchedulerService;
@@ -15,8 +17,9 @@ export class PricingRuleService {
     this.schedulerService = new SchedulerService();
   }
 
-  async getAllPricingRules(params: GetAllPricingRulesParams) {
+  async getAllPricingRules(params: GetAllPricingRulesParams, user: AuthenticatedRequest['user']) {
     const { page, limit, search, sort, is_all, filters } = params;
+    const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     // Parse filters if present
@@ -34,10 +37,10 @@ export class PricingRuleService {
 
     // Merge search, sort, and filters for buildPrismaQuery
     // Filters should contain filter keys like business_unit_id, sale_channel_id, etc.
-    const queryParams = { 
-      search, 
-      sort, 
-      ...parsedFilters
+    const queryParams = {
+      search,
+      sort,
+      ...parsedFilters,
     };
 
     // Extract product_id from filters if present (will be handled separately due to many-to-many relationship)
@@ -61,18 +64,24 @@ export class PricingRuleService {
       modelWhereType: prisma.product_pricing_rule,
     });
 
-    const where: any = {
+    const whereClause: any = {
       ...queryWhere,
       is_deleted: false,
       // Handle product_id filter through the many-to-many relationship
       // product_id can come as string or number from frontend, so we handle both
-      ...(product_id ? {
-        products: {
-          some: {
-            product_id: typeof product_id === 'string' ? Number(product_id) : Number(product_id),
-          },
-        },
-      } : {}),
+      ...(product_id
+        ? {
+            products: {
+              some: {
+                product_id:
+                  typeof product_id === 'string' ? Number(product_id) : Number(product_id),
+              },
+            },
+          }
+        : {}),
+      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isLocationUser(user.data_scope) ? { id: { in: ['__NO_VALUE__'] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: ['__NO_VALUE__'] } } : {}),
     };
 
     const selectFields = {
@@ -189,11 +198,11 @@ export class PricingRuleService {
       prisma.product_pricing_rule.findMany({
         skip,
         take,
-        where,
+        where: whereClause,
         orderBy,
         select: selectFields,
       }),
-      prisma.product_pricing_rule.count({ where }),
+      prisma.product_pricing_rule.count({ where: whereClause }),
     ]);
 
     const transformedRules = pricingRules.map(rule => ({
@@ -270,15 +279,19 @@ export class PricingRuleService {
               value: sc.id,
             })),
           },
-          ...(products && products.length > 0 ? [{
-            key: 'product_id',
-            label: 'Product',
-            type: 'string' as const,
-            options: products.map(p => ({
-              label: p.name,
-              value: String(p.id),
-            })),
-          }] : []),
+          ...(products && products.length > 0
+            ? [
+                {
+                  key: 'product_id',
+                  label: 'Product',
+                  type: 'string' as const,
+                  options: products.map(p => ({
+                    label: p.name,
+                    value: String(p.id),
+                  })),
+                },
+              ]
+            : []),
         ],
       },
       tableHeader: [
@@ -471,18 +484,33 @@ export class PricingRuleService {
     }
 
     // Update the rule
-     await prisma.product_pricing_rule.update({
+    await prisma.product_pricing_rule.update({
       where: { id },
       data: {
         name: ruleData.name,
         description: ruleData.description,
         ruleType: ruleData.ruleType,
-        price_card_id: ruleData.price_card_id !== undefined ? (ruleData.price_card_id ? Number(ruleData.price_card_id) : null) : undefined,
-        business_unit_id: ruleData.business_unit_id !== undefined ? (ruleData.business_unit_id ? Number(ruleData.business_unit_id) : null) : undefined,
+        price_card_id:
+          ruleData.price_card_id !== undefined
+            ? ruleData.price_card_id
+              ? Number(ruleData.price_card_id)
+              : null
+            : undefined,
+        business_unit_id:
+          ruleData.business_unit_id !== undefined
+            ? ruleData.business_unit_id
+              ? Number(ruleData.business_unit_id)
+              : null
+            : undefined,
         validFrom: validFrom ? new Date(validFrom) : null,
         validTo: validTo ? new Date(validTo) : null,
         time_slot_range_id: ruleData.time_slot_range_id,
-        sale_channel_id: ruleData.sale_channel_id !== undefined ? (ruleData.sale_channel_id ? Number(ruleData.sale_channel_id) : null) : undefined,
+        sale_channel_id:
+          ruleData.sale_channel_id !== undefined
+            ? ruleData.sale_channel_id
+              ? Number(ruleData.sale_channel_id)
+              : null
+            : undefined,
         priority: ruleData.priority,
         isStackable: ruleData.isStackable,
         isBlocking: ruleData.isBlocking,

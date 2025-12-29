@@ -153,16 +153,18 @@ model image_set {
 }
 
 model genders {
-  id         Int      @id @default(autoincrement())
-  name       String
-  code       String?  @unique
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  users      users[]
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  organization    organization @relation(fields: [organization_id], references: [id])
+  name            String
+  code            String?      @unique
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+  users           users[]
 
-  @@unique([name, is_deleted])
+  @@unique([organization_id, name, is_deleted])
 }
 
 model language_translations {
@@ -474,6 +476,7 @@ model organization {
   scheduleCapacityRecords   schedule_capacity_record[]
   printFormatBuilders       print_format_builder[]
   devices                   device[]
+  genders                   genders[]
 }
 
 model timezone {
@@ -588,6 +591,7 @@ model users {
   is_verified              Boolean                      @default(false)
   is_pos_user              Boolean                      @default(false)
   is_supervisor            Boolean                      @default(false)
+  is_super_admin           Boolean                      @default(false)
   meta                     Json?
   last_login               DateTime?
   gender_id                Int?
@@ -751,6 +755,7 @@ model business_unit {
   distributorSettings          distributor_setting[]
   scheduleCapacityRecords      schedule_capacity_record[]
   terminals                    terminal[]
+  priceCards                   price_card[]
 }
 
 enum VenueType {
@@ -1133,6 +1138,9 @@ model price_card {
   description String?
 
   color String?
+
+  business_unit_id Int
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
   is_active           Boolean                @default(true)
   is_deleted          Boolean                @default(false)
@@ -1551,8 +1559,8 @@ model access_rule {
   isStackable    Boolean @default(false) // Rules can combine
 
   // Status fields
-  is_active  Boolean  @default(true) 
-  is_deleted Boolean  @default(false)
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
 
   // Relations
 

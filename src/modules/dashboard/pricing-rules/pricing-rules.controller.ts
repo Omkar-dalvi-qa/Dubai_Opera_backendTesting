@@ -32,7 +32,7 @@ export class PricingRuleController {
         sort: String(sort),
         is_limited: isLimited,
         filters: parsedFilters,
-      });
+      }, req.user);
 
       if (isAll) {
         res.success(pricingRules.data, 'Pricing rules fetched successfully');

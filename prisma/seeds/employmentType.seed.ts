@@ -64,6 +64,7 @@ export async function seedEmploymentTypes(organization_id: number): Promise<void
           data: {
             description: employmentType.description,
             is_active: employmentType.is_active,
+            is_deleted: false,
           },
         });
         updatedCount++;
@@ -72,7 +73,6 @@ export async function seedEmploymentTypes(organization_id: number): Promise<void
           data: {
             organization_id,
             name: employmentType.name,
-            is_deleted: true,
           },
         });
       }

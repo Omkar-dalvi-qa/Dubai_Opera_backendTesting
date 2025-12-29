@@ -9,6 +9,8 @@ import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
 
 export class UsersService {
   userWithoutPassword = {
@@ -49,7 +51,7 @@ export class UsersService {
     },
   };
 
-  async getAllUsers(query: any) {
+  async getAllUsers(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
     const { where, orderBy } = buildPrismaQuery({
@@ -88,21 +90,57 @@ export class UsersService {
         }
       : this.userWithoutPassword;
 
+    const { business_unit, location, sub_location } = user.data_scope;
+
+    const whereClause: any = {
+      ...where,
+      id: {
+        not: user.id,
+      },
+      ...(isBusinessUnitUser(user.data_scope)
+        ? {
+            userBusinessUnitMaps: {
+              some: {
+                business_unit_id: { in: business_unit },
+              },
+            },
+          }
+        : {}),
+      ...(isLocationUser(user.data_scope)
+        ? {
+            userLocationMaps: {
+              some: {
+                location_id: { in: location },
+              },
+            },
+          }
+        : {}),
+      ...(isSubLocationUser(user.data_scope)
+        ? {
+            userSubLocationMaps: {
+              some: {
+                sub_location_id: { in: sub_location },
+              },
+            },
+          }
+        : {}),
+    };
+
     const [users, total] = await Promise.all([
       prisma.users.findMany({
         skip,
         take,
-        where,
+        where: whereClause,
         orderBy,
         select: selectFields,
       }),
-      prisma.users.count({ where }),
+      prisma.users.count({ where: whereClause }),
     ]);
 
     const safeUsers = await Promise.all(
       users.map(async (u: any) => {
         const { password_hash, meta, employment_typeId, designation_id, ...rest } = u;
-        
+
         // Extract fields from meta JSON
         const metaData = (meta as Record<string, any>) || {};
         const employee_id = metaData['employee_id'] || null;
@@ -111,7 +149,7 @@ export class UsersService {
         const city_id = metaData['city_id'] || null;
         const country_id = metaData['country_id'] || null;
         const mobile_country_code = metaData['mobile_country_code'] || null;
-        
+
         // Get designation name if designation_id exists
         let designation = null;
         if (designation_id) {
@@ -121,7 +159,7 @@ export class UsersService {
           });
           designation = designationData?.name || null;
         }
-        
+
         return {
           ...rest,
           // Map camelCase to snake_case for frontend compatibility
@@ -135,7 +173,7 @@ export class UsersService {
           mobile_country_code,
           designation,
         };
-      })
+      }),
     );
 
     const dataToSend = {
@@ -258,7 +296,11 @@ export class UsersService {
     }
 
     // Build data_scope array from hierarchical mappings
-    const data_scope: { business_unit: number; location: number | null; sub_location: number | null }[] = [];
+    const data_scope: {
+      business_unit: number;
+      location: number | null;
+      sub_location: number | null;
+    }[] = [];
 
     for (const buMap of userData.userBusinessUnitMaps) {
       if (buMap.userLocationMaps.length === 0) {
@@ -293,7 +335,7 @@ export class UsersService {
 
     // Remove nested mapping properties and add data_scope
     const { userBusinessUnitMaps, userExpertiseMappers, ...userWithoutMaps } = userData;
-    
+
     // Extract fields from meta JSON
     const meta = (userData.meta as Record<string, any>) || {};
     const employee_id = meta['employee_id'] || null;
@@ -302,7 +344,7 @@ export class UsersService {
     const city_id = meta['city_id'] || null;
     const country_id = meta['country_id'] || null;
     const mobile_country_code = meta['mobile_country_code'] || null;
-    
+
     // Get designation name if designation_id exists
     let designation = null;
     if (userData.designation_id) {
@@ -312,7 +354,7 @@ export class UsersService {
       });
       designation = designationData?.name || null;
     }
-    
+
     const user = {
       ...userWithoutMaps,
       // Map camelCase to snake_case for frontend compatibility
@@ -393,7 +435,8 @@ export class UsersService {
     if (address !== undefined) metaData['address'] = address || null;
     if (city_id !== undefined) metaData['city_id'] = city_id || null;
     if (country_id !== undefined) metaData['country_id'] = country_id || null;
-    if (mobile_country_code !== undefined) metaData['mobile_country_code'] = mobile_country_code || null;
+    if (mobile_country_code !== undefined)
+      metaData['mobile_country_code'] = mobile_country_code || null;
 
     const createData: any = {
       organization_id: organization_id,
@@ -652,20 +695,21 @@ export class UsersService {
     // Build meta object - merge existing meta with new fields
     const existingMeta = (existingUser.meta as Record<string, any>) || {};
     const metaData: Record<string, any> = { ...existingMeta };
-    
+
     // Update meta fields if provided
     if (employee_id !== undefined) metaData['employee_id'] = employee_id || null;
     if (department !== undefined) metaData['department'] = department || null;
     if (address !== undefined) metaData['address'] = address || null;
     if (city_id !== undefined) metaData['city_id'] = city_id || null;
     if (country_id !== undefined) metaData['country_id'] = country_id || null;
-    if (mobile_country_code !== undefined) metaData['mobile_country_code'] = mobile_country_code || null;
-    
+    if (mobile_country_code !== undefined)
+      metaData['mobile_country_code'] = mobile_country_code || null;
+
     // If meta was explicitly provided, merge it (meta takes precedence)
     if (meta !== undefined) {
       Object.assign(metaData, meta || {});
     }
-    
+
     updateData.meta = Object.keys(metaData).length > 0 ? metaData : Prisma.JsonNull;
 
     // Use transaction to handle data_scope updates atomically

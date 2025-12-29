@@ -51,7 +51,7 @@ export class BusinessUnitService {
     const additionalConditions: any[] = [];
     
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({ business_unit_id: { in: business_unit } });
+      additionalConditions.push({ id: { in: business_unit } });
     }
     if (isOrganizationUser(user.data_scope)) {
       additionalConditions.push({ organization_id: organization });
