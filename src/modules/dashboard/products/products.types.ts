@@ -54,24 +54,24 @@ export interface DistributionChannel {
   sub_location_id: number | null;
 }
 
-export interface AccessRule {
-  rule_type: AccessRuleType;
-  priority?: number;
-  is_blocking_rule?: boolean;
-  is_stackable_rule?: boolean;
-  valid_from?: string;
-  valid_to?: string;
-  valid_days_from_issue?: number;
-  time_slot_range_id?: number;
-  max_daily_usage?: number;
-  max_hourly_usage?: number;
-  max_total_usage?: number;
-  date_overrides?: {
-    date: string;
-    max_daily_uses_override?: number;
-    is_blocked?: boolean;
-  }[];
-}
+// export interface AccessRule {
+//   rule_type: AccessRuleType;
+//   priority?: number;
+//   is_blocking_rule?: boolean;
+//   is_stackable_rule?: boolean;
+//   valid_from?: string;
+//   valid_to?: string;
+//   valid_days_from_issue?: number;
+//   time_slot_range_id?: number;
+//   max_daily_usage?: number;
+//   max_hourly_usage?: number;
+//   max_total_usage?: number;
+//   date_overrides?: {
+//     date: string;
+//     max_daily_uses_override?: number;
+//     is_blocked?: boolean;
+//   }[];
+// }
 
 // export interface ProductCapacity {
 //   ticket_class_id: string;
@@ -94,7 +94,7 @@ export interface CreateProductPayload {
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
-  access_rules?: AccessRule[];
+  // access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
   business_unit_id?: number | null;
@@ -118,7 +118,7 @@ export interface UpdateProductPayload {
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
   distribution_channel?: DistributionChannel[];
-  access_rules?: AccessRule[];
+  // access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
   business_unit_id?: number | null;
   location_id?: number | null;

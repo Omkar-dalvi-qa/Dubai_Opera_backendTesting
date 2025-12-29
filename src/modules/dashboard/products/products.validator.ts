@@ -102,30 +102,30 @@ const productPriceSchema = Joi.object({
   }),
 });
 
-const accessRuleSchema = Joi.object({
-  rule_type: Joi.string()
-    .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
-    .required(),
-  priority: Joi.number().integer().min(0).optional(),
-  is_blocking_rule: Joi.boolean().optional(),
-  is_stackable_rule: Joi.boolean().optional(),
-  valid_from: Joi.string().isoDate().optional(),
-  valid_to: Joi.string().isoDate().optional(),
-  valid_days_from_issue: Joi.number().integer().min(0).optional(),
-  time_slot_range_id: Joi.number().integer().positive().optional(),
-  max_daily_usage: Joi.number().integer().min(0).optional(),
-  max_hourly_usage: Joi.number().integer().min(0).optional(),
-  max_total_usage: Joi.number().integer().min(0).optional(),
-  date_overrides: Joi.array()
-    .items(
-      Joi.object({
-        date: Joi.string().isoDate().required(),
-        max_daily_uses_override: Joi.number().integer().min(0).optional(),
-        is_blocked: Joi.boolean().optional(),
-      }),
-    )
-    .optional(),
-});
+// const accessRuleSchema = Joi.object({
+//   rule_type: Joi.string()
+//     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
+//     .required(),
+//   priority: Joi.number().integer().min(0).optional(),
+//   is_blocking_rule: Joi.boolean().optional(),
+//   is_stackable_rule: Joi.boolean().optional(),
+//   valid_from: Joi.string().isoDate().optional(),
+//   valid_to: Joi.string().isoDate().optional(),
+//   valid_days_from_issue: Joi.number().integer().min(0).optional(),
+//   time_slot_range_id: Joi.number().integer().positive().optional(),
+//   max_daily_usage: Joi.number().integer().min(0).optional(),
+//   max_hourly_usage: Joi.number().integer().min(0).optional(),
+//   max_total_usage: Joi.number().integer().min(0).optional(),
+//   date_overrides: Joi.array()
+//     .items(
+//       Joi.object({
+//         date: Joi.string().isoDate().required(),
+//         max_daily_uses_override: Joi.number().integer().min(0).optional(),
+//         is_blocked: Joi.boolean().optional(),
+//       }),
+//     )
+//     .optional(),
+// });
 
 // const productCapacitySchema = Joi.object({
 //   ticket_class_id: Joi.string().uuid().required().messages({
@@ -175,7 +175,7 @@ export const createProductBodySchema = Joi.object({
     )
     .min(0)
     .optional(),
-  access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
+  // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
@@ -223,7 +223,7 @@ export const updateProductBodySchema = Joi.object({
     )
     .min(0)
     .optional(),
-  access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
+  // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({

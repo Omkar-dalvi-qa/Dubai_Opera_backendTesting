@@ -94,15 +94,20 @@ export class TestService {
             name: true,
           },
         },
-        productCategories: {
-          include: {
-            category: {
-              select: {
-                slug: true,
-              },
-            },
+        category: {
+          select: {
+            slug: true,
           },
         },
+        // productCategories: {
+        //   include: {
+        //     category: {
+        //       select: {
+        //         slug: true,
+        //       },
+        //     },
+        //   },
+        // },
         productTimeSlots: {
           where: {
             is_deleted: false,
@@ -155,9 +160,7 @@ export class TestService {
 
       // Get category slug (first category)
       const category =
-        product.productCategories.length > 0 && product.productCategories[0]?.category
-          ? product.productCategories[0].category.slug
-          : null;
+        product.category?.slug || null;
 
       // Format time slots
       const time_slots = product.productTimeSlots.map((productTimeSlot) =>

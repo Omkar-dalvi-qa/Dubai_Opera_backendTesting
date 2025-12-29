@@ -1031,7 +1031,7 @@ model time_slot_range {
   updated_at                  DateTime                        @updatedAt
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   productTimeSlots            product_time_slot[]
-  productAccessRules          product_access_rule[]
+  productAccessRules          access_rule[]
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
 }
@@ -1341,7 +1341,7 @@ model product {
 
   pbundles bundle[] @relation("ParentProduct")
 
-  productAccessRules product_access_rule[]
+  // productAccessRules access_rule[]
 
   productRedemptions product_redemption[]
 
@@ -1358,6 +1358,7 @@ model product {
   distributorSettings     distributor_setting[]
   reservationItemAddons   reservation_item_addons[]
   scheduleCapacityRecords schedule_capacity_record[]
+  accessRuleProducts      access_rule_product[]
 }
 
 model product_image {
@@ -1522,9 +1523,8 @@ model product_price {
 
 // ---------- BUNDLE STRUCTURE ----------
 
-model product_access_rule {
-  id        Int @id @default(autoincrement())
-  productId Int @map("product_id")
+model access_rule {
+  id Int @id @default(autoincrement())
 
   ruleType access_rule_type // DATE_RANGE, TIME_RANGE, USAGE_LIMIT, RELATIVE_DAYS, FIXED_DATE
 
@@ -1546,15 +1546,33 @@ model product_access_rule {
   isBlockingRule Boolean @default(false) // If true → blocks access completely
   isStackable    Boolean @default(false) // Rules can combine
 
+  // Status fields
+  is_active  Boolean  @default(true) 
+  is_deleted Boolean  @default(false)
+
   // Relations
-  product     product                        @relation(fields: [productId], references: [id])
+
   dateRules   product_access_date_override[]
   redemptions product_redemption[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+  accessRuleProducts access_rule_product[]
 
   @@map("wp_product_access_rules")
+}
+
+model access_rule_product {
+  id             Int         @id @default(autoincrement())
+  access_rule_id Int
+  access_rule    access_rule @relation(fields: [access_rule_id], references: [id])
+  product_id     Int
+  product        product     @relation(fields: [product_id], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([access_rule_id, product_id])
 }
 
 enum access_rule_type {
@@ -1573,7 +1591,7 @@ model product_access_date_override {
   maxDailyUsesOverride Int?
   isBlocked            Boolean  @default(false)
 
-  accessRule product_access_rule @relation(fields: [accessRuleId], references: [id])
+  accessRule access_rule @relation(fields: [accessRuleId], references: [id])
 
   @@map("wp_product_access_date_overrides")
 }
@@ -1585,8 +1603,8 @@ model product_redemption {
   access_rule_id Int      @map("access_rule_id")
   redeemedAt     DateTime @default(now())
 
-  product    product             @relation(fields: [product_id], references: [id])
-  accessRule product_access_rule @relation(fields: [access_rule_id], references: [id])
+  product    product     @relation(fields: [product_id], references: [id])
+  accessRule access_rule @relation(fields: [access_rule_id], references: [id])
 
   @@map("wp_product_redemptions")
 }
@@ -1786,9 +1804,9 @@ model reservation_item {
   schedule_id Int
   schedule    schedule @relation(fields: [schedule_id], references: [id])
 
-  date DateTime?
+  date       DateTime?
   start_time DateTime?
-  end_time DateTime?
+  end_time   DateTime?
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])

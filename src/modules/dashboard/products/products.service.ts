@@ -234,11 +234,11 @@ export class ProductService {
               },
             },
           },
-          productAccessRules: {
-            include: {
-              dateRules: true,
-            },
-          },
+          // productAccessRules: {
+          //   include: {
+          //     dateRules: true,
+          //   },
+          // },
           // productCapacities: {
           //   include: {
           //     price_card: {
@@ -319,26 +319,26 @@ export class ProductService {
             price_card_id: price.price_card_id,
             is_active: price.is_active,
           })) || [],
-        access_rules:
-          productData.productAccessRules?.map(rule => ({
-            rule_type: rule.ruleType,
-            priority: rule.priority,
-            is_blocking_rule: rule.isBlockingRule,
-            is_stackable_rule: rule.isStackable,
-            valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
-            valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
-            valid_days_from_issue: rule.validDaysFromIssue ?? undefined,
-            time_slot_range_id: rule.time_slot_range_id ?? undefined,
-            max_daily_usage: rule.maxDailyUses ?? undefined,
-            max_hourly_usage: rule.maxHourlyUses ?? undefined,
-            max_total_usage: rule.maxTotalUses ?? undefined,
-            date_overrides:
-              rule.dateRules?.map(override => ({
-                date: override.date.toISOString().split('T')[0],
-                max_daily_uses_override: override.maxDailyUsesOverride ?? undefined,
-                is_blocked: override.isBlocked,
-              })) || [],
-          })) || [],
+        // access_rules:
+        //   productData.productAccessRules?.map(rule => ({
+        //     rule_type: rule.ruleType,
+        //     priority: rule.priority,
+        //     is_blocking_rule: rule.isBlockingRule,
+        //     is_stackable_rule: rule.isStackable,
+        //     valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
+        //     valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
+        //     valid_days_from_issue: rule.validDaysFromIssue ?? undefined,
+        //     time_slot_range_id: rule.time_slot_range_id ?? undefined,
+        //     max_daily_usage: rule.maxDailyUses ?? undefined,
+        //     max_hourly_usage: rule.maxHourlyUses ?? undefined,
+        //     max_total_usage: rule.maxTotalUses ?? undefined,
+        //     date_overrides:
+        //       rule.dateRules?.map(override => ({
+        //         date: override.date.toISOString().split('T')[0],
+        //         max_daily_uses_override: override.maxDailyUsesOverride ?? undefined,
+        //         is_blocked: override.isBlocked,
+        //       })) || [],
+        //   })) || [],
         // product_capacity:
         //   productData.productCapacities?.map(cap => ({
         //     ticket_class_id: cap.ticket_class_id,
@@ -375,7 +375,7 @@ export class ProductService {
       attributes,
       bundle_items,
       product_prices,
-      access_rules,
+      // access_rules,
       // product_capacity,
       product_time_slots,
       distribution_channel,
@@ -593,40 +593,40 @@ export class ProductService {
       }
 
       // Create access rules
-      if (access_rules && access_rules.length > 0) {
-        for (const rule of access_rules) {
-          await tx.product_access_rule.create({
-            data: {
-              productId: newProduct.id,
-              ruleType: rule.rule_type,
-              priority: rule.priority ?? 0,
-              isBlockingRule: rule.is_blocking_rule ?? false,
-              isStackable: rule.is_stackable_rule ?? false,
-              validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-              validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-              validDaysFromIssue: rule.valid_days_from_issue ?? null,
-              // startTime: rule.start_time ?? null,
-              // endTime: rule.end_time ?? null,
-              time_slot_range_id: rule.time_slot_range_id ?? null,
-              maxDailyUses: rule.max_daily_usage ?? null,
-              maxHourlyUses: rule.max_hourly_usage ?? null,
-              maxTotalUses: rule.max_total_usage ?? null,
-            },
-          });
+      // if (access_rules && access_rules.length > 0) {
+      //   for (const rule of access_rules) {
+      //     await tx.product_access_rule.create({
+      //       data: {
+      //         productId: newProduct.id,
+      //         ruleType: rule.rule_type,
+      //         priority: rule.priority ?? 0,
+      //         isBlockingRule: rule.is_blocking_rule ?? false,
+      //         isStackable: rule.is_stackable_rule ?? false,
+      //         validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+      //         validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+      //         validDaysFromIssue: rule.valid_days_from_issue ?? null,
+      //         // startTime: rule.start_time ?? null,
+      //         // endTime: rule.end_time ?? null,
+      //         time_slot_range_id: rule.time_slot_range_id ?? null,
+      //         maxDailyUses: rule.max_daily_usage ?? null,
+      //         maxHourlyUses: rule.max_hourly_usage ?? null,
+      //         maxTotalUses: rule.max_total_usage ?? null,
+      //       },
+      //     });
 
-          //   // Create date overrides
-          //   if (rule.date_overrides && rule.date_overrides.length > 0) {
-          //     await tx.product_access_date_override.createMany({
-          //       data: rule.date_overrides.map(override => ({
-          //         accessRuleId: accessRule.id,
-          //         date: new Date(override.date),
-          //         maxDailyUsesOverride: override.max_daily_uses_override ?? null,
-          //         isBlocked: override.is_blocked ?? false,
-          //       })),
-          //     });
-          //   }
-        }
-      }
+      //     //   // Create date overrides
+      //     //   if (rule.date_overrides && rule.date_overrides.length > 0) {
+      //     //     await tx.product_access_date_override.createMany({
+      //     //       data: rule.date_overrides.map(override => ({
+      //     //         accessRuleId: accessRule.id,
+      //     //         date: new Date(override.date),
+      //     //         maxDailyUsesOverride: override.max_daily_uses_override ?? null,
+      //     //         isBlocked: override.is_blocked ?? false,
+      //     //       })),
+      //     //     });
+      //     //   }
+      //   }
+      // }
 
       // Create product capacities
       // if (product_capacity && product_capacity.length > 0) {
@@ -844,57 +844,57 @@ export class ProductService {
       }
 
       // Update access rules
-      if (payload.access_rules !== undefined) {
-        // Get existing rules to delete date overrides
-        const existingRules = await tx.product_access_rule.findMany({
-          where: { productId: productId },
-          select: { id: true },
-        });
+      // if (payload.access_rules !== undefined) {
+      //   // Get existing rules to delete date overrides
+      //   const existingRules = await tx.product_access_rule.findMany({
+      //     where: { productId: productId },
+      //     select: { id: true },
+      //   });
 
-        for (const rule of existingRules) {
-          await tx.product_access_date_override.deleteMany({
-            where: { accessRuleId: rule.id },
-          });
-        }
+      //   for (const rule of existingRules) {
+      //     await tx.product_access_date_override.deleteMany({
+      //       where: { accessRuleId: rule.id },
+      //     });
+      //   }
 
-        await tx.product_access_rule.deleteMany({
-          where: { productId: productId },
-        });
+      //   await tx.product_access_rule.deleteMany({
+      //     where: { productId: productId },
+      //   });
 
-        if (payload.access_rules.length > 0) {
-          for (const rule of payload.access_rules) {
-            const accessRule = await tx.product_access_rule.create({
-              data: {
-                productId: productId,
-                ruleType: rule.rule_type,
-                priority: rule.priority ?? 0,
-                isBlockingRule: rule.is_blocking_rule ?? false,
-                isStackable: rule.is_stackable_rule ?? false,
-                validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-                validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-                validDaysFromIssue: rule.valid_days_from_issue ?? null,
-                // startTime: rule.start_time ?? null,
-                // endTime: rule.end_time ?? null,
-                time_slot_range_id: rule.time_slot_range_id ?? null,
-                maxDailyUses: rule.max_daily_usage ?? null,
-                maxHourlyUses: rule.max_hourly_usage ?? null,
-                maxTotalUses: rule.max_total_usage ?? null,
-              },
-            });
+      //   if (payload.access_rules.length > 0) {
+      //     for (const rule of payload.access_rules) {
+      //       const accessRule = await tx.product_access_rule.create({
+      //         data: {
+      //           productId: productId,
+      //           ruleType: rule.rule_type,
+      //           priority: rule.priority ?? 0,
+      //           isBlockingRule: rule.is_blocking_rule ?? false,
+      //           isStackable: rule.is_stackable_rule ?? false,
+      //           validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
+      //           validTo: rule.valid_to ? new Date(rule.valid_to) : null,
+      //           validDaysFromIssue: rule.valid_days_from_issue ?? null,
+      //           // startTime: rule.start_time ?? null,
+      //           // endTime: rule.end_time ?? null,
+      //           time_slot_range_id: rule.time_slot_range_id ?? null,
+      //           maxDailyUses: rule.max_daily_usage ?? null,
+      //           maxHourlyUses: rule.max_hourly_usage ?? null,
+      //           maxTotalUses: rule.max_total_usage ?? null,
+      //         },
+      //       });
 
-            if (rule.date_overrides && rule.date_overrides.length > 0) {
-              await tx.product_access_date_override.createMany({
-                data: rule.date_overrides.map(override => ({
-                  accessRuleId: accessRule.id,
-                  date: new Date(override.date),
-                  maxDailyUsesOverride: override.max_daily_uses_override ?? null,
-                  isBlocked: override.is_blocked ?? false,
-                })),
-              });
-            }
-          }
-        }
-      }
+      //       if (rule.date_overrides && rule.date_overrides.length > 0) {
+      //         await tx.product_access_date_override.createMany({
+      //           data: rule.date_overrides.map(override => ({
+      //             accessRuleId: accessRule.id,
+      //             date: new Date(override.date),
+      //             maxDailyUsesOverride: override.max_daily_uses_override ?? null,
+      //             isBlocked: override.is_blocked ?? false,
+      //           })),
+      //         });
+      //       }
+      //     }
+      //   }
+      // }
 
       // Update distribution channels
       if (payload.distribution_channel !== undefined) {
