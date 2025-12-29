@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 
 import { TimeSlotRangeService } from './time-slot-ranges.service';
 import { TimeSlotRangePayload, UpdateTimeSlotRangePayload } from './time-slot-ranges.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const timeSlotRangeService = new TimeSlotRangeService();
 
 export class TimeSlotRangeController {
-  async getAllTimeSlotRanges(req: Request, res: Response): Promise<void> {
+  async getAllTimeSlotRanges(req: AuthenticatedRequest  , res: Response): Promise<void> {
     try {
       const {
         page = 1,
@@ -30,7 +31,7 @@ export class TimeSlotRangeController {
         business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
         location_id: location_id ? Number(location_id) : undefined,
         sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
-      });
+      }, req.user);
 
       if (is_all) {
         res.success(

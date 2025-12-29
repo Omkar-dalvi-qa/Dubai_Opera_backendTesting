@@ -55,6 +55,7 @@ export interface CreatePriceCardPayload {
   color?: string | null;
   is_active?: boolean;
   classes: PriceCardClassPayload[];
+  business_unit_id?: number;
 }
 
 export interface UpdatePriceCardPayload {
@@ -63,4 +64,5 @@ export interface UpdatePriceCardPayload {
   color?: string | null;
   is_active?: boolean;
   classes?: PriceCardClassPayload[];
+  business_unit_id?: number;
 }

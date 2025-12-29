@@ -1,4 +1,9 @@
-import { formatTimeToString } from '@/utils/commonFunctions';
+import {
+  formatTimeToString,
+  isBusinessUnitUser,
+  isLocationUser,
+  isSubLocationUser,
+} from '@/utils/commonFunctions';
 import { prisma } from '../../../config/prisma';
 import {
   GetAllTimeSlotRangesParams,
@@ -7,9 +12,13 @@ import {
 } from './time-slot-ranges.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class TimeSlotRangeService {
-  async getAllTimeSlotRanges(params: GetAllTimeSlotRangesParams) {
+  async getAllTimeSlotRanges(
+    params: GetAllTimeSlotRangesParams,
+    user: AuthenticatedRequest['user'],
+  ) {
     const {
       page,
       limit,
@@ -21,6 +30,7 @@ export class TimeSlotRangeService {
       location_id,
       sub_location_id,
     } = params;
+    const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
@@ -42,6 +52,9 @@ export class TimeSlotRangeService {
     const whereClause: any = {
       ...where,
       is_deleted: false,
+      ...(isBusinessUnitUser(user.data_scope)
+        ? { timeSlotDistributionMappers: { some: { business_unit_id: { in: business_unit } } } }
+        : {}),
     };
 
     // Add filter for mapper table if business_unit_id, location_id, or sub_location_id are provided
@@ -265,8 +278,10 @@ export class TimeSlotRangeService {
                   business_unit: {
                     connect: { id: mapper.business_unit_id },
                   },
-                  ...(mapper.location_id && { location: { connect: { id: mapper.location_id } } }), 
-                  ...(mapper.sub_location_id && { sub_location: { connect: { id: mapper.sub_location_id } } }),
+                  ...(mapper.location_id && { location: { connect: { id: mapper.location_id } } }),
+                  ...(mapper.sub_location_id && {
+                    sub_location: { connect: { id: mapper.sub_location_id } },
+                  }),
                   is_active: true,
                   is_deleted: false,
                 })),

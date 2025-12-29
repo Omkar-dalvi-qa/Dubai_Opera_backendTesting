@@ -3,7 +3,7 @@ import { prisma } from '../../../config/prisma';
 import { GetAllRolesParams, RolePayload, UpdateRolePayload } from './roles.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
-import { isBusinessUnitUser } from '@/utils/commonFunctions';
+import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
 
 export class RolesService {
   async getAllRoles(params: GetAllRolesParams, user: AuthenticatedRequest['user']) {
@@ -37,33 +37,34 @@ export class RolesService {
       ...queryWhere,
       is_deleted: false,
       organization_id: organization,
-      // ...(business_unit.length > 0
-      //   ? {
-      //     business_unit_role_mapper: {
-      //       some: {
-      //         business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
-      //         organization_id: organization,
-      //       },
-      //     },
-      //   }
-      //   : {}),
-      ...(isBusinessUnitUser)
+      name: { not: 'superadmin' },
+      ...(isBusinessUnitUser(user.data_scope)
+        ? {
+            business_unit_role_mapper: {
+              some: {
+                business_unit_id: business_unit_id ? business_unit_id : { in: business_unit },
+              },
+            },
+          }
+        : {}),
+      ...(isLocationUser(user.data_scope) ? { role_id: { in: ['__NO_VALUE__'] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { role_id: { in: ['__NO_VALUE__'] } } : {}),
     };
 
     const selectFields = is_limited
       ? {
-        id: true,
-        name: true,
-      }
+          id: true,
+          name: true,
+        }
       : {
-        id: true,
-        name: true,
-        description: true,
-        organization_id: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          description: true,
+          organization_id: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [roles, total] = await Promise.all([
       prisma.roles.findMany({
@@ -137,57 +138,57 @@ export class RolesService {
   async getRoleById(id: number) {
     const roleData = await prisma.roles.findFirst({
       where: { id, is_deleted: false },
-        include: {
-          business_unit_role_mapper: {
-            where:{
-              is_deleted: false,
-              is_active: true,
-            },
-            include: {
-              business_unit: true,
-              role_menu_access: {
-                where: {
-                  is_deleted: false,
-                  is_active: true,
-                },
-                include: {
-                  menu: {
-                    select: {
-                      id: true,
-                      path: true,
-                      label: true,
-                    },
+      include: {
+        business_unit_role_mapper: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            business_unit: true,
+            role_menu_access: {
+              where: {
+                is_deleted: false,
+                is_active: true,
+              },
+              include: {
+                menu: {
+                  select: {
+                    id: true,
+                    path: true,
+                    label: true,
                   },
                 },
               },
             },
           },
         },
-      });
+      },
+    });
 
-      if (!roleData) {
-        throw new Error('Role not found');
-      }
+    if (!roleData) {
+      throw new Error('Role not found');
+    }
 
-      // Create an array of objects with business_unit name and permissions
-      const business_units = roleData.business_unit_role_mapper.map((mapper) => {
-        const permissions = mapper.role_menu_access.map((access) => ({
-          menu_id: access.menu_id,
-          menu_path: access.menu.path,
-          menu_label: access.menu.label,
-          is_allowed: access.is_allowed,
-          can_read: access.can_read,
-          can_create: access.can_create,
-          can_update: access.can_update,
-          can_delete: access.can_delete,
-        }));
+    // Create an array of objects with business_unit name and permissions
+    const business_units = roleData.business_unit_role_mapper.map(mapper => {
+      const permissions = mapper.role_menu_access.map(access => ({
+        menu_id: access.menu_id,
+        menu_path: access.menu.path,
+        menu_label: access.menu.label,
+        is_allowed: access.is_allowed,
+        can_read: access.can_read,
+        can_create: access.can_create,
+        can_update: access.can_update,
+        can_delete: access.can_delete,
+      }));
 
-        return {
-          id: mapper.business_unit?.id || null,
-          name: mapper.business_unit?.name || null,
-          permissions: permissions,
-        };
-      });
+      return {
+        id: mapper.business_unit?.id || null,
+        name: mapper.business_unit?.name || null,
+        permissions: permissions,
+      };
+    });
 
     const role = {
       id: roleData.id,
@@ -196,7 +197,7 @@ export class RolesService {
       is_active: roleData.is_active,
       created_at: roleData.created_at,
       updated_at: roleData.updated_at,
-      business_units: business_units
+      business_units: business_units,
     };
 
     return role;

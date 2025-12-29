@@ -20,7 +20,7 @@ export class PriceCardController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
-      });
+      }, req.user);
 
       if (is_all) {
         res.success(priceCards.data, 'Price cards fetched successfully');

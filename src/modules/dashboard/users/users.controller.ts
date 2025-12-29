@@ -7,10 +7,10 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const usersService = new UsersService();
 
 export class UsersController {
-  async getAllUsers(req: Request, res: Response): Promise<void> {
+  async getAllUsers(req: AuthenticatedRequest, res: Response): Promise<void> {
     const { is_all, page, limit } = req.query
     try {
-      const { users, total } = await usersService.getAllUsers(req.query);
+      const { users, total } = await usersService.getAllUsers(req.query, req.user);
 
       const isAll = String(is_all) === "true";
       if (isAll) {

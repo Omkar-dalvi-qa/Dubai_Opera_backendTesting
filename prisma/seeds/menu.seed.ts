@@ -435,19 +435,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/device-types',
-        label: 'Device Types',
-        icon: 'Settings',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/device-types',
+      //   label: 'Device Types',
+      //   icon: 'Settings',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
     ],
   },
   // Shift Management
