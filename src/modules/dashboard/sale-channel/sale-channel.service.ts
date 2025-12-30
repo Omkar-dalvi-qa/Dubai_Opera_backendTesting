@@ -273,16 +273,17 @@ export class SaleChannelService {
       return [];
     }
 
-    // Product ↔ sale channel mapping (with price card) comes from schedules
-    const schedules = await prisma.schedule.findMany({
+    const productPrices = await prisma.product_price.findMany({
       where: {
         product_id: { in: productIds },
+        is_deleted: false,
         is_active: true,
-        sale_channel_id: { not: null },
+        sale_channel: {
+          is_deleted: false,
+          is_active: true,
+        },
       },
       select: {
-        sale_channel_id: true,
-        price_card_id: true,
         sale_channel: {
           select: {
             id: true,
@@ -294,46 +295,20 @@ export class SaleChannelService {
       },
     });
 
-    // Deduplicate channels in case multiple schedules exist
+    // Deduplicate channels in case multiple price rows exist
     const map = new Map<
       number,
-      {
-        id: number;
-        name: string;
-        code: string | null;
-        is_active: boolean;
-        price_card_id: number | null;
-      }
+      { id: number; name: string; code: string | null; is_active: boolean }
     >();
-    schedules.forEach(s => {
-      const sc = s.sale_channel;
+    productPrices.forEach(pp => {
+      const sc = pp.sale_channel;
       if (sc && !map.has(sc.id)) {
         map.set(sc.id, {
           id: sc.id,
           name: sc.name,
           code: sc.code,
           is_active: sc.is_active,
-          price_card_id: s.price_card_id ?? null,
         });
-        return;
-      }
-
-      // When querying multiple products, the same sale_channel may appear multiple times.
-      // Keep the first non-null price_card_id; if conflicting values are found, return null.
-      if (sc) {
-        const existing = map.get(sc.id);
-        if (existing) {
-          const incoming = s.price_card_id ?? null;
-          if (existing.price_card_id === null && incoming !== null) {
-            existing.price_card_id = incoming;
-          } else if (
-            existing.price_card_id !== null &&
-            incoming !== null &&
-            existing.price_card_id !== incoming
-          ) {
-            existing.price_card_id = null;
-          }
-        }
       }
     });
 
