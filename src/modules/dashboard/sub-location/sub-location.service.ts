@@ -6,7 +6,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
 
 export class SubLocationService {
-  async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
+  async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) { 
     const { skip, take } = getPaginationOptions(query, 10);
 
     const { organization, location, business_unit, sub_location } = user.data_scope;
