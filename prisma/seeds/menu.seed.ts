@@ -311,6 +311,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/pricing-rules-masters',
+        label: 'Pricing Rules Masters',
+        icon: 'DollarSign',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Scheduling

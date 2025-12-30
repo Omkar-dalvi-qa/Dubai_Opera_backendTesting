@@ -46,6 +46,7 @@ import categoryRoute from '@/modules/dashboard/category/categories.route';
 import loyaltyRoutes from '@/modules/loyalty/loyalty.route';
 import printFormatBuilderRoute from '@/modules/dashboard/print-format-builder/print-format-builder.route';
 import imageSetsRoute from '@/modules/dashboard/image-sets/image-sets.route';
+import pricingRulesMastersRoute from '@/modules/dashboard/pricing-rules-masters/pricing-rules.route';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -75,6 +76,7 @@ router.use('/devices', deviceRoute);
 router.use('/terminals', terminalRoute);
 router.use('/price-cards', priceCardsRoute);
 router.use('/pricing-rules', pricingRulesRoute);
+router.use('/pricing-rules-masters', pricingRulesMastersRoute);
 router.use('/access-rules', accessRulesRoute);
 router.use('/addons', addonsRoute);
 router.use('/attributes', attributesRoute);

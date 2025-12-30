@@ -1621,8 +1621,24 @@ model product_redemption {
   @@map("wp_product_redemptions")
 }
 
+model pricing_rule_master {
+  id Int @id @default(autoincrement())
+  name String
+  description String?
+  // ruleType pricing_rule_type
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  productPricingRules product_pricing_rule[]
+}
+
 model product_pricing_rule {
   id Int @id @default(autoincrement())
+
+  pricing_rule_master_id Int?
+  pricing_rule_master    pricing_rule_master? @relation(fields: [pricing_rule_master_id], references: [id])
 
   name        String? // Optional name for the rule
   description String? // Optional description
@@ -1648,8 +1664,8 @@ model product_pricing_rule {
 
   // Priority handling
   priority    Int     @default(0)
-  isStackable Boolean @default(false)
-  isBlocking  Boolean @default(false) // Blocking rule flag
+  isStackable Boolean @default(false) //Rules that can be applied together (combined) without stopping each other.
+  isBlocking  Boolean @default(false) // Rules that stop or override other rules once applied.
 
   // Relations
   products  product_pricing_rule_product[] // Many-to-many with products
