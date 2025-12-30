@@ -192,6 +192,13 @@ export class ProductService {
             orderBy: {
               sortOrder: 'asc',
             },
+            select: { 
+              id: true,
+              imageUrl: true,
+              imageSetId: true,
+              isPrimary: true,
+              sortOrder: true,
+            }
           },
           product_addon: {
             include: {

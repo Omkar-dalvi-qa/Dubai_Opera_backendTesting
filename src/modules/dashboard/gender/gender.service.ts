@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { GenderPayload, GetAllGendersParams, UpdateGenderPayload } from './gender.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class GenderService {
   async getAllGenders(params: GetAllGendersParams) {
@@ -101,8 +102,13 @@ export class GenderService {
     return gender;
   }
 
-  async createGender(payload: GenderPayload) {
+  async createGender(payload: GenderPayload, user: AuthenticatedRequest['user']) {
     const { name, code, is_active = true } = payload;
+
+    const organization_id = user.data_scope.organization;
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
 
     const duplicateName = await prisma.genders.findFirst({
       where: {
@@ -128,6 +134,7 @@ export class GenderService {
 
     const gender = await prisma.genders.create({
       data: {
+        organization_id,
         name,
         code: code || null,
         is_active,
