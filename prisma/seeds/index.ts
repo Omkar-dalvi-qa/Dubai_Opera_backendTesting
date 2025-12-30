@@ -33,7 +33,7 @@ import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
-import { seedImageSets } from './image-set.seed';
+// import { seedImageSets } from './image-set.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
@@ -46,7 +46,7 @@ async function runAllSeeds() {
     await seedCurrencies();
     // console.log('done===>currencies');
 
-    await seedImageSets();
+    // await seedImageSets();
     // console.log('done===>image sets');
 
     await seedCountries();
