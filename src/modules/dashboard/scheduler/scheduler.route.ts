@@ -12,6 +12,7 @@ import {
   scheduleIdParamsSchema,
   updateSchedulePriceCardBodySchema,
   updateScheduleStatusBodySchema,
+  createScheduleWithConfigurationsBodySchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -85,13 +86,22 @@ router.put(
   schedulerController.updateProductPriceCard,
 );
 
+// router.post(
+//   '/',
+//   verifyUserToken,
+//   validateRequest({
+//     body: createScheduleBodySchema,
+//   }),
+//   schedulerController.createSchedule,
+// );
+
 router.post(
   '/',
   verifyUserToken,
   validateRequest({
-    body: createScheduleBodySchema,
+    body: createScheduleWithConfigurationsBodySchema,
   }),
-  schedulerController.createSchedule,
+  schedulerController.createScheduleWithConfigurations,
 );
 
 router.patch(

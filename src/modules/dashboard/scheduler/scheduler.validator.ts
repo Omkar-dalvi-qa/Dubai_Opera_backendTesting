@@ -204,3 +204,65 @@ export const updateScheduleStatusBodySchema = Joi.object({
     'number.base': 'price_card_id must be a number',
   }),
 }).options({ abortEarly: false });
+
+export const createScheduleWithConfigurationsBodySchema = Joi.object({
+  business_unit_id: numberSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  sale_channel_id: numberSchema.required().messages({
+    'any.required': 'sale_channel_id is required',
+    'number.base': 'sale_channel_id must be a number',
+  }),
+  product_id: numberSchema.required().messages({
+    'number.base': 'product_id must be a number',
+    'any.required': 'product_id is required',
+  }),
+  configurations: Joi.array()
+    .items(
+      Joi.object({
+        date_from: Joi.date().required().messages({
+          'date.base': 'date_from must be a valid date',
+          'any.required': 'date_from is required',
+        }),
+        date_to: Joi.date().required().messages({
+          'date.base': 'date_to must be a valid date',
+          'any.required': 'date_to is required',
+        }),
+        config: Joi.array()
+          .items(
+            Joi.object({
+              day_of_week: Joi.string()
+                .valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')
+                .required()
+                .messages({
+                  'string.base': 'day_of_week must be a string',
+                  'any.only': 'day_of_week must be a valid day code',
+                  'any.required': 'day_of_week is required',
+                }),
+              time_slot_id: numberSchema.required().messages({
+                'any.required': 'time_slot_id is required',
+                'number.base': 'time_slot_id must be a number',
+              }),
+              price_card_id: numberSchema.required().messages({
+                'any.required': 'price_card_id is required',
+                'number.base': 'price_card_id must be a number',
+              }),
+            }),
+          )
+          .min(1)
+          .required()
+          .messages({
+            'array.base': 'config must be an array',
+            'array.min': 'at least one config entry is required',
+            'any.required': 'config is required',
+          }),
+      }),
+    )
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'configurations must be an array',
+      'array.min': 'at least one configuration is required',
+      'any.required': 'configurations is required',
+    }),
+}).options({ abortEarly: false });

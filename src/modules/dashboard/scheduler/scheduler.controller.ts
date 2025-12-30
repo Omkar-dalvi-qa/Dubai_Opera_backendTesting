@@ -1,7 +1,12 @@
 import { Response } from 'express';
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulePayload, GetSchedulesQuery, GetSchedulesGridQuery } from './scheduler.types';
+import {
+  CreateSchedulePayload,
+  GetSchedulesQuery,
+  GetSchedulesGridQuery,
+  CreateSchedulePayloadWithConfigurations,
+} from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
@@ -53,6 +58,31 @@ export class SchedulerController {
       res.created(result, 'Schedules created successfully');
     } catch (error) {
       console.log('createSchedule error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async createScheduleWithConfigurations(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { business_unit_id, sale_channel_id, product_id, configurations } = req.body;
+      const scheduleData: CreateSchedulePayloadWithConfigurations = {
+        business_unit_id: Number(business_unit_id),
+        sale_channel_id: Number(sale_channel_id),
+        product_id: Number(product_id),
+        configurations: configurations.map((config: any) => ({
+          date_from: String(config.date_from),
+          date_to: String(config.date_to),
+          config: config.config.map((cfg: any) => ({
+            day_of_week: String(cfg.day_of_week),
+            time_slot_id: Number(cfg.time_slot_id),
+            price_card_id: Number(cfg.price_card_id),
+          })),
+        })),
+      };
+      const result = await schedulerService.createScheduleWithConfigurations(scheduleData);
+      res.created(result, 'Schedules created successfully');
+    } catch (error) {
+      console.log('createScheduleWithConfigurations error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

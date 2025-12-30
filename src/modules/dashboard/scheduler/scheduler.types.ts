@@ -135,3 +135,18 @@ export interface ScheduleDateRangeResponse {
   count: number;
   allDates: string[]; // Array of ISO date strings
 }
+
+export interface CreateSchedulePayloadWithConfigurations {
+  business_unit_id: number;
+  product_id: number;
+  sale_channel_id: number;
+  configurations: {
+    date_from: string;
+    date_to: string;
+    config: {
+      day_of_week: string;
+      time_slot_id: number;
+      price_card_id: number;
+    }[];
+  }[];
+}

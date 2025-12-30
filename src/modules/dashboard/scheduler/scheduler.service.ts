@@ -10,6 +10,7 @@ import {
   ScheduleGridProduct,
   ScheduleDateRangeResponse,
   ScheduleTimeRange,
+  CreateSchedulePayloadWithConfigurations,
 } from './scheduler.types';
 
 export class SchedulerService {
@@ -740,6 +741,276 @@ export class SchedulerService {
       },
       daysOfWeek: days_of_week,
       timeSlotsCount: time_slots.length,
+    };
+  }
+
+  async createScheduleWithConfigurations(payload: CreateSchedulePayloadWithConfigurations) {
+    const {
+      business_unit_id,
+      sale_channel_id,
+      product_id,
+      configurations,
+    } = payload;
+
+    // Validate business unit exists
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: business_unit_id,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    // Validate product exists
+    const product = await prisma.product.findFirst({
+      where: {
+        id: product_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        base_price_card_id: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Validate configurations array is not empty
+    if (!configurations || configurations.length === 0) {
+      throw new Error('At least one configuration is required');
+    }
+
+    // Validate all price cards exist
+    const priceCardIds = new Set<number>();
+    for (const config of configurations) {
+      for (const cfg of config.config) {
+        priceCardIds.add(cfg.price_card_id);
+      }
+    }
+
+    const priceCards = await prisma.price_card.findMany({
+      where: {
+        id: { in: Array.from(priceCardIds) },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const foundPriceCardIds = new Set(priceCards.map(pc => pc.id));
+    const missingPriceCardIds = Array.from(priceCardIds).filter(id => !foundPriceCardIds.has(id));
+    if (missingPriceCardIds.length > 0) {
+      throw new Error(`Price cards not found: ${missingPriceCardIds.join(', ')}`);
+    }
+
+    // Validate all time slots exist
+    const timeSlotIds = new Set<number>();
+    for (const config of configurations) {
+      for (const cfg of config.config) {
+        timeSlotIds.add(cfg.time_slot_id);
+      }
+    }
+
+    const productTimeSlots = await prisma.product_time_slot.findMany({
+      where: {
+        id: { in: Array.from(timeSlotIds) },
+        product_id: product_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const foundTimeSlotIds = new Set(productTimeSlots.map(pts => pts.id));
+    const missingTimeSlotIds = Array.from(timeSlotIds).filter(id => !foundTimeSlotIds.has(id));
+    if (missingTimeSlotIds.length > 0) {
+      throw new Error(`Time slots not found or not associated with product: ${missingTimeSlotIds.join(', ')}`);
+    }
+
+    // Collect all schedule entries and duplicates across all configurations
+    const allScheduleEntries: any[] = [];
+    const allDuplicateSchedules: string[] = [];
+    const overallMinDate = new Date();
+    overallMinDate.setFullYear(2100); // Set to far future initially
+    const overallMaxDate = new Date();
+    overallMaxDate.setFullYear(1900); // Set to far past initially
+
+    // Process each configuration
+    for (const configuration of configurations) {
+      const { date_from, date_to, config } = configuration;
+
+      // Validate date range
+      if (!date_from || !date_to) {
+        throw new Error('Date range (date_from and date_to) is required for each configuration');
+      }
+
+      const startDate = new Date(date_from);
+      const endDate = new Date(date_to);
+
+      if (startDate > endDate) {
+        throw new Error('Start date cannot be after end date');
+      }
+
+      // Track overall date range
+      if (startDate < overallMinDate) {
+        overallMinDate.setTime(startDate.getTime());
+      }
+      if (endDate > overallMaxDate) {
+        overallMaxDate.setTime(endDate.getTime());
+      }
+
+      // Validate config array is not empty
+      if (!config || config.length === 0) {
+        throw new Error('At least one config entry is required for each configuration');
+      }
+
+      // Normalize dates to start of day in local timezone
+      const startDateNormalized = new Date(startDate);
+      startDateNormalized.setHours(0, 0, 0, 0);
+      const endDateNormalized = new Date(endDate);
+      endDateNormalized.setHours(23, 59, 59, 999);
+
+      const currentDate = new Date(startDateNormalized);
+
+      // Generate all dates within the range
+      while (currentDate <= endDateNormalized) {
+        // Get day of week for current date
+        const dayOfWeek = currentDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+
+        // Find all configs that match this day of week
+        const matchingConfigs = config.filter(cfg => cfg.day_of_week === dayOfWeek);
+
+        // For each matching config, create a schedule entry
+        for (const cfg of matchingConfigs) {
+          // Normalize date to start of day for comparison
+          const scheduleDate = new Date(currentDate);
+          scheduleDate.setHours(0, 0, 0, 0);
+          const scheduleDateEnd = new Date(scheduleDate);
+          scheduleDateEnd.setHours(23, 59, 59, 999);
+
+          // Check for duplicate schedule
+          const existingSchedule = await prisma.schedule.findFirst({
+            where: {
+              product_id: product_id,
+              business_unit_id: business_unit_id,
+              time_slots: cfg.time_slot_id,
+              date: {
+                gte: scheduleDate,
+                lte: scheduleDateEnd,
+              },
+              sale_channel_id: sale_channel_id || null,
+            },
+          });
+
+          if (existingSchedule) {
+            // Track duplicate dates but continue to process other dates
+            const dateStr = scheduleDate?.toISOString()?.split('T')[0];
+            if (dateStr) {
+              allDuplicateSchedules.push(dateStr);
+            }
+            continue; // Skip this schedule entry
+          }
+
+          // Create schedule entry with explicit price card
+          const normalizedDate = new Date(scheduleDate);
+
+          const scheduleData: any = {
+            business_unit_id,
+            product_id: product_id,
+            date: normalizedDate,
+            days_of_week: dayOfWeek,
+            time_slots: cfg.time_slot_id,
+            price_card_id: cfg.price_card_id,
+          };
+
+          // Add sale channel if provided
+          if (sale_channel_id) {
+            scheduleData.sale_channel_id = sale_channel_id;
+          }
+
+          allScheduleEntries.push(scheduleData);
+        }
+
+        // Move to next day
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+    }
+
+    // If all dates are duplicates, throw an error
+    if (allScheduleEntries.length === 0) {
+      const uniqueDates = [...new Set(allDuplicateSchedules)].sort();
+      const dateCount = uniqueDates.length;
+
+      let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
+
+      if (dateCount === 1) {
+        errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
+      } else if (dateCount <= 5) {
+        errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
+      } else {
+        errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
+      }
+
+      errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
+
+      throw new Error(errorMessage);
+    }
+
+    // Create all schedule entries
+    const schedules = await prisma.schedule.createMany({
+      data: allScheduleEntries,
+    });
+
+    // After creating schedules, create schedule capacity records
+    if (schedules.count > 0) {
+      try {
+        overallMinDate.setHours(0, 0, 0, 0);
+        overallMaxDate.setHours(23, 59, 59, 999);
+        const capacityResult = await this.createScheduleCapacityRecords(
+          business_unit_id,
+          product_id,
+          overallMinDate,
+          overallMaxDate,
+        );
+        console.log(
+          `Successfully created ${capacityResult.createdCount} schedule capacity records`,
+        );
+      } catch (capacityError) {
+        console.error('Error creating schedule capacity records:', capacityError);
+        // Don't fail the entire operation if capacity creation fails
+      }
+    }
+
+    // Prepare response message
+    const uniqueDuplicateDates = [...new Set(allDuplicateSchedules)].sort();
+    let message = `Successfully created ${schedules.count} schedule entries`;
+
+    if (uniqueDuplicateDates.length > 0) {
+      if (uniqueDuplicateDates.length === 1) {
+        message += `. Skipped 1 date that already has a schedule: ${uniqueDuplicateDates[0]}`;
+      } else if (uniqueDuplicateDates.length <= 5) {
+        message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules: ${uniqueDuplicateDates.join(', ')}`;
+      } else {
+        message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules (including: ${uniqueDuplicateDates.slice(0, 3).join(', ')} and more)`;
+      }
+    }
+
+    return {
+      message,
+      count: schedules.count,
+      skippedCount: uniqueDuplicateDates.length,
+      skippedDates: uniqueDuplicateDates,
+      configurationsCount: configurations.length,
     };
   }
 
