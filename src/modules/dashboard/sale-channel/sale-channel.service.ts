@@ -284,6 +284,7 @@ export class SaleChannelService {
         },
       },
       select: {
+        price_card_id: true,
         sale_channel: {
           select: {
             id: true,
@@ -298,7 +299,13 @@ export class SaleChannelService {
     // Deduplicate channels in case multiple price rows exist
     const map = new Map<
       number,
-      { id: number; name: string; code: string | null; is_active: boolean }
+      {
+        id: number;
+        name: string;
+        code: string | null;
+        is_active: boolean;
+        price_card_id: number | null;
+      }
     >();
     productPrices.forEach(pp => {
       const sc = pp.sale_channel;
@@ -308,6 +315,7 @@ export class SaleChannelService {
           name: sc.name,
           code: sc.code,
           is_active: sc.is_active,
+          price_card_id: pp.price_card_id ?? null,
         });
       }
     });
