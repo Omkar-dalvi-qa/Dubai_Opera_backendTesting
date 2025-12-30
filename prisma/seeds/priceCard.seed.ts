@@ -8,7 +8,7 @@ const priceCards = [
     color: '#3498db',
     classes: [
       {
-        name: 'Bronze',
+        name: 'Silver',
         ticket_types: [
           {
             name: 'General',
@@ -42,7 +42,7 @@ const priceCards = [
     color: '#e74c3c',
     classes: [
       {
-        name: 'Bronze',
+        name: 'Silver',
         ticket_types: [
           {
             name: 'General',
@@ -295,7 +295,9 @@ export async function seedPriceCards(organization_id: number) {
       },
     });
     if (!businessUnit) {
-      console.warn(`⚠️  Business unit "${priceCard.bu_code}" not found. Skipping price card "${priceCard.name}".`);
+      console.warn(
+        `⚠️  Business unit "${priceCard.bu_code}" not found. Skipping price card "${priceCard.name}".`,
+      );
       continue;
     }
     try {
