@@ -556,7 +556,17 @@ async function seedProductMappers(
           },
         });
 
-        if (!existingProductPrice) {
+        if (existingProductPrice) {
+          await prisma.product_price.update({
+            where: { id: existingProductPrice.id },
+            data: {
+              price_card_id: priceCardId,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+          productPriceCount++;
+        } else {
           await prisma.product_price.create({
             data: {
               product_id: product.id,
