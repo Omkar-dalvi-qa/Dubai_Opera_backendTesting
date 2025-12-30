@@ -139,7 +139,7 @@ model languages {
 
 model image_set {
   id          Int      @id @default(autoincrement())
-  name        String
+  name        String   @unique
   description String?
   width       Int
   height      Int
@@ -148,6 +148,8 @@ model image_set {
   is_deleted  Boolean  @default(false)
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
+
+  product_images product_image[]
 }
 
 model genders {
@@ -1370,13 +1372,15 @@ model product {
 }
 
 model product_image {
-  id        Int     @id @default(autoincrement())
-  productId Int     @map("product_id")
-  imageUrl  String  @map("image_url")
-  isPrimary Boolean @default(false) @map("is_primary")
-  sortOrder Int     @default(0) @map("sort_order")
+  id         Int      @id @default(autoincrement())
+  productId  Int      @map("product_id")
+  imageSetId Int?     @map("image_set_id")
+  imageUrl   String   @map("image_url")
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  sortOrder  Int      @default(0) @map("sort_order")
 
-  product product @relation(fields: [productId], references: [id])
+  product   product   @relation(fields: [productId], references: [id])
+  image_set image_set? @relation(fields: [imageSetId], references: [id])
 }
 
 // ---------- ATTRIBUTES & VALUES ----------
