@@ -86,17 +86,17 @@ router.put(
   schedulerController.updateProductPriceCard,
 );
 
-// router.post(
-//   '/',
-//   verifyUserToken,
-//   validateRequest({
-//     body: createScheduleBodySchema,
-//   }),
-//   schedulerController.createSchedule,
-// );
-
 router.post(
   '/',
+  verifyUserToken,
+  validateRequest({
+    body: createScheduleBodySchema,
+  }),
+  schedulerController.createSchedule,
+);
+
+router.post(
+  '/with-configurations',
   verifyUserToken,
   validateRequest({
     body: createScheduleWithConfigurationsBodySchema,
