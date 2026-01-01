@@ -756,6 +756,7 @@ model business_unit {
   scheduleCapacityRecords      schedule_capacity_record[]
   terminals                    terminal[]
   priceCards                   price_card[]
+  pricingRuleTemplates         pricing_rule_template[]
 }
 
 enum VenueType {
@@ -1142,16 +1143,17 @@ model price_card {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  is_active           Boolean                @default(true)
-  is_deleted          Boolean                @default(false)
-  created_at          DateTime               @default(now())
-  updated_at          DateTime               @updatedAt
-  priceCardClasses    price_card_class[]
+  is_active                     Boolean                          @default(true)
+  is_deleted                    Boolean                          @default(false)
+  created_at                    DateTime                         @default(now())
+  updated_at                    DateTime                         @updatedAt
+  priceCardClasses              price_card_class[]
   // productCapacities   product_capacity[]
-  products            product[]
-  productPrices       product_price[]
-  productPricingRules product_pricing_rule[]
-  schedules           schedule[]
+  products                      product[]
+  productPrices                 product_price[]
+  productPricingRules           product_pricing_rule[]
+  schedules                     schedule[]
+  templateConfigurationsConfigs template_configurations_config[]
 }
 
 model price_card_class {
@@ -1201,18 +1203,64 @@ model price_card_ticket_types {
 // }
 
 model product_time_slot {
-  id                 Int             @id @default(autoincrement())
-  product_id         Int
-  product            product         @relation(fields: [product_id], references: [id])
-  time_slot_range_id Int
-  time_slot_range    time_slot_range @relation(fields: [time_slot_range_id], references: [id])
-  schedules          schedule[]
-  is_active          Boolean         @default(true)
-  is_deleted         Boolean         @default(false)
-  created_at         DateTime        @default(now())
-  updated_at         DateTime        @updatedAt
+  id                            Int                              @id @default(autoincrement())
+  product_id                    Int
+  product                       product                          @relation(fields: [product_id], references: [id])
+  time_slot_range_id            Int
+  time_slot_range               time_slot_range                  @relation(fields: [time_slot_range_id], references: [id])
+  schedules                     schedule[]
+  is_active                     Boolean                          @default(true)
+  is_deleted                    Boolean                          @default(false)
+  created_at                    DateTime                         @default(now())
+  updated_at                    DateTime                         @updatedAt
+  templateConfigurationsConfigs template_configurations_config[]
 
   @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
+}
+
+model pricing_rule_template {
+  id                     Int                       @id @default(autoincrement())
+  name                   String
+  description            String?
+  business_unit_id       Int
+  business_unit          business_unit             @relation(fields: [business_unit_id], references: [id])
+  product_id             Int
+  product                product                   @relation(fields: [product_id], references: [id])
+  sale_channel_id        Int
+  sale_channel           sale_channel              @relation(fields: [sale_channel_id], references: [id])
+  days_of_week           String[]
+  is_active              Boolean                   @default(true)
+  is_deleted             Boolean                   @default(false)
+  created_at             DateTime                  @default(now())
+  updated_at             DateTime                  @updatedAt
+  templateConfigurations template_configurations[]
+}
+
+model template_configurations {
+  id                            Int                              @id @default(autoincrement())
+  pricing_rule_template_id      Int
+  pricing_rule_template         pricing_rule_template            @relation(fields: [pricing_rule_template_id], references: [id])
+  date_from                     DateTime
+  date_to                       DateTime
+  is_active                     Boolean                          @default(true)
+  is_deleted                    Boolean                          @default(false)
+  created_at                    DateTime                         @default(now())
+  templateConfigurationsConfigs template_configurations_config[]
+}
+
+model template_configurations_config {
+  id                         Int                     @id @default(autoincrement())
+  template_configurations_id Int
+  template_configurations    template_configurations @relation(fields: [template_configurations_id], references: [id])
+  day_of_week                String
+  product_time_slot_id       Int
+  product_time_slot          product_time_slot       @relation(fields: [product_time_slot_id], references: [id])
+  price_card_id              Int
+  price_card                 price_card              @relation(fields: [price_card_id], references: [id])
+  is_active                  Boolean                 @default(true)
+  is_deleted                 Boolean                 @default(false)
+  created_at                 DateTime                @default(now())
+  updated_at                 DateTime                @updatedAt
 }
 
 model schedule {
@@ -1369,17 +1417,18 @@ model product {
   reservationItemAddons   reservation_item_addons[]
   scheduleCapacityRecords schedule_capacity_record[]
   accessRuleProducts      access_rule_product[]
+  pricingRuleTemplates    pricing_rule_template[]
 }
 
 model product_image {
-  id         Int      @id @default(autoincrement())
-  productId  Int      @map("product_id")
-  imageSetId Int?     @map("image_set_id")
-  imageUrl   String   @map("image_url")
-  isPrimary  Boolean  @default(false) @map("is_primary")
-  sortOrder  Int      @default(0) @map("sort_order")
+  id         Int     @id @default(autoincrement())
+  productId  Int     @map("product_id")
+  imageSetId Int?    @map("image_set_id")
+  imageUrl   String  @map("image_url")
+  isPrimary  Boolean @default(false) @map("is_primary")
+  sortOrder  Int     @default(0) @map("sort_order")
 
-  product   product   @relation(fields: [productId], references: [id])
+  product   product    @relation(fields: [productId], references: [id])
   image_set image_set? @relation(fields: [imageSetId], references: [id])
 }
 
@@ -1622,14 +1671,14 @@ model product_redemption {
 }
 
 model pricing_rule_master {
-  id Int @id @default(autoincrement())
-  name String
+  id          Int      @id @default(autoincrement())
+  name        String
   description String?
   // ruleType pricing_rule_type
-  is_active Boolean @default(true)
-  is_deleted Boolean @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
 
   productPricingRules product_pricing_rule[]
 }
@@ -2456,6 +2505,7 @@ model sale_channel {
   productPrices              product_price[]
   productPricingRules        product_pricing_rule[]
   distributorSettings        distributor_setting[]
+  pricingRuleTemplates       pricing_rule_template[]
 }
 
 // model sale_channel {
