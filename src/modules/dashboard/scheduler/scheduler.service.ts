@@ -589,7 +589,7 @@ export class SchedulerService {
           // Compare dates by checking if the date falls within the same day (ignoring time)
           const existingSchedule = await prisma.schedule.findFirst({
             where: {
-                product_id: product_id,
+              product_id: product_id,
               business_unit_id: business_unit_id,
               time_slots: timeSlotId,
               date: {
@@ -745,12 +745,7 @@ export class SchedulerService {
   }
 
   async createScheduleWithConfigurations(payload: CreateSchedulePayloadWithConfigurations) {
-    const {
-      business_unit_id,
-      sale_channel_id,
-      product_id,
-      configurations,
-    } = payload;
+    const { business_unit_id, sale_channel_id, product_id, configurations } = payload;
 
     // Validate business unit exists
     const businessUnit = await prisma.business_unit.findFirst({
@@ -834,7 +829,9 @@ export class SchedulerService {
     const foundTimeSlotIds = new Set(productTimeSlots.map(pts => pts.id));
     const missingTimeSlotIds = Array.from(timeSlotIds).filter(id => !foundTimeSlotIds.has(id));
     if (missingTimeSlotIds.length > 0) {
-      throw new Error(`Time slots not found or not associated with product: ${missingTimeSlotIds.join(', ')}`);
+      throw new Error(
+        `Time slots not found or not associated with product: ${missingTimeSlotIds.join(', ')}`,
+      );
     }
 
     // Collect all schedule entries and duplicates across all configurations
@@ -885,7 +882,9 @@ export class SchedulerService {
       // Generate all dates within the range
       while (currentDate <= endDateNormalized) {
         // Get day of week for current date
-        const dayOfWeek = currentDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+        const dayOfWeek = currentDate
+          .toLocaleDateString('en-US', { weekday: 'short' })
+          .toUpperCase();
 
         // Find all configs that match this day of week
         const matchingConfigs = config.filter(cfg => cfg.day_of_week === dayOfWeek);
@@ -1015,17 +1014,16 @@ export class SchedulerService {
   }
 
   async updateProductPriceCard(
-      productId: number,
+    productId: number,
     saleChannelId: number,
     newPriceCardId: number,
     timeSlotId: number,
     date?: string,
   ) {
-
     // Validate product exists
     const product = await prisma.product.findFirst({
       where: {
-          id: productId,
+        id: productId,
         is_deleted: false,
       },
     });
@@ -2438,5 +2436,76 @@ export class SchedulerService {
       count: uniqueDateStrings.length,
       allDates: uniqueDateStrings.map(String) as string[],
     };
+  }
+
+  async getPricingRulesByConfiguration(payload: any) {
+    const {
+      business_unit_id,
+      sale_channel_id,
+      product_id,
+      selected_product_timeslot_ids,
+      selected_days_of_week,
+      config_from_date,
+      config_to_date,
+    } = payload;
+
+    const configs = await prisma.template_configurations_config.findMany({
+      where: {
+        day_of_week: {
+          in: selected_days_of_week,
+        },
+        product_time_slot_id: {
+          in: selected_product_timeslot_ids,
+        },
+        template_configurations: {
+          date_from: {
+            gte: new Date(config_from_date),
+            lte: new Date(config_to_date),
+          },
+          date_to: {
+            lte: new Date(config_to_date),
+            gte: new Date(config_from_date),
+          },
+          pricing_rule_template: {
+            business_unit_id: business_unit_id,
+            sale_channel_id: sale_channel_id,
+            product_id: product_id,
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        day_of_week: true,
+        product_time_slot_id: true,
+        price_card_id: true,
+        template_configurations: {
+          select: {
+            id: true,
+            date_from: true,
+            date_to: true,
+            pricing_rule_template: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const transformedConfigs = configs.map(config => ({
+      day_of_week: config.day_of_week,
+      product_time_slot_id: config.product_time_slot_id,
+      price_card_id: config.price_card_id,
+      template_configurations: {
+        date_from: config.template_configurations.date_from,
+        date_to: config.template_configurations.date_to,
+      },
+    }));
+
+    return transformedConfigs;
   }
 }
