@@ -2550,6 +2550,8 @@ export class SchedulerService {
     // 1️⃣ Fetch pricing rules
     const pricingRulesData = await prisma.template_configurations_config.findMany({
       where: {
+        is_active: true,
+        is_deleted: false,
         day_of_week: {
           in: selected_days_of_week,
         },
@@ -2557,6 +2559,8 @@ export class SchedulerService {
           in: selected_product_timeslot_ids,
         },
         template_configurations: {
+          is_active: true,
+          is_deleted: false,
           date_from: {
             lte: new Date(config_to_date),
           },
