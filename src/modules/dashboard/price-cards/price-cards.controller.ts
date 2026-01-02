@@ -9,20 +9,32 @@ const priceCardService = new PriceCardService();
 export class PriceCardController {
   async getAllPriceCards(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const {
+        page = 1,
+        limit,
+        search,
+        is_all,
+        sort = 'created_at:desc',
+        is_limited,
+        business_unit_id,
+      } = req.query;
 
       console.log('getAllPriceCards',is_limited, typeof is_limited);
+
+      const isAll = is_all === true || String(is_all) === 'true';
+      const isLimited = is_limited === true || String(is_limited) === 'true';
 
       const { priceCards, total } = await priceCardService.getAllPriceCards({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
-        is_all: Boolean(is_all),
+        is_all: isAll,
         sort: String(sort),
-        is_limited: Boolean(is_limited),
+        is_limited: isLimited,
+        business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
       }, req.user);
 
-      if (is_all) {
+      if (isAll) {
         res.success(priceCards.data, 'Price cards fetched successfully');
       } else {
         res.paginated(
