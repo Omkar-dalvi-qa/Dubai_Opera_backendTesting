@@ -11,7 +11,7 @@ import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class PriceCardService {
   async getAllPriceCards(params: GetAllPriceCardsParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
     const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
@@ -51,8 +51,23 @@ export class PriceCardService {
 
     const whereClause: any = {
       ...where,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
     };
+
+    // If caller passes business_unit_id (e.g. product default BU), filter to that BU.
+    // Enforce BU-scoped users can only request BUs in their scope.
+    if (business_unit_id !== undefined) {
+      if (isBusinessUnitUser(user.data_scope)) {
+        const allowed = Array.isArray(business_unit)
+          ? business_unit.map((id: any) => Number(id)).filter((id: any) => Number.isFinite(id))
+          : [];
+        if (!allowed.includes(business_unit_id)) {
+          throw new Error('Unauthorized business unit');
+        }
+      }
+      whereClause.business_unit_id = business_unit_id;
+    } else if (isBusinessUnitUser(user.data_scope)) {
+      whereClause.business_unit_id = { in: business_unit };
+    }
 
     const [priceCards, total] = await Promise.all([
       prisma.price_card.findMany({
