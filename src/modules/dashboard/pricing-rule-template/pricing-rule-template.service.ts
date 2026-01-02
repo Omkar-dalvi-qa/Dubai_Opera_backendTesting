@@ -355,6 +355,8 @@ export class PricingRuleTemplateService {
       where: {
         name,
         business_unit_id,
+        product_id,
+        sale_channel_id,
         is_deleted: false,
       },
     });
