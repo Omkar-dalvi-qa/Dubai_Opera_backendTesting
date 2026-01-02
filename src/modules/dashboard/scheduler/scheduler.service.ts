@@ -2452,77 +2452,6 @@ export class SchedulerService {
     };
   }
 
-  // async getPricingRulesByConfiguration(payload: any) {
-  //   const {
-  //     business_unit_id,
-  //     sale_channel_id,
-  //     product_id,
-  //     selected_product_timeslot_ids,
-  //     selected_days_of_week,
-  //     config_from_date,
-  //     config_to_date,
-  //   } = payload;
-
-  //   const configs = await prisma.template_configurations_config.findMany({
-  //     where: {
-  //       day_of_week: {
-  //         in: selected_days_of_week,
-  //       },
-  //       product_time_slot_id: {
-  //         in: selected_product_timeslot_ids,
-  //       },
-  //       template_configurations: {
-  //         date_from: {
-  //           gte: new Date(config_from_date),
-  //           lte: new Date(config_to_date),
-  //         },
-  //         date_to: {
-  //           lte: new Date(config_to_date),
-  //           gte: new Date(config_from_date),
-  //         },
-  //         pricing_rule_template: {
-  //           business_unit_id: business_unit_id,
-  //           sale_channel_id: sale_channel_id,
-  //           product_id: product_id,
-  //           is_active: true,
-  //           is_deleted: false,
-  //         },
-  //       },
-  //     },
-  //     select: {
-  //       id: true,
-  //       day_of_week: true,
-  //       product_time_slot_id: true,
-  //       price_card_id: true,
-  //       template_configurations: {
-  //         select: {
-  //           id: true,
-  //           date_from: true,
-  //           date_to: true,
-  //           pricing_rule_template: {
-  //             select: {
-  //               id: true,
-  //               name: true,
-  //             },
-  //           },
-  //         },
-  //       },
-  //     },
-  //   });
-
-  //   const transformedConfigs = configs.map(config => ({
-  //     day_of_week: config.day_of_week,
-  //     product_time_slot_id: config.product_time_slot_id,
-  //     price_card_id: config.price_card_id,
-  //     template_configurations: {
-  //       date_from: config.template_configurations.date_from,
-  //       date_to: config.template_configurations.date_to,
-  //     },
-  //   }));
-
-  //   return transformedConfigs;
-  // }
-
   async buildDateRangeConfigurations(payload: {
     business_unit_id: number;
     sale_channel_id: number;
@@ -2586,6 +2515,7 @@ export class SchedulerService {
             id: true,
             date_from: true,
             date_to: true,
+            priority_order: true,
             pricing_rule_template: {
               select: {
                 id: true,
@@ -2601,6 +2531,7 @@ export class SchedulerService {
       day_of_week: config.day_of_week,
       product_time_slot_id: config.product_time_slot_id,
       price_card_id: config.price_card_id,
+      priority_order: config.template_configurations.priority_order,
       date_from: config.template_configurations.date_from,
       date_to: config.template_configurations.date_to,
     }));
@@ -2615,11 +2546,14 @@ export class SchedulerService {
           from: maxDate(userFrom, ruleFrom),
           to: minDate(userTo, ruleTo),
           day: rule.day_of_week,
+          priorityOrder: rule.priority_order ?? 0,
           timeSlotId: rule.product_time_slot_id,
           priceCardId: rule.price_card_id,
         };
       })
-      .filter(r => isValidRange(r.from, r.to));
+      .filter(r => isValidRange(r.from, r.to))
+      // Sort by priority_order ascending (lower number = higher priority)
+      .sort((a, b) => a.priorityOrder - b.priorityOrder);
 
     // 3️⃣ Build boundaries
     const boundaries = new Set<number>();
@@ -2642,7 +2576,7 @@ export class SchedulerService {
       const from = sorted[i];
       const next = sorted[i + 1];
       if (!from || !next) continue;
-      
+
       const to = subDays(next, 1);
       if (isValidRange(from, to)) {
         subRanges.push({ from, to });
@@ -2660,14 +2594,19 @@ export class SchedulerService {
         });
       });
 
-      // Override with pricing rules
+      // Override with pricing rules (sorted by priority - lower priority_order = higher priority)
+      // Since rules are sorted by priority ascending, first match for each key wins (highest priority)
       effectiveRules.forEach(rule => {
         // Check if rule overlaps with this range
         // Rule overlaps if: rule.from <= range.to AND rule.to >= range.from
         if (!(rule.to < range.from || rule.from > range.to)) {
           const key = `${rule.day}-${rule.timeSlotId}`;
-          timeSlotPriceCards[key] = rule.priceCardId;
-          isOverideByPricingRule = true;
+          // Only apply if not already set by a higher priority rule
+          // Since rules are sorted by priority (ascending), first match has highest priority
+          if (timeSlotPriceCards[key] === default_price_card_id) {
+            timeSlotPriceCards[key] = rule.priceCardId;
+            isOverideByPricingRule = true;
+          }
         }
       });
 

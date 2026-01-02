@@ -517,15 +517,18 @@ export class PricingRuleTemplateService {
       throw new Error('Pricing rule template not found');
     }
 
-    console.log('template===>', template.templateConfigurations);
+    // Sort configurations by priority_order (descending)
+    // Lower priority_order = higher priority, so we process lower priority first
+    // Then higher priority rules will overwrite lower priority ones
+    const sortedConfigurations = [...template.templateConfigurations].sort(
+      (a, b) => (b.priority_order ?? 0) - (a.priority_order ?? 0),
+    );
 
     // Process each configuration
-    for (const config of template.templateConfigurations) {
+    for (const config of sortedConfigurations) {
       // Only process configurations that have dates in the future or today
       const configDateTo = new Date(config.date_to);
       // configDateTo.setHours(23, 59, 59, 999);
-
-      console.log('configDateTo===>', configDateTo);
 
       if (configDateTo < now) {
         continue; // Skip past configurations
@@ -537,12 +540,8 @@ export class PricingRuleTemplateService {
       );
       // effectiveDateFrom.setHours(0, 0, 0, 0);
 
-      console.log('effectiveDateFrom===>', effectiveDateFrom);
-
       const effectiveDateTo = new Date(config.date_to);
       // effectiveDateTo.setHours(23, 59, 59, 999);
-
-      console.log('effectiveDateTo===>', effectiveDateTo);
 
       // Process each configuration config (day_of_week, time_slot, price_card combination)
       for (const configConfig of config.templateConfigurationsConfigs) {
@@ -564,8 +563,6 @@ export class PricingRuleTemplateService {
             lte: effectiveDateTo,
           },
         };
-
-        console.log('whereClause===>', whereClause);
 
         // Update matching schedules with the price card from the configuration
         await transaction.schedule.updateMany({
