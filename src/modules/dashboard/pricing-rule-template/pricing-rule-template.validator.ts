@@ -79,27 +79,25 @@ const templateConfigPayloadSchema = Joi.object({
 });
 
 const templateConfigurationPayloadSchema = Joi.object({
-  date_from: Joi.alternatives()
-    .try(Joi.date(), Joi.string().isoDate())
-    .required()
-    .messages({
-      'any.required': 'date_from is required',
-      'alternatives.match': 'date_from must be a valid date',
-    }),
-  date_to: Joi.alternatives()
-    .try(Joi.date(), Joi.string().isoDate())
-    .required()
-    .messages({
-      'any.required': 'date_to is required',
-      'alternatives.match': 'date_to must be a valid date',
-    }),
+  date_from: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required().messages({
+    'any.required': 'date_from is required',
+    'alternatives.match': 'date_from must be a valid date',
+  }),
+  date_to: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required().messages({
+    'any.required': 'date_to is required',
+    'alternatives.match': 'date_to must be a valid date',
+  }),
+  priority_order: Joi.number().integer().positive().default(0).messages({
+    'number.base': 'priority_order must be a number',
+    'number.integer': 'priority_order must be an integer',
+    'number.positive': 'priority_order must be positive',
+  }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
   config: Joi.array().items(templateConfigPayloadSchema).optional().messages({
     'array.base': 'config must be an array',
   }),
-  
 });
 
 export const createPricingRuleTemplateBodySchema = Joi.object({
@@ -177,4 +175,3 @@ export const updatePricingRuleTemplateBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-

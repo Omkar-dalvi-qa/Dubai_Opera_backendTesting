@@ -450,6 +450,7 @@ export class PricingRuleTemplateService {
             create: configurations.map(config => ({
               date_from: new Date(config.date_from),
               date_to: new Date(config.date_to),
+              priority_order: config.priority_order ?? 0,
               is_active: config.is_active ?? true,
               is_deleted: false,
               templateConfigurationsConfigs: {
@@ -745,6 +746,7 @@ export class PricingRuleTemplateService {
                 pricing_rule_template_id: id,
                 date_from: new Date(config.date_from),
                 date_to: new Date(config.date_to),
+                priority_order: config.priority_order ?? 0,
                 is_active: config.is_active ?? true,
                 is_deleted: false,
               },

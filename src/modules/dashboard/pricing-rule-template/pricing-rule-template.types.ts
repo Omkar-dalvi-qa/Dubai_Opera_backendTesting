@@ -33,6 +33,7 @@ export interface CreatePricingRuleTemplatePayload {
 export interface TemplateConfigurationPayload {
   date_from: Date | string;
   date_to: Date | string;
+  priority_order?: number;
   is_active?: boolean;
   config?: TemplateConfigPayload[];
 }

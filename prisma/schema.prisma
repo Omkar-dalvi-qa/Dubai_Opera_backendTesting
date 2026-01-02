@@ -1242,6 +1242,7 @@ model template_configurations {
   pricing_rule_template         pricing_rule_template            @relation(fields: [pricing_rule_template_id], references: [id])
   date_from                     DateTime
   date_to                       DateTime
+  priority_order                Int                              @default(0)
   is_active                     Boolean                          @default(true)
   is_deleted                    Boolean                          @default(false)
   created_at                    DateTime                         @default(now())
