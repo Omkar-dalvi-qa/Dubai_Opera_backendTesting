@@ -21,8 +21,8 @@ export class PriceCardController {
 
       console.log('getAllPriceCards',is_limited, typeof is_limited);
 
-      const isAll = is_all === true || String(is_all) === 'true';
-      const isLimited = is_limited === true || String(is_limited) === 'true';
+      const isAll = String(is_all).toLowerCase() === 'true';
+      const isLimited = String(is_limited).toLowerCase() === 'true';
 
       const { priceCards, total } = await priceCardService.getAllPriceCards({
         page: Number(page),
