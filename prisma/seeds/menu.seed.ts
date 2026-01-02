@@ -324,6 +324,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/pricing-rule-templates',
+        label: 'Pricing Rule Templates',
+        icon: 'Settings',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Scheduling
