@@ -363,7 +363,7 @@ export class SchedulerService {
         date: schedule.date,
         days_of_week: schedule.days_of_week,
         time_slots: schedule.time_slots,
-        pricing_rule_id: schedule.pricing_rule_id || undefined,
+        // pricing_rule_id: schedule.pricing_rule_id || undefined,
         is_active: schedule.is_active,
         created_at: schedule.created_at,
         updated_at: schedule.updated_at,
@@ -2069,12 +2069,12 @@ export class SchedulerService {
         }
       } else {
         // No pricing rule found - clear pricing_rule_id but keep existing price_card_id
-        await prisma.schedule.update({
-          where: { id: schedule.id },
-          data: {
-            pricing_rule_id: null,
-          },
-        });
+        // await prisma.schedule.update({
+        //   where: { id: schedule.id },
+        //   data: {
+        //     pricing_rule_id: null,
+        //   },
+        // });
       }
     }
 

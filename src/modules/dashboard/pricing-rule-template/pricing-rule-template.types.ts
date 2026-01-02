@@ -27,6 +27,7 @@ export interface CreatePricingRuleTemplatePayload {
   sale_channel_id: number;
   is_active?: boolean;
   configurations?: TemplateConfigurationPayload[];
+  update_existing: boolean;
 }
 
 export interface TemplateConfigurationPayload {
@@ -51,5 +52,6 @@ export interface UpdatePricingRuleTemplatePayload {
   sale_channel_id?: number;
   is_active?: boolean;
   configurations?: TemplateConfigurationPayload[];
+  update_existing: boolean;
 }
 

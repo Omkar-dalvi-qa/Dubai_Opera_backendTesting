@@ -99,6 +99,7 @@ const templateConfigurationPayloadSchema = Joi.object({
   config: Joi.array().items(templateConfigPayloadSchema).optional().messages({
     'array.base': 'config must be an array',
   }),
+  
 });
 
 export const createPricingRuleTemplateBodySchema = Joi.object({
@@ -134,6 +135,9 @@ export const createPricingRuleTemplateBodySchema = Joi.object({
   configurations: Joi.array().items(templateConfigurationPayloadSchema).optional().messages({
     'array.base': 'configurations must be an array',
   }),
+  update_existing: Joi.boolean().default(false).messages({
+    'boolean.base': 'update_existing must be a boolean',
+  }),
 }).options({ abortEarly: false });
 
 export const updatePricingRuleTemplateBodySchema = Joi.object({
@@ -163,6 +167,9 @@ export const updatePricingRuleTemplateBodySchema = Joi.object({
   }),
   configurations: Joi.array().items(templateConfigurationPayloadSchema).optional().messages({
     'array.base': 'configurations must be an array',
+  }),
+  update_existing: Joi.boolean().optional().messages({
+    'boolean.base': 'update_existing must be a boolean',
   }),
 })
   .min(1)

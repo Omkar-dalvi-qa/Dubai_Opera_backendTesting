@@ -13,6 +13,7 @@ import {
   isLocationUser,
   formatTimeToString,
 } from '@/utils/commonFunctions';
+import { Prisma } from '@prisma/client';
 
 export class PricingRuleTemplateService {
   async getAllPricingRuleTemplates(
@@ -161,11 +162,11 @@ export class PricingRuleTemplateService {
           id: cfg.id,
           day_of_week: cfg.day_of_week,
           product_time_slot_id: cfg.product_time_slot_id,
-        //   time_slot: {
-        //     id: cfg.time_slot.id,
-        //     start_time: formatTimeToString(cfg.time_slot.start_time),
-        //     end_time: formatTimeToString(cfg.time_slot.end_time),
-        //   },
+          //   time_slot: {
+          //     id: cfg.time_slot.id,
+          //     start_time: formatTimeToString(cfg.time_slot.start_time),
+          //     end_time: formatTimeToString(cfg.time_slot.end_time),
+          //   },
           price_card_id: cfg.price_card_id,
           //   price_card: {
           //     id: cfg.price_card.id,
@@ -331,16 +332,7 @@ export class PricingRuleTemplateService {
           id: cfg.id,
           day_of_week: cfg.day_of_week,
           product_time_slot_id: cfg.product_time_slot_id,
-          //   time_slot: {
-          //     id: cfg.time_slot.id,
-          //     start_time: formatTimeToString(cfg.time_slot.start_time),
-          //     end_time: formatTimeToString(cfg.time_slot.end_time),
-          //   },
           price_card_id: cfg.price_card_id,
-          //   price_card: {
-          //     id: cfg.price_card.id,
-          //     name: cfg.price_card.name,
-          //   },
           is_active: cfg.is_active,
         })),
       })),
@@ -442,117 +434,145 @@ export class PricingRuleTemplateService {
       }
     }
 
-    const template = await prisma.pricing_rule_template.create({
-      data: {
-        name,
-        description: description ?? null,
-        business_unit_id,
-        is_active,
-        is_deleted: false,
-        product_id,
-        sale_channel_id,
-        templateConfigurations: {
-          create: configurations.map(config => ({
-            date_from: new Date(config.date_from),
-            date_to: new Date(config.date_to),
-            is_active: config.is_active ?? true,
-            is_deleted: false,
-            templateConfigurationsConfigs: {
-              create: (config.config || []).map(cfg => ({
-                day_of_week: cfg.day_of_week,
-                product_time_slot_id: cfg.product_time_slot_id,
-                price_card_id: cfg.price_card_id,
-                is_active: cfg.is_active ?? true,
-                is_deleted: false,
-              })),
-            },
-          })),
+    const transaction = await prisma.$transaction(async tx => {
+      const template = await tx.pricing_rule_template.create({
+        data: {
+          name,
+          description: description ?? null,
+          business_unit_id,
+          is_active,
+          is_deleted: false,
+          product_id,
+          sale_channel_id,
+          templateConfigurations: {
+            create: configurations.map(config => ({
+              date_from: new Date(config.date_from),
+              date_to: new Date(config.date_to),
+              is_active: config.is_active ?? true,
+              is_deleted: false,
+              templateConfigurationsConfigs: {
+                create: (config.config || []).map(cfg => ({
+                  day_of_week: cfg.day_of_week,
+                  product_time_slot_id: cfg.product_time_slot_id,
+                  price_card_id: cfg.price_card_id,
+                  is_active: cfg.is_active ?? true,
+                  is_deleted: false,
+                })),
+              },
+            })),
+          },
         },
-      },
-      //   include: {
-      //     business_unit: {
-      //       select: {
-      //         id: true,
-      //         name: true,
-      //       },
-      //     },
-      //     product: {
-      //       select: {
-      //         id: true,
-      //         name: true,
-      //         sku: true,
-      //       },
-      //     },
-      //     sale_channel: {
-      //       select: {
-      //         id: true,
-      //         name: true,
-      //       },
-      //     },
-      //     templateConfigurations: {
-      //       where: { is_deleted: false },
-      //       include: {
-      //         templateConfigurationsConfigs: {
-      //           where: { is_deleted: false },
-      //           include: {
-      //             time_slot: {
-      //               select: {
-      //                 id: true,
-      //                 start_time: true,
-      //                 end_time: true,
-      //               },
-      //             },
-      //             price_card: {
-      //               select: {
-      //                 id: true,
-      //                 name: true,
-      //               },
-      //             },
-      //           },
-      //         },
-      //       },
-      //     },
-      //   },
+      });
+
+      // Update existing schedules if updateExisting is true
+      if (payload.update_existing && configurations.length > 0) {
+        await this.updateExistingSchedulesFromTemplate(template.id, tx);
+      }
+
+      return template;
     });
 
     return {
-      ...template,
-      //   product: template.product
-      //     ? {
-      //         id: template.product.id,
-      //         name: template.product.name,
-      //         sku: template.product.sku,
-      //       }
-      //     : null,
-      //   sale_channel: template.sale_channel
-      //     ? {
-      //         id: template.sale_channel.id,
-      //         name: template.sale_channel.name,
-      //       }
-      //     : null,
-      //   configurations: template.templateConfigurations.map((config: any) => ({
-      //     id: config.id,
-      //     date_from: config.date_from,
-      //     date_to: config.date_to,
-      //     is_active: config.is_active,
-      //     config: config.templateConfigurationsConfigs.map((cfg: any) => ({
-      //       id: cfg.id,
-      //       day_of_week: cfg.day_of_week,
-      //       time_slot_id: cfg.time_slot_id,
-      //       time_slot: {
-      //         id: cfg.time_slot.id,
-      //         start_time: formatTimeToString(cfg.time_slot.start_time),
-      //         end_time: formatTimeToString(cfg.time_slot.end_time),
-      //       },
-      //       price_card_id: cfg.price_card_id,
-      //       price_card: {
-      //         id: cfg.price_card.id,
-      //         name: cfg.price_card.name,
-      //       },
-      //       is_active: cfg.is_active,
-      //     })),
-      //   })),
+      ...transaction,
     };
+  }
+
+  /**
+   * Common function to update existing schedules based on pricing rule template
+   * Updates schedules that match the template criteria and have dates >= current datetime
+   */
+  private async updateExistingSchedulesFromTemplate(
+    templateId: number,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const transaction = tx ?? prisma;
+    const now = new Date();
+    // now.setHours(0, 0, 0, 0); // Start of current day
+
+    // Get the template with all its active configurations
+    const template = await transaction.pricing_rule_template.findUnique({
+      where: { id: templateId, is_active: true, is_deleted: false },
+      include: {
+        templateConfigurations: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+          },
+          include: {
+            templateConfigurationsConfigs: {
+              where: {
+                is_active: true,
+                is_deleted: false,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!template) {
+      throw new Error('Pricing rule template not found');
+    }
+
+    console.log('template===>', template.templateConfigurations);
+
+    // Process each configuration
+    for (const config of template.templateConfigurations) {
+      // Only process configurations that have dates in the future or today
+      const configDateTo = new Date(config.date_to);
+      // configDateTo.setHours(23, 59, 59, 999);
+
+      console.log('configDateTo===>', configDateTo);
+
+      if (configDateTo < now) {
+        continue; // Skip past configurations
+      }
+
+      // Determine the effective date range (from max of now and config.date_from)
+      const effectiveDateFrom = new Date(
+        Math.max(now.getTime(), new Date(config.date_from).getTime()),
+      );
+      // effectiveDateFrom.setHours(0, 0, 0, 0);
+
+      console.log('effectiveDateFrom===>', effectiveDateFrom);
+
+      const effectiveDateTo = new Date(config.date_to);
+      // effectiveDateTo.setHours(23, 59, 59, 999);
+
+      console.log('effectiveDateTo===>', effectiveDateTo);
+
+      // Process each configuration config (day_of_week, time_slot, price_card combination)
+      for (const configConfig of config.templateConfigurationsConfigs) {
+        // Find schedules that match:
+        // - business_unit_id, product_id, sale_channel_id
+        // - date >= effectiveDateFrom (current datetime or config start, whichever is later)
+        // - date <= effectiveDateTo
+        // - days_of_week matches
+        // - time_slots matches product_time_slot_id
+
+        const whereClause: any = {
+          business_unit_id: template.business_unit_id,
+          product_id: template.product_id,
+          sale_channel_id: template.sale_channel_id,
+          days_of_week: configConfig.day_of_week,
+          time_slots: configConfig.product_time_slot_id,
+          date: {
+            gte: effectiveDateFrom,
+            lte: effectiveDateTo,
+          },
+        };
+
+        console.log('whereClause===>', whereClause);
+
+        // Update matching schedules with the price card from the configuration
+        await transaction.schedule.updateMany({
+          where: whereClause,
+          data: {
+            price_card_id: configConfig.price_card_id,
+          },
+        });
+      }
+    }
   }
 
   async updatePricingRuleTemplate(id: number, payload: UpdatePricingRuleTemplatePayload) {
@@ -643,68 +663,48 @@ export class PricingRuleTemplateService {
       updateData.sale_channel_id = payload.sale_channel_id;
     }
 
-    // Handle configurations update
-    if (payload.configurations !== undefined) {
-      // Validate configurations
-      for (const config of payload.configurations) {
-        if (new Date(config.date_from) > new Date(config.date_to)) {
-          throw new Error('date_to must be after date_from for all configurations');
-        }
+    const transaction = await prisma.$transaction(async tx => {
+      // Handle configurations update
+      if (payload.configurations !== undefined) {
+        // Validate configurations
+        for (const config of payload.configurations) {
+          if (new Date(config.date_from) > new Date(config.date_to)) {
+            throw new Error('date_to must be after date_from for all configurations');
+          }
 
-        if (config.config && config.config.length > 0) {
-          for (const cfg of config.config) {
-            // Validate time slot exists
-            const productTimeSlot = await prisma.product_time_slot.findFirst({
-              where: {
-                id: cfg.product_time_slot_id,
-                is_deleted: false,
-              },
-            });
+          if (config.config && config.config.length > 0) {
+            for (const cfg of config.config) {
+              // Validate time slot exists
+              const productTimeSlot = await tx.product_time_slot.findFirst({
+                where: {
+                  id: cfg.product_time_slot_id,
+                  is_deleted: false,
+                },
+              });
 
-            if (!productTimeSlot) {
-              throw new Error(`Product time slot with id ${cfg.product_time_slot_id} not found`);
-            }
+              if (!productTimeSlot) {
+                throw new Error(`Product time slot with id ${cfg.product_time_slot_id} not found`);
+              }
 
-            // Validate price card exists
-            const priceCard = await prisma.price_card.findFirst({
-              where: {
-                id: cfg.price_card_id,
-                is_deleted: false,
-              },
-            });
+              // Validate price card exists
+              const priceCard = await tx.price_card.findFirst({
+                where: {
+                  id: cfg.price_card_id,
+                  is_deleted: false,
+                },
+              });
 
-            if (!priceCard) {
-              throw new Error(`Price card with id ${cfg.price_card_id} not found`);
+              if (!priceCard) {
+                throw new Error(`Price card with id ${cfg.price_card_id} not found`);
+              }
             }
           }
         }
-      }
 
-      // Soft delete all existing configurations
-      await prisma.template_configurations.updateMany({
-        where: {
-          pricing_rule_template_id: id,
-          is_deleted: false,
-        },
-        data: {
-          is_deleted: true,
-          is_active: false,
-        },
-      });
-
-      // Soft delete all existing configuration configs
-      const existingConfigs = await prisma.template_configurations.findMany({
-        where: {
-          pricing_rule_template_id: id,
-          is_deleted: false,
-        },
-        select: { id: true },
-      });
-
-      if (existingConfigs.length > 0) {
-        await prisma.template_configurations_config.updateMany({
+        // Soft delete all existing configurations
+        await tx.template_configurations.updateMany({
           where: {
-            template_configurations_id: { in: existingConfigs.map(c => c.id) },
+            pricing_rule_template_id: id,
             is_deleted: false,
           },
           data: {
@@ -712,129 +712,75 @@ export class PricingRuleTemplateService {
             is_active: false,
           },
         });
-      }
 
-      // Create new configurations if provided
-      if (payload.configurations.length > 0) {
-        for (const config of payload.configurations) {
-          const createdConfig = await prisma.template_configurations.create({
-            data: {
-              pricing_rule_template_id: id,
-              date_from: new Date(config.date_from),
-              date_to: new Date(config.date_to),
-              is_active: config.is_active ?? true,
+        // Soft delete all existing configuration configs
+        const existingConfigs = await tx.template_configurations.findMany({
+          where: {
+            pricing_rule_template_id: id,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+
+        if (existingConfigs.length > 0) {
+          await tx.template_configurations_config.updateMany({
+            where: {
+              template_configurations_id: { in: existingConfigs.map(c => c.id) },
               is_deleted: false,
             },
+            data: {
+              is_deleted: true,
+              is_active: false,
+            },
           });
+        }
 
-          if (config.config && config.config.length > 0) {
-            await prisma.template_configurations_config.createMany({
-              data: config.config.map(cfg => ({
-                template_configurations_id: createdConfig.id,
-                day_of_week: cfg.day_of_week,
-                product_time_slot_id: cfg.product_time_slot_id,
-                price_card_id: cfg.price_card_id,
-                is_active: cfg.is_active ?? true,
+        // Create new configurations if provided
+        if (payload.configurations.length > 0) {
+          for (const config of payload.configurations) {
+            const createdConfig = await tx.template_configurations.create({
+              data: {
+                pricing_rule_template_id: id,
+                date_from: new Date(config.date_from),
+                date_to: new Date(config.date_to),
+                is_active: config.is_active ?? true,
                 is_deleted: false,
-              })),
+              },
             });
+
+            if (config.config && config.config.length > 0) {
+              await tx.template_configurations_config.createMany({
+                data: config.config.map(cfg => ({
+                  template_configurations_id: createdConfig.id,
+                  day_of_week: cfg.day_of_week,
+                  product_time_slot_id: cfg.product_time_slot_id,
+                  price_card_id: cfg.price_card_id,
+                  is_active: cfg.is_active ?? true,
+                  is_deleted: false,
+                })),
+              });
+            }
           }
         }
       }
-    }
 
-    // Update the template
-    const updatedTemplate = await prisma.pricing_rule_template.update({
-      where: { id: id },
-      data: updateData,
-      include: {
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        product: {
-          select: {
-            id: true,
-            name: true,
-            sku: true,
-          },
-        },
-        sale_channel: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        templateConfigurations: {
-          where: { is_deleted: false },
-          include: {
-            templateConfigurationsConfigs: {
-              where: { is_deleted: false },
-              include: {
-                product_time_slot: {
-                  select: {
-                    id: true,
-                    time_slot_range: {
-                      select: {
-                        id: true,
-                        start_time: true,
-                        end_time: true,
-                      },
-                    },
-                  },
-                },
-                price_card: {
-                  select: {
-                    id: true,
-                    name: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      // Update the template
+      const updatedTemplate = await tx.pricing_rule_template.update({
+        where: { id: id },
+        data: updateData,
+      });
+
+      // Update existing schedules if updateExisting is true
+      console.log('updateExisting===>', payload);
+      if (payload.update_existing) {
+        await this.updateExistingSchedulesFromTemplate(id, tx);
+      }
+
+      return updatedTemplate;
     });
 
     return {
-      ...updatedTemplate,
-      product: updatedTemplate.product
-        ? {
-            id: updatedTemplate.product.id,
-            name: updatedTemplate.product.name,
-            sku: updatedTemplate.product.sku,
-          }
-        : null,
-      sale_channel: updatedTemplate.sale_channel
-        ? {
-            id: updatedTemplate.sale_channel.id,
-            name: updatedTemplate.sale_channel.name,
-          }
-        : null,
-      configurations: updatedTemplate.templateConfigurations.map((config: any) => ({
-        id: config.id,
-        date_from: config.date_from,
-        date_to: config.date_to,
-        is_active: config.is_active,
-        config: config.templateConfigurationsConfigs.map((cfg: any) => ({
-          id: cfg.id,
-          day_of_week: cfg.day_of_week,
-          product_time_slot_id: cfg.product_time_slot_id,
-          time_slot: {
-            id: cfg.product_time_slot.id,
-            start_time: formatTimeToString(cfg.product_time_slot.start_time),
-            end_time: formatTimeToString(cfg.product_time_slot.end_time),
-          },
-          price_card_id: cfg.price_card_id,
-          price_card: {
-            id: cfg.price_card.id,
-            name: cfg.price_card.name,
-          },
-          is_active: cfg.is_active,
-        })),
-      })),
+      ...transaction,
     };
   }
 
