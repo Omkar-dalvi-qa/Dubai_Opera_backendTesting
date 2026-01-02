@@ -2648,7 +2648,7 @@ export class SchedulerService {
     // 5️⃣ Build final configs
     const result = subRanges.map(range => {
       const timeSlotPriceCards: Record<string, number> = {};
-
+      let isOverideByPricingRule = false;
       // Fill defaults
       selected_days_of_week.forEach(day => {
         selected_product_timeslot_ids.forEach(ts => {
@@ -2663,6 +2663,7 @@ export class SchedulerService {
         if (!(rule.to < range.from || rule.from > range.to)) {
           const key = `${rule.day}-${rule.timeSlotId}`;
           timeSlotPriceCards[key] = rule.priceCardId;
+          isOverideByPricingRule = true;
         }
       });
 
@@ -2675,6 +2676,7 @@ export class SchedulerService {
         selectedDays: selected_days_of_week,
         selectedTimeSlots: selected_product_timeslot_ids,
         timeSlotPriceCards,
+        isOverideByPricingRule,
       };
     });
 
