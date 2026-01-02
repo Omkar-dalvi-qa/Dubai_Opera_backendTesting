@@ -13,6 +13,20 @@ import {
   CreateSchedulePayloadWithConfigurations,
 } from './scheduler.types';
 
+import { DateTime } from 'luxon';
+
+const normalize = (d: Date | string) => DateTime.fromJSDate(new Date(d)).startOf('day');
+
+const isValidRange = (from: DateTime, to: DateTime) => from <= to;
+
+const addDays = (d: DateTime, days: number) => d.plus({ days });
+
+const subDays = (d: DateTime, days: number) => d.minus({ days });
+
+const maxDate = (a: DateTime, b: DateTime) => (a > b ? a : b);
+
+const minDate = (a: DateTime, b: DateTime) => (a < b ? a : b);
+
 export class SchedulerService {
   /**
    * Find applicable pricing rule for a product based on date, day, time slot, and sale channel
@@ -2438,18 +2452,103 @@ export class SchedulerService {
     };
   }
 
-  async getPricingRulesByConfiguration(payload: any) {
+  // async getPricingRulesByConfiguration(payload: any) {
+  //   const {
+  //     business_unit_id,
+  //     sale_channel_id,
+  //     product_id,
+  //     selected_product_timeslot_ids,
+  //     selected_days_of_week,
+  //     config_from_date,
+  //     config_to_date,
+  //   } = payload;
+
+  //   const configs = await prisma.template_configurations_config.findMany({
+  //     where: {
+  //       day_of_week: {
+  //         in: selected_days_of_week,
+  //       },
+  //       product_time_slot_id: {
+  //         in: selected_product_timeslot_ids,
+  //       },
+  //       template_configurations: {
+  //         date_from: {
+  //           gte: new Date(config_from_date),
+  //           lte: new Date(config_to_date),
+  //         },
+  //         date_to: {
+  //           lte: new Date(config_to_date),
+  //           gte: new Date(config_from_date),
+  //         },
+  //         pricing_rule_template: {
+  //           business_unit_id: business_unit_id,
+  //           sale_channel_id: sale_channel_id,
+  //           product_id: product_id,
+  //           is_active: true,
+  //           is_deleted: false,
+  //         },
+  //       },
+  //     },
+  //     select: {
+  //       id: true,
+  //       day_of_week: true,
+  //       product_time_slot_id: true,
+  //       price_card_id: true,
+  //       template_configurations: {
+  //         select: {
+  //           id: true,
+  //           date_from: true,
+  //           date_to: true,
+  //           pricing_rule_template: {
+  //             select: {
+  //               id: true,
+  //               name: true,
+  //             },
+  //           },
+  //         },
+  //       },
+  //     },
+  //   });
+
+  //   const transformedConfigs = configs.map(config => ({
+  //     day_of_week: config.day_of_week,
+  //     product_time_slot_id: config.product_time_slot_id,
+  //     price_card_id: config.price_card_id,
+  //     template_configurations: {
+  //       date_from: config.template_configurations.date_from,
+  //       date_to: config.template_configurations.date_to,
+  //     },
+  //   }));
+
+  //   return transformedConfigs;
+  // }
+
+  async buildDateRangeConfigurations(payload: {
+    business_unit_id: number;
+    sale_channel_id: number;
+    product_id: number;
+    selected_product_timeslot_ids: number[];
+    selected_days_of_week: string[];
+    config_from_date: string;
+    config_to_date: string;
+    default_price_card_id: number;
+  }) {
     const {
       business_unit_id,
       sale_channel_id,
       product_id,
-      selected_product_timeslot_ids,
       selected_days_of_week,
+      selected_product_timeslot_ids,
       config_from_date,
       config_to_date,
+      default_price_card_id,
     } = payload;
 
-    const configs = await prisma.template_configurations_config.findMany({
+    const userFrom = normalize(new Date(config_from_date));
+    const userTo = normalize(new Date(config_to_date));
+
+    // 1️⃣ Fetch pricing rules
+    const pricingRulesData = await prisma.template_configurations_config.findMany({
       where: {
         day_of_week: {
           in: selected_days_of_week,
@@ -2459,11 +2558,9 @@ export class SchedulerService {
         },
         template_configurations: {
           date_from: {
-            gte: new Date(config_from_date),
             lte: new Date(config_to_date),
           },
           date_to: {
-            lte: new Date(config_to_date),
             gte: new Date(config_from_date),
           },
           pricing_rule_template: {
@@ -2496,16 +2593,91 @@ export class SchedulerService {
       },
     });
 
-    const transformedConfigs = configs.map(config => ({
+    const pricingRules = pricingRulesData.map(config => ({
       day_of_week: config.day_of_week,
       product_time_slot_id: config.product_time_slot_id,
       price_card_id: config.price_card_id,
-      template_configurations: {
-        date_from: config.template_configurations.date_from,
-        date_to: config.template_configurations.date_to,
-      },
+      date_from: config.template_configurations.date_from,
+      date_to: config.template_configurations.date_to,
     }));
 
-    return transformedConfigs;
+    // 2️⃣ Intersect rules with user range
+    const effectiveRules = pricingRules
+      .map(rule => {
+        const ruleFrom = normalize(new Date(rule.date_from));
+        const ruleTo = normalize(new Date(rule.date_to));
+
+        return {
+          from: maxDate(userFrom, ruleFrom),
+          to: minDate(userTo, ruleTo),
+          day: rule.day_of_week,
+          timeSlotId: rule.product_time_slot_id,
+          priceCardId: rule.price_card_id,
+        };
+      })
+      .filter(r => isValidRange(r.from, r.to));
+
+    // 3️⃣ Build boundaries
+    const boundaries = new Set<number>();
+    boundaries.add(userFrom.toMillis());
+    boundaries.add(addDays(userTo, 1).toMillis());
+
+    effectiveRules.forEach(r => {
+      boundaries.add(r.from.toMillis());
+      boundaries.add(addDays(r.to, 1).toMillis());
+    });
+
+    const sorted = Array.from(boundaries)
+      .sort((a, b) => a - b)
+      .map(ts => DateTime.fromMillis(ts));
+
+    // 4️⃣ Build sub-ranges
+    const subRanges: { from: DateTime; to: DateTime }[] = [];
+
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const from = sorted[i];
+      const next = sorted[i + 1];
+      if (!from || !next) continue;
+      
+      const to = subDays(next, 1);
+      if (isValidRange(from, to)) {
+        subRanges.push({ from, to });
+      }
+    }
+
+    // 5️⃣ Build final configs
+    const result = subRanges.map(range => {
+      const timeSlotPriceCards: Record<string, number> = {};
+
+      // Fill defaults
+      selected_days_of_week.forEach(day => {
+        selected_product_timeslot_ids.forEach(ts => {
+          timeSlotPriceCards[`${day}-${ts}`] = default_price_card_id;
+        });
+      });
+
+      // Override with pricing rules
+      effectiveRules.forEach(rule => {
+        // Check if rule overlaps with this range
+        // Rule overlaps if: rule.from <= range.to AND rule.to >= range.from
+        if (!(rule.to < range.from || rule.from > range.to)) {
+          const key = `${rule.day}-${rule.timeSlotId}`;
+          timeSlotPriceCards[key] = rule.priceCardId;
+        }
+      });
+
+      return {
+        id: `config-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dateRange: {
+          from: range.from.toJSDate().toISOString(),
+          to: range.to.toJSDate().toISOString(),
+        },
+        selectedDays: selected_days_of_week,
+        selectedTimeSlots: selected_product_timeslot_ids,
+        timeSlotPriceCards,
+      };
+    });
+
+    return result;
   }
 }

@@ -150,3 +150,14 @@ export interface CreateSchedulePayloadWithConfigurations {
     }[];
   }[];
 }
+
+export interface BuildDateRangeConfigurationsPayload {
+  business_unit_id: number;
+  sale_channel_id: number;
+  product_id: number;
+  selected_product_timeslot_ids: number[];
+  selected_days_of_week: string[];
+  config_from_date: string;
+  config_to_date: string; 
+  default_price_card_id: number;
+}

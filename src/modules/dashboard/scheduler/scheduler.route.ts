@@ -13,6 +13,7 @@ import {
   updateSchedulePriceCardBodySchema,
   updateScheduleStatusBodySchema,
   createScheduleWithConfigurationsBodySchema,
+  buildDateRangeConfigurationsBodySchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -102,6 +103,15 @@ router.post(
     body: createScheduleWithConfigurationsBodySchema,
   }),
   schedulerController.createScheduleWithConfigurations,
+);
+
+router.post(
+  '/build-date-range-configurations',
+  verifyUserToken,
+  validateRequest({
+    body: buildDateRangeConfigurationsBodySchema,
+  }),
+  schedulerController.buildDateRangeConfigurations,
 );
 
 router.patch(

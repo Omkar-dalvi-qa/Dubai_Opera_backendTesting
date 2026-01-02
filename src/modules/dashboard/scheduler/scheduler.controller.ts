@@ -6,6 +6,7 @@ import {
   GetSchedulesQuery,
   GetSchedulesGridQuery,
   CreateSchedulePayloadWithConfigurations,
+  BuildDateRangeConfigurationsPayload,
 } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -43,7 +44,16 @@ export class SchedulerController {
 
   async createSchedule(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { business_unit_id, sale_channel_id, product_id, days_of_week, time_slots, date_from, date_to, pricing_rule_id } = req.body;
+      const {
+        business_unit_id,
+        sale_channel_id,
+        product_id,
+        days_of_week,
+        time_slots,
+        date_from,
+        date_to,
+        pricing_rule_id,
+      } = req.body;
       const scheduleData: CreateSchedulePayload = {
         business_unit_id: Number(business_unit_id),
         sale_channel_id: Number(sale_channel_id),
@@ -83,6 +93,36 @@ export class SchedulerController {
       res.created(result, 'Schedules created successfully');
     } catch (error) {
       console.log('createScheduleWithConfigurations error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async buildDateRangeConfigurations(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const {
+        business_unit_id,
+        sale_channel_id,
+        product_id,
+        selected_product_timeslot_ids,
+        selected_days_of_week,
+        config_from_date,
+        config_to_date,
+        default_price_card_id,
+      } = req.body;
+      const scheduleData: BuildDateRangeConfigurationsPayload = {
+        business_unit_id: Number(business_unit_id),
+        sale_channel_id: Number(sale_channel_id),
+        product_id: Number(product_id),
+        selected_product_timeslot_ids: selected_product_timeslot_ids.map((ts: any) => Number(ts)),
+        selected_days_of_week: selected_days_of_week.map((day: any) => String(day)),
+        config_from_date: String(config_from_date),
+        config_to_date: String(config_to_date),
+        default_price_card_id: Number(default_price_card_id),
+      };
+      const result = await schedulerService.buildDateRangeConfigurations(scheduleData);
+      res.success(result, 'Date range configurations built successfully');
+    } catch (error) {
+      console.log('buildDateRangeConfigurations error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }
