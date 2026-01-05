@@ -5,6 +5,7 @@ import {
   productIdParamsSchema,
   createScheduleBodySchema,
   getSchedulesQuerySchema,
+  exportSchedulesQuerySchema,
   getProductPriceCardQuerySchema,
   updateProductPriceCardBodySchema,
   getSchedulesGridQuerySchema,
@@ -21,6 +22,15 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 const schedulerController = new SchedulerController();
 
 const router = Router();
+
+router.get(
+  '/export',
+  verifyUserToken,
+  validateRequest({
+    query: exportSchedulesQuerySchema,
+  }),
+  schedulerController.exportSchedules,
+);
 
 router.get(
   '/',
