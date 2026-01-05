@@ -9,6 +9,7 @@ import {
   isOrganizationUser,
   isSubLocationUser,
 } from '@/utils/commonFunctions';
+import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
 export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
@@ -764,6 +765,20 @@ export class BusinessUnitService {
             is_active: false,
           },
         });
+      }
+    }
+
+    // Update schedule capacity records if capacity was changed
+    if (
+      capacity_type !== undefined ||
+      cumulative_capacity !== undefined ||
+      classes !== undefined
+    ) {
+      try {
+        await updateScheduleCapacityRecords({ businessUnitId: id });
+      } catch (error) {
+        console.error('Error updating schedule capacity records:', error);
+        // Don't throw - log error but don't fail the update
       }
     }
 

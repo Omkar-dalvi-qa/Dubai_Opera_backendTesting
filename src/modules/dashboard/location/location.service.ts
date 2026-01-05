@@ -6,6 +6,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -691,6 +692,20 @@ export class LocationService {
             is_active: false,
           },
         });
+      }
+    }
+
+    // Update schedule capacity records if capacity was changed
+    if (
+      capacity_type !== undefined ||
+      cumulative_capacity !== undefined ||
+      classes !== undefined
+    ) {
+      try {
+        await updateScheduleCapacityRecords({ locationId: id });
+      } catch (error) {
+        console.error('Error updating schedule capacity records:', error);
+        // Don't throw - log error but don't fail the update
       }
     }
 
