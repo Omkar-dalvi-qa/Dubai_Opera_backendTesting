@@ -73,16 +73,12 @@ export const createScheduleBodySchema = Joi.object({
       'any.required': 'days_of_week is required',
       'any.only': 'days_of_week must contain valid day codes',
     }),
-  time_slots: Joi.array()
-    .items(numberSchema)
-    .min(1)
-    .required()
-    .messages({
-      'array.base': 'time_slots must be an array',
-      'array.min': 'at least one time slot must be selected',
-      'any.required': 'time_slots is required',
-      'number.base': 'time slot IDs must be numbers',
-    }),
+  time_slots: Joi.array().items(numberSchema).min(1).required().messages({
+    'array.base': 'time_slots must be an array',
+    'array.min': 'at least one time slot must be selected',
+    'any.required': 'time_slots is required',
+    'number.base': 'time slot IDs must be numbers',
+  }),
   date_from: Joi.date().required().messages({
     'date.base': 'date_from must be a valid date',
     'any.required': 'date_from is required',
@@ -179,13 +175,19 @@ export const updateSchedulePriceCardBodySchema = Joi.object({
     .optional()
     .messages({
       'string.base': 'days_of_week must be a string',
-      'any.only': 'days_of_week must be a valid day code',
+      'any.only': 'days_of_week must be one of MON, TUE, WED, THU, FRI, SAT, SUN',
     }),
   time_slot_id: numberSchema.optional().messages({
     'number.base': 'time_slot_id must be a number',
   }),
   date: Joi.string().optional().messages({
     'string.base': 'date must be a string',
+  }),
+  excluded_schedule_ids: Joi.array().items(Joi.number().integer().positive()).optional().messages({
+    'array.base': 'excluded_schedule_ids must be an array',
+    'number.base': 'Each excluded_schedule_ids item must be a number',
+    'number.integer': 'Each excluded_schedule_ids item must be an integer',
+    'number.positive': 'Each excluded_schedule_ids item must be a positive number',
   }),
 }).options({ abortEarly: false });
 
@@ -220,6 +222,12 @@ export const updateScheduleStatusBodySchema = Joi.object({
   }),
   price_card_id: numberSchema.allow(null, '').optional().messages({
     'number.base': 'price_card_id must be a number',
+  }),
+  excluded_schedule_ids: Joi.array().items(Joi.number().integer().positive()).optional().messages({
+    'array.base': 'excluded_schedule_ids must be an array',
+    'number.base': 'Each excluded_schedule_ids item must be a number',
+    'number.integer': 'Each excluded_schedule_ids item must be an integer',
+    'number.positive': 'Each excluded_schedule_ids item must be a positive number',
   }),
 }).options({ abortEarly: false });
 
@@ -302,11 +310,14 @@ export const buildDateRangeConfigurationsBodySchema = Joi.object({
     'array.min': 'at least one product time slot must be selected',
     'any.required': 'selected_product_timeslot_ids is required',
   }),
-  selected_days_of_week: Joi.array().items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')).required().messages({
-    'array.base': 'selected_days_of_week must be an array',
-    'array.min': 'at least one day must be selected',
-    'any.required': 'selected_days_of_week is required',
-  }),
+  selected_days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .required()
+    .messages({
+      'array.base': 'selected_days_of_week must be an array',
+      'array.min': 'at least one day must be selected',
+      'any.required': 'selected_days_of_week is required',
+    }),
   config_from_date: Joi.date().required().messages({
     'date.base': 'config_from_date must be a valid date',
     'any.required': 'config_from_date is required',

@@ -1555,6 +1555,7 @@ export class SchedulerService {
       daysOfWeek?: string;
       timeSlotId?: number;
       priceCardId?: number | null;
+      excludedScheduleIds?: number[]; // Array of schedule IDs to exclude from update
     },
   ): Promise<{ id?: number; is_active?: boolean; count?: number }> {
     // If updateAllForCombination is true, update all matching schedules
@@ -1584,6 +1585,28 @@ export class SchedulerService {
         where.price_card_id = null;
       } else if (options.priceCardId !== undefined) {
         where.price_card_id = options.priceCardId;
+      }
+
+      // Only update current or future dates, not past dates
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      where.date = {
+        gte: today,
+      };
+
+      // Exclude specific schedule IDs if provided
+      if (options?.excludedScheduleIds && options.excludedScheduleIds.length > 0) {
+        // Ensure all IDs are numbers
+        const excludedIds = options.excludedScheduleIds
+          .map(id => Number(id))
+          .filter(id => !isNaN(id));
+
+        if (excludedIds.length > 0) {
+          where.id = {
+            notIn: excludedIds,
+          };
+          console.log('[updateScheduleStatus] Excluding schedule IDs:', excludedIds);
+        }
       }
 
       const result = await prisma.schedule.updateMany({
@@ -1690,6 +1713,7 @@ export class SchedulerService {
       daysOfWeek?: string;
       timeSlotId?: number;
       date?: string;
+      excludedScheduleIds?: number[]; // Array of schedule IDs to exclude from update
     },
   ): Promise<{ id?: number; price_card_id?: number; count?: number }> {
     // Validate price card exists
@@ -1806,16 +1830,89 @@ export class SchedulerService {
       const end = new Date(maxDate);
       end.setHours(23, 59, 59, 999);
 
-      const result = await prisma.schedule.updateMany({
-        where: {
-          ...combinationWhere,
-          date: {
-            gte: start,
-            lte: end,
-          },
+      // Only update current or future dates, not past dates
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const effectiveStart = start > today ? start : today;
+
+      // Build where clause excluding specified schedule IDs
+      const whereClause: any = {
+        ...combinationWhere,
+        date: {
+          gte: effectiveStart,
+          lte: end,
         },
+      };
+
+      // Exclude specific schedule IDs if provided
+      if (options?.excludedScheduleIds && options.excludedScheduleIds.length > 0) {
+        // Ensure all IDs are numbers
+        const excludedIds = options.excludedScheduleIds
+          .map(id => Number(id))
+          .filter(id => !isNaN(id));
+
+        if (excludedIds.length > 0) {
+          // Verify these schedule IDs exist (but don't require them to match the combination)
+          // This allows excluding schedules even if they don't match the current combination
+          // The frontend should only send IDs that match, but we'll be lenient here
+          const excludedSchedules = await prisma.schedule.findMany({
+            where: {
+              id: { in: excludedIds },
+            },
+            select: { id: true },
+          });
+
+          const validExcludedIds = excludedSchedules.map(s => s.id);
+
+          if (validExcludedIds.length !== excludedIds.length) {
+            console.warn(
+              `[updateSchedulePriceCard] Some excluded IDs don't exist:`,
+              `Expected ${excludedIds.length}, found ${validExcludedIds.length}`,
+              `Excluded IDs: ${excludedIds.join(', ')}`,
+              `Valid excluded IDs: ${validExcludedIds.join(', ')}`,
+            );
+          }
+
+          // Always exclude the valid IDs, even if some don't match the combination
+          // This ensures unchecked schedules are never updated
+          if (validExcludedIds.length > 0) {
+            // If whereClause already has an id condition, we need to combine it
+            if (whereClause.id) {
+              // If there's already a notIn, merge them
+              if (whereClause.id.notIn) {
+                whereClause.id.notIn = [...whereClause.id.notIn, ...validExcludedIds];
+              } else {
+                // If there's another id condition, we need to handle it differently
+                // For now, just use notIn with the excluded IDs
+                whereClause.id = {
+                  notIn: validExcludedIds,
+                };
+              }
+            } else {
+              whereClause.id = {
+                notIn: validExcludedIds,
+              };
+            }
+          }
+
+          console.log('[updateSchedulePriceCard] Excluding schedule IDs:', validExcludedIds);
+          console.log(
+            '[updateSchedulePriceCard] WHERE clause:',
+            JSON.stringify(whereClause, null, 2),
+          );
+        } else {
+          console.warn('[updateSchedulePriceCard] No valid excluded schedule IDs after filtering');
+        }
+      } else {
+        console.log('[updateSchedulePriceCard] No excluded schedule IDs provided');
+      }
+
+      const result = await prisma.schedule.updateMany({
+        where: whereClause,
         data: { price_card_id: priceCardId },
       });
+
+      console.log('[updateSchedulePriceCard] Updated count:', result.count);
 
       return { count: result.count };
     }
@@ -2346,14 +2443,22 @@ export class SchedulerService {
 
     // Find all schedules with the exact same combination
     // Combination: business_unit_id, product_id, sale_channel_id, time_slots, days_of_week, price_card_id
+    // Only include current or future dates (>= today) to match update behavior
+    // IMPORTANT: After price card update, schedules have the NEW price_card_id, so we use the clicked schedule's current price_card_id
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     const matchingSchedules = await prisma.schedule.findMany({
       where: {
         business_unit_id: clickedSchedule.business_unit_id,
         product_id: clickedSchedule.product_id,
-        price_card_id: clickedSchedule.price_card_id || null,
+        price_card_id: clickedSchedule.price_card_id || null, // Use current price_card_id (after update)
         sale_channel_id: clickedSchedule.sale_channel_id || null,
         days_of_week: clickedSchedule.days_of_week,
         time_slots: clickedSchedule.time_slots,
+        date: {
+          gte: today, // Only include current or future dates
+        },
       },
       select: {
         id: true,
@@ -2364,6 +2469,13 @@ export class SchedulerService {
       },
     });
 
+    console.log('[getScheduleDateRange] Found matching schedules:', {
+      count: matchingSchedules.length,
+      clickedSchedulePriceCardId: clickedSchedule.price_card_id,
+      scheduleIds: matchingSchedules.map(s => s.id),
+      dates: matchingSchedules.map(s => s.date.toISOString().split('T')[0]),
+    });
+
     if (matchingSchedules.length === 0) {
       return null;
     }
@@ -2372,84 +2484,77 @@ export class SchedulerService {
     // Schedules that form a continuous range (dates are close together) are from the same batch
     // We'll identify the group that contains the clicked schedule's date
 
+    // Optimized: Pre-compute date strings for performance
+    // For large datasets (year-long schedules), we need efficient operations
     const clickedDate = new Date(clickedSchedule.date);
     clickedDate.setHours(0, 0, 0, 0);
+    const clickedDateStr = clickedDate.toISOString().split('T')[0] || '';
 
-    // Extract and sort all dates
-    const allDates = matchingSchedules
-      .map(s => {
-        const d = new Date(s.date);
-        d.setHours(0, 0, 0, 0);
-        return { schedule: s, date: d };
-      })
-      .sort((a, b) => a.date.getTime() - b.date.getTime());
+    // Build optimized data structure: Map of date string -> schedule IDs
+    // Single pass: extract dates, normalize, and build map
+    // This avoids multiple date conversions and nested loops
+    const scheduleIdsByDateStr = new Map<string, number[]>();
 
-    // Find continuous date ranges (groups of dates with gaps <= 7 days between them)
-    // This groups schedules that were likely created together
-    const dateRanges: Array<{ minDate: Date; maxDate: Date; dates: Date[] }> = [];
-    let currentRange: { minDate: Date; maxDate: Date; dates: Date[] } | null = null;
+    for (const schedule of matchingSchedules) {
+      const date = new Date(schedule.date);
+      date.setHours(0, 0, 0, 0);
+      const dateStr = date.toISOString().split('T')[0] || '';
 
-    for (const { date } of allDates) {
-      if (!currentRange) {
-        currentRange = {
-          minDate: date,
-          maxDate: date,
-          dates: [date],
-        };
-      } else {
-        // Check if this date is continuous with the current range (within 7 days)
-        const daysDiff = Math.abs(
-          (date.getTime() - currentRange.maxDate.getTime()) / (1000 * 60 * 60 * 24),
-        );
-
-        if (daysDiff <= 7) {
-          // Extend the current range
-          currentRange.maxDate = date;
-          currentRange.dates.push(date);
-        } else {
-          // Start a new range
-          dateRanges.push(currentRange);
-          currentRange = {
-            minDate: date,
-            maxDate: date,
-            dates: [date],
-          };
+      if (dateStr) {
+        if (!scheduleIdsByDateStr.has(dateStr)) {
+          scheduleIdsByDateStr.set(dateStr, []);
         }
+        scheduleIdsByDateStr.get(dateStr)!.push(schedule.id);
       }
     }
 
-    if (currentRange) {
-      dateRanges.push(currentRange);
-    }
-
-    // Find the range that contains the clicked schedule's date
-    const clickedRange = dateRanges.find(range => {
-      return clickedDate >= range.minDate && clickedDate <= range.maxDate;
-    });
-
-    if (!clickedRange) {
-      // If no continuous range found, return just the clicked schedule's date
-      const clickedDateStr = clickedDate.toISOString().split('T')[0];
+    // If no dates found, return early
+    if (scheduleIdsByDateStr.size === 0) {
       return {
-        minDate: String(clickedDateStr),
-        maxDate: String(clickedDateStr),
+        minDate: clickedDateStr,
+        maxDate: clickedDateStr,
         count: 1,
-        allDates: [String(clickedDateStr)],
+        allDates: [clickedDateStr],
+        allDatesWithScheduleIds: [
+          {
+            date: clickedDateStr,
+            scheduleIds: [scheduleId],
+          },
+        ],
       };
     }
 
-    // Format dates as ISO strings (YYYY-MM-DD format)
-    const dateStrings = clickedRange.dates.map(date => date.toISOString().split('T')[0]).sort();
+    // Get all unique date strings and sort them
+    const uniqueDateStrings = Array.from(scheduleIdsByDateStr.keys()).sort();
 
-    // Remove duplicates
-    const uniqueDateStrings = Array.from(new Set(dateStrings));
+    // Find min and max dates efficiently (already sorted, so first and last are min/max)
+    const minDateStr = uniqueDateStrings[0] || clickedDateStr;
+    const maxDateStr = uniqueDateStrings[uniqueDateStrings.length - 1] || clickedDateStr;
 
-    return {
-      minDate: String(uniqueDateStrings[0]),
-      maxDate: String(uniqueDateStrings[uniqueDateStrings.length - 1]),
+    // Build array of date objects with schedule IDs (optimized - single pass)
+    const allDatesWithIds = uniqueDateStrings.map((dateStr: string) => ({
+      date: dateStr,
+      scheduleIds: scheduleIdsByDateStr.get(dateStr) || [],
+    }));
+
+    const result = {
+      minDate: minDateStr,
+      maxDate: maxDateStr,
       count: uniqueDateStrings.length,
-      allDates: uniqueDateStrings.map(String) as string[],
+      allDates: uniqueDateStrings,
+      allDatesWithScheduleIds: allDatesWithIds,
     };
+
+    // Only log in development or for debugging
+    if (process.env['NODE_ENV'] === 'development') {
+      console.log('[getScheduleDateRange] Optimized result:', {
+        count: result.count,
+        dateRange: `${minDateStr} to ${maxDateStr}`,
+        scheduleIdsByDateSize: scheduleIdsByDateStr.size,
+      });
+    }
+
+    return result;
   }
 
   async buildDateRangeConfigurations(payload: {

@@ -394,6 +394,7 @@ export class SchedulerController {
         days_of_week,
         time_slot_id,
         price_card_id,
+        excluded_schedule_ids,
       } = req.body;
 
       if (typeof is_active !== 'boolean') {
@@ -420,6 +421,11 @@ export class SchedulerController {
                   ? Number(price_card_id)
                   : null
                 : undefined,
+            excludedScheduleIds: excluded_schedule_ids
+              ? Array.isArray(excluded_schedule_ids)
+                ? excluded_schedule_ids.map((id: any) => Number(id))
+                : []
+              : undefined,
           }
         : undefined;
 
@@ -466,6 +472,10 @@ export class SchedulerController {
   async updateSchedulePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { scheduleId } = req.params;
+      
+      // Log the entire request body first
+      console.log('[updateSchedulePriceCard] Full request body:', JSON.stringify(req.body, null, 2));
+      
       const {
         price_card_id,
         update_all_for_combination,
@@ -475,7 +485,12 @@ export class SchedulerController {
         days_of_week,
         time_slot_id,
         date,
+        excluded_schedule_ids,
       } = req.body;
+
+      console.log('[updateSchedulePriceCard] Extracted excluded_schedule_ids:', excluded_schedule_ids);
+      console.log('[updateSchedulePriceCard] Type of excluded_schedule_ids:', typeof excluded_schedule_ids);
+      console.log('[updateSchedulePriceCard] Is array?', Array.isArray(excluded_schedule_ids));
 
       if (!price_card_id) {
         res.fail('price_card_id is required');
@@ -496,8 +511,17 @@ export class SchedulerController {
             daysOfWeek: days_of_week ? String(days_of_week) : undefined,
             timeSlotId: time_slot_id ? Number(time_slot_id) : undefined,
             date: date ? String(date) : undefined,
+            excludedScheduleIds: excluded_schedule_ids
+              ? Array.isArray(excluded_schedule_ids)
+                ? excluded_schedule_ids.map((id: any) => Number(id))
+                : []
+              : undefined,
           }
         : undefined;
+
+      console.log('[updateSchedulePriceCard] Request body excluded_schedule_ids:', excluded_schedule_ids);
+      console.log('[updateSchedulePriceCard] Options excludedScheduleIds:', options?.excludedScheduleIds);
+      console.log('[updateSchedulePriceCard] Full Options:', JSON.stringify(options, null, 2));
 
       const result = await schedulerService.updateSchedulePriceCard(
         Number(scheduleId),
