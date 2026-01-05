@@ -33,6 +33,24 @@ export const getSchedulesQuerySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
+export const exportSchedulesQuerySchema = Joi.object({
+  business_unit_id: numberSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  sale_channel_id: numberSchema.optional().messages({
+    'number.base': 'sale_channel_id must be a number',
+  }),
+  product_id: numberSchema.optional().messages({
+    'number.base': 'product_id must be a number',
+  }),
+  date_from: Joi.date().optional().messages({
+    'date.base': 'date_from must be a valid date',
+  }),
+  date_to: Joi.date().optional().messages({
+    'date.base': 'date_to must be a valid date',
+  }),
+}).options({ abortEarly: false });
+
 export const createScheduleBodySchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',

@@ -1,6 +1,8 @@
 import { Response } from 'express';
+import { Readable } from 'stream';
 
 import { SchedulerService } from './scheduler.service';
+import { prisma } from '@/config/prisma';
 import {
   CreateSchedulePayload,
   GetSchedulesQuery,
@@ -13,6 +15,162 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const schedulerService = new SchedulerService();
 
 export class SchedulerController {
+  async exportSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
+      const query: GetSchedulesQuery = {
+        business_unit_id: Number(business_unit_id),
+        sale_channel_id: sale_channel_id ? Number(sale_channel_id) : undefined,
+        product_id: product_id ? Number(product_id) : undefined,
+        date_from: date_from ? String(date_from) : undefined,
+        date_to: date_to ? String(date_to) : undefined,
+      };
+
+      const schedules = await schedulerService.getSchedules(query);
+
+      const escapeCsv = (value: unknown) => {
+        const str = value === null || value === undefined ? '' : String(value);
+        const escaped = str.replace(/"/g, '""');
+        return /[",\n\r]/.test(escaped) ? `"${escaped}"` : escaped;
+      };
+
+      const formatDdMmYyyy = (isoOrDate: unknown) => {
+        if (!isoOrDate) return '';
+        const d = new Date(isoOrDate as any);
+        if (Number.isNaN(d.getTime())) return '';
+        // Use UTC to avoid timezone shifting the day for midnight dates
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const yyyy = String(d.getUTCFullYear());
+        return `${dd}-${mm}-${yyyy}`;
+      };
+
+      const headers = [
+        'id',
+        'business_unit_id',
+        'business_unit_name',
+        'product_id',
+        'product_name',
+        'sale_channel_id',
+        'sale_channel_name',
+        'date',
+        'days_of_week',
+        'time_slots',
+        'time_slot_range',
+        'price_card_id',
+        'price_card_name',
+        'is_active',
+        'created_at',
+        'updated_at',
+      ];
+
+      // Resolve names for the top "format" section
+      const businessUnit = await prisma.business_unit.findFirst({
+        where: { id: query.business_unit_id },
+        select: { name: true },
+      });
+      const businessUnitName = businessUnit?.name || '';
+
+      let productName = 'All Products';
+      if (query.product_id) {
+        const product = await prisma.product.findFirst({
+          where: { id: query.product_id },
+          select: { name: true },
+        });
+        productName = product?.name || '';
+      }
+
+      let saleChannelName = 'All sale channels';
+      if (query.sale_channel_id) {
+        const saleChannel = await prisma.sale_channel.findFirst({
+          where: { id: query.sale_channel_id },
+          select: { name: true },
+        });
+        saleChannelName = saleChannel?.name || '';
+      }
+
+      let dateLabel = 'All';
+      if (query.date_from && query.date_to) {
+        const from = formatDdMmYyyy(query.date_from);
+        const to = formatDdMmYyyy(query.date_to);
+        dateLabel = from === to ? from : `${from} - ${to}`;
+      } else if (query.date_from) {
+        dateLabel = formatDdMmYyyy(query.date_from);
+      } else if (query.date_to) {
+        dateLabel = formatDdMmYyyy(query.date_to);
+      }
+
+      const filenameParts = [
+        'schedules_export',
+        `bu${query.business_unit_id}`,
+        query.product_id ? `p${query.product_id}` : undefined,
+        query.sale_channel_id ? `sc${query.sale_channel_id}` : undefined,
+      ].filter(Boolean);
+
+      const filename = `${filenameParts.join('_')}.csv`;
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+
+      const rows = schedules.map((s: any) => {
+        const timeSlotRange = s?.product_time_slot?.time_slot_range
+          ? `${s.product_time_slot.time_slot_range.start_time ?? ''} - ${
+              s.product_time_slot.time_slot_range.end_time ?? ''
+            }`
+          : '';
+
+        return {
+          id: s?.id ?? '',
+          business_unit_id: s?.business_unit_id ?? '',
+          business_unit_name: s?.business_unit?.name ?? '',
+          product_id: s?.product_id ?? '',
+          product_name: s?.product?.name ?? '',
+          sale_channel_id: s?.sale_channel_id ?? '',
+          sale_channel_name: s?.sale_channel?.name ?? '',
+          date: formatDdMmYyyy(s?.date),
+          days_of_week: s?.days_of_week ?? '',
+          time_slots: s?.time_slots ?? '',
+          time_slot_range: timeSlotRange,
+          price_card_id: s?.price_card_id ?? '',
+          price_card_name: s?.price_card?.name ?? '',
+          is_active:
+            typeof s?.is_active === 'boolean' ? (s.is_active ? 'TRUE' : 'FALSE') : '',
+          created_at: s?.created_at ? new Date(s.created_at).toISOString() : '',
+          updated_at: s?.updated_at ? new Date(s.updated_at).toISOString() : '',
+        };
+      });
+
+      const emptyRow = () => new Array(headers.length).fill('').join(',') + '\n';
+
+      const readable = Readable.from(
+        (function* () {
+          // "Format" section (matches the sample template)
+          yield `${escapeCsv(`Bussines Name: ${businessUnitName}`)}${','.repeat(headers.length - 1)}\n`;
+          yield `${escapeCsv(`Product Name: ${productName}`)}${','.repeat(headers.length - 1)}\n`;
+          yield `${escapeCsv(`Sale Chanel Name: ${saleChannelName}`)}${','.repeat(headers.length - 1)}\n`;
+          yield `${escapeCsv(`Date : ${dateLabel}`)}${','.repeat(headers.length - 1)}\n`;
+
+          // Single spacer row (per requested export format)
+          yield emptyRow();
+
+          yield `${headers.join(',')}\n`;
+          for (const r of rows) {
+            yield `${headers.map((h) => escapeCsv((r as any)[h])).join(',')}\n`;
+          }
+        })(),
+      );
+
+      readable.pipe(res);
+    } catch (error) {
+      console.log('exportSchedules error:', error);
+      res.status(500).json({
+        success: false,
+        message: (error as Error).message || 'Internal server error',
+      });
+    }
+  }
+
   async getSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
