@@ -6,6 +6,7 @@ import {
   getAllPricingRuleTemplatesQuerySchema,
   createPricingRuleTemplateBodySchema,
   updatePricingRuleTemplateBodySchema,
+  checkSchedulesBodySchema,
 } from './pricing-rule-template.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -58,6 +59,15 @@ router.delete(
     params: pricingRuleTemplateIdParamsSchema,
   }),
   pricingRuleTemplateController.deletePricingRuleTemplate,
+);
+
+router.post(
+  '/check-schedules',
+  verifyUserToken,
+  validateRequest({
+    body: checkSchedulesBodySchema,
+  }),
+  pricingRuleTemplateController.checkExistingSchedulesForConfigurations,
 );
 
 export default router;

@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { PricingRuleTemplateService } from './pricing-rule-template.service';
 import {
   CreatePricingRuleTemplatePayload,
+  TemplateConfigurationPayload,
   UpdatePricingRuleTemplatePayload,
 } from './pricing-rule-template.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -98,5 +99,23 @@ export class PricingRuleTemplateController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
-}
 
+  async checkExistingSchedulesForConfigurations(
+    req: AuthenticatedRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { business_unit_id, product_id, sale_channel_id, configurations } = req.body;
+      const result = await pricingRuleTemplateService.checkExistingSchedulesForConfigurations(
+        Number(business_unit_id),
+        Number(product_id),
+        Number(sale_channel_id),
+        configurations,
+      );
+      res.success(result, 'Existing schedules for configurations checked successfully');
+    } catch (error) {
+      console.log('checkExistingSchedulesForConfigurations error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+}

@@ -3,16 +3,12 @@ import {
   GetAllPricingRuleTemplatesParams,
   CreatePricingRuleTemplatePayload,
   UpdatePricingRuleTemplatePayload,
+  TemplateConfigurationPayload,
 } from './pricing-rule-template.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import {
-  isBusinessUnitUser,
-  isSubLocationUser,
-  isLocationUser,
-
-} from '@/utils/commonFunctions';
+import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 import { Prisma } from '@prisma/client';
 
 export class PricingRuleTemplateService {
@@ -133,48 +129,13 @@ export class PricingRuleTemplateService {
     console.log('hit===>3');
 
     const formattedTemplates = templates.map(template => ({
-      //   ...template,
       id: template.id,
       name: template.name,
       description: template.description,
-      business_unit_id: template.business_unit_id,
+      business_unit: template.business_unit?.name,
       is_active: template.is_active,
-
-      product: template.product
-        ? {
-            id: template.product.id,
-            name: template.product.name,
-            sku: template.product.sku,
-          }
-        : null,
-      sale_channel: template.sale_channel
-        ? {
-            id: template.sale_channel.id,
-            name: template.sale_channel.name,
-          }
-        : null,
-      configurations: template.templateConfigurations.map((config: any) => ({
-        id: config.id,
-        date_from: config.date_from,
-        date_to: config.date_to,
-        is_active: config.is_active,
-        config: config.templateConfigurationsConfigs.map((cfg: any) => ({
-          id: cfg.id,
-          day_of_week: cfg.day_of_week,
-          product_time_slot_id: cfg.product_time_slot_id,
-          //   time_slot: {
-          //     id: cfg.time_slot.id,
-          //     start_time: formatTimeToString(cfg.time_slot.start_time),
-          //     end_time: formatTimeToString(cfg.time_slot.end_time),
-          //   },
-          price_card_id: cfg.price_card_id,
-          //   price_card: {
-          //     id: cfg.price_card.id,
-          //     name: cfg.price_card.name,
-          //   },
-          is_active: cfg.is_active,
-        })),
-      })),
+      product: template.product?.name,
+      sale_channel: template.sale_channel?.name,
     }));
     console.log('hit===>4');
     const dataToSend = {
@@ -218,16 +179,24 @@ export class PricingRuleTemplateService {
           width: 200,
           sortable: true,
         },
-        {
-          key: 'description',
-          title: 'Description',
-          type: 'text',
-          width: 250,
-          sortable: false,
-        },
+
         {
           key: 'business_unit',
           title: 'Business Unit',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'product',
+          title: 'Product',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'sale_channel',
+          title: 'Sale Channel',
           type: 'text',
           width: 150,
           sortable: false,
@@ -237,13 +206,6 @@ export class PricingRuleTemplateService {
           title: 'Active',
           type: 'boolean',
           width: 100,
-          sortable: true,
-        },
-        {
-          key: 'created_at',
-          title: 'Created At',
-          type: 'date',
-          width: 150,
           sortable: true,
         },
       ],
@@ -362,7 +324,9 @@ export class PricingRuleTemplateService {
     });
 
     if (duplicateName) {
-      throw new Error('Pricing rule template name already exists for this business unit');
+      throw new Error(
+        'Pricing rule template name already exists for this business unit, product and sale channel',
+      );
     }
 
     // Validate business unit exists
@@ -481,6 +445,192 @@ export class PricingRuleTemplateService {
   }
 
   /**
+   * Helper function to normalize configurations for comparison
+   */
+  private normalizeConfigurationForComparison(config: any) {
+    const normalized = {
+      date_from: new Date(config.date_from).toISOString(),
+      date_to: new Date(config.date_to).toISOString(),
+      priority_order: config.priority_order ?? 0,
+      is_active: config.is_active ?? true,
+      config: (config.config || [])
+        .map((cfg: any) => ({
+          day_of_week: cfg.day_of_week,
+          product_time_slot_id: cfg.product_time_slot_id,
+          price_card_id: cfg.price_card_id,
+          is_active: cfg.is_active ?? true,
+        }))
+        .sort((a: any, b: any) => {
+          // Sort by day_of_week, then product_time_slot_id, then price_card_id
+          if (a.day_of_week !== b.day_of_week) {
+            return a.day_of_week.localeCompare(b.day_of_week);
+          }
+          if (a.product_time_slot_id !== b.product_time_slot_id) {
+            return a.product_time_slot_id - b.product_time_slot_id;
+          }
+          return a.price_card_id - b.price_card_id;
+        }),
+    };
+    return normalized;
+  }
+
+  /**
+   * Helper function to compare two configuration arrays
+   */
+  private configurationsAreEqual(existingConfigs: any[], newConfigs: any[]): boolean {
+    if (existingConfigs.length !== newConfigs.length) {
+      return false;
+    }
+
+    // Normalize and sort both arrays for comparison
+    const normalizedExisting = existingConfigs
+      .map(c => this.normalizeConfigurationForComparison(c))
+      .sort((a, b) => {
+        // Sort by date_from, then priority_order
+        if (a.date_from !== b.date_from) {
+          return a.date_from.localeCompare(b.date_from);
+        }
+        return a.priority_order - b.priority_order;
+      });
+
+    const normalizedNew = newConfigs
+      .map(c => this.normalizeConfigurationForComparison(c))
+      .sort((a, b) => {
+        if (a.date_from !== b.date_from) {
+          return a.date_from.localeCompare(b.date_from);
+        }
+        return a.priority_order - b.priority_order;
+      });
+
+    // Deep compare each configuration
+    for (let i = 0; i < normalizedExisting.length; i++) {
+      const existing = normalizedExisting[i];
+      const newConfig = normalizedNew[i];
+
+      if (!existing || !newConfig) {
+        return false;
+      }
+
+      if (
+        existing.date_from !== newConfig.date_from ||
+        existing.date_to !== newConfig.date_to ||
+        existing.priority_order !== newConfig.priority_order ||
+        existing.is_active !== newConfig.is_active ||
+        existing.config.length !== newConfig.config.length
+      ) {
+        return false;
+      }
+
+      // Compare config arrays
+      for (let j = 0; j < existing.config.length; j++) {
+        const existingCfg = existing.config[j];
+        const newCfg = newConfig.config[j];
+
+        if (!existingCfg || !newCfg) {
+          return false;
+        }
+
+        if (
+          existingCfg.day_of_week !== newCfg.day_of_week ||
+          existingCfg.product_time_slot_id !== newCfg.product_time_slot_id ||
+          existingCfg.price_card_id !== newCfg.price_card_id ||
+          existingCfg.is_active !== newCfg.is_active
+        ) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Check if existing schedules exist for the given configurations
+   * Returns true if schedules exist, false otherwise
+   * Handles overlapping date ranges in configurations
+   */
+  async checkExistingSchedulesForConfigurations(
+    business_unit_id?: number,
+    product_id?: number,
+    sale_channel_id?: number,
+    configurations?: TemplateConfigurationPayload[],
+  ): Promise<boolean> {
+    console.log('checking existing schedules for configurations ====>', business_unit_id, product_id, sale_channel_id, configurations);
+    // If no configurations provided, return false
+    if (!configurations || configurations.length === 0) {
+      return false;
+    }
+    console.log('hit===>1');
+    // If required fields are missing, return false
+    if (!business_unit_id || !product_id) {
+      return false;
+    }
+    console.log('hit===>2');
+    // Check each configuration
+    for (const config of configurations) {
+      const dateFrom = new Date(config.date_from);
+      const dateTo = new Date(config.date_to);
+
+      // Skip if date range is invalid
+      if (dateFrom > dateTo) {
+        continue;
+      }
+      console.log('hit===>3');
+      // If config has no nested configs, check for any schedule in the date range
+      if (!config.config || config.config.length === 0) {
+        console.log('hit===>3.1');
+        const scheduleExists = await prisma.schedule.findFirst({
+          where: {
+            business_unit_id,
+            product_id,
+            ...(sale_channel_id !== undefined && sale_channel_id !== null
+              ? { sale_channel_id }
+              : {}),
+            date: {
+              gte: dateFrom,
+              lte: dateTo,
+            },
+            is_active: true,
+          },
+        });
+        console.log('hit===>4');
+        if (scheduleExists) {
+          return true;
+        }
+        console.log('hit===>5');
+      } else {
+        // Check each nested config
+        for (const cfg of config.config) {
+          console.log('hit===>3.2');
+          const scheduleExists = await prisma.schedule.findFirst({
+            where: {
+              business_unit_id,
+              product_id,
+              ...(sale_channel_id !== undefined && sale_channel_id !== null
+                ? { sale_channel_id }
+                : {}),
+              days_of_week: cfg.day_of_week,
+              time_slots: cfg.product_time_slot_id,
+              date: {
+                gte: dateFrom,
+                lte: dateTo,
+              },
+              is_active: true,
+            },
+          });
+          console.log('hit===>6');
+          if (scheduleExists) {
+            return true;
+          }
+          console.log('hit===>7');
+        }
+      }
+    }
+    console.log('hit===>8');
+    return false;
+  }
+
+  /**
    * Common function to update existing schedules based on pricing rule template
    * Updates schedules that match the template criteria and have dates >= current datetime
    */
@@ -491,6 +641,7 @@ export class PricingRuleTemplateService {
     const transaction = tx ?? prisma;
     const now = new Date();
     // now.setHours(0, 0, 0, 0); // Start of current day
+    console.log('updating existing schedules ====>', now);
 
     // Get the template with all its active configurations
     const template = await transaction.pricing_rule_template.findUnique({
@@ -581,11 +732,35 @@ export class PricingRuleTemplateService {
         id: id,
         is_deleted: false,
       },
+      include: {
+        templateConfigurations: {
+          where: { is_deleted: false },
+          include: {
+            templateConfigurationsConfigs: {
+              where: { is_deleted: false },
+            },
+          },
+        },
+      },
     });
 
     if (!existingTemplate) {
       throw new Error('Pricing rule template not found');
     }
+
+    // Fetch existing configurations for comparison
+    const existingConfigurations = existingTemplate.templateConfigurations.map(config => ({
+      date_from: config.date_from,
+      date_to: config.date_to,
+      priority_order: config.priority_order ?? 0,
+      is_active: config.is_active,
+      config: config.templateConfigurationsConfigs.map(cfg => ({
+        day_of_week: cfg.day_of_week,
+        product_time_slot_id: cfg.product_time_slot_id,
+        price_card_id: cfg.price_card_id,
+        is_active: cfg.is_active,
+      })),
+    }));
 
     const updateData: any = {};
 
@@ -596,12 +771,16 @@ export class PricingRuleTemplateService {
           id: { not: id },
           name: payload.name,
           business_unit_id: payload.business_unit_id || existingTemplate.business_unit_id,
+          product_id: payload.product_id || existingTemplate.product_id,
+          sale_channel_id: payload.sale_channel_id || existingTemplate.sale_channel_id,
           is_deleted: false,
         },
       });
 
       if (duplicateName) {
-        throw new Error('Pricing rule template name already exists for this business unit');
+        throw new Error(
+          'Pricing rule template name already exists for this business unit, product and sale channel',
+        );
       }
       updateData.name = payload.name;
     }
@@ -771,10 +950,16 @@ export class PricingRuleTemplateService {
         data: updateData,
       });
 
-      // Update existing schedules if updateExisting is true
-      console.log('updateExisting===>', payload);
-      if (payload.update_existing) {
-        await this.updateExistingSchedulesFromTemplate(id, tx);
+      // Update existing schedules if updateExisting is true AND configurations have changed
+      if (payload.update_existing && payload.configurations !== undefined) {
+        const configurationsChanged = !this.configurationsAreEqual(
+          existingConfigurations,
+          payload.configurations,
+        );
+
+        if (configurationsChanged) {
+          await this.updateExistingSchedulesFromTemplate(id, tx);
+        }
       }
 
       return updatedTemplate;

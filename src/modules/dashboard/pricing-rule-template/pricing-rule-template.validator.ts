@@ -175,3 +175,27 @@ export const updatePricingRuleTemplateBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
+
+export const checkSchedulesBodySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be positive',
+    'any.required': 'business_unit_id is required',
+  }),
+  product_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be positive',
+  }),
+  sale_channel_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'sale_channel_id must be a number',
+    'number.integer': 'sale_channel_id must be an integer',
+    'number.positive': 'sale_channel_id must be positive',
+    'any.required': 'sale_channel_id is required',
+  }),
+  configurations: Joi.array().items(templateConfigurationPayloadSchema).required().messages({
+    'array.base': 'configurations must be an array',
+    'any.required': 'configurations is required',
+  }),
+}).options({ abortEarly: false });
