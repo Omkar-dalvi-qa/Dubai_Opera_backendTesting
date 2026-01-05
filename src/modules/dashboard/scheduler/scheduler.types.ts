@@ -134,6 +134,10 @@ export interface ScheduleDateRangeResponse {
   maxDate: string; // ISO date string
   count: number;
   allDates: string[]; // Array of ISO date strings
+  allDatesWithScheduleIds?: Array<{
+    date: string; // ISO date string
+    scheduleIds: number[]; // Array of schedule IDs for this date
+  }>;
 }
 
 export interface CreateSchedulePayloadWithConfigurations {
