@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { PricingRuleTemplateService } from './pricing-rule-template.service';
 import {
   CreatePricingRuleTemplatePayload,
-  TemplateConfigurationPayload,
+  // TemplateConfigurationPayload,
   UpdatePricingRuleTemplatePayload,
 } from './pricing-rule-template.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';

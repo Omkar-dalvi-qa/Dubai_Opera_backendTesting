@@ -2621,6 +2621,7 @@ export class SchedulerService {
             date_from: true,
             date_to: true,
             priority_order: true,
+            is_allow_override: true,
             pricing_rule_template: {
               select: {
                 id: true,
@@ -2639,6 +2640,7 @@ export class SchedulerService {
       priority_order: config.template_configurations.priority_order,
       date_from: config.template_configurations.date_from,
       date_to: config.template_configurations.date_to,
+      is_allow_override: config.template_configurations.is_allow_override,
     }));
 
     // 2️⃣ Intersect rules with user range
@@ -2654,6 +2656,7 @@ export class SchedulerService {
           priorityOrder: rule.priority_order ?? 0,
           timeSlotId: rule.product_time_slot_id,
           priceCardId: rule.price_card_id,
+          is_allow_override: rule.is_allow_override,
         };
       })
       .filter(r => isValidRange(r.from, r.to))
@@ -2692,6 +2695,7 @@ export class SchedulerService {
     const result = subRanges.map(range => {
       const timeSlotPriceCards: Record<string, number> = {};
       let isOverideByPricingRule = false;
+      let is_allow_override = false;
       // Fill defaults
       selected_days_of_week.forEach(day => {
         selected_product_timeslot_ids.forEach(ts => {
@@ -2711,6 +2715,7 @@ export class SchedulerService {
           if (timeSlotPriceCards[key] === default_price_card_id) {
             timeSlotPriceCards[key] = rule.priceCardId;
             isOverideByPricingRule = true;
+            is_allow_override = rule.is_allow_override || false;
           }
         }
       });
@@ -2725,6 +2730,7 @@ export class SchedulerService {
         selectedTimeSlots: selected_product_timeslot_ids,
         timeSlotPriceCards,
         isOverideByPricingRule,
+        isAllowOverride: is_allow_override || false,
       };
     });
 
