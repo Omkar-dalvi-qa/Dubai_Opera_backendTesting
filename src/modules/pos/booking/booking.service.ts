@@ -96,7 +96,6 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 };
 
 export class BookingService {
-
   //DON'T REMOVE THIS COMMENTED CODE - FOR REFERENCE ONLY
   // async upsertReservation(
   //   user: AuthenticatedRequest['user'] | null,
@@ -1041,6 +1040,38 @@ export class BookingService {
               tax_amount: Number(savedTax.tax_amount ?? 0),
             });
           }
+
+          /* ------------------- Addons ------------------- */
+
+          if (item.selected_addons?.length > 0) {
+            for (const addon of item.selected_addons) {
+              await tx.reservation_item_addons.upsert({
+                where: {
+                  reservation_item_addons_unique: {
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.id,
+                  },
+                },
+                update:{
+                  reservation_id: final_reservation_id,
+                  reservation_item_id: reservationItem.id,
+                  addon_id: addon.id,
+                  unit_price: addon.price,
+                  quantity: addon.quantity,
+                  total_price: addon.price * addon.quantity,
+                },
+                create:{
+                  reservation_id: final_reservation_id,
+                  reservation_item_id: reservationItem.id,
+                  addon_id: addon.id,
+                  unit_price: addon.price,
+                  quantity: addon.quantity,
+                  total_price: addon.price * addon.quantity,
+                  product_id: item.product_id,
+                }
+              });
+            }
+          }
         }
       }
 
@@ -1094,8 +1125,6 @@ export class BookingService {
       };
     });
   }
-
-  
 
   async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
     const currentDate = new Date();
