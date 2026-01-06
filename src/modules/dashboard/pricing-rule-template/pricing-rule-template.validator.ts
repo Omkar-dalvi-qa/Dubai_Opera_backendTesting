@@ -124,11 +124,11 @@ export const createPricingRuleTemplateBodySchema = Joi.object({
     'number.positive': 'product_id must be positive',
     'any.required': 'product_id is required',
   }),
-  sale_channel_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'sale_channel_id must be a number',
-    'number.integer': 'sale_channel_id must be an integer',
-    'number.positive': 'sale_channel_id must be positive',
-    'any.required': 'sale_channel_id is required',
+  sale_channel_ids: Joi.array().items(Joi.number().integer().positive()).required().messages({
+    'number.base': 'sale_channel_ids must be a number',
+    'number.integer': 'sale_channel_ids must be an integer',
+    'number.positive': 'sale_channel_ids must be positive',
+    'any.required': 'sale_channel_ids is required',
   }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
@@ -158,10 +158,10 @@ export const updatePricingRuleTemplateBodySchema = Joi.object({
     'number.integer': 'product_id must be an integer',
     'number.positive': 'product_id must be positive',
   }),
-  sale_channel_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'sale_channel_id must be a number',
-    'number.integer': 'sale_channel_id must be an integer',
-    'number.positive': 'sale_channel_id must be positive',
+  sale_channel_ids: Joi.array().items(Joi.number().integer().positive()).optional().messages({
+    'number.base': 'sale_channel_ids must be a number',
+    'number.integer': 'sale_channel_ids must be an integer',
+    'number.positive': 'sale_channel_ids must be positive',
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',

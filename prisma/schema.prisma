@@ -1219,21 +1219,34 @@ model product_time_slot {
 }
 
 model pricing_rule_template {
-  id                     Int                       @id @default(autoincrement())
-  name                   String
-  description            String?
-  business_unit_id       Int
-  business_unit          business_unit             @relation(fields: [business_unit_id], references: [id])
-  product_id             Int
-  product                product                   @relation(fields: [product_id], references: [id])
-  sale_channel_id        Int
-  sale_channel           sale_channel              @relation(fields: [sale_channel_id], references: [id])
-  days_of_week           String[]
-  is_active              Boolean                   @default(true)
-  is_deleted             Boolean                   @default(false)
-  created_at             DateTime                  @default(now())
-  updated_at             DateTime                  @updatedAt
-  templateConfigurations template_configurations[]
+  id                              Int                                  @id @default(autoincrement())
+  name                            String
+  description                     String?
+  business_unit_id                Int
+  business_unit                   business_unit                        @relation(fields: [business_unit_id], references: [id])
+  product_id                      Int
+  product                         product                              @relation(fields: [product_id], references: [id])
+  // sale_channel_id        Int
+  // sale_channel           sale_channel              @relation(fields: [sale_channel_id], references: [id])
+  days_of_week                    String[]
+  is_active                       Boolean                              @default(true)
+  is_deleted                      Boolean                              @default(false)
+  created_at                      DateTime                             @default(now())
+  updated_at                      DateTime                             @updatedAt
+  templateConfigurations          template_configurations[]
+  pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
+}
+
+model pricing_rule_template_sale_channel {
+  id                       Int                   @id @default(autoincrement())
+  pricing_rule_template_id Int
+  pricing_rule_template    pricing_rule_template @relation(fields: [pricing_rule_template_id], references: [id])
+  sale_channel_id          Int
+  sale_channel             sale_channel          @relation(fields: [sale_channel_id], references: [id])
+  is_active                Boolean               @default(true)
+  is_deleted               Boolean               @default(false)
+  created_at               DateTime              @default(now())
+  updated_at               DateTime              @updatedAt
 }
 
 model template_configurations {
@@ -1719,9 +1732,9 @@ model product_pricing_rule {
   isBlocking  Boolean @default(false) // Rules that stop or override other rules once applied.
 
   // Relations
-  products  product_pricing_rule_product[] // Many-to-many with products
-  dates     product_pricing_rule_date[]
-  weekdays  product_pricing_rule_weekday[]
+  products product_pricing_rule_product[] // Many-to-many with products
+  dates    product_pricing_rule_date[]
+  weekdays product_pricing_rule_weekday[]
   // schedules schedule[]
 
   is_active  Boolean  @default(true)
@@ -2493,21 +2506,22 @@ model barcode_scan_link {
 
 // pos , kiosk, third party, group
 model sale_channel {
-  id                         Int                           @id @default(autoincrement())
-  name                       String
-  code                       String                        @unique
-  is_active                  Boolean                       @default(true)
-  is_deleted                 Boolean                       @default(false)
-  created_at                 DateTime                      @default(now())
-  updated_at                 DateTime                      @updatedAt
+  id                              Int                                  @id @default(autoincrement())
+  name                            String
+  code                            String                               @unique
+  is_active                       Boolean                              @default(true)
+  is_deleted                      Boolean                              @default(false)
+  created_at                      DateTime                             @default(now())
+  updated_at                      DateTime                             @updatedAt
   // saleChannels               sale_channel[]
-  voucherApplicabilityScopes voucher_applicability_scope[]
-  voucherRedemptions         voucher_redemption[]
-  schedules                  schedule[]
-  productPrices              product_price[]
-  productPricingRules        product_pricing_rule[]
-  distributorSettings        distributor_setting[]
-  pricingRuleTemplates       pricing_rule_template[]
+  voucherApplicabilityScopes      voucher_applicability_scope[]
+  voucherRedemptions              voucher_redemption[]
+  schedules                       schedule[]
+  productPrices                   product_price[]
+  productPricingRules             product_pricing_rule[]
+  distributorSettings             distributor_setting[]
+  // pricingRuleTemplates       pricing_rule_template[]
+  pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
 }
 
 // model sale_channel {

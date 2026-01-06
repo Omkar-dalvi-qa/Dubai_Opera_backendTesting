@@ -88,10 +88,15 @@ export class PricingRuleTemplateService {
               sku: true,
             },
           },
-          sale_channel: {
+          pricingRuleTemplateSaleChannels: {
             select: {
               id: true,
-              name: true,
+              sale_channel: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
           templateConfigurations: {
@@ -135,7 +140,9 @@ export class PricingRuleTemplateService {
       business_unit: template.business_unit?.name,
       is_active: template.is_active,
       product: template.product?.name,
-      sale_channel: template.sale_channel?.name,
+      sale_channels: template.pricingRuleTemplateSaleChannels.map(
+        channel => channel.sale_channel?.name,
+      ),
     }));
     console.log('hit===>4');
     const dataToSend = {
@@ -197,7 +204,7 @@ export class PricingRuleTemplateService {
         {
           key: 'sale_channel',
           title: 'Sale Channel',
-          type: 'text',
+          type: 'badge',
           width: 150,
           sortable: false,
         },
@@ -236,10 +243,16 @@ export class PricingRuleTemplateService {
             sku: true,
           },
         },
-        sale_channel: {
+        pricingRuleTemplateSaleChannels: {
+          where: { is_deleted: false, is_active: true },
           select: {
             id: true,
-            name: true,
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
         templateConfigurations: {
@@ -283,7 +296,9 @@ export class PricingRuleTemplateService {
       description: template.description,
       business_unit_id: template.business_unit_id,
       product_id: template.product_id,
-      sale_channel_id: template.sale_channel_id,
+      sale_channel_ids: template.pricingRuleTemplateSaleChannels.map(
+        channel => channel.sale_channel?.id,
+      ),
       is_active: template.is_active,
       configurations: template.templateConfigurations.map((config: any) => ({
         id: config.id,
@@ -308,7 +323,7 @@ export class PricingRuleTemplateService {
       description,
       business_unit_id,
       product_id,
-      sale_channel_id,
+      sale_channel_ids,
       is_active = true,
       configurations = [],
     } = payload;
@@ -319,14 +334,18 @@ export class PricingRuleTemplateService {
         name,
         business_unit_id,
         product_id,
-        sale_channel_id,
         is_deleted: false,
+        pricingRuleTemplateSaleChannels: {
+          some: {
+            sale_channel_id: { in: sale_channel_ids },
+          },
+        },
       },
     });
 
     if (duplicateName) {
       throw new Error(
-        'Pricing rule template name already exists for this business unit, product and sale channel',
+        'Pricing rule template name already exists for this business unit, product and sale channels',
       );
     }
 
@@ -355,15 +374,16 @@ export class PricingRuleTemplateService {
     }
 
     // Validate sale channel exists
-    const saleChannel = await prisma.sale_channel.findFirst({
+    const saleChannels = await prisma.sale_channel.findMany({
       where: {
-        id: sale_channel_id,
+        id: { in: sale_channel_ids },
         is_deleted: false,
+        is_active: true,
       },
     });
 
-    if (!saleChannel) {
-      throw new Error('Sale channel not found');
+    if (!saleChannels || saleChannels.length === 0) {
+      throw new Error('Sale channels not found');
     }
 
     // Validate configurations if provided
@@ -410,7 +430,13 @@ export class PricingRuleTemplateService {
           is_active,
           is_deleted: false,
           product_id,
-          sale_channel_id,
+          pricingRuleTemplateSaleChannels: {
+            create: sale_channel_ids.map(sale_channel_id => ({
+              sale_channel_id,
+              is_active: true,
+              is_deleted: false,
+            })),
+          },
           templateConfigurations: {
             create: configurations.map(config => ({
               date_from: new Date(config.date_from),
@@ -559,7 +585,13 @@ export class PricingRuleTemplateService {
     sale_channel_id?: number,
     configurations?: TemplateConfigurationPayload[],
   ): Promise<boolean> {
-    console.log('checking existing schedules for configurations ====>', business_unit_id, product_id, sale_channel_id, configurations);
+    console.log(
+      'checking existing schedules for configurations ====>',
+      business_unit_id,
+      product_id,
+      sale_channel_id,
+      configurations,
+    );
     // If no configurations provided, return false
     if (!configurations || configurations.length === 0) {
       return false;
@@ -663,8 +695,12 @@ export class PricingRuleTemplateService {
                 is_deleted: false,
               },
             },
+            
           },
         },
+        pricingRuleTemplateSaleChannels:{
+          where: { is_deleted: false, is_active: true },
+        }
       },
     });
 
@@ -710,7 +746,7 @@ export class PricingRuleTemplateService {
         const whereClause: any = {
           business_unit_id: template.business_unit_id,
           product_id: template.product_id,
-          sale_channel_id: template.sale_channel_id,
+          sale_channel_id: { in: template.pricingRuleTemplateSaleChannels.map(channel => channel.sale_channel_id) },
           days_of_week: configConfig.day_of_week,
           time_slots: configConfig.product_time_slot_id,
           date: {
@@ -777,7 +813,13 @@ export class PricingRuleTemplateService {
           name: payload.name,
           business_unit_id: payload.business_unit_id || existingTemplate.business_unit_id,
           product_id: payload.product_id || existingTemplate.product_id,
-          sale_channel_id: payload.sale_channel_id || existingTemplate.sale_channel_id,
+          pricingRuleTemplateSaleChannels: {
+            some: {
+              sale_channel_id: {
+                in: payload.sale_channel_ids,
+              },
+            },
+          },
           is_deleted: false,
         },
       });
@@ -831,20 +873,18 @@ export class PricingRuleTemplateService {
     }
 
     // Handle sale channel update
-    if (payload.sale_channel_id !== undefined) {
+    if (payload.sale_channel_ids !== undefined) {
       // Validate sale channel exists
-      const saleChannel = await prisma.sale_channel.findFirst({
+      const saleChannels = await prisma.sale_channel.findMany({
         where: {
-          id: payload.sale_channel_id,
+          id: { in: payload.sale_channel_ids },
           is_deleted: false,
         },
       });
 
-      if (!saleChannel) {
+      if (!saleChannels || saleChannels.length === 0) {
         throw new Error('Sale channel not found');
       }
-
-      updateData.sale_channel_id = payload.sale_channel_id;
     }
 
     const transaction = await prisma.$transaction(async tx => {
@@ -948,6 +988,27 @@ export class PricingRuleTemplateService {
               });
             }
           }
+        }
+      }
+
+      // Update sale channels
+      if (payload.sale_channel_ids !== undefined) {
+        await tx.pricing_rule_template_sale_channel.updateMany({
+          where: { pricing_rule_template_id: id },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+        if (payload.sale_channel_ids.length > 0) {
+          await tx.pricing_rule_template_sale_channel.createMany({
+            data: payload.sale_channel_ids.map(sale_channel_id => ({
+              pricing_rule_template_id: id,
+              sale_channel_id,
+              is_active: true,
+              is_deleted: false,
+            })),
+          });
         }
       }
 

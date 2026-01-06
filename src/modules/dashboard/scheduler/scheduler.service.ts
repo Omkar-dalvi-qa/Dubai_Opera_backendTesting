@@ -2603,7 +2603,11 @@ export class SchedulerService {
           },
           pricing_rule_template: {
             business_unit_id: business_unit_id,
-            sale_channel_id: sale_channel_id,
+            pricingRuleTemplateSaleChannels: {
+              some: {
+                sale_channel_id: sale_channel_id,
+              },
+            },
             product_id: product_id,
             is_active: true,
             is_deleted: false,

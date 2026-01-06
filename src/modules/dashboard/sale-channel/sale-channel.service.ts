@@ -285,12 +285,19 @@ export class SaleChannelService {
       },
       select: {
         price_card_id: true,
+        price_card: {
+          select:{
+            color:true,
+            name:true
+          }
+        },
         sale_channel: {
           select: {
             id: true,
             name: true,
             code: true,
             is_active: true,
+
           },
         },
       },
@@ -305,6 +312,8 @@ export class SaleChannelService {
         code: string | null;
         is_active: boolean;
         price_card_id: number | null;
+        price_card_color: string | null;
+        price_card_name: string | null;
       }
     >();
     productPrices.forEach(pp => {
@@ -316,6 +325,8 @@ export class SaleChannelService {
           code: sc.code,
           is_active: sc.is_active,
           price_card_id: pp.price_card_id ?? null,
+          price_card_color: pp.price_card?.color ?? null,
+          price_card_name: pp.price_card?.name ?? null,
         });
       }
     });
