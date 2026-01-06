@@ -2701,7 +2701,7 @@ export class SchedulerService {
       );
       const is_allow_override =
         overlappingRules.length > 0
-          ? overlappingRules[0].is_allow_override // highest priority rule
+          ? overlappingRules?.[0]?.is_allow_override || false // highest priority rule
           : true; // no pricing rule → override allowed
       // Fill defaults
       selected_days_of_week.forEach(day => {
