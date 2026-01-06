@@ -20,9 +20,9 @@ export async function updateScheduleCapacityRecords(options: {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  /** -----------------------------------------------------
+  /* -------------------------------------------------------
    * 1. Products linked to venue
-   * ----------------------------------------------------- */
+   * ------------------------------------------------------- */
   const productWhere: any = { is_deleted: false };
 
   if (subLocationId) productWhere.sub_location_id = subLocationId;
@@ -42,9 +42,9 @@ export async function updateScheduleCapacityRecords(options: {
     return { updatedCount: 0, createdCount: 0, deactivatedCount: 0 };
   }
 
-  /** -----------------------------------------------------
+  /* -------------------------------------------------------
    * 2. Upcoming active schedules
-   * ----------------------------------------------------- */
+   * ------------------------------------------------------- */
   const schedules = await prisma.schedule.findMany({
     where: {
       product_id: { in: products.map(p => p.id) },
@@ -62,11 +62,13 @@ export async function updateScheduleCapacityRecords(options: {
     return { updatedCount: 0, createdCount: 0, deactivatedCount: 0 };
   }
 
-  /** -----------------------------------------------------
-   * 3. Existing capacity records (grouped)
-   * ----------------------------------------------------- */
+  /* -------------------------------------------------------
+   * 3. Existing capacity records
+   * ------------------------------------------------------- */
   const existingRecords = await prisma.schedule_capacity_record.findMany({
-    where: { schedule_id: { in: schedules.map(s => s.id) } },
+    where: {
+      schedule_id: { in: schedules.map(s => s.id) },
+    },
   });
 
   const recordsBySchedule = new Map<number, Map<number, (typeof existingRecords)[0]>>();
@@ -78,9 +80,9 @@ export async function updateScheduleCapacityRecords(options: {
     recordsBySchedule.get(r.schedule_id)!.set(r.ticket_class_id, r);
   }
 
-  /** -----------------------------------------------------
+  /* -------------------------------------------------------
    * 4. Organization lookup
-   * ----------------------------------------------------- */
+   * ------------------------------------------------------- */
   const buIds = [...new Set(schedules.map(s => s.business_unit_id))];
 
   const businessUnits = await prisma.business_unit.findMany({
@@ -95,12 +97,10 @@ export async function updateScheduleCapacityRecords(options: {
   let createdCount = 0;
   let deactivatedCount = 0;
 
-  /** -----------------------------------------------------
+  /* -------------------------------------------------------
    * 5. Process each product
-   * ----------------------------------------------------- */
+   * ------------------------------------------------------- */
   for (const product of products) {
-    if (!product.base_price_card_id) continue;
-
     const productSchedules = schedules.filter(s => s.product_id === product.id);
     if (!productSchedules.length) continue;
 
@@ -119,60 +119,55 @@ export async function updateScheduleCapacityRecords(options: {
       cumulativeCapacity = product.business_unit.cumulative_capacity || 0;
     }
 
-    /** -----------------------------------------------------
-     * 6. Active ticket classes (PRICE CARD + VENUE)
-     * ----------------------------------------------------- */
-    const priceCardClasses = await prisma.price_card_class.findMany({
-      where: {
-        price_card_id: product.base_price_card_id,
-        price_card: { is_active: true, is_deleted: false },
+    /* -------------------------------------------------------
+     * 6. TICKET CLASSES FROM VENUE_CAPACITY (SOURCE OF TRUTH)
+     * ------------------------------------------------------- */
+    const venueWhere: any = {
+      is_active: true,
+      is_deleted: false,
+    };
+
+    if (product.sub_location_id) {
+      venueWhere.sub_location_id = product.sub_location_id;
+    } else if (product.location_id) {
+      venueWhere.location_id = product.location_id;
+    } else if (product.business_unit_id) {
+      venueWhere.business_unit_id = product.business_unit_id;
+    }
+
+    const venueCapacities = await prisma.venue_capacity.findMany({
+      where: venueWhere,
+      select: {
+        ticket_class_id: true,
+        fixed_capacity: true,
+        ticket_class: {
+          select: {
+            is_active: true,
+            is_deleted: true,
+          },
+        },
       },
-      include: { ticket_class: true },
     });
 
     const activeTicketClasses = new Map<number, number>();
 
-    for (const pcc of priceCardClasses) {
-      const tc = pcc.ticket_class;
-      if (!tc || !tc.is_active || tc.is_deleted) continue;
+    for (const vc of venueCapacities) {
+      if (!vc.ticket_class || vc.ticket_class.is_deleted || !vc.ticket_class.is_active) {
+        continue;
+      }
 
       let totalCapacity = cumulativeCapacity;
 
       if (capacityType === 'FIXED') {
-        const venueWhere: any = {
-          ticket_class_id: tc.id,
-          is_active: true,
-          is_deleted: false,
-        };
-
-        // ✅ FK-based scoping ONLY (this fixes creation issue)
-        if (product.sub_location_id) {
-          venueWhere.sub_location_id = product.sub_location_id;
-        } else if (product.location_id) {
-          venueWhere.location_id = product.location_id;
-        } else if (product.business_unit_id) {
-          venueWhere.business_unit_id = product.business_unit_id;
-        }
-
-        const venueCaps = await prisma.venue_capacity.findMany({
-          where: venueWhere,
-          select: { fixed_capacity: true },
-        });
-
-        // ❌ Ticket class not configured for venue
-        if (!venueCaps.length) continue;
-
-        const caps = venueCaps.map(v => v.fixed_capacity).filter((c): c is number => c !== null);
-
-        totalCapacity = caps.length ? Math.max(...caps) : cumulativeCapacity;
+        totalCapacity = vc.fixed_capacity !== null ? vc.fixed_capacity : cumulativeCapacity;
       }
 
-      activeTicketClasses.set(tc.id, totalCapacity);
+      activeTicketClasses.set(vc.ticket_class_id, totalCapacity);
     }
 
-    /** -----------------------------------------------------
+    /* -------------------------------------------------------
      * 7. Apply to schedules
-     * ----------------------------------------------------- */
+     * ------------------------------------------------------- */
     for (const schedule of productSchedules) {
       const orgId = orgByBu.get(schedule.business_unit_id);
       if (!orgId) continue;
@@ -201,7 +196,6 @@ export async function updateScheduleCapacityRecords(options: {
             updatedCount++;
           }
         } else {
-          // ✅ NEW RECORD CREATION (NOW WORKS)
           await prisma.schedule_capacity_record.create({
             data: {
               organization_id: orgId,
@@ -223,7 +217,7 @@ export async function updateScheduleCapacityRecords(options: {
         }
       }
 
-      /** Deactivate removed classes */
+      /** Deactivate removed venue classes */
       for (const record of scheduleRecords.values()) {
         if (
           record.product_id === product.id &&
