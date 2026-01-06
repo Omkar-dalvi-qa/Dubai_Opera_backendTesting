@@ -192,6 +192,13 @@ export class ProductService {
             orderBy: {
               sortOrder: 'asc',
             },
+            select: { 
+              id: true,
+              imageUrl: true,
+              imageSetId: true,
+              isPrimary: true,
+              sortOrder: true,
+            }
           },
           product_addon: {
             include: {
@@ -301,7 +308,13 @@ export class ProductService {
         business_unit_id: productData.business_unit_id,
         location_id: productData.location_id,
         sub_location_id: productData.sub_location_id,
-        images: productData.images?.map(img => img.imageUrl) || [],
+        images: productData.images?.map(img => ({
+          id: img.id,
+          imageUrl: img.imageUrl,
+          imageSetId: img.imageSetId,
+          isPrimary: img.isPrimary,
+          sortOrder: img.sortOrder,
+        })) || [],
         category_id: productData.category?.id || null,
         addons: productData.product_addon?.map(pa => pa.addon_id) || [],
         attributes: productData.product_attribute_value?.map(pav => pav.attribute_id) || [],
@@ -539,11 +552,14 @@ export class ProductService {
       // Create images
       if (images && images.length > 0) {
         await tx.product_image.createMany({
-          data: images.map((img, index) => ({
+          data: images.map((img: any, index) => ({
             productId: newProduct.id,
-            imageUrl: img,
-            sortOrder: index,
-            isPrimary: index === 0,
+            imageUrl: typeof img === 'string' ? img : img.imageUrl,
+            imageSetId:
+              typeof img === 'string' ? null : (img.imageSetId ?? null),
+            sortOrder: typeof img === 'string' ? index : (img.sortOrder ?? index),
+            isPrimary:
+              typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
           })),
         });
       }
@@ -762,11 +778,14 @@ export class ProductService {
 
         if (payload.images.length > 0) {
           await tx.product_image.createMany({
-            data: payload.images.map((img, index) => ({
+            data: payload.images.map((img: any, index) => ({
               productId: productId,
-              imageUrl: img,
-              isPrimary: index === 0,
-              sortOrder: index,
+              imageUrl: typeof img === 'string' ? img : img.imageUrl,
+              imageSetId:
+                typeof img === 'string' ? null : (img.imageSetId ?? null),
+              isPrimary:
+                typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
+              sortOrder: typeof img === 'string' ? index : (img.sortOrder ?? index),
             })),
           });
         }

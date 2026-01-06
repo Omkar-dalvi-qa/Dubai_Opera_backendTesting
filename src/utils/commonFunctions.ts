@@ -32,6 +32,12 @@ export const checkUserDataScope = async (userId: number) => {
         },
       },
       userBusinessUnitMaps: {
+        where: {
+          business_unit: {
+            is_active: true,
+            is_deleted: false,
+          },
+        },
         select: {
           business_unit_id: true,
           business_unit: {
@@ -41,6 +47,12 @@ export const checkUserDataScope = async (userId: number) => {
             },
           },
           userLocationMaps: {
+            where: {
+              location: {
+                is_active: true,
+                is_deleted: false,
+              },
+            },
             select: {
               location_id: true,
               location: {
@@ -50,6 +62,12 @@ export const checkUserDataScope = async (userId: number) => {
                 },
               },
               userSubLocationMaps: {
+                where: {
+                  sub_location: {
+                    is_active: true,
+                    is_deleted: false,
+                  },
+                },
                 select: {
                   sub_location_id: true,
                   sub_location: {
@@ -128,6 +146,8 @@ export const checkUserDataScope = async (userId: number) => {
       }
     }
   }
+
+  // console.log('properties ====>', properties);
 
   return {
     organization: user.organization_id,

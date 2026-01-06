@@ -1,3 +1,4 @@
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { prisma } from '../../../config/prisma';
 import {
   GetAllPriceCardsParams,
@@ -6,11 +7,12 @@ import {
 } from './price-cards.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class PriceCardService {
-  async getAllPriceCards(params: GetAllPriceCardsParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
-    // console.log('getAllPriceCards', params);
+  async getAllPriceCards(params: GetAllPriceCardsParams, user: AuthenticatedRequest['user']) {
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
+    const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -47,15 +49,35 @@ export class PriceCardService {
       },
     };
 
+    const whereClause: any = {
+      ...where,
+    };
+
+    // If caller passes business_unit_id (e.g. product default BU), filter to that BU.
+    // Enforce BU-scoped users can only request BUs in their scope.
+    if (business_unit_id !== undefined) {
+      if (isBusinessUnitUser(user.data_scope)) {
+        const allowed = Array.isArray(business_unit)
+          ? business_unit.map((id: any) => Number(id)).filter((id: any) => Number.isFinite(id))
+          : [];
+        if (!allowed.includes(business_unit_id)) {
+          throw new Error('Unauthorized business unit');
+        }
+      }
+      whereClause.business_unit_id = business_unit_id;
+    } else if (isBusinessUnitUser(user.data_scope)) {
+      whereClause.business_unit_id = { in: business_unit };
+    }
+
     const [priceCards, total] = await Promise.all([
       prisma.price_card.findMany({
         skip,
         take,
-        where,
+        where: whereClause,
         orderBy,
         select: selectFields,
       }),
-      prisma.price_card.count({ where }),
+      prisma.price_card.count({ where: whereClause }),
     ]);
 
     const transformedPriceCards = priceCards.map(pc => ({
@@ -134,39 +156,40 @@ export class PriceCardService {
         id,
         is_deleted: false,
       },
-        include: {
-          priceCardClasses: {
-            include: {
-              ticket_class: {
-                select: {
-                  id: true,
-                  name: true,
-                },
+      include: {
+        priceCardClasses: {
+          include: {
+            ticket_class: {
+              select: {
+                id: true,
+                name: true,
               },
-              priceCardTicketTypes: {
-                include: {
-                  ticket_type: {
-                    select: {
-                      id: true,
-                      name: true,
-                    },
+            },
+            priceCardTicketTypes: {
+              include: {
+                ticket_type: {
+                  select: {
+                    id: true,
+                    name: true,
                   },
                 },
               },
             },
           },
         },
-      });
+      },
+    });
 
-      if (!priceCardData) {
-        throw new Error('Price card not found');
-      }
+    if (!priceCardData) {
+      throw new Error('Price card not found');
+    }
 
     const transformedPriceCard = {
       id: priceCardData.id,
       name: priceCardData.name,
       description: priceCardData.description,
       color: priceCardData.color,
+      business_unit_id: priceCardData.business_unit_id,
       classes: priceCardData.priceCardClasses.map(pc => ({
         ticket_class_id: pc.ticket_class_id,
         ticket_types: pc.priceCardTicketTypes.map(pt => ({
@@ -180,7 +203,22 @@ export class PriceCardService {
   }
 
   async createPriceCard(payload: CreatePriceCardPayload, organization_id: number) {
-    const { name, description, color, is_active = true, classes } = payload;
+    const { name, description, color, is_active = true, classes, business_unit_id } = payload;
+
+    if (!business_unit_id) {
+      throw new Error('Business unit is required');
+    }
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: business_unit_id,
+        is_deleted: false,
+        organization_id: organization_id,
+      },
+    });
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
 
     // Validate ticket classes and ticket types
     for (const cardClass of classes) {
@@ -214,6 +252,7 @@ export class PriceCardService {
     // Create price card with nested relations
     const priceCard = await prisma.price_card.create({
       data: {
+        business_unit_id: businessUnit.id,
         name,
         description,
         color: color ?? null,
@@ -259,6 +298,7 @@ export class PriceCardService {
   }
 
   async updatePriceCard(id: number, payload: UpdatePriceCardPayload, organization_id: number) {
+
     const existingPriceCard = await prisma.price_card.findFirst({
       where: {
         id,
@@ -283,6 +323,9 @@ export class PriceCardService {
     }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;
+    }
+    if (payload.business_unit_id !== undefined) {
+      updateData.business_unit_id = payload.business_unit_id;
     }
 
     // Handle classes update if provided

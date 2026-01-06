@@ -39,6 +39,7 @@ export interface GetAllPriceCardsParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  business_unit_id?: number;
 }
 
 export interface PriceCardClassPayload {
@@ -55,6 +56,7 @@ export interface CreatePriceCardPayload {
   color?: string | null;
   is_active?: boolean;
   classes: PriceCardClassPayload[];
+  business_unit_id?: number;
 }
 
 export interface UpdatePriceCardPayload {
@@ -63,4 +65,5 @@ export interface UpdatePriceCardPayload {
   color?: string | null;
   is_active?: boolean;
   classes?: PriceCardClassPayload[];
+  business_unit_id?: number;
 }

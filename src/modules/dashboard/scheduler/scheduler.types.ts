@@ -134,4 +134,34 @@ export interface ScheduleDateRangeResponse {
   maxDate: string; // ISO date string
   count: number;
   allDates: string[]; // Array of ISO date strings
+  allDatesWithScheduleIds?: Array<{
+    date: string; // ISO date string
+    scheduleIds: number[]; // Array of schedule IDs for this date
+  }>;
+}
+
+export interface CreateSchedulePayloadWithConfigurations {
+  business_unit_id: number;
+  product_id: number;
+  sale_channel_id: number;
+  configurations: {
+    date_from: string;
+    date_to: string;
+    config: {
+      day_of_week: string;
+      time_slot_id: number;
+      price_card_id: number;
+    }[];
+  }[];
+}
+
+export interface BuildDateRangeConfigurationsPayload {
+  business_unit_id: number;
+  sale_channel_id: number;
+  product_id: number;
+  selected_product_timeslot_ids: number[];
+  selected_days_of_week: string[];
+  config_from_date: string;
+  config_to_date: string; 
+  default_price_card_id: number;
 }

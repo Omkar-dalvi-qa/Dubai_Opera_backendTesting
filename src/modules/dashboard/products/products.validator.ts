@@ -102,6 +102,26 @@ const productPriceSchema = Joi.object({
   }),
 });
 
+const productImageSchema = Joi.object({
+  imageUrl: Joi.string().required().messages({
+    'string.base': 'imageUrl must be a string',
+    'any.required': 'imageUrl is required',
+  }),
+  imageSetId: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'imageSetId must be a number',
+    'number.integer': 'imageSetId must be an integer',
+    'number.positive': 'imageSetId must be positive',
+  }),
+  isPrimary: Joi.boolean().optional().messages({
+    'boolean.base': 'isPrimary must be a boolean',
+  }),
+  sortOrder: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'sortOrder must be a number',
+    'number.integer': 'sortOrder must be an integer',
+    'number.min': 'sortOrder must be at least 0',
+  }),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -151,7 +171,11 @@ export const createProductBodySchema = Joi.object({
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
-  images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  // Backward compatible: previously accepted string URLs; now supports structured product images
+  images: Joi.array()
+    .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))
+    .min(0)
+    .optional(),
   category_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'category_id must be a number',
   }),
@@ -199,7 +223,11 @@ export const updateProductBodySchema = Joi.object({
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
-  images: Joi.array().items(Joi.string().allow('')).min(0).optional(),
+  // Backward compatible: previously accepted string URLs; now supports structured product images
+  images: Joi.array()
+    .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))
+    .min(0)
+    .optional(),
   category_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'category_id must be a number',
   }),

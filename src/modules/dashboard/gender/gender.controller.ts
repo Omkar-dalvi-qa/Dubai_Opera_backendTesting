@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { GenderService } from './gender.service';
 import { GenderPayload, UpdateGenderPayload } from './gender.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const genderService = new GenderService();
 
@@ -53,10 +54,10 @@ export class GenderController {
     }
   }
 
-  async createGender(req: Request, res: Response): Promise<void> {
+  async createGender(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload: GenderPayload = req.body;
-      const gender = await genderService.createGender(payload);
+      const gender = await genderService.createGender(payload, req.user);
       res.created(gender, 'Gender created successfully');
     } catch (error) {
       console.log('createGender error:', error);

@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
-import { checkUserDataScope } from '@/utils/commonFunctions';
+import { checkUserDataScope, isOrganizationUser } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
 // import { terminal_status } from '@prisma/client';
 
@@ -85,6 +85,17 @@ export const verifyUserToken = async (
       return;
     }
 
+    const { active_bu_id } = req.query;
+    console.log('active_bu_id ====>', active_bu_id);
+    if (active_bu_id && !isOrganizationUser(userDataScope) && !userDataScope.business_unit.includes(Number(active_bu_id))) {
+      res.unauthorized('Business unit not found');
+      return;
+    }
+
+    userDataScope.business_unit = active_bu_id
+      ? [Number(active_bu_id)]
+      : userDataScope.business_unit;
+
     // if (user.is_pos_user) {
     //   const { terminal_code } = req.query;
     //   if (!terminal_code) {
@@ -105,7 +116,12 @@ export const verifyUserToken = async (
     //   }
     // }
 
-    req.user = { ...user, data_scope: userDataScope, token_record: tokenRecord };
+    req.user = {
+      ...user,
+      data_scope: userDataScope,
+      token_record: tokenRecord,
+      active_bu_id: active_bu_id ? Number(active_bu_id) : null,
+    };
     next();
   } catch (error: any) {
     console.error('Auth Middleware Error:', error);

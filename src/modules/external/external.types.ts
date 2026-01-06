@@ -43,7 +43,7 @@ export interface ExternalScheduleSummary {
   date: Date;
   days_of_week: string;
   time_slots: number;
-  pricing_rule_id?: number;
+  // pricing_rule_id?: number;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
@@ -94,7 +94,7 @@ export interface ExternalScheduleDetail {
         price: number;
         sale_channel_id: number;
         sale_channel: string | null;
-        pricing_rule_id: number | null;
+        // pricing_rule_id: number | null;
         schedule_date: string; // ISO
         schedule_days_of_week: string;
         time_slot_range: {
@@ -123,7 +123,7 @@ export interface ExternalScheduleDetailNoPrice {
         schedule_id: number;
         sale_channel_id: number;
         sale_channel: string | null;
-        pricing_rule_id: number | null;
+        // pricing_rule_id: number | null;
         schedule_date: string; // ISO
         schedule_days_of_week: string;
         time_slot_range: {

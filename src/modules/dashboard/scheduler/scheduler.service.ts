@@ -10,7 +10,22 @@ import {
   ScheduleGridProduct,
   ScheduleDateRangeResponse,
   ScheduleTimeRange,
+  CreateSchedulePayloadWithConfigurations,
 } from './scheduler.types';
+
+import { DateTime } from 'luxon';
+
+const normalize = (d: Date | string) => DateTime.fromJSDate(new Date(d)).startOf('day');
+
+const isValidRange = (from: DateTime, to: DateTime) => from <= to;
+
+const addDays = (d: DateTime, days: number) => d.plus({ days });
+
+const subDays = (d: DateTime, days: number) => d.minus({ days });
+
+const maxDate = (a: DateTime, b: DateTime) => (a > b ? a : b);
+
+const minDate = (a: DateTime, b: DateTime) => (a < b ? a : b);
 
 export class SchedulerService {
   /**
@@ -348,7 +363,7 @@ export class SchedulerService {
         date: schedule.date,
         days_of_week: schedule.days_of_week,
         time_slots: schedule.time_slots,
-        pricing_rule_id: schedule.pricing_rule_id || undefined,
+        // pricing_rule_id: schedule.pricing_rule_id || undefined,
         is_active: schedule.is_active,
         created_at: schedule.created_at,
         updated_at: schedule.updated_at,
@@ -588,7 +603,7 @@ export class SchedulerService {
           // Compare dates by checking if the date falls within the same day (ignoring time)
           const existingSchedule = await prisma.schedule.findFirst({
             where: {
-                product_id: product_id,
+              product_id: product_id,
               business_unit_id: business_unit_id,
               time_slots: timeSlotId,
               date: {
@@ -743,18 +758,286 @@ export class SchedulerService {
     };
   }
 
+  async createScheduleWithConfigurations(payload: CreateSchedulePayloadWithConfigurations) {
+    const { business_unit_id, sale_channel_id, product_id, configurations } = payload;
+
+    // Validate business unit exists
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: business_unit_id,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    // Validate product exists
+    const product = await prisma.product.findFirst({
+      where: {
+        id: product_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        base_price_card_id: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error('Product not found');
+    }
+
+    // Validate configurations array is not empty
+    if (!configurations || configurations.length === 0) {
+      throw new Error('At least one configuration is required');
+    }
+
+    // Validate all price cards exist
+    const priceCardIds = new Set<number>();
+    for (const config of configurations) {
+      for (const cfg of config.config) {
+        priceCardIds.add(cfg.price_card_id);
+      }
+    }
+
+    const priceCards = await prisma.price_card.findMany({
+      where: {
+        id: { in: Array.from(priceCardIds) },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const foundPriceCardIds = new Set(priceCards.map(pc => pc.id));
+    const missingPriceCardIds = Array.from(priceCardIds).filter(id => !foundPriceCardIds.has(id));
+    if (missingPriceCardIds.length > 0) {
+      throw new Error(`Price cards not found: ${missingPriceCardIds.join(', ')}`);
+    }
+
+    // Validate all time slots exist
+    const timeSlotIds = new Set<number>();
+    for (const config of configurations) {
+      for (const cfg of config.config) {
+        timeSlotIds.add(cfg.time_slot_id);
+      }
+    }
+
+    const productTimeSlots = await prisma.product_time_slot.findMany({
+      where: {
+        id: { in: Array.from(timeSlotIds) },
+        product_id: product_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const foundTimeSlotIds = new Set(productTimeSlots.map(pts => pts.id));
+    const missingTimeSlotIds = Array.from(timeSlotIds).filter(id => !foundTimeSlotIds.has(id));
+    if (missingTimeSlotIds.length > 0) {
+      throw new Error(
+        `Time slots not found or not associated with product: ${missingTimeSlotIds.join(', ')}`,
+      );
+    }
+
+    // Collect all schedule entries and duplicates across all configurations
+    const allScheduleEntries: any[] = [];
+    const allDuplicateSchedules: string[] = [];
+    const overallMinDate = new Date();
+    overallMinDate.setFullYear(2100); // Set to far future initially
+    const overallMaxDate = new Date();
+    overallMaxDate.setFullYear(1900); // Set to far past initially
+
+    // Process each configuration
+    for (const configuration of configurations) {
+      const { date_from, date_to, config } = configuration;
+
+      // Validate date range
+      if (!date_from || !date_to) {
+        throw new Error('Date range (date_from and date_to) is required for each configuration');
+      }
+
+      const startDate = new Date(date_from);
+      const endDate = new Date(date_to);
+
+      if (startDate > endDate) {
+        throw new Error('Start date cannot be after end date');
+      }
+
+      // Track overall date range
+      if (startDate < overallMinDate) {
+        overallMinDate.setTime(startDate.getTime());
+      }
+      if (endDate > overallMaxDate) {
+        overallMaxDate.setTime(endDate.getTime());
+      }
+
+      // Validate config array is not empty
+      if (!config || config.length === 0) {
+        throw new Error('At least one config entry is required for each configuration');
+      }
+
+      // Normalize dates to start of day in local timezone
+      const startDateNormalized = new Date(startDate);
+      startDateNormalized.setHours(0, 0, 0, 0);
+      const endDateNormalized = new Date(endDate);
+      endDateNormalized.setHours(23, 59, 59, 999);
+
+      const currentDate = new Date(startDateNormalized);
+
+      // Generate all dates within the range
+      while (currentDate <= endDateNormalized) {
+        // Get day of week for current date
+        const dayOfWeek = currentDate
+          .toLocaleDateString('en-US', { weekday: 'short' })
+          .toUpperCase();
+
+        // Find all configs that match this day of week
+        const matchingConfigs = config.filter(cfg => cfg.day_of_week === dayOfWeek);
+
+        // For each matching config, create a schedule entry
+        for (const cfg of matchingConfigs) {
+          // Normalize date to start of day for comparison
+          const scheduleDate = new Date(currentDate);
+          scheduleDate.setHours(0, 0, 0, 0);
+          const scheduleDateEnd = new Date(scheduleDate);
+          scheduleDateEnd.setHours(23, 59, 59, 999);
+
+          // Check for duplicate schedule
+          const existingSchedule = await prisma.schedule.findFirst({
+            where: {
+              product_id: product_id,
+              business_unit_id: business_unit_id,
+              time_slots: cfg.time_slot_id,
+              date: {
+                gte: scheduleDate,
+                lte: scheduleDateEnd,
+              },
+              sale_channel_id: sale_channel_id || null,
+            },
+          });
+
+          if (existingSchedule) {
+            // Track duplicate dates but continue to process other dates
+            const dateStr = scheduleDate?.toISOString()?.split('T')[0];
+            if (dateStr) {
+              allDuplicateSchedules.push(dateStr);
+            }
+            continue; // Skip this schedule entry
+          }
+
+          // Create schedule entry with explicit price card
+          const normalizedDate = new Date(scheduleDate);
+
+          const scheduleData: any = {
+            business_unit_id,
+            product_id: product_id,
+            date: normalizedDate,
+            days_of_week: dayOfWeek,
+            time_slots: cfg.time_slot_id,
+            price_card_id: cfg.price_card_id,
+          };
+
+          // Add sale channel if provided
+          if (sale_channel_id) {
+            scheduleData.sale_channel_id = sale_channel_id;
+          }
+
+          allScheduleEntries.push(scheduleData);
+        }
+
+        // Move to next day
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+    }
+
+    // If all dates are duplicates, throw an error
+    if (allScheduleEntries.length === 0) {
+      const uniqueDates = [...new Set(allDuplicateSchedules)].sort();
+      const dateCount = uniqueDates.length;
+
+      let errorMessage = `Schedule already exists for this product, sales channel, time slot, and business unit combination. `;
+
+      if (dateCount === 1) {
+        errorMessage += `The schedule already exists for date ${uniqueDates[0]}.`;
+      } else if (dateCount <= 5) {
+        errorMessage += `Schedules already exist for the following dates: ${uniqueDates.join(', ')}.`;
+      } else {
+        errorMessage += `Schedules already exist for ${dateCount} dates including: ${uniqueDates.slice(0, 3).join(', ')} and more.`;
+      }
+
+      errorMessage += ` A schedule can only be created once for each unique combination of product, sales channel, time slot, business unit, and date.`;
+
+      throw new Error(errorMessage);
+    }
+
+    // Create all schedule entries
+    const schedules = await prisma.schedule.createMany({
+      data: allScheduleEntries,
+    });
+
+    // After creating schedules, create schedule capacity records
+    if (schedules.count > 0) {
+      try {
+        overallMinDate.setHours(0, 0, 0, 0);
+        overallMaxDate.setHours(23, 59, 59, 999);
+        const capacityResult = await this.createScheduleCapacityRecords(
+          business_unit_id,
+          product_id,
+          overallMinDate,
+          overallMaxDate,
+        );
+        console.log(
+          `Successfully created ${capacityResult.createdCount} schedule capacity records`,
+        );
+      } catch (capacityError) {
+        console.error('Error creating schedule capacity records:', capacityError);
+        // Don't fail the entire operation if capacity creation fails
+      }
+    }
+
+    // Prepare response message
+    const uniqueDuplicateDates = [...new Set(allDuplicateSchedules)].sort();
+    let message = `Successfully created ${schedules.count} schedule entries`;
+
+    if (uniqueDuplicateDates.length > 0) {
+      if (uniqueDuplicateDates.length === 1) {
+        message += `. Skipped 1 date that already has a schedule: ${uniqueDuplicateDates[0]}`;
+      } else if (uniqueDuplicateDates.length <= 5) {
+        message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules: ${uniqueDuplicateDates.join(', ')}`;
+      } else {
+        message += `. Skipped ${uniqueDuplicateDates.length} dates that already have schedules (including: ${uniqueDuplicateDates.slice(0, 3).join(', ')} and more)`;
+      }
+    }
+
+    return {
+      message,
+      count: schedules.count,
+      skippedCount: uniqueDuplicateDates.length,
+      skippedDates: uniqueDuplicateDates,
+      configurationsCount: configurations.length,
+    };
+  }
+
   async updateProductPriceCard(
-      productId: number,
+    productId: number,
     saleChannelId: number,
     newPriceCardId: number,
     timeSlotId: number,
     date?: string,
   ) {
-
     // Validate product exists
     const product = await prisma.product.findFirst({
       where: {
-          id: productId,
+        id: productId,
         is_deleted: false,
       },
     });
@@ -1272,6 +1555,7 @@ export class SchedulerService {
       daysOfWeek?: string;
       timeSlotId?: number;
       priceCardId?: number | null;
+      excludedScheduleIds?: number[]; // Array of schedule IDs to exclude from update
     },
   ): Promise<{ id?: number; is_active?: boolean; count?: number }> {
     // If updateAllForCombination is true, update all matching schedules
@@ -1301,6 +1585,28 @@ export class SchedulerService {
         where.price_card_id = null;
       } else if (options.priceCardId !== undefined) {
         where.price_card_id = options.priceCardId;
+      }
+
+      // Only update current or future dates, not past dates
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      where.date = {
+        gte: today,
+      };
+
+      // Exclude specific schedule IDs if provided
+      if (options?.excludedScheduleIds && options.excludedScheduleIds.length > 0) {
+        // Ensure all IDs are numbers
+        const excludedIds = options.excludedScheduleIds
+          .map(id => Number(id))
+          .filter(id => !isNaN(id));
+
+        if (excludedIds.length > 0) {
+          where.id = {
+            notIn: excludedIds,
+          };
+          console.log('[updateScheduleStatus] Excluding schedule IDs:', excludedIds);
+        }
       }
 
       const result = await prisma.schedule.updateMany({
@@ -1407,6 +1713,7 @@ export class SchedulerService {
       daysOfWeek?: string;
       timeSlotId?: number;
       date?: string;
+      excludedScheduleIds?: number[]; // Array of schedule IDs to exclude from update
     },
   ): Promise<{ id?: number; price_card_id?: number; count?: number }> {
     // Validate price card exists
@@ -1523,16 +1830,89 @@ export class SchedulerService {
       const end = new Date(maxDate);
       end.setHours(23, 59, 59, 999);
 
-      const result = await prisma.schedule.updateMany({
-        where: {
-          ...combinationWhere,
-          date: {
-            gte: start,
-            lte: end,
-          },
+      // Only update current or future dates, not past dates
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const effectiveStart = start > today ? start : today;
+
+      // Build where clause excluding specified schedule IDs
+      const whereClause: any = {
+        ...combinationWhere,
+        date: {
+          gte: effectiveStart,
+          lte: end,
         },
+      };
+
+      // Exclude specific schedule IDs if provided
+      if (options?.excludedScheduleIds && options.excludedScheduleIds.length > 0) {
+        // Ensure all IDs are numbers
+        const excludedIds = options.excludedScheduleIds
+          .map(id => Number(id))
+          .filter(id => !isNaN(id));
+
+        if (excludedIds.length > 0) {
+          // Verify these schedule IDs exist (but don't require them to match the combination)
+          // This allows excluding schedules even if they don't match the current combination
+          // The frontend should only send IDs that match, but we'll be lenient here
+          const excludedSchedules = await prisma.schedule.findMany({
+            where: {
+              id: { in: excludedIds },
+            },
+            select: { id: true },
+          });
+
+          const validExcludedIds = excludedSchedules.map(s => s.id);
+
+          if (validExcludedIds.length !== excludedIds.length) {
+            console.warn(
+              `[updateSchedulePriceCard] Some excluded IDs don't exist:`,
+              `Expected ${excludedIds.length}, found ${validExcludedIds.length}`,
+              `Excluded IDs: ${excludedIds.join(', ')}`,
+              `Valid excluded IDs: ${validExcludedIds.join(', ')}`,
+            );
+          }
+
+          // Always exclude the valid IDs, even if some don't match the combination
+          // This ensures unchecked schedules are never updated
+          if (validExcludedIds.length > 0) {
+            // If whereClause already has an id condition, we need to combine it
+            if (whereClause.id) {
+              // If there's already a notIn, merge them
+              if (whereClause.id.notIn) {
+                whereClause.id.notIn = [...whereClause.id.notIn, ...validExcludedIds];
+              } else {
+                // If there's another id condition, we need to handle it differently
+                // For now, just use notIn with the excluded IDs
+                whereClause.id = {
+                  notIn: validExcludedIds,
+                };
+              }
+            } else {
+              whereClause.id = {
+                notIn: validExcludedIds,
+              };
+            }
+          }
+
+          console.log('[updateSchedulePriceCard] Excluding schedule IDs:', validExcludedIds);
+          console.log(
+            '[updateSchedulePriceCard] WHERE clause:',
+            JSON.stringify(whereClause, null, 2),
+          );
+        } else {
+          console.warn('[updateSchedulePriceCard] No valid excluded schedule IDs after filtering');
+        }
+      } else {
+        console.log('[updateSchedulePriceCard] No excluded schedule IDs provided');
+      }
+
+      const result = await prisma.schedule.updateMany({
+        where: whereClause,
         data: { price_card_id: priceCardId },
       });
+
+      console.log('[updateSchedulePriceCard] Updated count:', result.count);
 
       return { count: result.count };
     }
@@ -1786,12 +2166,12 @@ export class SchedulerService {
         }
       } else {
         // No pricing rule found - clear pricing_rule_id but keep existing price_card_id
-        await prisma.schedule.update({
-          where: { id: schedule.id },
-          data: {
-            pricing_rule_id: null,
-          },
-        });
+        // await prisma.schedule.update({
+        //   where: { id: schedule.id },
+        //   data: {
+        //     pricing_rule_id: null,
+        //   },
+        // });
       }
     }
 
@@ -2063,14 +2443,22 @@ export class SchedulerService {
 
     // Find all schedules with the exact same combination
     // Combination: business_unit_id, product_id, sale_channel_id, time_slots, days_of_week, price_card_id
+    // Only include current or future dates (>= today) to match update behavior
+    // IMPORTANT: After price card update, schedules have the NEW price_card_id, so we use the clicked schedule's current price_card_id
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     const matchingSchedules = await prisma.schedule.findMany({
       where: {
         business_unit_id: clickedSchedule.business_unit_id,
         product_id: clickedSchedule.product_id,
-        price_card_id: clickedSchedule.price_card_id || null,
+        price_card_id: clickedSchedule.price_card_id || null, // Use current price_card_id (after update)
         sale_channel_id: clickedSchedule.sale_channel_id || null,
         days_of_week: clickedSchedule.days_of_week,
         time_slots: clickedSchedule.time_slots,
+        date: {
+          gte: today, // Only include current or future dates
+        },
       },
       select: {
         id: true,
@@ -2081,6 +2469,13 @@ export class SchedulerService {
       },
     });
 
+    console.log('[getScheduleDateRange] Found matching schedules:', {
+      count: matchingSchedules.length,
+      clickedSchedulePriceCardId: clickedSchedule.price_card_id,
+      scheduleIds: matchingSchedules.map(s => s.id),
+      dates: matchingSchedules.map(s => s.date.toISOString().split('T')[0]),
+    });
+
     if (matchingSchedules.length === 0) {
       return null;
     }
@@ -2089,83 +2484,262 @@ export class SchedulerService {
     // Schedules that form a continuous range (dates are close together) are from the same batch
     // We'll identify the group that contains the clicked schedule's date
 
+    // Optimized: Pre-compute date strings for performance
+    // For large datasets (year-long schedules), we need efficient operations
     const clickedDate = new Date(clickedSchedule.date);
     clickedDate.setHours(0, 0, 0, 0);
+    const clickedDateStr = clickedDate.toISOString().split('T')[0] || '';
 
-    // Extract and sort all dates
-    const allDates = matchingSchedules
-      .map(s => {
-        const d = new Date(s.date);
-        d.setHours(0, 0, 0, 0);
-        return { schedule: s, date: d };
-      })
-      .sort((a, b) => a.date.getTime() - b.date.getTime());
+    // Build optimized data structure: Map of date string -> schedule IDs
+    // Single pass: extract dates, normalize, and build map
+    // This avoids multiple date conversions and nested loops
+    const scheduleIdsByDateStr = new Map<string, number[]>();
 
-    // Find continuous date ranges (groups of dates with gaps <= 7 days between them)
-    // This groups schedules that were likely created together
-    const dateRanges: Array<{ minDate: Date; maxDate: Date; dates: Date[] }> = [];
-    let currentRange: { minDate: Date; maxDate: Date; dates: Date[] } | null = null;
+    for (const schedule of matchingSchedules) {
+      const date = new Date(schedule.date);
+      date.setHours(0, 0, 0, 0);
+      const dateStr = date.toISOString().split('T')[0] || '';
 
-    for (const { date } of allDates) {
-      if (!currentRange) {
-        currentRange = {
-          minDate: date,
-          maxDate: date,
-          dates: [date],
-        };
-      } else {
-        // Check if this date is continuous with the current range (within 7 days)
-        const daysDiff = Math.abs(
-          (date.getTime() - currentRange.maxDate.getTime()) / (1000 * 60 * 60 * 24),
-        );
-
-        if (daysDiff <= 7) {
-          // Extend the current range
-          currentRange.maxDate = date;
-          currentRange.dates.push(date);
-        } else {
-          // Start a new range
-          dateRanges.push(currentRange);
-          currentRange = {
-            minDate: date,
-            maxDate: date,
-            dates: [date],
-          };
+      if (dateStr) {
+        if (!scheduleIdsByDateStr.has(dateStr)) {
+          scheduleIdsByDateStr.set(dateStr, []);
         }
+        scheduleIdsByDateStr.get(dateStr)!.push(schedule.id);
       }
     }
 
-    if (currentRange) {
-      dateRanges.push(currentRange);
-    }
-
-    // Find the range that contains the clicked schedule's date
-    const clickedRange = dateRanges.find(range => {
-      return clickedDate >= range.minDate && clickedDate <= range.maxDate;
-    });
-
-    if (!clickedRange) {
-      // If no continuous range found, return just the clicked schedule's date
-      const clickedDateStr = clickedDate.toISOString().split('T')[0];
+    // If no dates found, return early
+    if (scheduleIdsByDateStr.size === 0) {
       return {
-        minDate: String(clickedDateStr),
-        maxDate: String(clickedDateStr),
+        minDate: clickedDateStr,
+        maxDate: clickedDateStr,
         count: 1,
-        allDates: [String(clickedDateStr)],
+        allDates: [clickedDateStr],
+        allDatesWithScheduleIds: [
+          {
+            date: clickedDateStr,
+            scheduleIds: [scheduleId],
+          },
+        ],
       };
     }
 
-    // Format dates as ISO strings (YYYY-MM-DD format)
-    const dateStrings = clickedRange.dates.map(date => date.toISOString().split('T')[0]).sort();
+    // Get all unique date strings and sort them
+    const uniqueDateStrings = Array.from(scheduleIdsByDateStr.keys()).sort();
 
-    // Remove duplicates
-    const uniqueDateStrings = Array.from(new Set(dateStrings));
+    // Find min and max dates efficiently (already sorted, so first and last are min/max)
+    const minDateStr = uniqueDateStrings[0] || clickedDateStr;
+    const maxDateStr = uniqueDateStrings[uniqueDateStrings.length - 1] || clickedDateStr;
 
-    return {
-      minDate: String(uniqueDateStrings[0]),
-      maxDate: String(uniqueDateStrings[uniqueDateStrings.length - 1]),
+    // Build array of date objects with schedule IDs (optimized - single pass)
+    const allDatesWithIds = uniqueDateStrings.map((dateStr: string) => ({
+      date: dateStr,
+      scheduleIds: scheduleIdsByDateStr.get(dateStr) || [],
+    }));
+
+    const result = {
+      minDate: minDateStr,
+      maxDate: maxDateStr,
       count: uniqueDateStrings.length,
-      allDates: uniqueDateStrings.map(String) as string[],
+      allDates: uniqueDateStrings,
+      allDatesWithScheduleIds: allDatesWithIds,
     };
+
+    // Only log in development or for debugging
+    if (process.env['NODE_ENV'] === 'development') {
+      console.log('[getScheduleDateRange] Optimized result:', {
+        count: result.count,
+        dateRange: `${minDateStr} to ${maxDateStr}`,
+        scheduleIdsByDateSize: scheduleIdsByDateStr.size,
+      });
+    }
+
+    return result;
+  }
+
+  async buildDateRangeConfigurations(payload: {
+    business_unit_id: number;
+    sale_channel_id: number;
+    product_id: number;
+    selected_product_timeslot_ids: number[];
+    selected_days_of_week: string[];
+    config_from_date: string;
+    config_to_date: string;
+    default_price_card_id: number;
+  }) {
+    const {
+      business_unit_id,
+      sale_channel_id,
+      product_id,
+      selected_days_of_week,
+      selected_product_timeslot_ids,
+      config_from_date,
+      config_to_date,
+      default_price_card_id,
+    } = payload;
+
+    const userFrom = normalize(new Date(config_from_date));
+    const userTo = normalize(new Date(config_to_date));
+
+    // 1️⃣ Fetch pricing rules
+    const pricingRulesData = await prisma.template_configurations_config.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        day_of_week: {
+          in: selected_days_of_week,
+        },
+        product_time_slot_id: {
+          in: selected_product_timeslot_ids,
+        },
+        template_configurations: {
+          is_active: true,
+          is_deleted: false,
+          date_from: {
+            lte: new Date(config_to_date),
+          },
+          date_to: {
+            gte: new Date(config_from_date),
+          },
+          pricing_rule_template: {
+            business_unit_id: business_unit_id,
+            sale_channel_id: sale_channel_id,
+            product_id: product_id,
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        day_of_week: true,
+        product_time_slot_id: true,
+        price_card_id: true,
+        template_configurations: {
+          select: {
+            id: true,
+            date_from: true,
+            date_to: true,
+            priority_order: true,
+            is_allow_override: true,
+            pricing_rule_template: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const pricingRules = pricingRulesData.map(config => ({
+      day_of_week: config.day_of_week,
+      product_time_slot_id: config.product_time_slot_id,
+      price_card_id: config.price_card_id,
+      priority_order: config.template_configurations.priority_order,
+      date_from: config.template_configurations.date_from,
+      date_to: config.template_configurations.date_to,
+      is_allow_override: config.template_configurations.is_allow_override,
+    }));
+
+    // 2️⃣ Intersect rules with user range
+    const effectiveRules = pricingRules
+      .map(rule => {
+        const ruleFrom = normalize(new Date(rule.date_from));
+        const ruleTo = normalize(new Date(rule.date_to));
+
+        return {
+          from: maxDate(userFrom, ruleFrom),
+          to: minDate(userTo, ruleTo),
+          day: rule.day_of_week,
+          priorityOrder: rule.priority_order ?? 0,
+          timeSlotId: rule.product_time_slot_id,
+          priceCardId: rule.price_card_id,
+          is_allow_override: rule.is_allow_override,
+        };
+      })
+      .filter(r => isValidRange(r.from, r.to))
+      // Sort by priority_order ascending (lower number = higher priority)
+      .sort((a, b) => a.priorityOrder - b.priorityOrder);
+
+    // 3️⃣ Build boundaries
+    const boundaries = new Set<number>();
+    boundaries.add(userFrom.toMillis());
+    boundaries.add(addDays(userTo, 1).toMillis());
+
+    effectiveRules.forEach(r => {
+      boundaries.add(r.from.toMillis());
+      boundaries.add(addDays(r.to, 1).toMillis());
+    });
+
+    const sorted = Array.from(boundaries)
+      .sort((a, b) => a - b)
+      .map(ts => DateTime.fromMillis(ts));
+
+    // 4️⃣ Build sub-ranges
+    const subRanges: { from: DateTime; to: DateTime }[] = [];
+
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const from = sorted[i];
+      const next = sorted[i + 1];
+      if (!from || !next) continue;
+
+      const to = subDays(next, 1);
+      if (isValidRange(from, to)) {
+        subRanges.push({ from, to });
+      }
+    }
+
+    // 5️⃣ Build final configs
+    const result = subRanges.map(range => {
+      const timeSlotPriceCards: Record<string, number> = {};
+      let isOverideByPricingRule = false;
+
+      const overlappingRules = effectiveRules.filter(
+        rule => !(rule.to < range.from || rule.from > range.to),
+      );
+      const is_allow_override =
+        overlappingRules.length > 0
+          ? overlappingRules?.[0]?.is_allow_override || false // highest priority rule
+          : true; // no pricing rule → override allowed
+      // Fill defaults
+      selected_days_of_week.forEach(day => {
+        selected_product_timeslot_ids.forEach(ts => {
+          timeSlotPriceCards[`${day}-${ts}`] = default_price_card_id;
+        });
+      });
+
+      // Override with pricing rules (sorted by priority - lower priority_order = higher priority)
+      // Since rules are sorted by priority ascending, first match for each key wins (highest priority)
+      effectiveRules.forEach(rule => {
+        // Check if rule overlaps with this range
+        // Rule overlaps if: rule.from <= range.to AND rule.to >= range.from
+        if (!(rule.to < range.from || rule.from > range.to)) {
+          const key = `${rule.day}-${rule.timeSlotId}`;
+          // Only apply if not already set by a higher priority rule
+          // Since rules are sorted by priority (ascending), first match has highest priority
+          if (timeSlotPriceCards[key] === default_price_card_id) {
+            timeSlotPriceCards[key] = rule.priceCardId;
+            isOverideByPricingRule = true;
+          }
+        }
+      });
+
+      return {
+        id: `config-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dateRange: {
+          from: range.from.toJSDate().toISOString(),
+          to: range.to.toJSDate().toISOString(),
+        },
+        selectedDays: selected_days_of_week,
+        selectedTimeSlots: selected_product_timeslot_ids,
+        timeSlotPriceCards,
+        isOverideByPricingRule,
+        isAllowOverride:is_allow_override
+      };
+    });
+
+    return result;
   }
 }

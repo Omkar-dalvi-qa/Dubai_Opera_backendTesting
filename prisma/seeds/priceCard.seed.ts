@@ -4,10 +4,11 @@ const priceCards = [
   {
     name: 'Web - ATT',
     description: 'Standard weekday pricing for Monday to Thursday',
+    bu_code: 'ATT-BURJK',
     color: '#3498db',
     classes: [
       {
-        name: 'Bronze',
+        name: 'Silver',
         ticket_types: [
           {
             name: 'General',
@@ -37,10 +38,11 @@ const priceCards = [
   {
     name: 'Kiosk - ATT',
     description: 'Weekend pricing for Friday and Saturday',
+    bu_code: 'ATT-BURJK',
     color: '#e74c3c',
     classes: [
       {
-        name: 'Bronze',
+        name: 'Silver',
         ticket_types: [
           {
             name: 'General',
@@ -70,6 +72,7 @@ const priceCards = [
   {
     name: 'Standard DIR - Single Entry',
     description: 'Single Entry Pass for Dubai Ice Rink',
+    bu_code: 'ICE-RNK',
     color: '#f39c12',
     classes: [
       {
@@ -90,6 +93,7 @@ const priceCards = [
   {
     name: 'Skating Academy - DIR',
     description: 'Skating Academy Tickets per session',
+    bu_code: 'ICE-RNK',
     color: '#9b59b6',
     classes: [
       {
@@ -110,6 +114,7 @@ const priceCards = [
   {
     name: 'General - Weekday SKYVW',
     description: null,
+    bu_code: 'SKY-VIEW',
     color: '#8b5cf6',
     classes: [
       {
@@ -143,6 +148,7 @@ const priceCards = [
   {
     name: 'General - Weekend - SKYVW',
     description: null,
+    bu_code: 'SKY-VIEW',
     color: '#8b5cf6',
     classes: [
       {
@@ -176,6 +182,7 @@ const priceCards = [
   {
     name: 'Web - ATT - 125',
     description: null,
+    bu_code: 'ATT-BURJK',
     color: '#f97316',
     classes: [
       {
@@ -209,6 +216,7 @@ const priceCards = [
   {
     name: 'Premium - SKYVW',
     description: null,
+    bu_code: 'SKY-VIEW',
     color: '#8b5cf6',
     classes: [
       {
@@ -234,6 +242,7 @@ const priceCards = [
   {
     name: 'VIP - SKYVW',
     description: null,
+    bu_code: 'SKY-VIEW',
     color: '#06b6d4',
     classes: [
       {
@@ -279,6 +288,18 @@ export async function seedPriceCards(organization_id: number) {
   }
 
   for (const priceCard of priceCards) {
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        code: priceCard.bu_code,
+        is_deleted: false,
+      },
+    });
+    if (!businessUnit) {
+      console.warn(
+        `⚠️  Business unit "${priceCard.bu_code}" not found. Skipping price card "${priceCard.name}".`,
+      );
+      continue;
+    }
     try {
       const existing = await prisma.price_card.findFirst({
         where: {
@@ -306,6 +327,7 @@ export async function seedPriceCards(organization_id: number) {
             color: priceCard.color,
             is_active: true,
             is_deleted: false,
+            business_unit_id: businessUnit.id,
           },
         });
         createdCount++;

@@ -57,7 +57,7 @@
     "moment-timezone": "^0.6.0",
     "multer": "^2.0.2",
     "nodemailer": "^7.0.10",
-    "pdfkit": "^0.17.2",
+    "p-limit": "^7.2.0",
     "pg": "^8.16.3",
     "pino": "^8.17.2",
     "pino-pretty": "^10.3.1",

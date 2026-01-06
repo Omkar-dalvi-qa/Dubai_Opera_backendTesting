@@ -28,10 +28,12 @@ import { seedProducts } from './product.seed';
 import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
+import { seedGenders } from './gender.seed';
 import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
+// import { seedImageSets } from './image-set.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
 async function runAllSeeds() {
@@ -43,6 +45,9 @@ async function runAllSeeds() {
 
     await seedCurrencies();
     // console.log('done===>currencies');
+
+    // await seedImageSets();
+    // console.log('done===>image sets');
 
     await seedCountries();
     // console.log('done===>countries');
@@ -119,26 +124,7 @@ async function runAllSeeds() {
     );
     // console.log('done===>organization');
 
-    await seedTicketClasses(organization_id);
-    // console.log('done===>ticket classes');
-    await seedTicketTypes(organization_id);
-    // console.log('done===>ticket types');
-    // Seed price cards with classes and ticket types
-    await seedPriceCards(organization_id);
-    // console.log('done===>price cards');
-    // 2. Create base role (Admin)
-    const superadmin_role_id = await seedSuperAdminRole(organization_id);
-    const roles_ids = await seedRoles(organization_id);
-    // console.log('done===>roles');
-    // 3. Create user
-    await seedUser(organization_id, superadmin_role_id);
-    // console.log('done===>user');
-    // 3.5. Seed designations and employment types
-    await seedDesignations(organization_id);
-    await seedEmploymentTypes(organization_id);
-    // console.log('done===>employment types');
-    // 4. Create TWO business units
-
+    // 2. Create business units (required for price cards)
     const business_unit_ids = await seedBusinessUnits(
       organization_id,
       areCountry.id,
@@ -146,6 +132,28 @@ async function runAllSeeds() {
       [dubaiCity.id],
     );
     // console.log('done===>business units');
+
+    await seedTicketClasses(organization_id);
+    // console.log('done===>ticket classes');
+    await seedTicketTypes(organization_id);
+    // console.log('done===>ticket types');
+    // Seed price cards with classes and ticket types
+    await seedPriceCards(organization_id);
+    // console.log('done===>price cards');
+    // 3. Create base role (Admin)
+    const superadmin_role_id = await seedSuperAdminRole(organization_id);
+    const roles_ids = await seedRoles(organization_id);
+    // console.log('done===>roles');
+    // 4. Create user
+    await seedUser(organization_id, superadmin_role_id);
+    // console.log('done===>user');
+    // 4.5. Seed designations and employment types
+    await seedDesignations(organization_id);
+    await seedEmploymentTypes(organization_id);
+    // console.log('done===>employment types');
+    // 4.6. Seed genders
+    await seedGenders(organization_id);
+    // console.log('done===>genders');
     // 5. Create locations for business units
     const location_ids = await seedLocations(
       business_unit_ids,

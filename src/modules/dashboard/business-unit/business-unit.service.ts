@@ -9,6 +9,7 @@ import {
   isOrganizationUser,
   isSubLocationUser,
 } from '@/utils/commonFunctions';
+import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
 export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
@@ -51,7 +52,7 @@ export class BusinessUnitService {
     const additionalConditions: any[] = [];
     
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({ business_unit_id: { in: business_unit } });
+      additionalConditions.push({ id: { in: business_unit } });
     }
     if (isOrganizationUser(user.data_scope)) {
       additionalConditions.push({ organization_id: organization });
@@ -764,6 +765,20 @@ export class BusinessUnitService {
             is_active: false,
           },
         });
+      }
+    }
+
+    // Update schedule capacity records if capacity was changed
+    if (
+      capacity_type !== undefined ||
+      cumulative_capacity !== undefined ||
+      classes !== undefined
+    ) {
+      try {
+        await updateScheduleCapacityRecords({ businessUnitId: id });
+      } catch (error) {
+        console.error('Error updating schedule capacity records:', error);
+        // Don't throw - log error but don't fail the update
       }
     }
 

@@ -5,6 +5,7 @@ import {
   productIdParamsSchema,
   createScheduleBodySchema,
   getSchedulesQuerySchema,
+  exportSchedulesQuerySchema,
   getProductPriceCardQuerySchema,
   updateProductPriceCardBodySchema,
   getSchedulesGridQuerySchema,
@@ -12,6 +13,8 @@ import {
   scheduleIdParamsSchema,
   updateSchedulePriceCardBodySchema,
   updateScheduleStatusBodySchema,
+  createScheduleWithConfigurationsBodySchema,
+  buildDateRangeConfigurationsBodySchema,
 } from './scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -19,6 +22,15 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 const schedulerController = new SchedulerController();
 
 const router = Router();
+
+router.get(
+  '/export',
+  verifyUserToken,
+  validateRequest({
+    query: exportSchedulesQuerySchema,
+  }),
+  schedulerController.exportSchedules,
+);
 
 router.get(
   '/',
@@ -92,6 +104,24 @@ router.post(
     body: createScheduleBodySchema,
   }),
   schedulerController.createSchedule,
+);
+
+router.post(
+  '/with-configurations',
+  verifyUserToken,
+  validateRequest({
+    body: createScheduleWithConfigurationsBodySchema,
+  }),
+  schedulerController.createScheduleWithConfigurations,
+);
+
+router.post(
+  '/build-date-range-configurations',
+  verifyUserToken,
+  validateRequest({
+    body: buildDateRangeConfigurationsBodySchema,
+  }),
+  schedulerController.buildDateRangeConfigurations,
 );
 
 router.patch(

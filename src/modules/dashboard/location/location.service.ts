@@ -6,6 +6,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
 function toDecimal(value: string | number | null | undefined) {
   if (value === undefined || value === null || value === '') {
@@ -19,7 +20,7 @@ export class LocationService {
   async getAllLocations(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const { organization, business_unit } = user.data_scope;
+    const { organization, business_unit ,location} = user.data_scope;
 
     if (!organization) {
       throw new Error('User is not assigned to any organization');
@@ -55,8 +56,8 @@ export class LocationService {
       ...(isBusinessUnitUser(user.data_scope)
         ? { business_unit_id: business_unit_id ? business_unit_id : { in: business_unit } }
         : {}),
-      ...(isLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
-      ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+      ...(isLocationUser(user.data_scope) ? { id: { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: ['__NO_VALUE__'] } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
@@ -691,6 +692,20 @@ export class LocationService {
             is_active: false,
           },
         });
+      }
+    }
+
+    // Update schedule capacity records if capacity was changed
+    if (
+      capacity_type !== undefined ||
+      cumulative_capacity !== undefined ||
+      classes !== undefined
+    ) {
+      try {
+        await updateScheduleCapacityRecords({ locationId: id });
+      } catch (error) {
+        console.error('Error updating schedule capacity records:', error);
+        // Don't throw - log error but don't fail the update
       }
     }
 

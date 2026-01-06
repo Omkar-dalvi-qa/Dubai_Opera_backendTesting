@@ -4,12 +4,13 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
 export class SubLocationService {
-  async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) {
+  async getAllSubLocations(query: any, user: AuthenticatedRequest['user']) { 
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const { organization, location, business_unit } = user.data_scope;
+    const { organization, location, business_unit, sub_location } = user.data_scope;
 
     if (!organization) {
       throw new Error('User is not assigned to any organization');
@@ -41,12 +42,16 @@ export class SubLocationService {
     const where = {
       ...queryWhere,
       ...(isBusinessUnitUser(user.data_scope)
-        ? { location_id: location_id ? location_id : { in: location } }
+        ? {
+            location: {
+              business_unit_id: { in: business_unit },
+            },
+          }
         : {}),
       ...(isLocationUser(user.data_scope)
         ? { location_id: location_id ? location_id : { in: location } }
         : {}),
-      ...(isSubLocationUser(user.data_scope) ? { id: { in: [] } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { id: { in: sub_location } } : {}),
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
@@ -161,24 +166,24 @@ export class SubLocationService {
   async getSubLocationById(id: number) {
     const subLocationData = await prisma.sub_location.findFirst({
       where: { id, is_deleted: false },
-        include: {
-          venueCapacities: {
-            where: {
-              is_deleted: false,
-              venue_type: 'SUB_LOCATION',
-            },
-            select: {
-              ticket_class_id: true,
-              fixed_capacity: true,
-              is_active: true,
-            },
+      include: {
+        venueCapacities: {
+          where: {
+            is_deleted: false,
+            venue_type: 'SUB_LOCATION',
+          },
+          select: {
+            ticket_class_id: true,
+            fixed_capacity: true,
+            is_active: true,
           },
         },
-      });
+      },
+    });
 
-      if (!subLocationData) {
-        throw new Error('Sub location not found');
-      }
+    if (!subLocationData) {
+      throw new Error('Sub location not found');
+    }
 
     const { venueCapacities, ...subLocationDataWithoutRelations } = subLocationData;
 
@@ -301,9 +306,9 @@ export class SubLocationService {
       throw new Error('cumulative_capacity must be a non-negative number');
     }
 
-      // Validate ticket classes if provided
-      if (classes && classes.length > 0) {
-        const ticketClassIds = classes.map((c: { ticket_class_id: number }) => c.ticket_class_id);
+    // Validate ticket classes if provided
+    if (classes && classes.length > 0) {
+      const ticketClassIds = classes.map((c: { ticket_class_id: number }) => c.ticket_class_id);
       const ticketClasses = await prisma.ticket_class.findMany({
         where: {
           id: { in: ticketClassIds },
@@ -315,7 +320,11 @@ export class SubLocationService {
         },
       });
 
-      for (const classItem of classes as Array<{ ticket_class_id: number; fixed_capacity?: number; is_active: boolean }>) {
+      for (const classItem of classes as Array<{
+        ticket_class_id: number;
+        fixed_capacity?: number;
+        is_active: boolean;
+      }>) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
           throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
         }
@@ -447,7 +456,10 @@ export class SubLocationService {
       });
 
       for (const classItem of classes) {
-        if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+        if (
+          classItem.ticket_class_id &&
+          !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)
+        ) {
           throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
         }
 
@@ -598,6 +610,20 @@ export class SubLocationService {
             is_active: false,
           },
         });
+      }
+    }
+
+    // Update schedule capacity records if capacity was changed
+    if (
+      capacity_type !== undefined ||
+      cumulative_capacity !== undefined ||
+      classes !== undefined
+    ) {
+      try {
+        await updateScheduleCapacityRecords({ subLocationId: id });
+      } catch (error) {
+        console.error('Error updating schedule capacity records:', error);
+        // Don't throw - log error but don't fail the update
       }
     }
 

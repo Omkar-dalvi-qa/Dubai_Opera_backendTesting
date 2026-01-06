@@ -480,7 +480,7 @@ export class ExternalService {
               schedule_id: s.id,
               sale_channel_id: s.sale_channel_id ?? 0,
               sale_channel: s.sale_channel?.name ?? null,
-              pricing_rule_id: s.pricing_rule_id ?? null,
+              // pricing_rule_id: s.pricing_rule_id ?? null,
               schedule_date: (s.date as Date).toISOString(),
               schedule_days_of_week: s.days_of_week,
               time_slot_range: tsr
@@ -858,7 +858,7 @@ export class ExternalService {
             price: Number(pcTicketType.price),
             sale_channel_id: s.sale_channel_id ?? 0,
             sale_channel: s.sale_channel?.name ?? null,
-            pricing_rule_id: s.pricing_rule_id ?? null,
+            // pricing_rule_id: s.pricing_rule_id ?? null,
             schedule_date: (s.date as Date).toISOString(),
             schedule_days_of_week: s.days_of_week,
             time_slot_range: tsr

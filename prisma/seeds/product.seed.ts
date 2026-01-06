@@ -344,6 +344,7 @@ async function seedProductMappers(
     time_slots: string[];
     addons: string[];
     sale_channels: string[];
+    base_price_card?: string | null;
   }>,
 ) {
   console.log('🔗 Seeding Product Mappers...');
@@ -527,8 +528,16 @@ async function seedProductMappers(
       }
 
       // 4. Seed product_price (map products to sale channels)
-      // Use Weekday as default price card if available
-      const defaultPriceCardId = priceCardMap.get('Weekday') || null;
+      // Use base_price_card from product data
+      const priceCardId = productInfo.base_price_card
+        ? priceCardMap.get(productInfo.base_price_card) || null
+        : null;
+
+      if (productInfo.base_price_card && !priceCardId) {
+        console.warn(
+          `⚠️  Base price card "${productInfo.base_price_card}" not found for product "${product.name}". Creating product_price without price card.`,
+        );
+      }
 
       for (const saleChannelCode of productInfo.sale_channels) {
         const saleChannelId = saleChannelMap.get(saleChannelCode);
@@ -547,11 +556,21 @@ async function seedProductMappers(
           },
         });
 
-        if (!existingProductPrice) {
+        if (existingProductPrice) {
+          await prisma.product_price.update({
+            where: { id: existingProductPrice.id },
+            data: {
+              price_card_id: priceCardId,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+          productPriceCount++;
+        } else {
           await prisma.product_price.create({
             data: {
               product_id: product.id,
-              price_card_id: defaultPriceCardId,
+              price_card_id: priceCardId,
               sale_channel_id: saleChannelId,
               is_active: true,
               is_deleted: false,

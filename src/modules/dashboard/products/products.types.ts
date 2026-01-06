@@ -48,6 +48,13 @@ export interface ProductPrice {
   is_active: boolean;
 }
 
+export interface ProductImage {
+  imageUrl: string;
+  imageSetId?: number;
+  isPrimary?: boolean;
+  sortOrder?: number;
+}
+
 export interface DistributionChannel {
   business_unit_id: number;
   location_id: number | null;
@@ -87,7 +94,7 @@ export interface CreateProductPayload {
   is_tax_inclusive?: boolean;
   product_type: ProductType;
   status: ProductStatus;
-  images?: string[];
+  images?: ProductImage[];
   category_id?: number;
   addons?: number[];
   attributes?: number[];
@@ -111,7 +118,7 @@ export interface UpdateProductPayload {
   is_tax_inclusive?: boolean;
   product_type?: ProductType;
   status?: ProductStatus;
-  images?: string[];
+  images?: ProductImage[];
   category_id?: number;
   addons?: number[];
   attributes?: number[];

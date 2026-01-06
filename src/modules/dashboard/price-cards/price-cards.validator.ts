@@ -46,6 +46,11 @@ export const getAllPriceCardsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
+  business_unit_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be positive',
+  }),
   sortBy: Joi.string().valid('created_at', 'updated_at').default('created_at').messages({
     'string.base': 'sortBy must be a string',
     'any.only': 'sortBy must be one of: created_at, updated_at',
@@ -108,6 +113,12 @@ export const createPriceCardBodySchema = Joi.object({
     'array.min': 'at least one class is required',
     'any.required': 'classes is required',
   }),
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be positive',
+    'any.required': 'business_unit_id is required',
+  }),
 }).options({ abortEarly: false });
 
 export const updatePriceCardBodySchema = Joi.object({
@@ -126,9 +137,9 @@ export const updatePriceCardBodySchema = Joi.object({
   classes: Joi.array().items(priceCardClassSchema).min(1).optional().messages({
     'array.min': 'at least one class is required if classes is provided',
   }),
-})
-  .min(1)
-  .messages({
-    'object.min': 'at least one field must be provided for update',
-  })
-  .options({ abortEarly: false });
+  business_unit_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be positive',
+  }),
+}).options({ abortEarly: false });
