@@ -18,6 +18,8 @@ export class ReportController {
     }
   }
 
+  /* ---------------- SALES SUMMARY (JSON) ---------------- */
+
   async getSalesSummary(req: AuthenticatedRequest, res: Response) {
     try {
       const consolidated =
@@ -59,6 +61,137 @@ export class ReportController {
     }
   }
 
+  /* ---------------- SALES SUMMARY (PDF) ---------------- */
+
+  async generateSalesSummaryPDF(req: AuthenticatedRequest, res: Response) {
+    try {
+      const consolidated =
+        String(req.query["consolidated"]).toLowerCase() === "true";
+
+      const fromDate = req.query["fromDate"]
+        ? new Date(req.query["fromDate"] as string)
+        : undefined;
+
+      const toDate = req.query["toDate"]
+        ? new Date(req.query["toDate"] as string)
+        : undefined;
+
+      const businessUnitId = req.query["businessUnitId"]
+        ? Number(req.query["businessUnitId"])
+        : undefined;
+
+      const userId = req.query["userId"]
+        ? Number(req.query["userId"])
+        : undefined;
+
+      const search = req.query["search"]
+        ? String(req.query["search"])
+        : undefined;
+
+      /* 1️⃣ Fetch data using existing logic */
+      const rows = await reportService.getSalesSummary({
+        consolidated,
+        fromDate,
+        toDate,
+        businessUnitId,
+        userId,
+        search,
+      });
+
+      /* 2️⃣ Set response headers */
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="sales-summary.pdf"'
+      );
+
+      /* 3️⃣ Generate and stream PDF */
+      await reportService.generateSalesSummaryPDF(res, rows, {
+        title: "Sales Summary",
+        fromDate: fromDate?.toISOString().split("T")[0],
+        toDate: toDate?.toISOString().split("T")[0],
+        consolidated,
+        businessUnitId,
+        userId,
+        search,
+      });
+
+    } catch (error) {
+      console.error("downloadSalesSummaryPDF error:", error);
+      res.fail("Failed to generate sales summary PDF");
+    }
+  }
+
+  /* ---------------- SALES SUMMARY (PDF) ---------------- */
+  async generateSalesSummaryExcel(
+    req: AuthenticatedRequest,
+    res: Response
+  ) {
+    try {
+      /* -------- Parse query params -------- */
+
+      const consolidated =
+        String(req.query["consolidated"]).toLowerCase() === "true";
+
+      const fromDate = req.query["fromDate"]
+        ? new Date(req.query["fromDate"] as string)
+        : undefined;
+
+      const toDate = req.query["toDate"]
+        ? new Date(req.query["toDate"] as string)
+        : undefined;
+
+      const businessUnitId = req.query["businessUnitId"]
+        ? Number(req.query["businessUnitId"])
+        : undefined;
+
+      const userId = req.query["userId"]
+        ? Number(req.query["userId"])
+        : undefined;
+
+      const search = req.query["search"]
+        ? String(req.query["search"])
+        : undefined;
+
+      /* -------- Fetch data -------- */
+
+      const rows = await reportService.getSalesSummary({
+        consolidated,
+        fromDate,
+        toDate,
+        businessUnitId,
+        userId,
+        search,
+      });
+
+      /* -------- Set response headers -------- */
+
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="sales-summary.xlsx"'
+      );
+
+      /* -------- Generate and stream Excel -------- */
+
+      await reportService.generateSalesSummaryExcel(res, rows, {
+        title: "Sales Summary",
+        fromDate: fromDate?.toISOString().split("T")[0],
+        toDate: toDate?.toISOString().split("T")[0],
+        consolidated,
+        businessUnitId,
+        userId,
+        search,
+      });
+    } catch (error) {
+      console.error("downloadSalesSummaryExcel error:", error);
+      res.fail("Failed to generate sales summary Excel");
+    }
+  }
+
   /* ---------------- TRANSACTION REPORT ---------------- */
 
   async getTransactionReport(req: AuthenticatedRequest, res: Response) {
@@ -97,4 +230,65 @@ export class ReportController {
       res.fail("Failed to fetch transaction report");
     }
   }
+
+  /* ---------------- TRANSACTION REPORT (EXCEL) ---------------- */
+  async generateTransactionReportExcel(
+    req: AuthenticatedRequest,
+    res: Response
+  ) {
+    try {
+      const fromDate = req.query["fromDate"]
+        ? new Date(req.query["fromDate"] as string)
+        : undefined;
+
+      const toDate = req.query["toDate"]
+        ? new Date(req.query["toDate"] as string)
+        : undefined;
+
+      const businessUnitId = req.query["businessUnitId"]
+        ? Number(req.query["businessUnitId"])
+        : undefined;
+
+      const userId = req.query["userId"]
+        ? Number(req.query["userId"])
+        : undefined;
+
+      const search = req.query["search"]
+        ? String(req.query["search"])
+        : undefined;
+
+      /* 1️⃣ Fetch data */
+      const rows = await reportService.getTransactionReport({
+        fromDate,
+        toDate,
+        businessUnitId,
+        userId,
+        search,
+      });
+
+      /* 2️⃣ Set response headers */
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="transaction-report.xlsx"'
+      );
+
+      /* 3️⃣ Generate and stream Excel */
+      await reportService.generateTransactionReportExcel(res, rows, {
+        title: "Transaction Report",
+        businessUnitId,
+        userId,
+        search,
+        fromDate: fromDate?.toISOString().split("T")[0],
+        toDate: toDate?.toISOString().split("T")[0],
+      });
+    } catch (error) {
+      console.error("generateTransactionReportExcel error:", error);
+      res.fail("Failed to generate transaction report excel");
+    }
+  }
+
 }

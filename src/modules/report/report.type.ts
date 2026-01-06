@@ -11,6 +11,7 @@ export type ReportRow = {
   product_id: number;
   product_name: string;
   business_unit: string;
+  ticket_class?: string;
   sku: string;
 
   sales_price: number;
