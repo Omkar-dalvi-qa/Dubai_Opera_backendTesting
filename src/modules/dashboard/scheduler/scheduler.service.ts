@@ -2695,7 +2695,14 @@ export class SchedulerService {
     const result = subRanges.map(range => {
       const timeSlotPriceCards: Record<string, number> = {};
       let isOverideByPricingRule = false;
-      let is_allow_override = false;
+
+      const overlappingRules = effectiveRules.filter(
+        rule => !(rule.to < range.from || rule.from > range.to),
+      );
+      const is_allow_override =
+        overlappingRules.length > 0
+          ? overlappingRules[0].is_allow_override // highest priority rule
+          : true; // no pricing rule → override allowed
       // Fill defaults
       selected_days_of_week.forEach(day => {
         selected_product_timeslot_ids.forEach(ts => {
@@ -2715,7 +2722,6 @@ export class SchedulerService {
           if (timeSlotPriceCards[key] === default_price_card_id) {
             timeSlotPriceCards[key] = rule.priceCardId;
             isOverideByPricingRule = true;
-            is_allow_override = rule.is_allow_override || false;
           }
         }
       });
@@ -2730,7 +2736,7 @@ export class SchedulerService {
         selectedTimeSlots: selected_product_timeslot_ids,
         timeSlotPriceCards,
         isOverideByPricingRule,
-        isAllowOverride: is_allow_override || false,
+        isAllowOverride:is_allow_override
       };
     });
 
