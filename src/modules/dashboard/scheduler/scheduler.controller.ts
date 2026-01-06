@@ -46,18 +46,13 @@ export class SchedulerController {
       };
 
       const headers = [
-        'id',
-        'business_unit_id',
         'business_unit_name',
-        'product_id',
         'product_name',
-        'sale_channel_id',
         'sale_channel_name',
         'date',
         'days_of_week',
         'time_slots',
         'time_slot_range',
-        'price_card_id',
         'price_card_name',
         'is_active',
         'created_at',
@@ -121,18 +116,13 @@ export class SchedulerController {
           : '';
 
         return {
-          id: s?.id ?? '',
-          business_unit_id: s?.business_unit_id ?? '',
           business_unit_name: s?.business_unit?.name ?? '',
-          product_id: s?.product_id ?? '',
           product_name: s?.product?.name ?? '',
-          sale_channel_id: s?.sale_channel_id ?? '',
           sale_channel_name: s?.sale_channel?.name ?? '',
           date: formatDdMmYyyy(s?.date),
           days_of_week: s?.days_of_week ?? '',
           time_slots: s?.time_slots ?? '',
           time_slot_range: timeSlotRange,
-          price_card_id: s?.price_card_id ?? '',
           price_card_name: s?.price_card?.name ?? '',
           is_active:
             typeof s?.is_active === 'boolean' ? (s.is_active ? 'TRUE' : 'FALSE') : '',
