@@ -92,6 +92,9 @@ const templateConfigurationPayloadSchema = Joi.object({
     'number.integer': 'priority_order must be an integer',
     'number.positive': 'priority_order must be positive',
   }),
+  is_allow_override: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_allow_override must be a boolean',
+  }),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),

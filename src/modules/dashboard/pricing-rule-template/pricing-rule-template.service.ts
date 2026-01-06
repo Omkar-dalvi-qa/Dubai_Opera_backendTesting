@@ -289,6 +289,7 @@ export class PricingRuleTemplateService {
         id: config.id,
         date_from: config.date_from,
         date_to: config.date_to,
+        is_allow_override: config.is_allow_override,
         is_active: config.is_active,
         config: config.templateConfigurationsConfigs.map((cfg: any) => ({
           id: cfg.id,
@@ -415,6 +416,7 @@ export class PricingRuleTemplateService {
               date_from: new Date(config.date_from),
               date_to: new Date(config.date_to),
               priority_order: config.priority_order ?? 0,
+              is_allow_override: config.is_allow_override ?? false,
               is_active: config.is_active ?? true,
               is_deleted: false,
               templateConfigurationsConfigs: {
@@ -452,6 +454,7 @@ export class PricingRuleTemplateService {
       date_from: new Date(config.date_from).toISOString(),
       date_to: new Date(config.date_to).toISOString(),
       priority_order: config.priority_order ?? 0,
+      is_allow_override: config.is_allow_override ?? false,
       is_active: config.is_active ?? true,
       config: (config.config || [])
         .map((cfg: any) => ({
@@ -515,6 +518,7 @@ export class PricingRuleTemplateService {
         existing.date_from !== newConfig.date_from ||
         existing.date_to !== newConfig.date_to ||
         existing.priority_order !== newConfig.priority_order ||
+        existing.is_allow_override !== newConfig.is_allow_override ||
         existing.is_active !== newConfig.is_active ||
         existing.config.length !== newConfig.config.length
       ) {
@@ -753,6 +757,7 @@ export class PricingRuleTemplateService {
       date_from: config.date_from,
       date_to: config.date_to,
       priority_order: config.priority_order ?? 0,
+      is_allow_override: config.is_allow_override ?? false,
       is_active: config.is_active,
       config: config.templateConfigurationsConfigs.map(cfg => ({
         day_of_week: cfg.day_of_week,
@@ -917,12 +922,14 @@ export class PricingRuleTemplateService {
         // Create new configurations if provided
         if (payload.configurations.length > 0) {
           for (const config of payload.configurations) {
+            console.log('config===>', config);
             const createdConfig = await tx.template_configurations.create({
               data: {
                 pricing_rule_template_id: id,
                 date_from: new Date(config.date_from),
                 date_to: new Date(config.date_to),
                 priority_order: config.priority_order ?? 0,
+                is_allow_override: config.is_allow_override || false,
                 is_active: config.is_active ?? true,
                 is_deleted: false,
               },

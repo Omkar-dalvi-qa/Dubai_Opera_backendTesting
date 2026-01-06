@@ -34,6 +34,7 @@ export interface TemplateConfigurationPayload {
   date_from: Date | string;
   date_to: Date | string;
   priority_order?: number;
+  is_allow_override?: boolean;
   is_active?: boolean;
   config?: TemplateConfigPayload[];
 }

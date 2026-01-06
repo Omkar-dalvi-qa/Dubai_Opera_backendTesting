@@ -1243,6 +1243,7 @@ model template_configurations {
   date_from                     DateTime
   date_to                       DateTime
   priority_order                Int                              @default(0)
+  is_allow_override             Boolean                          @default(false)
   is_active                     Boolean                          @default(true)
   is_deleted                    Boolean                          @default(false)
   created_at                    DateTime                         @default(now())
