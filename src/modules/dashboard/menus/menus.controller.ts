@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { Request, Response } from 'express';
 
 import { MenusService } from './menus.service';
 import { UpdateMenusByBusinessUnitPayload } from './menus.types';
@@ -46,7 +46,7 @@ export class MenusController {
     }
   }
 
-  async getLanguages(_req: AuthenticatedRequest, res: Response) {
+  async getLanguages(_req: Request, res: Response) {
     try {
       const languages = await menusService.getActiveLanguages();
       res.success(languages, 'Languages fetched successfully');
