@@ -3203,6 +3203,64 @@ model sms_log {
   @@index([created_at])
 }
 
+enum ApkReleaseType {
+  INTERNAL
+  BETA
+  STAGING
+  PRODUCTION
+}
+
+enum Platform {
+  ANDROID
+  WINDOWS
+}
+
+model app {
+  id          Int     @id @default(autoincrement())
+  name        String // e.g. "POS App"
+  description String?
+
+  platform Platform 
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  versions app_version[]
+
+  @@unique([platform, is_deleted])
+}
+
+model app_version {
+  id     Int @id @default(autoincrement())
+  app_id Int
+  app    app @relation(fields: [app_id], references: [id])
+
+  version_name String // 1.2.3
+  version_code Int // 123 (Android internal)
+  build_number Int? // Optional CI build number
+
+  min_sdk    Int?
+  target_sdk Int?
+
+  file_url        String // S3 / Bunny / GCS URL
+  file_size_mb    Float
+
+  release_type  ApkReleaseType
+  release_notes String?
+
+  is_force_update Boolean @default(false)
+  is_active       Boolean @default(true)
+  is_deleted      Boolean @default(false)
+
+  uploaded_at DateTime @default(now())
+
+  @@unique([app_id, version_code])
+  @@index([app_id, is_active])
+}
+
 // =======================================================
 // POS SCHEMA
 // =======================================================

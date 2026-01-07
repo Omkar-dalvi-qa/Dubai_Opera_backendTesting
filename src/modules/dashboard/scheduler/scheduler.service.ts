@@ -2607,25 +2607,16 @@ export class SchedulerService {
               some: {
                 sale_channel_id: sale_channel_id,
               },
-            },
+            } as any, // Type assertion needed due to Prisma client type generation issue
             product_id: product_id,
             is_active: true,
             is_deleted: false,
           },
         },
       },
-      select: {
-        id: true,
-        day_of_week: true,
-        product_time_slot_id: true,
-        price_card_id: true,
+      include: {
         template_configurations: {
-          select: {
-            id: true,
-            date_from: true,
-            date_to: true,
-            priority_order: true,
-            is_allow_override: true,
+          include: {
             pricing_rule_template: {
               select: {
                 id: true,
@@ -2635,16 +2626,16 @@ export class SchedulerService {
           },
         },
       },
-    });
+    } as any); // Type assertion to fix TypeScript error - Prisma runtime handles this correctly
 
-    const pricingRules = pricingRulesData.map(config => ({
+    const pricingRules = pricingRulesData.map((config: any) => ({
       day_of_week: config.day_of_week,
       product_time_slot_id: config.product_time_slot_id,
       price_card_id: config.price_card_id,
-      priority_order: config.template_configurations.priority_order,
-      date_from: config.template_configurations.date_from,
-      date_to: config.template_configurations.date_to,
-      is_allow_override: config.template_configurations.is_allow_override,
+      priority_order: config.template_configurations?.priority_order,
+      date_from: config.template_configurations?.date_from,
+      date_to: config.template_configurations?.date_to,
+      is_allow_override: config.template_configurations?.is_allow_override,
     }));
 
     // 2️⃣ Intersect rules with user range

@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { Readable } from 'stream';
+import ExcelJS from 'exceljs';
 
 import { SchedulerService } from './scheduler.service';
 import { prisma } from '@/config/prisma';
@@ -28,11 +28,36 @@ export class SchedulerController {
 
       const schedules = await schedulerService.getSchedules(query);
 
-      const escapeCsv = (value: unknown) => {
-        const str = value === null || value === undefined ? '' : String(value);
-        const escaped = str.replace(/"/g, '""');
-        return /[",\n\r]/.test(escaped) ? `"${escaped}"` : escaped;
-      };
+      // Fetch capacity records for all schedules
+      const scheduleIds = schedules.map((s: any) => s.id);
+      const capacityRecords = scheduleIds.length > 0
+        ? await prisma.schedule_capacity_record.findMany({
+            where: {
+              schedule_id: { in: scheduleIds },
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              schedule_id: true,
+              remaining_capacity: true,
+              sold_capacity: true,
+              total_capacity: true,
+            },
+          })
+        : [];
+
+      // Create maps of schedule_id -> capacity values (sum of all ticket classes)
+      const remainingCapacityMap = new Map<number, number>();
+      const soldCapacityMap = new Map<number, number>();
+      const totalCapacityMap = new Map<number, number>();
+      for (const record of capacityRecords) {
+        const currentRemaining = remainingCapacityMap.get(record.schedule_id) || 0;
+        const currentSold = soldCapacityMap.get(record.schedule_id) || 0;
+        const currentTotal = totalCapacityMap.get(record.schedule_id) || 0;
+        remainingCapacityMap.set(record.schedule_id, currentRemaining + (record.remaining_capacity || 0));
+        soldCapacityMap.set(record.schedule_id, currentSold + (record.sold_capacity || 0));
+        totalCapacityMap.set(record.schedule_id, currentTotal + (record.total_capacity || 0));
+      }
 
       const formatDdMmYyyy = (isoOrDate: unknown) => {
         if (!isoOrDate) return '';
@@ -45,7 +70,8 @@ export class SchedulerController {
         return `${dd}-${mm}-${yyyy}`;
       };
 
-      const headers = [
+      // Column keys (for data mapping)
+      const columnKeys = [
         'business_unit_name',
         'product_name',
         'sale_channel_name',
@@ -53,10 +79,31 @@ export class SchedulerController {
         'days_of_week',
         'time_slots',
         'time_slot_range',
+        'remaining_capacity',
+        'sold_capacity',
+        'total_capacity',
         'price_card_name',
         'is_active',
         'created_at',
         'updated_at',
+      ];
+
+      // User-friendly header names for CSV export
+      const headerNames = [
+        'Business Unit',
+        'Product Name',
+        'Sale Channel',
+        'Date',
+        'Day of the Week',
+        'Number of Time Slot',
+        'Time Slot',
+        'Remaining Capacity',
+        'Sold Capacity',
+        'Total Capacity',
+        'Price Card Name',
+        'Status',
+        'Schedule On',
+        'Last Updated On',
       ];
 
       // Resolve names for the top "format" section
@@ -102,18 +149,20 @@ export class SchedulerController {
         query.sale_channel_id ? `sc${query.sale_channel_id}` : undefined,
       ].filter(Boolean);
 
-      const filename = `${filenameParts.join('_')}.csv`;
+      const filename = `${filenameParts.join('_')}.xlsx`;
 
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      res.setHeader('Cache-Control', 'no-store');
-
+      // Prepare row data
       const rows = schedules.map((s: any) => {
         const timeSlotRange = s?.product_time_slot?.time_slot_range
           ? `${s.product_time_slot.time_slot_range.start_time ?? ''} - ${
               s.product_time_slot.time_slot_range.end_time ?? ''
             }`
           : '';
+
+        // Get capacity for this schedule (sum of all ticket classes)
+        const remainingCapacity = remainingCapacityMap.get(s?.id) || 0;
+        const soldCapacity = soldCapacityMap.get(s?.id) || 0;
+        const totalCapacity = totalCapacityMap.get(s?.id) || 0;
 
         return {
           business_unit_name: s?.business_unit?.name ?? '',
@@ -123,6 +172,9 @@ export class SchedulerController {
           days_of_week: s?.days_of_week ?? '',
           time_slots: s?.time_slots ?? '',
           time_slot_range: timeSlotRange,
+          remaining_capacity: remainingCapacity.toString(),
+          sold_capacity: soldCapacity.toString(),
+          total_capacity: totalCapacity.toString(),
           price_card_name: s?.price_card?.name ?? '',
           is_active:
             typeof s?.is_active === 'boolean' ? (s.is_active ? 'TRUE' : 'FALSE') : '',
@@ -131,27 +183,69 @@ export class SchedulerController {
         };
       });
 
-      const emptyRow = () => new Array(headers.length).fill('').join(',') + '\n';
+      // Create Excel workbook
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Schedules');
 
-      const readable = Readable.from(
-        (function* () {
-          // "Format" section (matches the sample template)
-          yield `${escapeCsv(`Bussines Name: ${businessUnitName}`)}${','.repeat(headers.length - 1)}\n`;
-          yield `${escapeCsv(`Product Name: ${productName}`)}${','.repeat(headers.length - 1)}\n`;
-          yield `${escapeCsv(`Sale Chanel Name: ${saleChannelName}`)}${','.repeat(headers.length - 1)}\n`;
-          yield `${escapeCsv(`Date : ${dateLabel}`)}${','.repeat(headers.length - 1)}\n`;
+      // Add header information rows
+      worksheet.addRow([`Business Name: ${businessUnitName}`]);
+      worksheet.addRow([`Product Name: ${productName}`]);
+      worksheet.addRow([`Sale Channel Name: ${saleChannelName}`]);
+      worksheet.addRow([`Date: ${dateLabel}`]);
+      worksheet.addRow([]); // Empty row for spacing
 
-          // Single spacer row (per requested export format)
-          yield emptyRow();
+      // Add column headers with user-friendly names
+      const headerRow = worksheet.addRow(headerNames);
+      headerRow.font = { bold: true };
+      headerRow.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFE0E0E0' },
+      };
 
-          yield `${headers.join(',')}\n`;
-          for (const r of rows) {
-            yield `${headers.map((h) => escapeCsv((r as any)[h])).join(',')}\n`;
-          }
-        })(),
+      // Add data rows
+      for (const row of rows) {
+        const rowData = columnKeys.map((key) => row[key as keyof typeof row] || '');
+        worksheet.addRow(rowData);
+      }
+
+      // Set fixed column widths for each column
+      const columnWidths = [
+        20, // Business Unit
+        25, // Product Name
+        18, // Sale Channel
+        12, // Date
+        15, // Day of the Week
+        18, // Number of Time Slot
+        18, // Time Slot
+        18, // Remaining Capacity
+        15, // Sold Capacity
+        15, // Total Capacity
+        20, // Price Card Name
+        12, // Status
+        25, // Schedule On
+        25, // Last Updated On
+      ];
+
+      worksheet.columns.forEach((column, index) => {
+        if (column && columnWidths[index]) {
+          column.width = columnWidths[index];
+        }
+      });
+
+      // Set response headers
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
 
-      readable.pipe(res);
+      // Stream workbook to response
+      // workbook.xlsx.write() automatically streams when given a writable stream (res)
+      // This is memory-efficient and handles large files well
+      await workbook.xlsx.write(res);
+      res.end();
     } catch (error) {
       console.log('exportSchedules error:', error);
       res.status(500).json({
