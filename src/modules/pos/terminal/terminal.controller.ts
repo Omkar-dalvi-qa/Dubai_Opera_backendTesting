@@ -32,4 +32,14 @@ export class TerminalController {
       res.fail((error as Error).message || 'Internal server error');
     }
   }
+
+  async checkTerminalAlive(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { terminal_code } = req.params;
+    try {
+      const terminal = await terminalService.checkTerminalAlive(terminal_code);
+      res.success(terminal, 'Terminal alive status fetched successfully');
+    } catch (error) {
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
 }
