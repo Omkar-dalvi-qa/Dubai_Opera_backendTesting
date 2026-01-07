@@ -142,10 +142,12 @@ export class ProductService {
 
     const buIds = new Set<number>();
     const locIds = new Set<number>();
+    const subLocIds = new Set<number>();
 
     for (const p of products) {
       if (p.business_unit_id) buIds.add(p.business_unit_id);
       if (p.location_id) locIds.add(p.location_id);
+      if (p.sub_location_id) subLocIds.add(p.sub_location_id);
     }
 
     const locations = await prisma.location.findMany({
@@ -203,10 +205,69 @@ export class ProductService {
       currencyMap.set(b.id, b.country?.currency ?? null);
     }
 
-    let productList = [];
+    // --------------------------------------------------
+    //  Ticket class sort orders from venue capacities
+    // --------------------------------------------------
+    const venueCapacities = await prisma.venue_capacity.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        OR: [
+          subLocIds.size
+            ? {
+                venue_type: 'SUB_LOCATION',
+                sub_location_id: { in: Array.from(subLocIds) },
+              }
+            : null,
+          locIds.size
+            ? {
+                venue_type: 'LOCATION',
+                location_id: { in: Array.from(locIds) },
+              }
+            : null,
+          buIds.size
+            ? {
+                venue_type: 'BUSINESS_UNIT',
+                business_unit_id: { in: Array.from(buIds) },
+              }
+            : null,
+        ].filter(Boolean) as any,
+      },
+      select: {
+        venue_type: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+        ticket_class_id: true,
+        sort_order: true,
+      },
+    });
+
+    type VenueKey = string;
+    const capacitySortMap = new Map<VenueKey, Map<number, number>>();
+
+    const makeKey = (venue_type: string, ids: { bu?: number | null; loc?: number | null; sub?: number | null }) => {
+      if (venue_type === 'SUB_LOCATION') return `SUB:${ids.sub}`;
+      if (venue_type === 'LOCATION') return `LOC:${ids.loc}`;
+      return `BU:${ids.bu}`;
+    };
+
+    for (const vc of venueCapacities) {
+      const key = makeKey(vc.venue_type, {
+        bu: vc.business_unit_id,
+        loc: vc.location_id,
+        sub: vc.sub_location_id,
+      });
+      if (!capacitySortMap.has(key)) {
+        capacitySortMap.set(key, new Map());
+      }
+      capacitySortMap.get(key)!.set(vc.ticket_class_id, vc.sort_order ?? 0);
+    }
+
+    let productList: any[] = [];
 
     for (const product of products) {
-      const { id, name, description, short_description, business_unit_id, location_id } = product;
+      const { id, name, description, short_description, business_unit_id, location_id, sub_location_id } = product;
 
       if (!business_unit_id) {
         console.warn('skipping product without business unit');
@@ -237,6 +298,21 @@ export class ProductService {
         const ticketTypes = pc.priceCardTicketTypes;
         if (!ticketTypes?.length) continue;
 
+        // Determine sort order for this ticket class based on venue capacities
+        let sortOrder = 0;
+        if (sub_location_id) {
+          const m = capacitySortMap.get(`SUB:${sub_location_id}`);
+          sortOrder = m?.get(ticketClass.id) ?? sortOrder;
+        }
+        if (!sortOrder && location_id) {
+          const m = capacitySortMap.get(`LOC:${location_id}`);
+          sortOrder = m?.get(ticketClass.id) ?? sortOrder;
+        }
+        if (!sortOrder && business_unit_id) {
+          const m = capacitySortMap.get(`BU:${business_unit_id}`);
+          sortOrder = m?.get(ticketClass.id) ?? sortOrder;
+        }
+
         for (const tt of ticketTypes) {
           productList.push({
             date: (date as Date).toISOString().split('T')[0],
@@ -251,6 +327,7 @@ export class ProductService {
             ticket_class: {
               id: ticketClass.id,
               name: ticketClass.name,
+              sort_order: sortOrder,
             },
             ticket_type: {
               id: tt.ticket_type.id,
@@ -265,6 +342,16 @@ export class ProductService {
         }
       }
     }
+
+    // Sort by product, then ticket class sort_order, then ticket_type
+    productList.sort((a, b) => {
+      if (a.product_id !== b.product_id) return a.product_id - b.product_id;
+      const aOrder = a.ticket_class.sort_order ?? 0;
+      const bOrder = b.ticket_class.sort_order ?? 0;
+      if (aOrder !== bOrder) return aOrder - bOrder;
+      if (a.ticket_class.id !== b.ticket_class.id) return a.ticket_class.id - b.ticket_class.id;
+      return a.ticket_type.id - b.ticket_type.id;
+    });
 
     return productList;
   }

@@ -23,6 +23,7 @@ export interface CreateSubLocationPayload {
 
   classes?: {
     ticket_class_id: number;
+    sort_order?: number;
     fixed_capacity?: number;
     is_active: boolean;
   }[];
@@ -43,6 +44,7 @@ export interface UpdateSubLocationPayload {
 
   classes?: {
     ticket_class_id?: number;
+    sort_order?: number;
     fixed_capacity?: number;
     is_active?: boolean;
   }[];
