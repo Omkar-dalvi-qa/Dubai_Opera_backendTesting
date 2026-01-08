@@ -582,14 +582,14 @@ export class PricingRuleTemplateService {
   async checkExistingSchedulesForConfigurations(
     business_unit_id?: number,
     product_id?: number,
-    sale_channel_id?: number,
+    sale_channel_ids?: number[],
     configurations?: TemplateConfigurationPayload[],
   ): Promise<boolean> {
     console.log(
       'checking existing schedules for configurations ====>',
       business_unit_id,
       product_id,
-      sale_channel_id,
+      sale_channel_ids,
       configurations,
     );
     // If no configurations provided, return false
@@ -619,8 +619,8 @@ export class PricingRuleTemplateService {
           where: {
             business_unit_id,
             product_id,
-            ...(sale_channel_id !== undefined && sale_channel_id !== null
-              ? { sale_channel_id }
+            ...(sale_channel_ids && sale_channel_ids.length > 0
+              ? { sale_channel_id: { in: sale_channel_ids } }
               : {}),
             date: {
               gte: dateFrom,
@@ -642,8 +642,8 @@ export class PricingRuleTemplateService {
             where: {
               business_unit_id,
               product_id,
-              ...(sale_channel_id !== undefined && sale_channel_id !== null
-                ? { sale_channel_id }
+              ...(sale_channel_ids && sale_channel_ids.length > 0
+                ? { sale_channel_id: { in: sale_channel_ids } }
                 : {}),
               days_of_week: cfg.day_of_week,
               time_slots: cfg.product_time_slot_id,

@@ -105,11 +105,11 @@ export class PricingRuleTemplateController {
     res: Response,
   ): Promise<void> {
     try {
-      const { business_unit_id, product_id, sale_channel_id, configurations } = req.body;
+      const { business_unit_id, product_id, sale_channel_ids, configurations } = req.body;
       const result = await pricingRuleTemplateService.checkExistingSchedulesForConfigurations(
         Number(business_unit_id),
         Number(product_id),
-        Number(sale_channel_id),
+        sale_channel_ids,
         configurations,
       );
       res.success(result, 'Existing schedules for configurations checked successfully');

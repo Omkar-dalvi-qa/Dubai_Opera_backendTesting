@@ -213,9 +213,11 @@ export class LocationService {
               venue_type: 'LOCATION',
             },
             select: {
+              id: true,
               ticket_class_id: true,
               fixed_capacity: true,
               is_active: true,
+              sort_order: true,
             },
           },
         },
@@ -231,11 +233,14 @@ export class LocationService {
     const locationData = {
       ...locationDataWithoutRelations,
       tax_type_id: location_tax_types.map((t: any) => t.tax_type_id),
-      classes: venueCapacities.map(vc => ({
-        ticket_class_id: vc.ticket_class_id,
-        fixed_capacity: vc.fixed_capacity,
-        is_active: vc.is_active,
-      })),
+      classes: venueCapacities
+        .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+        .map(vc => ({
+          ticket_class_id: vc.ticket_class_id,
+          sort_order: vc.sort_order,
+          fixed_capacity: vc.fixed_capacity,
+          is_active: vc.is_active,
+        })),
     };
 
     return locationData;
@@ -385,10 +390,12 @@ export class LocationService {
     // Create venue capacities if classes are provided
     if (classes && classes.length > 0) {
       await prisma.venue_capacity.createMany({
-        data: classes.map(classItem => ({
+        data: classes.map((classItem, index) => ({
           venue_type: 'LOCATION',
           location_id: newLocation.id,
           ticket_class_id: classItem.ticket_class_id,
+          // Normalize sort_order from array index (1-based)
+          sort_order: index + 1,
           fixed_capacity: classItem.fixed_capacity ?? null,
           is_active: classItem.is_active ?? true,
           is_deleted: false,
@@ -644,7 +651,7 @@ export class LocationService {
 
       // Update or create venue capacities for classes in the payload
       if (classes.length > 0) {
-        for (const classItem of classes) {
+        for (const [index, classItem] of classes.entries()) {
           if (classItem.ticket_class_id) {
             const existing = existingVenueCapacities.find(
               vc => vc.ticket_class_id === classItem.ticket_class_id,
@@ -655,6 +662,8 @@ export class LocationService {
               await prisma.venue_capacity.update({
                 where: { id: existing.id },
                 data: {
+                  // Normalize sort_order from array index (1-based)
+                  sort_order: index + 1,
                   fixed_capacity: classItem.fixed_capacity ?? null,
                   is_active: classItem.is_active ?? true,
                   is_deleted: false,
@@ -667,6 +676,7 @@ export class LocationService {
                   venue_type: 'LOCATION',
                   location_id: id,
                   ticket_class_id: classItem.ticket_class_id,
+                  sort_order: index + 1,
                   fixed_capacity: classItem.fixed_capacity ?? null,
                   is_active: classItem.is_active ?? true,
                   is_deleted: false,

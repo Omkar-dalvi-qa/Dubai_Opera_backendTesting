@@ -26,15 +26,48 @@ export class UploadService {
 
     // Validate file type
     const allowedMimeTypes = [
-      'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp',
+      // 🖼 Images
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/gif',
+      'image/webp',
+  
+      // 📄 Documents
       'application/pdf',
-      'application/msword', // doc
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // docx
-      'application/vnd.ms-excel', // xls
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' // xlsx
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  
+      // 🤖 Android (Flutter / Native)
+      'application/vnd.android.package-archive',
+      'application/octet-stream',
+      'binary/octet-stream',
+      'application/x-apk',
+      'application/apk',
+      'application/x-android-package-archive',
+      'application/zip',
+  
+      // 🪟 Windows apps
+      'application/vnd.microsoft.portable-executable',
+      'application/x-msdownload',
+      'application/octet-stream',
+      'binary/octet-stream',
+      'application/exe',
+      'application/x-exe',
+      'application/dos-exe',
+      'application/x-dosexec',
+      'application/msdos-windows',
+      'application/x-winexe',
+      'application/x-msdos-program',
+  
+      // 🌐 Web / packaged builds
+      'application/zip',
     ];
+    
     if (!allowedMimeTypes.includes(file.mimetype)) {
-      throw new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.');
+      throw new Error(`Invalid file type. Only allowed types: ${allowedMimeTypes.join(', ')}`);
     }
 
     // Validate file size (5MB limit)

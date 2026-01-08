@@ -1781,8 +1781,11 @@ export class BookingService {
             quantity: true,
             is_deleted: true,
             schedule_id: true,
+            unit_price: true,
+            date: true,
             schedule: {
               select: {
+                date: true,
                 product_time_slot: {
                   select: {
                     time_slot_range: {
@@ -1862,7 +1865,7 @@ export class BookingService {
           id: item.ticket_type_id,
           name: item.ticket_type.name,
         },
-        price: 0,
+        price: Number(item.unit_price ?? 0),
         images: item.product.images.map(image => image.imageUrl),
         quantity: item.quantity,
         is_deleted: item.is_deleted,
@@ -1870,6 +1873,7 @@ export class BookingService {
           item.schedule?.product_time_slot?.time_slot_range?.start_time +
           ' - ' +
           item.schedule?.product_time_slot?.time_slot_range?.end_time,
+        schedule_date: item.schedule?.date || item.date,
         selected_addons: item.reservationItemAddons.map(addon => ({
           id: addon.addon.id,
           name: addon.addon.name,
