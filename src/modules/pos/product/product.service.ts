@@ -246,7 +246,10 @@ export class ProductService {
     type VenueKey = string;
     const capacitySortMap = new Map<VenueKey, Map<number, number>>();
 
-    const makeKey = (venue_type: string, ids: { bu?: number | null; loc?: number | null; sub?: number | null }) => {
+    const makeKey = (
+      venue_type: string,
+      ids: { bu?: number | null; loc?: number | null; sub?: number | null },
+    ) => {
       if (venue_type === 'SUB_LOCATION') return `SUB:${ids.sub}`;
       if (venue_type === 'LOCATION') return `LOC:${ids.loc}`;
       return `BU:${ids.bu}`;
@@ -267,7 +270,15 @@ export class ProductService {
     let productList: any[] = [];
 
     for (const product of products) {
-      const { id, name, description, short_description, business_unit_id, location_id, sub_location_id } = product;
+      const {
+        id,
+        name,
+        description,
+        short_description,
+        business_unit_id,
+        location_id,
+        sub_location_id,
+      } = product;
 
       if (!business_unit_id) {
         console.warn('skipping product without business unit');
@@ -353,6 +364,46 @@ export class ProductService {
       return a.ticket_type.id - b.ticket_type.id;
     });
 
-    return productList;
+    // Group products by product_id
+    const productMap = new Map<
+      number,
+      {
+        product_id: number;
+        name: string;
+        description: string | null;
+        short_description: string | null;
+        category: { id: number | null; name: string | null };
+        images: string[];
+        currency: any;
+        tickets: any[];
+      }
+    >();
+
+    for (const item of productList) {
+      if (!productMap.has(item.product_id)) {
+        productMap.set(item.product_id, {
+          product_id: item.product_id,
+          name: item.name,
+          description: item.description,
+          short_description: item.short_description,
+          category: item.category,
+          images: item.images,
+          currency: item.currency,
+          tickets: [],
+        });
+      }
+      const product = productMap.get(item.product_id)!;
+      product.tickets.push({
+        ticket_class: item.ticket_class,
+        ticket_type: item.ticket_type,
+        price: item.price,
+        addons: item.addons,
+        has_time_slots: item.has_time_slots,
+        date: item.date,
+      });
+    }
+
+    // Convert map to array
+    return Array.from(productMap.values());
   }
 }
