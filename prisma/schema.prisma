@@ -739,6 +739,7 @@ model business_unit {
   updated_at   DateTime   @updatedAt
   locations    location[]
 
+  voucher                   voucher[]
   userBusinessUnitMaps      user_business_unit_map[]
   business_unit_role_mapper business_unit_role_mapper[]
   business_unit_tax_types   business_unit_tax_type[]
@@ -2840,6 +2841,7 @@ model voucher {
   is_sponsored   Boolean       @default(false)
   is_bulk        Boolean       @default(false)
   bulk_id        String?
+  business_unit_id Int?
 
   // Validity
   valid_from  DateTime
@@ -2853,6 +2855,7 @@ model voucher {
   updated_at DateTime @updatedAt
 
   //relations
+  businessUnit                  business_unit[]
   voucherValueSettings          voucher_value_settings[]
   voucherUsageLimit             voucher_usage_limit[]
   voucherApplicabilities        voucher_applicability_scope[]

@@ -207,6 +207,12 @@ export class VoucherPromotionService {
         },
       },
       include: {
+        businessUnit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         voucherValidDays: true,
         voucherBlackoutDates: true,
         voucherUsageLimit: true,
@@ -417,7 +423,9 @@ export class VoucherPromotionService {
       sponsors,
       notifications,
       bank_offers,
+      business_unit_id,
     } = payload;
+    console.log("payload > ", payload)
 
     // Validate code uniqueness
     const existingVoucher = await prisma.voucher.findFirst({
@@ -615,6 +623,7 @@ export class VoucherPromotionService {
         data: {
           code,
           name,
+          business_unit_id,
           description: description || null,
           voucher_type,
           voucher_status: voucher_status || 'ACTIVE',
@@ -782,6 +791,7 @@ export class VoucherPromotionService {
     organizationId: number,
     payload: UpdateVoucherPromotionPayload,
   ) {
+    console.log("payloadforupdatingvoucher", payload)
     // Check if voucher exists
     const existingVoucher = await prisma.voucher.findFirst({
       where: {
@@ -895,6 +905,7 @@ export class VoucherPromotionService {
 
       if (payload.code !== undefined) updateData.code = payload.code;
       if (payload.name !== undefined) updateData.name = payload.name;
+      if (payload.name !== undefined) updateData.business_unit_id = payload.business_unit_id;
       if (payload.description !== undefined) updateData.description = payload.description || null;
       if (payload.voucher_status !== undefined) updateData.voucher_status = payload.voucher_status;
       if (payload.voucher_type !== undefined) {

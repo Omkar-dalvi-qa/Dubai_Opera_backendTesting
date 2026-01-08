@@ -220,6 +220,10 @@ export const createVoucherPromotionBodySchema = Joi.object({
     'string.max': 'name must not exceed 255 characters',
   }),
   description: stringOrNull(1000).optional(),
+  business_unit_id: Joi.number().required().messages({
+    'any.required': 'business_unit_id is required',
+    'number.base': 'business_unit_id must be a number',
+  }),
   voucher_status: Joi.string()
     .valid('DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED', 'REDEEMED')
     .default('DRAFT')

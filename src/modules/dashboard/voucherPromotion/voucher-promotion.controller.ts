@@ -117,7 +117,6 @@ export class VoucherPromotionController {
       const { id } = req.params;
       const organizationId = req.user.data_scope.organization;
       const payload = req.body as any;
-
       // Normalize type/voucher_type - support both field names
       if (payload.type && !payload.voucher_type) {
         payload.voucher_type = payload.type;

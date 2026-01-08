@@ -650,6 +650,7 @@ export class VoucherPromotionService {
             product: {
               select: {
                 id: true,
+                business_unit_id: true,
               },
             },
             ticket_class: {
@@ -671,13 +672,34 @@ export class VoucherPromotionService {
       throw new Error('Reservation not found');
     }
 
-    console.log("reservation: ", JSON.stringify(reservation, null, 2));
-
-
+    // console.log("reservation: ", JSON.stringify(reservation, null, 2));
     if (!reservation.reservation_items || reservation.reservation_items.length === 0) {
-      // Return empty grouped offers
       return this.groupOffersByType([]);
     }
+
+    // --------------------
+    // BUSINESS UNIT VALIDATION (STRICT)
+    // --------------------
+
+    // Collect unique product business unit IDs
+    const productBusinessUnitIds = [
+      ...new Set(
+        reservation.reservation_items.map(item => {
+          if (!item.product?.business_unit_id) {
+            throw new Error('Product is not mapped to any business unit');
+          }
+          return item.product.business_unit_id;
+        })
+      ),
+    ];
+
+    // If reservation has mixed business units → DO NOT FETCH ANY OFFER
+    if (productBusinessUnitIds.length !== 1) {
+      return this.groupOffersByType([]);
+    }
+
+    const reservationBusinessUnitId = productBusinessUnitIds[0];
+
 
     // Extract unique values from reservation items
     const reservationDate = reservation.reservation_items[0]?.schedule?.date;
@@ -738,6 +760,7 @@ export class VoucherPromotionService {
       voucher_status: 'ACTIVE',
       valid_from: { lte: reservationDate },
       valid_until: { gte: reservationDate },
+      business_unit_id: reservationBusinessUnitId,
       // Include vouchers that might be applicable (we'll validate all conditions later)
       OR: [
         // Vouchers with applicability rules for this organization
@@ -1010,6 +1033,7 @@ export class VoucherPromotionService {
               product: {
                 select: {
                   id: true,
+                  business_unit_id: true,
                 },
               },
               ticket_class: {
@@ -1122,6 +1146,34 @@ export class VoucherPromotionService {
 
       if (!voucher) {
         throw new Error('Voucher not found or not active');
+      }
+
+      // --------------------
+      // BUSINESS UNIT VALIDATION
+      // --------------------
+
+      // Voucher must have business_unit_id
+      if (!voucher.business_unit_id) {
+        throw new Error('Voucher is not mapped to any business unit');
+      }
+
+      // Collect unique product business unit IDs
+      const productBusinessUnitIds = [
+        ...new Set(
+          reservation.reservation_items
+            .map(item => item.product?.business_unit_id)
+            .filter(Boolean)
+        ),
+      ];
+
+      // If products belong to multiple BUs → reject
+      if (productBusinessUnitIds.length !== 1) {
+        throw new Error('Reservation contains products from multiple business units');
+      }
+
+      // Compare voucher BU with product BU
+      if (voucher.business_unit_id !== productBusinessUnitIds[0]) {
+        throw new Error('Voucher is not applicable for this product business unit');
       }
 
       const userMatch: any[] = [];

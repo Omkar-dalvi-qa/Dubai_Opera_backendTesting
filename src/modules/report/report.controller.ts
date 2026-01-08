@@ -216,12 +216,17 @@ export class ReportController {
         ? String(req.query["search"])
         : undefined;
 
+      const consolidated = req.query["consolidated"]
+        ? String(req.query["consolidated"]).toLowerCase() === "true"
+        : undefined;
+
       const data = await reportService.getTransactionReport({
         fromDate,
         toDate,
         businessUnitId,
         userId,
         search,
+        consolidated
       });
 
       res.success(data, "Transaction report fetched successfully");
@@ -256,6 +261,10 @@ export class ReportController {
       const search = req.query["search"]
         ? String(req.query["search"])
         : undefined;
+      
+      const consolidated = req.query["consolidated"]
+        ? String(req.query["consolidated"]).toLowerCase() === "true"
+        : undefined;
 
       /* 1️⃣ Fetch data */
       const rows = await reportService.getTransactionReport({
@@ -264,6 +273,7 @@ export class ReportController {
         businessUnitId,
         userId,
         search,
+        consolidated
       });
 
       /* 2️⃣ Set response headers */
@@ -284,6 +294,7 @@ export class ReportController {
         search,
         fromDate: fromDate?.toISOString().split("T")[0],
         toDate: toDate?.toISOString().split("T")[0],
+        consolidated
       });
     } catch (error) {
       console.error("generateTransactionReportExcel error:", error);

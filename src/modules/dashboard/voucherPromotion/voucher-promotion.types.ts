@@ -155,6 +155,7 @@ export interface CreateVoucherPromotionPayload {
 
   // Sponsored flag
   is_sponsored?: boolean;
+  business_unit_id: number;
 }
 
 export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> { }

@@ -546,158 +546,204 @@ export class ReportService {
     }
 
     async getTransactionReport(query: {
-        fromDate?: Date;
-        toDate?: Date;
-        businessUnitId?: number;
-        userId?: number;
-        search?: string;
+    fromDate?: Date;
+    toDate?: Date;
+    businessUnitId?: number;
+    userId?: number;
+    search?: string;
+    consolidated?: boolean;
     }) {
-        const {
-            fromDate,
-            toDate,
-            businessUnitId,
-            userId,
-            search,
-        } = query;
+    const {
+        fromDate,
+        toDate,
+        businessUnitId,
+        userId,
+        search,
+    } = query;
 
-        const transactions = await prisma.transaction_master.findMany({
-            where: {
+    const transactions = await prisma.transaction_master.findMany({
+        where: {
+        is_deleted: false,
+
+        ...(fromDate || toDate
+            ? {
+                payment_date: {
+                ...(fromDate && { gte: fromDate }),
+                ...(toDate && { lte: toDate }),
+                },
+            }
+            : {}),
+
+        ...(userId && { user_id: userId }),
+
+        reservation: {
+            is_deleted: false,
+        },
+        },
+
+        select: {
+        id: true,
+        payment_date: true,
+        payment_status: true,
+        payment_notes: true,
+
+        user: {
+            select: {
+            username: true,
+            first_name: true,
+            last_name: true,
+            },
+        },
+
+        payment_mode: {
+            select: {
+            name: true,
+            },
+        },
+
+        reservation: {
+            select: {
+            customer_name: true,
+            email: true,
+            source: true,
+
+            terminal: {
+                select: {
+                    name: true,
+                },
+            },
+
+            reservation_items: {
+                where: {
                 is_deleted: false,
 
-                ...(fromDate || toDate
-                    ? {
-                        payment_date: {
-                            ...(fromDate && { gte: fromDate }),
-                            ...(toDate && { lte: toDate }),
-                        },
-                    }
-                    : {}),
-
-                ...(userId && { user_id: userId }),
-
-                reservation: {
+                product: {
                     is_deleted: false,
+                    ...(businessUnitId && {
+                    business_unit_id: businessUnitId,
+                    }),
+
+                    ...(search && {
+                    OR: [
+                        {
+                        name: {
+                            contains: search,
+                            mode: "insensitive",
+                        },
+                        },
+                        {
+                        sku: {
+                            contains: search,
+                            mode: "insensitive",
+                        },
+                        },
+                    ],
+                    }),
                 },
-            },
+                },
 
-            select: {
-                id: true,
-                payment_date: true,
-                payment_status: true,
-                payment_notes: true,
+                select: {
+                quantity: true,
+                unit_price: true,
+                tax_amount: true,
+                total_price: true,
+                addon_amount: true,
+                start_time: true,
 
-                user: {
+                product: {
                     select: {
-                        username: true,
+                    name: true,
+                    sku: true,
+                    business_unit: { select: { name: true } },
+                    location: { select: { name: true } },
+                    sub_location: { select: { name: true } },
                     },
                 },
 
-                payment_mode: {
+                ticket_class: {
+                    select: { name: true },
+                },
+
+                // ✅ FIX: explicitly select addons
+                reservationItemAddons: {
+                    where: { is_deleted: false },
                     select: {
+                    addon: {
+                        select: {
                         name: true,
-                    },
-                },
-
-                reservation: {
-                    select: {
-                        customer_name: true,
-                        email: true,
-                        source: true,
-
-                        reservation_items: {
-                            where: {
-                                is_deleted: false,
-
-                                product: {
-                                    is_deleted: false,
-                                    ...(businessUnitId && {
-                                        business_unit_id: businessUnitId,
-                                    }),
-
-                                    ...(search && {
-                                        OR: [
-                                            {
-                                                name: {
-                                                    contains: search,
-                                                    mode: "insensitive",
-                                                },
-                                            },
-                                            {
-                                                sku: {
-                                                    contains: search,
-                                                    mode: "insensitive",
-                                                },
-                                            },
-                                        ],
-                                    }),
-                                },
-                            },
-
-                            select: {
-                                quantity: true,
-                                unit_price: true,
-                                tax_amount: true,
-                                total_price: true,
-                                start_time: true,
-
-                                product: {
-                                    select: {
-                                        name: true,
-                                        sku: true,
-                                    },
-                                },
-
-                                ticket_class: {
-                                    select: {
-                                        name: true,
-                                    },
-                                },
-                            },
                         },
                     },
+                    },
+                },
                 },
             },
+            },
+        },
+        },
+    });
+
+    /* ---------------- FLATTEN RESULT ---------------- */
+
+    const rows: TransactionReportRow[] = [];
+
+    for (const txn of transactions) {
+        const txnDate = txn.payment_date;
+
+        for (const item of txn.reservation?.reservation_items ?? []) {
+
+        // ✅ Build comma-separated addon names
+        const addonNames =
+            item.reservationItemAddons.length > 0
+            ? item.reservationItemAddons
+                .map(a => a.addon?.name)
+                .filter(Boolean)
+                .join(", ")
+            : "N/A";
+
+        rows.push({
+            transaction_id: txn.id,
+            transaction_date: txnDate.toISOString().split("T")[0],
+            transaction_time: txnDate.toTimeString().slice(0, 8),
+
+            visit_date: item.start_time?.toISOString().split("T")[0],
+            visit_time: item.start_time?.toTimeString().slice(0, 8),
+
+            customer_name: txn.reservation?.customer_name ?? "N/A",
+            customer_email: txn.reservation?.email ?? "N/A",
+
+            product_name: item.product.name,
+            sku: item.product.sku,
+            ticket_class: item.ticket_class.name,
+            addons: addonNames,
+
+            business_unit: item.product.business_unit?.name ?? "N/A",
+            location: item.product.location?.name ?? null,
+            sub_location: item.product.sub_location?.name ?? null,
+
+            sold_price: item.unit_price.toNumber(),
+            quantity: item.quantity,
+
+            gross_amount: item.total_price?.toNumber() ?? 0,
+            tax_amount: item.tax_amount?.toNumber() ?? 0,
+            addon_amount: item.addon_amount?.toNumber() ?? null,
+            net_price: Number(
+            (
+                (item.total_price?.toNumber() ?? 0) -
+                (item.tax_amount?.toNumber() ?? 0)
+            ).toFixed(2)
+            ),
+
+            mode_of_payment: txn.payment_mode?.name ?? "N/A",
+            source: txn.reservation?.source ?? "DIRECT",
+            terminal_name: txn.reservation?.terminal?.name ?? "N/A",
+            cashier_name: `${txn.user.first_name}${txn.user.last_name ? " " + txn.user.last_name : ""}`,
+            payment_notes: txn.payment_notes,
+            transaction_status: txn.payment_status,
         });
-
-        /* ---------------- FLATTEN RESULT ---------------- */
-
-        const rows: TransactionReportRow[] = [];
-
-        for (const txn of transactions) {
-            const txnDate = txn.payment_date;
-
-            for (const item of txn.reservation?.reservation_items ?? []) {
-                rows.push({
-                    transaction_id: txn.id,
-                    transaction_date: txnDate.toISOString().split("T")[0],
-                    transaction_time: txnDate.toTimeString().slice(0, 8),
-                    visit_date: item.start_time?.toISOString().split("T")[0],
-                    visit_time: item.start_time?.toTimeString().slice(0, 8),
-
-                    customer_name: txn.reservation?.customer_name ?? "N/A",
-                    customer_email: txn.reservation?.email ?? "N/A",
-
-                    product_name: item.product.name,
-                    sku: item.product.sku,
-                    ticket_class: item.ticket_class.name,
-
-                    sold_price: Number(item.unit_price),
-                    quantity: item.quantity,
-
-                    gross_amount: Number(item.total_price ?? 0),
-                    tax_amount: Number(item.tax_amount ?? 0),
-                    net_price: Number(item.total_price ?? 0),
-
-                    mode_of_payment: txn.payment_mode?.name ?? "N/A",
-                    source: txn.reservation?.source ?? "DIRECT",
-                    cashier_name: txn.user.username,
-                    payment_notes: txn.payment_notes,
-                    transaction_status: txn.payment_status,
-                });
-            }
         }
+    }
 
-        return rows;
+    return rows;
     }
 
     async generateTransactionReportExcel(
@@ -710,6 +756,7 @@ export class ReportService {
             search?: string;
             fromDate?: string;
             toDate?: string;
+            consolidated?: boolean;
         }
     ): Promise<void> {
         const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
@@ -765,18 +812,28 @@ export class ReportService {
             "Visit Time",
             "Customer Name",
             "Customer Email",
-            "Product",
+            "Order ID",
+            "Product Name",
             "SKU",
-            "Class",
+            "Product Type",
+            "AddOns",
             "Quantity",
             "Sold Price",
             "Gross Amount",
             "Tax Amount",
+            "Addon Amount",
             "Net Amount",
+            "Amount Paid",
             "Payment Mode",
+            "Payment Notes",
             "Source",
-            "Cashier",
+            "POS Name",
+            "POS Cashier Name",
+            "POS Location",
             "Payment Status",
+            "Business Unit",
+            "Location",
+            "Sub-Location",
         ];
 
         sheet.addRow(headers);
@@ -803,45 +860,63 @@ export class ReportService {
                 row.visit_time,
                 row.customer_name,
                 row.customer_email,
+                "to be added",
                 row.product_name,
                 row.sku,
                 row.ticket_class,
+                row.addons ?? "N/A",
                 row.quantity,
                 row.sold_price,
                 row.gross_amount,
                 row.tax_amount,
+                row.addon_amount,
                 row.net_price,
+                row.gross_amount,
                 row.mode_of_payment,
+                row.payment_notes,
                 row.source,
+                row.terminal_name ?? "N/A",
                 row.cashier_name,
+                "to be added",
                 row.transaction_status,
+                row.business_unit,
+                row.location ?? "N/A",
+                row.sub_location ?? "N/A",
             ]);
         }
 
         /* ---------------- SET FIXED COLUMN WIDTHS ---------------- */
         // Using fixed widths instead of calculating from all cells for better streaming performance
         sheet.columns = [
-            { width: 15 }, // Transaction ID
-            { width: 15 }, // Transaction Date
-            { width: 15 }, // Transaction Time
-            { width: 12 }, // Visit Date
-            { width: 12 }, // Visit Time
-            { width: 20 }, // Customer Name
-            { width: 25 }, // Customer Email
-            { width: 25 }, // Product
-            { width: 15 }, // SKU
-            { width: 15 }, // Class
-            { width: 10 }, // Quantity
-            { width: 12 }, // Sold Price
-            { width: 15 }, // Gross Amount
-            { width: 12 }, // Tax Amount
-            { width: 15 }, // Net Amount
-            { width: 15 }, // Payment Mode
-            { width: 12 }, // Source
-            { width: 15 }, // Cashier
-            { width: 15 }, // Payment Status
+        { width: 16 }, // Transaction ID
+        { width: 14 }, // Transaction Date
+        { width: 14 }, // Transaction Time
+        { width: 14 }, // Visit Date
+        { width: 14 }, // Visit Time
+        { width: 22 }, // Customer Name
+        { width: 28 }, // Customer Email
+        { width: 18 }, // Order ID
+        { width: 26 }, // Product Name
+        { width: 16 }, // SKU
+        { width: 16 }, // Product Type
+        { width: 30 }, // AddOns
+        { width: 12 }, // Quantity
+        { width: 14 }, // Sold Price
+        { width: 16 }, // Gross Amount
+        { width: 14 }, // Tax Amount
+        { width: 16 }, // Addon Amount
+        { width: 16 }, // Net Amount
+        { width: 16 }, // Amount Paid
+        { width: 16 }, // Payment Mode
+        { width: 22 }, // Payment Notes
+        { width: 14 }, // Source
+        { width: 22 }, // POS Cashier Name
+        { width: 18 }, // POS Location
+        { width: 16 }, // Payment Status
+        { width: 20 }, // Business Unit
+        { width: 18 }, // Location
+        { width: 20 }, // Sub-Location
         ];
-
         /* ---------------- COMMIT AND FINALIZE ---------------- */
         await workbook.commit();
     }
