@@ -39,6 +39,7 @@ export interface CreateLocationPayload {
 
   classes?: {
     ticket_class_id: number;
+    sort_order?: number;
     fixed_capacity?: number;
     is_active: boolean;
   }[];
@@ -69,6 +70,7 @@ export interface UpdateLocationPayload {
 
   classes?: {
     ticket_class_id?: number;
+    sort_order?: number;
     fixed_capacity?: number;
     is_active?: boolean;
   }[];

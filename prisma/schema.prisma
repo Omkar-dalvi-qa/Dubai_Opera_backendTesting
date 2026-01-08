@@ -775,6 +775,9 @@ model venue_capacity {
 
   venue_type VenueType
 
+ 
+  sort_order Int @default(0)
+
   business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
