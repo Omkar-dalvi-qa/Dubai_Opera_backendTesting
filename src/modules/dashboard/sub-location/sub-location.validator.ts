@@ -92,6 +92,9 @@ export const createSubLocationBodySchema = Joi.object({
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
   }),
+  phone_country_code: stringOrNull().max(10).optional().messages({
+    'string.max': 'phone_country_code must not exceed 50 characters',
+  }),
   email_primary: stringOrNull().max(255).optional().messages({
     'string.max': 'email_primary must not exceed 255 characters',
   }),
@@ -150,6 +153,9 @@ export const updateSubLocationBodySchema = Joi.object({
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
     'string.max': 'phone_primary must not exceed 50 characters',
+  }),
+  phone_country_code: stringOrNull().max(10).optional().messages({
+    'string.max': 'phone_country_code must not exceed 50 characters',
   }),
   email_primary: stringOrNull().max(255).optional().messages({
     'string.max': 'email_primary must not exceed 255 characters',

@@ -29,6 +29,7 @@ export interface CreateLocationPayload {
   // new keys
   registration_number?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   email_primary?: string | null;
   logo_url?: string | null;
   description?: string | null;
@@ -60,6 +61,7 @@ export interface UpdateLocationPayload {
   // new keys
   registration_number?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   email_primary?: string | null;
   logo_url?: string | null;
   description?: string | null;

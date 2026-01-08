@@ -12,6 +12,7 @@ export const updateSettingsBodySchema = Joi.object({
     code: Joi.string().optional().allow(""),
     registration_number: Joi.string().optional().allow(""),
     phone_primary: Joi.string().optional().allow(""),
+    phone_country_code: Joi.string().optional().allow(""),
     email_primary: Joi.string().email().optional().allow(""),
     currency_id: numberSchema.optional().messages({
         'number.base': 'currency_id must be a number',

@@ -46,7 +46,7 @@ export class SubLocationController {
 
   async createSubLocation(req: Request, res: Response) {
     try {
-      const { location_id, name, is_active, code, description, registration_number, phone_primary, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
+      const { location_id, name, is_active, code, description, registration_number, phone_primary, phone_country_code, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
       const subLocationData: CreateSubLocationPayload = {
         location_id: Number(location_id),
         name,
@@ -55,6 +55,7 @@ export class SubLocationController {
         description,
         registration_number,
         phone_primary,
+        phone_country_code,
         email_primary,
         capacity_type,
         cumulative_capacity,
@@ -75,7 +76,7 @@ export class SubLocationController {
   async updateSubLocation(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const { location_id, name, is_active, code, description, registration_number, phone_primary, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
+      const { location_id, name, is_active, code, description, registration_number, phone_primary, phone_country_code, email_primary, capacity_type, cumulative_capacity, classes } = req.body;
       const subLocationData: UpdateSubLocationPayload = {
         location_id: location_id ? Number(location_id) : undefined,
         name,
@@ -84,6 +85,7 @@ export class SubLocationController {
         description,
         registration_number,
         phone_primary,
+        phone_country_code,
         email_primary,
         capacity_type,
         cumulative_capacity,

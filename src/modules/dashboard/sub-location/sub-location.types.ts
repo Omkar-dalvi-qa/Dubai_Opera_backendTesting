@@ -16,6 +16,7 @@ export interface CreateSubLocationPayload {
   description?: string | null;
   registration_number?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   email_primary?: string | null;
 
   capacity_type?: 'FIXED' | 'FLEXIBLE';
@@ -37,6 +38,7 @@ export interface UpdateSubLocationPayload {
   description?: string | null;
   registration_number?: string | null;
   phone_primary?: string | null;
+  phone_country_code?: string | null;
   email_primary?: string | null;
 
   capacity_type?: 'FIXED' | 'FLEXIBLE';

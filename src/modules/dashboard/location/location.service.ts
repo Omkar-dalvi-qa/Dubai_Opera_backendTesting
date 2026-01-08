@@ -226,6 +226,7 @@ export class LocationService {
     if (!existingLocation) {
       throw new Error('Location not found');
     }
+    console.log("exisitnglocation", existingLocation)
 
     const { location_tax_types, venueCapacities, ...locationDataWithoutRelations } =
       existingLocation;
@@ -260,6 +261,7 @@ export class LocationService {
       tax_type_id,
       registration_number,
       phone_primary,
+      phone_country_code,
       email_primary,
       logo_url,
       description,
@@ -367,6 +369,7 @@ export class LocationService {
       is_deleted: false,
       registration_number: registration_number ?? null,
       phone_primary: phone_primary ?? null,
+      phone_country_code: phone_country_code ?? null,
       email_primary: email_primary ?? null,
       logo_url: logo_url ?? null,
       description: description ?? null,
@@ -420,6 +423,7 @@ export class LocationService {
       tax_type_id,
       registration_number,
       phone_primary,
+      phone_country_code,
       email_primary,
       logo_url,
       description,
@@ -585,6 +589,10 @@ export class LocationService {
 
     if (phone_primary !== undefined) {
       updateData.phone_primary = phone_primary ?? null;
+    }
+
+    if (phone_country_code !== undefined) {
+      updateData.phone_country_code = phone_country_code ?? null;
     }
 
     if (email_primary !== undefined) {

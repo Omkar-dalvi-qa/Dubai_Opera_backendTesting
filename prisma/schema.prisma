@@ -431,6 +431,7 @@ model organization {
   registration_number String?
   date_format         String?
   phone_primary       String?
+  phone_country_code  String?
   email_primary       String?
   currency_id         Int?
   currency            currency? @relation(fields: [currency_id], references: [id])
@@ -893,6 +894,7 @@ model location {
   code                String?
   registration_number String?
   phone_primary       String?
+  phone_country_code  String?
   email_primary       String?
   country_id          Int?
   logo_url            String?
@@ -933,6 +935,7 @@ model sub_location {
   code                String?
   registration_number String?
   phone_primary       String?
+  phone_country_code  String?
   email_primary       String?
 
   capacity_type       CapacityType

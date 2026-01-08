@@ -266,6 +266,7 @@ export class SubLocationService {
       description,
       registration_number,
       phone_primary,
+      phone_country_code,
       email_primary,
       capacity_type,
       cumulative_capacity,
@@ -358,6 +359,7 @@ export class SubLocationService {
       description: description ?? null,
       registration_number: registration_number ?? null,
       phone_primary: phone_primary ?? null,
+      phone_country_code: phone_country_code ?? null,
       email_primary: email_primary ?? null,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -398,6 +400,7 @@ export class SubLocationService {
       description,
       registration_number,
       phone_primary,
+      phone_country_code,
       email_primary,
       capacity_type,
       cumulative_capacity,
@@ -530,6 +533,10 @@ export class SubLocationService {
 
     if (phone_primary !== undefined) {
       updateData.phone_primary = phone_primary;
+    }
+
+    if (phone_country_code !== undefined) {
+      updateData.phone_country_code = phone_country_code;
     }
 
     if (email_primary !== undefined) {
