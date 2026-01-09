@@ -107,6 +107,7 @@ export interface CreateProductPayload {
   business_unit_id?: number | null;
   location_id?: number | null;
   sub_location_id?: number | null;
+  isCopyMode?: boolean;
 }
 
 export interface UpdateProductPayload {
@@ -131,6 +132,7 @@ export interface UpdateProductPayload {
   location_id?: number | null;
   sub_location_id?: number | null;
   product_time_slots?: number[];
+  isCopyMode?: boolean;
 }
 
 export interface GetAllTimeSlotRangesParams {

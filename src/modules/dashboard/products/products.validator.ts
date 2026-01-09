@@ -211,6 +211,7 @@ export const createProductBodySchema = Joi.object({
   sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sub_location_id must be a number',
   }),
+  isCopyMode: Joi.boolean().optional(),
 }).options({ abortEarly: false });
 
 export const updateProductBodySchema = Joi.object({
@@ -281,4 +282,5 @@ export const getAllTimeSlotRangesParamsSchema = Joi.object({
   sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sub_location_id must be a number',
   }),
+  isCopyMode: Joi.boolean().optional(),
 }).options({ abortEarly: false });

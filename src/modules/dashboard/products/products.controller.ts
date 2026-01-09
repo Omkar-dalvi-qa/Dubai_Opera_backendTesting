@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { ProductService } from './products.service';
 import { CreateProductPayload, UpdateProductPayload } from './products.types';
@@ -65,15 +65,17 @@ export class ProductController {
     }
   }
 
-  async createProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createProduct(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+
       const payload: CreateProductPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const product = await productService.createProduct(organization_id, payload);
-      res.created(product, 'Product created successfully');
+      res.created(product, payload.isCopyMode ? 'Product copied successfully' : 'Product created successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error)
+      // res.fail((error as Error).message || 'Internal server error');
     }
   }
 
@@ -87,7 +89,7 @@ export class ProductController {
         Number(id),
         payload,
       );
-      res.success(product, 'Product updated successfully');
+      res.success(product, payload.isCopyMode ? 'Product copied successfully' : 'Product created successfully');
     } catch (error) {
       console.log('error ====>', error);
       res.fail((error as Error).message || 'Internal server error');
