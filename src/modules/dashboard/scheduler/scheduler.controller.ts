@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 
 import { SchedulerService } from './scheduler.service';
 import { prisma } from '@/config/prisma';
+import { formatTimeToString } from '@/utils/commonFunctions';
 import {
   CreateSchedulePayload,
   GetSchedulesQuery,
@@ -18,15 +19,142 @@ export class SchedulerController {
   async exportSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
-      const query: GetSchedulesQuery = {
+      
+      // Build the where clause directly to get ALL schedules (no deduplication)
+      const where: any = {
         business_unit_id: Number(business_unit_id),
-        sale_channel_id: sale_channel_id ? Number(sale_channel_id) : undefined,
-        product_id: product_id ? Number(product_id) : undefined,
-        date_from: date_from ? String(date_from) : undefined,
-        date_to: date_to ? String(date_to) : undefined,
+        business_unit: {
+          is_deleted: false,
+          is_active: true,
+        },
       };
 
-      const schedules = await schedulerService.getSchedules(query);
+      // Add optional filters
+      if (sale_channel_id) {
+        where.sale_channel_id = Number(sale_channel_id);
+      }
+
+      if (product_id) {
+        where.product_id = Number(product_id);
+      }
+
+      if (date_from && date_to) {
+        where.date = {
+          gte: new Date(date_from as string),
+          lte: new Date(date_to as string),
+        };
+      } else if (date_from) {
+        where.date = {
+          gte: new Date(date_from as string),
+        };
+      } else if (date_to) {
+        where.date = {
+          lte: new Date(date_to as string),
+        };
+      }
+
+      // Fetch ALL schedules with related data (no deduplication)
+      const schedulesRaw = await prisma.schedule.findMany({
+        where,
+        include: {
+          business_unit: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          sale_channel: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          price_card: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+            },
+          },
+          product: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          product_time_slot: {
+            include: {
+              time_slot_range: {
+                select: {
+                  id: true,
+                  start_time: true,
+                  end_time: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: [
+          { date: 'asc' },
+          { time_slots: 'asc' },
+        ],
+      });
+
+      // Format schedules to match the expected structure and sort by time slot start time
+      const schedulesFormatted = schedulesRaw.map((s: any) => {
+        let productTimeSlot = null;
+        if (s.product_time_slot) {
+          try {
+            productTimeSlot = {
+              id: s.product_time_slot.id,
+              time_slot_range: s.product_time_slot.time_slot_range ? {
+                id: s.product_time_slot.time_slot_range.id,
+                start_time: s.product_time_slot.time_slot_range.start_time
+                  ? formatTimeToString(s.product_time_slot.time_slot_range.start_time)
+                  : '',
+                end_time: s.product_time_slot.time_slot_range.end_time
+                  ? formatTimeToString(s.product_time_slot.time_slot_range.end_time)
+                  : '',
+              } : null,
+            };
+          } catch (error) {
+            console.error(`Error formatting time slot for schedule ${s.id}:`, error);
+            productTimeSlot = null;
+          }
+        }
+
+        return {
+          id: s.id,
+          business_unit_id: s.business_unit_id,
+          sale_channel_id: s.sale_channel_id,
+          product_id: s.product_id,
+          date: s.date,
+          days_of_week: s.days_of_week || '',
+          time_slots: s.time_slots,
+          is_active: s.is_active,
+          created_at: s.created_at,
+          updated_at: s.updated_at,
+          business_unit: s.business_unit || null,
+          sale_channel: s.sale_channel || null,
+          product: s.product || null,
+          price_card: s.price_card || null,
+          product_time_slot: productTimeSlot,
+        };
+      });
+
+      // Sort by date and time slot start time
+      const schedules = schedulesFormatted.sort((a: any, b: any) => {
+        // First sort by date
+        const dateA = new Date(a.date).getTime();
+        const dateB = new Date(b.date).getTime();
+        if (dateA !== dateB) {
+          return dateA - dateB;
+        }
+        // Then sort by time slot start time
+        const timeA = a.product_time_slot?.time_slot_range?.start_time || '';
+        const timeB = b.product_time_slot?.time_slot_range?.start_time || '';
+        return timeA.localeCompare(timeB);
+      });
 
       // Fetch capacity records for all schedules
       const scheduleIds = schedules.map((s: any) => s.id);
@@ -77,7 +205,6 @@ export class SchedulerController {
         'sale_channel_name',
         'date',
         'days_of_week',
-        'time_slots',
         'time_slot_range',
         'remaining_capacity',
         'sold_capacity',
@@ -95,7 +222,6 @@ export class SchedulerController {
         'Sale Channel',
         'Date',
         'Day of the Week',
-        'Number of Time Slot',
         'Time Slot',
         'Remaining Capacity',
         'Sold Capacity',
@@ -106,58 +232,69 @@ export class SchedulerController {
         'Last Updated On',
       ];
 
+      // Extract query parameters
+      const businessUnitId = Number(business_unit_id);
+      const productId = product_id ? Number(product_id) : undefined;
+      const saleChannelId = sale_channel_id ? Number(sale_channel_id) : undefined;
+
       // Resolve names for the top "format" section
       const businessUnit = await prisma.business_unit.findFirst({
-        where: { id: query.business_unit_id },
+        where: { id: businessUnitId },
         select: { name: true },
       });
       const businessUnitName = businessUnit?.name || '';
 
       let productName = 'All Products';
-      if (query.product_id) {
+      if (productId) {
         const product = await prisma.product.findFirst({
-          where: { id: query.product_id },
+          where: { id: productId },
           select: { name: true },
         });
         productName = product?.name || '';
       }
 
       let saleChannelName = 'All sale channels';
-      if (query.sale_channel_id) {
+      if (saleChannelId) {
         const saleChannel = await prisma.sale_channel.findFirst({
-          where: { id: query.sale_channel_id },
+          where: { id: saleChannelId },
           select: { name: true },
         });
         saleChannelName = saleChannel?.name || '';
       }
 
       let dateLabel = 'All';
-      if (query.date_from && query.date_to) {
-        const from = formatDdMmYyyy(query.date_from);
-        const to = formatDdMmYyyy(query.date_to);
+      if (date_from && date_to) {
+        const from = formatDdMmYyyy(date_from);
+        const to = formatDdMmYyyy(date_to);
         dateLabel = from === to ? from : `${from} - ${to}`;
-      } else if (query.date_from) {
-        dateLabel = formatDdMmYyyy(query.date_from);
-      } else if (query.date_to) {
-        dateLabel = formatDdMmYyyy(query.date_to);
+      } else if (date_from) {
+        dateLabel = formatDdMmYyyy(date_from);
+      } else if (date_to) {
+        dateLabel = formatDdMmYyyy(date_to);
       }
 
       const filenameParts = [
         'schedules_export',
-        `bu${query.business_unit_id}`,
-        query.product_id ? `p${query.product_id}` : undefined,
-        query.sale_channel_id ? `sc${query.sale_channel_id}` : undefined,
+        `bu${businessUnitId}`,
+        productId ? `p${productId}` : undefined,
+        saleChannelId ? `sc${saleChannelId}` : undefined,
       ].filter(Boolean);
 
       const filename = `${filenameParts.join('_')}.xlsx`;
 
-      // Prepare row data
+      // Prepare row data - one row per schedule (each schedule represents one date + one time slot)
       const rows = schedules.map((s: any) => {
-        const timeSlotRange = s?.product_time_slot?.time_slot_range
-          ? `${s.product_time_slot.time_slot_range.start_time ?? ''} - ${
-              s.product_time_slot.time_slot_range.end_time ?? ''
-            }`
-          : '';
+        let timeSlotRange = '';
+        try {
+          if (s?.product_time_slot?.time_slot_range) {
+            const startTime = s.product_time_slot.time_slot_range.start_time || '';
+            const endTime = s.product_time_slot.time_slot_range.end_time || '';
+            timeSlotRange = startTime && endTime ? `${startTime} - ${endTime}` : '';
+          }
+        } catch (error) {
+          console.error(`Error formatting time slot range for schedule ${s?.id}:`, error);
+          timeSlotRange = '';
+        }
 
         // Get capacity for this schedule (sum of all ticket classes)
         const remainingCapacity = remainingCapacityMap.get(s?.id) || 0;
@@ -170,7 +307,6 @@ export class SchedulerController {
           sale_channel_name: s?.sale_channel?.name ?? '',
           date: formatDdMmYyyy(s?.date),
           days_of_week: s?.days_of_week ?? '',
-          time_slots: s?.time_slots ?? '',
           time_slot_range: timeSlotRange,
           remaining_capacity: remainingCapacity.toString(),
           sold_capacity: soldCapacity.toString(),
@@ -216,7 +352,6 @@ export class SchedulerController {
         18, // Sale Channel
         12, // Date
         15, // Day of the Week
-        18, // Number of Time Slot
         18, // Time Slot
         18, // Remaining Capacity
         15, // Sold Capacity
@@ -247,10 +382,13 @@ export class SchedulerController {
       await workbook.xlsx.write(res);
       res.end();
     } catch (error) {
-      console.log('exportSchedules error:', error);
+      console.error('exportSchedules error:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Internal server error';
+      const errorStack = error instanceof Error ? error.stack : String(error);
+      console.error('Error stack:', errorStack);
       res.status(500).json({
         success: false,
-        message: (error as Error).message || 'Internal server error',
+        message: errorMessage,
       });
     }
   }
