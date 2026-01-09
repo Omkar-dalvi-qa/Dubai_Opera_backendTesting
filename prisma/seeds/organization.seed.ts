@@ -20,6 +20,7 @@ export async function seedOrganization(
     phone_primary: '971500000001',
     email_primary: 'info@defaultorg.com',
     address_line1: 'Downtown Boulevard',
+    phone_country_code: '971',
     is_active: true,
   };
 
