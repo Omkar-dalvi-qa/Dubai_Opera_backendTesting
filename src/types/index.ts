@@ -4,7 +4,7 @@
  * Replaces all 'any' and 'unknown' types with proper TypeScript interfaces
  */
 
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 
 // =======================================================
 // CORE APPLICATION TYPES
@@ -196,7 +196,12 @@ export interface CacheDependency {
 /**
  * Express middleware function type
  */
-export type MiddlewareFunction = (req: Request, res: Response, next: () => void) => void;
+export type MiddlewareFunction = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  next: () => void,
+) => void;
 
 /**
  * Async middleware function type

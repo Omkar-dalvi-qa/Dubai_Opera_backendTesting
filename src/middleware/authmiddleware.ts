@@ -87,7 +87,11 @@ export const verifyUserToken = async (
 
     const { active_bu_id } = req.query;
     console.log('active_bu_id ====>', active_bu_id);
-    if (active_bu_id && !isOrganizationUser(userDataScope) && !userDataScope.business_unit.includes(Number(active_bu_id))) {
+    if (
+      active_bu_id &&
+      !isOrganizationUser(userDataScope) &&
+      !userDataScope.business_unit.includes(Number(active_bu_id))
+    ) {
       res.unauthorized('Business unit not found');
       return;
     }
@@ -133,7 +137,11 @@ export const checkUserPermission = async (
   path: string,
   method: 'can_read' | 'can_delete' | 'can_update' | 'can_create',
 ) => {
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
     try {
       const { user } = req;
       if (!user) {

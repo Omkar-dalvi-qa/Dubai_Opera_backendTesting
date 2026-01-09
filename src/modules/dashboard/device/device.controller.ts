@@ -1,4 +1,4 @@
-import {  Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { DeviceService } from './device.service';
 import { CreateDevicePayload, UpdateDevicePayload } from './device.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -6,7 +6,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const deviceService = new DeviceService();
 
 export class DeviceController {
-  async getAllDevices(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllDevices(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { devices, total } = await deviceService.getAllDevices(req.query, req.user!);
@@ -15,37 +15,43 @@ export class DeviceController {
       if (isAll) {
         res.success(devices.data, 'Devices fetched successfully');
       } else {
-        res.paginated(devices, Number(page), Number(limit), Number(total), 'Devices fetched successfully');
+        res.paginated(
+          devices,
+          Number(page),
+          Number(limit),
+          Number(total),
+          'Devices fetched successfully',
+        );
       }
     } catch (error) {
       console.log('getAllDevices error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getDeviceById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getDeviceById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     const { id } = req.params;
     try {
       const device = await deviceService.getDeviceById(Number(id), req.user!);
       res.success(device, 'Device found successfully');
     } catch (error) {
       console.log('getDeviceById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createDevice(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const deviceData: CreateDevicePayload = req.body;
       const device = await deviceService.createDevice(deviceData, req.user!);
       res.created(device, 'Device created successfully');
     } catch (error) {
       console.log('createDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateDevice(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const deviceData: UpdateDevicePayload = req.body;
@@ -53,19 +59,18 @@ export class DeviceController {
       res.success(device, 'Device updated successfully');
     } catch (error) {
       console.log('updateDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteDevice(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const device = await deviceService.deleteDevice(Number(id), req.user!);
       res.success(device, 'Device deleted successfully');
     } catch (error) {
       console.log('deleteDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

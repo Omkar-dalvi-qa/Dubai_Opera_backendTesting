@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
@@ -7,7 +7,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const ticketClassService = new TicketClassService();
 
 export class TicketClassController {
-  async getAllTicketClasses(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTicketClasses(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         page = 1,
@@ -47,33 +51,45 @@ export class TicketClassController {
       }
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTicketClassById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTicketClassById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.getTicketClassById(Number(id), organization_id);
       res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createTicketClass(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: TicketClassPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.createTicketClass(payload, organization_id);
       res.created(ticketClass, 'Ticket class created successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateTicketClass(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateTicketClassPayload = req.body;
@@ -85,22 +101,30 @@ export class TicketClassController {
       );
       res.success(ticketClass, 'Ticket class updated successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteTicketClass(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteTicketClass(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.deleteTicketClass(Number(id), organization_id);
       res.success(ticketClass, 'Ticket class deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTicketClassesByTicketType(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTicketClassesByTicketType(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { ticket_type_id } = req.query;
       const organization_id = req.user.data_scope.organization;
@@ -117,7 +141,7 @@ export class TicketClassController {
       res.success(ticketClasses, 'Ticket classes fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

@@ -1,20 +1,13 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { CurrencyService } from './currency.service';
 import { CurrencyPayload, UpdateCurrencyPayload } from './currency.types';
 
 const currencyService = new CurrencyService();
 
 export class CurrencyController {
-  async getAllCurrencies(req: Request, res: Response): Promise<void> {
+  async getAllCurrencies(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
       const { currencies, total } = await currencyService.getAllCurrencies({
         page: Number(page),
@@ -38,33 +31,33 @@ export class CurrencyController {
       }
     } catch (error) {
       console.log('getAllCurrencies error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getCurrencyById(req: Request, res: Response): Promise<void> {
+  async getCurrencyById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const currency = await currencyService.getCurrencyById(Number(id));
       res.success(currency, 'Currency found successfully');
     } catch (error) {
       console.log('getCurrencyById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createCurrency(req: Request, res: Response): Promise<void> {
+  async createCurrency(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: CurrencyPayload = req.body;
       const currency = await currencyService.createCurrency(payload);
       res.created(currency, 'Currency created successfully');
     } catch (error) {
       console.log('createCurrency error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateCurrency(req: Request, res: Response): Promise<void> {
+  async updateCurrency(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateCurrencyPayload = req.body;
@@ -72,19 +65,18 @@ export class CurrencyController {
       res.success(currency, 'Currency updated successfully');
     } catch (error) {
       console.log('updateCurrency error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteCurrency(req: Request, res: Response): Promise<void> {
+  async deleteCurrency(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const currency = await currencyService.deleteCurrency(Number(id));
       res.success(currency, 'Currency deleted successfully');
     } catch (error) {
       console.log('deleteCurrency error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

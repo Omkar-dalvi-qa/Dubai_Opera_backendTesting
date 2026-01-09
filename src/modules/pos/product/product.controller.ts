@@ -1,11 +1,15 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { ProductService } from './product.service';
 
 const productService = new ProductService();
 
 export class ProductController {
-  async getAllProducts(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllProducts(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { date, category_id } = req.query;
       const user = req.user;
@@ -22,7 +26,7 @@ export class ProductController {
       res.success(products, 'Products fetched successfully');
     } catch (error) {
       console.log('getAllProducts error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

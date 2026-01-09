@@ -1113,7 +1113,7 @@ model ticket_class {
   voucherValueSettings       voucher_value_settings[]
   scheduleCapacityRecords    schedule_capacity_record[]
 
-  @@unique([name, organization_id, is_deleted])
+  // @@unique([name, organization_id, is_deleted])
 }
 
 model ticket_type {

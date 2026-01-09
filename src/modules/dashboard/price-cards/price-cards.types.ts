@@ -57,6 +57,7 @@ export interface CreatePriceCardPayload {
   is_active?: boolean;
   classes: PriceCardClassPayload[];
   business_unit_id?: number;
+  isCopyMode?: boolean;
 }
 
 export interface UpdatePriceCardPayload {
@@ -66,4 +67,5 @@ export interface UpdatePriceCardPayload {
   is_active?: boolean;
   classes?: PriceCardClassPayload[];
   business_unit_id?: number;
+  isCopyMode?: boolean;
 }

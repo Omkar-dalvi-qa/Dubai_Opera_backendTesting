@@ -143,19 +143,14 @@ export class ExternalController {
    * Create / update reservation for external distributors
    * Wraps POS BookingService.upsertReservation with external payload structure
    */
-  async reserve(req: ExternalRequest, res: Response, _next: NextFunction): Promise<void> {
+  async reserve(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as ExternalReservePayload;
       const reservation = await externalService.reserve(req, payload);
       res.success(reservation, 'Reservation created successfully');
     } catch (error) {
       console.log('external reserve error:', error);
-      // Fallback to standard JSON response to avoid relying on res.fail in error middleware chain
-      res.status(400).json({
-        success: false,
-        message: (error as Error).message || 'Failed to create reservation',
-        data: null,
-      });
+      next(error);
     }
   }
 
@@ -163,18 +158,13 @@ export class ExternalController {
    * Create booking / transaction for external distributors
    * Wraps POS BookingService.createTransaction with external payload structure
    */
-  async book(req: ExternalRequest, res: Response, _next: NextFunction): Promise<void> {
+  async book(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as ExternalBookPayload;
       const transaction = await externalService.book(req, payload);
       res.success(transaction, 'Booking created successfully');
     } catch (error) {
-      console.log('external book error:', error);
-      res.status(400).json({
-        success: false,
-        message: (error as Error).message || 'Failed to create booking',
-        data: null,
-      });
+      next(error);
     }
   }
 
@@ -194,7 +184,6 @@ export class ExternalController {
       const details = await externalService.getBookingDetails(req, transactionIdNum);
       res.success(details, 'Booking details fetched successfully');
     } catch (error) {
-      console.log('external getBookingDetails error:', error);
       next(error);
     }
   }

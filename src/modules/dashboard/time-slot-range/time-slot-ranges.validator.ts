@@ -103,6 +103,9 @@ export const createTimeSlotRangeBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  isCopyMode: Joi.boolean().default(false).messages({
+    'boolean.base': 'isCopyMode must be a boolean',
+  }),
 })
   .custom((value, helpers) => {
     // Validate that end_time is after start_time
@@ -130,6 +133,9 @@ export const updateTimeSlotRangeBodySchema = Joi.object({
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  isCopyMode: Joi.boolean().optional().messages({
+    'boolean.base': 'isCopyMode must be a boolean',
   }),
 })
   .min(1)

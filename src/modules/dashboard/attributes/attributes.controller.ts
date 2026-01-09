@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { Response, NextFunction } from 'express';
 
 import { AttributeService } from './attributes.service';
 import { CreateAttributePayload, UpdateAttributePayload } from './attributes.types';
@@ -7,16 +7,13 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const attributeService = new AttributeService();
 
 export class AttributeController {
-  async getAllAttributes(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllAttributes(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
       const { attributes, total } = await attributeService.getAllAttributes({
         page: Number(page),
@@ -39,50 +36,64 @@ export class AttributeController {
         );
       }
     } catch (error) {
-      console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getAttributeById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAttributeById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const attribute = await attributeService.getAttributeById(Number(id));
       res.success(attribute, 'Attribute found successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createAttribute(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createAttribute(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreateAttributePayload = req.body;
       const attribute = await attributeService.createAttribute(payload);
       res.created(attribute, 'Attribute created successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateAttribute(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateAttribute(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateAttributePayload = req.body;
-        const attribute = await attributeService.updateAttribute(Number(id), payload);
+      const attribute = await attributeService.updateAttribute(Number(id), payload);
       res.success(attribute, 'Attribute updated successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteAttribute(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteAttribute(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const attribute = await attributeService.deleteAttribute(Number(id));
       res.success(attribute, 'Attribute deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

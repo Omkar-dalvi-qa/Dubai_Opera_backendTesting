@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { UploadService } from './upload.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -8,7 +8,7 @@ export class UploadController {
   /**
    * Upload single image
    */
-  async uploadImage(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async uploadImage(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.file) {
         res.fail('No file uploaded', 400);
@@ -16,11 +16,8 @@ export class UploadController {
       }
 
       const fileData = await uploadService.processUploadedFile(req.file);
-      
-      res.created(
-        fileData,
-        'Image uploaded successfully',
-      );
+
+      res.created(fileData, 'Image uploaded successfully');
     } catch (error) {
       console.log('error in uploadImage ====>', error);
       res.fail((error as Error).message || 'Failed to upload image', 400);
@@ -30,7 +27,11 @@ export class UploadController {
   /**
    * Upload multiple images
    */
-  async uploadMultipleImages(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async uploadMultipleImages(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       if (!req.files || (Array.isArray(req.files) && req.files.length === 0)) {
         res.fail('No files uploaded', 400);
@@ -42,14 +43,10 @@ export class UploadController {
         files.map((file: any) => uploadService.processUploadedFile(file as Express.Multer.File)),
       );
 
-      res.created(
-        uploadedFiles,
-        `${uploadedFiles.length} image(s) uploaded successfully`,
-      );
+      res.created(uploadedFiles, `${uploadedFiles.length} image(s) uploaded successfully`);
     } catch (error) {
       console.log('error in uploadMultipleImages ====>', error);
       res.fail((error as Error).message || 'Failed to upload images', 400);
     }
   }
 }
-

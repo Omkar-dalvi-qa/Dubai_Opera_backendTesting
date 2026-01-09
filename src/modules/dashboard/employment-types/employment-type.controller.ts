@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { EmploymentTypeService } from './employment-type.service';
 import { CreateEmploymentTypePayload, UpdateEmploymentTypePayload } from './employment-type.types';
@@ -7,11 +7,15 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const employmentTypeService = new EmploymentTypeService();
 
 export class EmploymentTypeController {
-  async getAllEmploymentTypes(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllEmploymentTypes(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -24,10 +28,7 @@ export class EmploymentTypeController {
 
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(
-          employmentTypes.data,
-          'Employment types fetched successfully'
-        );
+        res.success(employmentTypes.data, 'Employment types fetched successfully');
       } else {
         res.paginated(
           employmentTypes,
@@ -39,50 +40,56 @@ export class EmploymentTypeController {
       }
     } catch (error) {
       console.log('getAllEmploymentTypes error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getEmploymentTypeById(req: AuthenticatedRequest, res: Response) {
+  async getEmploymentTypeById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
       }
 
-      const employmentType = await employmentTypeService.getEmploymentTypeById(Number(id), organization_id);
+      const employmentType = await employmentTypeService.getEmploymentTypeById(
+        Number(id),
+        organization_id,
+      );
       res.success(employmentType, 'Employment type found successfully');
     } catch (error) {
       console.log('getEmploymentTypeById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createEmploymentType(req: AuthenticatedRequest, res: Response) {
+  async createEmploymentType(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
       }
 
       const employmentTypeData: CreateEmploymentTypePayload = req.body;
-      const employmentType = await employmentTypeService.createEmploymentType(employmentTypeData, organization_id);
+      const employmentType = await employmentTypeService.createEmploymentType(
+        employmentTypeData,
+        organization_id,
+      );
       res.created(employmentType, 'Employment type created successfully');
     } catch (error) {
       console.log('createEmploymentType error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateEmploymentType(req: AuthenticatedRequest, res: Response) {
+  async updateEmploymentType(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -98,26 +105,28 @@ export class EmploymentTypeController {
       res.success(employmentType, 'Employment type updated successfully');
     } catch (error) {
       console.log('updateEmploymentType error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteEmploymentType(req: AuthenticatedRequest, res: Response) {
+  async deleteEmploymentType(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
       }
 
       const { id } = req.params;
-      const employmentType = await employmentTypeService.deleteEmploymentType(Number(id), organization_id);
+      const employmentType = await employmentTypeService.deleteEmploymentType(
+        Number(id),
+        organization_id,
+      );
       res.success(employmentType, 'Employment type deleted successfully');
     } catch (error) {
       console.log('deleteEmploymentType error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

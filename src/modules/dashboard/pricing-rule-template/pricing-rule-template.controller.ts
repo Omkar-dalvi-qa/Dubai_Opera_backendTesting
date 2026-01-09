@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { PricingRuleTemplateService } from './pricing-rule-template.service';
 import {
@@ -11,7 +11,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const pricingRuleTemplateService = new PricingRuleTemplateService();
 
 export class PricingRuleTemplateController {
-  async getAllPricingRuleTemplates(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllPricingRuleTemplates(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         page = 1,
@@ -48,33 +52,45 @@ export class PricingRuleTemplateController {
       }
     } catch (error) {
       console.log('getAllPricingRuleTemplates error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getPricingRuleTemplateById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getPricingRuleTemplateById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const template = await pricingRuleTemplateService.getPricingRuleTemplateById(Number(id));
       res.success(template, 'Pricing rule template found successfully');
     } catch (error) {
       console.log('getPricingRuleTemplateById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createPricingRuleTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createPricingRuleTemplate(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreatePricingRuleTemplatePayload = req.body;
       const template = await pricingRuleTemplateService.createPricingRuleTemplate(payload);
       res.created(template, 'Pricing rule template created successfully');
     } catch (error) {
       console.log('createPricingRuleTemplate error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updatePricingRuleTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updatePricingRuleTemplate(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdatePricingRuleTemplatePayload = req.body;
@@ -85,18 +101,22 @@ export class PricingRuleTemplateController {
       res.success(template, 'Pricing rule template updated successfully');
     } catch (error) {
       console.log('updatePricingRuleTemplate error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deletePricingRuleTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deletePricingRuleTemplate(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const template = await pricingRuleTemplateService.deletePricingRuleTemplate(Number(id));
       res.success(template, 'Pricing rule template deleted successfully');
     } catch (error) {
       console.log('deletePricingRuleTemplate error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -115,7 +135,7 @@ export class PricingRuleTemplateController {
       res.success(result, 'Existing schedules for configurations checked successfully');
     } catch (error) {
       console.log('checkExistingSchedulesForConfigurations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

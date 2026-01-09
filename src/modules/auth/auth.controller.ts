@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 
 import { AuthService } from './auth.service';
 import {
@@ -11,7 +11,7 @@ import {
 const authService = new AuthService();
 
 export class AuthController {
-  async login(req: Request, res: Response): Promise<void> {
+  async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: LoginPayload = req.body;
       const { terminal_code } = req.query;
@@ -19,11 +19,11 @@ export class AuthController {
       res.success(result, 'Login successful');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async forgotPassword(req: Request, res: Response): Promise<void> {
+  async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: ForgotPasswordPayload = req.body;
       const result = await authService.forgotPassword(payload);
@@ -34,7 +34,7 @@ export class AuthController {
     }
   }
 
-  async resetPassword(req: Request, res: Response): Promise<void> {
+  async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: ResetPasswordPayload = req.body;
       const result = await authService.resetPassword(payload);
@@ -52,7 +52,7 @@ export class AuthController {
     }
   }
 
-  async setUserActiveProperties(req: Request, res: Response): Promise<void> {
+  async setUserActiveProperties(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: UserProperty = req.body;
       const token = req.headers.authorization?.split(' ')[1] ?? '';
@@ -64,7 +64,7 @@ export class AuthController {
     }
   }
 
-  async logout(req: Request, res: Response): Promise<void> {
+  async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const token = req.headers.authorization?.split(' ')[1] ?? '';
       const result = await authService.logout(token);

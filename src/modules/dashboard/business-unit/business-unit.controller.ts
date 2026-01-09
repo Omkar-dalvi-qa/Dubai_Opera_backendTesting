@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 
 import { BusinessUnitService } from './business-unit.service';
 import { CreateBusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
@@ -7,7 +7,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const businessUnitService = new BusinessUnitService();
 
 export class BusinessUnitController {
-  async getAllBusinessUnits(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllBusinessUnits(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { businessUnits, total } = await businessUnitService.getAllBusinessUnits(
@@ -29,22 +33,22 @@ export class BusinessUnitController {
       }
     } catch (error) {
       console.log('getAllBusinessUnits error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getBusinessUnitById(req: AuthenticatedRequest, res: Response) {
+  async getBusinessUnitById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
       const businessUnit = await businessUnitService.getBusinessUnitById(Number(id));
       res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
       console.log('getBusinessUnitById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createBusinessUnit(req: AuthenticatedRequest, res: Response) {
+  async createBusinessUnit(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const businessUnitData: CreateBusinessUnitPayload = req.body;
       const organization_id = req.user.data_scope.organization;
@@ -55,11 +59,11 @@ export class BusinessUnitController {
       res.created(businessUnit, 'Business unit created successfully');
     } catch (error) {
       console.log('createBusinessUnit error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateBusinessUnit(req: AuthenticatedRequest, res: Response) {
+  async updateBusinessUnit(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
       const businessUnitData: UpdateBusinessUnitPayload = req.body;
@@ -72,18 +76,18 @@ export class BusinessUnitController {
       res.success(businessUnit, 'Business unit updated successfully');
     } catch (error) {
       console.log('updateBusinessUnit error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteBusinessUnit(req: Request, res: Response) {
+  async deleteBusinessUnit(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
       const businessUnit = await businessUnitService.deleteBusinessUnit(Number(id));
       res.success(businessUnit, 'Business unit deleted successfully');
     } catch (error) {
       console.log('deleteBusinessUnit error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

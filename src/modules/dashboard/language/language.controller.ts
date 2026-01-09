@@ -1,20 +1,22 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { LanguageService } from './language.service';
-import { LanguagePayload, UpdateLanguagePayload, UpdateTranslationPayload, BulkTranslationPayload } from './language.types';
+import {
+  LanguagePayload,
+  UpdateLanguagePayload,
+  UpdateTranslationPayload,
+  BulkTranslationPayload,
+} from './language.types';
 
 const languageService = new LanguageService();
 
 export class LanguageController {
-  async getAllLanguages(req: Request, res: Response): Promise<void> {
+  async getAllLanguages(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
-      const {
-        page = 1,
-        limit,
-        search,
-        is_all,
-        sort = 'created_at:desc',
-        is_limited,
-      } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
 
       const { languages, total } = await languageService.getAllLanguages({
         page: Number(page),
@@ -38,33 +40,33 @@ export class LanguageController {
       }
     } catch (error) {
       console.log('getAllLanguages error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getLanguageById(req: Request, res: Response): Promise<void> {
+  async getLanguageById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const language = await languageService.getLanguageById(Number(id));
       res.success(language, 'Language found successfully');
     } catch (error) {
       console.log('getLanguageById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createLanguage(req: Request, res: Response): Promise<void> {
+  async createLanguage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: LanguagePayload = req.body;
       const language = await languageService.createLanguage(payload);
       res.created(language, 'Language created successfully');
     } catch (error) {
       console.log('createLanguage error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateLanguage(req: Request, res: Response): Promise<void> {
+  async updateLanguage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateLanguagePayload = req.body;
@@ -72,43 +74,42 @@ export class LanguageController {
       res.success(language, 'Language updated successfully');
     } catch (error) {
       console.log('updateLanguage error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteLanguage(req: Request, res: Response): Promise<void> {
+  async deleteLanguage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const language = await languageService.deleteLanguage(Number(id));
       res.success(language, 'Language deleted successfully');
     } catch (error) {
       console.log('deleteLanguage error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getLanguageTranslations(_: Request, res: Response): Promise<void> {
+  async getLanguageTranslations(_: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-
       const translations = await languageService.getLanguageTranslations();
       res.success(translations, 'Language translations fetched successfully');
     } catch (error) {
       console.log('getLanguageTranslations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getAllLanguageTranslations(_: Request, res: Response): Promise<void> {
+  async getAllLanguageTranslations(_: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const translations = await languageService.getAllLanguageTranslations();
       res.success(translations, 'All language translations fetched successfully');
     } catch (error) {
       console.log('getAllLanguageTranslations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async upsertTranslation(req: Request, res: Response): Promise<void> {
+  async upsertTranslation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { language_id, key, value } = req.body;
 
@@ -126,11 +127,11 @@ export class LanguageController {
       res.success(translation, 'Translation saved successfully');
     } catch (error) {
       console.log('upsertTranslation error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateTranslation(req: Request, res: Response): Promise<void> {
+  async updateTranslation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: UpdateTranslationPayload = req.body;
 
@@ -148,15 +149,20 @@ export class LanguageController {
       res.success(translation, 'Translation updated successfully');
     } catch (error) {
       console.log('updateTranslation error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async bulkCreateTranslations(req: Request, res: Response): Promise<void> {
+  async bulkCreateTranslations(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: BulkTranslationPayload = req.body;
 
-      if (!payload.key || !payload.translations || !Array.isArray(payload.translations) || payload.translations.length === 0) {
+      if (
+        !payload.key ||
+        !payload.translations ||
+        !Array.isArray(payload.translations) ||
+        payload.translations.length === 0
+      ) {
         res.fail('key and translations array are required');
         return;
       }
@@ -177,7 +183,7 @@ export class LanguageController {
       res.success(translations, 'Translations created successfully');
     } catch (error) {
       console.log('bulkCreateTranslations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

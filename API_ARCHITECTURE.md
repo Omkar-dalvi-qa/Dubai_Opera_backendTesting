@@ -1,6 +1,7 @@
 # API Architecture Documentation
 
 ## Table of Contents
+
 1. [Overview](#overview)
 2. [Request Standards](#request-standards)
 3. [Response Standards](#response-standards)
@@ -18,6 +19,7 @@
 This API follows a standardized RESTful architecture with consistent request and response formats. The architecture is built on Express.js with TypeScript, ensuring type safety and maintainability.
 
 ### Key Principles
+
 - **Consistency**: All endpoints follow the same request/response patterns
 - **Type Safety**: Full TypeScript support with proper typing
 - **Validation**: Request validation using Joi schemas
@@ -33,12 +35,12 @@ This API follows a standardized RESTful architecture with consistent request and
 
 The API follows RESTful conventions:
 
-| Method | Usage | Example |
-|--------|-------|---------|
-| `GET` | Retrieve resources | `GET /api/v1/users` |
-| `POST` | Create new resources | `POST /api/v1/users` |
-| `PUT` | Update entire resource | `PUT /api/v1/users/:id` |
-| `DELETE` | Delete resources | `DELETE /api/v1/users/:id` |
+| Method   | Usage                  | Example                    |
+| -------- | ---------------------- | -------------------------- |
+| `GET`    | Retrieve resources     | `GET /api/v1/users`        |
+| `POST`   | Create new resources   | `POST /api/v1/users`       |
+| `PUT`    | Update entire resource | `PUT /api/v1/users/:id`    |
+| `DELETE` | Delete resources       | `DELETE /api/v1/users/:id` |
 
 ### Request Headers
 
@@ -50,6 +52,7 @@ Accept: application/json
 ```
 
 For authenticated endpoints:
+
 ```
 Authorization: Bearer <token>
 ```
@@ -68,12 +71,14 @@ Request bodies should be valid JSON objects:
 ### Query Parameters
 
 Query parameters are used for:
+
 - **Pagination**: `page`, `limit`
 - **Filtering**: `search`, `filter`
 - **Sorting**: `sortBy`, `sortOrder`
 - **Flags**: `is_all`, `include_deleted`
 
 **Example:**
+
 ```
 GET /api/v1/users?page=1&limit=10&search=john&sortBy=created_at&sortOrder=desc
 ```
@@ -89,6 +94,7 @@ DELETE /api/v1/users/:id
 ```
 
 **Validation:**
+
 - UUIDs are validated using Joi schemas
 - Parameters are sanitized and validated before reaching controllers
 
@@ -200,18 +206,18 @@ interface ApiResponse<T = unknown> {
 
 ### HTTP Status Codes
 
-| Status Code | Usage | Response Helper |
-|-------------|-------|-----------------|
-| `200` | Success | `res.success()` |
-| `201` | Created | `res.created()` |
-| `204` | No Content | `res.noContent()` |
-| `400` | Bad Request | `res.fail()` |
-| `401` | Unauthorized | `res.fail()` |
-| `403` | Forbidden | `res.fail()` |
-| `404` | Not Found | `res.fail()` |
-| `422` | Validation Error | `res.fail()` |
-| `500` | Internal Server Error | `res.fail()` |
-| `503` | Service Unavailable | `res.fail()` |
+| Status Code | Usage                 | Response Helper   |
+| ----------- | --------------------- | ----------------- |
+| `200`       | Success               | `res.success()`   |
+| `201`       | Created               | `res.created()`   |
+| `204`       | No Content            | `res.noContent()` |
+| `400`       | Bad Request           | `res.fail()`      |
+| `401`       | Unauthorized          | `res.fail()`      |
+| `403`       | Forbidden             | `res.fail()`      |
+| `404`       | Not Found             | `res.fail()`      |
+| `422`       | Validation Error      | `res.fail()`      |
+| `500`       | Internal Server Error | `res.fail()`      |
+| `503`       | Service Unavailable   | `res.fail()`      |
 
 ### Response Helpers
 
@@ -297,6 +303,7 @@ class AppError extends Error {
 ### Error Logging
 
 All errors are logged with:
+
 - Error message and stack trace
 - Request details (method, URL, IP, user agent)
 - Timestamp
@@ -309,6 +316,7 @@ All errors are logged with:
 ### Validation Framework
 
 The API uses **Joi** for request validation with the following features:
+
 - Type conversion
 - Unknown field stripping
 - Custom error messages
@@ -323,7 +331,7 @@ import { validateRequest } from '@/middleware/validateRequest';
 validateRequest({
   body: schema,
   query: schema,
-  params: schema
+  params: schema,
 });
 
 // Validate only body
@@ -460,17 +468,9 @@ import { createUserBodySchema, userIdParamsSchema } from './users.validator';
 const router = Router();
 const usersController = new UsersController();
 
-router.post(
-  '/',
-  validateRequest({ body: createUserBodySchema }),
-  usersController.createUser
-);
+router.post('/', validateRequest({ body: createUserBodySchema }), usersController.createUser);
 
-router.get(
-  '/:id',
-  validateRequest({ params: userIdParamsSchema }),
-  usersController.getUserById
-);
+router.get('/:id', validateRequest({ params: userIdParamsSchema }), usersController.getUserById);
 
 export default router;
 ```
@@ -478,11 +478,11 @@ export default router;
 ### Controller Example
 
 ```typescript
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { UsersService } from './users.service';
 
 export class UsersController {
-  async createUser(req: Request, res: Response): Promise<void> {
+  async createUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userData = req.body;
       const user = await usersService.createUser(userData);
@@ -501,15 +501,13 @@ export class UsersController {
 ### 1. Always Use Validation
 
 ✅ **Good:**
+
 ```typescript
-router.post(
-  '/',
-  validateRequest({ body: createUserBodySchema }),
-  usersController.createUser
-);
+router.post('/', validateRequest({ body: createUserBodySchema }), usersController.createUser);
 ```
 
 ❌ **Bad:**
+
 ```typescript
 router.post('/', usersController.createUser); // No validation
 ```
@@ -517,6 +515,7 @@ router.post('/', usersController.createUser); // No validation
 ### 2. Use Standard Response Helpers
 
 ✅ **Good:**
+
 ```typescript
 res.success(data, 'Operation successful');
 res.created(data, 'Resource created');
@@ -525,6 +524,7 @@ res.fail('Error message', 400);
 ```
 
 ❌ **Bad:**
+
 ```typescript
 res.status(200).json({ data }); // Inconsistent format
 ```
@@ -532,6 +532,7 @@ res.status(200).json({ data }); // Inconsistent format
 ### 3. Handle Errors Properly
 
 ✅ **Good:**
+
 ```typescript
 try {
   const result = await service.doSomething();
@@ -548,6 +549,7 @@ try {
 ### 4. Use TypeScript Types
 
 ✅ **Good:**
+
 ```typescript
 interface CreateUserRequest {
   username: string;
@@ -560,6 +562,7 @@ const userData: CreateUserRequest = req.body;
 ### 5. Follow RESTful Conventions
 
 ✅ **Good:**
+
 - `GET /api/v1/users` - List users
 - `GET /api/v1/users/:id` - Get user
 - `POST /api/v1/users` - Create user
@@ -569,8 +572,9 @@ const userData: CreateUserRequest = req.body;
 ### 6. Use Async/Await with Error Handling
 
 ✅ **Good:**
+
 ```typescript
-async getUserById(req: Request, res: Response): Promise<void> {
+async getUserById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const user = await service.getUserById(req.params.id);
     res.success(user);
@@ -583,12 +587,14 @@ async getUserById(req: Request, res: Response): Promise<void> {
 ### 7. Provide Meaningful Error Messages
 
 ✅ **Good:**
+
 ```typescript
 res.fail('User not found', 404);
 res.fail('Invalid email format', 400);
 ```
 
 ❌ **Bad:**
+
 ```typescript
 res.fail('Error', 400); // Too generic
 ```
@@ -596,6 +602,7 @@ res.fail('Error', 400); // Too generic
 ### 8. Use Pagination for List Endpoints
 
 ✅ **Good:**
+
 ```typescript
 const { page = 1, limit = 10 } = req.query;
 const { data, total } = await service.getAll({ page, limit });
@@ -609,6 +616,7 @@ res.paginated(data, page, limit, total);
 ### Complete Endpoint Example
 
 **Route** (`users.route.ts`):
+
 ```typescript
 import { Router } from 'express';
 import { validateRequest } from '@/middleware/validateRequest';
@@ -618,31 +626,24 @@ import { createUserBodySchema, getAllUsersQuerySchema } from './users.validator'
 const router = Router();
 const usersController = new UsersController();
 
-router.get(
-  '/',
-  validateRequest({ query: getAllUsersQuerySchema }),
-  usersController.getAllUsers
-);
+router.get('/', validateRequest({ query: getAllUsersQuerySchema }), usersController.getAllUsers);
 
-router.post(
-  '/',
-  validateRequest({ body: createUserBodySchema }),
-  usersController.createUser
-);
+router.post('/', validateRequest({ body: createUserBodySchema }), usersController.createUser);
 
 export default router;
 ```
 
 **Controller** (`users.controller.ts`):
+
 ```typescript
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { UsersService } from './users.service';
 
 export class UsersController {
-  async getAllUsers(req: Request, res: Response): Promise<void> {
+  async getAllUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page = 1, limit = 10, search = '' } = req.query;
-      
+
       const { users, total } = await usersService.getAllUsers({
         page: Number(page),
         limit: Number(limit),
@@ -655,7 +656,7 @@ export class UsersController {
     }
   }
 
-  async createUser(req: Request, res: Response): Promise<void> {
+  async createUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userData = req.body;
       const user = await usersService.createUser(userData);
@@ -668,6 +669,7 @@ export class UsersController {
 ```
 
 **Validator** (`users.validator.ts`):
+
 ```typescript
 import Joi from 'joi';
 
@@ -687,10 +689,11 @@ export const createUserBodySchema = Joi.object({
 ### Request/Response Flow
 
 1. **Client Request**
+
    ```
    POST /api/v1/users
    Content-Type: application/json
-   
+
    {
      "username": "john_doe",
      "email": "john@example.com",
@@ -732,6 +735,7 @@ export const createUserBodySchema = Joi.object({
 ## Summary
 
 This API architecture ensures:
+
 - ✅ Consistent request/response formats
 - ✅ Type-safe development with TypeScript
 - ✅ Comprehensive validation
@@ -741,4 +745,3 @@ This API architecture ensures:
 - ✅ Clear documentation
 
 All endpoints should follow these standards to maintain consistency and reliability across the API.
-

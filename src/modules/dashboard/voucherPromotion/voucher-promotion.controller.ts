@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { VoucherPromotionService } from './voucher-promotion.service';
 import {
   CreateVoucherPromotionPayload,
@@ -9,7 +9,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const voucherPromotionService = new VoucherPromotionService();
 
 export class VoucherPromotionController {
-  async getAllVoucherPromotions(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllVoucherPromotions(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         page = 1,
@@ -48,11 +52,15 @@ export class VoucherPromotionController {
         );
       }
     } catch (error: any) {
-      res.fail(error.message || 'Failed to fetch voucher promotions', 500);
+      next(error);
     }
   }
 
-  async getVoucherPromotionById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getVoucherPromotionById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const organizationId = req.user.data_scope.organization;
@@ -64,11 +72,15 @@ export class VoucherPromotionController {
 
       res.success(voucher, 'Voucher promotion fetched successfully');
     } catch (error: any) {
-      res.fail(error.message || 'Failed to fetch voucher promotion', 500);
+      next(error);
     }
   }
 
-  async createVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createVoucherPromotion(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const organizationId = req.user.data_scope.organization;
       const payload = req.body as any;
@@ -107,12 +119,15 @@ export class VoucherPromotionController {
 
       res.success(voucher, 'Voucher promotion created successfully', 201);
     } catch (error: any) {
-      console.log(error);
-      res.fail(error.message || 'Failed to create voucher promotion', 500);
+      next(error);
     }
   }
 
-  async updateVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateVoucherPromotion(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const organizationId = req.user.data_scope.organization;
@@ -147,12 +162,15 @@ export class VoucherPromotionController {
 
       res.success(voucher, 'Voucher promotion updated successfully');
     } catch (error: any) {
-      console.log(error);
-      res.fail(error.message || 'Failed to update voucher promotion', 500);
+      next(error);
     }
   }
 
-  async deleteVoucherPromotion(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteVoucherPromotion(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const organizationId = req.user.data_scope.organization;
@@ -161,8 +179,7 @@ export class VoucherPromotionController {
 
       res.success(null, 'Voucher promotion deleted successfully');
     } catch (error: any) {
-      console.log(error);
-      res.fail(error.message || 'Failed to delete voucher promotion', 500);
+      next(error);
     }
   }
 }

@@ -1,5 +1,5 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { LoyaltyService } from './loyalty.service';
 import {
   CreateTierPayload,
@@ -20,7 +20,11 @@ export class LoyaltyController {
   // DASHBOARD METHODS
   // ============================================
 
-  async getLoyaltyMetrics(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getLoyaltyMetrics(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { start_date, end_date } = req.query;
       const startDate = start_date ? new Date(start_date as string) : undefined;
@@ -30,11 +34,15 @@ export class LoyaltyController {
       res.success(metrics, 'Loyalty metrics fetched successfully');
     } catch (error) {
       console.log('getLoyaltyMetrics error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getRecentActivity(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getRecentActivity(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { limit } = req.query;
       const activityLimit = limit ? Number(limit) : 10;
@@ -42,7 +50,7 @@ export class LoyaltyController {
       res.success(activities, 'Recent activity fetched successfully');
     } catch (error) {
       console.log('getRecentActivity error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -50,39 +58,39 @@ export class LoyaltyController {
   // TIER METHODS
   // ============================================
 
-  async getAllTiers(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTiers(_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const tiers = await loyaltyService.getAllTiers();
       res.success(tiers, 'Tiers fetched successfully');
     } catch (error) {
       console.log('getAllTiers error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTierById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTierById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const tier = await loyaltyService.getTierById(Number(id));
       res.success(tier, 'Tier fetched successfully');
     } catch (error) {
       console.log('getTierById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createTier(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createTier(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: CreateTierPayload = req.body;
       const tier = await loyaltyService.createTier(payload);
       res.created(tier, 'Tier created successfully');
     } catch (error) {
       console.log('createTier error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateTier(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateTier(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateTierPayload = req.body;
@@ -90,18 +98,18 @@ export class LoyaltyController {
       res.success(tier, 'Tier updated successfully');
     } catch (error) {
       console.log('updateTier error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteTier(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteTier(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const result = await loyaltyService.deleteTier(Number(id));
       res.success(result, 'Tier deleted successfully');
     } catch (error) {
       console.log('deleteTier error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -109,7 +117,7 @@ export class LoyaltyController {
   // MEMBER METHODS
   // ============================================
 
-  async getAllMembers(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllMembers(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const query: MembersQuery = {
         page: req.query['page'] ? Number(req.query['page']) : undefined,
@@ -132,22 +140,26 @@ export class LoyaltyController {
       );
     } catch (error) {
       console.log('getAllMembers error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getMemberById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getMemberById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const member = await loyaltyService.getMemberById(Number(id));
       res.success(member, 'Member fetched successfully');
     } catch (error) {
       console.log('getMemberById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async adjustMemberPoints(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async adjustMemberPoints(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: AdjustPointsPayload = req.body;
@@ -155,7 +167,7 @@ export class LoyaltyController {
       res.success(member, 'Points adjusted successfully');
     } catch (error) {
       console.log('adjustMemberPoints error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -163,39 +175,55 @@ export class LoyaltyController {
   // EARN RULE METHODS
   // ============================================
 
-  async getAllEarnRules(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllEarnRules(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const rules = await loyaltyService.getAllEarnRules();
       res.success(rules, 'Earn rules fetched successfully');
     } catch (error) {
       console.log('getAllEarnRules error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getEarnRuleById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getEarnRuleById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const rule = await loyaltyService.getEarnRuleById(Number(id));
       res.success(rule, 'Earn rule fetched successfully');
     } catch (error) {
       console.log('getEarnRuleById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createEarnRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createEarnRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreateEarnRulePayload = req.body;
       const rule = await loyaltyService.createEarnRule(payload);
       res.created(rule, 'Earn rule created successfully');
     } catch (error) {
       console.log('createEarnRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateEarnRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateEarnRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateEarnRulePayload = req.body;
@@ -203,18 +231,22 @@ export class LoyaltyController {
       res.success(rule, 'Earn rule updated successfully');
     } catch (error) {
       console.log('updateEarnRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteEarnRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteEarnRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const result = await loyaltyService.deleteEarnRule(Number(id));
       res.success(result, 'Earn rule deleted successfully');
     } catch (error) {
       console.log('deleteEarnRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -222,17 +254,25 @@ export class LoyaltyController {
   // REDEMPTION RULE METHODS
   // ============================================
 
-  async getAllRedemptionRules(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllRedemptionRules(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const rules = await loyaltyService.getAllRedemptionRules();
       res.success(rules, 'Redemption rules fetched successfully');
     } catch (error) {
       console.log('getAllRedemptionRules error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getRedemptionRuleById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getRedemptionRuleById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const rule = await loyaltyService.getRedemptionRuleById(Number(id));
@@ -243,22 +283,30 @@ export class LoyaltyController {
       }
     } catch (error) {
       console.log('getRedemptionRuleById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createRedemptionRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createRedemptionRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreateRedemptionRulePayload = req.body;
       const rule = await loyaltyService.createRedemptionRule(payload);
       res.created(rule, 'Redemption rule created successfully');
     } catch (error) {
       console.log('createRedemptionRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateRedemptionRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateRedemptionRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateRedemptionRulePayload = req.body;
@@ -266,18 +314,22 @@ export class LoyaltyController {
       res.success(rule, 'Redemption rule updated successfully');
     } catch (error) {
       console.log('updateRedemptionRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteRedemptionRule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteRedemptionRule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const result = await loyaltyService.deleteRedemptionRule(Number(id));
       res.success(result, 'Redemption rule deleted successfully');
     } catch (error) {
       console.log('deleteRedemptionRule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -285,7 +337,11 @@ export class LoyaltyController {
   // POINT LEDGER METHODS
   // ============================================
 
-  async getPointLedger(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getPointLedger(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const query: PointLedgerQuery = {
@@ -306,7 +362,7 @@ export class LoyaltyController {
       );
     } catch (error) {
       console.log('getPointLedger error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

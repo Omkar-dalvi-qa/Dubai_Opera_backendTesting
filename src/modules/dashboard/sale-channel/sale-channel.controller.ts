@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 
 import { SaleChannelService } from './sale-channel.service';
 import { CreateSaleChannelPayload, UpdateSaleChannelPayload } from './sale-channel.types';
@@ -6,7 +6,7 @@ import { CreateSaleChannelPayload, UpdateSaleChannelPayload } from './sale-chann
 const saleChannelService = new SaleChannelService();
 
 export class SaleChannelController {
-  async getAllSaleChannels(req: Request, res: Response): Promise<void> {
+  async getAllSaleChannels(req: Request, res: Response, next: NextFunction): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { saleChannels, total } = await saleChannelService.getAllSaleChannels(req.query);
@@ -25,33 +25,33 @@ export class SaleChannelController {
       }
     } catch (error) {
       console.log('getAllSaleChannels error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getSaleChannelById(req: Request, res: Response) {
+  async getSaleChannelById(req: Request, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
       const saleChannel = await saleChannelService.getSaleChannelById(Number(id));
       res.success(saleChannel, 'Sale channel found successfully');
     } catch (error) {
       console.log('getSaleChannelById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createSaleChannel(req: Request, res: Response) {
+  async createSaleChannel(req: Request, res: Response, next: NextFunction) {
     try {
       const saleChannelData: CreateSaleChannelPayload = req.body;
       const saleChannel = await saleChannelService.createSaleChannel(saleChannelData);
       res.created(saleChannel, 'Sale channel created successfully');
     } catch (error) {
       console.log('createSaleChannel error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateSaleChannel(req: Request, res: Response) {
+  async updateSaleChannel(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
       const saleChannelData: UpdateSaleChannelPayload = req.body;
@@ -59,22 +59,22 @@ export class SaleChannelController {
       res.success(saleChannel, 'Sale channel updated successfully');
     } catch (error) {
       console.log('updateSaleChannel error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteSaleChannel(req: Request, res: Response) {
+  async deleteSaleChannel(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
       const saleChannel = await saleChannelService.deleteSaleChannel(Number(id));
       res.success(saleChannel, 'Sale channel deleted successfully');
     } catch (error) {
       console.log('deleteSaleChannelType error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getSaleChannelsByProductId(req: Request, res: Response) {
+  async getSaleChannelsByProductId(req: Request, res: Response, next: NextFunction) {
     const { product_id } = req.params;
     try {
       if (!product_id) {
@@ -99,7 +99,7 @@ export class SaleChannelController {
       res.success(channels, 'Sale channels fetched successfully');
     } catch (error) {
       console.log('getSaleChannelsByProductId error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

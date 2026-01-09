@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { PrintFormatBuilderService } from './print-format-builder.service';
 import {
   CreatePrintFormatBuilderPayload,
@@ -9,7 +9,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const printFormatBuilderService = new PrintFormatBuilderService();
 
 export class PrintFormatBuilderController {
-  async getAllPrintFormatBuilders(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllPrintFormatBuilders(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'updated_at:desc', is_active } = req.query;
 
@@ -49,11 +53,15 @@ export class PrintFormatBuilderController {
       }
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getPrintFormatBuilderById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getPrintFormatBuilderById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
 
@@ -66,11 +74,15 @@ export class PrintFormatBuilderController {
       res.success(layout, 'Print format builder fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createPrintFormatBuilder(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createPrintFormatBuilder(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreatePrintFormatBuilderPayload = req.body;
       const organizationId = req.user?.data_scope?.organization;
@@ -89,11 +101,15 @@ export class PrintFormatBuilderController {
       res.success(layout, 'Print format builder created successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updatePrintFormatBuilder(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updatePrintFormatBuilder(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdatePrintFormatBuilderPayload = req.body;
@@ -117,11 +133,15 @@ export class PrintFormatBuilderController {
       res.success(layout, 'Print format builder updated successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deletePrintFormatBuilder(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deletePrintFormatBuilder(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
 
@@ -134,11 +154,11 @@ export class PrintFormatBuilderController {
       res.success(null, 'Print format builder deleted successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async exportHtml(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async exportHtml(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params as { id?: string };
 
@@ -157,11 +177,11 @@ export class PrintFormatBuilderController {
       res.success(html, 'HTML export generated successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async exportSdk(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async exportSdk(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params as { id?: string };
 
@@ -180,11 +200,15 @@ export class PrintFormatBuilderController {
       res.success(sdk, 'SDK export generated successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getReservationPrintData(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getReservationPrintData(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { reservation_id } = req.params as { reservation_id?: string };
       // const organizationId = req.user?.data_scope?.organization as string | undefined;
@@ -198,7 +222,7 @@ export class PrintFormatBuilderController {
       res.success(data, 'Reservation print data fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

@@ -6,7 +6,7 @@ import { Request, Response, NextFunction } from 'express';
  * This prevents unhandled promise rejections in async route handlers
  */
 export const asyncHandler = (fn: Function) => {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
 };

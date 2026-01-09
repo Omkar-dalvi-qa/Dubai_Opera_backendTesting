@@ -1,11 +1,15 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { AppService } from './app.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const appService = new AppService();
 
 export class AppController {
-  async getLatestVersionByPlatform(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getLatestVersionByPlatform(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { platform } = req.query;
 
@@ -26,8 +30,7 @@ export class AppController {
       res.success(latestVersion, 'Latest app version fetched successfully');
     } catch (error) {
       console.log('getLatestVersionByPlatform error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import ExcelJS from 'exceljs';
 
 import { SchedulerService } from './scheduler.service';
@@ -15,7 +15,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const schedulerService = new SchedulerService();
 
 export class SchedulerController {
-  async exportSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async exportSchedules(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
       const query: GetSchedulesQuery = {
@@ -30,21 +34,22 @@ export class SchedulerController {
 
       // Fetch capacity records for all schedules
       const scheduleIds = schedules.map((s: any) => s.id);
-      const capacityRecords = scheduleIds.length > 0
-        ? await prisma.schedule_capacity_record.findMany({
-            where: {
-              schedule_id: { in: scheduleIds },
-              is_deleted: false,
-              is_active: true,
-            },
-            select: {
-              schedule_id: true,
-              remaining_capacity: true,
-              sold_capacity: true,
-              total_capacity: true,
-            },
-          })
-        : [];
+      const capacityRecords =
+        scheduleIds.length > 0
+          ? await prisma.schedule_capacity_record.findMany({
+              where: {
+                schedule_id: { in: scheduleIds },
+                is_deleted: false,
+                is_active: true,
+              },
+              select: {
+                schedule_id: true,
+                remaining_capacity: true,
+                sold_capacity: true,
+                total_capacity: true,
+              },
+            })
+          : [];
 
       // Create maps of schedule_id -> capacity values (sum of all ticket classes)
       const remainingCapacityMap = new Map<number, number>();
@@ -54,7 +59,10 @@ export class SchedulerController {
         const currentRemaining = remainingCapacityMap.get(record.schedule_id) || 0;
         const currentSold = soldCapacityMap.get(record.schedule_id) || 0;
         const currentTotal = totalCapacityMap.get(record.schedule_id) || 0;
-        remainingCapacityMap.set(record.schedule_id, currentRemaining + (record.remaining_capacity || 0));
+        remainingCapacityMap.set(
+          record.schedule_id,
+          currentRemaining + (record.remaining_capacity || 0),
+        );
         soldCapacityMap.set(record.schedule_id, currentSold + (record.sold_capacity || 0));
         totalCapacityMap.set(record.schedule_id, currentTotal + (record.total_capacity || 0));
       }
@@ -176,8 +184,7 @@ export class SchedulerController {
           sold_capacity: soldCapacity.toString(),
           total_capacity: totalCapacity.toString(),
           price_card_name: s?.price_card?.name ?? '',
-          is_active:
-            typeof s?.is_active === 'boolean' ? (s.is_active ? 'TRUE' : 'FALSE') : '',
+          is_active: typeof s?.is_active === 'boolean' ? (s.is_active ? 'TRUE' : 'FALSE') : '',
           created_at: s?.created_at ? new Date(s.created_at).toISOString() : '',
           updated_at: s?.updated_at ? new Date(s.updated_at).toISOString() : '',
         };
@@ -205,7 +212,7 @@ export class SchedulerController {
 
       // Add data rows
       for (const row of rows) {
-        const rowData = columnKeys.map((key) => row[key as keyof typeof row] || '');
+        const rowData = columnKeys.map(key => row[key as keyof typeof row] || '');
         worksheet.addRow(rowData);
       }
 
@@ -247,15 +254,11 @@ export class SchedulerController {
       await workbook.xlsx.write(res);
       res.end();
     } catch (error) {
-      console.log('exportSchedules error:', error);
-      res.status(500).json({
-        success: false,
-        message: (error as Error).message || 'Internal server error',
-      });
+      next(error);
     }
   }
 
-  async getSchedules(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getSchedules(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { business_unit_id, sale_channel_id, product_id, date_from, date_to } = req.query;
       const query: GetSchedulesQuery = {
@@ -268,23 +271,29 @@ export class SchedulerController {
       const schedules = await schedulerService.getSchedules(query);
       res.success(schedules, 'Schedules fetched successfully');
     } catch (error) {
-      console.log('getSchedules error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getProductTimeSlots(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getProductTimeSlots(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { productId } = req.params;
     try {
       const timeSlots = await schedulerService.getProductTimeSlots(Number(productId));
       res.success(timeSlots, 'Product time slots fetched successfully');
     } catch (error) {
-      console.log('getProductTimeSlots error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createSchedule(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createSchedule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         business_unit_id,
@@ -310,11 +319,15 @@ export class SchedulerController {
       res.created(result, 'Schedules created successfully');
     } catch (error) {
       console.log('createSchedule error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createScheduleWithConfigurations(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createScheduleWithConfigurations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { business_unit_id, sale_channel_id, product_id, configurations } = req.body;
       const scheduleData: CreateSchedulePayloadWithConfigurations = {
@@ -335,11 +348,15 @@ export class SchedulerController {
       res.created(result, 'Schedules created successfully');
     } catch (error) {
       console.log('createScheduleWithConfigurations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async buildDateRangeConfigurations(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async buildDateRangeConfigurations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         business_unit_id,
@@ -365,11 +382,15 @@ export class SchedulerController {
       res.success(result, 'Date range configurations built successfully');
     } catch (error) {
       console.log('buildDateRangeConfigurations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getProductPriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { productId } = req.params;
       const { sale_channel_id, time_slot_id, date } = req.query;
@@ -388,11 +409,15 @@ export class SchedulerController {
       res.success(result, 'Product price card fetched successfully');
     } catch (error) {
       console.log('getProductPriceCard error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getSchedulePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getSchedulePriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { scheduleId } = req.params;
 
@@ -405,11 +430,15 @@ export class SchedulerController {
       res.success(result, 'Schedule price card fetched successfully');
     } catch (error) {
       console.log('getSchedulePriceCard error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateProductPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateProductPriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { productId } = req.params;
       const { sale_channel_id, price_card_id, time_slot_id, date } = req.body;
@@ -429,11 +458,15 @@ export class SchedulerController {
       res.success(result, 'Product price card updated successfully');
     } catch (error) {
       console.log('updateProductPriceCard error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getSchedulesGrid(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getSchedulesGrid(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { business_unit_id, date, sale_channel_id } = req.query;
       const query: GetSchedulesGridQuery = {
@@ -445,11 +478,15 @@ export class SchedulerController {
       res.success(result, 'Schedules grid fetched successfully');
     } catch (error) {
       console.log('getSchedulesGrid error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getScheduleDates(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getScheduleDates(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { business_unit_id } = req.query;
 
@@ -462,11 +499,15 @@ export class SchedulerController {
       res.success({ dates }, 'Schedule dates fetched successfully');
     } catch (error) {
       console.log('getScheduleDates error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateScheduleStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateScheduleStatus(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { scheduleId } = req.params;
       const {
@@ -526,11 +567,15 @@ export class SchedulerController {
       );
     } catch (error) {
       console.log('updateScheduleStatus error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getScheduleDateRange(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getScheduleDateRange(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { scheduleId } = req.params;
 
@@ -549,17 +594,24 @@ export class SchedulerController {
       res.success(result, 'Schedule date range fetched successfully');
     } catch (error) {
       console.log('getScheduleDateRange error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateSchedulePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateSchedulePriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { scheduleId } = req.params;
-      
+
       // Log the entire request body first
-      console.log('[updateSchedulePriceCard] Full request body:', JSON.stringify(req.body, null, 2));
-      
+      console.log(
+        '[updateSchedulePriceCard] Full request body:',
+        JSON.stringify(req.body, null, 2),
+      );
+
       const {
         price_card_id,
         update_all_for_combination,
@@ -572,8 +624,14 @@ export class SchedulerController {
         excluded_schedule_ids,
       } = req.body;
 
-      console.log('[updateSchedulePriceCard] Extracted excluded_schedule_ids:', excluded_schedule_ids);
-      console.log('[updateSchedulePriceCard] Type of excluded_schedule_ids:', typeof excluded_schedule_ids);
+      console.log(
+        '[updateSchedulePriceCard] Extracted excluded_schedule_ids:',
+        excluded_schedule_ids,
+      );
+      console.log(
+        '[updateSchedulePriceCard] Type of excluded_schedule_ids:',
+        typeof excluded_schedule_ids,
+      );
       console.log('[updateSchedulePriceCard] Is array?', Array.isArray(excluded_schedule_ids));
 
       if (!price_card_id) {
@@ -603,8 +661,14 @@ export class SchedulerController {
           }
         : undefined;
 
-      console.log('[updateSchedulePriceCard] Request body excluded_schedule_ids:', excluded_schedule_ids);
-      console.log('[updateSchedulePriceCard] Options excludedScheduleIds:', options?.excludedScheduleIds);
+      console.log(
+        '[updateSchedulePriceCard] Request body excluded_schedule_ids:',
+        excluded_schedule_ids,
+      );
+      console.log(
+        '[updateSchedulePriceCard] Options excludedScheduleIds:',
+        options?.excludedScheduleIds,
+      );
       console.log('[updateSchedulePriceCard] Full Options:', JSON.stringify(options, null, 2));
 
       const result = await schedulerService.updateSchedulePriceCard(
@@ -620,7 +684,7 @@ export class SchedulerController {
       );
     } catch (error) {
       console.log('updateSchedulePriceCard error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

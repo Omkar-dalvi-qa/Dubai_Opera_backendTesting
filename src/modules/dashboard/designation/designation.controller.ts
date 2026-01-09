@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { DesignationService } from './designation.service';
 import { CreateDesignationPayload, UpdateDesignationPayload } from './designation.types';
@@ -7,11 +7,15 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const designationService = new DesignationService();
 
 export class DesignationController {
-  async getAllDesignations(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllDesignations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -24,10 +28,7 @@ export class DesignationController {
 
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(
-          designations.data,
-          'Designations fetched successfully'
-        );
+        res.success(designations.data, 'Designations fetched successfully');
       } else {
         res.paginated(
           designations,
@@ -39,15 +40,15 @@ export class DesignationController {
       }
     } catch (error) {
       console.log('getAllDesignations error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getDesignationById(req: AuthenticatedRequest, res: Response) {
+  async getDesignationById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -57,32 +58,35 @@ export class DesignationController {
       res.success(designation, 'Designation found successfully');
     } catch (error) {
       console.log('getDesignationById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createDesignation(req: AuthenticatedRequest, res: Response) {
+  async createDesignation(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
       }
 
       const designationData: CreateDesignationPayload = req.body;
-      const designation = await designationService.createDesignation(designationData, organization_id);
+      const designation = await designationService.createDesignation(
+        designationData,
+        organization_id,
+      );
       res.created(designation, 'Designation created successfully');
     } catch (error) {
       console.log('createDesignation error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateDesignation(req: AuthenticatedRequest, res: Response) {
+  async updateDesignation(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -98,14 +102,14 @@ export class DesignationController {
       res.success(designation, 'Designation updated successfully');
     } catch (error) {
       console.log('updateDesignation error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteDesignation(req: AuthenticatedRequest, res: Response) {
+  async deleteDesignation(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const organization_id = req.user?.data_scope?.organization;
-      
+
       if (!organization_id) {
         res.fail('User is not assigned to any organization');
         return;
@@ -116,8 +120,7 @@ export class DesignationController {
       res.success(designation, 'Designation deleted successfully');
     } catch (error) {
       console.log('deleteDesignation error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

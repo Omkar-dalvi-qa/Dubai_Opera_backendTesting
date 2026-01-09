@@ -37,6 +37,7 @@ export interface TimeSlotRangePayload {
     is_active: boolean;
   }[];
   is_active?: boolean;
+  isCopyMode?: boolean;
 }
 
 export type UpdateTimeSlotRangePayload = Partial<TimeSlotRangePayload>;

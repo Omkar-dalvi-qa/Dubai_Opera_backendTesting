@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { PriceCardService } from './price-cards.service';
 import { CreatePriceCardPayload, UpdatePriceCardPayload } from './price-cards.types';
@@ -7,7 +7,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const priceCardService = new PriceCardService();
 
 export class PriceCardController {
-  async getAllPriceCards(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllPriceCards(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         page = 1,
@@ -19,20 +23,23 @@ export class PriceCardController {
         business_unit_id,
       } = req.query;
 
-      console.log('getAllPriceCards',is_limited, typeof is_limited);
+      console.log('getAllPriceCards', is_limited, typeof is_limited);
 
       const isAll = String(is_all).toLowerCase() === 'true';
       const isLimited = String(is_limited).toLowerCase() === 'true';
 
-      const { priceCards, total } = await priceCardService.getAllPriceCards({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: isAll,
-        sort: String(sort),
-        is_limited: isLimited,
-        business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
-      }, req.user);
+      const { priceCards, total } = await priceCardService.getAllPriceCards(
+        {
+          page: Number(page),
+          limit: Number(limit),
+          search: String(search),
+          is_all: isAll,
+          sort: String(sort),
+          is_limited: isLimited,
+          business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+        },
+        req.user,
+      );
 
       if (isAll) {
         res.success(priceCards.data, 'Price cards fetched successfully');
@@ -47,32 +54,47 @@ export class PriceCardController {
       }
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getPriceCardById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getPriceCardById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const priceCard = await priceCardService.getPriceCardById(Number(id));
       res.success(priceCard, 'Price card found successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createPriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createPriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreatePriceCardPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const priceCard = await priceCardService.createPriceCard(payload, organization_id);
-      res.created(priceCard, 'Price card created successfully');
+      res.created(
+        priceCard,
+        payload.isCopyMode ? 'Price card copied successfully' : 'Price card created successfully',
+      );
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updatePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updatePriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdatePriceCardPayload = req.body;
@@ -82,19 +104,26 @@ export class PriceCardController {
         payload,
         organization_id,
       );
-      res.success(priceCard, 'Price card updated successfully');
+      res.success(
+        priceCard,
+        payload.isCopyMode ? 'Price card copied successfully' : 'Price card updated successfully',
+      );
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deletePriceCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deletePriceCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const priceCard = await priceCardService.deletePriceCard(Number(id));
       res.success(priceCard, 'Price card deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { PaymentModeService } from './payment-mode.service';
 import { CreatePaymentModePayload, UpdatePaymentModePayload } from './payment-mode.types';
@@ -7,7 +7,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const paymentModeService = new PaymentModeService();
 
 export class PaymentModeController {
-  async getAllPaymentModes(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllPaymentModes(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const {
         page = 1,
@@ -42,49 +46,64 @@ export class PaymentModeController {
       }
     } catch (error) {
       console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getPaymentModeById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getPaymentModeById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const paymentMode = await paymentModeService.getPaymentModeById(Number(id));
       res.success(paymentMode, 'Payment mode found successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createPaymentMode(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createPaymentMode(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreatePaymentModePayload = req.body;
       const paymentMode = await paymentModeService.createPaymentMode(payload);
       res.created(paymentMode, 'Payment mode created successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updatePaymentMode(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updatePaymentMode(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdatePaymentModePayload = req.body;
       const paymentMode = await paymentModeService.updatePaymentMode(Number(id), payload);
       res.success(paymentMode, 'Payment mode updated successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deletePaymentMode(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deletePaymentMode(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const paymentMode = await paymentModeService.deletePaymentMode(Number(id));
       res.success(paymentMode, 'Payment mode deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
-

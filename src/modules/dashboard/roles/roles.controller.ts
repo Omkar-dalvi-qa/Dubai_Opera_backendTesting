@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 
 import { RolesService } from './roles.service';
 import { RolePayload, UpdateRolePayload } from './roles.types';
@@ -7,7 +7,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const rolesService = new RolesService();
 
 export class RolesController {
-  async getAllRoles(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllRoles(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const {
         page = 1,
@@ -47,22 +47,22 @@ export class RolesController {
       }
     } catch (error) {
       console.log('getAllRoles error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getRoleById(req: Request, res: Response): Promise<void> {
+  async getRoleById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const role = await rolesService.getRoleById(Number(id));
       res.success(role, 'Role found successfully');
     } catch (error) {
       console.log('getRoleById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createRole(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createRole(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const rolePayload: RolePayload = req.body;
       console.log('rolePayload ====>', req.user);
@@ -71,11 +71,11 @@ export class RolesController {
       res.created(role, 'Role created successfully');
     } catch (error) {
       console.log('createRole error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateRole(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateRole(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const rolePayload: UpdateRolePayload = req.body;
@@ -84,11 +84,11 @@ export class RolesController {
       res.success(role, 'Role updated successfully');
     } catch (error) {
       console.log('updateRole error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteRole(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteRole(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
@@ -96,7 +96,7 @@ export class RolesController {
       res.success(role, 'Role deleted successfully');
     } catch (error) {
       console.log('deleteRole error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

@@ -1,11 +1,11 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { VoucherPromotionService } from './voucher-promotion.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const voucherPromotionService = new VoucherPromotionService();
 
 export class VoucherPromotionController {
-  async getOffers(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getOffers(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
 
@@ -18,11 +18,11 @@ export class VoucherPromotionController {
 
       res.success(groupedOffers, 'Offers fetched successfully');
     } catch (error: any) {
-      res.fail(error.message || 'Failed to fetch offers', 500);
+      next(error);
     }
   }
 
-  async applyVoucher(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async applyVoucher(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
 
@@ -38,11 +38,11 @@ export class VoucherPromotionController {
 
       res.success(result, result.message);
     } catch (error: any) {
-      res.fail(error.message || 'Failed to apply voucher', 500);
+      next(error);
     }
   }
 
-  async removeVoucher(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async removeVoucher(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
 
@@ -55,7 +55,7 @@ export class VoucherPromotionController {
 
       res.success(result, result.message);
     } catch (error: any) {
-      res.fail(error.message || 'Failed to remove voucher', 500);
+      next(error);
     }
   }
 }

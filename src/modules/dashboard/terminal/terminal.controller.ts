@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { TerminalService } from './terminal.service';
 import {
   UpdateTerminalPayload,
@@ -16,7 +16,11 @@ export class TerminalController {
   // TERMINAL CRUD OPERATIONS
   // ============================================
 
-  async getAllTerminals(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTerminals(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { terminals, total } = await terminalService.getAllTerminals(req.query, req.user!);
@@ -35,33 +39,41 @@ export class TerminalController {
       }
     } catch (error) {
       console.log('getAllTerminals error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTerminalById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTerminalById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { id } = req.params;
     try {
       const terminal = await terminalService.getTerminalById(Number(id));
       res.success(terminal, 'Terminal found successfully');
     } catch (error) {
       console.log('getTerminalById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  // async createTerminal(req: AuthenticatedRequest, res: Response): Promise<void> {
+  // async createTerminal(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   //   try {
   //     const terminalData: CreateTerminalPayload = req.body;
   //     const terminal = await terminalService.createTerminal(terminalData);
   //     res.created(terminal, 'Terminal created successfully');
   //   } catch (error) {
   //     console.log('createTerminal error:', error);
-  //     res.fail((error as Error).message || 'Internal server error');
+  //     next(error);
   //   }
   // }
 
-  async updateTerminal(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateTerminal(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const terminalData: UpdateTerminalPayload = req.body;
@@ -69,18 +81,22 @@ export class TerminalController {
       res.success(terminal, 'Terminal updated successfully');
     } catch (error) {
       console.log('updateTerminal error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteTerminal(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteTerminal(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const terminal = await terminalService.deleteTerminal(Number(id));
       res.success(terminal, 'Terminal deleted successfully');
     } catch (error) {
       console.log('deleteTerminal error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -88,7 +104,11 @@ export class TerminalController {
   // TERMINAL DEVICE CRUD OPERATIONS
   // ============================================
 
-  async getAllTerminalDevices(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTerminalDevices(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { terminalDevices, total } = await terminalService.getAllTerminalDevices(req.query);
@@ -107,33 +127,45 @@ export class TerminalController {
       }
     } catch (error) {
       console.log('getAllTerminalDevices error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTerminalDeviceById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTerminalDeviceById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { id } = req.params;
     try {
       const terminalDevice = await terminalService.getTerminalDeviceById(Number(id));
       res.success(terminalDevice, 'Terminal device found successfully');
     } catch (error) {
       console.log('getTerminalDeviceById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createTerminalDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createTerminalDevice(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const terminalDeviceData: CreateTerminalDevicePayload = req.body;
       const terminalDevice = await terminalService.createTerminalDevice(terminalDeviceData);
       res.created(terminalDevice, 'Terminal device created successfully');
     } catch (error) {
       console.log('createTerminalDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateTerminalDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateTerminalDevice(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const terminalDeviceData: UpdateTerminalDevicePayload = req.body;
@@ -144,18 +176,22 @@ export class TerminalController {
       res.success(terminalDevice, 'Terminal device updated successfully');
     } catch (error) {
       console.log('updateTerminalDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteTerminalDevice(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteTerminalDevice(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const result = await terminalService.deleteTerminalDevice(Number(id));
       res.success(result, 'Terminal device deleted successfully');
     } catch (error) {
       console.log('deleteTerminalDevice error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
@@ -163,7 +199,11 @@ export class TerminalController {
   // TERMINAL COMMAND CRUD OPERATIONS
   // ============================================
 
-  async getAllTerminalCommands(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTerminalCommands(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
       const { terminalCommands, total } = await terminalService.getAllTerminalCommands(req.query);
@@ -182,33 +222,45 @@ export class TerminalController {
       }
     } catch (error) {
       console.log('getAllTerminalCommands error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getTerminalCommandById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getTerminalCommandById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     const { id } = req.params;
     try {
       const terminalCommand = await terminalService.getTerminalCommandById(Number(id));
       res.success(terminalCommand, 'Terminal command found successfully');
     } catch (error) {
       console.log('getTerminalCommandById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createTerminalCommand(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createTerminalCommand(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const terminalCommandData: CreateTerminalCommandPayload = req.body;
       const terminalCommand = await terminalService.createTerminalCommand(terminalCommandData);
       res.created(terminalCommand, 'Terminal command created successfully');
     } catch (error) {
       console.log('createTerminalCommand error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateTerminalCommand(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateTerminalCommand(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const terminalCommandData: UpdateTerminalCommandPayload = req.body;
@@ -219,18 +271,22 @@ export class TerminalController {
       res.success(terminalCommand, 'Terminal command updated successfully');
     } catch (error) {
       console.log('updateTerminalCommand error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteTerminalCommand(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteTerminalCommand(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const result = await terminalService.deleteTerminalCommand(Number(id));
       res.success(result, 'Terminal command deleted successfully');
     } catch (error) {
       console.log('deleteTerminalCommand error:', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

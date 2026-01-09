@@ -119,6 +119,9 @@ export const createPriceCardBodySchema = Joi.object({
     'number.positive': 'business_unit_id must be positive',
     'any.required': 'business_unit_id is required',
   }),
+  isCopyMode: Joi.boolean().optional().messages({
+    'boolean.base': 'isCopyMode must be a boolean',
+  }),
 }).options({ abortEarly: false });
 
 export const updatePriceCardBodySchema = Joi.object({
@@ -141,5 +144,8 @@ export const updatePriceCardBodySchema = Joi.object({
     'number.base': 'business_unit_id must be a number',
     'number.integer': 'business_unit_id must be an integer',
     'number.positive': 'business_unit_id must be positive',
+  }),
+  isCopyMode: Joi.boolean().optional().messages({
+    'boolean.base': 'isCopyMode must be a boolean',
   }),
 }).options({ abortEarly: false });

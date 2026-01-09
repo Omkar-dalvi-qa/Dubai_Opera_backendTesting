@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 
 import { AddonService } from './addons.service';
 import { CreateAddonPayload, UpdateAddonPayload } from './addons.types';
@@ -7,7 +7,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const addonService = new AddonService();
 
 export class AddonController {
-  async getAllAddons(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllAddons(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited } = req.query;
 
@@ -32,49 +36,64 @@ export class AddonController {
         );
       }
     } catch (error) {
-      console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getAddonById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAddonById(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const addon = await addonService.getAddonById(Number(id));
       res.success(addon, 'Addon found successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async createAddon(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async createAddon(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload: CreateAddonPayload = req.body;
       const addon = await addonService.createAddon(payload);
       res.created(addon, 'Addon created successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async updateAddon(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async updateAddon(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const payload: UpdateAddonPayload = req.body;
       const addon = await addonService.updateAddon(Number(id), payload);
       res.success(addon, 'Addon updated successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async deleteAddon(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async deleteAddon(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { id } = req.params;
       const addon = await addonService.deleteAddon(Number(id));
       res.success(addon, 'Addon deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }

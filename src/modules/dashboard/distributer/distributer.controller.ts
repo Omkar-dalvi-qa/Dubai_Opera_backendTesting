@@ -7,7 +7,7 @@ import type { DistributorPayload } from './distributer.types';
 const distributerService = new DistributerService();
 
 export class DistributerController {
-  async getAll(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAll(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page = 1, limit = 10 } = req.query;
       const { data, total } = await distributerService.getAll(req.query);
@@ -41,48 +41,48 @@ export class DistributerController {
         );
       }
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async getById(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const distributor = await distributerService.getById(Number(id));
       res.success(distributor, 'Distributer fetched successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async create(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: DistributorPayload = req.body;
       const distributor = await distributerService.create(payload);
       res.created(distributor, 'Distributer created successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async update(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async update(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const payload: DistributorPayload = req.body;
       const distributor = await distributerService.update(Number(id), payload);
       res.success(distributor, 'Distributer updated successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 
-  async delete(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async delete(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
       const distributor = await distributerService.delete(Number(id));
       res.success(distributor, 'Distributer deleted successfully');
     } catch (error) {
-      res.fail((error as Error).message || 'Internal server error');
+      next(error);
     }
   }
 }
