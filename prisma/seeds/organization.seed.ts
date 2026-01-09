@@ -18,7 +18,6 @@ export async function seedOrganization(
     currency_id,
     timezone_id,
     phone_primary: '971500000001',
-    phone_country_code: "+91",
     email_primary: 'info@defaultorg.com',
     address_line1: 'Downtown Boulevard',
     phone_country_code: '971',
