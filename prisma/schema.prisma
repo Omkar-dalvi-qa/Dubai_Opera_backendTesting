@@ -2094,8 +2094,6 @@ model booking_record {
   voucher_code String?
   voucher_name String?
   voucher_type String?
-  discount_type String?
-  discount_code String?
   offer_applied Boolean @default(false)
   offer_discount_amount Decimal? @db.Decimal(10, 2)
 
