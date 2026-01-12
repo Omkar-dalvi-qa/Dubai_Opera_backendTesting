@@ -1986,6 +1986,175 @@ model reservation_item_addons {
   @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
 }
 
+model booking_record {
+  id Int @id @default(autoincrement())
+
+  // Source references
+  reservation_id Int
+  transaction_id Int?
+
+  // Organization hierarchy
+  organization_id Int
+  organization_name String?
+  business_unit_id Int?
+  business_unit_name String?
+  location_id Int?
+  location_name String?
+  sub_location_id Int?
+  sub_location_name String?
+
+  // Customer information (denormalized)
+  customer_id Int?
+  customer_name String?
+  customer_email String?
+  customer_phone String?
+
+  // User and terminal information
+  user_id Int?
+  user_name String?
+  user_email String?
+  user_username String?
+  terminal_id Int?
+  terminal_name String?
+  terminal_code String?
+  terminal_type String?
+
+  // Product information (arrays for multiple products)
+  product_ids Int[]
+  product_names String[]
+  product_skus String[]
+  product_types String[]
+  product_categories String[]
+
+  // Schedule information (arrays)
+  schedule_ids Int[]
+  schedule_dates DateTime[]
+  schedule_days_of_week String[]
+  schedule_start_times DateTime[]
+  schedule_end_times DateTime[]
+
+  // Ticket class and type information (arrays)
+  ticket_class_ids Int[]
+  ticket_class_names String[]
+  ticket_type_ids Int[]
+  ticket_type_names String[]
+
+  // Seat information (arrays - if applicable)
+  seat_ids Int[]
+  seat_names String[]
+  seat_numbers String[]
+
+  // Pricing information
+  sub_total Decimal @default(0) @db.Decimal(10, 2)
+  tax_amount Decimal @default(0) @db.Decimal(10, 2)
+  discount_amount Decimal @default(0) @db.Decimal(10, 2)
+  addon_amount Decimal @default(0) @db.Decimal(10, 2)
+  grand_total Decimal @default(0) @db.Decimal(10, 2)
+
+  // Item-level pricing (arrays)
+  item_quantities Int[]
+  item_unit_prices Decimal[] @db.Decimal(10, 2)
+  item_total_prices Decimal[] @db.Decimal(10, 2)
+  item_addon_amounts Decimal[] @db.Decimal(10, 2)
+  item_tax_amounts Decimal[] @db.Decimal(10, 2)
+
+  // Addon information (arrays)
+  addon_ids Int[]
+  addon_names String[]
+  addon_quantities Int[]
+  addon_unit_prices Decimal[] @db.Decimal(10, 2)
+  addon_total_prices Decimal[] @db.Decimal(10, 2)
+
+  // Tax information (arrays)
+  tax_type_ids Int[]
+  tax_type_names String[]
+  tax_natures String[]
+  tax_values Decimal[] @db.Decimal(10, 2)
+  tax_amounts Decimal[] @db.Decimal(10, 2)
+
+  // Payment information
+  payment_mode_id Int?
+  payment_mode_name String?
+  payment_mode_code String?
+  payment_status String?
+  payment_date DateTime?
+  payment_reference_numbers String[]
+  payment_amounts Decimal[] @db.Decimal(10, 2)
+  payment_gateway_names String[]
+  payment_gateway_transaction_ids String[]
+
+  // Currency information
+  currency_id Int?
+  currency_name String?
+  currency_code String?
+  currency_symbol String?
+
+  // Voucher/Offer information
+  voucher_id Int?
+  voucher_code String?
+  voucher_name String?
+  voucher_type String?
+  discount_type String?
+  discount_code String?
+  offer_applied Boolean @default(false)
+  offer_discount_amount Decimal? @db.Decimal(10, 2)
+
+  // Source and distributor
+  source String?
+  external_distributor_id Int?
+  external_distributor_name String?
+
+  // Sale channel
+  sale_channel_id Int?
+  sale_channel_name String?
+  sale_channel_code String?
+
+  // Price card information
+  price_card_id Int?
+  price_card_name String?
+
+  // Booking dates and times
+  booking_date DateTime @default(now())
+  booking_created_at DateTime @default(now())
+  booking_updated_at DateTime @updatedAt
+  reservation_expires_at DateTime?
+  reservation_hold_count Int @default(0)
+
+  // Status information
+  reservation_status String?
+  booking_status String? // CONVERTED, CANCELLED, etc.
+  is_tax_exclusive Boolean @default(false)
+
+  // Quantity totals
+  total_quantity Int @default(0)
+  total_tickets Int @default(0)
+
+  // Metadata
+  meta Json?
+
+  // Standard flags
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  // Indexes for reporting
+  @@index([reservation_id])
+  @@index([transaction_id])
+  @@index([organization_id])
+  @@index([business_unit_id])
+  @@index([location_id])
+  @@index([sub_location_id])
+  @@index([customer_id])
+  @@index([user_id])
+  @@index([terminal_id])
+  @@index([booking_date])
+  @@index([payment_date])
+  @@index([booking_status])
+  @@index([payment_status])
+  @@index([sale_channel_id])
+  @@index([voucher_code])
+  @@index([booking_created_at])
+}
+
 model print_format_builder {
   id              Int          @id @default(autoincrement())
   name            String
@@ -2239,7 +2408,6 @@ model event_rule {
   is_deleted         Boolean  @default(false)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
-
   access_calendars access_calendar[]
 }
 
@@ -2257,13 +2425,11 @@ enum terminal_status {
   REJECTED
   APPROVED
 }
-
 model terminal {
   id Int @id @default(autoincrement())
 
   business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-
   location_id Int?
   location    location? @relation(fields: [location_id], references: [id])
 
@@ -2307,21 +2473,15 @@ model terminal_device {
   id          Int      @id @default(autoincrement())
   terminal_id Int
   terminal    terminal @relation(fields: [terminal_id], references: [id])
-
   device_id Int
   device    device @relation(fields: [device_id], references: [id])
-
   device_code   String  @unique // Internal asset code
   serial_number String? @unique
-
   ip_address  String?
   mac_address String?
-
   firmware_version String?
   driver_version   String?
-
   status DeviceStatus @default(ACTIVE)
-
   installation_date DateTime?
   purchase_date     DateTime?
   warranty_expiry   DateTime?
@@ -2353,13 +2513,10 @@ model terminal_commands {
 
   terminal_id Int
   terminal    terminal @relation(fields: [terminal_id], references: [id])
-
   command_type    CommandType
   command_payload Json?
-
   status    CommandStatus @default(PENDING)
   logged_at DateTime      @default(now())
-
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 }
@@ -2406,20 +2563,15 @@ model device {
 
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
-
   device_category DeviceCategory
   device_type     DeviceType
   connection_type DeviceConnectionType
-
   manufacturer String
   model        String
-
   name        String
   description String? @db.Text
   is_portable Boolean @default(false)
-
   specifications Json?
-
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
@@ -2432,7 +2584,7 @@ model device {
 
 model print_template {
   id                Int      @id @default(autoincrement())
-  template_type     String
+  template_type     String   
   name              String
   device_type       String
   printer_device_id String?
@@ -2465,7 +2617,6 @@ model print_layout_element {
   is_deleted    Boolean  @default(false)
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
-
   print_template print_template @relation(fields: [template_id], references: [id])
 }
 

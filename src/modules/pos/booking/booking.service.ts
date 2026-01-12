@@ -1052,7 +1052,7 @@ export class BookingService {
                     addon_id: addon.id,
                   },
                 },
-                update:{
+                update: {
                   reservation_id: final_reservation_id,
                   reservation_item_id: reservationItem.id,
                   addon_id: addon.id,
@@ -1060,7 +1060,7 @@ export class BookingService {
                   quantity: addon.quantity,
                   total_price: addon.price * addon.quantity,
                 },
-                create:{
+                create: {
                   reservation_id: final_reservation_id,
                   reservation_item_id: reservationItem.id,
                   addon_id: addon.id,
@@ -1068,7 +1068,7 @@ export class BookingService {
                   quantity: addon.quantity,
                   total_price: addon.price * addon.quantity,
                   product_id: item.product_id,
-                }
+                },
               });
             }
           }
@@ -1398,7 +1398,395 @@ export class BookingService {
       },
     });
 
+    // Create booking record
+    await this.createBookingRecord(transaction.id, reservationId);
+
     return transaction;
+  }
+
+  /**
+   * Create a denormalized booking record for reporting purposes
+   * This function aggregates all reservation and transaction data into a single table
+   * to avoid joins when generating reports
+   */
+  async createBookingRecord(transactionId: number, reservationId: number): Promise<void> {
+    try {
+      // Fetch transaction with all related data
+      const transaction = await prisma.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false },
+        include: {
+          reservation: {
+            include: {
+              reservation_items: {
+                where: { is_deleted: false, is_active: true },
+                include: {
+                  product: {
+                    include: {
+                      category: true,
+                    },
+                  },
+                  schedule: {
+                    include: {
+                      product_time_slot: {
+                        include: {
+                          time_slot_range: true,
+                        },
+                      },
+                      price_card: true,
+                      sale_channel: true,
+                    },
+                  },
+                  ticket_class: true,
+                  ticket_type: true,
+                  reservationItemTaxes: {
+                    where: { is_deleted: false },
+                    include: {
+                      tax_type: true,
+                    },
+                  },
+                  reservationItemAddons: {
+                    where: { is_deleted: false },
+                    include: {
+                      addon: true,
+                      product: true,
+                    },
+                  },
+                },
+              },
+              external_distributor: true,
+              offers_logs: {
+                where: { is_deleted: false },
+                include: {
+                  voucher: true,
+                },
+              },
+            },
+          },
+          customer: true,
+          user: true,
+          terminal: true,
+          payment_mode: true,
+          currency: true,
+          payments: {
+            where: { is_deleted: false },
+          },
+        },
+      });
+
+      if (!transaction || !transaction.reservation) {
+        throw new Error('Transaction or reservation not found');
+      }
+
+      const reservation = transaction.reservation;
+      const reservationItems = reservation.reservation_items || [];
+
+      // Get organization from user
+      const organizationId = transaction.user?.organization_id || 0;
+      const organization = await prisma.organization.findFirst({
+        where: { id: organizationId, is_deleted: false },
+        select: { name: true },
+      });
+      const organizationName = organization?.name || null;
+
+      // Get business unit, location, and sub location from terminal or fetch separately
+      let businessUnitId: number | null = null;
+      let locationId: number | null = null;
+      let subLocationId: number | null = null;
+      let businessUnitName: string | null = null;
+      let locationName: string | null = null;
+      let subLocationName: string | null = null;
+
+      // Try to get from terminal first
+      if (transaction.terminal_id) {
+        const terminal = await prisma.terminal.findFirst({
+          where: { id: transaction.terminal_id, is_deleted: false },
+          include: {
+            business_unit: true,
+            location: true,
+            sub_location: true,
+          },
+        });
+        if (terminal) {
+          businessUnitId = terminal.business_unit_id || null;
+          locationId = terminal.location_id || null;
+          subLocationId = terminal.sub_location_id || null;
+          businessUnitName = terminal.business_unit?.name || null;
+          locationName = terminal.location?.name || null;
+          subLocationName = terminal.sub_location?.name || null;
+        }
+      }
+
+      // If not found from terminal, try to get from reservation items' product distribution
+      if (!businessUnitId && reservationItems.length > 0) {
+        const firstProduct = reservationItems[0].product;
+        if (firstProduct) {
+          businessUnitId = firstProduct.business_unit_id || null;
+          locationId = firstProduct.location_id || null;
+          subLocationId = firstProduct.sub_location_id || null;
+
+          if (businessUnitId) {
+            const bu = await prisma.business_unit.findFirst({
+              where: { id: businessUnitId, is_deleted: false },
+              select: { name: true },
+            });
+            businessUnitName = bu?.name || null;
+          }
+          if (locationId) {
+            const loc = await prisma.location.findFirst({
+              where: { id: locationId, is_deleted: false },
+              select: { name: true },
+            });
+            locationName = loc?.name || null;
+          }
+          if (subLocationId) {
+            const subLoc = await prisma.sub_location.findFirst({
+              where: { id: subLocationId, is_deleted: false },
+              select: { name: true },
+            });
+            subLocationName = subLoc?.name || null;
+          }
+        }
+      }
+
+      // Extract arrays for products
+      const productIds: number[] = [];
+      const productNames: string[] = [];
+      const productSkus: string[] = [];
+      const productTypes: string[] = [];
+      const productCategories: string[] = [];
+
+      // Extract arrays for schedules
+      const scheduleIds: number[] = [];
+      const scheduleDates: Date[] = [];
+      const scheduleDaysOfWeek: string[] = [];
+      const scheduleStartTimes: Date[] = [];
+      const scheduleEndTimes: Date[] = [];
+
+      // Extract arrays for ticket classes and types
+      const ticketClassIds: number[] = [];
+      const ticketClassNames: string[] = [];
+      const ticketTypeIds: number[] = [];
+      const ticketTypeNames: string[] = [];
+
+      // Extract arrays for item-level data
+      const itemQuantities: number[] = [];
+      const itemUnitPrices: any[] = [];
+      const itemTotalPrices: any[] = [];
+      const itemAddonAmounts: any[] = [];
+      const itemTaxAmounts: any[] = [];
+
+      // Extract arrays for addons
+      const addonIds: number[] = [];
+      const addonNames: string[] = [];
+      const addonQuantities: number[] = [];
+      const addonUnitPrices: any[] = [];
+      const addonTotalPrices: any[] = [];
+
+      // Extract arrays for taxes
+      const taxTypeIds: number[] = [];
+      const taxTypeNames: string[] = [];
+      const taxNatures: string[] = [];
+      const taxValues: any[] = [];
+      const taxAmounts: any[] = [];
+
+      // Process reservation items
+      for (const item of reservationItems) {
+        // Product data
+        if (item.product) {
+          productIds.push(item.product.id);
+          productNames.push(item.product.name);
+          productSkus.push(item.product.sku);
+          productTypes.push(item.product.product_type);
+          productCategories.push(item.product.category?.name || '');
+        }
+
+        // Schedule data
+        if (item.schedule) {
+          scheduleIds.push(item.schedule.id);
+          scheduleDates.push(item.schedule.date);
+          scheduleDaysOfWeek.push(item.schedule.days_of_week || '');
+          if (item.date) scheduleStartTimes.push(item.date);
+          if (item.end_time) scheduleEndTimes.push(item.end_time);
+        }
+
+        // Ticket class and type
+        if (item.ticket_class) {
+          ticketClassIds.push(item.ticket_class.id);
+          ticketClassNames.push(item.ticket_class.name);
+        }
+        if (item.ticket_type) {
+          ticketTypeIds.push(item.ticket_type.id);
+          ticketTypeNames.push(item.ticket_type.name);
+        }
+
+        // Item-level pricing
+        itemQuantities.push(item.quantity);
+        itemUnitPrices.push(item.unit_price);
+        itemTotalPrices.push(item.total_price || 0);
+        itemAddonAmounts.push(item.addon_amount || 0);
+        itemTaxAmounts.push(item.tax_amount || 0);
+
+        // Addons
+        for (const addonItem of item.reservationItemAddons || []) {
+          if (addonItem.addon) {
+            addonIds.push(addonItem.addon.id);
+            addonNames.push(addonItem.addon.name);
+            addonQuantities.push(addonItem.quantity);
+            addonUnitPrices.push(addonItem.unit_price || addonItem.addon.price || 0);
+            addonTotalPrices.push(addonItem.total_price || 0);
+          }
+        }
+
+        // Taxes
+        for (const taxItem of item.reservationItemTaxes || []) {
+          if (taxItem.tax_type) {
+            taxTypeIds.push(taxItem.tax_type.id);
+            taxTypeNames.push(taxItem.tax_type.name);
+            taxNatures.push(taxItem.tax_nature || '');
+            taxValues.push(taxItem.tax_value || 0);
+            taxAmounts.push(taxItem.tax_amount || 0);
+          }
+        }
+      }
+
+      // Payment information
+      const paymentReferenceNumbers: string[] = [];
+      const paymentAmounts: any[] = [];
+      const paymentGatewayNames: string[] = [];
+      const paymentGatewayTransactionIds: string[] = [];
+
+      for (const payment of transaction.payments || []) {
+        if (payment.reference_number) {
+          paymentReferenceNumbers.push(payment.reference_number);
+        }
+        paymentAmounts.push(payment.amount || 0);
+        if (payment.gateway_name) {
+          paymentGatewayNames.push(payment.gateway_name);
+        }
+        if (payment.gateway_transaction_id) {
+          paymentGatewayTransactionIds.push(payment.gateway_transaction_id);
+        }
+      }
+
+      // Voucher/Offer information
+      const offerLog = reservation.offers_logs?.[0];
+      const voucher = offerLog?.voucher;
+
+      // Calculate total quantity
+      const totalQuantity = itemQuantities.reduce((sum, qty) => sum + qty, 0);
+      const totalTickets = totalQuantity; // Assuming 1 ticket per quantity
+
+      // Create booking record
+      await prisma.booking_record.create({
+        data: {
+          reservation_id: reservationId,
+          transaction_id: transactionId,
+          organization_id: organizationId,
+          organization_name: organizationName,
+          business_unit_id: businessUnitId,
+          business_unit_name: businessUnitName,
+          location_id: locationId,
+          location_name: locationName,
+          sub_location_id: subLocationId,
+          sub_location_name: subLocationName,
+          customer_id: transaction.customer_id,
+          customer_name: transaction.customer?.name || reservation.customer_name || null,
+          customer_email: transaction.customer?.email || reservation.email || null,
+          customer_phone: transaction.customer?.phone || reservation.phone || null,
+          user_id: transaction.user_id,
+          user_name: transaction.user?.first_name
+            ? `${transaction.user.first_name} ${transaction.user.last_name || ''}`.trim()
+            : transaction.user?.username || null,
+          user_email: transaction.user?.email || null,
+          user_username: transaction.user?.username || null,
+          terminal_id: transaction.terminal_id,
+          terminal_name: transaction.terminal?.name || null,
+          terminal_code: transaction.terminal?.code || null,
+          terminal_type: transaction.terminal?.terminal_type || null,
+          product_ids: productIds,
+          product_names: productNames,
+          product_skus: productSkus,
+          product_types: productTypes,
+          product_categories: productCategories,
+          schedule_ids: scheduleIds,
+          schedule_dates: scheduleDates,
+          schedule_days_of_week: scheduleDaysOfWeek,
+          schedule_start_times: scheduleStartTimes,
+          schedule_end_times: scheduleEndTimes,
+          ticket_class_ids: ticketClassIds,
+          ticket_class_names: ticketClassNames,
+          ticket_type_ids: ticketTypeIds,
+          ticket_type_names: ticketTypeNames,
+          seat_ids: [], // TODO: Add seat information if applicable
+          seat_names: [],
+          seat_numbers: [],
+          sub_total: transaction.sub_total,
+          tax_amount: transaction.tax_amount,
+          discount_amount: transaction.discount_amount,
+          addon_amount: reservation.addon_amount || 0,
+          grand_total: transaction.grand_total,
+          item_quantities: itemQuantities,
+          item_unit_prices: itemUnitPrices,
+          item_total_prices: itemTotalPrices,
+          item_addon_amounts: itemAddonAmounts,
+          item_tax_amounts: itemTaxAmounts,
+          addon_ids: addonIds,
+          addon_names: addonNames,
+          addon_quantities: addonQuantities,
+          addon_unit_prices: addonUnitPrices,
+          addon_total_prices: addonTotalPrices,
+          tax_type_ids: taxTypeIds,
+          tax_type_names: taxTypeNames,
+          tax_natures: taxNatures,
+          tax_values: taxValues,
+          tax_amounts: taxAmounts,
+          payment_mode_id: transaction.payment_mode_id,
+          payment_mode_name: transaction.payment_mode?.name || null,
+          payment_mode_code: transaction.payment_mode?.code || null,
+          payment_status: transaction.payment_status || null,
+          payment_date: transaction.payment_date,
+          payment_reference_numbers: paymentReferenceNumbers,
+          payment_amounts: paymentAmounts,
+          payment_gateway_names: paymentGatewayNames,
+          payment_gateway_transaction_ids: paymentGatewayTransactionIds,
+          currency_id: transaction.currency_id,
+          currency_name: transaction.currency?.name || null,
+          currency_code: transaction.currency?.code || null,
+          currency_symbol: transaction.currency?.symbol || null,
+          voucher_id: voucher?.id || null,
+          voucher_code: voucher?.code || null,
+          voucher_name: voucher?.name || null,
+          voucher_type: voucher?.voucher_type || null,
+          discount_type: reservation.discount_type || null,
+          discount_code: reservation.discount_code || null,
+          offer_applied: !!offerLog,
+          offer_discount_amount: offerLog?.discount_amount || null,
+          source: reservation.source || null,
+          external_distributor_id: reservation.external_distributor_id,
+          external_distributor_name: reservation.external_distributor?.name || null,
+          sale_channel_id: reservationItems[0]?.schedule?.sale_channel_id || null,
+          sale_channel_name: reservationItems[0]?.schedule?.sale_channel?.name || null,
+          sale_channel_code: reservationItems[0]?.schedule?.sale_channel?.code || null,
+          price_card_id: reservationItems[0]?.schedule?.price_card_id || null,
+          price_card_name: reservationItems[0]?.schedule?.price_card?.name || null,
+          booking_date: new Date(),
+          booking_created_at: new Date(),
+          reservation_expires_at: reservation.expires_at,
+          reservation_hold_count: reservation.hold_count || 0,
+          reservation_status: reservation.status || null,
+          booking_status: 'CONVERTED',
+          is_tax_exclusive: reservationItems[0]?.is_tax_exclusive || false,
+          total_quantity: totalQuantity,
+          total_tickets: totalTickets,
+          meta: transaction.meta,
+        },
+      });
+    } catch (error) {
+      // Log error but don't fail the transaction creation
+      console.error('Error creating booking record:', error);
+      // Optionally, you might want to throw or handle this differently
+      // For now, we'll just log it so it doesn't break the booking flow
+    }
   }
 
   async getBookingDetails(transaction_id: number): Promise<any> {
