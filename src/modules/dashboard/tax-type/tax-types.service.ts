@@ -359,11 +359,20 @@ export class TaxTypeService {
       throw new Error('Tax type not found');
     }
 
+    // Make name and code unique by appending timestamp to avoid unique constraint violation
+    const timestamp = Date.now();
+    const uniqueName = `${existingTaxType.name}_deleted_${timestamp}`;
+    const uniqueCode = existingTaxType.code 
+      ? `${existingTaxType.code}_deleted_${timestamp}`
+      : null;
+
     const deletedTaxType = await prisma.tax_type.update({
       where: { id },
       data: {
         is_deleted: true,
         is_active: false,
+        name: uniqueName,
+        code: uniqueCode,
       },
     });
 

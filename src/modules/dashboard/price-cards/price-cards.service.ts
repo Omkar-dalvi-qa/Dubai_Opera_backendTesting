@@ -157,6 +157,12 @@ export class PriceCardService {
         is_deleted: false,
       },
       include: {
+        business_unit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         priceCardClasses: {
           include: {
             ticket_class: {
@@ -190,10 +196,25 @@ export class PriceCardService {
       description: priceCardData.description,
       color: priceCardData.color,
       business_unit_id: priceCardData.business_unit_id,
+      business_unit: priceCardData.business_unit ? {
+        id: priceCardData.business_unit.id,
+        name: priceCardData.business_unit.name,
+      } : null,
+      is_active: priceCardData.is_active,
+      created_at: priceCardData.created_at,
+      updated_at: priceCardData.updated_at,
       classes: priceCardData.priceCardClasses.map(pc => ({
         ticket_class_id: pc.ticket_class_id,
+        ticket_class: pc.ticket_class ? {
+          id: pc.ticket_class.id,
+          name: pc.ticket_class.name,
+        } : null,
         ticket_types: pc.priceCardTicketTypes.map(pt => ({
           ticket_type_id: pt.ticket_type_id,
+          ticket_type: pt.ticket_type ? {
+            id: pt.ticket_type.id,
+            name: pt.ticket_type.name,
+          } : null,
           price: pt.price,
         })),
       })),

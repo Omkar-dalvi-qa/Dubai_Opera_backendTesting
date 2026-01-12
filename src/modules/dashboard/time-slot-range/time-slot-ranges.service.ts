@@ -181,24 +181,24 @@ export class TimeSlotRangeService {
             location_id: true,
             sub_location_id: true,
             is_active: true,
-            // business_unit: {
-            //   select: {
-            //     id: true,
-            //     name: true,
-            //   },
-            // },
-            // location: {
-            //   select: {
-            //     id: true,
-            //     name: true,
-            //   },
-            // },
-            // sub_location: {
-            //   select: {
-            //     id: true,
-            //     name: true,
-            //   },
-            // },
+            business_unit: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            location: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            sub_location: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
       },
@@ -218,6 +218,18 @@ export class TimeSlotRangeService {
         location_id: mapper.location_id,
         sub_location_id: mapper.sub_location_id,
         is_active: mapper.is_active,
+        business_unit: mapper.business_unit ? {
+          id: mapper.business_unit.id,
+          name: mapper.business_unit.name,
+        } : null,
+        location: mapper.location ? {
+          id: mapper.location.id,
+          name: mapper.location.name,
+        } : null,
+        sub_location: mapper.sub_location ? {
+          id: mapper.sub_location.id,
+          name: mapper.sub_location.name,
+        } : null,
       })),
     };
 

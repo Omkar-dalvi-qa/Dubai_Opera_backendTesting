@@ -366,11 +366,15 @@ export const createVoucherPromotionBodySchema = Joi.object({
     'number.integer': 'max_free_tickets_txn must be an integer',
     'number.min': 'max_free_tickets_txn must be at least 0',
   }),
-  ticket_type_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'ticket_type_id must be a valid UUID',
+  ticket_type_id: nullableNumberSchema.optional().messages({
+    'number.base': 'ticket_type_id must be a number',
+    'number.integer': 'ticket_type_id must be an integer',
+    'number.positive': 'ticket_type_id must be positive',
   }),
-  ticket_class_id: Joi.string().uuid().allow(null, '').optional().messages({
-    'string.guid': 'ticket_class_id must be a valid UUID',
+  ticket_class_id: nullableNumberSchema.optional().messages({
+    'number.base': 'ticket_class_id must be a number',
+    'number.integer': 'ticket_class_id must be an integer',
+    'number.positive': 'ticket_class_id must be positive',
   }),
   applies_to: Joi.string()
     .valid('LOWEST_PRICED', 'HIGHEST_PRICED', 'SPECIFIC_TYPE')
