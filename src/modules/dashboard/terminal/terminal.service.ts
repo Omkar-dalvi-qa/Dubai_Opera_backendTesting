@@ -188,6 +188,35 @@ export class TerminalService {
   async getTerminalById(id: number) {
     const terminalData = await prisma.terminal.findFirst({
       where: { id, is_deleted: false },
+      include: {
+        business_unit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        sub_location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            username: true,
+            first_name: true,
+            last_name: true,
+            email: true,
+          },
+        },
+      },
     });
 
     if (!terminalData) {
