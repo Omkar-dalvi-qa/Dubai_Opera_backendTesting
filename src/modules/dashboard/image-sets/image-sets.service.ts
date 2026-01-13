@@ -178,7 +178,15 @@ export class ImageSetService {
     }
 
     const imageSet = {
-      ...imageSetData,
+      id: imageSetData.id,
+      name: imageSetData.name,
+      description: imageSetData.description,
+      width: imageSetData.width,
+      height: imageSetData.height,
+      is_primary: imageSetData.is_primary,
+      is_active: imageSetData.is_active,
+      created_at: imageSetData.created_at,
+      updated_at: imageSetData.updated_at,
     };
 
     return imageSet;

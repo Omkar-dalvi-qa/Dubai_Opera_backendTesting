@@ -130,21 +130,22 @@ export class DesignationService {
   }
 
   async getDesignationById(id: number, organization_id: number) {
-    let designation = {};
-    
-      const designationData = await prisma.designation.findFirst({
-        where: { id: id, organization_id: organization_id, is_deleted: false },
-      });
+    const designationData = await prisma.designation.findFirst({
+      where: { id: id, organization_id: organization_id, is_deleted: false },
+    });
 
-      if (!designationData) {
-        throw new Error('Designation not found');
-      }
+    if (!designationData) {
+      throw new Error('Designation not found');
+    }
 
-      designation = {
-        name: designationData.name,
-        description: designationData.description,
-        is_active: designationData.is_active,
-      };
+    const designation = {
+      id: designationData.id,
+      name: designationData.name,
+      description: designationData.description,
+      is_active: designationData.is_active,
+      created_at: designationData.created_at,
+      updated_at: designationData.updated_at,
+    };
 
     return designation;
   }

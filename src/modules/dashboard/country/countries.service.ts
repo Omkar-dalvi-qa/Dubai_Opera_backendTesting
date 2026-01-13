@@ -140,6 +140,14 @@ export class CountryService {
             is_active: true,
           },
         },
+        currency: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            symbol: true,
+          },
+        },
       },
     });
 
@@ -164,6 +172,12 @@ export class CountryService {
         is_active: denomination.is_active,
       })),
       currency_id: countryData.currency_id,
+      currency: countryData.currency ? {
+        id: countryData.currency.id,
+        name: countryData.currency.name,
+        code: countryData.currency.code,
+        symbol: countryData.currency.symbol,
+      } : null,
     };
 
     return country;

@@ -139,9 +139,12 @@ export class EmploymentTypeService {
     }
 
     const employmentType = {
+      id: employmentTypeData.id,
       name: employmentTypeData.name,
       description: employmentTypeData.description,
       is_active: employmentTypeData.is_active,
+      created_at: employmentTypeData.created_at,
+      updated_at: employmentTypeData.updated_at,
     };
 
     return employmentType;
