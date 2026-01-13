@@ -3,6 +3,7 @@ import { app } from './app';
 import { config } from './config/env';
 import { logger } from './config/logger';
 import { connectDatabase } from './config/prisma';
+import { startReleaseSeatsCron } from './cron/releaseSeats';
 
 /**
  * Server startup function
@@ -13,6 +14,9 @@ async function startServer(): Promise<void> {
   try {
     // Connect to database
     await connectDatabase();
+
+    // Start cron jobs
+    startReleaseSeatsCron();
 
     // Start server
     const server = app.listen(config.PORT, () => {

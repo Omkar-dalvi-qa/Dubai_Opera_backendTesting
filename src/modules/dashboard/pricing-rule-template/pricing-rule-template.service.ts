@@ -133,17 +133,22 @@ export class PricingRuleTemplateService {
     ]);
     console.log('hit===>3');
 
-    const formattedTemplates = templates.map(template => ({
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      business_unit: template.business_unit?.name,
-      is_active: template.is_active,
-      product: template.product?.name,
-      sale_channels: template.pricingRuleTemplateSaleChannels.map(
-        channel => channel.sale_channel?.name,
-      ),
-    }));
+    const formattedTemplates = templates.map(template => {
+      const saleChannelNames = template.pricingRuleTemplateSaleChannels
+        .map(channel => channel.sale_channel?.name)
+        .filter(Boolean);
+      
+      return {
+        id: template.id,
+        name: template.name,
+        description: template.description,
+        business_unit: template.business_unit?.name,
+        is_active: template.is_active,
+        product: template.product?.name,
+        sale_channel: saleChannelNames.length > 0 ? saleChannelNames.join(", ") : null,
+        sale_channels: saleChannelNames,
+      };
+    });
     console.log('hit===>4');
     const dataToSend = {
       pageHeader: {
@@ -295,11 +300,32 @@ export class PricingRuleTemplateService {
       name: template.name,
       description: template.description,
       business_unit_id: template.business_unit_id,
+      business_unit: template.business_unit ? {
+        id: template.business_unit.id,
+        name: template.business_unit.name,
+      } : null,
       product_id: template.product_id,
+      product: template.product ? {
+        id: template.product.id,
+        name: template.product.name,
+        sku: template.product.sku,
+      } : null,
       sale_channel_ids: template.pricingRuleTemplateSaleChannels.map(
         channel => channel.sale_channel?.id,
       ),
+      pricingRuleTemplateSaleChannels: template.pricingRuleTemplateSaleChannels.map(
+        channel => ({
+          id: channel.id,
+          sale_channel: channel.sale_channel ? {
+            id: channel.sale_channel.id,
+            name: channel.sale_channel.name,
+          } : null,
+        }),
+      ),
+      days_of_week: template.days_of_week || [],
       is_active: template.is_active,
+      created_at: template.created_at,
+      updated_at: template.updated_at,
       configurations: template.templateConfigurations.map((config: any) => ({
         id: config.id,
         date_from: config.date_from,
@@ -312,6 +338,18 @@ export class PricingRuleTemplateService {
           product_time_slot_id: cfg.product_time_slot_id,
           price_card_id: cfg.price_card_id,
           is_active: cfg.is_active,
+          product_time_slot: cfg.product_time_slot ? {
+            id: cfg.product_time_slot.id,
+            time_slot_range: cfg.product_time_slot.time_slot_range ? {
+              id: cfg.product_time_slot.time_slot_range.id,
+              start_time: cfg.product_time_slot.time_slot_range.start_time,
+              end_time: cfg.product_time_slot.time_slot_range.end_time,
+            } : null,
+          } : null,
+          price_card: cfg.price_card ? {
+            id: cfg.price_card.id,
+            name: cfg.price_card.name,
+          } : null,
         })),
       })),
     };
@@ -993,22 +1031,81 @@ export class PricingRuleTemplateService {
 
       // Update sale channels
       if (payload.sale_channel_ids !== undefined) {
+        // Soft delete only non-deleted existing records
         await tx.pricing_rule_template_sale_channel.updateMany({
-          where: { pricing_rule_template_id: id },
+          where: { 
+            pricing_rule_template_id: id,
+            is_deleted: false,
+          },
           data: {
             is_deleted: true,
             is_active: false,
           },
         });
+        
         if (payload.sale_channel_ids.length > 0) {
-          await tx.pricing_rule_template_sale_channel.createMany({
-            data: payload.sale_channel_ids.map(sale_channel_id => ({
+          // Get existing records (including soft-deleted ones) for this template
+          const existingRecords = await tx.pricing_rule_template_sale_channel.findMany({
+            where: {
               pricing_rule_template_id: id,
-              sale_channel_id,
-              is_active: true,
-              is_deleted: false,
-            })),
+            },
+            select: {
+              id: true,
+              sale_channel_id: true,
+              is_deleted: true,
+            },
           });
+
+          // Create a map of existing sale_channel_ids
+          const existingChannelIds = new Set(
+            existingRecords.map(record => record.sale_channel_id)
+          );
+
+          // Separate into records to reactivate and records to create
+          const recordsToReactivate: number[] = [];
+          const recordsToCreate: Array<{ pricing_rule_template_id: number; sale_channel_id: number }> = [];
+
+          for (const sale_channel_id of payload.sale_channel_ids) {
+            if (existingChannelIds.has(sale_channel_id)) {
+              // Find the existing record ID to reactivate
+              const existingRecord = existingRecords.find(
+                r => r.sale_channel_id === sale_channel_id
+              );
+              if (existingRecord) {
+                recordsToReactivate.push(existingRecord.id);
+              }
+            } else {
+              // New record to create
+              recordsToCreate.push({
+                pricing_rule_template_id: id,
+                sale_channel_id,
+              });
+            }
+          }
+
+          // Reactivate existing records
+          if (recordsToReactivate.length > 0) {
+            await tx.pricing_rule_template_sale_channel.updateMany({
+              where: {
+                id: { in: recordsToReactivate },
+              },
+              data: {
+                is_deleted: false,
+                is_active: true,
+              },
+            });
+          }
+
+          // Create new records only for sale channels that don't exist
+          if (recordsToCreate.length > 0) {
+            await tx.pricing_rule_template_sale_channel.createMany({
+              data: recordsToCreate.map(record => ({
+                ...record,
+                is_active: true,
+                is_deleted: false,
+              })),
+            });
+          }
         }
       }
 

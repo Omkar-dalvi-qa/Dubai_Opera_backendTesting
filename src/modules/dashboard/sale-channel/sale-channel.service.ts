@@ -134,9 +134,12 @@ export class SaleChannelService {
     }
 
     const saleChannelType = {
+      id: saleChannelData.id,
       name: saleChannelData.name,
       code: saleChannelData.code,
       is_active: saleChannelData.is_active,
+      created_at: saleChannelData.created_at,
+      updated_at: saleChannelData.updated_at,
     };
 
     return saleChannelType;
@@ -145,19 +148,21 @@ export class SaleChannelService {
   async createSaleChannel(payload: CreateSaleChannelPayload) {
     const { name, code, is_active } = payload;
 
-    // Check if sale channel type with same code exists
+    // Check if sale channel type with same code exists (including soft-deleted ones due to unique constraint)
     const existingSaleChannel = await prisma.sale_channel.findFirst({
       where: {
         code,
-        is_deleted: false,
       },
     });
 
     if (existingSaleChannel) {
+      if (existingSaleChannel.is_deleted) {
+        throw new Error('Sale channel with this code was previously deleted. Please use a different code.');
+      }
       throw new Error('Sale channel type with the same code already exists');
     }
 
-    // Check if sale channel type with same name exists
+    // Check if sale channel type with same name exists (only non-deleted)
     const existingSaleChannelByName = await prisma.sale_channel.findFirst({
       where: {
         name,

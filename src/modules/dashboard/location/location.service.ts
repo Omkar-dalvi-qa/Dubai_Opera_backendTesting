@@ -61,21 +61,46 @@ export class LocationService {
     };
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
-    const selectFields = isLimited
-      ? {
-          id: true,
-          name: true,
-        }
-      : undefined;
 
     const [locations, total] = await Promise.all([
-      prisma.location.findMany({
-        skip,
-        take,
-        where,
-        orderBy,
-        select: selectFields,
-      }),
+      isLimited
+        ? prisma.location.findMany({
+            skip,
+            take,
+            where,
+            orderBy,
+            select: {
+              id: true,
+              name: true,
+            },
+          })
+        : prisma.location.findMany({
+            skip,
+            take,
+            where,
+            orderBy,
+            include: {
+              city: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              country: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              timezone: {
+                select: {
+                  id: true,
+                  name: true,
+                  abbreviation: true,
+                },
+              },
+            },
+          }),
       prisma.location.count({ where }),
     ]);
 
@@ -191,7 +216,14 @@ export class LocationService {
           sortable: true,
         },
       ],
-      data: locations,
+      data: isLimited
+        ? locations
+        : locations.map((loc: any) => ({
+            ...loc,
+            city: loc.city?.name || null,
+            country: loc.country?.name || null,
+            timezone: loc.timezone ? `${loc.timezone.name}${loc.timezone.abbreviation ? ` (${loc.timezone.abbreviation})` : ''}` : null,
+          })),
     };
 
     return { locations: dataToSend, total };

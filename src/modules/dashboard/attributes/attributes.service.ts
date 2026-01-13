@@ -297,25 +297,23 @@ export class AttributeService {
       throw new Error('Cannot delete attribute as it is associated with products');
     }
 
-    // Check if attribute has values
-    const attributeValueCount = await prisma.attribute_value.count({
-      where: {
-        attribute_id: id,
-      },
-    });
+    // Delete attribute and its associated values in a transaction
+    const deletedAttribute = await prisma.$transaction(async (tx) => {
+      // Delete all associated attribute values first
+      await tx.attribute_value.deleteMany({
+        where: {
+          attribute_id: id,
+        },
+      });
 
-    if (attributeValueCount > 0) {
-      throw new Error(
-        'Cannot delete attribute as it has associated values. Please delete values first.',
-      );
-    }
-
-    const deletedAttribute = await prisma.attribute.update({
-      where: { id: id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
+      // Then soft-delete the attribute
+      return tx.attribute.update({
+        where: { id: id },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
     });
 
     return deletedAttribute;
