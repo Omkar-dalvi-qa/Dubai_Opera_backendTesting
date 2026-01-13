@@ -19,8 +19,7 @@ export class UploadController {
 
       res.created(fileData, 'Image uploaded successfully');
     } catch (error) {
-      console.log('error in uploadImage ====>', error);
-      res.fail((error as Error).message || 'Failed to upload image', 400);
+      next(error);
     }
   }
 
@@ -45,8 +44,7 @@ export class UploadController {
 
       res.created(uploadedFiles, `${uploadedFiles.length} image(s) uploaded successfully`);
     } catch (error) {
-      console.log('error in uploadMultipleImages ====>', error);
-      res.fail((error as Error).message || 'Failed to upload images', 400);
+      next(error);
     }
   }
 }

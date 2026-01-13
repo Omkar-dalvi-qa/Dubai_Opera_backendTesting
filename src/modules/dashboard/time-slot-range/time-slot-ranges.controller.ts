@@ -7,7 +7,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const timeSlotRangeService = new TimeSlotRangeService();
 
 export class TimeSlotRangeController {
-  async getAllTimeSlotRanges(req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getAllTimeSlotRanges(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const {
         page = 1,

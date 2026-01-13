@@ -29,8 +29,7 @@ export class AuthController {
       const result = await authService.forgotPassword(payload);
       res.success(result, result.message);
     } catch (error) {
-      console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error', 500);
+      next(error);
     }
   }
 
@@ -40,15 +39,7 @@ export class AuthController {
       const result = await authService.resetPassword(payload);
       res.success(result, result.message);
     } catch (error) {
-      console.log('error ====>', error);
-      const errorMessage = (error as Error).message || 'Internal server error';
-      const statusCode =
-        errorMessage.includes('Invalid') ||
-        errorMessage.includes('expired') ||
-        errorMessage.includes('already been used')
-          ? 400
-          : 500;
-      res.fail(errorMessage, statusCode);
+      next(error);
     }
   }
 
@@ -59,8 +50,7 @@ export class AuthController {
       const result = await authService.setUserActiveProperties(token, payload);
       res.success(result, result.message);
     } catch (error) {
-      console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error', 500);
+      next(error);
     }
   }
 
@@ -70,8 +60,7 @@ export class AuthController {
       const result = await authService.logout(token);
       res.success(result, result.message);
     } catch (error) {
-      console.log('error ====>', error);
-      res.fail((error as Error).message || 'Internal server error', 500);
+      next(error);
     }
   }
 }

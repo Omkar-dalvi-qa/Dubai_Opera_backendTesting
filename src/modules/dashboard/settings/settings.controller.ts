@@ -15,10 +15,10 @@ export class SettingsController {
     }
   };
 
-  updateSettings = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  updateSettings = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const updated = await settingsService.updateSettings(req);
-      return res.success(updated, 'Settings updated successfully');
+      res.success(updated, 'Settings updated successfully');
     } catch (error: any) {
       console.log('updateSettings error', error);
       next(error);

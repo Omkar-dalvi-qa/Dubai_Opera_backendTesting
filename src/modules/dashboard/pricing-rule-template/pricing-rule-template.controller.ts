@@ -123,6 +123,7 @@ export class PricingRuleTemplateController {
   async checkExistingSchedulesForConfigurations(
     req: AuthenticatedRequest,
     res: Response,
+    next: NextFunction
   ): Promise<void> {
     try {
       const { business_unit_id, product_id, sale_channel_ids, configurations } = req.body;

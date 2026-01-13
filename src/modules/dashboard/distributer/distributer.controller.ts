@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { Response, NextFunction } from 'express';
 
 import type { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { DistributerService } from './distributer.service';

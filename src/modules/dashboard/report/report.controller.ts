@@ -182,7 +182,7 @@ export class ReportController {
         businessUnitId,
         userId,
         search,
-        consolidated,
+        // consolidated,
       });
 
       res.success(data, 'Transaction report fetched successfully');
@@ -192,11 +192,7 @@ export class ReportController {
   }
 
   /* ---------------- TRANSACTION REPORT (EXCEL) ---------------- */
-  async generateTransactionReportExcel(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ) {
+  async generateTransactionReportExcel(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const fromDate = req.query['fromDate']
         ? new Date(req.query['fromDate'] as string)
@@ -223,7 +219,7 @@ export class ReportController {
         businessUnitId,
         userId,
         search,
-        consolidated,
+        // consolidated,
       });
 
       /* 2️⃣ Set response headers */
@@ -241,7 +237,7 @@ export class ReportController {
         search,
         fromDate: fromDate?.toISOString().split('T')[0],
         toDate: toDate?.toISOString().split('T')[0],
-        consolidated,
+        // consolidated,
       });
     } catch (error) {
       next(error);

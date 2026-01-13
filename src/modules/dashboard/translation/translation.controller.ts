@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { getTranslations } from './translation.service';
 
 export const fetchTranslations = async (
@@ -19,6 +19,6 @@ export const fetchTranslations = async (
     res.success(data);
   } catch (error) {
     console.error('Translation Error:', error);
-    res.fail('Server Error');
+    next(error);
   }
 };
