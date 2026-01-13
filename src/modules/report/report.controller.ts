@@ -5,13 +5,12 @@ import { NextFunction, Response } from 'express';
 const reportService = new ReportService();
 
 export class ReportController {
-  async getAllPOSAndBusinessUnits(_req: AuthenticatedRequest, res: Response) {
+  async getAllPOSAndBusinessUnits(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const data = await reportService.getAllPOSAndBusinessUnits();
       res.success(data, 'POS and Business Units fetched successfully');
     } catch (error) {
-      console.error('getAllPOSAndBusinessUnits error:', error);
-      res.fail('Failed to fetch POS and Business Units');
+      next(error);
     }
   }
 
@@ -46,8 +45,7 @@ export class ReportController {
 
       res.success(data, 'Sales summary fetched successfully');
     } catch (error) {
-      console.error('getSalesSummary error:', error);
-      res.fail('Failed to fetch sales summary');
+      next(error);
     }
   }
 
@@ -96,13 +94,12 @@ export class ReportController {
         search,
       });
     } catch (error) {
-      console.error('downloadSalesSummaryPDF error:', error);
-      res.fail('Failed to generate sales summary PDF');
+      next(error);
     }
   }
 
   /* ---------------- SALES SUMMARY (PDF) ---------------- */
-  async generateSalesSummaryExcel(req: AuthenticatedRequest, res: Response) {
+  async generateSalesSummaryExcel(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       /* -------- Parse query params -------- */
 
@@ -153,8 +150,7 @@ export class ReportController {
         search,
       });
     } catch (error) {
-      console.error('downloadSalesSummaryExcel error:', error);
-      res.fail('Failed to generate sales summary Excel');
+      next(error);
     }
   }
 
@@ -191,13 +187,12 @@ export class ReportController {
 
       res.success(data, 'Transaction report fetched successfully');
     } catch (error) {
-      console.error('getTransactionReport error:', error);
-      res.fail('Failed to fetch transaction report');
+      next(error);
     }
   }
 
   /* ---------------- TRANSACTION REPORT (EXCEL) ---------------- */
-  async generateTransactionReportExcel(req: AuthenticatedRequest, res: Response) {
+  async generateTransactionReportExcel(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const fromDate = req.query['fromDate']
         ? new Date(req.query['fromDate'] as string)
@@ -245,8 +240,7 @@ export class ReportController {
         consolidated,
       });
     } catch (error) {
-      console.error('generateTransactionReportExcel error:', error);
-      res.fail('Failed to generate transaction report excel');
+      next(error);
     }
   }
 }

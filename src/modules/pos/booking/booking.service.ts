@@ -1518,7 +1518,7 @@ export class BookingService {
 
       // If not found from terminal, try to get from reservation items' product distribution
       if (!businessUnitId && reservationItems.length > 0) {
-        const firstProduct = reservationItems[0].product;
+        const firstProduct = reservationItems[0]?.product;
         if (firstProduct) {
           businessUnitId = firstProduct.business_unit_id || null;
           locationId = firstProduct.location_id || null;
@@ -1778,7 +1778,7 @@ export class BookingService {
           is_tax_exclusive: reservationItems[0]?.is_tax_exclusive || false,
           total_quantity: totalQuantity,
           total_tickets: totalTickets,
-          meta: transaction.meta,
+          // meta: transaction.meta,
         },
       });
     } catch (error) {

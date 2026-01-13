@@ -603,8 +603,8 @@ const menuSeed: MenuGroup[] = [
         },
         children: [
           {
-            key: '/transaction-reports',
-            label: 'Transaction Reports',
+            key: '/cashier-sales-summary',
+            label: 'Sales Summary',
             icon: 'FileText',
             sort_order: 1,
             permissions: {
@@ -616,23 +616,10 @@ const menuSeed: MenuGroup[] = [
             },
           },
           {
-            key: '/shift-user-session-reports',
-            label: 'Shift User Session Reports',
+            key: '/cashier-transaction-report',
+            label: 'Transaction Report',
             icon: 'FileText',
             sort_order: 2,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-          {
-            key: '/occupancy-reports',
-            label: 'Occupancy Reports',
-            icon: 'FileText',
-            sort_order: 3,
             permissions: {
               is_allowed: true,
               read: true,

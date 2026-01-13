@@ -59,6 +59,7 @@
     "nodemailer": "^7.0.10",
     "p-limit": "^7.2.0",
     "pdfkit": "^0.17.2",
+    "pdfkit-table": "^0.1.99",
     "pg": "^8.16.3",
     "pino": "^8.17.2",
     "pino-pretty": "^10.3.1",

@@ -1,8 +1,8 @@
 import { prisma } from "@/config/prisma";
 import { reservation_status } from "@prisma/client";
 import { SalesSummaryQuery, ReportRow, POSAndBusinessUnitsResponse, TransactionReportRow } from "./report.type";
-import PDFDocument from "pdfkit";
 import ExcelJS from "exceljs";
+import PDFDocument from "pdfkit-table";
 
 export class ReportService {
     async getAllPOSAndBusinessUnits(): Promise<POSAndBusinessUnitsResponse> {
@@ -193,12 +193,14 @@ export class ReportService {
             consolidated?: boolean;
         }
     ): Promise<void> {
+
+        /* ---------------- PDF SETUP ---------------- */
+
         const doc = new PDFDocument({
             size: "A4",
-            margin: 30,  // Reduced margin for more space
+            margin: 30, // left & right margins
         });
 
-        // ✅ Pipe PDF stream directly to response
         doc.pipe(stream);
 
         const consolidated = options?.consolidated ?? false;
@@ -207,49 +209,40 @@ export class ReportService {
 
         doc
             .fontSize(18)
+            .font("Helvetica")
             .text(options?.title ?? "Sales Summary Report", {
                 align: "center",
             })
             .moveDown(0.5);
 
-        /* ----------- FILTER SUMMARY (NEW) ----------- */
+        /* ---------------- FILTER SUMMARY ---------------- */
 
         const filters: string[] = [];
-
-        if (options?.businessUnitId) {
-            filters.push(`Business Unit ID: ${options.businessUnitId}`);
-        }
-
-        if (options?.userId) {
+        if (options?.userId)
             filters.push(`User ID: ${options.userId}`);
-        }
 
-        if (options?.search) {
+        if (options?.businessUnitId)
+            filters.push(`Business Unit ID: ${options.businessUnitId}`);
+
+
+        if (options?.search)
             filters.push(`Search: ${options.search}`);
-        }
 
-        if (options?.consolidated !== false) {
-            filters.push(`Consolidated: "True"}`);
-        }
+        if (options?.consolidated !== false)
+            filters.push(`Consolidated: True`);
 
         if (filters.length > 0) {
             doc.fontSize(10).fillColor("gray");
-
-            for (const filter of filters) {
-                doc.text(filter, {
-                    align: "left",
-                });
-            }
-
+            filters.forEach(f => doc.text(f));
             doc.fillColor("black").moveDown(0.5);
         }
 
-
-        /* ----------- DATE RANGE ----------- */
+        /* ---------------- DATE RANGE ---------------- */
 
         if (options?.fromDate || options?.toDate) {
             doc
                 .fontSize(10)
+                .font("Helvetica")
                 .text(
                     `Period: ${options.fromDate ?? "N/A"} → ${options.toDate ?? "N/A"}`,
                     { align: "left" }
@@ -257,123 +250,115 @@ export class ReportService {
                 .moveDown(1);
         }
 
-        doc.moveDown(0.5);
+        /* ---------------- TABLE HEADERS ---------------- */
 
-        /* ---------------- COLUMN DEFINITIONS ---------------- */
-
-        const columnX = consolidated
-            ? {
-                product: 30,
-                sku: 140,
-                price: 200,
-                grossQty: 260,
-                grossVal: 310,
-                voidQty: 370,
-                voidVal: 420,
-                netQty: 475,
-                netVal: 525,
-            }
-            : {
-                product: 30,
-                sku: 120,
-                class: 180,
-                price: 235,
-                grossQty: 280,
-                grossVal: 325,
-                voidQty: 375,
-                voidVal: 420,
-                netQty: 470,
-                netVal: 515,
-            };
-
-        const tableTop = doc.y;
-
-        /* ---------------- TABLE HEADER ---------------- */
-        doc.fontSize(9).font("Helvetica-Bold");
-
-        doc.text("Product", columnX.product, tableTop);
-        doc.text("SKU", columnX.sku, tableTop);
-
-        !consolidated && doc.text("Class", columnX.class, tableTop);
-        !consolidated && doc.text("Price", columnX.price, tableTop);
-
-        doc.text("G. Qty", columnX.grossQty, tableTop);
-        doc.text("G. Val", columnX.grossVal, tableTop);
-        doc.text("V. Qty", columnX.voidQty, tableTop);
-        doc.text("V. Val", columnX.voidVal, tableTop);
-        doc.text("N. Qty", columnX.netQty, tableTop);
-        doc.text("N. Val", columnX.netVal, tableTop);
-
-        doc
-            .moveTo(30, tableTop + 14)
-            .lineTo(565, tableTop + 14)  // A4 width (595) - right margin (30)
-            .stroke();
-
-        doc.font("Helvetica");
+        const headers: string[] = consolidated
+            ? [
+                "Product\nName",
+                "SKU",
+                "Gross\nQty",
+                "Gross\nValue",
+                "Void\nQty",
+                "Void\nValue",
+                "Net\nQty",
+                "Net\nValue",
+            ]
+            : [
+                "Product\nName",
+                "SKU",
+                "Class",
+                "Sales\nPrice",
+                "Gross\nQty",
+                "Gross\nValue",
+                "Void\nQty",
+                "Void\nValue",
+                "Net\nQty",
+                "Net\nValue",
+            ];
 
         /* ---------------- TABLE ROWS ---------------- */
-        let y = tableTop + 20;
 
-        for (const row of rows) {
-            if (y > 770) {
-                doc.addPage();
-                y = 50;
+        const tableRows: string[][] = rows.map(row =>
+            consolidated
+                ? [
+                    row.product_name,
+                    row.sku,
+                    String(row.gross_qty),
+                    row.gross_value.toFixed(2),
+                    String(row.void_qty),
+                    row.void_value.toFixed(2),
+                    String(row.net_qty),
+                    row.net_value.toFixed(2),
+                ]
+                : [
+                    row.product_name,
+                    row.sku,
+                    row.ticket_class ?? "-",
+                    row.sales_price.toFixed(2),
+                    String(row.gross_qty),
+                    row.gross_value.toFixed(2),
+                    String(row.void_qty),
+                    row.void_value.toFixed(2),
+                    String(row.net_qty),
+                    row.net_value.toFixed(2),
+                ]
+        );
+
+        /* ---------------- COLUMN WIDTHS (A4 SAFE) ---------------- */
+        // Usable width = 595 - 30 - 30 = 535
+
+        const columnsSize = consolidated
+            ? [
+                130, // Product
+                70, // SKU
+                55, // G Qty
+                60, // G Val
+                45, // V Qty
+                60, // V Val
+                45, // N Qty
+                70, // N Val
+            ] // TOTAL = 535
+            : [
+                100, // Product
+                55, // SKU
+                55, // Class
+                45, // Price
+                45, // G Qty
+                50, // G Val
+                40, // V Qty
+                50, // V Val
+                40, // N Qty
+                55, // N Val
+            ]; // TOTAL = 535
+
+        /* ---------------- RENDER TABLE ---------------- */
+
+        await doc.table(
+            {
+                headers,
+                rows: tableRows,
+            },
+            {
+                width: 535,
+                columnsSize,
+                padding: [3,3,3,3],
+                prepareHeader: () =>
+                    doc.font("Helvetica-Bold").fontSize(9),
+                prepareRow: () =>
+                    doc.font("Helvetica").fontSize(9),
             }
-
-            doc.fontSize(9);
-
-            doc.text(row.product_name, columnX.product, y, { width: 110 });
-            doc.text(row.sku, columnX.sku, y);
-
-            !consolidated && doc.text(row.ticket_class ?? "-", columnX.class, y);
-
-            !consolidated && doc.text(row.sales_price.toFixed(2), columnX.price, y, {
-                width: 40,
-                align: "right",
-            });
-
-            doc.text(row.gross_qty.toString(), columnX.grossQty, y, {
-                width: 30,
-                align: "right",
-            });
-
-            doc.text(row.gross_value.toFixed(2), columnX.grossVal, y, {
-                width: 40,
-                align: "right",
-            });
-
-            doc.text(row.void_qty.toString(), columnX.voidQty, y, {
-                width: 30,
-                align: "right",
-            });
-
-            doc.text(row.void_value.toFixed(2), columnX.voidVal, y, {
-                width: 40,
-                align: "right",
-            });
-
-            doc.text(row.net_qty.toString(), columnX.netQty, y, {
-                width: 30,
-                align: "right",
-            });
-
-            doc.text(row.net_value.toFixed(2), columnX.netVal, y, {
-                width: 40,
-                align: "right",
-            });
-
-            y += 16;
-        }
+        );
 
         /* ---------------- FOOTER ---------------- */
+
         doc
             .moveDown(2)
             .fontSize(8)
+            .font("Helvetica")
             .text(`Generated on ${new Date().toLocaleString()}`, {
                 align: "center",
             });
 
-        // Finalize PDF and close stream
         doc.end();
     }
 
