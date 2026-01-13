@@ -1,5 +1,4 @@
 import { prisma } from "@/config/prisma";
-import { reservation_status } from "@prisma/client";
 import { SalesSummaryQuery, ReportRow, POSAndBusinessUnitsResponse, TransactionReportRow } from "./report.type";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit-table";
@@ -60,114 +59,118 @@ export class ReportService {
             search,
         } = query;
 
-        /* ---------------- STEP 1: Fetch raw items ---------------- */
-        const rows = await prisma.reservation_item.findMany({
+        /* ---------------- STEP 1: Fetch booking records ---------------- */
+        const records = await prisma.booking_record.findMany({
             where: {
                 is_deleted: false,
 
-                reservation: {
-                    is_deleted: false,
-                    ...(userId && { user_id: userId }),
-                    ...(fromDate || toDate
-                        ? {
-                            created_at: {
-                                ...(fromDate && { gte: fromDate }),
-                                ...(toDate && { lte: toDate }),
-                            },
-                        }
-                        : {}),
-                },
+                ...(businessUnitId && { business_unit_id: businessUnitId }),
+                ...(userId && { user_id: userId }),
 
-                product: {
-                    is_deleted: false,
-                    ...(businessUnitId && { business_unit_id: businessUnitId }),
-                    ...(search && {
-                        OR: [
-                            { name: { contains: search, mode: "insensitive" } },
-                            { sku: { contains: search, mode: "insensitive" } },
-                        ],
-                    }),
-                },
+                ...(fromDate || toDate
+                    ? {
+                        booking_created_at: {
+                            ...(fromDate && { gte: fromDate }),
+                            ...(toDate && { lte: toDate }),
+                        },
+                    }
+                    : {}),
+
+                ...(search && {
+                    OR: [
+                        { product_names: { has: search } },
+                        { product_skus: { has: search } },
+                    ],
+                }),
             },
 
             select: {
-                quantity: true,
-                unit_price: true,
-                total_price: true,
+                booking_status: true,
 
-                reservation: {
-                    select: {
-                        status: true,
-                    },
-                },
+                product_ids: true,
+                product_names: true,
+                product_skus: true,
 
-                product: {
-                    select: {
-                        id: true,
-                        name: true,
-                        sku: true,
-                        business_unit: {
-                            select: {
-                                name: true,
-                            },
-                        },
-                    },
-                },
+                ticket_class_names: true,
 
-                ticket_class: {
-                    select: {
-                        name: true,
-                    },
-                },
+                item_quantities: true,
+                item_unit_prices: true,
+                item_total_prices: true,
+
+                business_unit_name: true,
             },
         });
 
         /* ---------------- STEP 2: Aggregate ---------------- */
         const map = new Map<string, ReportRow>();
 
-        for (const row of rows) {
-            const price = Number(row.unit_price);
-            const qty = row.quantity;
-            const value = Number(row.total_price ?? price * qty);
+        for (const record of records) {
+            const isVoid = record.booking_status === "CANCELLED";
 
-            const key = consolidated
-                ? `${row.product.id}`
-                : `${row.product.id}|${row.ticket_class.name}`;
+            const count = record.product_ids.length;
+            
+            for (let i = 0; i < count; i++) {
+                const productId = record.product_ids[i];
+                const productName = record.product_names[i];
+                const sku = record.product_skus[i];
+                const ticketClass = record.ticket_class_names[i];
 
-            if (!map.has(key)) {
-                map.set(key, {
-                    product_id: row.product.id,
-                    product_name: row.product.name,
-                    business_unit: row.product.business_unit?.name ?? "N/A",
-                    sku: row.product.sku,
+                const qty = record.item_quantities[i] ?? 0;
+                const price = Number(record.item_unit_prices[i]);
+                const value =
+                    Number(record.item_total_prices[i]) ?? price * qty;
 
-                    ...(consolidated
-                        ? {}
-                        : { ticket_class: row.ticket_class.name }),
+                const key = consolidated
+                    ? `${productId}`
+                    : `${productId}|${ticketClass}`;
 
-                    sales_price: price,
+                if (
+                    productId == null ||
+                    productName == null ||
+                    sku == null ||
+                    ticketClass == null ||
+                    qty == null ||
+                    price == null
+                ) {
+                    // skip corrupted row safely
+                    continue;
+                }
 
-                    gross_qty: 0,
-                    gross_value: 0,
+                if (!map.has(key)) {
+                    map.set(key, {
+                        product_id: productId,
+                        product_name: productName,
+                        business_unit: record.business_unit_name ?? "N/A",
+                        sku,
 
-                    void_qty: 0,
-                    void_value: 0,
+                        ...(consolidated
+                            ? {}
+                            : { ticket_class: ticketClass }),
 
-                    net_qty: 0,
-                    net_value: 0,
-                });
-            }
+                        sales_price: price,
 
-            const entry = map.get(key)!;
+                        gross_qty: 0,
+                        gross_value: 0,
 
-            /* -------- Gross -------- */
-            entry.gross_qty += qty;
-            entry.gross_value += value;
+                        void_qty: 0,
+                        void_value: 0,
 
-            /* -------- Void (CANCELLED = void) -------- */
-            if (row.reservation.status === reservation_status.CANCELLED) {
-                entry.void_qty += qty;
-                entry.void_value += value;
+                        net_qty: 0,
+                        net_value: 0,
+                    });
+                }
+
+                const entry = map.get(key)!;
+
+                /* -------- Gross -------- */
+                entry.gross_qty += qty;
+                entry.gross_value += value;
+
+                /* -------- Void -------- */
+                if (isVoid) {
+                    entry.void_qty += qty;
+                    entry.void_value += value;
+                }
             }
         }
 
@@ -531,204 +534,198 @@ export class ReportService {
     }
 
     async getTransactionReport(query: {
-    fromDate?: Date;
-    toDate?: Date;
-    businessUnitId?: number;
-    userId?: number;
-    search?: string;
-    consolidated?: boolean;
+        fromDate?: Date;
+        toDate?: Date;
+        businessUnitId?: number;
+        userId?: number;
+        search?: string;
     }) {
-    const {
-        fromDate,
-        toDate,
-        businessUnitId,
-        userId,
-        search,
-    } = query;
 
-    const transactions = await prisma.transaction_master.findMany({
-        where: {
-        is_deleted: false,
+        const {
+            fromDate,
+            toDate,
+            businessUnitId,
+            userId,
+            search,
+        } = query;
 
-        ...(fromDate || toDate
-            ? {
-                payment_date: {
-                ...(fromDate && { gte: fromDate }),
-                ...(toDate && { lte: toDate }),
-                },
-            }
-            : {}),
+        /* ---------------- FETCH BOOKING RECORDS ---------------- */
 
-        ...(userId && { user_id: userId }),
-
-        reservation: {
-            is_deleted: false,
-        },
-        },
-
-        select: {
-        id: true,
-        payment_date: true,
-        payment_status: true,
-        payment_notes: true,
-
-        user: {
-            select: {
-            username: true,
-            first_name: true,
-            last_name: true,
-            },
-        },
-
-        payment_mode: {
-            select: {
-            name: true,
-            },
-        },
-
-        reservation: {
-            select: {
-            customer_name: true,
-            email: true,
-            source: true,
-
-            terminal: {
-                select: {
-                    name: true,
-                },
-            },
-
-            reservation_items: {
-                where: {
+        const records = await prisma.booking_record.findMany({
+            where: {
                 is_deleted: false,
 
-                product: {
-                    is_deleted: false,
-                    ...(businessUnitId && {
-                    business_unit_id: businessUnitId,
-                    }),
+                ...(businessUnitId && { business_unit_id: businessUnitId }),
+                ...(userId && { user_id: userId }),
 
-                    ...(search && {
+                ...(fromDate || toDate
+                    ? {
+                        payment_date: {
+                            ...(fromDate && { gte: fromDate }),
+                            ...(toDate && { lte: toDate }),
+                        },
+                    }
+                    : {}),
+
+                ...(search && {
                     OR: [
-                        {
-                        name: {
-                            contains: search,
-                            mode: "insensitive",
-                        },
-                        },
-                        {
-                        sku: {
-                            contains: search,
-                            mode: "insensitive",
-                        },
-                        },
+                        { product_names: { hasSome: [search] } },
+                        { product_skus: { hasSome: [search] } },
                     ],
-                    }),
-                },
-                },
-
-                select: {
-                quantity: true,
-                unit_price: true,
-                tax_amount: true,
-                total_price: true,
-                addon_amount: true,
-                start_time: true,
-
-                product: {
-                    select: {
-                    name: true,
-                    sku: true,
-                    business_unit: { select: { name: true } },
-                    location: { select: { name: true } },
-                    sub_location: { select: { name: true } },
-                    },
-                },
-
-                ticket_class: {
-                    select: { name: true },
-                },
-
-                // ✅ FIX: explicitly select addons
-                reservationItemAddons: {
-                    where: { is_deleted: false },
-                    select: {
-                    addon: {
-                        select: {
-                        name: true,
-                        },
-                    },
-                    },
-                },
-                },
+                }),
             },
+
+            select: {
+                id: true,
+
+                payment_date: true,
+                payment_status: true,
+                // payment_notes: true,
+
+                payment_mode_name: true,
+
+                user_name: true,
+
+                terminal_name: true,
+
+                source: true,
+
+                customer_name: true,
+                customer_email: true,
+
+                business_unit_name: true,
+                location_name: true,
+                sub_location_name: true,
+
+                product_ids: true,
+                product_names: true,
+                product_skus: true,
+
+                voucher_name: true,
+                voucher_type: true,
+                discount_amount: true,
+                
+
+                ticket_class_names: true,
+
+                item_quantities: true,
+                item_unit_prices: true,
+                item_total_prices: true,
+                item_tax_amounts: true,
+                item_addon_amounts: true,
+
+                schedule_dates: true,
+                schedule_start_times: true,
+
+                addon_names: true,
             },
-        },
-        },
-    });
-
-    /* ---------------- FLATTEN RESULT ---------------- */
-
-    const rows: TransactionReportRow[] = [];
-
-    for (const txn of transactions) {
-        const txnDate = txn.payment_date;
-
-        for (const item of txn.reservation?.reservation_items ?? []) {
-
-        // ✅ Build comma-separated addon names
-        const addonNames =
-            item.reservationItemAddons.length > 0
-            ? item.reservationItemAddons
-                .map(a => a.addon?.name)
-                .filter(Boolean)
-                .join(", ")
-            : "N/A";
-
-        rows.push({
-            transaction_id: txn.id,
-            transaction_date: txnDate.toISOString().split("T")[0],
-            transaction_time: txnDate.toTimeString().slice(0, 8),
-
-            visit_date: item.start_time?.toISOString().split("T")[0],
-            visit_time: item.start_time?.toTimeString().slice(0, 8),
-
-            customer_name: txn.reservation?.customer_name ?? "N/A",
-            customer_email: txn.reservation?.email ?? "N/A",
-
-            product_name: item.product.name,
-            sku: item.product.sku,
-            ticket_class: item.ticket_class.name,
-            addons: addonNames,
-
-            business_unit: item.product.business_unit?.name ?? "N/A",
-            location: item.product.location?.name ?? null,
-            sub_location: item.product.sub_location?.name ?? null,
-
-            sold_price: item.unit_price.toNumber(),
-            quantity: item.quantity,
-
-            gross_amount: item.total_price?.toNumber() ?? 0,
-            tax_amount: item.tax_amount?.toNumber() ?? 0,
-            addon_amount: item.addon_amount?.toNumber() ?? null,
-            net_price: Number(
-            (
-                (item.total_price?.toNumber() ?? 0) -
-                (item.tax_amount?.toNumber() ?? 0)
-            ).toFixed(2)
-            ),
-
-            mode_of_payment: txn.payment_mode?.name ?? "N/A",
-            source: txn.reservation?.source ?? "DIRECT",
-            terminal_name: txn.reservation?.terminal?.name ?? "N/A",
-            cashier_name: `${txn.user.first_name}${txn.user.last_name ? " " + txn.user.last_name : ""}`,
-            payment_notes: txn.payment_notes,
-            transaction_status: txn.payment_status,
         });
-        }
-    }
 
-    return rows;
+        /* ---------------- FLATTEN ---------------- */
+
+        const rows: TransactionReportRow[] = [];
+
+        for (const record of records) {
+
+            const txnDate = record.payment_date;
+            if (!txnDate) continue;
+
+            const itemsCount = record.product_ids.length;
+
+            for (let i = 0; i < itemsCount; i++) {
+
+                /* ---- defensive extraction ---- */
+                const productName = record.product_names[i];
+                const sku = record.product_skus[i];
+                const ticketClass = record.ticket_class_names[i];
+                const qty = record.item_quantities[i];
+                const unitPrice = record.item_unit_prices[i];
+                const totalPrice = record.item_total_prices[i];
+                const voucher_name = record.voucher_name ?? undefined;
+                const voucher_type = record.voucher_type ?? undefined;
+                const discount_amount =
+                    record.discount_amount != null
+                        ? Number(record.discount_amount)
+                        : undefined;
+
+
+                if (
+                    productName == null ||
+                    sku == null ||
+                    ticketClass == null ||
+                    qty == null ||
+                    unitPrice == null
+                ) continue;
+
+                const taxAmount = record.item_tax_amounts[i] ?? 0;
+                const addonAmount = record.item_addon_amounts[i] ?? 0;
+
+                const visitDate = record.schedule_dates[i];
+                const visitTime = record.schedule_start_times[i];
+
+                /* ---- addons ---- */
+                const addonNames =
+                    record.addon_names?.length
+                        ? record.addon_names.join(", ")
+                        : "N/A";
+
+                rows.push({
+                    transaction_id: record.id,
+
+                    transaction_date: txnDate.toISOString().split("T")[0],
+                    transaction_time: txnDate.toTimeString().slice(0, 8),
+
+                    visit_date: visitDate
+                        ? visitDate.toISOString().split("T")[0]
+                        : undefined,
+
+                    visit_time: visitTime
+                        ? visitTime.toTimeString().slice(0, 8)
+                        : undefined,
+
+                    customer_name: record.customer_name ?? "N/A",
+                    customer_email: record.customer_email ?? "N/A",
+
+                    product_name: productName,
+                    sku,
+                    ticket_class: ticketClass,
+                    addons: addonNames,
+
+                    business_unit: record.business_unit_name ?? "N/A",
+                    location: record.location_name ?? "N/A",
+                    sub_location: record.sub_location_name ?? "N/A",
+
+                    sold_price: Number(unitPrice),
+                    quantity: qty,
+
+                    discount_name: voucher_name ?? "N/A",
+                    discount_type: voucher_type ?? "N/A",
+                    discount_amount: discount_amount ?? 0,
+
+                    gross_amount: Number(totalPrice ?? 0),
+                    tax_amount: Number(taxAmount),
+                    addon_amount: Number(addonAmount),
+
+                    net_price: Number(
+                        (
+                            Number(totalPrice ?? 0) -
+                            Number(taxAmount ?? 0)
+                        ).toFixed(2)
+                    ),
+
+                    mode_of_payment: record.payment_mode_name ?? "N/A",
+                    source: record.source ?? "DIRECT",
+                    terminal_name: record.terminal_name ?? "N/A",
+                    cashier_name: record.user_name ?? "N/A",
+
+                    // payment_notes: record.payment_notes,
+                    payment_notes: "N/A",
+                    transaction_status: record.payment_status ?? "UNKNOWN",
+                });
+            }
+        }
+
+        return rows;
     }
 
     async generateTransactionReportExcel(
@@ -803,6 +800,9 @@ export class ReportService {
             "Product Type",
             "AddOns",
             "Quantity",
+            "Discount Name",
+            "Discount Type",
+            "Discount Amount",
             "Sold Price",
             "Gross Amount",
             "Tax Amount",
@@ -851,6 +851,9 @@ export class ReportService {
                 row.ticket_class,
                 row.addons ?? "N/A",
                 row.quantity,
+                row.discount_name,
+                row.discount_type,
+                row.discount_amount,
                 row.sold_price,
                 row.gross_amount,
                 row.tax_amount,
@@ -858,7 +861,7 @@ export class ReportService {
                 row.net_price,
                 row.gross_amount,
                 row.mode_of_payment,
-                row.payment_notes,
+                row.payment_notes ?? "N/A",
                 row.source,
                 row.terminal_name ?? "N/A",
                 row.cashier_name,
@@ -886,6 +889,9 @@ export class ReportService {
         { width: 16 }, // Product Type
         { width: 30 }, // AddOns
         { width: 12 }, // Quantity
+        { width: 20 }, // Discount Name
+        { width: 20 }, // Discount Type
+        { width: 20 }, // Discount Amount
         { width: 14 }, // Sold Price
         { width: 16 }, // Gross Amount
         { width: 14 }, // Tax Amount

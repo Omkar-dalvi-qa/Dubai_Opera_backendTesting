@@ -38,30 +38,41 @@ export type POSAndBusinessUnitsResponse = {
 
 export type TransactionReportRow = {
   transaction_id: number;
-  transaction_date: string | undefined;
-  transaction_time: string | undefined;
-  visit_date: string | undefined;
-  visit_time: string | undefined;
+  transaction_date?: string;
+  transaction_time: string;
+
+  visit_date?: string;
+  visit_time?: string;
 
   customer_name: string;
   customer_email: string;
+
   product_name: string;
   sku: string;
   ticket_class: string;
-  addons: string | null;
+  addons: string;
+
   business_unit: string;
-  location: string | null;
-  sub_location: string | null;
+  location?: string;
+  sub_location?: string;
+
   sold_price: number;
   quantity: number;
+
+  discount_name?: string,
+  discount_type?: string,
+  discount_amount?: number,
+
   gross_amount: number;
   tax_amount: number;
-  addon_amount: number | null;
-  net_price: number | null;
+  addon_amount?: number;
+  net_price: number;
+
   mode_of_payment: string;
   source: string;
-  terminal_name: string | null;
-  cashier_name: string | null;
-  payment_notes: string | null;
-  transaction_status: string;
-};
+  terminal_name: string;
+  cashier_name: string;
+
+  payment_notes?: string; 
+  transaction_status?: string | "UNKNOWN";
+}
