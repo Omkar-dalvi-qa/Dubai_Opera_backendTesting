@@ -49,6 +49,7 @@ import imageSetsRoute from '@/modules/dashboard/image-sets/image-sets.route';
 import pricingRulesMastersRoute from '@/modules/dashboard/pricing-rules-masters/pricing-rules.route';
 import pricingRuleTemplateRoute from '@/modules/dashboard/pricing-rule-template/pricing-rule-template.route';
 import appRoute from '@/modules/dashboard/app/app.route';
+import reportRoute from '@/modules/dashboard/report/report.route';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -101,5 +102,6 @@ router.use('/print-format-builder', printFormatBuilderRoute);
 router.use('/image-sets', imageSetsRoute);
 router.use('/pricing-rule-templates', pricingRuleTemplateRoute);
 router.use('/terminal-apps', appRoute);
+router.use('/report', reportRoute);
 
 export default router;

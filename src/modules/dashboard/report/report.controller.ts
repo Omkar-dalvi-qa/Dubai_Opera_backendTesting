@@ -1,5 +1,5 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { ReportService } from '@/modules/report/report.service';
+import { ReportService } from '@/modules/dashboard/report/report.service';
 import { NextFunction, Response } from 'express';
 
 const reportService = new ReportService();
@@ -192,7 +192,11 @@ export class ReportController {
   }
 
   /* ---------------- TRANSACTION REPORT (EXCEL) ---------------- */
-  async generateTransactionReportExcel(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  async generateTransactionReportExcel(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ) {
     try {
       const fromDate = req.query['fromDate']
         ? new Date(req.query['fromDate'] as string)
