@@ -57,9 +57,9 @@ export const getAllProductsQuerySchema = Joi.object({
     'string.base': 'sortOrder must be a string',
     'any.only': 'sortOrder must be either "asc" or "desc"',
   }),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE').allow(null, '').optional().messages({
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').allow(null, '').optional().messages({
     'string.base': 'product_type must be a string',
-    'any.only': 'product_type must be one of: SINGLE, BUNDLE',
+    'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE',
   }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').allow(null, '').optional().messages({
     'string.base': 'status must be a string',
@@ -168,7 +168,7 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'base_price_card_id must be a number',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   // Backward compatible: previously accepted string URLs; now supports structured product images
@@ -211,7 +211,156 @@ export const createProductBodySchema = Joi.object({
   sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sub_location_id must be a number',
   }),
-}).options({ abortEarly: false });
+  // COURSE-specific fields (only when product_type is COURSE)
+  thumbnail_url: stringOrNull().optional().messages({
+    'string.uri': 'thumbnail_url must be a valid URL',
+  }),
+  min_age: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'min_age must be a number',
+    'number.integer': 'min_age must be an integer',
+    'number.min': 'min_age must be 0 or greater',
+  }),
+  max_age: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'max_age must be a number',
+    'number.integer': 'max_age must be an integer',
+    'number.min': 'max_age must be 0 or greater',
+  }),
+  skill_level: Joi.string()
+    .valid('BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL')
+    .optional()
+    .messages({
+      'string.base': 'skill_level must be a string',
+      'any.only': 'skill_level must be one of: BEGINNER, INTERMEDIATE, ADVANCED, ALL',
+    }),
+  prerequisites: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'prerequisites must be an array',
+    'string.base': 'each prerequisite must be a string',
+  }),
+  format: Joi.string().valid('ONLINE', 'IN_PERSON').optional().messages({
+    'string.base': 'format must be a string',
+    'any.only': 'format must be one of: ONLINE, IN_PERSON',
+  }),
+  learning_objectives: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'learning_objectives must be an array',
+    'string.base': 'each learning objective must be a string',
+  }),
+  materials_included: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'materials_included must be an array',
+    'string.base': 'each material must be a string',
+  }),
+  materials_required: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'materials_required must be an array',
+    'string.base': 'each material must be a string',
+  }),
+  is_featured: Joi.boolean().default(false).optional().messages({
+    'boolean.base': 'is_featured must be a boolean',
+  }),
+  accessibility_notes: stringOrNull().optional(),
+  // Course session fields (only when product_type is COURSE)
+  is_virtual: Joi.boolean().default(false).optional().messages({
+    'boolean.base': 'is_virtual must be a boolean',
+  }),
+  meeting_link: stringOrNull().uri().optional().messages({
+    'string.uri': 'meeting_link must be a valid URL',
+  }),
+  meeting_platform: stringOrNull().optional(),
+  max_capacity: Joi.number().integer().min(1).allow(null).optional().messages({
+    'number.base': 'max_capacity must be a number',
+    'number.integer': 'max_capacity must be an integer',
+    'number.min': 'max_capacity must be at least 1',
+  }),
+  instructor_notes: stringOrNull().optional(),
+  participant_notes: stringOrNull().optional(),
+  start_date: Joi.date().optional().messages({
+    'date.base': 'start_date must be a valid date',
+  }),
+  end_date: Joi.date().optional().messages({
+    'date.base': 'end_date must be a valid date',
+  }),
+  registration_start: Joi.date().allow(null).optional().messages({
+    'date.base': 'registration_start must be a valid date',
+  }),
+  registration_end: Joi.date().allow(null).optional().messages({
+    'date.base': 'registration_end must be a valid date',
+  }),
+  duration_minutes: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'duration_minutes must be a number',
+    'number.integer': 'duration_minutes must be an integer',
+    'number.min': 'duration_minutes must be at least 1',
+  }),
+  total_days: Joi.number().integer().min(1).default(1).optional().messages({
+    'number.base': 'total_days must be a number',
+    'number.integer': 'total_days must be an integer',
+    'number.min': 'total_days must be at least 1',
+  }),
+  // Course modules (only when product_type is COURSE)
+  course_modules: Joi.array()
+    .items(
+      Joi.object({
+        title: Joi.string().required().messages({
+          'string.base': 'module title must be a string',
+          'any.required': 'module title is required',
+        }),
+        description: stringOrNull().optional(),
+        content: stringOrNull().optional(),
+        module_number: Joi.number().integer().min(1).required().messages({
+          'number.base': 'module_number must be a number',
+          'number.integer': 'module_number must be an integer',
+          'number.min': 'module_number must be at least 1',
+          'any.required': 'module_number is required',
+        }),
+        duration_minutes: Joi.number().integer().min(0).allow(null).optional().messages({
+          'number.base': 'duration_minutes must be a number',
+          'number.integer': 'duration_minutes must be an integer',
+          'number.min': 'duration_minutes must be 0 or greater',
+        }),
+        learning_objectives: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'learning_objectives must be an array',
+          'string.base': 'each learning objective must be a string',
+        }),
+        resources: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'resources must be an array',
+          'string.base': 'each resource must be a string',
+        }),
+        sort_order: Joi.number().integer().min(0).allow(null).optional().messages({
+          'number.base': 'sort_order must be a number',
+          'number.integer': 'sort_order must be an integer',
+          'number.min': 'sort_order must be 0 or greater',
+        }),
+        is_active: Joi.boolean().default(true).optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional(),
+})
+  .when(Joi.ref('product_type'), {
+    is: 'COURSE',
+    then: Joi.object({
+      skill_level: Joi.string()
+        .valid('BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL')
+        .required()
+        .messages({
+          'any.required': 'skill_level is required when product_type is COURSE',
+          'any.only': 'skill_level must be one of: BEGINNER, INTERMEDIATE, ADVANCED, ALL',
+        }),
+      format: Joi.string().valid('ONLINE', 'IN_PERSON').required().messages({
+        'any.required': 'format is required when product_type is COURSE',
+        'any.only': 'format must be one of: ONLINE, IN_PERSON',
+      }),
+      start_date: Joi.date().required().messages({
+        'any.required': 'start_date is required when product_type is COURSE',
+      }),
+      end_date: Joi.date().required().messages({
+        'any.required': 'end_date is required when product_type is COURSE',
+      }),
+      duration_minutes: Joi.number().integer().min(1).required().messages({
+        'any.required': 'duration_minutes is required when product_type is COURSE',
+      }),
+    }),
+    otherwise: Joi.object(),
+  })
+  .options({ abortEarly: false });
 
 export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
@@ -221,7 +370,7 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'base_price_card_id must be a number',
   }),
   is_tax_inclusive: Joi.boolean().optional(),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional(),
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').optional(),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
@@ -263,6 +412,131 @@ export const updateProductBodySchema = Joi.object({
   sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'sub_location_id must be a number',
   }),
+  // COURSE-specific fields (only when product_type is COURSE)
+  thumbnail_url: stringOrNull().optional().messages({
+    'string.uri': 'thumbnail_url must be a valid URL',
+  }),
+  min_age: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'min_age must be a number',
+    'number.integer': 'min_age must be an integer',
+    'number.min': 'min_age must be 0 or greater',
+  }),
+  max_age: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'max_age must be a number',
+    'number.integer': 'max_age must be an integer',
+    'number.min': 'max_age must be 0 or greater',
+  }),
+  skill_level: Joi.string()
+    .valid('BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL')
+    .optional()
+    .messages({
+      'string.base': 'skill_level must be a string',
+      'any.only': 'skill_level must be one of: BEGINNER, INTERMEDIATE, ADVANCED, ALL',
+    }),
+  prerequisites: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'prerequisites must be an array',
+    'string.base': 'each prerequisite must be a string',
+  }),
+  format: Joi.string().valid('ONLINE', 'IN_PERSON').optional().messages({
+    'string.base': 'format must be a string',
+    'any.only': 'format must be one of: ONLINE, IN_PERSON',
+  }),
+  learning_objectives: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'learning_objectives must be an array',
+    'string.base': 'each learning objective must be a string',
+  }),
+  materials_included: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'materials_included must be an array',
+    'string.base': 'each material must be a string',
+  }),
+  materials_required: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'materials_required must be an array',
+    'string.base': 'each material must be a string',
+  }),
+  is_featured: Joi.boolean().optional().messages({
+    'boolean.base': 'is_featured must be a boolean',
+  }),
+  accessibility_notes: stringOrNull().optional(),
+  // Course session fields (only when product_type is COURSE)
+  is_virtual: Joi.boolean().optional().messages({
+    'boolean.base': 'is_virtual must be a boolean',
+  }),
+  meeting_link: stringOrNull().uri().optional().messages({
+    'string.uri': 'meeting_link must be a valid URL',
+  }),
+  meeting_platform: stringOrNull().optional(),
+  max_capacity: Joi.number().integer().min(1).allow(null).optional().messages({
+    'number.base': 'max_capacity must be a number',
+    'number.integer': 'max_capacity must be an integer',
+    'number.min': 'max_capacity must be at least 1',
+  }),
+  instructor_notes: stringOrNull().optional(),
+  participant_notes: stringOrNull().optional(),
+  start_date: Joi.date().optional().messages({
+    'date.base': 'start_date must be a valid date',
+  }),
+  end_date: Joi.date().optional().messages({
+    'date.base': 'end_date must be a valid date',
+  }),
+  registration_start: Joi.date().allow(null).optional().messages({
+    'date.base': 'registration_start must be a valid date',
+  }),
+  registration_end: Joi.date().allow(null).optional().messages({
+    'date.base': 'registration_end must be a valid date',
+  }),
+  duration_minutes: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'duration_minutes must be a number',
+    'number.integer': 'duration_minutes must be an integer',
+    'number.min': 'duration_minutes must be at least 1',
+  }),
+  total_days: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'total_days must be a number',
+    'number.integer': 'total_days must be an integer',
+    'number.min': 'total_days must be at least 1',
+  }),
+  // Course modules (only when product_type is COURSE)
+  course_modules: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'module id must be a number',
+          'number.integer': 'module id must be an integer',
+          'number.positive': 'module id must be positive',
+        }),
+        title: Joi.string().optional().messages({
+          'string.base': 'module title must be a string',
+        }),
+        description: stringOrNull().optional(),
+        content: stringOrNull().optional(),
+        module_number: Joi.number().integer().min(1).optional().messages({
+          'number.base': 'module_number must be a number',
+          'number.integer': 'module_number must be an integer',
+          'number.min': 'module_number must be at least 1',
+        }),
+        duration_minutes: Joi.number().integer().min(0).allow(null).optional().messages({
+          'number.base': 'duration_minutes must be a number',
+          'number.integer': 'duration_minutes must be an integer',
+          'number.min': 'duration_minutes must be 0 or greater',
+        }),
+        learning_objectives: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'learning_objectives must be an array',
+          'string.base': 'each learning objective must be a string',
+        }),
+        resources: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'resources must be an array',
+          'string.base': 'each resource must be a string',
+        }),
+        sort_order: Joi.number().integer().min(0).allow(null).optional().messages({
+          'number.base': 'sort_order must be a number',
+          'number.integer': 'sort_order must be an integer',
+          'number.min': 'sort_order must be 0 or greater',
+        }),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional(),
 })
   .min(1)
   .messages({
