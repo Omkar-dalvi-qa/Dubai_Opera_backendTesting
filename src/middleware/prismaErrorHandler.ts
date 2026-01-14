@@ -14,6 +14,49 @@ export function prismaErrorHandler(
   res: Response,
   next: NextFunction,
 ): void {
+  if (err instanceof Prisma.PrismaClientInitializationError) {
+    logger.error(
+      {
+        error: {
+          message: err.message,
+          code: err.errorCode ?? 'INIT_ERROR',
+          type: 'PRISMA_INIT_ERROR',
+          timestamp: new Date().toISOString(),
+        },
+        request: {
+          method: req.method,
+          url: req.url,
+          ip: req.ip,
+        },
+      },
+      'Prisma initialization error occurred',
+    );
+
+    // Map init error codes
+    let message = 'Database initialization error.';
+    switch (err.errorCode) {
+      case 'P1000':
+        message = 'Authentication failed: invalid database credentials.';
+        break;
+      case 'P1001':
+        message = 'Database server is unreachable.';
+        break;
+      case 'P1003':
+        message = 'Database does not exist at the provided connection URL.';
+        break;
+      case 'P1013':
+        message = 'Invalid database connection string.';
+        break;
+    }
+
+    res.fail(message, 500, {
+      type: 'PRISMA_ERROR',
+      code: err.errorCode,
+      target: 'database',
+    });
+    return;
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     const target = Array.isArray(err.meta?.['target'])
       ? (err.meta?.['target'] as string[]).join(', ')

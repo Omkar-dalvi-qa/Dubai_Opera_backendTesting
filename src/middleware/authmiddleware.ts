@@ -128,8 +128,7 @@ export const verifyUserToken = async (
     };
     next();
   } catch (error: any) {
-    console.error('Auth Middleware Error:', error);
-    res.unauthorized(error?.message || 'Unauthorized');
+    next(error);
   }
 };
 
