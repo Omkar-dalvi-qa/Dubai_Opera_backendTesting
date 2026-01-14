@@ -1419,6 +1419,7 @@ model schedule_capacity_record {
 enum product_type {
   SINGLE
   BUNDLE
+  COURSE
 }
 
 enum product_status {
@@ -1449,6 +1450,18 @@ model category {
 
 // ---------- CORE PRODUCT MODELS ----------
 
+enum skill_level {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ALL
+}
+
+enum format {
+  ONLINE
+  IN_PERSON
+}
+
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
@@ -1469,8 +1482,33 @@ model product {
   sub_location       sub_location?  @relation(fields: [sub_location_id], references: [id])
   category_id        Int?
   category           category?      @relation(fields: [category_id], references: [id])
-  created_at         DateTime       @default(now())
-  updated_at         DateTime       @updatedAt
+
+  thumbnail_url       String?
+  min_age             Int?
+  max_age             Int?
+  skill_level         skill_level?
+  prerequisites       String[]    @default([])
+  format              format?
+  learning_objectives String[]    @default([])
+  materials_included  String[]    @default([])
+  materials_required  String[]    @default([])
+  is_featured         Boolean     @default(false)
+  accessibility_notes String?
+  is_virtual          Boolean     @default(false)
+  meeting_link        String?
+  meeting_platform    String?
+  max_capacity        Int?
+  instructor_notes    String?
+  participant_notes   String?
+  start_date          DateTime?
+  end_date            DateTime?
+  registration_start  DateTime?
+  registration_end    DateTime?
+  duration_minutes    Int? // duration per session
+  total_days          Int?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
@@ -1507,6 +1545,29 @@ model product {
   scheduleCapacityRecords schedule_capacity_record[]
   accessRuleProducts      access_rule_product[]
   pricingRuleTemplates    pricing_rule_template[]
+  courseModules           course_module[]
+}
+
+model course_module {
+  id         Int     @id @default(autoincrement())
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  title       String
+  description String?
+  content     String? // detailed curriculum content
+
+  module_number    Int
+  duration_minutes Int?
+
+  learning_objectives String[] @default([])
+  resources           String[] @default([])
+
+  sort_order Int?     @default(0)
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model product_image {

@@ -172,16 +172,7 @@ export class ProductService {
         is_deleted: false,
       },
         include: {
-          // productCategories: {
-          //   include: {
-          //     category: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //   },
-          // },
+          
           category:{
             select: {
               id: true,
@@ -241,30 +232,27 @@ export class ProductService {
               },
             },
           },
-          // productAccessRules: {
-          //   include: {
-          //     dateRules: true,
-          //   },
-          // },
-          // productCapacities: {
-          //   include: {
-          //     price_card: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //     ticket_class: {
-          //       select: {
-          //         id: true,
-          //         name: true,
-          //       },
-          //     },
-          //   },
-          // },
           productDistributionChannels: true,
           productTimeSlots: true,
-        },
+          courseModules: {
+            where: { is_deleted: false },
+            orderBy: { sort_order: 'asc' },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              content: true,
+              module_number: true,
+              duration_minutes: true,
+              learning_objectives: true,
+              resources: true,
+              sort_order: true,
+              is_active: true,
+              created_at: true,
+              updated_at: true,
+            },
+          },
+        } as any,
       });
 
       if (!productData) {
@@ -291,33 +279,31 @@ export class ProductService {
         },
       });
 
-      // Transform to match CreateProductPayload structure
-      // console.log('productData', productData);
-      // console.log('productData.bundles===>', productData.bundles);
-
-      const product = {
-        id: productData.id,
-        name: productData.name,
-        description: productData.description,
-        shortDescription: productData.short_description,
-        sku: productData.sku,
-        base_price_card_id: productData.base_price_card_id,
-        is_tax_inclusive: productData.is_tax_inclusive,
-        product_type: productData.product_type,
-        status: productData.status,
-        business_unit_id: productData.business_unit_id,
-        location_id: productData.location_id,
-        sub_location_id: productData.sub_location_id,
-        images: productData.images?.map(img => ({
+    
+      const productDataAny = productData as any;
+      const product: any = {
+        id: productDataAny.id,
+        name: productDataAny.name,
+        description: productDataAny.description,
+        shortDescription: productDataAny.short_description,
+        sku: productDataAny.sku,
+        base_price_card_id: productDataAny.base_price_card_id,
+        is_tax_inclusive: productDataAny.is_tax_inclusive,
+        product_type: productDataAny.product_type,
+        status: productDataAny.status,
+        business_unit_id: productDataAny.business_unit_id,
+        location_id: productDataAny.location_id,
+        sub_location_id: productDataAny.sub_location_id,
+        images: productDataAny.images?.map((img: any) => ({
           id: img.id,
           imageUrl: img.imageUrl,
           imageSetId: img.imageSetId,
           isPrimary: img.isPrimary,
           sortOrder: img.sortOrder,
         })) || [],
-        category_id: productData.category?.id || null,
-        addons: productData.product_addon?.map(pa => pa.addon_id) || [],
-        attributes: productData.product_attribute_value?.map(pav => pav.attribute_id) || [],
+        category_id: productDataAny.category?.id || null,
+        addons: productDataAny.product_addon?.map((pa: any) => pa.addon_id) || [],
+        attributes: productDataAny.product_attribute_value?.map((pav: any) => pav.attribute_id) || [],
         bundle_items:
           bundleItems.map(bundle => ({
             product_id: bundle.child_product_id,
@@ -327,47 +313,69 @@ export class ProductService {
             quantity: bundle.quantity,
           })) || [],
         product_prices:
-          productData.prices?.map(price => ({
+          productDataAny.prices?.map((price: any) => ({
             sale_channel_id: price.sale_channel_id,
             price_card_id: price.price_card_id,
             is_active: price.is_active,
           })) || [],
-        // access_rules:
-        //   productData.productAccessRules?.map(rule => ({
-        //     rule_type: rule.ruleType,
-        //     priority: rule.priority,
-        //     is_blocking_rule: rule.isBlockingRule,
-        //     is_stackable_rule: rule.isStackable,
-        //     valid_from: rule.validFrom ? rule.validFrom.toISOString().split('T')[0] : undefined,
-        //     valid_to: rule.validTo ? rule.validTo.toISOString().split('T')[0] : undefined,
-        //     valid_days_from_issue: rule.validDaysFromIssue ?? undefined,
-        //     time_slot_range_id: rule.time_slot_range_id ?? undefined,
-        //     max_daily_usage: rule.maxDailyUses ?? undefined,
-        //     max_hourly_usage: rule.maxHourlyUses ?? undefined,
-        //     max_total_usage: rule.maxTotalUses ?? undefined,
-        //     date_overrides:
-        //       rule.dateRules?.map(override => ({
-        //         date: override.date.toISOString().split('T')[0],
-        //         max_daily_uses_override: override.maxDailyUsesOverride ?? undefined,
-        //         is_blocked: override.isBlocked,
-        //       })) || [],
-        //   })) || [],
-        // product_capacity:
-        //   productData.productCapacities?.map(cap => ({
-        //     ticket_class_id: cap.ticket_class_id,
-        //     capacity: cap.capacity,
-        //     is_active: cap.is_active,
-        //   })) || [],
+        
         distribution_channel:
-          productData.productDistributionChannels?.map(dc => ({
+          productDataAny.productDistributionChannels?.map((dc: any) => ({
             business_unit_id: dc.business_unit_id,
             location_id: dc.location_id ?? null,
             sub_location_id: dc.sub_location_id ?? null,
           })) || [],
-        product_time_slots: productData.productTimeSlots?.map(ts => ts.time_slot_range_id) || [],
+        product_time_slots: productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
       };
 
-    return product;
+      // Add COURSE-specific fields if product_type is COURSE
+      if ((productDataAny.product_type as string) === 'COURSE') {
+        const courseData = productDataAny;
+        product.thumbnail_url = courseData.thumbnail_url;
+        product.min_age = courseData.min_age;
+        product.max_age = courseData.max_age;
+        product.skill_level = courseData.skill_level;
+        product.prerequisites = courseData.prerequisites || [];
+        product.format = courseData.format;
+        product.learning_objectives = courseData.learning_objectives || [];
+        product.materials_included = courseData.materials_included || [];
+        product.materials_required = courseData.materials_required || [];
+        product.is_featured = courseData.is_featured ?? false;
+        product.accessibility_notes = courseData.accessibility_notes;
+        // Course session fields
+        product.is_virtual = courseData.is_virtual ?? false;
+        product.meeting_link = courseData.meeting_link;
+        product.meeting_platform = courseData.meeting_platform;
+        product.max_capacity = courseData.max_capacity;
+        product.instructor_notes = courseData.instructor_notes;
+        product.participant_notes = courseData.participant_notes;
+        product.start_date = courseData.start_date;
+        product.end_date = courseData.end_date;
+        product.registration_start = courseData.registration_start;
+        product.registration_end = courseData.registration_end;
+        product.duration_minutes = courseData.duration_minutes;
+        product.total_days = courseData.total_days ?? 1;
+        // Course modules
+        product.course_modules = courseData.courseModules
+          ? courseData.courseModules
+              .filter((m: any) => !m.is_deleted)
+              .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
+              .map((m: any) => ({
+                id: m.id,
+                title: m.title,
+                description: m.description,
+                content: m.content,
+                module_number: m.module_number,
+                duration_minutes: m.duration_minutes,
+                learning_objectives: m.learning_objectives || [],
+                resources: m.resources || [],
+                sort_order: m.sort_order,
+                is_active: m.is_active,
+              }))
+          : [];
+      }
+
+      return product;
   }
 
   async createProduct(organization_id: number, payload: CreateProductPayload) {
@@ -388,10 +396,35 @@ export class ProductService {
       attributes,
       bundle_items,
       product_prices,
-      // access_rules,
-      // product_capacity,
       product_time_slots,
       distribution_channel,
+      // COURSE-specific fields
+      thumbnail_url,
+      min_age,
+      max_age,
+      skill_level,
+      prerequisites,
+      format,
+      learning_objectives,
+      materials_included,
+      materials_required,
+      is_featured,
+      accessibility_notes,
+      // Course session fields
+      is_virtual,
+      meeting_link,
+      meeting_platform,
+      max_capacity,
+      instructor_notes,
+      participant_notes,
+      start_date,
+      end_date,
+      registration_start,
+      registration_end,
+      duration_minutes,
+      total_days,
+      // Course modules
+      course_modules,
     } = payload;
 
     // Validate business_unit_id is required for SKU generation
@@ -502,21 +535,6 @@ export class ProductService {
       }
     }
 
-    // Validate price card classes for capacity
-    // if (product_capacity && product_capacity.length > 0) {
-    //   for (const cap of product_capacity) {
-    //     const ticketClass = await prisma.ticket_class.findFirst({
-    //       where: {
-    //         id: cap.ticket_class_id,
-    //       },
-    //     });
-
-    //     if (!ticketClass) {
-    //       throw new Error(`Ticket class ${cap.ticket_class_id} not found`);
-    //     }
-    //   }
-    // }
-
     // Validate time slot ranges exist
     if (product_time_slots && product_time_slots.length > 0) {
       const timeSlotRangeCount = await prisma.time_slot_range.count({
@@ -530,23 +548,53 @@ export class ProductService {
 
     // Create product with all nested relations
     const product = await prisma.$transaction(async tx => {
+      const productData: any = {
+        organization_id,
+        name,
+        description: description ?? null,
+        short_description: shortDescription ?? null,
+        sku,
+        base_price_card_id,
+        is_tax_inclusive,
+        product_type,
+        status,
+        is_deleted: false,
+        business_unit_id: business_unit_id ?? null,
+        location_id: location_id ?? null,
+        sub_location_id: sub_location_id ?? null,
+        category_id: category_id ?? null,
+      };
+
+      // Add COURSE-specific fields only when product_type is COURSE
+      if (product_type === 'COURSE') {
+        if (thumbnail_url !== undefined) productData.thumbnail_url = thumbnail_url ?? null;
+        if (min_age !== undefined) productData.min_age = min_age ?? null;
+        if (max_age !== undefined) productData.max_age = max_age ?? null;
+        if (skill_level !== undefined) productData.skill_level = skill_level;
+        if (prerequisites !== undefined) productData.prerequisites = prerequisites ?? [];
+        if (format !== undefined) productData.format = format;
+        if (learning_objectives !== undefined) productData.learning_objectives = learning_objectives ?? [];
+        if (materials_included !== undefined) productData.materials_included = materials_included ?? [];
+        if (materials_required !== undefined) productData.materials_required = materials_required ?? [];
+        if (is_featured !== undefined) productData.is_featured = is_featured ?? false;
+        if (accessibility_notes !== undefined) productData.accessibility_notes = accessibility_notes ?? null;
+        // Course session fields
+        if (is_virtual !== undefined) productData.is_virtual = is_virtual ?? false;
+        if (meeting_link !== undefined) productData.meeting_link = meeting_link ?? null;
+        if (meeting_platform !== undefined) productData.meeting_platform = meeting_platform ?? null;
+        if (max_capacity !== undefined) productData.max_capacity = max_capacity ?? null;
+        if (instructor_notes !== undefined) productData.instructor_notes = instructor_notes ?? null;
+        if (participant_notes !== undefined) productData.participant_notes = participant_notes ?? null;
+        if (start_date !== undefined) productData.start_date = start_date ? new Date(start_date) : null;
+        if (end_date !== undefined) productData.end_date = end_date ? new Date(end_date) : null;
+        if (registration_start !== undefined) productData.registration_start = registration_start ? new Date(registration_start) : null;
+        if (registration_end !== undefined) productData.registration_end = registration_end ? new Date(registration_end) : null;
+        if (duration_minutes !== undefined) productData.duration_minutes = duration_minutes;
+        if (total_days !== undefined) productData.total_days = total_days ?? 1;
+      }
+
       const newProduct = await tx.product.create({
-        data: {
-          organization_id,
-          name,
-          description: description ?? null,
-          short_description: shortDescription ?? null,
-          sku,
-          base_price_card_id,
-          is_tax_inclusive,
-          product_type,
-          status,
-          is_deleted: false,
-          business_unit_id: business_unit_id ?? null,
-          location_id: location_id ?? null,
-          sub_location_id: sub_location_id ?? null,
-          category_id: category_id ?? null,
-        },
+        data: productData,
       });
 
       // Create images
@@ -608,80 +656,6 @@ export class ProductService {
         });
       }
 
-      // Create access rules
-      // if (access_rules && access_rules.length > 0) {
-      //   for (const rule of access_rules) {
-      //     await tx.product_access_rule.create({
-      //       data: {
-      //         productId: newProduct.id,
-      //         ruleType: rule.rule_type,
-      //         priority: rule.priority ?? 0,
-      //         isBlockingRule: rule.is_blocking_rule ?? false,
-      //         isStackable: rule.is_stackable_rule ?? false,
-      //         validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-      //         validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-      //         validDaysFromIssue: rule.valid_days_from_issue ?? null,
-      //         // startTime: rule.start_time ?? null,
-      //         // endTime: rule.end_time ?? null,
-      //         time_slot_range_id: rule.time_slot_range_id ?? null,
-      //         maxDailyUses: rule.max_daily_usage ?? null,
-      //         maxHourlyUses: rule.max_hourly_usage ?? null,
-      //         maxTotalUses: rule.max_total_usage ?? null,
-      //       },
-      //     });
-
-      //     //   // Create date overrides
-      //     //   if (rule.date_overrides && rule.date_overrides.length > 0) {
-      //     //     await tx.product_access_date_override.createMany({
-      //     //       data: rule.date_overrides.map(override => ({
-      //     //         accessRuleId: accessRule.id,
-      //     //         date: new Date(override.date),
-      //     //         maxDailyUsesOverride: override.max_daily_uses_override ?? null,
-      //     //         isBlocked: override.is_blocked ?? false,
-      //     //       })),
-      //     //     });
-      //     //   }
-      //   }
-      // }
-
-      // Create product capacities
-      // if (product_capacity && product_capacity.length > 0) {
-      //   const basePriceCard = await tx.price_card.findFirst({
-      //     where: {
-      //       id: base_price_card_id,
-      //     },
-      //     select: {
-      //       id: true,
-      //       priceCardClasses: {
-      //         select: {
-      //           ticket_class_id: true,
-      //         },
-      //       },
-      //     },
-      //   });
-      //   if (!basePriceCard) {
-      //     throw new Error('Base price card not found');
-      //   }
-      //   for (const cap of product_capacity) {
-      //     const priceCardClass = basePriceCard.priceCardClasses.find(
-      //       pc => pc.ticket_class_id === cap.ticket_class_id,
-      //     );
-
-      //     if (priceCardClass) {
-      //       await tx.product_capacity.create({
-      //         data: {
-      //           product_id: newProduct.id,
-      //           price_card_id: basePriceCard.id,
-      //           ticket_class_id: cap.ticket_class_id,
-      //           capacity: cap.capacity,
-      //           is_active: cap.is_active ?? false,
-      //           is_deleted: false,
-      //         },
-      //       });
-      //     }
-      //   }
-      // }
-
       // Create distribution channels
       if (distribution_channel && distribution_channel.length > 0) {
         await tx.product_distribution_channel.createMany({
@@ -700,6 +674,24 @@ export class ProductService {
           data: product_time_slots.map(tsr => ({
             product_id: newProduct.id,
             time_slot_range_id: tsr,
+          })),
+        });
+      }
+
+      // Create course modules (only for COURSE products)
+      if (product_type === 'COURSE' && course_modules && course_modules.length > 0) {
+        await (tx as any).course_module.createMany({
+          data: course_modules.map(module => ({
+            product_id: newProduct.id,
+            title: module.title,
+            description: module.description ?? null,
+            content: module.content ?? null,
+            module_number: module.module_number,
+            duration_minutes: module.duration_minutes ?? null,
+            learning_objectives: module.learning_objectives ?? [],
+            resources: module.resources ?? [],
+            sort_order: module.sort_order !== undefined ? module.sort_order : 0,
+            is_active: module.is_active ?? true,
           })),
         });
       }
@@ -759,6 +751,81 @@ export class ProductService {
     }
     if (payload.category_id !== undefined) {
       updateData.category_id = payload.category_id;
+    }
+
+    // Handle COURSE-specific fields (only when product_type is COURSE or being changed to COURSE)
+    const targetProductType = payload.product_type ?? existingProduct.product_type;
+    if (targetProductType === 'COURSE') {
+      if (payload.thumbnail_url !== undefined) {
+        updateData.thumbnail_url = payload.thumbnail_url ?? null;
+      }
+      if (payload.min_age !== undefined) {
+        updateData.min_age = payload.min_age ?? null;
+      }
+      if (payload.max_age !== undefined) {
+        updateData.max_age = payload.max_age ?? null;
+      }
+      if (payload.skill_level !== undefined) {
+        updateData.skill_level = payload.skill_level;
+      }
+      if (payload.prerequisites !== undefined) {
+        updateData.prerequisites = payload.prerequisites ?? [];
+      }
+      if (payload.format !== undefined) {
+        updateData.format = payload.format;
+      }
+      if (payload.learning_objectives !== undefined) {
+        updateData.learning_objectives = payload.learning_objectives ?? [];
+      }
+      if (payload.materials_included !== undefined) {
+        updateData.materials_included = payload.materials_included ?? [];
+      }
+      if (payload.materials_required !== undefined) {
+        updateData.materials_required = payload.materials_required ?? [];
+      }
+      if (payload.is_featured !== undefined) {
+        updateData.is_featured = payload.is_featured;
+      }
+      if (payload.accessibility_notes !== undefined) {
+        updateData.accessibility_notes = payload.accessibility_notes ?? null;
+      }
+      // Course session fields
+      if (payload.is_virtual !== undefined) {
+        updateData.is_virtual = payload.is_virtual;
+      }
+      if (payload.meeting_link !== undefined) {
+        updateData.meeting_link = payload.meeting_link ?? null;
+      }
+      if (payload.meeting_platform !== undefined) {
+        updateData.meeting_platform = payload.meeting_platform ?? null;
+      }
+      if (payload.max_capacity !== undefined) {
+        updateData.max_capacity = payload.max_capacity ?? null;
+      }
+      if (payload.instructor_notes !== undefined) {
+        updateData.instructor_notes = payload.instructor_notes ?? null;
+      }
+      if (payload.participant_notes !== undefined) {
+        updateData.participant_notes = payload.participant_notes ?? null;
+      }
+      if (payload.start_date !== undefined) {
+        updateData.start_date = payload.start_date ? new Date(payload.start_date) : null;
+      }
+      if (payload.end_date !== undefined) {
+        updateData.end_date = payload.end_date ? new Date(payload.end_date) : null;
+      }
+      if (payload.registration_start !== undefined) {
+        updateData.registration_start = payload.registration_start ? new Date(payload.registration_start) : null;
+      }
+      if (payload.registration_end !== undefined) {
+        updateData.registration_end = payload.registration_end ? new Date(payload.registration_end) : null;
+      }
+      if (payload.duration_minutes !== undefined) {
+        updateData.duration_minutes = payload.duration_minutes;
+      }
+      if (payload.total_days !== undefined) {
+        updateData.total_days = payload.total_days;
+      }
     }
 
     // Update product basic fields
@@ -971,6 +1038,68 @@ export class ProductService {
                 time_slot_range_id: tsr,
                 is_deleted: false,
                 is_active: true,
+              },
+            });
+          }
+        }
+      }
+
+      // Handle course modules (only for COURSE products)
+      if (targetProductType === 'COURSE' && payload.course_modules !== undefined) {
+        // Get existing module IDs
+        const existingModuleIds = (
+          await (tx as any).course_module.findMany({
+            where: { product_id: productId, is_deleted: false },
+            select: { id: true },
+          })
+        ).map((m: any) => m.id);
+
+        const providedModuleIds = payload.course_modules.filter(m => m.id).map(m => m.id!);
+        const idsToDelete = existingModuleIds.filter((id: number) => !providedModuleIds.includes(id));
+
+        // Soft delete modules not in the provided array
+        if (idsToDelete.length > 0) {
+          await (tx as any).course_module.updateMany({
+            where: { id: { in: idsToDelete }, product_id: productId },
+            data: { is_deleted: true },
+          });
+        }
+
+        // Upsert provided modules
+        for (const module of payload.course_modules) {
+          if (module.id) {
+            // Update existing module
+            const updateModuleData: any = {};
+            if (module.title !== undefined) updateModuleData.title = module.title;
+            if (module.description !== undefined) updateModuleData.description = module.description;
+            if (module.content !== undefined) updateModuleData.content = module.content;
+            if (module.module_number !== undefined) updateModuleData.module_number = module.module_number;
+            if (module.duration_minutes !== undefined) updateModuleData.duration_minutes = module.duration_minutes;
+            if (module.learning_objectives !== undefined) updateModuleData.learning_objectives = module.learning_objectives;
+            if (module.resources !== undefined) updateModuleData.resources = module.resources;
+            if (module.sort_order !== undefined) updateModuleData.sort_order = module.sort_order;
+            if (module.is_active !== undefined) updateModuleData.is_active = module.is_active;
+
+            if (Object.keys(updateModuleData).length > 0) {
+              await (tx as any).course_module.update({
+                where: { id: module.id },
+                data: updateModuleData,
+              });
+            }
+          } else {
+            // Create new module
+            await (tx as any).course_module.create({
+              data: {
+                product_id: productId,
+                title: module.title,
+                description: module.description ?? null,
+                content: module.content ?? null,
+                module_number: module.module_number,
+                duration_minutes: module.duration_minutes ?? null,
+                learning_objectives: module.learning_objectives ?? [],
+                resources: module.resources ?? [],
+                sort_order: module.sort_order !== undefined ? module.sort_order : 0,
+                is_active: module.is_active ?? true,
               },
             });
           }
