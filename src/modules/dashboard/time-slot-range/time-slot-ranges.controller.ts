@@ -19,7 +19,18 @@ export class TimeSlotRangeController {
         business_unit_id,
         location_id,
         sub_location_id,
+        filters,
       } = req.query;
+
+      // Parse filters if provided
+      let parsedFilters;
+      if (filters && typeof filters === 'string') {
+        try {
+          parsedFilters = JSON.parse(filters);
+        } catch (error) {
+          console.error('Error parsing filters:', error);
+        }
+      }
 
       const { timeSlotRanges, total } = await timeSlotRangeService.getAllTimeSlotRanges({
         page: Number(page),
@@ -31,6 +42,7 @@ export class TimeSlotRangeController {
         business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
         location_id: location_id ? Number(location_id) : undefined,
         sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
+        filters: parsedFilters,
       }, req.user);
 
       if (is_all) {
