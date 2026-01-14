@@ -4,6 +4,9 @@ import {
   UpdateUserPayload,
   GetBookmarkResponse,
   UpdateBookmarkPayload,
+  CreateInstructorEducationPayload,
+  CreateInstructorCertificationPayload,
+  CreateInstructorWorkExperiencePayload,
 } from './users.types';
 import { prisma } from '../../../config/prisma';
 import bcrypt from 'bcryptjs';
@@ -25,6 +28,9 @@ export class UsersService {
     organization_id: true,
     is_active: true,
     is_verified: true,
+    is_instructor: true,
+    is_pos_user: true,
+    is_supervisor: true,
     created_at: true,
     updated_at: true,
     gender_id: true,
@@ -49,6 +55,22 @@ export class UsersService {
         },
       },
     },
+    // instructor fields
+    business_unit_id: true,
+    phone: true,
+    bio: true,
+    image_url: true,
+    location: true,
+    linkedin_url: true,
+    twitter_url: true,
+    github_url: true,
+    website_url: true,
+    years_experience: true,
+    languages: true,
+    sort_order_skills: true,
+    sort_order_education: true,
+    sort_order_certifications: true,
+    sort_order_work_experience: true,
   };
 
   async getAllUsers(query: any, user: AuthenticatedRequest['user']) {
@@ -355,6 +377,77 @@ export class UsersService {
       designation = designationData?.name || null;
     }
 
+    // Query instructor relations separately with proper filtering
+    const [
+      instructorSkills,
+      instructorEducations,
+      instructorCertifications,
+      instructorWorkExperiences,
+    ] = await Promise.all([
+      prisma.instructor_skills.findMany({
+        where: { user_id: id, is_deleted: false },
+        orderBy: { sort_order: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          level: true,
+          sort_order: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        },
+      }),
+      prisma.instructor_education.findMany({
+        where: { user_id: id, is_deleted: false },
+        orderBy: { sort_order: 'asc' },
+        select: {
+          id: true,
+          school_name: true,
+          degree: true,
+          field_of_study: true,
+          start_date: true,
+          end_date: true,
+          sort_order: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        },
+      }),
+      prisma.instructor_certifications.findMany({
+        where: { user_id: id, is_deleted: false },
+        orderBy: { sort_order: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          url: true,
+          expiration_date: true,
+          issue_date: true,
+          sort_order: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        },
+      }),
+      prisma.instructor_work_experience.findMany({
+        where: { user_id: id, is_deleted: false },
+        orderBy: { sort_order: 'asc' },
+        select: {
+          id: true,
+          company_name: true,
+          position: true,
+          start_date: true,
+          end_date: true,
+          description: true,
+          sort_order: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        },
+      }),
+    ]);
+
     const user = {
       ...userWithoutMaps,
       // Map camelCase to snake_case for frontend compatibility
@@ -373,6 +466,12 @@ export class UsersService {
         name: expertise.expertise.name,
         slug: expertise.expertise.slug,
       })),
+      // Add instructor-related data
+      instructor_business_unit_id: userData.business_unit_id,
+      instructor_skills: instructorSkills,
+      instructor_educations: instructorEducations,
+      instructor_certifications: instructorCertifications,
+      instructor_work_experiences: instructorWorkExperiences,
     };
 
     return user;
@@ -397,6 +496,9 @@ export class UsersService {
       password_confirm,
       is_verified,
       is_active,
+      is_instructor,
+      is_pos_user,
+      is_supervisor,
       gender_id,
       employment_type_id,
       designation,
@@ -408,6 +510,26 @@ export class UsersService {
       meta,
       data_scope,
       expertise,
+      // instructor fields
+      instructor_business_unit_id,
+      instructor_skills,
+      instructor_educations,
+      instructor_certifications,
+      instructor_work_experiences,
+      phone,
+      bio,
+      image_url,
+      location,
+      linkedin_url,
+      twitter_url,
+      github_url,
+      website_url,
+      years_experience,
+      languages,
+      sort_order_skills,
+      sort_order_education,
+      sort_order_certifications,
+      sort_order_work_experience,
     } = payload;
 
     if (password !== password_confirm) {
@@ -449,6 +571,9 @@ export class UsersService {
       password_hash: hashedPassword,
       is_verified: is_verified ?? false,
       is_active: is_active ?? true,
+      is_instructor: is_instructor ?? false,
+      is_pos_user: is_pos_user ?? false,
+      is_supervisor: is_supervisor ?? false,
     };
 
     if (gender_id !== undefined) {
@@ -465,6 +590,53 @@ export class UsersService {
 
     if (date_of_joining !== undefined) {
       createData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
+    }
+
+    // Set instructor fields
+    if (instructor_business_unit_id !== undefined) {
+      createData.business_unit_id = instructor_business_unit_id || null;
+    }
+    if (phone !== undefined) {
+      createData.phone = phone || null;
+    }
+    if (bio !== undefined) {
+      createData.bio = bio || null;
+    }
+    if (image_url !== undefined) {
+      createData.image_url = image_url || null;
+    }
+    if (location !== undefined) {
+      createData.location = location || null;
+    }
+    if (linkedin_url !== undefined) {
+      createData.linkedin_url = linkedin_url || null;
+    }
+    if (twitter_url !== undefined) {
+      createData.twitter_url = twitter_url || null;
+    }
+    if (github_url !== undefined) {
+      createData.github_url = github_url || null;
+    }
+    if (website_url !== undefined) {
+      createData.website_url = website_url || null;
+    }
+    if (years_experience !== undefined) {
+      createData.years_experience = years_experience || null;
+    }
+    if (languages !== undefined) {
+      createData.languages = languages || [];
+    }
+    if (sort_order_skills !== undefined) {
+      createData.sort_order_skills = sort_order_skills ?? null;
+    }
+    if (sort_order_education !== undefined) {
+      createData.sort_order_education = sort_order_education ?? null;
+    }
+    if (sort_order_certifications !== undefined) {
+      createData.sort_order_certifications = sort_order_certifications ?? null;
+    }
+    if (sort_order_work_experience !== undefined) {
+      createData.sort_order_work_experience = sort_order_work_experience ?? null;
     }
 
     // Set meta with all additional fields
@@ -569,6 +741,74 @@ export class UsersService {
         }
       }
 
+      // Handle instructor skills
+      if (instructor_skills?.length) {
+        for (const skill of instructor_skills) {
+          await tx.instructor_skills.create({
+            data: {
+              user_id: newUser.id,
+              name: skill.name,
+              description: skill.description || null,
+              level: skill.level || null,
+              sort_order: skill.sort_order !== undefined ? skill.sort_order : 0,
+            },
+          });
+        }
+      }
+
+      // Handle instructor educations
+      if (instructor_educations?.length) {
+        for (const education of instructor_educations) {
+          await tx.instructor_education.create({
+            data: {
+              user_id: newUser.id,
+              school_name: education.school_name,
+              degree: education.degree || null,
+              field_of_study: education.field_of_study || null,
+              start_date: education.start_date ? new Date(education.start_date) : null,
+              end_date: education.end_date ? new Date(education.end_date) : null,
+              sort_order: education.sort_order !== undefined ? education.sort_order : 0,
+            },
+          });
+        }
+      }
+
+      // Handle instructor certifications
+      if (instructor_certifications?.length) {
+        for (const certification of instructor_certifications) {
+          await tx.instructor_certifications.create({
+            data: {
+              user_id: newUser.id,
+              name: certification.name,
+              description: certification.description || null,
+              url: certification.url || null,
+              expiration_date: certification.expiration_date
+                ? new Date(certification.expiration_date)
+                : null,
+              issue_date: certification.issue_date ? new Date(certification.issue_date) : null,
+              sort_order: certification.sort_order !== undefined ? certification.sort_order : 0,
+            },
+          });
+        }
+      }
+
+      // Handle instructor work experiences
+      if (instructor_work_experiences?.length) {
+        for (const workExp of instructor_work_experiences) {
+          await tx.instructor_work_experience.create({
+            data: {
+              user_id: newUser.id,
+              company_name: workExp.company_name,
+              position: workExp.position || null,
+              start_date: workExp.start_date ? new Date(workExp.start_date) : null,
+              end_date: workExp.end_date ? new Date(workExp.end_date) : null,
+              description: workExp.description || [],
+              sort_order: workExp.sort_order !== undefined ? workExp.sort_order : 0,
+            },
+          });
+        }
+      }
+
       return newUser;
     });
 
@@ -594,6 +834,9 @@ export class UsersService {
       date_of_joining,
       is_verified,
       is_active,
+      is_instructor,
+      is_pos_user,
+      is_supervisor,
       gender_id,
       employment_type_id,
       designation,
@@ -605,6 +848,26 @@ export class UsersService {
       meta,
       expertise,
       data_scope,
+      // instructor fields
+      instructor_business_unit_id,
+      instructor_skills,
+      instructor_educations,
+      instructor_certifications,
+      instructor_work_experiences,
+      phone,
+      bio,
+      image_url,
+      location,
+      linkedin_url,
+      twitter_url,
+      github_url,
+      website_url,
+      years_experience,
+      languages,
+      sort_order_skills,
+      sort_order_education,
+      sort_order_certifications,
+      sort_order_work_experience,
     } = payload;
 
     console.log('data_scope333', password, payload);
@@ -684,12 +947,71 @@ export class UsersService {
       updateData.is_active = is_active;
     }
 
+    if (is_instructor !== undefined) {
+      updateData.is_instructor = is_instructor;
+    }
+
+    if (is_pos_user !== undefined) {
+      updateData.is_pos_user = is_pos_user;
+    }
+
+    if (is_supervisor !== undefined) {
+      updateData.is_supervisor = is_supervisor;
+    }
+
     if (gender_id !== undefined) {
       updateData.gender_id = gender_id || null;
     }
 
     if (employment_type_id !== undefined) {
       updateData.employment_typeId = employment_type_id || null;
+    }
+
+    // Set instructor fields
+    if (instructor_business_unit_id !== undefined) {
+      updateData.business_unit_id = instructor_business_unit_id || null;
+    }
+    if (phone !== undefined) {
+      updateData.phone = phone || null;
+    }
+    if (bio !== undefined) {
+      updateData.bio = bio || null;
+    }
+    if (image_url !== undefined) {
+      updateData.image_url = image_url || null;
+    }
+    if (location !== undefined) {
+      updateData.location = location || null;
+    }
+    if (linkedin_url !== undefined) {
+      updateData.linkedin_url = linkedin_url || null;
+    }
+    if (twitter_url !== undefined) {
+      updateData.twitter_url = twitter_url || null;
+    }
+    if (github_url !== undefined) {
+      updateData.github_url = github_url || null;
+    }
+    if (website_url !== undefined) {
+      updateData.website_url = website_url || null;
+    }
+    if (years_experience !== undefined) {
+      updateData.years_experience = years_experience || null;
+    }
+    if (languages !== undefined) {
+      updateData.languages = languages || [];
+    }
+    if (sort_order_skills !== undefined) {
+      updateData.sort_order_skills = sort_order_skills ?? null;
+    }
+    if (sort_order_education !== undefined) {
+      updateData.sort_order_education = sort_order_education ?? null;
+    }
+    if (sort_order_certifications !== undefined) {
+      updateData.sort_order_certifications = sort_order_certifications ?? null;
+    }
+    if (sort_order_work_experience !== undefined) {
+      updateData.sort_order_work_experience = sort_order_work_experience ?? null;
     }
 
     // Build meta object - merge existing meta with new fields
@@ -841,6 +1163,240 @@ export class UsersService {
                 },
               });
             }
+          }
+        }
+      }
+
+      // Handle instructor skills - upsert or delete based on provided array
+      if (instructor_skills !== undefined) {
+        // Get existing skill IDs
+        const existingSkillIds = (
+          await tx.instructor_skills.findMany({
+            where: { user_id: id, is_deleted: false },
+            select: { id: true },
+          })
+        ).map(s => s.id);
+
+        const providedSkillIds = instructor_skills.filter(s => s.id).map(s => s.id!);
+        const idsToDelete = existingSkillIds.filter(id => !providedSkillIds.includes(id));
+
+        // Soft delete skills not in the provided array
+        if (idsToDelete.length > 0) {
+          await tx.instructor_skills.updateMany({
+            where: { id: { in: idsToDelete }, user_id: id },
+            data: { is_deleted: true },
+          });
+        }
+
+        // Upsert provided skills
+        for (const skill of instructor_skills) {
+          if (skill.id) {
+            // Update existing skill
+            const updateData: any = {};
+            if (skill.name !== undefined) updateData.name = skill.name;
+            if (skill.description !== undefined) updateData.description = skill.description;
+            if (skill.level !== undefined) updateData.level = skill.level;
+            if (skill.sort_order !== undefined) updateData.sort_order = skill.sort_order;
+            if (skill.is_active !== undefined) updateData.is_active = skill.is_active;
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.instructor_skills.update({
+                where: { id: skill.id },
+                data: updateData,
+              });
+            }
+          } else {
+            // Create new skill
+            await tx.instructor_skills.create({
+              data: {
+                user_id: id,
+                name: skill.name || '',
+                description: skill.description || null,
+                level: skill.level || null,
+                sort_order: skill.sort_order !== undefined ? skill.sort_order : 0,
+              },
+            });
+          }
+        }
+      }
+
+      // Handle instructor educations
+      if (instructor_educations !== undefined) {
+        const existingEduIds = (
+          await tx.instructor_education.findMany({
+            where: { user_id: id, is_deleted: false },
+            select: { id: true },
+          })
+        ).map(e => e.id);
+
+        const providedEduIds = instructor_educations.filter(e => e.id).map(e => e.id!);
+        const idsToDelete = existingEduIds.filter(id => !providedEduIds.includes(id));
+
+        if (idsToDelete.length > 0) {
+          await tx.instructor_education.updateMany({
+            where: { id: { in: idsToDelete }, user_id: id },
+            data: { is_deleted: true },
+          });
+        }
+
+        for (const education of instructor_educations as (CreateInstructorEducationPayload & {
+          id?: number;
+          is_active?: boolean;
+        })[]) {
+          if (education.id) {
+            const updateData: any = {};
+            if (education.school_name !== undefined) updateData.school_name = education.school_name;
+            if (education.degree !== undefined) updateData.degree = education.degree;
+            if (education.field_of_study !== undefined)
+              updateData.field_of_study = education.field_of_study;
+            if (education.start_date !== undefined)
+              updateData.start_date = education.start_date ? new Date(education.start_date) : null;
+            if (education.end_date !== undefined)
+              updateData.end_date = education.end_date ? new Date(education.end_date) : null;
+            if (education.sort_order !== undefined) updateData.sort_order = education.sort_order;
+            if (education.is_active !== undefined) updateData.is_active = education.is_active;
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.instructor_education.update({
+                where: { id: education.id },
+                data: updateData,
+              });
+            }
+          } else {
+            await tx.instructor_education.create({
+              data: {
+                user_id: id,
+                school_name: education.school_name,
+                degree: education.degree || null,
+                field_of_study: education.field_of_study || null,
+                start_date: education.start_date ? new Date(education.start_date) : null,
+                end_date: education.end_date ? new Date(education.end_date) : null,
+                sort_order: education.sort_order !== undefined ? education.sort_order : 0,
+              },
+            });
+          }
+        }
+      }
+
+      // Handle instructor certifications
+      if (instructor_certifications !== undefined) {
+        const existingCertIds = (
+          await tx.instructor_certifications.findMany({
+            where: { user_id: id, is_deleted: false },
+            select: { id: true },
+          })
+        ).map(c => c.id);
+
+        const providedCertIds = instructor_certifications.filter(c => c.id).map(c => c.id!);
+        const idsToDelete = existingCertIds.filter(id => !providedCertIds.includes(id));
+
+        if (idsToDelete.length > 0) {
+          await tx.instructor_certifications.updateMany({
+            where: { id: { in: idsToDelete }, user_id: id },
+            data: { is_deleted: true },
+          });
+        }
+
+        for (const certification of instructor_certifications as (CreateInstructorCertificationPayload & {
+          id?: number;
+          is_active?: boolean;
+        })[]) {
+          if (certification.id) {
+            const updateData: any = {};
+            if (certification.name !== undefined) updateData.name = certification.name;
+            if (certification.description !== undefined)
+              updateData.description = certification.description;
+            if (certification.url !== undefined) updateData.url = certification.url;
+            if (certification.expiration_date !== undefined)
+              updateData.expiration_date = certification.expiration_date
+                ? new Date(certification.expiration_date)
+                : null;
+            if (certification.issue_date !== undefined)
+              updateData.issue_date = certification.issue_date
+                ? new Date(certification.issue_date)
+                : null;
+            if (certification.sort_order !== undefined)
+              updateData.sort_order = certification.sort_order;
+            if (certification.is_active !== undefined)
+              updateData.is_active = certification.is_active;
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.instructor_certifications.update({
+                where: { id: certification.id },
+                data: updateData,
+              });
+            }
+          } else {
+            await tx.instructor_certifications.create({
+              data: {
+                user_id: id,
+                name: certification.name,
+                description: certification.description || null,
+                url: certification.url || null,
+                expiration_date: certification.expiration_date
+                  ? new Date(certification.expiration_date)
+                  : null,
+                issue_date: certification.issue_date ? new Date(certification.issue_date) : null,
+                sort_order: certification.sort_order !== undefined ? certification.sort_order : 0,
+              },
+            });
+          }
+        }
+      }
+
+      // Handle instructor work experiences
+      if (instructor_work_experiences !== undefined) {
+        const existingWorkExpIds = (
+          await tx.instructor_work_experience.findMany({
+            where: { user_id: id, is_deleted: false },
+            select: { id: true },
+          })
+        ).map(w => w.id);
+
+        const providedWorkExpIds = instructor_work_experiences.filter(w => w.id).map(w => w.id!);
+        const idsToDelete = existingWorkExpIds.filter(id => !providedWorkExpIds.includes(id));
+
+        if (idsToDelete.length > 0) {
+          await tx.instructor_work_experience.updateMany({
+            where: { id: { in: idsToDelete }, user_id: id },
+            data: { is_deleted: true },
+          });
+        }
+
+        for (const workExp of instructor_work_experiences as (CreateInstructorWorkExperiencePayload & {
+          id?: number;
+          is_active?: boolean;
+        })[]) {
+          if (workExp.id) {
+            const updateData: any = {};
+            if (workExp.company_name !== undefined) updateData.company_name = workExp.company_name;
+            if (workExp.position !== undefined) updateData.position = workExp.position;
+            if (workExp.start_date !== undefined)
+              updateData.start_date = workExp.start_date ? new Date(workExp.start_date) : null;
+            if (workExp.end_date !== undefined)
+              updateData.end_date = workExp.end_date ? new Date(workExp.end_date) : null;
+            if (workExp.description !== undefined) updateData.description = workExp.description;
+            if (workExp.sort_order !== undefined) updateData.sort_order = workExp.sort_order;
+            if (workExp.is_active !== undefined) updateData.is_active = workExp.is_active;
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.instructor_work_experience.update({
+                where: { id: workExp.id },
+                data: updateData,
+              });
+            }
+          } else {
+            await tx.instructor_work_experience.create({
+              data: {
+                user_id: id,
+                company_name: workExp.company_name,
+                position: workExp.position || null,
+                start_date: workExp.start_date ? new Date(workExp.start_date) : null,
+                end_date: workExp.end_date ? new Date(workExp.end_date) : null,
+                description: workExp.description || [],
+                sort_order: workExp.sort_order !== undefined ? workExp.sort_order : 0,
+              },
+            });
           }
         }
       }
