@@ -169,19 +169,21 @@ export class LanguageService {
   async createLanguage(payload: LanguagePayload) {
     const { name, code, is_translated = false, is_active = true } = payload;
 
-    // Check for duplicate code
+    // Check for duplicate code (including soft-deleted ones due to unique constraint)
     const duplicateCode = await prisma.languages.findFirst({
       where: {
         code,
-        is_deleted: false,
       },
     });
 
     if (duplicateCode) {
+      if (duplicateCode.is_deleted) {
+        throw new Error('Language with this code was previously deleted. Please use a different code.');
+      }
       throw new Error('Language code already exists');
     }
 
-    // Check for duplicate name
+    // Check for duplicate name (only non-deleted)
     const duplicateName = await prisma.languages.findFirst({
       where: {
         name,
@@ -283,11 +285,16 @@ export class LanguageService {
       throw new Error('Language not found');
     }
 
+    // Append timestamp to code to ensure uniqueness when soft-deleting
+    const timestamp = Date.now();
+    const uniqueCode = `${existingLanguage.code}_deleted_${timestamp}`;
+
     const deletedLanguage = await prisma.languages.update({
       where: { id },
       data: {
         is_deleted: true,
         is_active: false,
+        code: uniqueCode,
       },
     });
 

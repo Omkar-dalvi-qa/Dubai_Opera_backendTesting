@@ -240,12 +240,21 @@ export class DeviceService {
         organization_id: organization,
         is_deleted: false,
       },
+      include: {
+        organization: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
     });
 
     if (!deviceData) {
       throw new Error('Device not found');
     }
 
+    // Return device data with all fields (device_code may exist in DB even if not in schema)
     return deviceData;
   }
 

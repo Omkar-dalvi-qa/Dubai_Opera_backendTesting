@@ -40,7 +40,7 @@ export const verifyExternalAccessKey = async (
   try {
     const accessKeySecret =
       // (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3Rfa2V5IiwianRpIjoiOGEwMmMzZDEtMjk1My00ZTUyLTgwMDUtYjlkMTA2MDg1OTY5IiwiaWF0IjoxNzY2NzQ3NzM3fQ.uCvapvU9rFn6HoUOhPgm0vJBwBREF1ES7ojy8VuWUm0';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MiwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJhZTY4YTViNy0xNzkxLTQ5OWMtYjdkMS00MWExNmFiZmUxMjciLCJpYXQiOjE3NjgyOTYyNzJ9.uJ30eISz4CO9CitClQbX6EpamOgmzCME6qpxBLLJAE4';
 
     if (!accessKeySecret) {
       res.unauthorized('Access key secret is required');
@@ -70,6 +70,8 @@ export const verifyExternalAccessKey = async (
       res.unauthorized('Invalid JWT token');
       return;
     }
+
+    console.log('jwtPayload', jwtPayload);
 
     const distributorSetting = await prisma.distributor_setting.findFirst({
       where: {

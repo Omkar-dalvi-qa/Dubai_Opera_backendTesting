@@ -144,10 +144,13 @@ export class ExpertiseService {
     }
 
     const expertise = {
+      id: expertiseData.id,
       name: expertiseData.name,
       slug: expertiseData.slug,
       description: expertiseData.description,
       is_active: expertiseData.is_active,
+      created_at: expertiseData.created_at,
+      updated_at: expertiseData.updated_at,
     };
 
     return expertise;

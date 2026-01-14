@@ -135,8 +135,6 @@ export class CurrencyService {
   }
 
   async getCurrencyById(id: number) {
-    let currency = {};
-    
     const currencyData = await prisma.currency.findFirst({
       where: { id: id, is_deleted: false },
     });
@@ -145,25 +143,27 @@ export class CurrencyService {
       throw new Error('Currency not found');
     }
 
-    return currency;
+    return currencyData;
   }
 
   async createCurrency(payload: CurrencyPayload) {
     const { name, code, symbol, is_active = true } = payload;
 
-    // Check for duplicate code
+    // Check for duplicate code (including soft-deleted ones due to unique constraint)
     const duplicateCode = await prisma.currency.findFirst({
       where: {
         code,
-        is_deleted: false,
       },
     });
 
     if (duplicateCode) {
+      if (duplicateCode.is_deleted) {
+        throw new Error('Currency with this code was previously deleted. Please use a different code.');
+      }
       throw new Error('Currency code already exists');
     }
 
-    // Check for duplicate name
+    // Check for duplicate name (only non-deleted)
     const duplicateName = await prisma.currency.findFirst({
       where: {
         name,
@@ -265,11 +265,16 @@ export class CurrencyService {
       throw new Error('Currency not found');
     }
 
+    // Append timestamp to code to ensure uniqueness when soft-deleting
+    const timestamp = Date.now();
+    const uniqueCode = `${existingCurrency.code}_deleted_${timestamp}`;
+
     const deletedCurrency = await prisma.currency.update({
       where: { id: id },
       data: {
         is_deleted: true,
         is_active: false,
+        code: uniqueCode,
       },
     });
 

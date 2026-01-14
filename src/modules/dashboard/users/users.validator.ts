@@ -8,7 +8,7 @@ const numberSchema = Joi.number().integer().positive().messages({
 
 const nullableNumberSchema = Joi.number()
   .integer()
-  .positive()
+  .min(0)
   .allow(null, '')
   .custom(value => {
     if (value === '') {
@@ -19,7 +19,7 @@ const nullableNumberSchema = Joi.number()
   .messages({
     'number.base': 'must be a number',
     'number.integer': 'must be an integer',
-    'number.positive': 'must be positive',
+    'number.min': 'must be 0 or greater',
   });
 
 const stringOrNull = () =>
@@ -171,6 +171,15 @@ export const createUserBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  is_instructor: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_instructor must be a boolean',
+  }),
+  is_pos_user: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_pos_user must be a boolean',
+  }),
+  is_supervisor: Joi.boolean().default(false).messages({
+    'boolean.base': 'is_supervisor must be a boolean',
+  }),
   gender_id: nullableNumberSchema.optional(),
   employment_type_id: nullableNumberSchema.optional(),
   designation: stringOrNull().optional(),
@@ -189,6 +198,99 @@ export const createUserBodySchema = Joi.object({
         business_unit: numberSchema.required(),
         location: numberSchema.optional().allow(null),
         sub_location: numberSchema.optional().allow(null),
+      }),
+    )
+    .optional(),
+  // instructor fields
+  instructor_business_unit_id: nullableNumberSchema.optional(),
+  phone: stringOrNull().optional(),
+  bio: stringOrNull().optional(),
+  image_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'image_url must be a valid URL',
+  }),
+  location: stringOrNull().optional(),
+  linkedin_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'linkedin_url must be a valid URL',
+  }),
+  twitter_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'twitter_url must be a valid URL',
+  }),
+  github_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'github_url must be a valid URL',
+  }),
+  website_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'website_url must be a valid URL',
+  }),
+  years_experience: nullableNumberSchema.optional(),
+  languages: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'languages must be an array',
+    'string.base': 'each language must be a string',
+  }),
+  sort_order_skills: nullableNumberSchema.optional(),
+  sort_order_education: nullableNumberSchema.optional(),
+  sort_order_certifications: nullableNumberSchema.optional(),
+  sort_order_work_experience: nullableNumberSchema.optional(),
+  // instructor-related arrays
+  instructor_skills: Joi.array()
+    .items(
+      Joi.object({
+        name: Joi.string().required().messages({
+          'string.base': 'skill name must be a string',
+          'any.required': 'skill name is required',
+        }),
+        description: stringOrNull().optional(),
+        level: stringOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+      }),
+    )
+    .optional(),
+  instructor_educations: Joi.array()
+    .items(
+      Joi.object({
+        school_name: Joi.string().required().messages({
+          'string.base': 'school_name must be a string',
+          'any.required': 'school_name is required',
+        }),
+        degree: stringOrNull().optional(),
+        field_of_study: stringOrNull().optional(),
+        start_date: dateOrNull().optional(),
+        end_date: dateOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+      }),
+    )
+    .optional(),
+  instructor_certifications: Joi.array()
+    .items(
+      Joi.object({
+        name: Joi.string().required().messages({
+          'string.base': 'certification name must be a string',
+          'any.required': 'certification name is required',
+        }),
+        description: stringOrNull().optional(),
+        url: stringOrNull().uri().optional().messages({
+          'string.uri': 'certification url must be a valid URL',
+        }),
+        expiration_date: dateOrNull().optional(),
+        issue_date: dateOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+      }),
+    )
+    .optional(),
+  instructor_work_experiences: Joi.array()
+    .items(
+      Joi.object({
+        company_name: Joi.string().required().messages({
+          'string.base': 'company_name must be a string',
+          'any.required': 'company_name is required',
+        }),
+        position: stringOrNull().optional(),
+        start_date: dateOrNull().optional(),
+        end_date: dateOrNull().optional(),
+        description: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'description must be an array',
+          'string.base': 'each description item must be a string',
+        }),
+        sort_order: nullableNumberSchema.optional(),
       }),
     )
     .optional(),
@@ -234,6 +336,15 @@ export const updateUserBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
   }),
+  is_instructor: Joi.boolean().optional().messages({
+    'boolean.base': 'is_instructor must be a boolean',
+  }),
+  is_pos_user: Joi.boolean().optional().messages({
+    'boolean.base': 'is_pos_user must be a boolean',
+  }),
+  is_supervisor: Joi.boolean().optional().messages({
+    'boolean.base': 'is_supervisor must be a boolean',
+  }),
   gender_id: nullableNumberSchema.optional(),
   employment_type_id: nullableNumberSchema.optional(),
   designation: stringOrNull().optional(),
@@ -251,6 +362,111 @@ export const updateUserBodySchema = Joi.object({
         business_unit: numberSchema.required(),
         location: numberSchema.optional().allow(null),
         sub_location: numberSchema.optional().allow(null),
+      }),
+    )
+    .optional(),
+  // instructor fields
+  instructor_business_unit_id: nullableNumberSchema.optional(),
+  phone: stringOrNull().optional(),
+  bio: stringOrNull().optional(),
+  image_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'image_url must be a valid URL',
+  }),
+  location: stringOrNull().optional(),
+  linkedin_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'linkedin_url must be a valid URL',
+  }),
+  twitter_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'twitter_url must be a valid URL',
+  }),
+  github_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'github_url must be a valid URL',
+  }),
+  website_url: stringOrNull().uri().optional().messages({
+    'string.uri': 'website_url must be a valid URL',
+  }),
+  years_experience: nullableNumberSchema.optional(),
+  languages: Joi.array().items(Joi.string()).optional().messages({
+    'array.base': 'languages must be an array',
+    'string.base': 'each language must be a string',
+  }),
+  sort_order_skills: nullableNumberSchema.optional(),
+  sort_order_education: nullableNumberSchema.optional(),
+  sort_order_certifications: nullableNumberSchema.optional(),
+  sort_order_work_experience: nullableNumberSchema.optional(),
+  // instructor-related arrays (with optional id for updates)
+  instructor_skills: Joi.array()
+    .items(
+      Joi.object({
+        id: nullableNumberSchema.optional(),
+        name: Joi.string().optional().messages({
+          'string.base': 'skill name must be a string',
+        }),
+        description: stringOrNull().optional(),
+        level: stringOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional(),
+  instructor_educations: Joi.array()
+    .items(
+      Joi.object({
+        id: nullableNumberSchema.optional(),
+        school_name: Joi.string().optional().messages({
+          'string.base': 'school_name must be a string',
+        }),
+        degree: stringOrNull().optional(),
+        field_of_study: stringOrNull().optional(),
+        start_date: dateOrNull().optional(),
+        end_date: dateOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional(),
+  instructor_certifications: Joi.array()
+    .items(
+      Joi.object({
+        id: nullableNumberSchema.optional(),
+        name: Joi.string().optional().messages({
+          'string.base': 'certification name must be a string',
+        }),
+        description: stringOrNull().optional(),
+        url: stringOrNull().uri().optional().messages({
+          'string.uri': 'certification url must be a valid URL',
+        }),
+        expiration_date: dateOrNull().optional(),
+        issue_date: dateOrNull().optional(),
+        sort_order: nullableNumberSchema.optional(),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
+      }),
+    )
+    .optional(),
+  instructor_work_experiences: Joi.array()
+    .items(
+      Joi.object({
+        id: nullableNumberSchema.optional(),
+        company_name: Joi.string().optional().messages({
+          'string.base': 'company_name must be a string',
+        }),
+        position: stringOrNull().optional(),
+        start_date: dateOrNull().optional(),
+        end_date: dateOrNull().optional(),
+        description: Joi.array().items(Joi.string()).optional().messages({
+          'array.base': 'description must be an array',
+          'string.base': 'each description item must be a string',
+        }),
+        sort_order: nullableNumberSchema.optional(),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
+        }),
       }),
     )
     .optional(),

@@ -561,77 +561,144 @@ model token {
   @@index([user_id])
 }
 
-// model token_active_properties {
-//   id Int @id @default(autoincrement())
-//   token_id String
-//   token token @relation(fields: [token_id], references: [id])
-
-//   business_unit_id Int?
-//   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-
-//   location_id Int?
-//   location    location? @relation(fields: [location_id], references: [id])
-
-//   sub_location_id Int?
-//   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
-
-//   is_active  Boolean  @default(true)
-//   is_deleted Boolean  @default(false)
-//   created_at DateTime @default(now())
-//   updated_at DateTime @updatedAt
-// }
-
 model users {
-  id                       Int                          @id @default(autoincrement())
-  username                 String
-  email                    String?
-  mobile                   String?
-  first_name               String?
-  last_name                String?
-  password_hash            String
-  is_verified              Boolean                      @default(false)
-  is_pos_user              Boolean                      @default(false)
-  is_supervisor            Boolean                      @default(false)
-  is_super_admin           Boolean                      @default(false)
-  meta                     Json?
-  last_login               DateTime?
-  gender_id                Int?
-  gender                   genders?                     @relation(fields: [gender_id], references: [id])
-  date_of_birth            DateTime?
-  date_of_joining          DateTime?
-  role_id                  Int
-  role                     roles                        @relation(fields: [role_id], references: [id])
-  organization_id          Int
-  organization             organization                 @relation(fields: [organization_id], references: [id])
-  designation_id           Int?
-  designation              designation?                 @relation(fields: [designation_id], references: [id])
-  is_active                Boolean                      @default(true)
-  is_deleted               Boolean                      @default(false)
-  created_at               DateTime                     @default(now())
-  updated_at               DateTime                     @updatedAt
-  auditLogs                audit_log[]
-  userBusinessUnitMaps     user_business_unit_map[]
-  userLocationMaps         user_location_map[]
-  userSubLocationMaps      user_sub_location_map[]
-  userExpertiseMappers     user_expertise_mapper[]
-  supportTicketComments    support_ticket_comments[]
-  supportTickets           support_tickets[]
-  supportTicketAssignments support_ticket_assignments[]
-  assigned_by_user         support_ticket_assignments[] @relation("AssignedByUser")
-  assigned_user            support_ticket_assignments[] @relation("AssignedUser")
-  passwordResetTokens      password_reset_token[]
-  menuBookmarks            user_menu_bookmark[]
-  employmentType           employment_type?             @relation(fields: [employment_typeId], references: [id])
-  employment_typeId        Int?
-  posSessions              pos_session[]
-  tokens                   token[]
-  reservations             reservation[]
-  transactionMasters       transaction_master[]
-  loyaltyManualAdjustments loyalty_manual_adjustment[]
-  offersLogs               offers_log[]
-  terminals                terminal[]
+  id              Int          @id @default(autoincrement())
+  username        String
+  email           String?
+  mobile          String?
+  first_name      String?
+  last_name       String?
+  password_hash   String
+  is_verified     Boolean      @default(false)
+  is_pos_user     Boolean      @default(false)
+  is_supervisor   Boolean      @default(false)
+  is_super_admin  Boolean      @default(false)
+  is_instructor   Boolean      @default(false)
+  meta            Json?
+  last_login      DateTime?
+  gender_id       Int?
+  gender          genders?     @relation(fields: [gender_id], references: [id])
+  date_of_birth   DateTime?
+  date_of_joining DateTime?
+  role_id         Int
+  role            roles        @relation(fields: [role_id], references: [id])
+  organization_id Int
+  organization    organization @relation(fields: [organization_id], references: [id])
+  designation_id  Int?
+  designation     designation? @relation(fields: [designation_id], references: [id])
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  // instructor fields
+  business_unit_id           Int?
+  business_unit              business_unit? @relation(fields: [business_unit_id], references: [id])
+  phone                      String?
+  bio                        String?
+  image_url                  String?
+  location                   String?
+  linkedin_url               String?
+  twitter_url                String?
+  github_url                 String?
+  website_url                String?
+  years_experience           Int?
+  languages                  String[]       @default([])
+  sort_order_skills          Int?           @default(0)
+  sort_order_education       Int?           @default(0)
+  sort_order_certifications  Int?           @default(0)
+  sort_order_work_experience Int?           @default(0)
+
+  // relations
+  auditLogs                 audit_log[]
+  userBusinessUnitMaps      user_business_unit_map[]
+  userLocationMaps          user_location_map[]
+  userSubLocationMaps       user_sub_location_map[]
+  userExpertiseMappers      user_expertise_mapper[]
+  supportTicketComments     support_ticket_comments[]
+  supportTickets            support_tickets[]
+  supportTicketAssignments  support_ticket_assignments[]
+  assigned_by_user          support_ticket_assignments[] @relation("AssignedByUser")
+  assigned_user             support_ticket_assignments[] @relation("AssignedUser")
+  passwordResetTokens       password_reset_token[]
+  menuBookmarks             user_menu_bookmark[]
+  employmentType            employment_type?             @relation(fields: [employment_typeId], references: [id])
+  employment_typeId         Int?
+  posSessions               pos_session[]
+  tokens                    token[]
+  reservations              reservation[]
+  transactionMasters        transaction_master[]
+  loyaltyManualAdjustments  loyalty_manual_adjustment[]
+  offersLogs                offers_log[]
+  terminals                 terminal[]
+  instructorSkills          instructor_skills[]
+  instructorEducations      instructor_education[]
+  instructorCertifications  instructor_certifications[]
+  instructorWorkExperiences instructor_work_experience[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
+}
+
+model instructor_skills {
+  id          Int      @id @default(autoincrement())
+  user_id     Int
+  user        users    @relation(fields: [user_id], references: [id])
+  name        String
+  description String?
+  level       String?
+  sort_order  Int?     @default(0)
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+}
+
+model instructor_education {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  user           users     @relation(fields: [user_id], references: [id])
+  school_name    String
+  degree         String?
+  field_of_study String?
+  start_date     DateTime?
+  end_date       DateTime?
+  sort_order     Int?      @default(0)
+  is_active      Boolean   @default(true)
+  is_deleted     Boolean   @default(false)
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+}
+
+model instructor_certifications {
+  id              Int       @id @default(autoincrement())
+  user_id         Int
+  user            users     @relation(fields: [user_id], references: [id])
+  name            String
+  description     String?
+  url             String?
+  expiration_date DateTime?
+  issue_date      DateTime?
+  sort_order      Int?      @default(0)
+  is_active       Boolean   @default(true)
+  is_deleted      Boolean   @default(false)
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+}
+
+model instructor_work_experience {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  user         users     @relation(fields: [user_id], references: [id])
+  company_name String
+  position     String?
+  start_date   DateTime?
+  end_date     DateTime?
+  description  String[]  @default([])
+  sort_order   Int?      @default(0)
+  is_active    Boolean   @default(true)
+  is_deleted   Boolean   @default(false)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
 }
 
 model password_reset_token {
@@ -759,6 +826,7 @@ model business_unit {
   terminals                    terminal[]
   priceCards                   price_card[]
   pricingRuleTemplates         pricing_rule_template[]
+  users                        users[]
 }
 
 enum VenueType {
@@ -777,7 +845,6 @@ model venue_capacity {
 
   venue_type VenueType
 
- 
   sort_order Int @default(0)
 
   business_unit_id Int?
@@ -1994,144 +2061,144 @@ model booking_record {
   transaction_id Int?
 
   // Organization hierarchy
-  organization_id Int
-  organization_name String?
-  business_unit_id Int?
+  organization_id    Int
+  organization_name  String?
+  business_unit_id   Int?
   business_unit_name String?
-  location_id Int?
-  location_name String?
-  sub_location_id Int?
-  sub_location_name String?
+  location_id        Int?
+  location_name      String?
+  sub_location_id    Int?
+  sub_location_name  String?
 
   // Customer information (denormalized)
-  customer_id Int?
-  customer_name String?
+  customer_id    Int?
+  customer_name  String?
   customer_email String?
   customer_phone String?
 
   // User and terminal information
-  user_id Int?
-  user_name String?
-  user_email String?
+  user_id       Int?
+  user_name     String?
+  user_email    String?
   user_username String?
-  terminal_id Int?
+  terminal_id   Int?
   terminal_name String?
   terminal_code String?
   terminal_type String?
 
   // Product information (arrays for multiple products)
-  product_ids Int[]
-  product_names String[]
-  product_skus String[]
-  product_types String[]
+  product_ids        Int[]
+  product_names      String[]
+  product_skus       String[]
+  product_types      String[]
   product_categories String[]
 
   // Schedule information (arrays)
-  schedule_ids Int[]
-  schedule_dates DateTime[]
+  schedule_ids          Int[]
+  schedule_dates        DateTime[]
   schedule_days_of_week String[]
-  schedule_start_times DateTime[]
-  schedule_end_times DateTime[]
+  schedule_start_times  DateTime[]
+  schedule_end_times    DateTime[]
 
   // Ticket class and type information (arrays)
-  ticket_class_ids Int[]
+  ticket_class_ids   Int[]
   ticket_class_names String[]
-  ticket_type_ids Int[]
-  ticket_type_names String[]
+  ticket_type_ids    Int[]
+  ticket_type_names  String[]
 
   // Seat information (arrays - if applicable)
-  seat_ids Int[]
-  seat_names String[]
+  seat_ids     Int[]
+  seat_names   String[]
   seat_numbers String[]
 
   // Pricing information
-  sub_total Decimal @default(0) @db.Decimal(10, 2)
-  tax_amount Decimal @default(0) @db.Decimal(10, 2)
+  sub_total       Decimal @default(0) @db.Decimal(10, 2)
+  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
-  addon_amount Decimal @default(0) @db.Decimal(10, 2)
-  grand_total Decimal @default(0) @db.Decimal(10, 2)
+  addon_amount    Decimal @default(0) @db.Decimal(10, 2)
+  grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
   // Item-level pricing (arrays)
-  item_quantities Int[]
-  item_unit_prices Decimal[] @db.Decimal(10, 2)
-  item_total_prices Decimal[] @db.Decimal(10, 2)
+  item_quantities    Int[]
+  item_unit_prices   Decimal[] @db.Decimal(10, 2)
+  item_total_prices  Decimal[] @db.Decimal(10, 2)
   item_addon_amounts Decimal[] @db.Decimal(10, 2)
-  item_tax_amounts Decimal[] @db.Decimal(10, 2)
+  item_tax_amounts   Decimal[] @db.Decimal(10, 2)
 
   // Addon information (arrays)
-  addon_ids Int[]
-  addon_names String[]
-  addon_quantities Int[]
-  addon_unit_prices Decimal[] @db.Decimal(10, 2)
+  addon_ids          Int[]
+  addon_names        String[]
+  addon_quantities   Int[]
+  addon_unit_prices  Decimal[] @db.Decimal(10, 2)
   addon_total_prices Decimal[] @db.Decimal(10, 2)
 
   // Tax information (arrays)
-  tax_type_ids Int[]
+  tax_type_ids   Int[]
   tax_type_names String[]
-  tax_natures String[]
-  tax_values Decimal[] @db.Decimal(10, 2)
-  tax_amounts Decimal[] @db.Decimal(10, 2)
+  tax_natures    String[]
+  tax_values     Decimal[] @db.Decimal(10, 2)
+  tax_amounts    Decimal[] @db.Decimal(10, 2)
 
   // Payment information
-  payment_mode_id Int?
-  payment_mode_name String?
-  payment_mode_code String?
-  payment_status String?
-  payment_date DateTime?
-  payment_reference_numbers String[]
-  payment_amounts Decimal[] @db.Decimal(10, 2)
-  payment_gateway_names String[]
+  payment_mode_id                 Int?
+  payment_mode_name               String?
+  payment_mode_code               String?
+  payment_status                  String?
+  payment_date                    DateTime?
+  payment_reference_numbers       String[]
+  payment_amounts                 Decimal[] @db.Decimal(10, 2)
+  payment_gateway_names           String[]
   payment_gateway_transaction_ids String[]
 
   // Currency information
-  currency_id Int?
-  currency_name String?
-  currency_code String?
+  currency_id     Int?
+  currency_name   String?
+  currency_code   String?
   currency_symbol String?
 
   // Voucher/Offer information
-  voucher_id Int?
-  voucher_code String?
-  voucher_name String?
-  voucher_type String?
-  offer_applied Boolean @default(false)
+  voucher_id            Int?
+  voucher_code          String?
+  voucher_name          String?
+  voucher_type          String?
+  offer_applied         Boolean  @default(false)
   offer_discount_amount Decimal? @db.Decimal(10, 2)
 
   // Source and distributor
-  source String?
-  external_distributor_id Int?
+  source                    String?
+  external_distributor_id   Int?
   external_distributor_name String?
 
   // Sale channel
-  sale_channel_id Int?
+  sale_channel_id   Int?
   sale_channel_name String?
   sale_channel_code String?
 
   // Price card information
-  price_card_id Int?
+  price_card_id   Int?
   price_card_name String?
 
   // Booking dates and times
-  booking_date DateTime @default(now())
-  booking_created_at DateTime @default(now())
-  booking_updated_at DateTime @updatedAt
+  booking_date           DateTime  @default(now())
+  booking_created_at     DateTime  @default(now())
+  booking_updated_at     DateTime  @updatedAt
   reservation_expires_at DateTime?
-  reservation_hold_count Int @default(0)
+  reservation_hold_count Int       @default(0)
 
   // Status information
   reservation_status String?
-  booking_status String? // CONVERTED, CANCELLED, etc.
-  is_tax_exclusive Boolean @default(false)
+  booking_status     String? // CONVERTED, CANCELLED, etc.
+  is_tax_exclusive   Boolean @default(false)
 
   // Quantity totals
   total_quantity Int @default(0)
-  total_tickets Int @default(0)
+  total_tickets  Int @default(0)
 
   // Metadata
   meta Json?
 
   // Standard flags
-  is_active Boolean @default(true)
+  is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
   // Indexes for reporting
@@ -2395,18 +2462,18 @@ model access_calendar {
 }
 
 model event_rule {
-  id                 Int      @id @default(autoincrement())
+  id                 Int               @id @default(autoincrement())
   name               String
   event_id           String?
   valid_hours_before Int?
   valid_hours_after  Int?
   applicable_days    Json?
   notes              String?
-  is_active          Boolean  @default(true)
-  is_deleted         Boolean  @default(false)
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
-  access_calendars access_calendar[]
+  is_active          Boolean           @default(true)
+  is_deleted         Boolean           @default(false)
+  created_at         DateTime          @default(now())
+  updated_at         DateTime          @updatedAt
+  access_calendars   access_calendar[]
 }
 
 // =======================================================
@@ -2423,13 +2490,14 @@ enum terminal_status {
   REJECTED
   APPROVED
 }
+
 model terminal {
   id Int @id @default(autoincrement())
 
   business_unit_id Int?
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
-  location_id Int?
-  location    location? @relation(fields: [location_id], references: [id])
+  location_id      Int?
+  location         location?      @relation(fields: [location_id], references: [id])
 
   sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
@@ -2468,18 +2536,18 @@ enum DeviceStatus {
 }
 
 model terminal_device {
-  id          Int      @id @default(autoincrement())
-  terminal_id Int
-  terminal    terminal @relation(fields: [terminal_id], references: [id])
-  device_id Int
-  device    device @relation(fields: [device_id], references: [id])
-  device_code   String  @unique // Internal asset code
-  serial_number String? @unique
-  ip_address  String?
-  mac_address String?
-  firmware_version String?
-  driver_version   String?
-  status DeviceStatus @default(ACTIVE)
+  id                Int          @id @default(autoincrement())
+  terminal_id       Int
+  terminal          terminal     @relation(fields: [terminal_id], references: [id])
+  device_id         Int
+  device            device       @relation(fields: [device_id], references: [id])
+  device_code       String       @unique // Internal asset code
+  serial_number     String?      @unique
+  ip_address        String?
+  mac_address       String?
+  firmware_version  String?
+  driver_version    String?
+  status            DeviceStatus @default(ACTIVE)
   installation_date DateTime?
   purchase_date     DateTime?
   warranty_expiry   DateTime?
@@ -2509,14 +2577,14 @@ enum CommandStatus {
 model terminal_commands {
   id Int @id @default(autoincrement())
 
-  terminal_id Int
-  terminal    terminal @relation(fields: [terminal_id], references: [id])
+  terminal_id     Int
+  terminal        terminal      @relation(fields: [terminal_id], references: [id])
   command_type    CommandType
   command_payload Json?
-  status    CommandStatus @default(PENDING)
-  logged_at DateTime      @default(now())
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  status          CommandStatus @default(PENDING)
+  logged_at       DateTime      @default(now())
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
 }
 
 enum DeviceCategory {
@@ -2560,18 +2628,18 @@ model device {
   id Int @id @default(autoincrement())
 
   organization_id Int
-  organization    organization @relation(fields: [organization_id], references: [id])
+  organization    organization         @relation(fields: [organization_id], references: [id])
   device_category DeviceCategory
   device_type     DeviceType
   connection_type DeviceConnectionType
-  manufacturer String
-  model        String
-  name        String
-  description String? @db.Text
-  is_portable Boolean @default(false)
-  specifications Json?
-  is_active  Boolean @default(true)
-  is_deleted Boolean @default(false)
+  manufacturer    String
+  model           String
+  name            String
+  description     String?              @db.Text
+  is_portable     Boolean              @default(false)
+  specifications  Json?
+  is_active       Boolean              @default(true)
+  is_deleted      Boolean              @default(false)
 
   created_at      DateTime          @default(now())
   updated_at      DateTime          @updatedAt
@@ -2582,7 +2650,7 @@ model device {
 
 model print_template {
   id                Int      @id @default(autoincrement())
-  template_type     String   
+  template_type     String
   name              String
   device_type       String
   printer_device_id String?
@@ -2601,20 +2669,20 @@ model print_template {
 }
 
 model print_layout_element {
-  id            Int      @id @default(autoincrement())
-  template_id   Int
-  element_type  String
-  x_position    Float?
-  y_position    Float?
-  width         Float?
-  height        Float?
-  font_size     Int?
-  alignment     String?
-  binding_field String?
-  format_rule   String?
-  is_deleted    Boolean  @default(false)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  id             Int            @id @default(autoincrement())
+  template_id    Int
+  element_type   String
+  x_position     Float?
+  y_position     Float?
+  width          Float?
+  height         Float?
+  font_size      Int?
+  alignment      String?
+  binding_field  String?
+  format_rule    String?
+  is_deleted     Boolean        @default(false)
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
   print_template print_template @relation(fields: [template_id], references: [id])
 }
 
@@ -2987,15 +3055,15 @@ enum NotificationStatus {
 }
 
 model voucher {
-  id             Int           @id @default(autoincrement())
-  code           String        @unique
-  name           String
-  description    String?
-  voucher_type   VoucherType
-  voucher_status VoucherStatus @default(DRAFT)
-  is_sponsored   Boolean       @default(false)
-  is_bulk        Boolean       @default(false)
-  bulk_id        String?
+  id               Int           @id @default(autoincrement())
+  code             String        @unique
+  name             String
+  description      String?
+  voucher_type     VoucherType
+  voucher_status   VoucherStatus @default(DRAFT)
+  is_sponsored     Boolean       @default(false)
+  is_bulk          Boolean       @default(false)
+  bulk_id          String?
   business_unit_id Int?
 
   // Validity
@@ -3375,7 +3443,7 @@ model app {
   name        String // e.g. "POS App"
   description String?
 
-  platform Platform 
+  platform Platform
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
@@ -3400,8 +3468,8 @@ model app_version {
   min_sdk    Int?
   target_sdk Int?
 
-  file_url        String // S3 / Bunny / GCS URL
-  file_size_mb    Float
+  file_url     String // S3 / Bunny / GCS URL
+  file_size_mb Float
 
   release_type  ApkReleaseType
   release_notes String?

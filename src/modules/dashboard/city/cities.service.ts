@@ -162,78 +162,36 @@ export class CityService {
   }
 
   async getCityById(id: number) {
-    let city = {};
-      const cityData = await prisma.city.findFirst({
-        where: { id: id, is_deleted: false },
-        include: {
-          country: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
+    const cityData = await prisma.city.findFirst({
+      where: { id: id, is_deleted: false },
+      include: {
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
           },
         },
-      });
+      },
+    });
 
-      if (!cityData) {
-        throw new Error('City not found');
-      }
+    if (!cityData) {
+      throw new Error('City not found');
+    }
 
-      city = {
-        name: cityData.name,
-        country_id: cityData.country_id,
-        is_active: cityData.is_active,
+    const city = {
+      id: cityData.id,
+      name: cityData.name,
+      country_id: cityData.country_id,
+      is_active: cityData.is_active,
+      created_at: cityData.created_at,
+      updated_at: cityData.updated_at,
+      country: cityData.country ? {
+        id: cityData.country.id,
+        name: cityData.country.name,
+        code: cityData.country.code,
+      } : null,
     };
-
-    // const countryOptions = await prisma.country.findMany({
-    //   where: {
-    //     is_deleted: false,
-    //     is_active: true,
-    //   },
-    //   select: {
-    //     id: true,
-    //     name: true,
-    //   },
-    // });
-
-    // const dataToSend = {
-    //   pageHeader: {
-    //     title: 'City',
-    //     key: 'city',
-    //   },
-    //   formLayout: {
-    //     type: 'grid',
-    //     columns: 2,
-    //   },
-    //   formFields: [
-    //     {
-    //       key: 'name',
-    //       label: 'Name',
-    //       type: 'text',
-    //       required: true,
-    //       placeholder: 'New York',
-    //     },
-    //     {
-    //       key: 'country_id',
-    //       label: 'Country',
-    //       type: 'select',
-    //       required: true,
-    //       placeholder: 'Select country',
-    //       options: countryOptions.map(c => ({
-    //         label: c.name,
-    //         value: c.id,
-    //       })),
-    //     },
-    //     {
-    //       key: 'is_active',
-    //       label: 'Status',
-    //       type: 'switch',
-    //       required: true,
-    //     },
-    //   ],
-    //   values: city,
-    // };
 
     return city;
   }
