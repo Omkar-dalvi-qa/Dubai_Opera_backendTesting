@@ -37,12 +37,28 @@ export class PriceCardService {
       name: true,
       color: true,
       is_active: true,
+      business_unit: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
       priceCardClasses: {
         select: {
           ticket_class: {
             select: {
               id: true,
               name: true,
+            },
+          },
+          priceCardTicketTypes: {
+            select: {
+              ticket_type: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
         },
@@ -80,13 +96,27 @@ export class PriceCardService {
       prisma.price_card.count({ where: whereClause }),
     ]);
 
-    const transformedPriceCards = priceCards.map(pc => ({
-      id: pc.id,
-      name: pc.name,
-      color: pc.color,
-      classes: pc.priceCardClasses?.map((pc: any) => pc?.ticket_class?.name) ?? [],
-      is_active: pc.is_active,
-    }));
+    const transformedPriceCards = priceCards.map(pc => {
+      // Collect all ticket types from all classes
+      const allTicketTypes: string[] = [];
+      pc.priceCardClasses?.forEach((priceCardClass: any) => {
+        priceCardClass.priceCardTicketTypes?.forEach((ptt: any) => {
+          if (ptt?.ticket_type?.name && !allTicketTypes.includes(ptt.ticket_type.name)) {
+            allTicketTypes.push(ptt.ticket_type.name);
+          }
+        });
+      });
+
+      return {
+        id: pc.id,
+        name: pc.name,
+        color: pc.color,
+        business_unit: (pc as any).business_unit?.name || null,
+        classes: pc.priceCardClasses?.map((pc: any) => pc?.ticket_class?.name) ?? [],
+        ticket_types: allTicketTypes,
+        is_active: pc.is_active,
+      };
+    });
 
     const dataToSend = {
       pageHeader: {
@@ -130,8 +160,22 @@ export class PriceCardService {
           sortable: true,
         },
         {
+          key: 'business_unit',
+          title: 'Business Unit',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
           key: 'classes',
           title: 'Classes',
+          type: 'badge',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'ticket_types',
+          title: 'Ticket Types',
           type: 'badge',
           width: 150,
           sortable: false,

@@ -66,6 +66,9 @@ export const getAllTimeSlotRangesQuerySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
   location_id: numberSchema.optional(),
   sub_location_id: numberSchema.optional(),
+  filters: Joi.string().optional().messages({
+    'string.base': 'filters must be a string',
+  }),
 }).options({ abortEarly: false });
 
 const distributionItemSchema = Joi.object({

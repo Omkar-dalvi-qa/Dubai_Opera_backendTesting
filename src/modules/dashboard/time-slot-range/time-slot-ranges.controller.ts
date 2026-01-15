@@ -19,22 +19,31 @@ export class TimeSlotRangeController {
         business_unit_id,
         location_id,
         sub_location_id,
+        filters,
       } = req.query;
 
-      const { timeSlotRanges, total } = await timeSlotRangeService.getAllTimeSlotRanges(
-        {
-          page: Number(page),
-          limit: Number(limit),
-          search: String(search),
-          is_all: Boolean(is_all),
-          sort: String(sort),
-          is_limited: Boolean(is_limited),
-          business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
-          location_id: location_id ? Number(location_id) : undefined,
-          sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
-        },
-        req.user,
-      );
+      // Parse filters if provided
+      let parsedFilters;
+      if (filters && typeof filters === 'string') {
+        try {
+          parsedFilters = JSON.parse(filters);
+        } catch (error) {
+          console.error('Error parsing filters:', error);
+        }
+      }
+
+      const { timeSlotRanges, total } = await timeSlotRangeService.getAllTimeSlotRanges({
+        page: Number(page),
+        limit: Number(limit),
+        search: String(search),
+        is_all: Boolean(is_all),
+        sort: String(sort),
+        is_limited: Boolean(is_limited),
+        business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+        location_id: location_id ? Number(location_id) : undefined,
+        sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
+        filters: parsedFilters,
+      }, req.user);
 
       if (is_all) {
         res.success(timeSlotRanges.data, 'Time slot ranges fetched successfully');

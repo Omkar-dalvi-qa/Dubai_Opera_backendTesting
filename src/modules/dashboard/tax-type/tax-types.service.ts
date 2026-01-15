@@ -35,15 +35,19 @@ export class TaxTypeService {
       modelWhereType: prisma.tax_type,
     });
 
+  
+    const { is_active: _, ...whereWithoutActive } = where as any;
     const whereClause = {
-      ...where,
+      ...whereWithoutActive,
       is_deleted: false,
+      ...(is_limited ? { is_active: true } : {}),
     };
 
     const selectFields = is_limited
       ? {
         id: true,
         name: true,
+        is_active: true, // Include is_active so client can verify/filter if needed
       }
       : {
         id: true,

@@ -1,5 +1,7 @@
-export type ProductType = 'SINGLE' | 'BUNDLE';
+export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
+export type Format = 'ONLINE' | 'IN_PERSON';
 // export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type AccessRuleType =
@@ -107,7 +109,33 @@ export interface CreateProductPayload {
   business_unit_id?: number | null;
   location_id?: number | null;
   sub_location_id?: number | null;
-  isCopyMode?: boolean;
+  // COURSE-specific fields (only when product_type is COURSE)
+  thumbnail_url?: string | null;
+  min_age?: number | null;
+  max_age?: number | null;
+  skill_level?: SkillLevel;
+  prerequisites?: string[];
+  format?: Format;
+  learning_objectives?: string[];
+  materials_included?: string[];
+  materials_required?: string[];
+  is_featured?: boolean;
+  accessibility_notes?: string | null;
+  // Course session fields (only when product_type is COURSE)
+  is_virtual?: boolean;
+  meeting_link?: string | null;
+  meeting_platform?: string | null;
+  max_capacity?: number | null;
+  instructor_notes?: string | null;
+  participant_notes?: string | null;
+  start_date?: Date | string;
+  end_date?: Date | string;
+  registration_start?: Date | string | null;
+  registration_end?: Date | string | null;
+  duration_minutes?: number;
+  total_days?: number;
+  // Course modules (only when product_type is COURSE)
+  course_modules?: CourseModulePayload[];
 }
 
 export interface UpdateProductPayload {
@@ -132,7 +160,45 @@ export interface UpdateProductPayload {
   location_id?: number | null;
   sub_location_id?: number | null;
   product_time_slots?: number[];
-  isCopyMode?: boolean;
+  // COURSE-specific fields (only when product_type is COURSE)
+  thumbnail_url?: string | null;
+  min_age?: number | null;
+  max_age?: number | null;
+  skill_level?: SkillLevel;
+  prerequisites?: string[];
+  format?: Format;
+  learning_objectives?: string[];
+  materials_included?: string[];
+  materials_required?: string[];
+  is_featured?: boolean;
+  accessibility_notes?: string | null;
+  // Course session fields (only when product_type is COURSE)
+  is_virtual?: boolean;
+  meeting_link?: string | null;
+  meeting_platform?: string | null;
+  max_capacity?: number | null;
+  instructor_notes?: string | null;
+  participant_notes?: string | null;
+  start_date?: Date | string;
+  end_date?: Date | string;
+  registration_start?: Date | string | null;
+  registration_end?: Date | string | null;
+  duration_minutes?: number;
+  total_days?: number;
+  // Course modules (only when product_type is COURSE)
+  course_modules?: (CourseModulePayload & { id?: number })[];
+}
+
+export interface CourseModulePayload {
+  title: string;
+  description?: string | null;
+  content?: string | null;
+  module_number: number;
+  duration_minutes?: number | null;
+  learning_objectives?: string[];
+  resources?: string[];
+  sort_order?: number | null;
+  is_active?: boolean;
 }
 
 export interface GetAllTimeSlotRangesParams {
