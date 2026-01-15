@@ -47,6 +47,12 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
       'name:desc',
       'code:asc',
       'code:desc',
+      'is_active:asc',
+      'is_active:desc',
+      'timezone:asc',
+      'timezone:desc',
+      'registration_number:asc',
+      'registration_number:desc',
     )
     .default('created_at:desc')
     .messages({

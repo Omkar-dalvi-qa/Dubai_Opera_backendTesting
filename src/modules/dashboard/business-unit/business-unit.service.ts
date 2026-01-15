@@ -43,6 +43,9 @@ export class BusinessUnitService {
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
+        { key: 'is_active', field: 'is_active' },
+        { key: 'timezone', model: 'timezone', field: 'name' },
+        { key: 'registration_number', field: 'registration_number' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.business_unit,
@@ -50,7 +53,7 @@ export class BusinessUnitService {
 
     // Build additional conditions for data scope
     const additionalConditions: any[] = [];
-    
+
     if (isBusinessUnitUser(user.data_scope)) {
       additionalConditions.push({ id: { in: business_unit } });
     }
@@ -74,10 +77,7 @@ export class BusinessUnitService {
     } else {
       // If queryWhere is a simple object, create AND structure
       where = {
-        AND: [
-          ...(Object.keys(queryWhere).length > 0 ? [queryWhere] : []),
-          ...additionalConditions,
-        ],
+        AND: [...(Object.keys(queryWhere).length > 0 ? [queryWhere] : []), ...additionalConditions],
       };
     }
 
@@ -197,65 +197,64 @@ export class BusinessUnitService {
 
   async getBusinessUnitById(id: number) {
     let businessUnit = {};
-      const businessUnitData = await prisma.business_unit.findFirst({
-        where: { id: id, is_deleted: false },
-        include: {
-          business_unit_tax_types: {
-            select: {
-              tax_type_id: true,
-            },
+    const businessUnitData = await prisma.business_unit.findFirst({
+      where: { id: id, is_deleted: false },
+      include: {
+        business_unit_tax_types: {
+          select: {
+            tax_type_id: true,
           },
-          business_unit_role_mapper: {
-            where: {
-              is_deleted: false,
-              is_active: true,
-            },
-            select: {
-              role: {
-                select: {
-                  id: true,
-                  name: true,
-                },
+        },
+        business_unit_role_mapper: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+          },
+          select: {
+            role: {
+              select: {
+                id: true,
+                name: true,
               },
             },
           },
-          venueCapacities: {
-            where: {
-              is_deleted: false,
-              venue_type: 'BUSINESS_UNIT',
-            },
-            select: {
-              id: true,
-              ticket_class_id: true,
-              fixed_capacity: true,
-              is_active: true,
-              sort_order: true,
-            },
+        },
+        venueCapacities: {
+          where: {
+            is_deleted: false,
+            venue_type: 'BUSINESS_UNIT',
+          },
+          select: {
+            id: true,
+            ticket_class_id: true,
+            fixed_capacity: true,
+            is_active: true,
+            sort_order: true,
           },
         },
-      });
+      },
+    });
 
-      if (!businessUnitData) {
-        throw new Error('Business unit not found');
-      }
+    if (!businessUnitData) {
+      throw new Error('Business unit not found');
+    }
 
-      const { business_unit_role_mapper, venueCapacities, ...businessUnitDataWithoutRelations } =
-        businessUnitData;
+    const { business_unit_role_mapper, venueCapacities, ...businessUnitDataWithoutRelations } =
+      businessUnitData;
 
-      businessUnit = {
-        ...businessUnitDataWithoutRelations,
-        roles: business_unit_role_mapper.map(r => r.role.id),
-        tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
-        classes: venueCapacities
-          .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
-          .map(vc => ({
-            ticket_class_id: vc.ticket_class_id,
-            sort_order: vc.sort_order,
-            fixed_capacity: vc.fixed_capacity,
-            is_active: vc.is_active,
-          })),
-      };
-    
+    businessUnit = {
+      ...businessUnitDataWithoutRelations,
+      roles: business_unit_role_mapper.map(r => r.role.id),
+      tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
+      classes: venueCapacities
+        .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+        .map(vc => ({
+          ticket_class_id: vc.ticket_class_id,
+          sort_order: vc.sort_order,
+          fixed_capacity: vc.fixed_capacity,
+          is_active: vc.is_active,
+        })),
+    };
 
     return businessUnit;
   }
@@ -506,7 +505,9 @@ export class BusinessUnitService {
     // Validate capacity fields if provided
     const finalCapacityType = capacity_type ?? existingBusinessUnit.capacity_type;
     const finalCumulativeCapacity =
-      cumulative_capacity !== undefined ? cumulative_capacity : existingBusinessUnit.cumulative_capacity;
+      cumulative_capacity !== undefined
+        ? cumulative_capacity
+        : existingBusinessUnit.cumulative_capacity;
 
     if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
       throw new Error('cumulative_capacity must be a non-negative number');
@@ -529,7 +530,10 @@ export class BusinessUnitService {
       });
 
       for (const classItem of classes) {
-        if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
+        if (
+          classItem.ticket_class_id &&
+          !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)
+        ) {
           throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
         }
 
@@ -779,11 +783,7 @@ export class BusinessUnitService {
     }
 
     // Update schedule capacity records if capacity was changed
-    if (
-      capacity_type !== undefined ||
-      cumulative_capacity !== undefined ||
-      classes !== undefined
-    ) {
+    if (capacity_type !== undefined || cumulative_capacity !== undefined || classes !== undefined) {
       try {
         await updateScheduleCapacityRecords({ businessUnitId: id });
       } catch (error) {
