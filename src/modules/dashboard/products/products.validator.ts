@@ -274,7 +274,7 @@ export const createProductBodySchema = Joi.object({
   start_date: Joi.date().optional().messages({
     'date.base': 'start_date must be a valid date',
   }),
-  end_date: Joi.date().optional().messages({
+  end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'end_date must be a valid date',
   }),
   registration_start: Joi.date().allow(null).optional().messages({
@@ -351,8 +351,8 @@ export const createProductBodySchema = Joi.object({
       start_date: Joi.date().required().messages({
         'any.required': 'start_date is required when product_type is COURSE',
       }),
-      end_date: Joi.date().required().messages({
-        'any.required': 'end_date is required when product_type is COURSE',
+      end_date: Joi.date().allow(null).optional().messages({
+        'date.base': 'end_date must be a valid date',
       }),
       duration_minutes: Joi.number().integer().min(1).required().messages({
         'any.required': 'duration_minutes is required when product_type is COURSE',
@@ -475,7 +475,7 @@ export const updateProductBodySchema = Joi.object({
   start_date: Joi.date().optional().messages({
     'date.base': 'start_date must be a valid date',
   }),
-  end_date: Joi.date().optional().messages({
+  end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'end_date must be a valid date',
   }),
   registration_start: Joi.date().allow(null).optional().messages({
