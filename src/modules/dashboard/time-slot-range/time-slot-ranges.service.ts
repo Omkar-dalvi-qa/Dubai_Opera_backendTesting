@@ -28,29 +28,114 @@ export class TimeSlotRangeService {
       business_unit_id,
       location_id,
       sub_location_id,
+      filters,
     } = params;
     const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
+    // Parse filters if present
+    let parsedFilters: any = {};
+    if (filters && typeof filters === 'string') {
+      try {
+        parsedFilters = JSON.parse(filters);
+      } catch (e) {
+        // If parsing fails, treat as empty object
+        parsedFilters = {};
+      }
+    } else if (filters && typeof filters === 'object') {
+      parsedFilters = filters;
+    }
+
+    // Merge search, sort, and filters for buildPrismaQuery
+    const queryParams = {
+      search,
+      sort,
+      ...parsedFilters,
+    };
+
+    // Note: start_time and end_time are DateTime fields, so they can't be searched with 'contains'
+    // We'll handle time search separately and only use buildPrismaQuery for filters
     const { where, orderBy } = buildPrismaQuery({
-      query: {
-        search,
-        sort,
-      },
-      searchFields: [{ field: 'name' }, { field: 'start_time' }, { field: 'end_time' }],
+      query: queryParams,
+      searchFields: [], // Remove start_time and end_time as they are DateTime fields
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
-        { key: 'name', field: 'name' },
+        { key: 'start_time', field: 'start_time' },
+        { key: 'end_time', field: 'end_time' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.time_slot_range,
     });
 
+    // Build search conditions for Business Unit and Time fields
+    const searchConditions: any[] = [];
+    
+    // Add search conditions if search term exists
+    if (search && search.trim().length > 0) {
+      const searchTerm = search.trim();
+      
+      // Try to parse search term as time (HH:MM or HH:MM:SS format)
+      const timePattern = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+      const timeMatch = searchTerm.match(timePattern);
+      
+      if (timeMatch && timeMatch[1] !== undefined && timeMatch[2] !== undefined) {
+        // Search term is a time format, search in start_time and end_time
+        const hours = parseInt(timeMatch[1]!, 10);
+        const minutes = parseInt(timeMatch[2]!, 10);
+        
+        // Validate hours and minutes
+        if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+          // Create date objects for today with the searched time
+          // Since times are stored as DateTime, we need to search across all dates
+          // We'll search for times that match the hour and minute
+          const searchTimeStart = new Date();
+          searchTimeStart.setHours(hours, minutes, 0, 0);
+          const searchTimeEnd = new Date();
+          searchTimeEnd.setHours(hours, minutes, 59, 999);
+          
+          // Search for start_time or end_time matching the time
+          searchConditions.push(
+            {
+              start_time: {
+                gte: searchTimeStart,
+                lte: searchTimeEnd,
+              },
+            },
+            {
+              end_time: {
+                gte: searchTimeStart,
+                lte: searchTimeEnd,
+              },
+            }
+          );
+        }
+      }
+      
+      // Always search Business Unit name (text search)
+      searchConditions.push(
+        {
+          timeSlotDistributionMappers: {
+            some: {
+              is_deleted: false,
+              business_unit: {
+                name: {
+                  contains: searchTerm,
+                  mode: 'insensitive' as const,
+                },
+              },
+            },
+          },
+        }
+      );
+    }
+
+    // Build final where clause
     const whereClause: any = {
       ...where,
       is_deleted: false,
+      ...(searchConditions.length > 0 ? { OR: searchConditions } : {}),
       ...(isBusinessUnitUser(user.data_scope)
         ? { timeSlotDistributionMappers: { some: { business_unit_id: { in: business_unit } } } }
         : {}),
@@ -75,6 +160,19 @@ export class TimeSlotRangeService {
       is_active: true,
       created_at: true,
       updated_at: true,
+      timeSlotDistributionMappers: {
+        where: {
+          is_deleted: false,
+        },
+        select: {
+          business_unit: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      },
     };
 
     const [timeSlotRanges, total] = await Promise.all([
@@ -87,6 +185,28 @@ export class TimeSlotRangeService {
       }),
       prisma.time_slot_range.count({ where: whereClause }),
     ]);
+
+    // Transform data to include business units only
+    const transformedTimeSlots = timeSlotRanges.map((range: any) => {
+      // Collect unique business units
+      const businessUnits = new Set<string>();
+
+      range.timeSlotDistributionMappers?.forEach((mapper: any) => {
+        if (mapper.business_unit?.name) {
+          businessUnits.add(mapper.business_unit.name);
+        }
+      });
+
+      return {
+        id: range.id,
+        start_time: formatTimeToString(range.start_time),
+        end_time: formatTimeToString(range.end_time),
+        business_units: Array.from(businessUnits),
+        is_active: range.is_active,
+        created_at: range.created_at,
+        updated_at: range.updated_at,
+      };
+    });
 
     const dataToSend = {
       pageHeader: {
@@ -129,7 +249,13 @@ export class TimeSlotRangeService {
           width: 150,
           sortable: false,
         },
-
+        {
+          key: 'business_units',
+          title: 'Business Units',
+          type: 'badge',
+          width: 150,
+          sortable: false,
+        },
         {
           key: 'is_active',
           title: 'Active',
@@ -152,16 +278,7 @@ export class TimeSlotRangeService {
           sortable: true,
         },
       ],
-      data: timeSlotRanges.map((range: any) => {
-        return {
-          id: range.id,
-          start_time: formatTimeToString(range.start_time),
-          end_time: formatTimeToString(range.end_time),
-          is_active: range.is_active,
-          created_at: range.created_at,
-          updated_at: range.updated_at,
-        };
-      }),
+      data: transformedTimeSlots,
     };
 
     return { timeSlotRanges: dataToSend, total };
