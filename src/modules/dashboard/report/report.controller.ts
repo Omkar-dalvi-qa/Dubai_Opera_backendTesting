@@ -172,9 +172,9 @@ export class ReportController {
 
       const search = req.query['search'] ? String(req.query['search']) : undefined;
 
-      const consolidated = req.query['consolidated']
-        ? String(req.query['consolidated']).toLowerCase() === 'true'
-        : undefined;
+      // const consolidated = req.query['consolidated']
+      //   ? String(req.query['consolidated']).toLowerCase() === 'true'
+      //   : undefined;
 
       const data = await reportService.getTransactionReport({
         fromDate,
@@ -208,9 +208,9 @@ export class ReportController {
 
       const search = req.query['search'] ? String(req.query['search']) : undefined;
 
-      const consolidated = req.query['consolidated']
-        ? String(req.query['consolidated']).toLowerCase() === 'true'
-        : undefined;
+      // const consolidated = req.query['consolidated']
+      //   ? String(req.query['consolidated']).toLowerCase() === 'true'
+      //   : undefined;
 
       /* 1️⃣ Fetch data */
       const rows = await reportService.getTransactionReport({

@@ -136,6 +136,7 @@ export interface CreateProductPayload {
   total_days?: number;
   // Course modules (only when product_type is COURSE)
   course_modules?: CourseModulePayload[];
+  isCopyMode?: boolean;
 }
 
 export interface UpdateProductPayload {
@@ -187,6 +188,7 @@ export interface UpdateProductPayload {
   total_days?: number;
   // Course modules (only when product_type is COURSE)
   course_modules?: (CourseModulePayload & { id?: number })[];
+  isCopyMode?: boolean;
 }
 
 export interface CourseModulePayload {

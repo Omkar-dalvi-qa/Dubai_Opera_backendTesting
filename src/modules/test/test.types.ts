@@ -19,7 +19,7 @@ export interface ProductResponse {
   name: string;
   short_description: string | null;
   description: string | null;
-  product_type: 'SINGLE' | 'BUNDLE';
+  product_type: 'SINGLE' | 'BUNDLE' | 'COURSE';
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   business_unit_code: string | null;
   is_tax_inclusive: boolean;

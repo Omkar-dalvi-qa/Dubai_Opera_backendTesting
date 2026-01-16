@@ -200,7 +200,6 @@ export type MiddlewareFunction = (
   req: Request,
   res: Response,
   next: NextFunction,
-  next: () => void,
 ) => void;
 
 /**
