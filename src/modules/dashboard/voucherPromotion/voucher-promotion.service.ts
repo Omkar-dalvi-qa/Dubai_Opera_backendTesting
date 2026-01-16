@@ -39,6 +39,8 @@ export class VoucherPromotionService {
         { key: 'code', field: 'code' },
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
+        { key: 'valid_from', field: 'valid_from' },
+        { key: 'valid_until', field: 'valid_until' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.voucher,

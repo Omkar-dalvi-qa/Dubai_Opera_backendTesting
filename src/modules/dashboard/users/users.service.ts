@@ -99,6 +99,7 @@ export class UsersService {
         { key: 'mobile', field: 'mobile' },
         { key: 'first_name', field: 'first_name' },
         { key: 'last_name', field: 'last_name' },
+        { key: 'mobile', field: 'mobile' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.users,

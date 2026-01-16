@@ -33,6 +33,8 @@ export class PricingRuleTemplateService {
         { key: 'name', field: 'name' },
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
+        { key: 'is_active', field: 'is_active' },
+        { key: 'business_unit_id', field: 'business_unit_id' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.pricing_rule_template,

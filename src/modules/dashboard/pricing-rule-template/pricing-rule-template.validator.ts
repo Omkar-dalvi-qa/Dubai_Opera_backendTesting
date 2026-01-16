@@ -46,7 +46,7 @@ export const getAllPricingRuleTemplatesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sort: Joi.string().default('created_at:desc').messages({
+  sort: Joi.string().valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'is_active:asc', 'is_active:desc', 'business_unit_id:asc', 'business_unit_id:desc', 'id:asc', 'id:desc').optional().default('created_at:desc').messages({
     'string.base': 'sort must be a string',
   }),
   business_unit_id: Joi.number().integer().positive().optional().messages({

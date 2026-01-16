@@ -44,11 +44,13 @@ export const getAllSubLocationsQuerySchema = Joi.object({
       'updated_at:desc',
       'name:asc',
       'name:desc',
+      'is_active:asc',
+      'is_active:desc',
     )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name',
+      'any.only': 'sortBy must be one of: created_at, updated_at, name, is_active',
     }),
   is_active: Joi.string().optional(),
   location_id: numberSchema.optional(),

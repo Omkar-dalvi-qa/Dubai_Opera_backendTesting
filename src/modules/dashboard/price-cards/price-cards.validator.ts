@@ -51,9 +51,9 @@ export const getAllPriceCardsQuerySchema = Joi.object({
     'number.integer': 'business_unit_id must be an integer',
     'number.positive': 'business_unit_id must be positive',
   }),
-  sortBy: Joi.string().valid('created_at', 'updated_at').default('created_at').messages({
+  sort: Joi.string().valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'is_active:asc', 'is_active:desc', 'business_unit_id:asc', 'business_unit_id:desc').default('created_at:desc').messages({
     'string.base': 'sortBy must be a string',
-    'any.only': 'sortBy must be one of: created_at, updated_at',
+    'any.only': 'sortBy must be one of: created_at, updated_at, name, is_active, business_unit_id',
   }),
   sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
     'string.base': 'sortOrder must be a string',

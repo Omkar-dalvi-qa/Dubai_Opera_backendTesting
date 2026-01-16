@@ -46,17 +46,19 @@ export const getAllProductsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sortBy: Joi.string()
-    .valid('id', 'name', 'sku', 'created_at', 'updated_at')
+  sort: Joi.string()
+    .valid(
+      'id:asc', 'id:desc',
+      'name:asc', 'name:desc',
+      'sku:asc', 'sku:desc',
+      'created_at:asc', 'created_at:desc',
+      'updated_at:asc', 'updated_at:desc',
+    )
     .default('created_at')
     .messages({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: id, name, sku, created_at, updated_at',
     }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
-  }),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').allow(null, '').optional().messages({
     'string.base': 'product_type must be a string',
     'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE',

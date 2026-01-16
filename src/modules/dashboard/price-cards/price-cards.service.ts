@@ -22,6 +22,9 @@ export class PriceCardService {
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
+        { key: 'name', field: 'name' },
+        { key: 'is_active', field: 'is_active' },
+        { key: 'business_unit_id', field: 'business_unit_id' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.price_card,

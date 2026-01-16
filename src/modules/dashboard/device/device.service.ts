@@ -29,6 +29,7 @@ export class DeviceService {
         { key: 'is_portable', field: 'is_portable', type: 'boolean' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
+
       ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
@@ -40,6 +41,7 @@ export class DeviceService {
         { key: 'device_category', field: 'device_category' },
         { key: 'device_type', field: 'device_type' },
         { key: 'is_active', field: 'is_active' },
+        { key: 'is_portable', field: 'is_portable' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.device,

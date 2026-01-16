@@ -57,7 +57,20 @@ export const getAllTimeSlotRangesQuerySchema = Joi.object({
     'boolean.base': 'is_limited must be a boolean',
   }),
   sort: Joi.string()
-    .pattern(/^(created_at|updated_at|name):(asc|desc)(,(created_at|updated_at|name):(asc|desc))*$/)
+    .valid(
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
+      'name:asc',
+      'name:desc',
+      'is_active:asc',
+      'is_active:desc',
+      'business_unit_id:asc',
+      'business_unit_id:desc',
+      'id:asc',
+      'id:desc',
+    )
     .default('created_at:desc')
     .messages({
       'string.base': 'sort must be a string',

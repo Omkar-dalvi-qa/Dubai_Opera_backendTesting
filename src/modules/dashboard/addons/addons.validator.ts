@@ -46,9 +46,14 @@ export const getAllAddonsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sortBy: Joi.string().valid('id', 'name', 'sort_order').default('sort_order').messages({
+  sort: Joi.string()
+    .valid(
+      'id:asc', 'id:desc', 'name:asc', 'name:desc', 'sort_order:asc', 'sort_order:desc', 'is_required:asc', 'is_required:desc'
+    )
+    .default('sort_order:asc')
+    .messages({
     'string.base': 'sortBy must be a string',
-    'any.only': 'sortBy must be one of: id, name, sort_order',
+    'any.only': 'sortBy must be one of: id, name, sort_order, is_required',
   }),
   sortOrder: Joi.string().valid('asc', 'desc').default('asc').messages({
     'string.base': 'sortOrder must be a string',

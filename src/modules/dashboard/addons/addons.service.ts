@@ -56,6 +56,7 @@ export class AddonService {
         { key: 'id', field: 'id' },
         { key: 'name', field: 'name' },
         { key: 'created_at', field: 'created_at' },
+        { key: 'is_required', field: 'is_required' },
       ],
       defaultSort: { key: 'sort_order', sortOrder: 'asc' },
       modelWhereType: prisma.addon,

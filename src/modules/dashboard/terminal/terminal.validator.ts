@@ -44,6 +44,8 @@ export const getAllTerminalsQuerySchema = Joi.object({
       'terminal_type:desc',
       'is_active:asc',
       'is_active:desc',
+      'status:asc',
+      'status:desc',
     )
     .default('created_at:desc')
     .messages({

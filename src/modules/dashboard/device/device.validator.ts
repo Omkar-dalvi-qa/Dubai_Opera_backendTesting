@@ -48,6 +48,8 @@ export const getAllDevicesQuerySchema = Joi.object({
       'device_type:desc',
       'is_active:asc',
       'is_active:desc',
+      'is_portable:asc',
+      'is_portable:desc',
     )
     .default('created_at:desc')
     .messages({

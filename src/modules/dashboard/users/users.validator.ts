@@ -112,6 +112,8 @@ export const getAllUsersQuerySchema = Joi.object({
       'first_name:desc',
       'last_name:asc',
       'last_name:desc',
+      'mobile:asc',
+      'mobile:desc',
     )
     .default('created_at:desc')
     .messages({

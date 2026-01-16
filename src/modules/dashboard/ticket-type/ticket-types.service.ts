@@ -45,6 +45,7 @@ export class TicketTypeService {
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
+        { key: 'is_active', field: 'is_active' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.ticket_type,

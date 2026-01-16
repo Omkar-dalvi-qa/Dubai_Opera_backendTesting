@@ -64,6 +64,8 @@ export class TimeSlotRangeService {
         { key: 'updated_at', field: 'updated_at' },
         { key: 'start_time', field: 'start_time' },
         { key: 'end_time', field: 'end_time' },
+        { key: 'is_active', field: 'is_active' },
+        { key: 'business_unit_id', field: 'business_unit_id' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.time_slot_range,

@@ -69,11 +69,13 @@ export const getAllLocationsQuerySchema = Joi.object({
       'name:desc',
       'code:asc',
       'code:desc',
+      'is_active:asc',
+      'is_active:desc',
     )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name, code',
+      'any.only': 'sortBy must be one of: created_at, updated_at, name, code, is_active',
     }),
   is_active: Joi.string().optional(),
   business_unit_id: numberSchema.optional(),

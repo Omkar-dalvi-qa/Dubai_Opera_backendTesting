@@ -27,8 +27,26 @@ export const getAllImageSetsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
-  sort: Joi.string().default('created_at:desc').messages({
+  sort: Joi.string().valid(
+    'created_at:desc',
+    'created_at:asc',
+    'updated_at:desc',
+    'updated_at:asc',
+    'name:desc',
+    'name:asc',
+    'width:desc',
+    'width:asc',
+    'height:desc',
+    'height:asc',
+    'is_primary:desc',
+    'is_primary:asc',
+    'is_active:desc',
+    'is_active:asc',
+    'is_primary:desc',
+    'is_primary:asc',
+  ).default('created_at:desc').messages({
     'string.base': 'sort must be a string',
+    'any.only': 'sort must be one of the allowed values',
   }),
   is_limited: Joi.boolean().default(false).messages({
     'boolean.base': 'is_limited must be a boolean',

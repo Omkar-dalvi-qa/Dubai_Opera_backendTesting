@@ -4,7 +4,7 @@ export const getAllPricingRulesQuerySchema = Joi.object({
   page: Joi.number().integer().positive().optional(),
   limit: Joi.number().integer().positive().optional(),
   search: Joi.string().optional(),
-  sort: Joi.string().optional(),
+  sort: Joi.string().valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'is_active:asc', 'is_active:desc', 'business_unit_id:asc', 'business_unit_id:desc', 'id:asc', 'id:desc').optional().default('created_at:desc'),
   is_all: Joi.boolean().optional(),
   is_limited: Joi.boolean().optional(),
   filters: Joi.string().optional(), // JSON string that will be parsed

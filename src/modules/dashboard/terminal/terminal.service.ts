@@ -38,6 +38,7 @@ export class TerminalService {
         { key: 'code', field: 'code' },
         { key: 'terminal_type', field: 'terminal_type' },
         { key: 'is_active', field: 'is_active' },
+        { key: 'status', field: 'status' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.terminal,

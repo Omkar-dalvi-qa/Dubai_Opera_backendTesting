@@ -30,12 +30,12 @@ export class TaxTypeService {
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
         { key: 'code', field: 'code' },
+        { key: 'is_active', field: 'is_active' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.tax_type,
     });
 
-  
     const { is_active: _, ...whereWithoutActive } = where as any;
     const whereClause = {
       ...whereWithoutActive,
