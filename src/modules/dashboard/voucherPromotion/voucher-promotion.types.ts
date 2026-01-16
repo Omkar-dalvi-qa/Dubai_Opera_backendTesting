@@ -42,8 +42,8 @@ export interface GetAllVoucherPromotionsParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
-  status?: VoucherStatus | null;
-  type?: VoucherType | null;
+  voucher_status?: VoucherStatus | null;
+  voucher_type?: VoucherType | null;
 }
 
 export interface ApplicabilityRule {

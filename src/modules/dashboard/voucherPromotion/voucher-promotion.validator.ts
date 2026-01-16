@@ -73,7 +73,7 @@ export const getAllVoucherPromotionsQuerySchema = Joi.object({
   is_limited: Joi.boolean().default(false).messages({
     'boolean.base': 'is_limited must be a boolean',
   }),
-  status: Joi.string()
+  voucher_status: Joi.string()
     .valid('DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED', 'REDEEMED')
     .allow(null, '')
     .optional()
@@ -81,7 +81,7 @@ export const getAllVoucherPromotionsQuerySchema = Joi.object({
       'string.base': 'status must be a string',
       'any.only': 'status must be one of: DRAFT, ACTIVE, INACTIVE, SUSPENDED, EXPIRED, REDEEMED',
     }),
-  type: Joi.string()
+  voucher_type: Joi.string()
     .valid(
       'FIXED_AMOUNT',
       'PERCENTAGE',

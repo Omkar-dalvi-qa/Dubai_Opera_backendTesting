@@ -22,8 +22,8 @@ export class VoucherPromotionController {
         is_all,
         sort = 'created_at:desc',
         is_limited,
-        status,
-        type,
+        voucher_status,
+        voucher_type,
       } = req.query;
 
       const { vouchers, total } = await voucherPromotionService.getAllVoucherPromotions(
@@ -34,8 +34,8 @@ export class VoucherPromotionController {
           is_all: Boolean(is_all),
           sort: String(sort),
           is_limited: Boolean(is_limited),
-          status: status ? (String(status) as any) : null,
-          type: type ? (String(type) as any) : null,
+          voucher_status: voucher_status ? (String(voucher_status) as any) : null,
+          voucher_type: voucher_type ? (String(voucher_type) as any) : null,
         },
         req.user,
       );
