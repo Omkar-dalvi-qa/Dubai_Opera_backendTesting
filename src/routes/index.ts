@@ -15,6 +15,5 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/pos', posRoutes);
 router.use('/', loyaltyRoutes);
 router.use('/external', externalRoutes);
-router.use('/test', testRoutes);
 
 export default router;
