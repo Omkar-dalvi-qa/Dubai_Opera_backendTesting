@@ -33,7 +33,7 @@ export class LocationService {
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query,
-      searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'city' }, { field: 'country' }],
+      searchFields: [{ field: 'name' }, { field: 'code' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },

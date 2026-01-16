@@ -17,7 +17,7 @@ export class PriceCardService {
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort },
-      searchFields: [{ field: 'color' }],
+      searchFields: [{ field: 'color' }, { field: 'name' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
