@@ -49,6 +49,7 @@ export class AuthService {
             id: true,
             name: true,
             logo_url: true,
+            currency_id: true,
           },
         },
       },
@@ -118,6 +119,7 @@ export class AuthService {
         user_id: user.id,
         expires_at: new Date(Date.now() + (expiresIn as unknown as number) * 24 * 60 * 60 * 1000),
         terminal_id: terminal_id,
+        currency_id: user.organization.currency_id,
       },
     });
 
