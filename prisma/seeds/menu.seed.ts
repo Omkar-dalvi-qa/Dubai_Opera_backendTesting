@@ -3,6 +3,27 @@ import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
 const menuSeed: MenuGroup[] = [
+  // Bookmarks - A separate menu
+  {
+    name: 'Bookmarks',
+    description: '',
+    sort_order: 0,
+    menus: [
+      {
+        key: '/',
+        label: 'Bookmarks',
+        icon: 'Bookmark',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+    ],
+  },
   // Dashboard - A separate menu
   {
     name: 'Dashboard',
@@ -10,7 +31,7 @@ const menuSeed: MenuGroup[] = [
     sort_order: 1,
     menus: [
       {
-        key: '/',
+        key: '/dashboard',
         label: 'Dashboard',
         icon: 'LayoutDashboard',
         sort_order: 1,
