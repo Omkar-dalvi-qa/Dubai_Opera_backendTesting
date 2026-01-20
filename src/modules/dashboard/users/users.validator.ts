@@ -475,9 +475,10 @@ export const updateUserBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateBookmarkBodySchema = Joi.object({
-  bookmarks: Joi.array().items(Joi.string().min(1).required()).required().messages({
+  bookmarks: Joi.array().items(Joi.string().min(1)).min(0).required().messages({
     'array.base': 'bookmarks must be an array',
     'any.required': 'bookmarks is required',
+    'array.min': 'bookmarks must be an array',
     'string.base': 'each bookmark must be a string',
     'string.min': 'each bookmark must not be empty',
   }),
