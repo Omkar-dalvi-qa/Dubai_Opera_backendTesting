@@ -864,9 +864,9 @@ const menuSeed: MenuGroup[] = [
             },
           },
           {
-            key: '/settings',
-            label: 'Settings',
-            icon: 'Settings',
+            key: '/print-format-builder',
+            label: 'Print Format Builder',
+            icon: 'Printer',
             sort_order: 3,
             permissions: {
               is_allowed: true,
@@ -876,20 +876,28 @@ const menuSeed: MenuGroup[] = [
               delete: true,
             },
           },
-          {
-            key: '/print-format-builder',
-            label: 'Print Format Builder',
-            icon: 'Printer',
-            sort_order: 4,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
         ],
+      },
+    ],
+  },
+  // Organization
+  {
+    name: 'Organization',
+    description: '',
+    sort_order: 16,
+    menus: [
+      {
+        key: '/settings',
+        label: 'Organization',
+        icon: 'Building',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
       },
     ],
   },
