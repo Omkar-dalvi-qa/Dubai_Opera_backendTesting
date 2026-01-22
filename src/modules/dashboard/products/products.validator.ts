@@ -336,31 +336,30 @@ export const createProductBodySchema = Joi.object({
     )
     .optional(),
 })
-  .when(Joi.ref('product_type'), {
-    is: 'COURSE',
-    then: Joi.object({
-      skill_level: Joi.string()
-        .valid('BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL')
-        .required()
-        .messages({
-          'any.required': 'skill_level is required when product_type is COURSE',
-          'any.only': 'skill_level must be one of: BEGINNER, INTERMEDIATE, ADVANCED, ALL',
-        }),
-      format: Joi.string().valid('ONLINE', 'IN_PERSON').required().messages({
-        'any.required': 'format is required when product_type is COURSE',
-        'any.only': 'format must be one of: ONLINE, IN_PERSON',
-      }),
-      start_date: Joi.date().required().messages({
-        'any.required': 'start_date is required when product_type is COURSE',
-      }),
-      end_date: Joi.date().allow(null).optional().messages({
-        'date.base': 'end_date must be a valid date',
-      }),
-      duration_minutes: Joi.number().integer().min(1).required().messages({
-        'any.required': 'duration_minutes is required when product_type is COURSE',
-      }),
-    }),
-    otherwise: Joi.object(),
+  .custom((value, helpers) => {
+    if (value.product_type === 'COURSE') {
+      const errors: string[] = [];
+      if (!value.skill_level) {
+        errors.push('skill_level is required when product_type is COURSE');
+      } else if (!['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL'].includes(value.skill_level)) {
+        errors.push('skill_level must be one of: BEGINNER, INTERMEDIATE, ADVANCED, ALL');
+      }
+      if (!value.format) {
+        errors.push('format is required when product_type is COURSE');
+      } else if (!['ONLINE', 'IN_PERSON'].includes(value.format)) {
+        errors.push('format must be one of: ONLINE, IN_PERSON');
+      }
+      if (!value.start_date) {
+        errors.push('start_date is required when product_type is COURSE');
+      }
+      if (!value.duration_minutes) {
+        errors.push('duration_minutes is required when product_type is COURSE');
+      }
+      if (errors.length > 0) {
+        return helpers.error('any.custom', { message: errors.join(', ') });
+      }
+    }
+    return value;
   })
   .options({ abortEarly: false });
 
