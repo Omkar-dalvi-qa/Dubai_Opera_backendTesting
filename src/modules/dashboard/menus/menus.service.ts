@@ -309,6 +309,12 @@ export class MenusService {
           },
         },
         roleMenuAccesses: {
+          where: {
+            bussiness_unit_role_id: existingBusinessUnitRole.id,
+            is_active: true,
+            is_deleted: false,
+            is_allowed: true,
+          },
           select: {
             bussiness_unit_role_id: true,
             is_active: true,
@@ -340,6 +346,12 @@ export class MenusService {
             sort_order: true,
             label: true,
             roleMenuAccesses: {
+              where: {
+                bussiness_unit_role_id: existingBusinessUnitRole.id,
+                is_active: true,
+                is_deleted: false,
+                is_allowed: true,
+              },
               select: {
                 bussiness_unit_role_id: true,
                 is_active: true,
