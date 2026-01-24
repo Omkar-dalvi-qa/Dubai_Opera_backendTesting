@@ -2,7 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 
 
 import { SchedulerService } from './scheduler.service';
-import { CreateSchedulesPayload, getAllSchedulesPayload } from './scheduler.types';
+import {
+    CreateSchedulesPayload,
+    DeleteSchedulesPayload,
+    getAllSchedulesPayload,
+    MoveSchedulePayload,
+} from './scheduler.types';
 
 const schedulerService = new SchedulerService();
 
@@ -76,6 +81,49 @@ export class SchedulerController {
 
             const schedules = await schedulerService.getAllSchedules(payload);
             res.success(schedules, 'Schedules fetched successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async deleteSchedules(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { business_unit_id, course_id, block_ids, cells } = req.body || {};
+
+            const payload: DeleteSchedulesPayload = {
+                business_unit_id: Number(business_unit_id),
+                course_id: Number(course_id),
+                block_ids: Array.isArray(block_ids) ? block_ids.map((id: any) => String(id)) : undefined,
+                cells: Array.isArray(cells)
+                    ? cells.map((cell: any) => ({
+                        time_slot_id: Number(cell.time_slot_id),
+                        instructor_id: Number(cell.instructor_id),
+                    }))
+                    : undefined,
+            };
+
+            const result = await schedulerService.deleteSchedules(payload);
+            res.success(result, 'Schedules deleted successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async moveSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { business_unit_id, course_id, block_id, target_time_slot_id, target_instructor_id } =
+                req.body || {};
+
+            const payload: MoveSchedulePayload = {
+                business_unit_id: Number(business_unit_id),
+                course_id: Number(course_id),
+                block_id: String(block_id),
+                target_time_slot_id: Number(target_time_slot_id),
+                target_instructor_id: Number(target_instructor_id),
+            };
+
+            const result = await schedulerService.moveSchedule(payload);
+            res.success(result, 'Schedule moved successfully');
         } catch (error) {
             next(error);
         }

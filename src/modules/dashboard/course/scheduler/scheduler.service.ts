@@ -1,5 +1,10 @@
 import { prisma } from '@/config/prisma';
-import { CreateSchedulesPayload, getAllSchedulesPayload } from './scheduler.types';
+import {
+  CreateSchedulesPayload,
+  DeleteSchedulesPayload,
+  getAllSchedulesPayload,
+  MoveSchedulePayload,
+} from './scheduler.types';
 import { product_status, product_type } from '@prisma/client';
 import moment from 'moment';
 
@@ -405,6 +410,186 @@ export class SchedulerService {
     } catch (error) {
       console.error(error);
       throw new Error('Failed to get schedules');
+    }
+  }
+
+  async deleteSchedules(payload: DeleteSchedulesPayload) {
+    try {
+      const { business_unit_id, course_id, block_ids, cells } = payload;
+
+      if (!business_unit_id || !course_id) {
+        throw new Error('business_unit_id and course_id are required');
+      }
+
+      const hasBlockIds = Array.isArray(block_ids) && block_ids.length > 0;
+      const hasCells = Array.isArray(cells) && cells.length > 0;
+
+      if (!hasBlockIds && !hasCells) {
+        throw new Error('block_ids or cells are required');
+      }
+
+      const orConditions: any[] = [];
+
+      if (hasBlockIds) {
+        orConditions.push({
+          group_identifier_key: {
+            in: block_ids!,
+          },
+        });
+      }
+
+      if (hasCells) {
+        orConditions.push(
+          ...cells!.map(cell => ({
+            course_time_slot_id: cell.time_slot_id,
+            instructor_id: cell.instructor_id,
+          })),
+        );
+      }
+
+      const result = await prisma.course_schedule.updateMany({
+        where: {
+          business_unit_id,
+          is_deleted: false,
+          course_time_slot: {
+            product_id: course_id,
+          },
+          OR: orConditions,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      return { deleted: result.count };
+    } catch (error) {
+      console.error(error);
+      throw new Error('Failed to delete schedules');
+    }
+  }
+
+  async moveSchedule(payload: MoveSchedulePayload) {
+    try {
+      const {
+        business_unit_id,
+        course_id,
+        block_id,
+        target_time_slot_id,
+        target_instructor_id,
+      } = payload;
+
+      if (!business_unit_id || !course_id || !block_id) {
+        throw new Error('business_unit_id, course_id and block_id are required');
+      }
+
+      if (!target_time_slot_id || !target_instructor_id) {
+        throw new Error('target_time_slot_id and target_instructor_id are required');
+      }
+
+      const rowIdMatch = block_id.startsWith('row-')
+        ? Number.parseInt(block_id.replace('row-', ''), 10)
+        : null;
+
+      const schedulesToMove = await prisma.course_schedule.findMany({
+        where: {
+          business_unit_id,
+          is_deleted: false,
+          course_time_slot: {
+            product_id: course_id,
+          },
+          ...(rowIdMatch
+            ? { id: rowIdMatch }
+            : { group_identifier_key: block_id }),
+        },
+        select: {
+          id: true,
+          date: true,
+          course_time_slot_id: true,
+          instructor_id: true,
+          group_identifier_key: true,
+        },
+      });
+
+      if (schedulesToMove.length === 0) {
+        throw new Error('Schedule block not found');
+      }
+
+      const isSameCell = schedulesToMove.every(
+        row =>
+          row.course_time_slot_id === target_time_slot_id &&
+          row.instructor_id === target_instructor_id,
+      );
+
+      if (isSameCell) {
+        return { moved: 0 };
+      }
+
+      const targetTimeSlot = await prisma.product_time_slot.findFirst({
+        where: {
+          id: target_time_slot_id,
+          product_id: course_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+
+      if (!targetTimeSlot) {
+        throw new Error('Target time slot is invalid for the selected course');
+      }
+
+      const targetInstructor = await prisma.users.findFirst({
+        where: {
+          id: target_instructor_id,
+          business_unit_id,
+          is_deleted: false,
+          is_active: true,
+          is_instructor: true,
+        },
+        select: { id: true },
+      });
+
+      if (!targetInstructor) {
+        throw new Error('Target instructor is invalid for the selected business unit');
+      }
+
+      const datesToMove = schedulesToMove.map(row => row.date);
+      const scheduleIds = schedulesToMove.map(row => row.id);
+      const groupIdentifierKey = schedulesToMove[0]?.group_identifier_key ?? null;
+
+      const conflicting = await prisma.course_schedule.findFirst({
+        where: {
+          business_unit_id,
+          is_deleted: false,
+          course_time_slot_id: target_time_slot_id,
+          instructor_id: target_instructor_id,
+          date: { in: datesToMove },
+          ...(groupIdentifierKey
+            ? { group_identifier_key: { not: groupIdentifierKey } }
+            : { id: { notIn: scheduleIds } }),
+        },
+        select: { id: true },
+      });
+
+      if (conflicting) {
+        throw new Error('Target cell already has a schedule for one or more dates');
+      }
+
+      const result = await prisma.course_schedule.updateMany({
+        where: {
+          id: { in: scheduleIds },
+        },
+        data: {
+          course_time_slot_id: target_time_slot_id,
+          instructor_id: target_instructor_id,
+        },
+      });
+
+      return { moved: result.count };
+    } catch (error) {
+      console.error(error);
+      throw new Error('Failed to move schedule');
     }
   }
 }

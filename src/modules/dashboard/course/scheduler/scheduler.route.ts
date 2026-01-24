@@ -10,6 +10,8 @@ const router = Router();
 
 router.post('/', verifyUserToken, schedulerController.createSchedule);
 router.get('/', verifyUserToken, schedulerController.getAllSchedules);
+router.post('/delete', verifyUserToken, schedulerController.deleteSchedules);
+router.post('/move', verifyUserToken, schedulerController.moveSchedule);
 router.get('/business-units', verifyUserToken, schedulerController.getAllBusinessUnits);
 router.get('/courses/:business_unit_id', verifyUserToken, schedulerController.getAllCourses);
 router.get('/instructors/:business_unit_id', verifyUserToken, schedulerController.getAllInstructors);

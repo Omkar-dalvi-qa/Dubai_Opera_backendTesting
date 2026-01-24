@@ -32,6 +32,24 @@ export interface CreateSchedulesPayload {
     block: ScheduleBlockCreate;
 }
 
+export interface DeleteSchedulesPayload {
+    business_unit_id: number;
+    course_id: number;
+    block_ids?: string[];
+    cells?: {
+        time_slot_id: number;
+        instructor_id: number;
+    }[];
+}
+
+export interface MoveSchedulePayload {
+    business_unit_id: number;
+    course_id: number;
+    block_id: string;
+    target_time_slot_id: number;
+    target_instructor_id: number;
+}
+
 type ScheduleBlockCreate =
     | CourseBlockCreate
     | RoleBlockCreate
