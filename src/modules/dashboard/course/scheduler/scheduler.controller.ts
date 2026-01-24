@@ -2,15 +2,35 @@ import { Request, Response, NextFunction } from 'express';
 
 
 import { SchedulerService } from './scheduler.service';
+import { CreateSchedulesPayload, getAllSchedulesPayload } from './scheduler.types';
 
 const schedulerService = new SchedulerService();
 
 export class SchedulerController {
-    async createSchedule(_req: Request, _res: Response, next: NextFunction): Promise<void> {
+    async createSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            // const { business_unit_id, course_id, instructor_ids, course_time_slot_ids, data_blocks } = req.body;
-            // const schedule = await schedulerService.createSchedule(business_unit_id, course_id, instructor_ids, course_time_slot_ids, data_blocks);
-            // res.success(schedule, 'Schedule created successfully');
+            const { business_unit_id, course_id, cells, block } = req.body;
+
+            const scheduleData: CreateSchedulesPayload = {
+                business_unit_id: Number(business_unit_id),
+                course_id: Number(course_id),
+                cells: (cells || []).map((cell: any) => ({
+                    time_slot_id: Number(cell.time_slot_id),
+                    instructor_id: Number(cell.instructor_id),
+                })),
+                block: {
+                    ...block,
+                    course_id: block?.course_id ? Number(block.course_id) : undefined,
+                    role_id: block?.role_id ? Number(block.role_id) : undefined,
+                    is_active: block?.is_active ?? true,
+                    days_of_week: Array.isArray(block?.days_of_week)
+                        ? block.days_of_week.map((day: any) => Number(day))
+                        : block?.days_of_week,
+                },
+            };
+
+            const result = await schedulerService.createSchedule(scheduleData);
+            res.created(result, 'Schedules created successfully');
         } catch (error) {
             next(error);
         }
@@ -40,6 +60,22 @@ export class SchedulerController {
             const { business_unit_id } = req.params;
             const instructors = await schedulerService.getAllInstructors(Number(business_unit_id));
             res.success(instructors, 'Instructors fetched successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async getAllSchedules(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { business_unit_id, course_id } = req.query;
+
+            const payload: getAllSchedulesPayload = {
+                business_unit_id: Number(business_unit_id),
+                course_id: Number(course_id),
+            };
+
+            const schedules = await schedulerService.getAllSchedules(payload);
+            res.success(schedules, 'Schedules fetched successfully');
         } catch (error) {
             next(error);
         }

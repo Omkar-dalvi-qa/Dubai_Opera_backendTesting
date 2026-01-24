@@ -9,7 +9,7 @@ const schedulerController = new SchedulerController();
 const router = Router();
 
 router.post('/', verifyUserToken, schedulerController.createSchedule);
-// router.get('/', verifyUserToken, schedulerController.getAllSchedules);
+router.get('/', verifyUserToken, schedulerController.getAllSchedules);
 router.get('/business-units', verifyUserToken, schedulerController.getAllBusinessUnits);
 router.get('/courses/:business_unit_id', verifyUserToken, schedulerController.getAllCourses);
 router.get('/instructors/:business_unit_id', verifyUserToken, schedulerController.getAllInstructors);

@@ -1827,6 +1827,8 @@ model course_schedule {
   course_time_slot_id Int
   course_time_slot    product_time_slot @relation(fields: [course_time_slot_id], references: [id])
 
+  group_identifier_key String?
+
   date DateTime
 
   schedule_type schedule_type
