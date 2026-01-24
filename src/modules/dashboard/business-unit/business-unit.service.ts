@@ -219,6 +219,17 @@ export class BusinessUnitService {
             },
           },
         },
+        businessUnitInstructorRoles: {
+          where: {
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            is_active: true,
+          },
+        },
         venueCapacities: {
           where: {
             is_deleted: false,
@@ -239,13 +250,25 @@ export class BusinessUnitService {
       throw new Error('Business unit not found');
     }
 
-    const { business_unit_role_mapper, venueCapacities, ...businessUnitDataWithoutRelations } =
-      businessUnitData;
+    const {
+      business_unit_role_mapper,
+      venueCapacities,
+      businessUnitInstructorRoles,
+      ...businessUnitDataWithoutRelations
+    } = businessUnitData;
 
     businessUnit = {
       ...businessUnitDataWithoutRelations,
       roles: business_unit_role_mapper.map(r => r.role.id),
       tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
+      instructor_roles: businessUnitInstructorRoles
+        .sort((a, b) => a.id - b.id)
+        .map(role => ({
+          id: role.id,
+          name: role.name,
+          description: role.description,
+          is_active: role.is_active,
+        })),
       classes: venueCapacities
         .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
         .map(vc => ({
@@ -270,6 +293,7 @@ export class BusinessUnitService {
       timezone_id,
       phone_primary,
       phone_country_code,
+      has_course,
       is_franchise,
       is_active,
       roles,
@@ -280,6 +304,7 @@ export class BusinessUnitService {
       capacity_type,
       cumulative_capacity,
       classes,
+      instructor_roles,
     } = payload;
 
     if (!organization_id) {
@@ -389,6 +414,7 @@ export class BusinessUnitService {
       timezone_id: timezone_id ?? null,
       phone_primary: phone_primary ?? null,
       phone_country_code: phone_country_code ?? null,
+      has_course: has_course ?? false,
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -418,6 +444,18 @@ export class BusinessUnitService {
       data: createData,
       select: undefined,
     });
+
+    if (instructor_roles && instructor_roles.length > 0) {
+      await prisma.business_unit_instructor_roles.createMany({
+        data: instructor_roles.map(role => ({
+          business_unit_id: newBusinessUnit.id,
+          name: role.name.trim(),
+          description: role.description?.trim() || null,
+          is_active: role.is_active ?? true,
+          is_deleted: false,
+        })),
+      });
+    }
 
     // Create venue capacities if classes are provided
     if (classes && classes.length > 0) {
@@ -453,6 +491,7 @@ export class BusinessUnitService {
       timezone_id,
       phone_primary,
       phone_country_code,
+      has_course,
       is_franchise,
       is_active,
       roles,
@@ -463,6 +502,7 @@ export class BusinessUnitService {
       capacity_type,
       cumulative_capacity,
       classes,
+      instructor_roles,
     } = payload;
 
     if (!organization_id) {
@@ -625,6 +665,10 @@ export class BusinessUnitService {
       updateData.phone_country_code = phone_country_code ?? null;
     }
 
+    if (has_course !== undefined) {
+      updateData.has_course = has_course;
+    }
+
     if (is_franchise !== undefined) {
       updateData.is_franchise = is_franchise;
     }
@@ -710,6 +754,67 @@ export class BusinessUnitService {
           is_deleted: false,
         })),
       });
+    }
+
+    if (instructor_roles !== undefined) {
+      const existingInstructorRoles = await prisma.business_unit_instructor_roles.findMany({
+        where: {
+          business_unit_id: id,
+        },
+      });
+
+      const existingRolesById = new Map(existingInstructorRoles.map(role => [role.id, role]));
+      const incomingIds = instructor_roles
+        .map(role => role.id)
+        .filter((roleId): roleId is number => roleId !== undefined);
+
+      for (const role of instructor_roles) {
+        const normalizedName = role.name.trim();
+        const normalizedDescription = role.description?.trim() || null;
+        const isActive = role.is_active ?? true;
+
+        if (role.id !== undefined) {
+          if (!existingRolesById.has(role.id)) {
+            throw new Error(`Invalid instructor role id ${role.id} provided`);
+          }
+
+          await prisma.business_unit_instructor_roles.update({
+            where: { id: role.id },
+            data: {
+              name: normalizedName,
+              description: normalizedDescription,
+              is_active: isActive,
+              is_deleted: false,
+            },
+          });
+        } else {
+          await prisma.business_unit_instructor_roles.create({
+            data: {
+              business_unit_id: id,
+              name: normalizedName,
+              description: normalizedDescription,
+              is_active: isActive,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
+      const rolesToDelete = existingInstructorRoles.filter(
+        role => !incomingIds.includes(role.id),
+      );
+
+      if (rolesToDelete.length > 0) {
+        await prisma.business_unit_instructor_roles.updateMany({
+          where: {
+            id: { in: rolesToDelete.map(role => role.id) },
+          },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
     }
 
     // Handle venue capacities (classes)

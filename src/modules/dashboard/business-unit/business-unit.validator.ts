@@ -16,6 +16,30 @@ const stringOrNull = () =>
       return value;
     });
 
+const instructorRoleCreateSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(255).required().messages({
+    'string.base': 'instructor role name must be a string',
+    'string.min': 'instructor role name must be at least 1 character long',
+    'string.max': 'instructor role name must not exceed 255 characters',
+    'any.required': 'instructor role name is required',
+    'string.empty': 'instructor role name cannot be empty',
+  }),
+  description: stringOrNull().max(255).optional().messages({
+    'string.max': 'instructor role description must not exceed 255 characters',
+  }),
+  is_active: Joi.boolean().default(true).messages({
+    'boolean.base': 'instructor role is_active must be a boolean',
+  }),
+});
+
+const instructorRoleUpdateSchema = instructorRoleCreateSchema.keys({
+  id: numberSchema.optional().messages({
+    'number.base': 'instructor role id must be a number',
+    'number.integer': 'instructor role id must be an integer',
+    'number.positive': 'instructor role id must be positive',
+  }),
+});
+
 export const getAllBusinessUnitsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'page must be a number',
@@ -107,6 +131,9 @@ export const createBusinessUnitBodySchema = Joi.object({
   phone_country_code: stringOrNull().max(10).optional().messages({
     'string.max': 'phone_country_code must not exceed 10 characters',
   }),
+  has_course: Joi.boolean().default(false).messages({
+    'boolean.base': 'has_course must be a boolean',
+  }),
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'is_franchise must be a boolean',
   }),
@@ -169,6 +196,13 @@ export const createBusinessUnitBodySchema = Joi.object({
       'array.base': 'classes must be an array',
       'array.min': 'classes must be at least 1',
     }),
+  instructor_roles: Joi.array()
+    .items(instructorRoleCreateSchema)
+    .optional()
+    .messages({
+      'array.base': 'instructor_roles must be an array',
+      'array.min': 'instructor_roles must be at least 1',
+    }),
 }).options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
@@ -200,6 +234,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   phone_country_code: stringOrNull().max(10).optional().messages({
     'string.max': 'phone_country_code must not exceed 10 characters',
+  }),
+  has_course: Joi.boolean().optional().messages({
+    'boolean.base': 'has_course must be a boolean',
   }),
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'is_franchise must be a boolean',
@@ -262,5 +299,12 @@ export const updateBusinessUnitBodySchema = Joi.object({
     .messages({
       'array.base': 'classes must be an array',
       'array.min': 'classes must be at least 1',
+    }),
+  instructor_roles: Joi.array()
+    .items(instructorRoleUpdateSchema)
+    .optional()
+    .messages({
+      'array.base': 'instructor_roles must be an array',
+      'array.min': 'instructor_roles must be at least 1',
     }),
 }).options({ abortEarly: false });
