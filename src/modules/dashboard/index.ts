@@ -50,6 +50,7 @@ import pricingRulesMastersRoute from '@/modules/dashboard/pricing-rules-masters/
 import pricingRuleTemplateRoute from '@/modules/dashboard/pricing-rule-template/pricing-rule-template.route';
 import appRoute from '@/modules/dashboard/app/app.route';
 import reportRoute from '@/modules/dashboard/report/report.route';
+import courseRoutes from '@/modules/dashboard/course/index';
 const router = Router();
 
 // router.use('/auth', authRoutes);
@@ -103,5 +104,5 @@ router.use('/image-sets', imageSetsRoute);
 router.use('/pricing-rule-templates', pricingRuleTemplateRoute);
 router.use('/terminal-apps', appRoute);
 router.use('/report', reportRoute);
-
+router.use('/course', courseRoutes);
 export default router;

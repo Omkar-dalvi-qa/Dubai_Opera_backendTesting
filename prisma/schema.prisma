@@ -635,6 +635,7 @@ model users {
   instructorEducations      instructor_education[]
   instructorCertifications  instructor_certifications[]
   instructorWorkExperiences instructor_work_experience[]
+  courseSchedules           course_schedule[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -800,6 +801,8 @@ model business_unit {
   capacity_type       CapacityType
   cumulative_capacity Int
 
+  has_course Boolean @default(false)
+
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
   is_deleted   Boolean    @default(false)
@@ -827,6 +830,23 @@ model business_unit {
   priceCards                   price_card[]
   pricingRuleTemplates         pricing_rule_template[]
   users                        users[]
+  courseSchedules              course_schedule[]
+  businessUnitInstructorRoles  business_unit_instructor_roles[]
+}
+
+model business_unit_instructor_roles {
+  id Int @id @default(autoincrement())
+
+  business_unit_id Int
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  name            String
+  description     String?
+  is_active       Boolean           @default(true)
+  is_deleted      Boolean           @default(false)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+  courseSchedules course_schedule[]
 }
 
 enum VenueType {
@@ -1288,6 +1308,7 @@ model product_time_slot {
   created_at                    DateTime                         @default(now())
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
+  courseSchedules               course_schedule[]
 
   @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
@@ -1487,14 +1508,14 @@ model product {
   min_age             Int?
   max_age             Int?
   skill_level         skill_level?
-  prerequisites       String[]    @default([])
+  prerequisites       String[]     @default([])
   format              format?
-  learning_objectives String[]    @default([])
-  materials_included  String[]    @default([])
-  materials_required  String[]    @default([])
-  is_featured         Boolean     @default(false)
+  learning_objectives String[]     @default([])
+  materials_included  String[]     @default([])
+  materials_required  String[]     @default([])
+  is_featured         Boolean      @default(false)
   accessibility_notes String?
-  is_virtual          Boolean     @default(false)
+  is_virtual          Boolean      @default(false)
   meeting_link        String?
   meeting_platform    String?
   max_capacity        Int?
@@ -1546,6 +1567,7 @@ model product {
   accessRuleProducts      access_rule_product[]
   pricingRuleTemplates    pricing_rule_template[]
   courseModules           course_module[]
+  courseSchedules         course_schedule[]
 }
 
 model course_module {
@@ -1716,13 +1738,6 @@ model product_price {
   sale_channel_id Int?
   sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
-  //   rate_override      Decimal?
-  //   commission_rate    Decimal?
-  //   quota_limit        Int?
-  //   quota_used         Int?         @default(0)
-  //   start_date         DateTime?
-  //   end_date           DateTime?
-
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
@@ -1792,6 +1807,49 @@ enum access_rule_type {
   RELATIVE_DAYS // Issue date + X days
   TIME_RANGE // 2pm–6pm
   USAGE_LIMIT // daily/lifetime limit
+}
+
+enum schedule_type {
+  COURSE
+  ROLE
+  PRIVATE_SESSION
+}
+
+model course_schedule {
+  id Int @id @default(autoincrement())
+
+  business_unit_id Int
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  instructor_id Int
+  instructor    users @relation(fields: [instructor_id], references: [id])
+
+  course_time_slot_id Int
+  course_time_slot    product_time_slot @relation(fields: [course_time_slot_id], references: [id])
+
+  date DateTime
+
+  schedule_type schedule_type
+
+  // type - course
+  course_id Int?
+  course    product? @relation(fields: [course_id], references: [id])
+
+  // type - role
+  instructor_role_id Int?
+  instructor_role    business_unit_instructor_roles? @relation(fields: [instructor_role_id], references: [id])
+
+  // type - private session
+  customer_name  String?
+  customer_email String?
+  customer_phone String?
+  price          Decimal? @db.Decimal(10, 2)
+  is_paid        Boolean  @default(false)
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model product_access_date_override {
@@ -2808,113 +2866,6 @@ model sale_channel {
   // pricingRuleTemplates       pricing_rule_template[]
   pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
 }
-
-// model sale_channel {
-//   id                    String   @id @default(uuid())
-//   name                  String
-//   code                  String?
-//   commission_type       String?
-//   commission_definition Json?
-//   api_credentials       Json?
-//   integration_details   Json?
-//   support_email         String?
-//   support_phone         String?
-//   is_active             Boolean  @default(true)
-//   is_deleted            Boolean  @default(false)
-//   rate_override_allowed Boolean  @default(false)
-//   is_direct_sales       Boolean  @default(true)
-//   created_at            DateTime @default(now())
-//   updated_at            DateTime @updatedAt
-
-//   sale_channel_type_id String
-//   sale_channel_type    sale_channel_type @relation(fields: [sale_channel_type_id], references: [id])
-
-//   tokens                    sale_channel_token[]
-//   sale_channel_groups       sale_channel_group[]   @relation("ParentSaleChannel")
-//   child_sale_channel_groups sale_channel_group[]   @relation("ChildSaleChannel")
-//   product_prices            product_price[]
-//   schedules                 schedule[]
-//   productPricingRules       product_pricing_rule[]
-//   settings                  sale_channel_settings?
-//   distributorSettings       distributor_setting[]
-
-//   @@unique([name, code, is_deleted])
-// }
-
-// model sale_channel_settings {
-//   id Int @id @default(autoincrement())
-
-//   // Foreign key to sale_channel
-//   sale_channel_id String       @unique
-//   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
-
-//   // 1. Allowed days of week (array of day codes like ["MON","TUE",...])
-//   allowed_days_of_week Json?
-
-//   // 1.2 Date Range Restrictions
-//   sales_start_date            DateTime?
-//   sales_end_date              DateTime?
-//   grace_period_after_end_date Int?
-
-//   // Time-of-Day Restrictions (stored as HH:mm or HH:mm:ss strings)
-//   start_time String?
-//   end_time   String?
-
-//   // 3.2 Quantity Restrictions
-//   daily_ticket_cap   Int?
-//   weekly_ticket_cap  Int?
-//   monthly_ticket_cap Int?
-//   yearly_ticket_cap  Int?
-//   total_ticket_cap   Int?
-
-//   // 4.2 Discount Rules
-//   allow_voucher_promotions Boolean @default(false)
-
-//   // Standard flags and audit fields
-//   is_active  Boolean  @default(true)
-//   is_deleted Boolean  @default(false)
-//   created_at DateTime @default(now())
-//   updated_at DateTime @updatedAt
-
-//   @@index([sale_channel_id])
-// }
-
-// model sale_channel_group {
-//   id Int @id @default(autoincrement())
-
-//   parent_sale_channel_id String
-//   parent_sale_channel    sale_channel @relation("ParentSaleChannel", fields: [parent_sale_channel_id], references: [id])
-//   child_sale_channel_id  Int
-//   child_sale_channel     sale_channel @relation("ChildSaleChannel", fields: [child_sale_channel_id], references: [id])
-
-//   is_active  Boolean  @default(true)
-//   is_deleted Boolean  @default(false)
-//   created_at DateTime @default(now())
-//   updated_at DateTime @updatedAt
-
-//   @@unique([is_deleted, parent_sale_channel_id, child_sale_channel_id])
-// }
-
-// model sale_channel_token {
-//   id              Int       @id @default(autoincrement())
-//   sale_channel_id String
-//   sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
-
-//   token_key      String
-//   token_secret   String
-//   valid_from     DateTime  @default(now())
-//   valid_until    DateTime?
-//   last_used_at   DateTime?
-//   ip_restriction String?
-
-//   is_active  Boolean  @default(true)
-//   is_deleted Boolean  @default(false)
-//   created_by String?
-//   created_at DateTime @default(now())
-//   updated_at DateTime @updatedAt
-
-//   @@unique([sale_channel_id, token_key, is_deleted])
-// }
 
 // =======================================================
 // DISTRIBUTORS
