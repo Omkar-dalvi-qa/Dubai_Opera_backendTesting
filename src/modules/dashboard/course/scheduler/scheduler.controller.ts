@@ -7,6 +7,7 @@ import {
     DeleteSchedulesPayload,
     getAllSchedulesPayload,
     MoveSchedulePayload,
+    UpdateSchedulePayload,
 } from './scheduler.types';
 
 const schedulerService = new SchedulerService();
@@ -124,6 +125,32 @@ export class SchedulerController {
 
             const result = await schedulerService.moveSchedule(payload);
             res.success(result, 'Schedule moved successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async updateSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { business_unit_id, course_id, block_id, block } = req.body || {};
+
+            const payload: UpdateSchedulePayload = {
+                business_unit_id: Number(business_unit_id),
+                course_id: Number(course_id),
+                block_id: String(block_id),
+                block: {
+                    ...block,
+                    course_id: block?.course_id ? Number(block.course_id) : undefined,
+                    role_id: block?.role_id ? Number(block.role_id) : undefined,
+                    is_active: block?.is_active ?? true,
+                    days_of_week: Array.isArray(block?.days_of_week)
+                        ? block.days_of_week.map((day: any) => Number(day))
+                        : block?.days_of_week,
+                },
+            };
+
+            const result = await schedulerService.updateSchedule(payload);
+            res.success(result, 'Schedule updated successfully');
         } catch (error) {
             next(error);
         }

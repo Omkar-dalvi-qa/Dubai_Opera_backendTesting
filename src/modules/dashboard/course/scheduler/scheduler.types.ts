@@ -50,6 +50,13 @@ export interface MoveSchedulePayload {
     target_instructor_id: number;
 }
 
+export interface UpdateSchedulePayload {
+    business_unit_id: number;
+    course_id: number;
+    block_id: string;
+    block: ScheduleBlockCreate;
+}
+
 type ScheduleBlockCreate =
     | CourseBlockCreate
     | RoleBlockCreate

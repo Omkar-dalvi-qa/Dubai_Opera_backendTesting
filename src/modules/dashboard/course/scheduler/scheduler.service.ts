@@ -4,6 +4,7 @@ import {
   DeleteSchedulesPayload,
   getAllSchedulesPayload,
   MoveSchedulePayload,
+  UpdateSchedulePayload,
 } from './scheduler.types';
 import { product_status, product_type } from '@prisma/client';
 import moment from 'moment';
@@ -590,6 +591,181 @@ export class SchedulerService {
     } catch (error) {
       console.error(error);
       throw new Error('Failed to move schedule');
+    }
+  }
+
+  async updateSchedule(payload: UpdateSchedulePayload) {
+    try {
+      const { business_unit_id, course_id, block_id, block } = payload;
+
+      if (!business_unit_id || !course_id || !block_id) {
+        throw new Error('business_unit_id, course_id and block_id are required');
+      }
+
+      if (!block) {
+        throw new Error('Schedule block is required');
+      }
+
+      const scheduleType = block.type;
+      const rowIdMatch = block_id.startsWith('row-')
+        ? Number.parseInt(block_id.replace('row-', ''), 10)
+        : null;
+
+      const schedulesToUpdate = await prisma.course_schedule.findMany({
+        where: {
+          business_unit_id,
+          is_deleted: false,
+          course_time_slot: {
+            product_id: course_id,
+          },
+          ...(rowIdMatch
+            ? { id: rowIdMatch }
+            : { group_identifier_key: block_id }),
+        },
+        select: {
+          id: true,
+          instructor_id: true,
+          course_time_slot_id: true,
+          schedule_type: true,
+          group_identifier_key: true,
+        },
+      });
+
+      if (schedulesToUpdate.length === 0) {
+        throw new Error('Schedule block not found');
+      }
+
+      const existingScheduleType = schedulesToUpdate[0]?.schedule_type;
+      if (existingScheduleType !== scheduleType) {
+        throw new Error('Schedule type mismatch for this block');
+      }
+
+      const uniqueTimeSlotIds = Array.from(
+        new Set(schedulesToUpdate.map(row => row.course_time_slot_id)),
+      );
+      const uniqueInstructorIds = Array.from(
+        new Set(schedulesToUpdate.map(row => row.instructor_id)),
+      );
+
+      if (uniqueTimeSlotIds.length !== 1 || uniqueInstructorIds.length !== 1) {
+        throw new Error('Cannot update a block that spans multiple cells');
+      }
+
+      const timeSlotId = uniqueTimeSlotIds[0];
+      const instructorId = uniqueInstructorIds[0];
+
+      const startDate = moment(block.start_date, 'YYYY-MM-DD', true).startOf('day');
+      const endDate = moment(block.end_date, 'YYYY-MM-DD', true).startOf('day');
+
+      if (!startDate.isValid() || !endDate.isValid()) {
+        throw new Error('start_date and end_date must be valid dates (YYYY-MM-DD)');
+      }
+
+      if (startDate.isAfter(endDate)) {
+        throw new Error('start_date cannot be after end_date');
+      }
+
+      let daysOfWeek: number[] = [];
+      if (scheduleType === 'PRIVATE_SESSION') {
+        daysOfWeek =
+          Array.isArray((block as any).days_of_week) && (block as any).days_of_week.length > 0
+            ? (block as any).days_of_week
+            : [0, 1, 2, 3, 4, 5, 6];
+      } else {
+        daysOfWeek = (block as any).days_of_week || [];
+        if (!Array.isArray(daysOfWeek) || daysOfWeek.length === 0) {
+          throw new Error('days_of_week is required');
+        }
+      }
+
+      const daySet = new Set(daysOfWeek);
+      const dates: Date[] = [];
+      const cursor = startDate.clone();
+      while (cursor.isSameOrBefore(endDate)) {
+        if (daySet.has(cursor.day())) {
+          dates.push(cursor.toDate());
+        }
+        cursor.add(1, 'day');
+      }
+
+      if (dates.length === 0) {
+        throw new Error('No dates match the selected days_of_week in the given range');
+      }
+
+      if (scheduleType === 'COURSE' && (block as any).course_id !== course_id) {
+        throw new Error('course_id does not match selected course');
+      }
+
+      if (scheduleType === 'ROLE') {
+        const roleId = (block as any).role_id;
+        if (!roleId) {
+          throw new Error('role_id is required for ROLE schedules');
+        }
+
+        const instructorRole = await prisma.business_unit_instructor_roles.findFirst({
+          where: {
+            id: roleId,
+            business_unit_id,
+            is_deleted: false,
+            is_active: true,
+          },
+          select: { id: true },
+        });
+
+        if (!instructorRole) {
+          throw new Error('Instructor role not found for the selected business unit');
+        }
+      }
+
+      if (scheduleType === 'PRIVATE_SESSION' && !(block as any).customer_name) {
+        throw new Error('customer_name is required for private sessions');
+      }
+
+      const baseSchedule = schedulesToUpdate[0];
+      if (!baseSchedule || timeSlotId === undefined || instructorId === undefined) {
+        throw new Error('Schedule block data is invalid');
+      }
+
+      const groupIdentifierKey =
+        baseSchedule.group_identifier_key ?? `row-${baseSchedule.id}`;
+
+      const scheduleIds = schedulesToUpdate.map(row => row.id);
+
+      await prisma.$transaction([
+        prisma.course_schedule.updateMany({
+          where: {
+            id: { in: scheduleIds },
+          },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        }),
+        prisma.course_schedule.createMany({
+          data: dates.map(date => ({
+            business_unit_id,
+            instructor_id: instructorId,
+            course_time_slot_id: timeSlotId,
+            group_identifier_key: groupIdentifierKey,
+            date,
+            schedule_type: scheduleType,
+            course_id: scheduleType === 'COURSE' ? (block as any).course_id : null,
+            instructor_role_id: scheduleType === 'ROLE' ? (block as any).role_id : null,
+            customer_name: scheduleType === 'PRIVATE_SESSION' ? (block as any).customer_name : null,
+            customer_email: scheduleType === 'PRIVATE_SESSION' ? (block as any).email ?? null : null,
+            customer_phone: scheduleType === 'PRIVATE_SESSION' ? (block as any).phone ?? null : null,
+            price: scheduleType === 'PRIVATE_SESSION' ? (block as any).price ?? null : null,
+            is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
+            is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
+            is_deleted: false,
+          })),
+        }),
+      ]);
+
+      return { updated: dates.length };
+    } catch (error) {
+      console.error(error);
+      throw new Error('Failed to update schedule');
     }
   }
 }
