@@ -6,6 +6,7 @@ import {
 } from './print-format-builder.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { getReservationPrintData, generateHTMLForLayout } from '@/utils/print.service';
 
 export class PrintFormatBuilderService {
   async getAllPrintFormatBuilders(params: GetAllPrintFormatBuildersParams) {
@@ -40,6 +41,8 @@ export class PrintFormatBuilderService {
       id: true,
       name: true,
       business_unit_id: true,
+      font_family: true,
+      format_type: true,
       html_content: true,
       pdf_content: true,
       sdk_content: true,
@@ -76,6 +79,11 @@ export class PrintFormatBuilderService {
         id: true,
         name: true,
         business_unit_id: true,
+        font_family: true,
+        format_type: true,
+        paper_size: true,
+        paper_width: true,
+        paper_height: true,
         html_content: true,
         pdf_content: true,
         sdk_content: true,
@@ -102,6 +110,11 @@ export class PrintFormatBuilderService {
       data: {
         name: payload.name,
         business_unit_id: payload.business_unit_id ?? null,
+        font_family: payload.font_family ?? "Arial",
+        format_type: payload.format_type,
+        paper_size: payload.paper_size,
+        paper_width: payload.paper_width,
+        paper_height: payload.paper_height,
         html_content: payload.html_content,
         pdf_content: payload.pdf_content,
         sdk_content: payload.sdk_content,
@@ -115,6 +128,8 @@ export class PrintFormatBuilderService {
         id: true,
         name: true,
         business_unit_id: true,
+        font_family: true,
+        format_type: true,
         html_content: true,
         pdf_content: true,
         sdk_content: true,
@@ -153,6 +168,11 @@ export class PrintFormatBuilderService {
         ...(payload.business_unit_id !== undefined && {
           business_unit_id: payload.business_unit_id ?? null,
         }),
+        ...(payload.font_family !== undefined && { font_family: payload.font_family }),
+        ...(payload.format_type !== undefined && { format_type: payload.format_type }),
+        ...(payload.paper_size !== undefined && { paper_size: payload.paper_size }),
+        ...(payload.paper_width !== undefined && { paper_width: payload.paper_width }),
+        ...(payload.paper_height !== undefined && { paper_height: payload.paper_height }),
         ...(payload.html_content !== undefined && { html_content: payload.html_content }),
         ...(payload.pdf_content !== undefined && { pdf_content: payload.pdf_content }),
         ...(payload.sdk_content !== undefined && { sdk_content: payload.sdk_content }),
@@ -163,6 +183,8 @@ export class PrintFormatBuilderService {
         id: true,
         name: true,
         business_unit_id: true,
+        font_family: true,
+        format_type: true,
         html_content: true,
         pdf_content: true,
         sdk_content: true,
@@ -209,90 +231,11 @@ export class PrintFormatBuilderService {
     return (layout as any).sdk_content || null;
   }
 
-  async getReservationPrintData(reservationId: number) {
-    // Fetch reservation with items and related product & business unit
-    const reservation = await prisma.reservation.findFirst({
-      where: {
-        id: reservationId,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        id: true,
-        customer_name: true,
-        email: true,
-        phone: true,
-        sub_total: true,
-        tax_amount: true,
-        discount_amount: true,
-        grand_total: true,
-        reservation_items: {
-          where: {
-            is_deleted: false,
-            is_active: true,
-          },
-          select: {
-            quantity: true,
-            unit_price: true,
-            total_price: true,
-            product: {
-              select: {
-                name: true,
-                business_unit: {
-                  select: {
-                    id: true,
-                    name: true,
-                    organization_id: true,
-                  },
-                },
-              },
-            },
-            ticket_class: {
-              select: {
-                name: true,
-              },
-            },
-            ticket_type: {
-              select: {
-                name: true,
-              },
-            },
-          },
-        },
-      },
-    });
+  async getReservationPrintData(transactionId: number) {
+    return getReservationPrintData(transactionId);
+  }
 
-    if (!reservation) {
-      throw new Error('Reservation not found');
-    }
-
-    const firstItem = reservation.reservation_items[0];
-    const productName = firstItem?.product?.name ?? null;
-    const businessUnitName = firstItem?.product?.business_unit?.name ?? null;
-    const businessUnitId = firstItem?.product?.business_unit?.id ?? null;
-
-    const items = reservation.reservation_items.map(item => ({
-      product_name: item.product?.name ?? null,
-      ticket_class_name: item.ticket_class?.name ?? null,
-      ticket_type_name: item.ticket_type?.name ?? null,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      total_price: item.total_price,
-    }));
-
-    return {
-      reservation_id: reservation.id,
-      customer_name: reservation.customer_name,
-      email: reservation.email,
-      phone: reservation.phone,
-      product_name: productName,
-      business_unit_id: businessUnitId,
-      business_unit_name: businessUnitName,
-      sub_total: reservation.sub_total,
-      tax_amount: reservation.tax_amount,
-      discount_amount: reservation.discount_amount,
-      grand_total: reservation.grand_total,
-      items,
-    };
+  async generateHTMLForLayout( layout: any,elements: any[],reservationData : any){
+    return generateHTMLForLayout({layout, elements , reservationData});
   }
 }

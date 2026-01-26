@@ -210,18 +210,36 @@ export class PrintFormatBuilderController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { reservation_id } = req.params as { reservation_id?: string };
+      const { transaction_id } = req.params as { transaction_id?: string };
       // const organizationId = req.user?.data_scope?.organization as string | undefined;
 
-      if (!reservation_id) {
-        res.fail('Reservation ID is required');
+      if (!transaction_id) {
+        res.fail('Transaction ID is required');
         return;
       }
 
-      const data = await printFormatBuilderService.getReservationPrintData(Number(reservation_id));
+      const data = await printFormatBuilderService.getReservationPrintData(Number(transaction_id));
       res.success(data, 'Reservation print data fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
+      next(error);
+    }
+  }
+
+  async generateHTMLForLayout(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { layout, elements, reservationData } = req.body;
+
+      if (!layout || !elements) {
+        res.fail('Layout and element data is required');
+        return;
+      }
+
+      const data = await printFormatBuilderService.generateHTMLForLayout(layout, elements, reservationData);
+
+      res.success(data, 'Html generated successfully');
+    } catch (error) {
+
       next(error);
     }
   }
