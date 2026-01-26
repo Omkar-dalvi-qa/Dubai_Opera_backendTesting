@@ -49,6 +49,7 @@ import imageSetsRoute from '@/modules/dashboard/image-sets/image-sets.route';
 import pricingRulesMastersRoute from '@/modules/dashboard/pricing-rules-masters/pricing-rules.route';
 import pricingRuleTemplateRoute from '@/modules/dashboard/pricing-rule-template/pricing-rule-template.route';
 import appRoute from '@/modules/dashboard/app/app.route';
+import courseRoutes from '@/modules/dashboard/course/index';
 import salesSummaryRoute from './sales-summary/sales-summary.route';
 import transactionReportRoute from './transaction-report/transaction-report.route';
 
@@ -104,6 +105,7 @@ router.use('/print-format-builder', printFormatBuilderRoute);
 router.use('/image-sets', imageSetsRoute);
 router.use('/pricing-rule-templates', pricingRuleTemplateRoute);
 router.use('/terminal-apps', appRoute);
+router.use('/course', courseRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 

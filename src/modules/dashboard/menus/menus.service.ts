@@ -309,6 +309,12 @@ export class MenusService {
           },
         },
         roleMenuAccesses: {
+          where: {
+            bussiness_unit_role_id: existingBusinessUnitRole.id,
+            is_active: true,
+            is_deleted: false,
+            is_allowed: true,
+          },
           select: {
             bussiness_unit_role_id: true,
             is_active: true,
@@ -340,6 +346,12 @@ export class MenusService {
             sort_order: true,
             label: true,
             roleMenuAccesses: {
+              where: {
+                bussiness_unit_role_id: existingBusinessUnitRole.id,
+                is_active: true,
+                is_deleted: false,
+                is_allowed: true,
+              },
               select: {
                 bussiness_unit_role_id: true,
                 is_active: true,
@@ -419,6 +431,8 @@ export class MenusService {
         });
       }
 
+
+      console.log('menu.roleMenuAccesses?.[0] ====>', menu.roleMenuAccesses?.[0]);
       const menuGroup = menuGroupsMap.get(groupId);
       const roleAccess = menu.roleMenuAccesses?.[0];
 
@@ -428,11 +442,11 @@ export class MenusService {
         icon: menu.icon,
         sort_order: menu.sort_order,
         permissions: {
-          is_allowed: roleAccess?.is_allowed ?? false,
-          read: roleAccess?.can_read ?? false,
-          create: roleAccess?.can_create ?? false,
-          update: roleAccess?.can_update ?? false,
-          delete: roleAccess?.can_delete ?? false,
+          is_allowed: roleAccess?.is_allowed || false,
+          read: roleAccess?.can_read || false,
+          create: roleAccess?.can_create || false,
+          update: roleAccess?.can_update || false,
+          delete: roleAccess?.can_delete || false,
         },
         ...(menu.children &&
           menu.children.length > 0 && {
@@ -445,11 +459,11 @@ export class MenusService {
                   icon: child.icon,
                   sort_order: child.sort_order,
                   permissions: {
-                    is_allowed: roleChildAccess?.is_allowed ?? false,
-                    read: roleChildAccess?.can_read ?? false,
-                    create: roleChildAccess?.can_create ?? false,
-                    update: roleChildAccess?.can_update ?? false,
-                    delete: roleChildAccess?.can_delete ?? false,
+                    is_allowed: roleChildAccess?.is_allowed || false,
+                    read: roleChildAccess?.can_read || false,
+                    create: roleChildAccess?.can_create || false,
+                    update: roleChildAccess?.can_update || false,
+                    delete: roleChildAccess?.can_delete || false,
                   },
                 };
               })

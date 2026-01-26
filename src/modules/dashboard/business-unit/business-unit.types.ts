@@ -9,11 +9,19 @@ export interface BusinessUnit {
   country: string | null;
   timezone: string | null;
   phone_primary: string | null;
+  has_course: boolean;
   is_franchise: boolean;
   is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface BusinessUnitInstructorRoleInput {
+  id?: number;
+  name: string;
+  description?: string | null;
+  is_active?: boolean;
 }
 
 export interface CreateBusinessUnitPayload {
@@ -26,6 +34,7 @@ export interface CreateBusinessUnitPayload {
   timezone_id?: number | null;
   phone_primary?: string | null;
   phone_country_code?: string | null;
+  has_course?: boolean;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];
@@ -45,6 +54,8 @@ export interface CreateBusinessUnitPayload {
     fixed_capacity?: number;
     is_active: boolean;
   }[];
+
+  instructor_roles?: BusinessUnitInstructorRoleInput[];
 }
 
 export interface UpdateBusinessUnitPayload {
@@ -57,6 +68,7 @@ export interface UpdateBusinessUnitPayload {
   timezone_id?: number | null;
   phone_primary?: string | null;
   phone_country_code?: string | null;
+  has_course?: boolean;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];
@@ -74,4 +86,6 @@ export interface UpdateBusinessUnitPayload {
     fixed_capacity?: number;
     is_active?: boolean;
   }[];
+
+  instructor_roles?: BusinessUnitInstructorRoleInput[];
 }
