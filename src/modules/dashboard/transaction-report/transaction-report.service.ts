@@ -61,6 +61,7 @@ export class TransactionReportService {
       where,
       select: {
         id: true,
+        transaction_id: true,
         payment_date: true,
         payment_status: true,
         payment_mode_name: true,
@@ -101,7 +102,7 @@ export class TransactionReportService {
         const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : 'N/A';
 
         return {
-          transaction_id: record.id,
+          transaction_id: record.transaction_id ?? record.id,
           transaction_date: txnDate.toISOString().split('T')[0] ?? '',
           transaction_time: txnDate.toTimeString().slice(0, 8),
           visit_date: record.schedule_date?.toISOString().split('T')[0],
