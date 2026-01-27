@@ -1838,7 +1838,7 @@ model course_schedule {
 
   schedule_type schedule_type
 
-  // type - course
+  // type - course & private session
   course_id Int?
   course    product? @relation(fields: [course_id], references: [id])
 
