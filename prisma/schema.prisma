@@ -1532,6 +1532,7 @@ model product {
   registration_end    DateTime?
   total_days          Int?
   course_type         course_type?
+  days_of_week        String[] @default([])
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt

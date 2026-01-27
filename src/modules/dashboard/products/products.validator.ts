@@ -294,6 +294,17 @@ export const createProductBodySchema = Joi.object({
     'number.integer': 'total_days must be an integer',
     'number.min': 'total_days must be at least 1',
   }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
   // Course modules (only when product_type is COURSE)
   course_modules: Joi.array()
     .items(
@@ -538,6 +549,17 @@ export const updateProductBodySchema = Joi.object({
     'number.integer': 'total_days must be an integer',
     'number.min': 'total_days must be at least 1',
   }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
   // Course modules (only when product_type is COURSE)
   course_modules: Joi.array()
     .items(

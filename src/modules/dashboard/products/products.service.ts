@@ -172,7 +172,6 @@ export class ProductService {
         is_deleted: false,
       },
         include: {
-          
           category:{
             select: {
               id: true,
@@ -354,6 +353,7 @@ export class ProductService {
         product.registration_end = courseData.registration_end;
         product.course_type = courseData.course_type;
         product.total_days = courseData.total_days ?? 1;
+        product.days_of_week = courseData.days_of_week;
         // Course modules
         product.course_modules = courseData.courseModules
           ? courseData.courseModules
@@ -421,6 +421,7 @@ export class ProductService {
       registration_end,
       course_type,
       total_days,
+      days_of_week,
       // Course modules
       course_modules,
     } = payload;
@@ -589,6 +590,7 @@ export class ProductService {
         if (registration_end !== undefined) productData.registration_end = registration_end ? new Date(registration_end) : null;
         if (course_type !== undefined) productData.course_type = course_type;
         if (total_days !== undefined) productData.total_days = total_days ?? 1;
+        if (days_of_week !== undefined) productData.days_of_week = days_of_week ?? [];
       }
 
       const newProduct = await tx.product.create({
@@ -822,6 +824,9 @@ export class ProductService {
       }
       if (payload.total_days !== undefined) {
         updateData.total_days = payload.total_days;
+      }
+      if (payload.days_of_week !== undefined) {
+        updateData.days_of_week = payload.days_of_week || [];
       }
     }
 
