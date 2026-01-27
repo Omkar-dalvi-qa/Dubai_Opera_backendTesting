@@ -8,7 +8,7 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { isOrganizationUser, isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
+import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 import { Prisma } from '@prisma/client';
 
 export class PricingRuleTemplateService {
@@ -42,7 +42,7 @@ export class PricingRuleTemplateService {
 
     console.log('hit===>1');
 
-    const { organization, business_unit, location, sub_location } = user.data_scope;
+    const { business_unit, location, sub_location } = user.data_scope;
 
     // Handle business_unit_id from query parameter vs data scope
     const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
@@ -50,7 +50,6 @@ export class PricingRuleTemplateService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
-      ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
       // Apply data scope business_unit_id filter only if no business_unit_id specified in query
       // If business_unit_id is specified in query, it takes precedence over data scope
       ...(isBusinessUnitUser(user.data_scope) && !hasBusinessUnitIdInQuery
