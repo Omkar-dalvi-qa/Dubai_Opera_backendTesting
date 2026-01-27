@@ -15,8 +15,6 @@ export class SaleSummaryService {
       throw new Error('User is not assigned to any organization');
     }
 
-    console.log('Sales Summary Query Params:', JSON.stringify(query, null, 2));
-
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query,
@@ -34,8 +32,6 @@ export class SaleSummaryService {
       defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
-
-    console.log('QueryWhere from buildPrismaQuery:', JSON.stringify(queryWhere, null, 2));
 
     /* ---------------- DATA SCOPE CONDITIONS ---------------- */
     const additionalConditions: any[] = [];
