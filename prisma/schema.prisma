@@ -1136,6 +1136,7 @@ model time_slot_range {
   productAccessRules          access_rule[]
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
+  courseSchedules             course_schedule[]
 }
 
 model time_slot_distribution_mapper {
@@ -1308,7 +1309,6 @@ model product_time_slot {
   created_at                    DateTime                         @default(now())
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
-  courseSchedules               course_schedule[]
 
   @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
@@ -1584,7 +1584,7 @@ model course_module {
   description String?
   content     String? // detailed curriculum content
 
-  module_number    Int
+  module_number Int
 
   learning_objectives String[] @default([])
   resources           String[] @default([])
@@ -1828,8 +1828,8 @@ model course_schedule {
   instructor_id Int
   instructor    users @relation(fields: [instructor_id], references: [id])
 
-  course_time_slot_id Int
-  course_time_slot    product_time_slot @relation(fields: [course_time_slot_id], references: [id])
+  time_slot_id Int
+  time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
 
   group_identifier_key String?
 
