@@ -243,7 +243,6 @@ export class ProductService {
               description: true,
               content: true,
               module_number: true,
-              duration_minutes: true,
               learning_objectives: true,
               resources: true,
               sort_order: true,
@@ -353,7 +352,7 @@ export class ProductService {
         product.end_date = courseData.end_date;
         product.registration_start = courseData.registration_start;
         product.registration_end = courseData.registration_end;
-        product.duration_minutes = courseData.duration_minutes;
+        product.course_type = courseData.course_type;
         product.total_days = courseData.total_days ?? 1;
         // Course modules
         product.course_modules = courseData.courseModules
@@ -366,7 +365,6 @@ export class ProductService {
                 description: m.description,
                 content: m.content,
                 module_number: m.module_number,
-                duration_minutes: m.duration_minutes,
                 learning_objectives: m.learning_objectives || [],
                 resources: m.resources || [],
                 sort_order: m.sort_order,
@@ -421,7 +419,7 @@ export class ProductService {
       end_date,
       registration_start,
       registration_end,
-      duration_minutes,
+      course_type,
       total_days,
       // Course modules
       course_modules,
@@ -589,7 +587,7 @@ export class ProductService {
         if (end_date !== undefined) productData.end_date = end_date ? new Date(end_date) : null;
         if (registration_start !== undefined) productData.registration_start = registration_start ? new Date(registration_start) : null;
         if (registration_end !== undefined) productData.registration_end = registration_end ? new Date(registration_end) : null;
-        if (duration_minutes !== undefined) productData.duration_minutes = duration_minutes;
+        if (course_type !== undefined) productData.course_type = course_type;
         if (total_days !== undefined) productData.total_days = total_days ?? 1;
       }
 
@@ -687,7 +685,6 @@ export class ProductService {
             description: module.description ?? null,
             content: module.content ?? null,
             module_number: module.module_number,
-            duration_minutes: module.duration_minutes ?? null,
             learning_objectives: module.learning_objectives ?? [],
             resources: module.resources ?? [],
             sort_order: module.sort_order !== undefined ? module.sort_order : 0,
@@ -820,8 +817,8 @@ export class ProductService {
       if (payload.registration_end !== undefined) {
         updateData.registration_end = payload.registration_end ? new Date(payload.registration_end) : null;
       }
-      if (payload.duration_minutes !== undefined) {
-        updateData.duration_minutes = payload.duration_minutes;
+      if (payload.course_type !== undefined) {
+        updateData.course_type = payload.course_type;
       }
       if (payload.total_days !== undefined) {
         updateData.total_days = payload.total_days;
@@ -1074,7 +1071,6 @@ export class ProductService {
             if (module.description !== undefined) updateModuleData.description = module.description;
             if (module.content !== undefined) updateModuleData.content = module.content;
             if (module.module_number !== undefined) updateModuleData.module_number = module.module_number;
-            if (module.duration_minutes !== undefined) updateModuleData.duration_minutes = module.duration_minutes;
             if (module.learning_objectives !== undefined) updateModuleData.learning_objectives = module.learning_objectives;
             if (module.resources !== undefined) updateModuleData.resources = module.resources;
             if (module.sort_order !== undefined) updateModuleData.sort_order = module.sort_order;
@@ -1095,7 +1091,6 @@ export class ProductService {
                 description: module.description ?? null,
                 content: module.content ?? null,
                 module_number: module.module_number,
-                duration_minutes: module.duration_minutes ?? null,
                 learning_objectives: module.learning_objectives ?? [],
                 resources: module.resources ?? [],
                 sort_order: module.sort_order !== undefined ? module.sort_order : 0,

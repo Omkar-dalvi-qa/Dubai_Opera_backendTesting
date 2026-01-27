@@ -1483,6 +1483,11 @@ enum format {
   IN_PERSON
 }
 
+enum course_type {
+  FIXED
+  FLEXIBLE
+}
+
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
@@ -1525,8 +1530,8 @@ model product {
   end_date            DateTime?
   registration_start  DateTime?
   registration_end    DateTime?
-  duration_minutes    Int? // duration per session
   total_days          Int?
+  course_type         course_type?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -1580,7 +1585,6 @@ model course_module {
   content     String? // detailed curriculum content
 
   module_number    Int
-  duration_minutes Int?
 
   learning_objectives String[] @default([])
   resources           String[] @default([])
