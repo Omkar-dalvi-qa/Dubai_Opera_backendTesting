@@ -358,7 +358,6 @@ export function generateHTMLForLayout({
   const layoutName = layout.name ?? 'Print Layout';
   const fontFamily = layout.font_family ?? 'Courier Prime';
   const paperWidth = layout.paper_width ?? 80; // mm
-  const paperHeight = layout.paper_height ?? 200; // mm
 
   const formatISODate = (value?: string | Date | null): string => {
     if (!value) return '';
@@ -402,7 +401,6 @@ export function generateHTMLForLayout({
 
   const pageMarginMm = 3;
   const innerWidthMm = Math.max(paperWidth - pageMarginMm * 2, 0);
-  const innerHeightMm = Math.max(paperHeight - pageMarginMm * 2, 0);
   const containerWidthPx = mmToPx(innerWidthMm);
 
   /* ---------------- PLACEHOLDER REPLACER ---------------- */
@@ -493,262 +491,175 @@ export function generateHTMLForLayout({
     });
   };
 
-  /* ---------------- TEXT MEASUREMENT ---------------- */
+  /* ---------------- ROW-BASED LAYOUT (SORTED BY Y) ---------------- */
 
-  const LINE_HEIGHT_MULTIPLIER = 1.2;
-
-  const estimateWrappedHeight = (text: string, maxWidthPx: number, fontSize: number): number => {
-    if (!text.trim()) return 0;
-
-    const fontPx = fontSize * (96 / 72);
-    const lineHeightPx = fontPx * LINE_HEIGHT_MULTIPLIER;
-
-    let lines = 1;
-    let lineWidth = 0;
-
-    for (const ch of text) {
-      const charWidth = ch === ' ' ? fontPx * 0.25 : fontPx * 0.6;
-
-      if (lineWidth + charWidth > maxWidthPx) {
-        lines++;
-        lineWidth = charWidth;
-      } else {
-        lineWidth += charWidth;
-      }
-    }
-
-    return lines * lineHeightPx;
-  };
-
-  const estimateTableHeight = (itemCount: number) => {
-    if (!reservationData?.items || itemCount === 0) return 30;
-
-    const HEADER_HEIGHT = 32;
-    const DASHED_LINE_HEIGHT = 12;
-    const NUM_DASHED_LINES = 3;
-    const ROW_FONT_SIZE = 9;
-    const ROW_MIN_HEIGHT = 20;
-    const ROW_MARGIN = 4;
-    const DESCRIPTION_COL_WIDTH = 120;
-
-    let totalRowsHeight = 0;
-    for (const item of reservationData.items) {
-      const description = [item?.product_name, item?.ticket_type_name, item?.ticket_class_name]
-        .filter(Boolean)
-        .join(' - ');
-
-      const wrappedHeight = estimateWrappedHeight(
-        description,
-        DESCRIPTION_COL_WIDTH,
-        ROW_FONT_SIZE,
-      );
-
-      totalRowsHeight += Math.max(wrappedHeight, ROW_MIN_HEIGHT) + ROW_MARGIN;
-    }
-
-    return HEADER_HEIGHT + (DASHED_LINE_HEIGHT * NUM_DASHED_LINES) + totalRowsHeight;
-  };
-
-  /* ---------------- ROW-BASED LAYOUT ---------------- */
-
-  const rows = new Map<string, any[]>();
+  // Group elements by rowId
+  const rowsMap = new Map<string, any[]>();
+  const orphanElements: any[] = [];
 
   elements.forEach(el => {
-    if (!el.rowId) return;
-    if (!rows.has(el.rowId)) rows.set(el.rowId, []);
-    rows.get(el.rowId)!.push(el);
-  });
-
-  const sortedRows = Array.from(rows.entries()).sort(([, a], [, b]) => {
-    const ya = Math.min(...a.map(e => e.y));
-    const yb = Math.min(...b.map(e => e.y));
-    return ya - yb;
-  });
-
-  const rowLayout: {
-    rowId: string;
-    topPx: number;
-    heightPx: number;
-    elements: any[];
-  }[] = [];
-
-  let currentY = 0;
-
-  for (let i = 0; i < sortedRows.length; i++) {
-    const rowEntry = sortedRows[i];
-    if (!rowEntry) continue;
-    const [rowId, rowElements] = rowEntry;
-
-    // Calculate actual rendered height for this row
-    let actualRowHeight = 0;
-
-    for (const el of rowElements) {
-      if (el.type === 'text') {
-        const text = replacePlaceholders(el.content);
-        const fontSize = el.style?.fontSize || 12;
-        const maxWidthPx = mmToPx(el.maxWidth);
-        const textHeight = estimateWrappedHeight(text, maxWidthPx, fontSize);
-        actualRowHeight = Math.max(actualRowHeight, textHeight);
-      } else if (el.type === 'table' && reservationData?.items) {
-        const tableHeight = estimateTableHeight(reservationData.items.length);
-        actualRowHeight = Math.max(actualRowHeight, tableHeight);
-      } else {
-        actualRowHeight = Math.max(actualRowHeight, mmToPx(el.height ?? 0));
-      }
-    }
-
-    // Calculate spacing from design
-    const currentRowOriginalY = mmToPx(Math.min(...rowElements.map((e: any) => e.y)));
-    
-    let spacing = 0;
-    if (i > 0) {
-      const prevRowEntry = sortedRows[i - 1];
-      if (prevRowEntry) {
-        const [, prevRowElements] = prevRowEntry;
-        const prevRowOriginalY = mmToPx(Math.min(...prevRowElements.map((e: any) => e.y)));
-        
-        // **KEY FIX**: Use the DESIGNED height from the element's height/maxHeight property
-        const prevDesignedHeight = Math.max(
-          ...prevRowElements.map((el: any) => {
-            // For tables, use the element's designed height from the layout
-            if (el.type === 'table') {
-              return mmToPx(el.height ?? 0);
-            }
-            // For text, estimate single-line height
-            if (el.type === 'text') {
-              const fontSize = el.style?.fontSize || 12;
-              const fontPx = fontSize * (96 / 72);
-              return fontPx * LINE_HEIGHT_MULTIPLIER;
-            }
-            return mmToPx(el.height ?? 0);
-          }),
-        );
-        
-        // Calculate the designed spacing between rows
-        spacing = currentRowOriginalY - (prevRowOriginalY + prevDesignedHeight);
-      }
+    if (el.rowId) {
+      if (!rowsMap.has(el.rowId)) rowsMap.set(el.rowId, []);
+      rowsMap.get(el.rowId)!.push(el);
     } else {
-      // First row keeps original position
-      currentY = currentRowOriginalY;
+      // Elements without rowId are treated as single-element rows
+      orphanElements.push(el);
     }
+  });
 
-    // Position this row
-    const rowTopPx = i === 0 ? currentY : currentY + spacing;
+  // Convert to array and add orphans as individual rows
+  const allRows: { rowId: string; elements: any[]; minY: number }[] = [];
 
-    rowLayout.push({
-      rowId,
-      topPx: rowTopPx,
-      heightPx: actualRowHeight,
-      elements: rowElements,
+  rowsMap.forEach((elements, rowId) => {
+    const minY = Math.min(...elements.map(e => e.y));
+    // Sort elements within each row by x position (left to right)
+    elements.sort((a, b) => a.x - b.x);
+    allRows.push({ rowId, elements, minY });
+  });
+
+  orphanElements.forEach(el => {
+    allRows.push({
+      rowId: `orphan-${el.id}`,
+      elements: [el],
+      minY: el.y,
     });
+  });
 
-    // Update currentY to the bottom of this row for next iteration
-    currentY = rowTopPx + actualRowHeight;
-  }
+  // Sort all rows by minY (top to bottom)
+  allRows.sort((a, b) => a.minY - b.minY);
 
-  /* ---------------- RENDER ELEMENTS ---------------- */
+  /* ---------------- RENDER ELEMENT FUNCTION ---------------- */
 
-  const bodyContent = rowLayout
-    .flatMap(row =>
-      row.elements.map(el => {
-        const leftPx = mmToPx(el.x);
-        const topPx = row.topPx;
-        const widthPx = el.type === 'text' ? 'auto' : `${mmToPx(el.width)}px`;
-        const maxWidthPx = el.type === 'text' ? `${mmToPx(el.maxWidth)}px` : widthPx;
-        const heightPx = el.type === 'text' || el.type === 'table' ? 'auto' : `${mmToPx(el.height)}px`;
+  const renderElement = (el: any): string => {
+    const widthStyle =
+      el.type === 'text' || el.type === 'key'
+        ? `max-width: ${mmToPx(el.maxWidth || 200)}px;`
+        : `width: ${mmToPx(el.width)}px;`;
 
-        const style = `
-    position:absolute;
-    left:${leftPx}px;
-    top:${topPx}px;
-    width:${widthPx};
-    max-width:${maxWidthPx};
-    height:${heightPx};
-    font-size:${el.style?.fontSize || 12}pt;
-    line-height:1.2;
-    font-weight:${el.style?.fontWeight || 'normal'};
-    font-style:${el.style?.fontStyle || 'normal'};
-    text-align:${el.style?.textAlign || 'left'};
-    color:${el.style?.color || '#000000'};
-    opacity:${el.style?.opacity ?? 1};
-    word-wrap:break-word;
-    overflow-wrap:break-word;
-    white-space:normal;
-    ${el.type !== 'text' && el.type !== 'table' ? 'overflow:hidden;' : ''}
+    const heightStyle =
+      el.type === 'text' || el.type === 'table' || el.type === 'key'
+        ? ''
+        : `height: ${mmToPx(el.height)}px;`;
+
+    const baseStyle = `
+      ${widthStyle}
+      ${heightStyle}
+      font-size: ${el.style?.fontSize || 12}pt;
+      line-height: 1.2;
+      font-weight: ${el.style?.fontWeight || 'normal'};
+      font-style: ${el.style?.fontStyle || 'normal'};
+      text-align: ${el.style?.textAlign || 'left'};
+      color: ${el.style?.color || '#000000'};
+      opacity: ${el.style?.opacity ?? 1};
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      white-space: normal;
     `;
 
-        switch (el.type) {
-          case 'text':
-            return `<div style="${style}">${replacePlaceholders(el.content)}</div>`;
+    switch (el.type) {
+      case 'text':
+        return `<div style="${baseStyle}">${replacePlaceholders(el.content)}</div>`;
 
-          case 'line':
-            return `<hr style="position:absolute;left:${leftPx}px;top:${topPx}px;width:${mmToPx(el.width)}px;border-top:1px solid ${el.style?.color || '#000'};margin:0" />`;
+      case 'key': {
+        const keyValue = el.properties?.keyValue;
+        const label = keyValue?.label || '';
+        const value = replacePlaceholders(el.content);
+        const justify = keyValue?.justifyContent || 'space-between';
+        const width = keyValue?.width ? `${keyValue.width}%` : '100%';
 
-          case 'dashed_line':
-            return `<hr style="position:absolute;left:${leftPx}px;top:${topPx}px;width:${mmToPx(el.width)}px;border-top:1px dashed ${el.style?.color || '#000'};margin:0" />`;
+        return `
+          <div style="${baseStyle} display: flex; justify-content: ${justify}; width: ${width};">
+            <span style="font-weight: ${el.style?.fontWeight || 'normal'};">${label}</span>
+            <span>${value}</span>
+          </div>
+        `;
+      }
 
-          case 'barcode':
-            return `<div style="${style};display:flex;align-items:center;justify-content:center;border:1px dashed #ccc">[BARCODE: ${replacePlaceholders(el.content)}]</div>`;
+      case 'line':
+        return `<hr style="width: ${mmToPx(el.width)}px; border-top: 1px solid ${el.style?.color || '#000'}; margin: 0; border-bottom: none;" />`;
 
-          case 'qrcode':
-            return `<div style="${style};display:flex;align-items:center;justify-content:center;border:1px dashed #ccc">[QR CODE: ${replacePlaceholders(el.content)}]</div>`;
+      case 'dashed_line':
+        return `<hr style="width: ${mmToPx(el.width)}px; border-top: 1px dashed ${el.style?.color || '#000'}; margin: 0; border-bottom: none;" />`;
 
-          case 'table': {
-            if (el.properties?.source === 'reservation_items' && reservationData?.items) {
-              const currency = reservationData.currency_code ?? '';
+      case 'barcode':
+        return `<div style="${baseStyle} display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc; height: ${mmToPx(el.height)}px;">[BARCODE: ${replacePlaceholders(el.content)}]</div>`;
 
-              const dashedLine = `<div style="border-top:1px dashed #000;margin:6px 0;"></div>`;
+      case 'qrcode':
+        return `<div style="${baseStyle} display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc; height: ${mmToPx(el.height)}px;">[QR CODE: ${replacePlaceholders(el.content)}]</div>`;
 
-              const header = `
-              <div style="display:flex;font-size:10pt;margin:4px 0;align-items:center;">
-                  <span style="width:30px">QTY</span>
-                  <span style="flex:1;padding:0 6px;min-width:0">ITEM DESCRIPTION</span>
-                  <span style="width:90px;text-align:right;flex-shrink:0">AMOUNT</span>
-              </div>`;
+      case 'table': {
+        if (el.properties?.source === 'reservation_items' && reservationData?.items) {
+          const currency = reservationData.currency_code ?? '';
 
-              const rows = reservationData.items
-                .map((item: any) => {
-                  const qty = item.quantity ?? 0;
-                  const description = [
-                    item.product_name,
-                    item.ticket_type_name,
-                    item.ticket_class_name,
-                  ]
-                    .filter(Boolean)
-                    .join(' - ');
-                  const amount =
-                    currency && item.unit_price != null
-                      ? `${currency} ${Number(item.unit_price).toFixed(2)}`
-                      : (item.unit_price ?? '');
+          const dashedLine = `<div style="border-top: 1px dashed #000; margin: 6px 0;"></div>`;
 
-                  return `
-                  <div style="display:flex;font-size:9pt;line-height:1.4;margin:2px 0;min-height:20px;align-items:flex-start;">
-                      <span style="width:30px;flex-shrink:0">${qty}</span>
-                      <span style="flex:1;padding:0 6px;min-width:0;word-wrap:break-word;white-space:normal">${description}</span>
-                      <span style="width:90px;text-align:right;flex-shrink:0">${amount}</span>
-                  </div>`;
-                })
-                .join('');
+          const header = `
+            <div style="display: flex; font-size: 10pt; margin: 4px 0; align-items: center;">
+              <span style="width: 30px">QTY</span>
+              <span style="flex: 1; padding: 0 6px; min-width: 0">ITEM DESCRIPTION</span>
+              <span style="width: 90px; text-align: right; flex-shrink: 0">AMOUNT</span>
+            </div>`;
 
-              return `<div style="${style}">${dashedLine}${header}${dashedLine}${rows}${dashedLine}</div>`;
-            }
-            return '';
-          }
-          default:
-            return '';
+          const tableRows = reservationData.items
+            .map((item: any) => {
+              const qty = item.quantity ?? 0;
+              const description = [item.product_name, item.ticket_type_name, item.ticket_class_name]
+                .filter(Boolean)
+                .join(' - ');
+              const amount =
+                currency && item.unit_price != null
+                  ? `${currency} ${Number(item.unit_price).toFixed(2)}`
+                  : (item.unit_price ?? '');
+
+              return `
+                <div style="display: flex; font-size: 9pt; line-height: 1.4; margin: 2px 0; min-height: 20px; align-items: flex-start;">
+                  <span style="width: 30px; flex-shrink: 0">${qty}</span>
+                  <span style="flex: 1; padding: 0 6px; min-width: 0; word-wrap: break-word; white-space: normal">${description}</span>
+                  <span style="width: 90px; text-align: right; flex-shrink: 0">${amount}</span>
+                </div>`;
+            })
+            .join('');
+
+          return `<div style="width: 100%;">${dashedLine}${header}${dashedLine}${tableRows}${dashedLine}</div>`;
         }
-      }),
-    )
+        return '';
+      }
+
+      case 'image':
+        return `<div style="${baseStyle} height: ${mmToPx(el.height)}px; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[IMAGE]</div>`;
+
+      default:
+        return '';
+    }
+  };
+
+  /* ---------------- RENDER ROWS ---------------- */
+
+  const bodyContent = allRows
+    .map(row => {
+      const elementsHtml = row.elements.map(el => renderElement(el)).join('');
+
+      // Determine row alignment
+      const firstElement = row.elements[0];
+      let rowJustify = 'flex-start';
+
+      if (row.elements.length === 1) {
+        // Single element - use its align property
+        const align = firstElement?.align || 'left';
+        if (align === 'center') rowJustify = 'center';
+        else if (align === 'right') rowJustify = 'flex-end';
+      } else {
+        // Multiple elements - use space-between or based on x positions
+        rowJustify = 'space-between';
+      }
+
+      return `
+        <div class="print-row" style="display: flex; justify-content: ${rowJustify}; align-items: flex-start; margin-bottom: 4px; width: 100%;">
+          ${elementsHtml}
+        </div>
+      `;
+    })
     .join('\n');
-
-  /* ---------------- CALCULATE DYNAMIC CONTAINER HEIGHT ---------------- */
-
-  let maxBottomPx = mmToPx(innerHeightMm);
-  for (const row of rowLayout) {
-    const rowBottom = row.topPx + row.heightPx;
-    maxBottomPx = Math.max(maxBottomPx, rowBottom);
-  }
-  const containerHeightPx = maxBottomPx + 40;
 
   /* ---------------- FINAL HTML ---------------- */
 
@@ -762,20 +673,22 @@ export function generateHTMLForLayout({
   <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
   <title>${layoutName}</title>
   <style>
-    @page { size:${paperWidth}mm ${paperHeight}mm; margin:0 }
+    @page { size: ${paperWidth}mm auto; margin: 0 }
+    * { box-sizing: border-box; }
     body {
-      margin:0;
-      padding:0;
-      font-family:${fontFamily}, monospace;
-      background:#f5f5f5;
+      margin: 0;
+      padding: 0;
+      font-family: ${fontFamily}, monospace;
+      background: #f5f5f5;
     }
     .print-container {
-      position:relative;
-      width:${containerWidthPx}px;
-      min-height:${containerHeightPx}px;
-      margin:${mmToPx(pageMarginMm)}px auto;
-      padding:20px 16px 24px 16px;
-      background:#ffffff;
+      width: ${containerWidthPx}px;
+      margin: ${mmToPx(pageMarginMm)}px auto;
+      padding: 20px 16px 24px 16px;
+      background: #ffffff;
+    }
+    .print-row {
+      page-break-inside: avoid;
     }
   </style>
 </head>
