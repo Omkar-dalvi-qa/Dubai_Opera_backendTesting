@@ -61,7 +61,7 @@ const other_users = [
   },
 ];
 
-export async function seedUser(organization_id: number, role_id: number): Promise<void> {
+export async function seedUser(organization_id: number, role_id: number, superAdminOnly = false): Promise<void> {
   console.log('👤 Seeding Super Admin user...');
 
   const hashedPassword = await bcrypt.hash('Super@123', 10);
@@ -97,12 +97,12 @@ export async function seedUser(organization_id: number, role_id: number): Promis
   });
 
   console.log('✅ Super Admin user seeded successfully.');
-
-  for (const user of other_users) {
-    await prisma.users.upsert({
-      where: {
-        username_organization_id_is_deleted: {
-          username: user.username,
+  if (!superAdminOnly) {
+    for (const user of other_users) {
+      await prisma.users.upsert({
+        where: {
+          username_organization_id_is_deleted: {
+            username: user.username,
           organization_id,
           is_deleted: false,
         },
@@ -128,7 +128,7 @@ if (require.main === module) {
     const org = await prisma.organization.findFirst();
     const role = await prisma.roles.findFirst();
     if (!org || !role) throw new Error('Organization and Role must be seeded first.');
-    await seedUser(org.id, role.id);
+    await seedUser(org.id, role.id, true);
   })()
     .then(() => console.log('User seeding completed.'))
     .catch(err => {
@@ -136,4 +136,5 @@ if (require.main === module) {
       process.exit(1);
     })
     .finally(async () => await prisma.$disconnect());
+  };
 }
