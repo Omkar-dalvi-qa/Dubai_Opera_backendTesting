@@ -232,6 +232,8 @@ export const createUserBodySchema = Joi.object({
   sort_order_education: nullableNumberSchema.optional(),
   sort_order_certifications: nullableNumberSchema.optional(),
   sort_order_work_experience: nullableNumberSchema.optional(),
+  shift_start_time: dateOrNull().optional(),
+  shift_end_time: dateOrNull().optional(),
   // instructor-related arrays
   instructor_skills: Joi.array()
     .items(
@@ -396,6 +398,8 @@ export const updateUserBodySchema = Joi.object({
   sort_order_education: nullableNumberSchema.optional(),
   sort_order_certifications: nullableNumberSchema.optional(),
   sort_order_work_experience: nullableNumberSchema.optional(),
+  shift_start_time: dateOrNull().optional(),
+  shift_end_time: dateOrNull().optional(),
   // instructor-related arrays (with optional id for updates)
   instructor_skills: Joi.array()
     .items(

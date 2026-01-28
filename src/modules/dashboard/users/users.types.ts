@@ -97,6 +97,8 @@ export interface CreateUserPayload {
   sort_order_education?: number | null;
   sort_order_certifications?: number | null;
   sort_order_work_experience?: number | null;
+  shift_start_time?: Date | string | null;
+  shift_end_time?: Date | string | null;
   // instructor-related arrays
   instructor_skills?: CreateInstructorSkillPayload[];
   instructor_educations?: CreateInstructorEducationPayload[];
@@ -164,6 +166,8 @@ export interface UpdateUserPayload {
   sort_order_education?: number | null;
   sort_order_certifications?: number | null;
   sort_order_work_experience?: number | null;
+  shift_start_time?: Date | string | null;
+  shift_end_time?: Date | string | null;
   // instructor-related arrays (with optional id and is_active for updates)
   instructor_skills?: (CreateInstructorSkillPayload & { id?: number; is_active?: boolean })[];
   instructor_educations?: (CreateInstructorEducationPayload & { id?: number; is_active?: boolean })[];

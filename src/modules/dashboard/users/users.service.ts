@@ -71,6 +71,8 @@ export class UsersService {
     sort_order_education: true,
     sort_order_certifications: true,
     sort_order_work_experience: true,
+    shift_start_time: true,
+    shift_end_time: true,
   };
 
   async getAllUsers(query: any, user: AuthenticatedRequest['user']) {
@@ -531,6 +533,8 @@ export class UsersService {
       sort_order_education,
       sort_order_certifications,
       sort_order_work_experience,
+      shift_start_time,
+      shift_end_time,
     } = payload;
 
     if (password !== password_confirm) {
@@ -594,8 +598,21 @@ export class UsersService {
     }
 
     // Set instructor fields
-    if (instructor_business_unit_id !== undefined) {
-      createData.business_unit_id = instructor_business_unit_id || null;
+    if (is_instructor) {
+      if (instructor_business_unit_id !== undefined) {
+        createData.business_unit_id = instructor_business_unit_id || null;
+      }
+      if (shift_start_time !== undefined) {
+        createData.shift_start_time = shift_start_time ? new Date(shift_start_time) : null;
+      }
+      if (shift_end_time !== undefined) {
+        createData.shift_end_time = shift_end_time ? new Date(shift_end_time) : null;
+      }
+    } else {
+      // Clear instructor-specific fields if not an instructor
+      createData.business_unit_id = null;
+      createData.shift_start_time = null;
+      createData.shift_end_time = null;
     }
     if (phone !== undefined) {
       createData.phone = phone || null;
@@ -869,6 +886,8 @@ export class UsersService {
       sort_order_education,
       sort_order_certifications,
       sort_order_work_experience,
+      shift_start_time,
+      shift_end_time,
     } = payload;
 
     console.log('data_scope333', password, payload);
@@ -968,9 +987,25 @@ export class UsersService {
       updateData.employment_typeId = employment_type_id || null;
     }
 
-    // Set instructor fields
-    if (instructor_business_unit_id !== undefined) {
-      updateData.business_unit_id = instructor_business_unit_id || null;
+    // Set instructor fields - only save business_unit_id, shift_start_time, shift_end_time when is_instructor is true
+    const targetIsInstructor = is_instructor !== undefined ? is_instructor : existingUser.is_instructor;
+    if (targetIsInstructor) {
+      if (instructor_business_unit_id !== undefined) {
+        updateData.business_unit_id = instructor_business_unit_id || null;
+      }
+      if (shift_start_time !== undefined) {
+        updateData.shift_start_time = shift_start_time ? new Date(shift_start_time) : null;
+      }
+      if (shift_end_time !== undefined) {
+        updateData.shift_end_time = shift_end_time ? new Date(shift_end_time) : null;
+      }
+    } else {
+      // Clear instructor-specific fields if not an instructor
+      if (is_instructor !== undefined) {
+        updateData.business_unit_id = null;
+        updateData.shift_start_time = null;
+        updateData.shift_end_time = null;
+      }
     }
     if (phone !== undefined) {
       updateData.phone = phone || null;

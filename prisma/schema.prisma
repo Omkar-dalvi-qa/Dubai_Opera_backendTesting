@@ -608,6 +608,8 @@ model users {
   sort_order_education       Int?           @default(0)
   sort_order_certifications  Int?           @default(0)
   sort_order_work_experience Int?           @default(0)
+  shift_start_time           DateTime?
+  shift_end_time             DateTime?
 
   // relations
   auditLogs                 audit_log[]
@@ -1852,6 +1854,8 @@ model course_schedule {
   customer_phone String?
   price          Decimal? @db.Decimal(10, 2)
   is_paid        Boolean  @default(false)
+
+  is_booked      Boolean  @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
