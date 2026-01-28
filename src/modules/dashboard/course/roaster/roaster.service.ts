@@ -1,7 +1,8 @@
 import { prisma } from '@/config/prisma';
-import { schedule_type } from '@prisma/client';
+import { schedule_type, product_type } from '@prisma/client';
 import moment from 'moment';
-import { CellData } from './roaster.types';
+import { CellData, CreateSchedulePayload } from './roaster.types';
+import crypto from 'crypto';
 
 export class RoasterService {
   async getRoasterData(
@@ -127,5 +128,173 @@ export class RoasterService {
     });
 
     return cellData;
+  }
+
+  async createSchedule(payload: CreateSchedulePayload) {
+    const { business_unit_id, instructor_id, schedule_type: scheduleType, cells } = payload;
+
+    // Common validation
+    if (!business_unit_id || !instructor_id || !scheduleType) {
+      throw new Error('business_unit_id, instructor_id, and schedule_type are required');
+    }
+
+    if (!cells || cells.length === 0) {
+      throw new Error('At least one cell is required');
+    }
+
+    // Validate business unit
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: business_unit_id,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    // Validate instructor
+    const instructor = await prisma.users.findFirst({
+      where: {
+        id: instructor_id,
+        business_unit_id,
+        is_deleted: false,
+        is_active: true,
+        is_instructor: true,
+      },
+      select: { id: true },
+    });
+
+    if (!instructor) {
+      throw new Error('Instructor not found or not active');
+    }
+
+    // Validate time slots exist
+    const timeSlotIds = Array.from(new Set(cells.map(cell => cell.timeSlotId)));
+    const timeSlots = await prisma.time_slot_range.findMany({
+      where: {
+        id: { in: timeSlotIds },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (timeSlots.length !== timeSlotIds.length) {
+      const missingIds = timeSlotIds.filter(id => !timeSlots.some(ts => ts.id === id));
+      throw new Error(`Time slots not found: ${missingIds.join(', ')}`);
+    }
+
+    // Type-specific validation and data preparation
+    let groupIdentifierKey: string;
+    let scheduleRows: any[];
+
+    if (scheduleType === 'ROLE') {
+      // Validate ROLE specific fields
+      if (!payload.role_id) {
+        throw new Error('role_id is required for ROLE schedules');
+      }
+
+      // Validate role
+      const role = await prisma.business_unit_instructor_roles.findFirst({
+        where: {
+          id: payload.role_id,
+          business_unit_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+
+      if (!role) {
+        throw new Error('Instructor role not found or not active');
+      }
+
+      groupIdentifierKey = `ROLE-${instructor_id}-${payload.role_id}-${crypto.randomUUID()}`;
+      const isActive = payload.is_active !== undefined ? payload.is_active : true;
+
+      scheduleRows = cells.map(cell => {
+        const date = moment(cell.date, 'YYYY-MM-DD', true).toDate();
+        if (!moment(date).isValid()) {
+          throw new Error(`Invalid date format: ${cell.date}. Expected YYYY-MM-DD`);
+        }
+
+        return {
+          business_unit_id,
+          instructor_id,
+          time_slot_id: cell.timeSlotId,
+          group_identifier_key: groupIdentifierKey,
+          date,
+          schedule_type: schedule_type.ROLE,
+          instructor_role_id: payload.role_id,
+          course_id: null,
+          customer_name: null,
+          customer_email: null,
+          customer_phone: null,
+          price: null,
+          is_paid: false,
+          is_active: isActive,
+          is_booked: false,
+          is_deleted: false,
+        };
+      });
+    } else if (scheduleType === 'PRIVATE_SESSION') {
+      // Validate PRIVATE_SESSION specific fields
+      if (!payload.course_id || !payload.customer_name) {
+        throw new Error('course_id and customer_name are required for PRIVATE_SESSION schedules');
+      }
+
+      // Validate course
+      const course = await prisma.product.findFirst({
+        where: {
+          id: payload.course_id,
+          business_unit_id,
+          product_type: product_type.COURSE,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      if (!course) {
+        throw new Error('Course not found for the selected business unit');
+      }
+
+      groupIdentifierKey = `PRIVATE-${instructor_id}-${payload.course_id}-${crypto.randomUUID()}`;
+
+      scheduleRows = cells.map(cell => {
+        const date = moment(cell.date, 'YYYY-MM-DD', true).toDate();
+        if (!moment(date).isValid()) {
+          throw new Error(`Invalid date format: ${cell.date}. Expected YYYY-MM-DD`);
+        }
+
+        return {
+          business_unit_id,
+          instructor_id,
+          time_slot_id: cell.timeSlotId,
+          group_identifier_key: groupIdentifierKey,
+          date,
+          schedule_type: schedule_type.PRIVATE_SESSION,
+          instructor_role_id: null,
+          course_id: payload.course_id,
+          customer_name: payload.customer_name,
+          customer_email: payload.email || null,
+          customer_phone: payload.phone || null,
+          price: payload.price ? Number(payload.price) : null,
+          is_paid: payload.is_paid || false,
+          is_active: true,
+          is_booked: false,
+          is_deleted: false,
+        };
+      });
+    } else {
+      throw new Error(`Unsupported schedule_type: ${scheduleType}. Only ROLE and PRIVATE_SESSION are supported`);
+    }
+
+    const result = await prisma.course_schedule.createMany({
+      data: scheduleRows,
+    });
+
+    return { created: result.count };
   }
 }

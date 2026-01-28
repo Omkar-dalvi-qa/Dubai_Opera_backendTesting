@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { RoasterController } from './roaster.controller';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getRoasterDataQuerySchema } from './roaster.validator';
+import { getRoasterDataQuerySchema, createScheduleSchema } from './roaster.validator';
 
 const roasterController = new RoasterController();
 
@@ -15,6 +15,15 @@ router.get(
     query: getRoasterDataQuerySchema,
   }),
   roasterController.getRoasterData,
+);
+
+router.post(
+  '/schedule',
+  verifyUserToken,
+  validateRequest({
+    body: createScheduleSchema,
+  }),
+  roasterController.createSchedule,
 );
 
 export default router;
