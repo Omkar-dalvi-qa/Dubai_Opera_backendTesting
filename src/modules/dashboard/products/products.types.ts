@@ -81,6 +81,7 @@ export interface CreateProductPayload {
   // access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
+  time_slot_instructors?: { time_slot_id: number; instructor_id: number }[];
   business_unit_id?: number | null;
   location_id?: number | null;
   sub_location_id?: number | null;
@@ -137,6 +138,7 @@ export interface UpdateProductPayload {
   location_id?: number | null;
   sub_location_id?: number | null;
   product_time_slots?: number[];
+  time_slot_instructors?: { time_slot_id: number; instructor_id: number }[];
   // COURSE-specific fields (only when product_type is COURSE)
   thumbnail_url?: string | null;
   min_age?: number | null;

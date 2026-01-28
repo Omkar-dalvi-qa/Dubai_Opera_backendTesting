@@ -11,6 +11,7 @@ import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import moment from 'moment';
 
 export class ProductService {
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
@@ -232,7 +233,18 @@ export class ProductService {
             },
           },
           productDistributionChannels: true,
-          productTimeSlots: true,
+          productTimeSlots: {
+            where: { is_deleted: false },
+          },
+          courseInstructors: {
+            where: { is_deleted: false },
+            select: {
+              id: true,
+              instructor_id: true,
+              time_slot_id: true,
+              is_active: true,
+            },
+          },
           courseModules: {
             where: { is_deleted: false },
             orderBy: { sort_order: 'asc' },
@@ -324,6 +336,10 @@ export class ProductService {
             sub_location_id: dc.sub_location_id ?? null,
           })) || [],
         product_time_slots: productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
+        time_slot_instructors: productDataAny.courseInstructors?.map((ci: any) => ({
+          time_slot_id: ci.time_slot_id,
+          instructor_id: ci.instructor_id,
+        })) || [],
       };
 
       // Add COURSE-specific fields if product_type is COURSE
@@ -395,6 +411,7 @@ export class ProductService {
       bundle_items,
       product_prices,
       product_time_slots,
+      time_slot_instructors,
       distribution_channel,
       // COURSE-specific fields
       thumbnail_url,
@@ -545,6 +562,33 @@ export class ProductService {
       }
     }
 
+    // Validate time slot instructors
+    if (time_slot_instructors && time_slot_instructors.length > 0) {
+      // Validate time slot IDs exist
+      const timeSlotIds = [...new Set(time_slot_instructors.map(tsi => tsi.time_slot_id))];
+      const timeSlotRangeCount = await prisma.time_slot_range.count({
+        where: { id: { in: timeSlotIds } },
+      });
+
+      if (timeSlotRangeCount !== timeSlotIds.length) {
+        throw new Error('One or more time slot ranges not found in time_slot_instructors');
+      }
+
+      // Validate instructor IDs exist and are instructors
+      const instructorIds = [...new Set(time_slot_instructors.map(tsi => tsi.instructor_id))];
+      const instructorCount = await prisma.users.count({
+        where: {
+          id: { in: instructorIds },
+          is_instructor: true,
+          is_deleted: false,
+        },
+      });
+
+      if (instructorCount !== instructorIds.length) {
+        throw new Error('One or more instructors not found or not valid instructors');
+      }
+    }
+
     // Create product with all nested relations
     const product = await prisma.$transaction(async tx => {
       const productData: any = {
@@ -676,6 +720,64 @@ export class ProductService {
             time_slot_range_id: tsr,
           })),
         });
+      }
+
+      // Create course instructors (only for COURSE products)
+      if (product_type === 'COURSE' && time_slot_instructors && time_slot_instructors.length > 0) {
+        await tx.course_instructor.createMany({
+          data: time_slot_instructors.map(tsi => ({
+            product_id: newProduct.id,
+            instructor_id: tsi.instructor_id,
+            time_slot_id: tsi.time_slot_id,
+            is_active: true,
+            is_deleted: false,
+          })),
+        });
+
+        // Create course_schedule entries for FIXED course type
+        if (course_type === 'FIXED' && start_date && end_date && business_unit_id) {
+          const startMoment = moment(start_date).startOf('day');
+          const endMoment = moment(end_date).startOf('day');
+
+          if (startMoment.isValid() && endMoment.isValid() && startMoment.isSameOrBefore(endMoment)) {
+            // Generate all dates in the range
+            const dates: Date[] = [];
+            const cursor = startMoment.clone();
+            while (cursor.isSameOrBefore(endMoment)) {
+              dates.push(cursor.toDate());
+              cursor.add(1, 'day');
+            }
+
+            // Create course_schedule entries for each date + time_slot + instructor combination
+            if (dates.length > 0) {
+              const scheduleRows = time_slot_instructors.flatMap(tsi => {
+                // Use consistent group identifier for each time_slot + instructor combination
+                const groupIdentifierKey = `${tsi.time_slot_id}-${tsi.instructor_id}-${newProduct.id}`;
+                return dates.map(date => ({
+                  business_unit_id,
+                  instructor_id: tsi.instructor_id,
+                  time_slot_id: tsi.time_slot_id,
+                  group_identifier_key: groupIdentifierKey,
+                  date,
+                  schedule_type: 'COURSE' as const,
+                  course_id: newProduct.id,
+                  instructor_role_id: null,
+                  customer_name: null,
+                  customer_email: null,
+                  customer_phone: null,
+                  price: null,
+                  is_paid: false,
+                  is_active: true,
+                  is_deleted: false,
+                }));
+              });
+
+              await tx.course_schedule.createMany({
+                data: scheduleRows,
+              });
+            }
+          }
+        }
       }
 
       // Create course modules (only for COURSE products)
@@ -931,59 +1033,6 @@ export class ProductService {
         }
       }
 
-      // Update access rules
-      // if (payload.access_rules !== undefined) {
-      //   // Get existing rules to delete date overrides
-      //   const existingRules = await tx.product_access_rule.findMany({
-      //     where: { productId: productId },
-      //     select: { id: true },
-      //   });
-
-      //   for (const rule of existingRules) {
-      //     await tx.product_access_date_override.deleteMany({
-      //       where: { accessRuleId: rule.id },
-      //     });
-      //   }
-
-      //   await tx.product_access_rule.deleteMany({
-      //     where: { productId: productId },
-      //   });
-
-      //   if (payload.access_rules.length > 0) {
-      //     for (const rule of payload.access_rules) {
-      //       const accessRule = await tx.product_access_rule.create({
-      //         data: {
-      //           productId: productId,
-      //           ruleType: rule.rule_type,
-      //           priority: rule.priority ?? 0,
-      //           isBlockingRule: rule.is_blocking_rule ?? false,
-      //           isStackable: rule.is_stackable_rule ?? false,
-      //           validFrom: rule.valid_from ? new Date(rule.valid_from) : null,
-      //           validTo: rule.valid_to ? new Date(rule.valid_to) : null,
-      //           validDaysFromIssue: rule.valid_days_from_issue ?? null,
-      //           // startTime: rule.start_time ?? null,
-      //           // endTime: rule.end_time ?? null,
-      //           time_slot_range_id: rule.time_slot_range_id ?? null,
-      //           maxDailyUses: rule.max_daily_usage ?? null,
-      //           maxHourlyUses: rule.max_hourly_usage ?? null,
-      //           maxTotalUses: rule.max_total_usage ?? null,
-      //         },
-      //       });
-
-      //       if (rule.date_overrides && rule.date_overrides.length > 0) {
-      //         await tx.product_access_date_override.createMany({
-      //           data: rule.date_overrides.map(override => ({
-      //             accessRuleId: accessRule.id,
-      //             date: new Date(override.date),
-      //             maxDailyUsesOverride: override.max_daily_uses_override ?? null,
-      //             isBlocked: override.is_blocked ?? false,
-      //           })),
-      //         });
-      //       }
-      //     }
-      //   }
-      // }
-
       // Update distribution channels
       if (payload.distribution_channel !== undefined) {
         await tx.product_distribution_channel.deleteMany({
@@ -1002,11 +1051,8 @@ export class ProductService {
         }
       }
 
-      // console.log('payload.product_time_slots', payload.product_time_slots);
-
       // Update product time slots
       if (payload.product_time_slots !== undefined) {
-        // console.log('hit1===>', payload.product_time_slots);
         await tx.product_time_slot.updateMany({
           where: { product_id: productId },
           data: {
@@ -1015,14 +1061,7 @@ export class ProductService {
         });
 
         if (payload.product_time_slots.length > 0) {
-          // await tx.product_time_slot.upsert({
-          //   // data: payload.product_time_slots.map(tsr => ({
-          //   //   product_id: productId,
-          //   //   time_slot_range_id: tsr,
-          //   // })),
-          // });
           for (const tsr of payload.product_time_slots) {
-            // console.log('hit2===>', tsr);
             await tx.product_time_slot.upsert({
               where: {
                 unique_product_time_slot: {
@@ -1042,6 +1081,154 @@ export class ProductService {
                 is_active: true,
               },
             });
+          }
+        }
+      }
+
+      // Update course instructors (only for COURSE products)
+      if (targetProductType === 'COURSE' && payload.time_slot_instructors !== undefined) {
+        // Soft delete all existing course instructors for this product
+        await tx.course_instructor.updateMany({
+          where: { product_id: productId },
+          data: { is_deleted: true },
+        });
+
+        // Create or restore course instructors
+        if (payload.time_slot_instructors.length > 0) {
+          for (const tsi of payload.time_slot_instructors) {
+            // Check if record exists (even if deleted)
+            const existing = await tx.course_instructor.findFirst({
+              where: {
+                product_id: productId,
+                time_slot_id: tsi.time_slot_id,
+                instructor_id: tsi.instructor_id,
+              },
+            });
+
+            if (existing) {
+              // Restore and update existing record
+              await tx.course_instructor.update({
+                where: { id: existing.id },
+                data: {
+                  is_deleted: false,
+                  is_active: true,
+                },
+              });
+            } else {
+              // Create new record
+              await tx.course_instructor.create({
+                data: {
+                  product_id: productId,
+                  instructor_id: tsi.instructor_id,
+                  time_slot_id: tsi.time_slot_id,
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      // Handle course_schedule updates when course_type, start_date, or end_date changes for FIXED courses
+      if (targetProductType === 'COURSE') {
+        const finalCourseType = payload.course_type !== undefined ? payload.course_type : existingProduct.course_type;
+        const finalStartDate = payload.start_date !== undefined ? payload.start_date : existingProduct.start_date;
+        const finalEndDate = payload.end_date !== undefined ? payload.end_date : existingProduct.end_date;
+        const finalBusinessUnitId = payload.business_unit_id !== undefined ? payload.business_unit_id : existingProduct.business_unit_id;
+        
+        // Check if we need to update course_schedule (if dates or course_type changed, or if time_slot_instructors was updated)
+        const datesChanged = (payload.start_date !== undefined && payload.start_date !== existingProduct.start_date) ||
+                            (payload.end_date !== undefined && payload.end_date !== existingProduct.end_date);
+        const courseTypeChanged = payload.course_type !== undefined && payload.course_type !== existingProduct.course_type;
+        const timeSlotInstructorsUpdated = payload.time_slot_instructors !== undefined;
+
+        // If course_type changed to non-FIXED, soft delete all schedules
+        if (courseTypeChanged && finalCourseType !== 'FIXED') {
+          await tx.course_schedule.updateMany({
+            where: {
+              course_id: productId,
+              schedule_type: 'COURSE',
+              is_booked: false,
+            },
+            data: { is_deleted: true },
+          });
+        }
+        // If course_type is FIXED and (dates changed or time_slot_instructors updated), regenerate schedules
+        else if (finalCourseType === 'FIXED' && (datesChanged || timeSlotInstructorsUpdated) && finalStartDate && finalEndDate && finalBusinessUnitId) {
+          // Get current time_slot_instructors (from payload if updated, otherwise fetch from DB)
+          let currentTimeSlotInstructors: { time_slot_id: number; instructor_id: number }[] = [];
+          if (timeSlotInstructorsUpdated && payload.time_slot_instructors) {
+            currentTimeSlotInstructors = payload.time_slot_instructors;
+          } else {
+            const existingInstructors = await tx.course_instructor.findMany({
+              where: {
+                product_id: productId,
+                is_deleted: false,
+              },
+              select: {
+                time_slot_id: true,
+                instructor_id: true,
+              },
+            });
+            currentTimeSlotInstructors = existingInstructors.map(ci => ({
+              time_slot_id: ci.time_slot_id,
+              instructor_id: ci.instructor_id,
+            }));
+          }
+
+          // Only regenerate if we have instructors assigned
+          if (currentTimeSlotInstructors.length > 0) {
+            // Soft delete all existing course_schedule entries for this product
+            await tx.course_schedule.updateMany({
+              where: {
+                course_id: productId,
+                schedule_type: 'COURSE',
+              },
+              data: { is_deleted: true },
+            });
+
+            const startMoment = moment(finalStartDate).startOf('day');
+            const endMoment = moment(finalEndDate).startOf('day');
+
+            if (startMoment.isValid() && endMoment.isValid() && startMoment.isSameOrBefore(endMoment)) {
+              // Generate all dates in the range
+              const dates: Date[] = [];
+              const cursor = startMoment.clone();
+              while (cursor.isSameOrBefore(endMoment)) {
+                dates.push(cursor.toDate());
+                cursor.add(1, 'day');
+              }
+
+              // Create course_schedule entries for each date + time_slot + instructor combination
+              if (dates.length > 0) {
+                const scheduleRows = currentTimeSlotInstructors.flatMap(tsi => {
+                  // Use consistent group identifier for each time_slot + instructor combination
+                  const groupIdentifierKey = `${tsi.time_slot_id}-${tsi.instructor_id}-${productId}`;
+                  return dates.map(date => ({
+                    business_unit_id: finalBusinessUnitId,
+                    instructor_id: tsi.instructor_id,
+                    time_slot_id: tsi.time_slot_id,
+                    group_identifier_key: groupIdentifierKey,
+                    date,
+                    schedule_type: 'COURSE' as const,
+                    course_id: productId,
+                    instructor_role_id: null,
+                    customer_name: null,
+                    customer_email: null,
+                    customer_phone: null,
+                    price: null,
+                    is_paid: false,
+                    is_active: true,
+                    is_deleted: false,
+                  }));
+                });
+
+                await tx.course_schedule.createMany({
+                  data: scheduleRows,
+                });
+              }
+            }
           }
         }
       }

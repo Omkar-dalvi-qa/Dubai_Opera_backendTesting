@@ -638,6 +638,7 @@ model users {
   instructorCertifications  instructor_certifications[]
   instructorWorkExperiences instructor_work_experience[]
   courseSchedules           course_schedule[]
+  courseInstructors         course_instructor[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1139,6 +1140,7 @@ model time_slot_range {
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
+  courseInstructors           course_instructor[]
 }
 
 model time_slot_distribution_mapper {
@@ -1534,7 +1536,7 @@ model product {
   registration_end    DateTime?
   total_days          Int?
   course_type         course_type?
-  days_of_week        String[] @default([])
+  days_of_week        String[]     @default([])
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -1576,6 +1578,21 @@ model product {
   pricingRuleTemplates    pricing_rule_template[]
   courseModules           course_module[]
   courseSchedules         course_schedule[]
+  courseInstructors       course_instructor[]
+}
+
+model course_instructor {
+  id                   Int               @id @default(autoincrement())
+  product_id           Int
+  product              product           @relation(fields: [product_id], references: [id])
+  instructor_id        Int
+  instructor           users             @relation(fields: [instructor_id], references: [id])
+  time_slot_id         Int
+  time_slot            time_slot_range   @relation(fields: [time_slot_id], references: [id])
+  is_active            Boolean           @default(true)
+  is_deleted           Boolean           @default(false)
+  created_at           DateTime          @default(now())
+  updated_at           DateTime          @updatedAt
 }
 
 model course_module {
@@ -1855,7 +1872,7 @@ model course_schedule {
   price          Decimal? @db.Decimal(10, 2)
   is_paid        Boolean  @default(false)
 
-  is_booked      Boolean  @default(false)
+  is_booked Boolean @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

@@ -204,6 +204,25 @@ export const createProductBodySchema = Joi.object({
   // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  time_slot_instructors: Joi.array()
+    .items(
+      Joi.object({
+        time_slot_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'time_slot_id must be a number',
+          'number.integer': 'time_slot_id must be an integer',
+          'number.positive': 'time_slot_id must be positive',
+          'any.required': 'time_slot_id is required',
+        }),
+        instructor_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'instructor_id must be a number',
+          'number.integer': 'instructor_id must be an integer',
+          'number.positive': 'instructor_id must be positive',
+          'any.required': 'instructor_id is required',
+        }),
+      }),
+    )
+    .min(0)
+    .optional(),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
@@ -459,6 +478,25 @@ export const updateProductBodySchema = Joi.object({
   // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  time_slot_instructors: Joi.array()
+    .items(
+      Joi.object({
+        time_slot_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'time_slot_id must be a number',
+          'number.integer': 'time_slot_id must be an integer',
+          'number.positive': 'time_slot_id must be positive',
+          'any.required': 'time_slot_id is required',
+        }),
+        instructor_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'instructor_id must be a number',
+          'number.integer': 'instructor_id must be an integer',
+          'number.positive': 'instructor_id must be positive',
+          'any.required': 'instructor_id is required',
+        }),
+      }),
+    )
+    .min(0)
+    .optional(),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
