@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { RoasterController } from './roaster.controller';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getRoasterDataQuerySchema, createScheduleSchema } from './roaster.validator';
+import { getRoasterDataQuerySchema, createScheduleSchema, reassignScheduleSchema } from './roaster.validator';
 
 const roasterController = new RoasterController();
 
@@ -24,6 +24,15 @@ router.post(
     body: createScheduleSchema,
   }),
   roasterController.createSchedule,
+);
+
+router.post(
+  '/schedule/reassign',
+  verifyUserToken,
+  validateRequest({
+    body: reassignScheduleSchema,
+  }),
+  roasterController.reassignSchedule,
 );
 
 export default router;

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { RoasterService } from './roaster.service';
-import { CreateSchedulePayload } from './roaster.types';
+import { CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
 
 const roasterService = new RoasterService();
 
@@ -65,6 +65,26 @@ export class RoasterController {
         : 'Private session schedule created successfully';
       
       res.created(result, message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async reassignSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: ReassignSchedulePayload = {
+        business_unit_id: Number(req.body.business_unit_id),
+        schedule_type: req.body.schedule_type,
+        old_date: String(req.body.old_date),
+        old_time_slot_id: Number(req.body.old_time_slot_id),
+        old_instructor_id: Number(req.body.old_instructor_id),
+        new_time_slot_id: Number(req.body.new_time_slot_id),
+        new_instructor_id: Number(req.body.new_instructor_id),
+        new_date: String(req.body.new_date),
+      };
+
+      const result = await roasterService.reassignSchedule(payload);
+      res.success(result, 'Schedule reassigned successfully');
     } catch (error) {
       next(error);
     }

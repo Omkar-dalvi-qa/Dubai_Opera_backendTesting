@@ -128,3 +128,35 @@ export const createScheduleSchema = Joi.object({
     otherwise: Joi.optional(),
   }),
 }).options({ abortEarly: false });
+
+export const reassignScheduleSchema = Joi.object({
+  business_unit_id: numberSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  schedule_type: Joi.string().valid('ROLE', 'PRIVATE_SESSION').required().messages({
+    'any.only': 'schedule_type must be either ROLE or PRIVATE_SESSION',
+    'any.required': 'schedule_type is required',
+  }),
+  // Old schedule identifiers
+  old_date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required().messages({
+    'string.pattern.base': 'old_date must be in YYYY-MM-DD format',
+    'any.required': 'old_date is required',
+  }),
+  old_time_slot_id: numberSchema.required().messages({
+    'any.required': 'old_time_slot_id is required',
+  }),
+  old_instructor_id: numberSchema.required().messages({
+    'any.required': 'old_instructor_id is required',
+  }),
+  // New schedule values
+  new_time_slot_id: numberSchema.required().messages({
+    'any.required': 'new_time_slot_id is required',
+  }),
+  new_instructor_id: numberSchema.required().messages({
+    'any.required': 'new_instructor_id is required',
+  }),
+  new_date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required().messages({
+    'string.pattern.base': 'new_date must be in YYYY-MM-DD format',
+    'any.required': 'new_date is required',
+  }),
+}).options({ abortEarly: false });

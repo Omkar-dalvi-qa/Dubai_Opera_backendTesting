@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type, product_type } from '@prisma/client';
 import moment from 'moment';
-import { CellData, CreateSchedulePayload } from './roaster.types';
+import { CellData, CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
 import crypto from 'crypto';
 
 export class RoasterService {
@@ -296,5 +296,157 @@ export class RoasterService {
     });
 
     return { created: result.count };
+  }
+
+  async reassignSchedule(payload: ReassignSchedulePayload) {
+    const {
+      business_unit_id,
+      old_date,
+      old_time_slot_id,
+      old_instructor_id,
+      schedule_type: scheduleType,
+      new_time_slot_id,
+      new_instructor_id,
+      new_date,
+    } = payload;
+
+    // Validation
+    if (!business_unit_id || !old_date || !old_time_slot_id || !old_instructor_id || !scheduleType) {
+      throw new Error('business_unit_id, old_date, old_time_slot_id, old_instructor_id, and schedule_type are required');
+    }
+
+    if (!new_time_slot_id || !new_instructor_id || !new_date) {
+      throw new Error('new_time_slot_id, new_instructor_id, and new_date are required');
+    }
+
+    // Validate business unit
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: business_unit_id,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    // Validate old instructor
+    const oldInstructor = await prisma.users.findFirst({
+      where: {
+        id: old_instructor_id,
+        business_unit_id,
+        is_deleted: false,
+        is_active: true,
+        is_instructor: true,
+      },
+      select: { id: true },
+    });
+
+    if (!oldInstructor) {
+      throw new Error('Old instructor not found or not active');
+    }
+
+    // Validate new instructor
+    const newInstructor = await prisma.users.findFirst({
+      where: {
+        id: new_instructor_id,
+        business_unit_id,
+        is_deleted: false,
+        is_active: true,
+        is_instructor: true,
+      },
+      select: { id: true },
+    });
+
+    if (!newInstructor) {
+      throw new Error('New instructor not found or not active');
+    }
+
+    // Validate time slots
+    // const timeSlots = await prisma.time_slot_range.findMany({
+    //   where: {
+    //     id: { in: [old_time_slot_id, new_time_slot_id] },
+    //     is_deleted: false,
+    //   },
+    //   select: { id: true },
+    // });
+
+    // if (timeSlots.length !== 2) {
+    //   throw new Error('One or more time slots not found');
+    // }
+
+    // Parse dates
+    const oldDate = moment(old_date, 'YYYY-MM-DD', true).startOf('day').toDate();
+    const newDate = moment(new_date, 'YYYY-MM-DD', true).startOf('day').toDate();
+
+    if (!moment(oldDate).isValid() || !moment(newDate).isValid()) {
+      throw new Error('Invalid date format. Expected YYYY-MM-DD');
+    }
+
+    // Build where clause to find the old schedule record(s)
+    const whereClause: any = {
+      business_unit_id,
+      instructor_id: old_instructor_id,
+      time_slot_id: old_time_slot_id,
+      date: oldDate,
+      schedule_type: scheduleType === 'ROLE' ? schedule_type.ROLE : schedule_type.PRIVATE_SESSION,
+      is_deleted: false,
+    };
+
+    // Find the old schedule record(s)
+    const oldSchedules = await prisma.course_schedule.findMany({
+      where: whereClause,
+    });
+
+    if (oldSchedules.length === 0 || !oldSchedules[0]) {
+      throw new Error('Schedule record not found');
+    }
+
+    // Get the first schedule to copy its properties
+    const oldSchedule = oldSchedules[0];
+
+    // Mark old records as deleted
+    await prisma.course_schedule.updateMany({
+      where: {
+        id: { in: oldSchedules.map(s => s.id) },
+      },
+      data: {
+        is_deleted: true,
+      },
+    });
+
+    // Create new schedule record(s) with new values
+    // If schedules were grouped, maintain the group_identifier_key
+    const groupIdentifierKey = oldSchedule.group_identifier_key || `REASSIGNED-${new_instructor_id}-${new_time_slot_id}-${crypto.randomUUID()}`;
+
+    const newScheduleData = {
+      business_unit_id,
+      instructor_id: new_instructor_id,
+      time_slot_id: new_time_slot_id,
+      group_identifier_key: groupIdentifierKey,
+      date: newDate,
+      schedule_type: oldSchedule.schedule_type,
+      instructor_role_id: oldSchedule.instructor_role_id,
+      course_id: oldSchedule.course_id,
+      customer_name: oldSchedule.customer_name,
+      customer_email: oldSchedule.customer_email,
+      customer_phone: oldSchedule.customer_phone,
+      price: oldSchedule.price,
+      is_paid: oldSchedule.is_paid,
+      is_active: oldSchedule.is_active,
+      is_booked: oldSchedule.is_booked,
+      is_deleted: false,
+    };
+
+    const result = await prisma.course_schedule.createMany({
+      data: oldSchedules.map(() => newScheduleData),
+    });
+
+    return { 
+      deleted: oldSchedules.length,
+      created: result.count,
+    };
   }
 }

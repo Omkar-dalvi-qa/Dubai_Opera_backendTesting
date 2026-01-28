@@ -44,3 +44,16 @@ export interface CreateSchedulePayload {
     price?: number;
     is_paid?: boolean;
 }
+
+export interface ReassignSchedulePayload {
+    business_unit_id: number;
+    // Old schedule identifiers
+    old_date: string; // YYYY-MM-DD format
+    old_time_slot_id: number;
+    old_instructor_id: number;
+    schedule_type: 'ROLE' | 'PRIVATE_SESSION';
+    // New schedule values
+    new_time_slot_id: number;
+    new_instructor_id: number;
+    new_date: string; // YYYY-MM-DD format
+}
