@@ -820,6 +820,8 @@ export class SchedulerService {
         id: true,
         first_name: true,
         last_name: true,
+        shift_start_time: true,
+        shift_end_time: true,
       }
     });
 
@@ -827,6 +829,8 @@ export class SchedulerService {
       return {
         id: instructor.id,
         name: `${instructor.first_name} ${instructor.last_name}`,
+        shift_start_time: instructor.shift_start_time ? moment(instructor.shift_start_time).format('HH:mm') : null,
+        shift_end_time: instructor.shift_end_time ? moment(instructor.shift_end_time).format('HH:mm') : null,
       }
     });
 
