@@ -38,6 +38,7 @@ export class AuthService {
         is_active: true,
         is_verified: true,
         is_pos_user: true,
+        is_instructor: true,
         role: {
           select: {
             id: true,

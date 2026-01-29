@@ -1,13 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import { RoasterService } from './roaster.service';
 import { CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const roasterService = new RoasterService();
 
 export class RoasterController {
-  async getRoasterData(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getRoasterData(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { business_unit_id, instructor_ids } = req.query;
+      const user = req.user;
 
       // Parse instructor_ids - can be comma-separated string or array
       // If empty or not provided, will fetch all instructors in the service
@@ -26,6 +28,7 @@ export class RoasterController {
       }
 
       const result = await roasterService.getRoasterData(
+        user,
         Number(business_unit_id),
         instructorIdsArray,
       );

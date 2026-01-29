@@ -3,9 +3,11 @@ import { schedule_type, product_type } from '@prisma/client';
 import moment from 'moment';
 import { CellData, CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
 import crypto from 'crypto';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class RoasterService {
   async getRoasterData(
+    user: AuthenticatedRequest['user'],
     businessUnitId: number,
     instructorIds: number[],
   ): Promise<CellData[]> {
@@ -13,9 +15,11 @@ export class RoasterService {
       throw new Error('business_unit_id is required');
     }
 
+    console.log('user ====>', user);
+
     // If no instructors provided, fetch all instructors for the business unit
-    let finalInstructorIds = instructorIds;
-    if (!instructorIds || instructorIds.length === 0) {
+    let finalInstructorIds = user.is_instructor ? [user.id] : instructorIds;
+    if ((!instructorIds || instructorIds.length === 0) && !user.is_instructor) {
       const instructors = await prisma.users.findMany({
         where: {
           business_unit_id: businessUnitId,
@@ -444,7 +448,7 @@ export class RoasterService {
       data: oldSchedules.map(() => newScheduleData),
     });
 
-    return { 
+    return {
       deleted: oldSchedules.length,
       created: result.count,
     };
