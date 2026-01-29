@@ -159,4 +159,7 @@ export const reassignScheduleSchema = Joi.object({
     'string.pattern.base': 'new_date must be in YYYY-MM-DD format',
     'any.required': 'new_date is required',
   }),
+  confirm_overwrite: Joi.boolean().optional().messages({
+    'boolean.base': 'confirm_overwrite must be a boolean',
+  }),
 }).options({ abortEarly: false });

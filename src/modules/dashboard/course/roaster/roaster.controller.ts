@@ -57,7 +57,6 @@ export class RoasterController {
         customer_name: req.body.customer_name ? String(req.body.customer_name) : undefined,
         email: req.body.email ? String(req.body.email) : undefined,
         phone: req.body.phone ? String(req.body.phone) : undefined,
-        price: req.body.price !== undefined ? Number(req.body.price) : undefined,
         is_paid: req.body.is_paid !== undefined ? Boolean(req.body.is_paid) : undefined,
       };
 
@@ -84,10 +83,14 @@ export class RoasterController {
         new_time_slot_id: Number(req.body.new_time_slot_id),
         new_instructor_id: Number(req.body.new_instructor_id),
         new_date: String(req.body.new_date),
+        confirm_overwrite: req.body.confirm_overwrite === true,
       };
 
       const result = await roasterService.reassignSchedule(payload);
-      res.success(result, 'Schedule reassigned successfully');
+      const message = (result as { requires_confirmation?: boolean }).requires_confirmation
+        ? 'Confirmation required'
+        : 'Schedule reassigned successfully';
+      res.success(result, message);
     } catch (error) {
       next(error);
     }

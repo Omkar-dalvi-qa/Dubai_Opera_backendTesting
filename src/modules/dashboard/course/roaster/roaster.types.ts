@@ -56,4 +56,6 @@ export interface ReassignSchedulePayload {
     new_time_slot_id: number;
     new_instructor_id: number;
     new_date: string; // YYYY-MM-DD format
+    /** When true, mark existing ROLE entry at target slot as deleted and proceed with reassign */
+    confirm_overwrite?: boolean;
 }
