@@ -1140,7 +1140,7 @@ model time_slot_range {
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
-  courseInstructors           course_instructor[]
+  // courseInstructors           course_instructor[]
 }
 
 model time_slot_distribution_mapper {
@@ -1587,8 +1587,8 @@ model course_instructor {
   product              product           @relation(fields: [product_id], references: [id])
   instructor_id        Int
   instructor           users             @relation(fields: [instructor_id], references: [id])
-  time_slot_id         Int
-  time_slot            time_slot_range   @relation(fields: [time_slot_id], references: [id])
+  // time_slot_id         Int
+  // time_slot            time_slot_range   @relation(fields: [time_slot_id], references: [id])
   is_active            Boolean           @default(true)
   is_deleted           Boolean           @default(false)
   created_at           DateTime          @default(now())
@@ -1869,7 +1869,6 @@ model course_schedule {
   customer_name  String?
   customer_email String?
   customer_phone String?
-  price          Decimal? @db.Decimal(10, 2)
   is_paid        Boolean  @default(false)
 
   is_booked Boolean @default(false)

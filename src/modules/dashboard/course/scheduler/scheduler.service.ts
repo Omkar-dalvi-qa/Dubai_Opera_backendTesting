@@ -224,7 +224,6 @@ export class SchedulerService {
         customer_name: scheduleType === 'PRIVATE_SESSION' ? (block as any).customer_name : null,
         customer_email: scheduleType === 'PRIVATE_SESSION' ? (block as any).email ?? null : null,
         customer_phone: scheduleType === 'PRIVATE_SESSION' ? (block as any).phone ?? null : null,
-        price: scheduleType === 'PRIVATE_SESSION' ? (block as any).price ?? null : null,
         is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
         is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
         is_deleted: false,
@@ -303,7 +302,6 @@ export class SchedulerService {
           customer_name: schedule.customer_name ?? null,
           email: schedule.customer_email ?? null,
           phone: schedule.customer_phone ?? null,
-          price: schedule.price ?? null,
           paid: schedule.is_paid ?? false,
           is_active: schedule.is_active ?? true,
         };
@@ -340,7 +338,6 @@ export class SchedulerService {
           customer_name: group.customer_name,
           email: group.email,
           phone: group.phone,
-          price: group.price,
           paid: group.paid,
         };
       });
@@ -739,7 +736,6 @@ export class SchedulerService {
           customer_name: scheduleType === 'PRIVATE_SESSION' ? (block as any).customer_name : null,
           customer_email: scheduleType === 'PRIVATE_SESSION' ? (block as any).email ?? null : null,
           customer_phone: scheduleType === 'PRIVATE_SESSION' ? (block as any).phone ?? null : null,
-          price: scheduleType === 'PRIVATE_SESSION' ? (block as any).price ?? null : null,
           is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
           is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
           is_deleted: false,

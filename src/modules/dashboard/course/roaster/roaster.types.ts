@@ -19,7 +19,6 @@ export interface CellData {
         customer_name: string;
         customer_email: string;
         customer_phone: string;
-        price: number;
         is_paid: boolean;
     } | null,
     is_booked: boolean;
@@ -41,7 +40,6 @@ export interface CreateSchedulePayload {
     customer_name?: string;
     email?: string;
     phone?: string;
-    price?: number;
     is_paid?: boolean;
 }
 
@@ -51,7 +49,7 @@ export interface ReassignSchedulePayload {
     old_date: string; // YYYY-MM-DD format
     old_time_slot_id: number;
     old_instructor_id: number;
-    schedule_type: 'ROLE' | 'PRIVATE_SESSION';
+    schedule_type: 'COURSE' | 'ROLE' | 'PRIVATE_SESSION';
     // New schedule values
     new_time_slot_id: number;
     new_instructor_id: number;

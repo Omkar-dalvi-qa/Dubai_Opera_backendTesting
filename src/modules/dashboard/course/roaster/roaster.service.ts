@@ -123,7 +123,6 @@ export class RoasterService {
             customer_name: schedule.customer_name || '',
             customer_email: schedule.customer_email || '',
             customer_phone: schedule.customer_phone || '',
-            price: schedule.price ? Number(schedule.price) : 0,
             is_paid: schedule.is_paid || false,
           }
           : null,
@@ -236,7 +235,6 @@ export class RoasterService {
           customer_name: null,
           customer_email: null,
           customer_phone: null,
-          price: null,
           is_paid: false,
           is_active: isActive,
           is_booked: false,
@@ -284,7 +282,6 @@ export class RoasterService {
           customer_name: payload.customer_name,
           customer_email: payload.email || null,
           customer_phone: payload.phone || null,
-          price: payload.price ? Number(payload.price) : null,
           is_paid: payload.is_paid || false,
           is_active: true,
           is_booked: false,
@@ -395,7 +392,7 @@ export class RoasterService {
       instructor_id: old_instructor_id,
       time_slot_id: old_time_slot_id,
       date: oldDate,
-      schedule_type: scheduleType === 'ROLE' ? schedule_type.ROLE : schedule_type.PRIVATE_SESSION,
+      schedule_type: scheduleType === 'ROLE' ? schedule_type.ROLE : scheduleType === 'PRIVATE_SESSION' ? schedule_type.PRIVATE_SESSION : schedule_type.COURSE,
       is_deleted: false,
     };
 
@@ -437,7 +434,6 @@ export class RoasterService {
       customer_name: oldSchedule.customer_name,
       customer_email: oldSchedule.customer_email,
       customer_phone: oldSchedule.customer_phone,
-      price: oldSchedule.price,
       is_paid: oldSchedule.is_paid,
       is_active: oldSchedule.is_active,
       is_booked: oldSchedule.is_booked,

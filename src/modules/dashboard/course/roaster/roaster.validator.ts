@@ -133,8 +133,8 @@ export const reassignScheduleSchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
   }),
-  schedule_type: Joi.string().valid('ROLE', 'PRIVATE_SESSION').required().messages({
-    'any.only': 'schedule_type must be either ROLE or PRIVATE_SESSION',
+  schedule_type: Joi.string().valid('COURSE', 'ROLE', 'PRIVATE_SESSION').required().messages({
+    'any.only': 'schedule_type must be COURSE, ROLE, or PRIVATE_SESSION',
     'any.required': 'schedule_type is required',
   }),
   // Old schedule identifiers

@@ -85,7 +85,6 @@ interface PrivateSessionBlockCreate {
     customer_name: string;
     email?: string;
     phone?: string;
-    price?: number;
     paid?: boolean;
     start_date: string;
     end_date: string;
@@ -107,7 +106,6 @@ export interface ScheduleBlockFromAPI {
     customer_name?: string | null;
     email?: string | null;
     phone?: string | null;
-    price?: number | null;
     paid?: boolean;
 }
 
