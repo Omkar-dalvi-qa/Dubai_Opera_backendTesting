@@ -71,6 +71,17 @@ export class SchedulerController {
         }
     }
 
+    async getTimeSlots(req: Request, res: Response, next: NextFunction): Promise<void> {
+
+        try {
+            const { business_unit_id } = req.params;
+            const timeSlots = await schedulerService.getTimeSlots(Number(business_unit_id));
+            res.success(timeSlots, 'Time slots fetched successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
     async getAllSchedules(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const { business_unit_id, course_id } = req.query;

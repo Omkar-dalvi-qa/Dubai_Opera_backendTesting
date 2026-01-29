@@ -608,6 +608,8 @@ model users {
   sort_order_education       Int?           @default(0)
   sort_order_certifications  Int?           @default(0)
   sort_order_work_experience Int?           @default(0)
+  shift_start_time           DateTime?
+  shift_end_time             DateTime?
 
   // relations
   auditLogs                 audit_log[]
@@ -636,6 +638,7 @@ model users {
   instructorCertifications  instructor_certifications[]
   instructorWorkExperiences instructor_work_experience[]
   courseSchedules           course_schedule[]
+  courseInstructors         course_instructor[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1136,6 +1139,8 @@ model time_slot_range {
   productAccessRules          access_rule[]
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
+  courseSchedules             course_schedule[]
+  courseInstructors           course_instructor[]
 }
 
 model time_slot_distribution_mapper {
@@ -1308,7 +1313,6 @@ model product_time_slot {
   created_at                    DateTime                         @default(now())
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
-  courseSchedules               course_schedule[]
 
   @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
@@ -1483,6 +1487,11 @@ enum format {
   IN_PERSON
 }
 
+enum course_type {
+  FIXED
+  FLEXIBLE
+}
+
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
@@ -1525,8 +1534,9 @@ model product {
   end_date            DateTime?
   registration_start  DateTime?
   registration_end    DateTime?
-  duration_minutes    Int? // duration per session
   total_days          Int?
+  course_type         course_type?
+  days_of_week        String[]     @default([])
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -1568,6 +1578,21 @@ model product {
   pricingRuleTemplates    pricing_rule_template[]
   courseModules           course_module[]
   courseSchedules         course_schedule[]
+  courseInstructors       course_instructor[]
+}
+
+model course_instructor {
+  id                   Int               @id @default(autoincrement())
+  product_id           Int
+  product              product           @relation(fields: [product_id], references: [id])
+  instructor_id        Int
+  instructor           users             @relation(fields: [instructor_id], references: [id])
+  time_slot_id         Int
+  time_slot            time_slot_range   @relation(fields: [time_slot_id], references: [id])
+  is_active            Boolean           @default(true)
+  is_deleted           Boolean           @default(false)
+  created_at           DateTime          @default(now())
+  updated_at           DateTime          @updatedAt
 }
 
 model course_module {
@@ -1579,8 +1604,7 @@ model course_module {
   description String?
   content     String? // detailed curriculum content
 
-  module_number    Int
-  duration_minutes Int?
+  module_number Int
 
   learning_objectives String[] @default([])
   resources           String[] @default([])
@@ -1824,8 +1848,8 @@ model course_schedule {
   instructor_id Int
   instructor    users @relation(fields: [instructor_id], references: [id])
 
-  course_time_slot_id Int
-  course_time_slot    product_time_slot @relation(fields: [course_time_slot_id], references: [id])
+  time_slot_id Int
+  time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
 
   group_identifier_key String?
 
@@ -1833,7 +1857,7 @@ model course_schedule {
 
   schedule_type schedule_type
 
-  // type - course
+  // type - course & private session
   course_id Int?
   course    product? @relation(fields: [course_id], references: [id])
 
@@ -1847,6 +1871,8 @@ model course_schedule {
   customer_phone String?
   price          Decimal? @db.Decimal(10, 2)
   is_paid        Boolean  @default(false)
+
+  is_booked Boolean @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
