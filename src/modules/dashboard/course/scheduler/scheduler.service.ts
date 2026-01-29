@@ -8,6 +8,7 @@ import {
 } from './scheduler.types';
 import { product_status, product_type } from '@prisma/client';
 import moment from 'moment';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class SchedulerService {
   async createSchedule(payload: CreateSchedulesPayload) {
@@ -807,14 +808,14 @@ export class SchedulerService {
 
   }
 
-  async getAllInstructors(business_unit_id: number) {
-
+  async getAllInstructors(business_unit_id: number, user: AuthenticatedRequest['user']  ) {
     const instructors = await prisma.users.findMany({
       where: {
         business_unit_id: business_unit_id,
         is_deleted: false,
         is_active: true,
         is_instructor: true,
+        ...(user?.is_instructor ? { id: user.id } : {}),
       },
       select: {
         id: true,

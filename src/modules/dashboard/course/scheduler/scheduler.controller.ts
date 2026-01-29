@@ -9,6 +9,7 @@ import {
     MoveSchedulePayload,
     UpdateSchedulePayload,
 } from './scheduler.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const schedulerService = new SchedulerService();
 
@@ -61,10 +62,10 @@ export class SchedulerController {
         }
     }
 
-    async getAllInstructors(req: Request, res: Response, next: NextFunction): Promise<void> {
+    async getAllInstructors(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const { business_unit_id } = req.params;
-            const instructors = await schedulerService.getAllInstructors(Number(business_unit_id));
+            const instructors = await schedulerService.getAllInstructors(Number(business_unit_id), req.user);
             res.success(instructors, 'Instructors fetched successfully');
         } catch (error) {
             next(error);
