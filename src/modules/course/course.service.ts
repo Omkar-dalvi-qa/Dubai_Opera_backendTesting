@@ -18,7 +18,6 @@ export class CourseService {
             registration_end: { gte: now },
             registration_start: { lte: now },
             start_date: { gte: now },
-            end_date: { lte: now },
             days_of_week: { hasSome: daysOfWeek },
           },
           {
@@ -55,6 +54,19 @@ export class CourseService {
             business_unit_id: businessUnitId,
           },
           select: {
+            business_unit:{
+              select:{
+                country:{
+                  select:{
+                    currency:{
+                      select:{
+                        code:true,
+                      }
+                    }
+                  }
+                }
+              }
+            },
             priceCardClasses: {
               select: {
                 priceCardTicketTypes: {
@@ -66,31 +78,15 @@ export class CourseService {
             }
           }
         },
-        productTimeSlots: {
-          select: {
-            time_slot_range: {
-              select: {
-                id: true,
-                start_time: true,
-                end_time: true,
-              }
-            }
-          }
-        }
+       
       }
     })
 
     const transformedCourses = courses.map((course) => {
       return {
         ...course,
+        currency: course.base_price_card?.business_unit?.country?.currency?.code,
         price: course.base_price_card?.priceCardClasses[0]?.priceCardTicketTypes[0]?.price,
-        time_slots: course.productTimeSlots.map((slot) => {
-          return {
-            id: slot.time_slot_range?.id,
-            start_time: slot.time_slot_range?.start_time,
-            end_time: slot.time_slot_range?.end_time,
-          }
-        }),
       }
     }).filter((course) => course.price !== null);
 
@@ -112,7 +108,6 @@ export class CourseService {
             registration_end: { gte: now },
             registration_start: { lte: now },
             start_date: { gte: now },
-            end_date: { lte: now },
             days_of_week: { hasSome: daysOfWeek },
           },
           {
