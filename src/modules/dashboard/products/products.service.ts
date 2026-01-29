@@ -1,4 +1,6 @@
 // import { Decimal } from '@prisma/client/runtime/client';
+import { schedule_Status, schedule_type } from '@prisma/client';
+import crypto from 'crypto';
 import { prisma } from '../../../config/prisma';
 import {
   formatTimeToString,
@@ -12,6 +14,19 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment';
+
+/** Returns all dates between start and end (inclusive), as start-of-day Date objects. */
+function getDatesBetween(start: Date, end: Date): Date[] {
+  const dates: Date[] = [];
+  const current = moment(start).startOf('day');
+  const endM = moment(end).startOf('day');
+  if (current.isAfter(endM)) return dates;
+  while (!current.isAfter(endM)) {
+    dates.push(current.toDate());
+    current.add(1, 'day');
+  }
+  return dates;
+}
 
 export class ProductService {
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
@@ -721,6 +736,59 @@ export class ProductService {
         });
       }
 
+      // Create course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates)
+      if (
+        product_type === 'COURSE' &&
+        course_type === 'FIXED' &&
+        business_unit_id &&
+        product_time_slots &&
+        product_time_slots.length > 0 &&
+        instructors &&
+        instructors.length > 0 &&
+        start_date &&
+        end_date
+      ) {
+        const start = new Date(start_date);
+        const end = new Date(end_date);
+        const dates = getDatesBetween(start, end);
+        const groupKey = `COURSE-FIXED-${newProduct.id}-${crypto.randomUUID()}`;
+        const scheduleData: Array<{
+          business_unit_id: number;
+          instructor_id: number;
+          time_slot_id: number;
+          date: Date;
+          schedule_type: typeof schedule_type.COURSE;
+          schedule_Status: typeof schedule_Status.SCHEDULED;
+          course_id: number;
+          group_identifier_key: string;
+          is_active: boolean;
+          is_deleted: boolean;
+        }> = [];
+        for (const timeSlotId of product_time_slots) {
+          for (const instructorId of instructors) {
+            for (const date of dates) {
+              scheduleData.push({
+                business_unit_id: business_unit_id,
+                instructor_id: instructorId,
+                time_slot_id: timeSlotId,
+                date,
+                schedule_type: schedule_type.COURSE,
+                schedule_Status: schedule_Status.SCHEDULED,
+                course_id: newProduct.id,
+                group_identifier_key: groupKey,
+                is_active: true,
+                is_deleted: false,
+              });
+            }
+          }
+        }
+        if (scheduleData.length > 0) {
+          await tx.course_schedule.createMany({
+            data: scheduleData,
+          });
+        }
+      }
+
       // Create course modules (only for COURSE products)
       if (product_type === 'COURSE' && course_modules && course_modules.length > 0) {
         await (tx as any).course_module.createMany({
@@ -1065,6 +1133,69 @@ export class ProductService {
                 },
               });
             }
+          }
+        }
+      }
+
+      // Create/refresh course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates)
+      if (targetProductType === 'COURSE') {
+        const productTimeSlots = payload.product_time_slots;
+        const productInstructors = payload.instructors;
+
+        if (
+          payload.course_type === 'FIXED' &&
+          payload.business_unit_id &&
+          payload.start_date &&
+          payload.end_date &&
+          productTimeSlots?.length &&
+          productTimeSlots.length > 0 &&
+          productInstructors?.length &&
+          productInstructors?.length > 0
+        ) {
+          // Mark existing course_schedule for this product as deleted
+          await tx.course_schedule.updateMany({
+            where: { course_id: productId },
+            data: { is_deleted: true },
+          });
+
+          const start = new Date(payload.start_date);
+          const end = new Date(payload.end_date);
+          const dates = getDatesBetween(start, end);
+          const groupKey = `COURSE-FIXED-${productId}-${crypto.randomUUID()}`;
+          const scheduleData: Array<{
+            business_unit_id: number;
+            instructor_id: number;
+            time_slot_id: number;
+            date: Date;
+            schedule_type: typeof schedule_type.COURSE;
+            schedule_Status: typeof schedule_Status.SCHEDULED;
+            course_id: number;
+            group_identifier_key: string;
+            is_active: boolean;
+            is_deleted: boolean;
+          }> = [];
+          for (const timeSlotId of productTimeSlots) {
+            for (const instructorId of productInstructors) {
+              for (const date of dates) {
+                scheduleData.push({
+                  business_unit_id: payload.business_unit_id,
+                  instructor_id: instructorId,
+                  time_slot_id: timeSlotId,
+                  date,
+                  schedule_type: schedule_type.COURSE,
+                  schedule_Status: schedule_Status.SCHEDULED,
+                  course_id: productId,
+                  group_identifier_key: groupKey,
+                  is_active: true,
+                  is_deleted: false,
+                });
+              }
+            }
+          }
+          if (scheduleData.length > 0) {
+            await tx.course_schedule.createMany({
+              data: scheduleData,
+            });
           }
         }
       }
