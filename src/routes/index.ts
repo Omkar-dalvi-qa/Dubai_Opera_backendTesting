@@ -6,6 +6,7 @@ import posRoutes from '@/modules/pos/index';
 import authRoutes from '@/modules/auth/auth.route';
 import loyaltyRoutes from '@/modules/loyalty/index';
 import externalRoutes from '@/modules/external/external.route';
+import courseRoutes from '@/modules/course/course.route';
 
 const router = Router();
 
@@ -14,5 +15,6 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/pos', posRoutes);
 router.use('/', loyaltyRoutes);
 router.use('/external', externalRoutes);
+router.use('/courses', courseRoutes);
 
 export default router;
