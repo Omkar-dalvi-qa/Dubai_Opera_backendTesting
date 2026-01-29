@@ -226,7 +226,7 @@ export class PrintFormatBuilderController {
     }
   }
 
-  async generateHTMLForLayout(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async generatePreviewHTML(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { layout, elements, reservationData } = req.body;
 
@@ -235,7 +235,7 @@ export class PrintFormatBuilderController {
         return;
       }
 
-      const data = await printFormatBuilderService.generateHTMLForLayout(layout, elements, reservationData);
+      const data = await printFormatBuilderService.generatePreviewHTML(layout, elements, reservationData);
 
       res.success(data, 'Html generated successfully');
     } catch (error) {

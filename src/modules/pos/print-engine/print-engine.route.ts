@@ -14,13 +14,7 @@ router.get(
   validateRequest({
     query: getHtmlQuerySchema,
   }),
-  printEngineController.getHtml,
-);
-
-router.post(
-  '/html-to-pdf',
-  verifyUserToken,
-  printEngineController.getHtmlToPdf,
+  printEngineController.generatePrintHtml,
 );
 
 export default router;

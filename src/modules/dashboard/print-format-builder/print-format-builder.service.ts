@@ -6,7 +6,7 @@ import {
 } from './print-format-builder.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
-import { getReservationPrintData, generateHTMLForLayout } from '@/utils/print.service';
+import { getReservationPrintData, generateHTMLTemplate, fillHTMLTemplate } from '@/utils/print.service';
 
 export class PrintFormatBuilderService {
   async getAllPrintFormatBuilders(params: GetAllPrintFormatBuildersParams) {
@@ -106,6 +106,8 @@ export class PrintFormatBuilderService {
     organizationId: number,
     userId: number,
   ) {
+    const elements = typeof payload.elements === 'string' ? JSON.parse(payload.elements) : (payload.elements ?? []);
+    const htmlContent = await generateHTMLTemplate({layout: payload, elements});
     const layout = await prisma.print_format_builder.create({
       data: {
         name: payload.name,
@@ -115,7 +117,7 @@ export class PrintFormatBuilderService {
         paper_size: payload.paper_size,
         paper_width: payload.paper_width,
         paper_height: payload.paper_height,
-        html_content: payload.html_content,
+        html_content: htmlContent,
         pdf_content: payload.pdf_content,
         sdk_content: payload.sdk_content,
         elements: payload.elements || null,
@@ -148,6 +150,8 @@ export class PrintFormatBuilderService {
     payload: UpdatePrintFormatBuilderPayload,
     organizationId: number,
   ) {
+    const elements = typeof payload.elements === 'string' ? JSON.parse(payload.elements) : (payload.elements ?? []);
+    const htmlContent = await generateHTMLTemplate({layout: payload, elements});
     // Check if layout exists and belongs to organization
     const existing = await prisma.print_format_builder.findFirst({
       where: {
@@ -173,7 +177,7 @@ export class PrintFormatBuilderService {
         ...(payload.paper_size !== undefined && { paper_size: payload.paper_size }),
         ...(payload.paper_width !== undefined && { paper_width: payload.paper_width }),
         ...(payload.paper_height !== undefined && { paper_height: payload.paper_height }),
-        ...(payload.html_content !== undefined && { html_content: payload.html_content }),
+        ...(payload.elements !== undefined && { html_content: htmlContent }),
         ...(payload.pdf_content !== undefined && { pdf_content: payload.pdf_content }),
         ...(payload.sdk_content !== undefined && { sdk_content: payload.sdk_content }),
         ...(payload.elements !== undefined && { elements: payload.elements }),
@@ -235,7 +239,13 @@ export class PrintFormatBuilderService {
     return getReservationPrintData(transactionId);
   }
 
-  async generateHTMLForLayout( layout: any,elements: any[],reservationData : any){
-    return generateHTMLForLayout({layout, elements , reservationData});
+  async generatePreviewHTML( layout: any,elements: any[],reservationData : any){
+    const htmlTemplate = await generateHTMLTemplate({layout, elements});
+    // Fill template with actual data if available
+    const html = await fillHTMLTemplate({
+        template: htmlTemplate,
+        reservationData,
+    });
+    return html;
   }
 }

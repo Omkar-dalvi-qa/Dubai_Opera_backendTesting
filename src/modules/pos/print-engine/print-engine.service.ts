@@ -1,13 +1,9 @@
-import { GetHtmlParams } from './print-engine.types';
-import { generatePrintHTML, htmlToPdf} from '@/utils/print.service';
+import { GeneratePrintHtml } from './print-engine.types';
+import { generatePrintHTML} from '@/utils/print.service';
 
 export class PrintEngineService {
-  async getHtml(params: GetHtmlParams) {
+  async generatePrintHtml(params: GeneratePrintHtml) {
     const { format_type, transaction_id } = params;
     return generatePrintHTML({ format_type, transaction_id });
-  }
-
-  async getHtmlToPdf(html: string) {
-    return htmlToPdf(html);
   }
 }

@@ -86,7 +86,7 @@ router.get(
 router.post(
   '/generate/html',
   verifyUserToken,
-  printFormatBuilderController.generateHTMLForLayout,
+  printFormatBuilderController.generatePreviewHTML,
 );
 
 export default router;
