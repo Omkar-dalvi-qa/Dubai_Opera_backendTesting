@@ -43,7 +43,7 @@ export class CityService {
     });
 
     if (query.is_all === 'true' || query.is_all === true) {
-      where.is_active = true;
+      where.AND.push({ is_active: true });
     }
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;

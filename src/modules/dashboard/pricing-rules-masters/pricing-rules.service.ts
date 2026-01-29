@@ -56,7 +56,7 @@ export class PricingRuleService {
     });
 
     if (is_all === true) {
-      queryWhere.is_active = true;
+      queryWhere.AND.push({ is_active: true });
     }
 
     const whereClause = {

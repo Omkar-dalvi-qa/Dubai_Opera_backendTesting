@@ -41,7 +41,7 @@ export class PricingRuleTemplateService {
     });
 
     if (is_all === true) {
-      queryWhere.is_active = true;
+      queryWhere.AND.push({ is_active: true });
     }
 
     const { business_unit, location, sub_location } = user.data_scope;

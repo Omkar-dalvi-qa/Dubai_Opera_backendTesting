@@ -26,7 +26,7 @@ export class PaymentModeService {
     });
 
     if (is_all === true) {
-      queryWhere.is_active = true;
+      queryWhere.AND.push({ is_active: true });
     }
 
     const where: any = {

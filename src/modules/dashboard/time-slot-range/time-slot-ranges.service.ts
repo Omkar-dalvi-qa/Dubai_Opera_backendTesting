@@ -72,7 +72,7 @@ export class TimeSlotRangeService {
     });
 
     if (is_all === true) {
-      where.is_active = true;
+      where.AND.push({ is_active: true });
     }
 
     // Build search conditions for Business Unit and Time fields

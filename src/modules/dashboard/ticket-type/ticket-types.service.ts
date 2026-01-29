@@ -52,7 +52,7 @@ export class TicketTypeService {
     });
 
     if (is_all === true) {
-      where.is_active = true;
+      where.AND.push({ is_active: true });
     }
 
     const whereClause = {

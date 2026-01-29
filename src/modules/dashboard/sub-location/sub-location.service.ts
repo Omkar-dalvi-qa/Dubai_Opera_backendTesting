@@ -41,7 +41,7 @@ export class SubLocationService {
     });
 
     if (query.is_all === true || query.is_all === 'true') {
-      queryWhere.is_active = true;
+      queryWhere.AND.push({ is_active: true });
     }
 
     const where = {

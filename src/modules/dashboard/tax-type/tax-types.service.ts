@@ -37,7 +37,7 @@ export class TaxTypeService {
     });
 
     if (is_all === true) {
-      where.is_active = true;
+      where.AND.push({ is_active: true });
     }
 
     const { is_active: _, ...whereWithoutActive } = where as any;
