@@ -28,6 +28,21 @@ function getDatesBetween(start: Date, end: Date): Date[] {
   return dates;
 }
 
+/** Returns true if the time slot falls outside the instructor's shift hours (skip creating entry). */
+function isTimeSlotOutsideShift(
+  slotStart: Date,
+  slotEnd: Date,
+  shiftStart: Date | null,
+  shiftEnd: Date | null
+): boolean {
+  if (!shiftStart || !shiftEnd) return false;
+  const sStart = moment(slotStart).format('HH:mm');
+  const sEnd = moment(slotEnd).format('HH:mm');
+  const shStart = moment(shiftStart).format('HH:mm');
+  const shEnd = moment(shiftEnd).format('HH:mm');
+  return sStart < shStart || sEnd > shEnd;
+}
+
 export class ProductService {
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
@@ -736,7 +751,7 @@ export class ProductService {
         });
       }
 
-      // Create course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates)
+      // Create course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)
       if (
         product_type === 'COURSE' &&
         course_type === 'FIXED' &&
@@ -748,6 +763,19 @@ export class ProductService {
         start_date &&
         end_date
       ) {
+        const [timeSlots, instructorUsers] = await Promise.all([
+          tx.time_slot_range.findMany({
+            where: { id: { in: product_time_slots }, is_deleted: false },
+            select: { id: true, start_time: true, end_time: true },
+          }),
+          tx.users.findMany({
+            where: { id: { in: instructors }, is_deleted: false },
+            select: { id: true, shift_start_time: true, shift_end_time: true },
+          }),
+        ]);
+        const slotMap = new Map(timeSlots.map(s => [s.id, s]));
+        const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
+
         const start = new Date(start_date);
         const end = new Date(end_date);
         const dates = getDatesBetween(start, end);
@@ -765,7 +793,14 @@ export class ProductService {
           is_deleted: boolean;
         }> = [];
         for (const timeSlotId of product_time_slots) {
+          const slot = slotMap.get(timeSlotId);
+          if (!slot) continue;
           for (const instructorId of instructors) {
+            const instructor = instructorMap.get(instructorId);
+            if (!instructor) continue;
+            if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
+              continue;
+            }
             for (const date of dates) {
               scheduleData.push({
                 business_unit_id: business_unit_id,
@@ -1137,7 +1172,7 @@ export class ProductService {
         }
       }
 
-      // Create/refresh course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates)
+      // Create/refresh course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)
       if (targetProductType === 'COURSE') {
         const productTimeSlots = payload.product_time_slots;
         const productInstructors = payload.instructors;
@@ -1152,6 +1187,19 @@ export class ProductService {
           productInstructors?.length &&
           productInstructors?.length > 0
         ) {
+          const [timeSlots, instructorUsers] = await Promise.all([
+            tx.time_slot_range.findMany({
+              where: { id: { in: productTimeSlots }, is_deleted: false },
+              select: { id: true, start_time: true, end_time: true },
+            }),
+            tx.users.findMany({
+              where: { id: { in: productInstructors }, is_deleted: false },
+              select: { id: true, shift_start_time: true, shift_end_time: true },
+            }),
+          ]);
+          const slotMap = new Map(timeSlots.map(s => [s.id, s]));
+          const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
+
           // Mark existing course_schedule for this product as deleted
           await tx.course_schedule.updateMany({
             where: { course_id: productId },
@@ -1175,7 +1223,14 @@ export class ProductService {
             is_deleted: boolean;
           }> = [];
           for (const timeSlotId of productTimeSlots) {
+            const slot = slotMap.get(timeSlotId);
+            if (!slot) continue;
             for (const instructorId of productInstructors) {
+              const instructor = instructorMap.get(instructorId);
+              if (!instructor) continue;
+              if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
+                continue;
+              }
               for (const date of dates) {
                 scheduleData.push({
                   business_unit_id: payload.business_unit_id,
