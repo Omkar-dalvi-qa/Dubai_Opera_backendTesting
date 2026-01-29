@@ -40,6 +40,10 @@ export class SubLocationService {
       modelWhereType: prisma.sub_location,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
+
     const where = {
       ...queryWhere,
       ...(isBusinessUnitUser(user.data_scope)

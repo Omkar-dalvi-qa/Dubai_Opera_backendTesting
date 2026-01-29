@@ -55,6 +55,10 @@ export class DistributerService {
       modelWhereType: prisma.distributor,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

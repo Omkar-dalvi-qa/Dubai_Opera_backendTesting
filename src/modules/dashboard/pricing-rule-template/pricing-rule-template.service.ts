@@ -40,7 +40,9 @@ export class PricingRuleTemplateService {
       modelWhereType: prisma.pricing_rule_template,
     });
 
-    console.log('hit===>1');
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
 
     const { business_unit, location, sub_location } = user.data_scope;
 

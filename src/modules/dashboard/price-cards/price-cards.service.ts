@@ -30,6 +30,10 @@ export class PriceCardService {
       modelWhereType: prisma.price_card,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

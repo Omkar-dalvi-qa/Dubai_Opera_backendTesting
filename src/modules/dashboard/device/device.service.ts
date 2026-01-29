@@ -46,6 +46,10 @@ export class DeviceService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.device,
     });
+    
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
 
     // Always filter by organization_id and is_deleted = false
     const where = {

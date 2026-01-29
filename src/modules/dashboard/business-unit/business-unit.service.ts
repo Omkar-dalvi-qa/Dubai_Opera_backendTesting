@@ -51,6 +51,10 @@ export class BusinessUnitService {
       modelWhereType: prisma.business_unit,
     });
 
+    if (query.is_all === 'true' || query.is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     // Build additional conditions for data scope
     const additionalConditions: any[] = [];
 

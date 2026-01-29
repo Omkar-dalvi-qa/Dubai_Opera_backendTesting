@@ -25,6 +25,10 @@ export class PaymentModeService {
       modelWhereType: prisma.payment_mode,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

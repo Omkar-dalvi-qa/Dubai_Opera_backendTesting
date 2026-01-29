@@ -23,6 +23,10 @@ export class GenderService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.genders,
     });
+    
+    if (is_all === true) {
+      where.is_active = true;
+    }
 
     const whereClause = {
       ...where,

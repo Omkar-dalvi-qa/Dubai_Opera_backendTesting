@@ -26,6 +26,10 @@ export class PrintFormatBuilderService {
       modelWhereType: prisma.print_format_builder,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     // NOTE: We intentionally do not filter by organization_id here
     // so that all layouts are visible regardless of organization.
     const where: any = {

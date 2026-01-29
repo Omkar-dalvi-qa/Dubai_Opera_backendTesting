@@ -42,21 +42,25 @@ export class CityService {
       modelWhereType: prisma.city,
     });
 
+    if (query.is_all === 'true' || query.is_all === true) {
+      where.is_active = true;
+    }
+
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-        id: true,
-        name: true,
-        country_id: true,
+          id: true,
+          name: true,
+          country_id: true,
 
-        country: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
+          country: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
           },
-        },
-      }
+        }
       : this.citySelectFields;
 
     const [cities, total] = await Promise.all([
@@ -187,9 +191,9 @@ export class CityService {
       created_at: cityData.created_at,
       updated_at: cityData.updated_at,
       country: cityData.country ? {
-        id: cityData.country.id,
-        name: cityData.country.name,
-        code: cityData.country.code,
+            id: cityData.country.id,
+            name: cityData.country.name,
+            code: cityData.country.code,
       } : null,
     };
 

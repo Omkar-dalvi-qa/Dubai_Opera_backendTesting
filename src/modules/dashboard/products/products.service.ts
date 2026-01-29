@@ -37,6 +37,10 @@ export class ProductService {
       modelWhereType: prisma.product,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
+
     // Handle business_unit_id from query parameter vs data scope
     const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
 

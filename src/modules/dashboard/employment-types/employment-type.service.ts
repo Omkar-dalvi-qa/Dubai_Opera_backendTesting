@@ -34,6 +34,10 @@ export class EmploymentTypeService {
       modelWhereType: prisma.employment_type,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
+
     const where = {
       ...queryWhere,
       is_deleted: false,

@@ -36,6 +36,10 @@ export class AttributeService {
       modelWhereType: prisma.attribute,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

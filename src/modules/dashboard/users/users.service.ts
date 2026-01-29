@@ -105,6 +105,10 @@ export class UsersService {
       modelWhereType: prisma.users,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      where.is_active = true;
+    }
+
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {

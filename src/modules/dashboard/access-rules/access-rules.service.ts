@@ -43,6 +43,10 @@ export class AccessRuleService {
       modelWhereType: prisma.access_rule as any,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false, // Only show non-deleted records by default

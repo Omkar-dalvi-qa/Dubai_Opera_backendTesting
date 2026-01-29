@@ -51,6 +51,10 @@ export class LocationService {
       modelWhereType: prisma.location,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.is_active = true;
+    }
+
     const where = {
       ...queryWhere,
       is_deleted: false,

@@ -29,6 +29,10 @@ export class TicketClassService {
       modelWhereType: prisma.ticket_class,
     });
 
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
+
     const where = {
       ...queryWhere,
       is_deleted: false,

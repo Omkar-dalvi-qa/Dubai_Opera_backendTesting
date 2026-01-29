@@ -61,6 +61,10 @@ export class AddonService {
       defaultSort: { key: 'sort_order', sortOrder: 'asc' },
       modelWhereType: prisma.addon,
     });
+    
+    if (is_all === true) {
+      queryWhere.is_active = true;
+    }
 
     const where: any = {
       ...queryWhere,
