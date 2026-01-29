@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { schedule_type, product_type } from '@prisma/client';
+import { schedule_type, product_type, schedule_Status } from '@prisma/client';
 import moment from 'moment';
 import { CellData, CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
 import crypto from 'crypto';
@@ -55,7 +55,7 @@ export class RoasterService {
         // For COURSE type, only include booked schedules
         {
           schedule_type: schedule_type.COURSE,
-          is_booked: true,
+          schedule_Status: schedule_Status.BOOKED,
         },
         // For other types, include all
         {
@@ -126,7 +126,7 @@ export class RoasterService {
             is_paid: schedule.is_paid || false,
           }
           : null,
-        is_booked: schedule.is_booked || false,
+        schedule_Status: schedule.schedule_Status,
       };
     });
 
@@ -237,7 +237,7 @@ export class RoasterService {
           customer_phone: null,
           is_paid: false,
           is_active: isActive,
-          is_booked: false,
+          schedule_Status: schedule_Status.SCHEDULED,
           is_deleted: false,
         };
       });
@@ -284,7 +284,7 @@ export class RoasterService {
           customer_phone: payload.phone || null,
           is_paid: payload.is_paid || false,
           is_active: true,
-          is_booked: false,
+          schedule_Status: schedule_Status.BOOKED,
           is_deleted: false,
         };
       });
@@ -436,7 +436,7 @@ export class RoasterService {
       customer_phone: oldSchedule.customer_phone,
       is_paid: oldSchedule.is_paid,
       is_active: oldSchedule.is_active,
-      is_booked: oldSchedule.is_booked,
+      schedule_Status: oldSchedule.schedule_Status,
       is_deleted: false,
     };
 

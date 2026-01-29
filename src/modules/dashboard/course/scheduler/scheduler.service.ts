@@ -6,7 +6,7 @@ import {
   MoveSchedulePayload,
   UpdateSchedulePayload,
 } from './scheduler.types';
-import { product_status, product_type } from '@prisma/client';
+import { product_status, product_type, schedule_Status } from '@prisma/client';
 import moment from 'moment';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -227,6 +227,7 @@ export class SchedulerService {
         is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
         is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
         is_deleted: false,
+        schedule_Status: schedule_Status.SCHEDULED,
       }));
     });
 
@@ -739,6 +740,7 @@ export class SchedulerService {
           is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
           is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
           is_deleted: false,
+          schedule_Status: schedule_Status.SCHEDULED,
         })),
       }),
     ]);

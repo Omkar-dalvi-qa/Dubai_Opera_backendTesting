@@ -1,3 +1,5 @@
+import { schedule_Status } from "@prisma/client";
+
 export interface CellData {
     date: string;
    
@@ -21,7 +23,7 @@ export interface CellData {
         customer_phone: string;
         is_paid: boolean;
     } | null,
-    is_booked: boolean;
+    schedule_Status: schedule_Status;
 }
 
 export interface CreateSchedulePayload {
