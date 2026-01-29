@@ -778,8 +778,14 @@ export class ProductService {
 
         const start = new Date(start_date);
         const end = new Date(end_date);
-        const dates = getDatesBetween(start, end);
-        const groupKey = `COURSE-FIXED-${newProduct.id}-${crypto.randomUUID()}`;
+        const allDates = getDatesBetween(start, end);
+        const dates =
+          days_of_week && days_of_week.length > 0
+            ? allDates.filter((d) =>
+                days_of_week.includes(moment(d).format('ddd').toUpperCase())
+              )
+            : allDates;
+
         const scheduleData: Array<{
           business_unit_id: number;
           instructor_id: number;
@@ -801,6 +807,7 @@ export class ProductService {
             if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
               continue;
             }
+            const groupKey = crypto.randomUUID();
             for (const date of dates) {
               scheduleData.push({
                 business_unit_id: business_unit_id,
@@ -1208,8 +1215,15 @@ export class ProductService {
 
           const start = new Date(payload.start_date);
           const end = new Date(payload.end_date);
-          const dates = getDatesBetween(start, end);
-          const groupKey = `COURSE-FIXED-${productId}-${crypto.randomUUID()}`;
+          const allDates = getDatesBetween(start, end);
+          const daysOfWeek = payload.days_of_week;
+          const dates =
+            daysOfWeek && daysOfWeek.length > 0
+              ? allDates.filter((d) =>
+                  daysOfWeek.includes(moment(d).format('ddd').toUpperCase())
+                )
+              : allDates;
+
           const scheduleData: Array<{
             business_unit_id: number;
             instructor_id: number;
@@ -1231,6 +1245,7 @@ export class ProductService {
               if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
                 continue;
               }
+              const groupKey = crypto.randomUUID();
               for (const date of dates) {
                 scheduleData.push({
                   business_unit_id: payload.business_unit_id,
