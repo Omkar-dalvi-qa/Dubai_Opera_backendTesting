@@ -150,7 +150,12 @@ export class RolesService {
             is_active: true,
           },
           include: {
-            business_unit: true,
+            business_unit: {
+              where: {
+                is_deleted: false,
+                is_active: true,
+              },
+            },
             role_menu_access: {
               where: {
                 is_deleted: false,
@@ -176,7 +181,9 @@ export class RolesService {
     }
 
     // Create an array of objects with business_unit name and permissions
-    const business_units = roleData.business_unit_role_mapper.map(mapper => {
+    const business_units = roleData.business_unit_role_mapper
+      .filter(mapper => mapper.business_unit)
+      .map(mapper => {
       const permissions = mapper.role_menu_access.map(access => ({
         menu_id: access.menu_id,
         menu_path: access.menu.path,
