@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { payment_status, product_type, reservation_status, TaxType, VenueType } from '@prisma/client';
+import { course_schedule_transaction_status, payment_status, product_type, reservation_status, schedule_Status, schedule_type, TaxType, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -21,7 +21,7 @@ const DAY_MAP: Record<string, number> = {
 const normalizeDays = (days: (string | number)[] = []) =>
   days.map(d => (typeof d === "string" ? DAY_MAP[d.toUpperCase()] : d)).filter(d => d !== undefined) as number[];
 
-const format = (m: moment.Moment) => m.format("YYYY-MM-DD");
+const format = (m: moment.Moment) => m.format("DD-MM-YYYY");
 
 const generateFixedDates = (
   start_date: string,
@@ -1539,6 +1539,11 @@ export class BookingService {
         business_unit_id,
       } = product;
 
+      if (!business_unit_id) {
+        console.error('Business unit not found');
+        continue;
+      }
+
       const productTimeSlot = item.schedule?.time_slots;
 
       const instructorIds = product.courseInstructors.map(instructor => instructor.instructor.id);
@@ -1579,6 +1584,66 @@ export class BookingService {
           total_days,
           allowedDays
         );
+      }
+
+      if (dates.length === 0) {
+        console.error('No dates found');
+        continue;
+      }
+
+      console.log('dates ====>', JSON.stringify(dates));
+
+      for (const date of dates) {
+        const existingSchedule = await prisma.course_schedule.findFirst({
+          where: {
+            course_id: product.id,
+            business_unit_id: business_unit_id,
+            time_slot_id: timeSlotRangeId,
+            date: {
+              gte: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
+              lt: moment(date, "DD-MM-YYYY").endOf("day").toDate(),
+            },
+            is_deleted: false,
+            is_active: true,
+            schedule_type: schedule_type.COURSE,
+          }
+        })
+
+        if (existingSchedule) {
+          await prisma.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: existingSchedule.id,
+              transaction_id: transactionId,
+              status: course_schedule_transaction_status.PENDING,
+            }
+          })
+
+          if (existingSchedule.schedule_Status !== schedule_Status.BOOKED) {
+            await prisma.course_schedule.update({
+              where: { id: existingSchedule.id },
+              data: { schedule_Status: schedule_Status.BOOKED }
+            })
+          }
+        } else {
+          const newSchedule = await prisma.course_schedule.create({
+            data: {
+              course_id: product.id,
+              business_unit_id: business_unit_id,
+              time_slot_id: timeSlotRangeId,
+              date: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
+              schedule_type: schedule_type.COURSE,
+              schedule_Status: schedule_Status.BOOKED,
+            }
+          })
+
+          await prisma.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: newSchedule.id,
+              transaction_id: transactionId,
+              status: course_schedule_transaction_status.PENDING,
+            }
+          })
+        }
       }
     }
 

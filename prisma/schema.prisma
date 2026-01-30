@@ -1849,8 +1849,8 @@ model course_schedule {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  instructor_id Int
-  instructor    users @relation(fields: [instructor_id], references: [id])
+  instructor_id Int?
+  instructor    users? @relation(fields: [instructor_id], references: [id])
 
   time_slot_id Int
   time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
@@ -1885,6 +1885,7 @@ model course_schedule {
 }
 
 enum course_schedule_transaction_status {
+  PENDING
   ATTENDED
   ABSENT
   CANCELLED

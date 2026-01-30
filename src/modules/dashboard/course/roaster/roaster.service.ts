@@ -11,11 +11,12 @@ export class RoasterService {
     businessUnitId: number,
     instructorIds: number[],
   ): Promise<CellData[]> {
+    // console.log('businessUnitId ====>', businessUnitId);  
     if (!businessUnitId) {
       throw new Error('business_unit_id is required');
     }
 
-    console.log('user ====>', user);
+    // console.log('user ====>', user);
 
     // If no instructors provided, fetch all instructors for the business unit
     let finalInstructorIds = user.is_instructor ? [user.id] : instructorIds;
@@ -40,13 +41,15 @@ export class RoasterService {
       }
     }
 
+    // console.log('finalInstructorIds ====>', finalInstructorIds);
+
     // Get today's date at start of day
     const today = moment().startOf('day').toDate();
 
     // Build where clause
     const whereClause: any = {
       business_unit_id: businessUnitId,
-      instructor_id: { in: finalInstructorIds },
+      // instructor_id: { in: finalInstructorIds },
       is_deleted: false,
       date: {
         gte: today,
@@ -96,15 +99,17 @@ export class RoasterService {
       ],
     });
 
+    console.log('schedules ====>', JSON.stringify(schedules, null, 2));
+
     // Transform to CellData format
     const cellData: CellData[] = schedules.map((schedule) => {
       return {
         date: moment(schedule.date).format('YYYY-MM-DD'),
         timeSlotId: schedule.time_slot_id,
-        instructor: {
-          id: schedule.instructor.id,
-          name: `${schedule.instructor.first_name} ${schedule.instructor.last_name}`,
-        },
+        instructor: schedule.instructor ? {
+            id: schedule.instructor.id,
+            name: `${schedule.instructor.first_name} ${schedule.instructor.last_name}`,
+          } : null,
         schedule_type: schedule.schedule_type as 'COURSE' | 'ROLE' | 'PRIVATE_SESSION',
         course: schedule.schedule_type === schedule_type.COURSE && schedule.course
           ? {
