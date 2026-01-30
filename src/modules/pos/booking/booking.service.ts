@@ -1,11 +1,67 @@
 import { prisma } from '@/config/prisma';
-import { payment_status, reservation_status, TaxType, VenueType } from '@prisma/client';
+import { payment_status, product_type, reservation_status, TaxType, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
+import moment from "moment";
+
+const DAY_MAP: Record<string, number> = {
+  MON: 1,
+  TUE: 2,
+  WED: 3,
+  THU: 4,
+  FRI: 5,
+  SAT: 6,
+  SUN: 7,
+};
+
+const normalizeDays = (days: (string | number)[] = []) =>
+  days.map(d => (typeof d === "string" ? DAY_MAP[d.toUpperCase()] : d)).filter(d => d !== undefined) as number[];
+
+const format = (m: moment.Moment) => m.format("YYYY-MM-DD");
+
+const generateFixedDates = (
+  start_date: string,
+  end_date: string,
+  allowedDays: number[]
+) => {
+  const dates: string[] = [];
+  const current = moment(start_date).startOf("day");
+  const end = moment(end_date).startOf("day");
+
+  while (current.isSameOrBefore(end)) {
+    if (allowedDays.includes(current.isoWeekday())) {
+      dates.push(format(current));
+    }
+    current.add(1, "day");
+  }
+
+  return dates;
+};
+
+const generateFlexibleDates = (
+  start_date: string,
+  total_days: number,
+  allowedDays: number[]
+) => {
+  const dates: string[] = [];
+  const current = moment(start_date).startOf("day");
+  let sessionCount = 0;
+
+  while (sessionCount < total_days) {
+    if (allowedDays.includes(current.isoWeekday())) {
+      dates.push(format(current));
+      sessionCount++;
+    }
+    current.add(1, "day");
+  }
+
+  return dates;
+};
+
 
 const getLeafVenue = (
   businessUnitId: number | null,
@@ -1175,7 +1231,7 @@ export class BookingService {
         expires_at: {
           set: new Date(
             existingReservation.created_at.getTime() +
-              (orgRecord.reservation_hold_duration_mins ?? 0) * 60000,
+            (orgRecord.reservation_hold_duration_mins ?? 0) * 60000,
           ),
         },
       },
@@ -1400,8 +1456,132 @@ export class BookingService {
 
     // Create booking record
     await this.createBookingRecord(transaction.id, reservationId);
+    await this.createCourseEnrollment(reservationId);
 
     return transaction;
+  }
+
+  async createCourseEnrollment(transactionId: number): Promise<void> {
+    // get all reservation items with product type as COURSE from transaction
+    const transaction = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
+      select: {
+        reservation: {
+          select: {
+            reservation_items: {
+              select: {
+                course_flexible_start_date: true,
+                quantity: true,
+                schedule: {
+                  select: {
+                    time_slots: true
+                  }
+                },
+                product: {
+                  select: {
+                    id: true,
+                    product_type: true,
+                    course_type: true,
+                    start_date: true,
+                    end_date: true,
+                    total_days: true,
+                    days_of_week: true,
+                    business_unit_id: true,
+                    max_capacity: true,
+                    courseInstructors: {
+                      select: {
+                        instructor: {
+                          select: {
+                            id: true,
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    })
+
+    if (!transaction || !transaction.reservation) {
+      console.error('Transaction or reservation not found');
+      return;
+    }
+
+    const reservation = transaction.reservation;
+    const reservationItems = reservation.reservation_items || [];
+
+    if (reservationItems.length === 0) {
+      console.error('Reservation has no items');
+      return;
+    }
+
+    const courseReservationItems = reservationItems.filter(item => item.product?.product_type === product_type.COURSE);
+
+    if (courseReservationItems.length === 0) {
+      console.error('Reservation has no course items');
+      return;
+    }
+
+    for (const item of courseReservationItems) {
+      const product = item.product;
+      if (!product) continue;
+
+      const {
+        course_type,
+        start_date,
+        end_date,
+        total_days,
+        days_of_week,
+        business_unit_id,
+      } = product;
+
+      const productTimeSlot = item.schedule?.time_slots;
+
+      const instructorIds = product.courseInstructors.map(instructor => instructor.instructor.id);
+
+      const productTimeSlotData = await prisma.product_time_slot.findFirst({
+        where: {
+          id: productTimeSlot,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          time_slot_range_id: true
+        }
+      })
+
+      if (!productTimeSlotData) {
+        console.error('Product time slot not found');
+        continue;
+      }
+
+      const timeSlotRangeId = productTimeSlotData.time_slot_range_id;
+
+      const allowedDays = normalizeDays(days_of_week);
+      let dates: string[] = [];
+
+      if (course_type === "FIXED" && start_date && end_date && allowedDays.length) {
+        dates = generateFixedDates(moment(start_date).format("YYYY-MM-DD"), moment(end_date).format("YYYY-MM-DD"), allowedDays);
+      }
+
+      if (
+        course_type === "FLEXIBLE" &&
+        item.course_flexible_start_date &&
+        total_days &&
+        allowedDays.length
+      ) {
+        dates = generateFlexibleDates(
+          moment(item.course_flexible_start_date).format("YYYY-MM-DD"),
+          total_days,
+          allowedDays
+        );
+      }
+    }
+
   }
 
   /**

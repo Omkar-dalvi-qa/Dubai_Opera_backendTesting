@@ -75,7 +75,6 @@ model currency {
   countries                 country[]
   posSessionOpeningBalances pos_session_balance[]
   tokens                    token[]
-  courseTransactions        course_transaction[]
 }
 
 model country {
@@ -640,7 +639,6 @@ model users {
   instructorWorkExperiences instructor_work_experience[]
   courseSchedules           course_schedule[]
   courseInstructors         course_instructor[]
-  courseTransactions        course_transaction[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1142,8 +1140,6 @@ model time_slot_range {
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
-  // courseInstructors           course_instructor[]
-  courseReservations          course_reservation[]
 }
 
 model time_slot_distribution_mapper {
@@ -1582,7 +1578,6 @@ model product {
   courseModules           course_module[]
   courseSchedules         course_schedule[]
   courseInstructors       course_instructor[]
-  courseReservations      course_reservation[]
 }
 
 model course_instructor {
@@ -1882,84 +1877,11 @@ model course_schedule {
 
   schedule_Status schedule_Status
 
-  is_active                        Boolean                              @default(true)
-  is_deleted                       Boolean                              @default(false)
-  created_at                       DateTime                             @default(now())
-  updated_at                       DateTime                             @updatedAt
-  courseScheduleTransactionMappers course_schedule_transaction_mapper[]
-}
-
-model course_reservation {
-  id Int @id @default(autoincrement())
-
-  course_id Int
-  course    product @relation(fields: [course_id], references: [id])
-
-  time_slot_id Int
-  time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
-
-  customer_id Int
-  customer    customer @relation(fields: [customer_id], references: [id])
-
-  // course data
-  flexible_start_date DateTime
-
-  expires_at DateTime
-
-  amount          Decimal @default(0) @db.Decimal(10, 2)
-  addon_amount    Decimal @default(0) @db.Decimal(10, 2)
-  sub_total       Decimal @default(0) @db.Decimal(10, 2)
-  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
-  discount_amount Decimal @default(0) @db.Decimal(10, 2)
-  grand_total     Decimal @default(0) @db.Decimal(10, 2)
-
-  is_active          Boolean              @default(true)
-  is_deleted         Boolean              @default(false)
-  created_at         DateTime             @default(now())
-  updated_at         DateTime             @updatedAt
-  courseTransactions course_transaction[]
-}
-
-model course_transaction {
-  id Int @id @default(autoincrement())
-
-  course_reservation_id Int
-  course_reservation    course_reservation @relation(fields: [course_reservation_id], references: [id])
-
-  user_id Int?
-  user    users? @relation(fields: [user_id], references: [id])
-
-  customer_id Int?
-  customer    customer? @relation(fields: [customer_id], references: [id])
-
-  payment_mode_id Int
-  payment_mode    payment_mode? @relation(fields: [payment_mode_id], references: [id])
-
-  terminal_id Int?
-  terminal    terminal? @relation(fields: [terminal_id], references: [id])
-
-  payment_status payment_status @default(INITIATED)
-
-  currency_id Int?
-  currency    currency? @relation(fields: [currency_id], references: [id])
-
-  amount          Decimal @default(0) @db.Decimal(10, 2)
-  addon_amount    Decimal @default(0) @db.Decimal(10, 2)
-  sub_total       Decimal @default(0) @db.Decimal(10, 2)
-  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
-  discount_amount Decimal @default(0) @db.Decimal(10, 2)
-  grand_total     Decimal @default(0) @db.Decimal(10, 2)
-
-  start_date   DateTime
-  end_date     DateTime
-  days_of_week String[]
-  total_days   Int
-
-  is_active                        Boolean                              @default(true)
-  is_deleted                       Boolean                              @default(false)
-  created_at                       DateTime                             @default(now())
-  updated_at                       DateTime                             @updatedAt
-  courseScheduleTransactionMappers course_schedule_transaction_mapper[]
+  is_active                        Boolean                           @default(true)
+  is_deleted                       Boolean                           @default(false)
+  created_at                       DateTime                          @default(now())
+  updated_at                       DateTime                          @updatedAt
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
 }
 
 enum course_schedule_transaction_status {
@@ -1969,13 +1891,19 @@ enum course_schedule_transaction_status {
   POSTPONED
 }
 
-model course_schedule_transaction_mapper {
+model course_schedule_customer_mapper {
   id                 Int             @id @default(autoincrement())
   course_schedule_id Int
   course_schedule    course_schedule @relation(fields: [course_schedule_id], references: [id])
 
-  course_transaction_id Int
-  course_transaction    course_transaction @relation(fields: [course_transaction_id], references: [id])
+  customer_id Int?
+  customer    customer? @relation(fields: [customer_id], references: [id])
+
+  transaction_id Int?
+  transaction    transaction_master? @relation(fields: [transaction_id], references: [id])
+
+  enrollment_id Int?
+  enrollment    course_enrollment? @relation(fields: [enrollment_id], references: [id])
 
   status course_schedule_transaction_status
 
@@ -1991,6 +1919,32 @@ model course_schedule_transaction_mapper {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+}
+
+enum course_enrollment_status {
+  PENDING
+  ENROLLED
+  CANCELLED
+}
+
+model course_enrollment {
+  id Int @id @default(autoincrement())
+
+  customer_id Int
+  customer    customer @relation(fields: [customer_id], references: [id])
+
+  transaction_id Int
+  transaction    transaction_master @relation(fields: [transaction_id], references: [id])
+
+  enrollment_status course_enrollment_status @default(PENDING)
+
+  meta Json?
+
+  is_active                     Boolean                           @default(true)
+  is_deleted                    Boolean                           @default(false)
+  created_at                    DateTime                          @default(now())
+  updated_at                    DateTime                          @updatedAt
+  courseScheduleCustomerMappers course_schedule_customer_mapper[]
 }
 
 model product_access_date_override {
@@ -2167,9 +2121,9 @@ model customer {
   voucherNotificationRecipients voucher_notification_recipients[]
   transactionMasters            transaction_master[]
 
-  loyaltyMembers     loyalty_member[]
-  courseReservations course_reservation[]
-  courseTransactions course_transaction[]
+  loyaltyMembers                   loyalty_member[]
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
+  courseEnrollments                course_enrollment[]
 }
 
 enum reservation_status {
@@ -2235,6 +2189,8 @@ model reservation_item {
   date       DateTime?
   start_time DateTime?
   end_time   DateTime?
+
+  course_flexible_start_date DateTime?
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
@@ -2521,7 +2477,6 @@ model payment_mode {
 
   payments           transaction_payment[]
   transactionMasters transaction_master[]
-  courseTransactions course_transaction[]
 }
 
 enum payment_status {
@@ -2576,7 +2531,9 @@ model transaction_master {
   print_jobs           print_job[]
   barcode_scan_links   barcode_scan_link[]
 
-  loyaltyPointLedgers loyalty_point_ledger[]
+  loyaltyPointLedgers              loyalty_point_ledger[]
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
+  courseEnrollments                course_enrollment[]
 }
 
 model transaction_payment {
@@ -2788,7 +2745,6 @@ model terminal {
   terminalCommands   terminal_commands[]
   tokens             token[]
   posSessions        pos_session[]
-  courseTransactions course_transaction[]
 }
 
 enum DeviceStatus {
