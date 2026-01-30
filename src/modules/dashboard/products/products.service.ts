@@ -752,84 +752,84 @@ export class ProductService {
       }
 
       // Create course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)
-      if (
-        product_type === 'COURSE' &&
-        course_type === 'FIXED' &&
-        business_unit_id &&
-        product_time_slots &&
-        product_time_slots.length > 0 &&
-        instructors &&
-        instructors.length > 0 &&
-        start_date &&
-        end_date
-      ) {
-        const [timeSlots, instructorUsers] = await Promise.all([
-          tx.time_slot_range.findMany({
-            where: { id: { in: product_time_slots }, is_deleted: false },
-            select: { id: true, start_time: true, end_time: true },
-          }),
-          tx.users.findMany({
-            where: { id: { in: instructors }, is_deleted: false },
-            select: { id: true, shift_start_time: true, shift_end_time: true },
-          }),
-        ]);
-        const slotMap = new Map(timeSlots.map(s => [s.id, s]));
-        const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
+      // if (
+      //   product_type === 'COURSE' &&
+      //   course_type === 'FIXED' &&
+      //   business_unit_id &&
+      //   product_time_slots &&
+      //   product_time_slots.length > 0 &&
+      //   instructors &&
+      //   instructors.length > 0 &&
+      //   start_date &&
+      //   end_date
+      // ) {
+      //   const [timeSlots, instructorUsers] = await Promise.all([
+      //     tx.time_slot_range.findMany({
+      //       where: { id: { in: product_time_slots }, is_deleted: false },
+      //       select: { id: true, start_time: true, end_time: true },
+      //     }),
+      //     tx.users.findMany({
+      //       where: { id: { in: instructors }, is_deleted: false },
+      //       select: { id: true, shift_start_time: true, shift_end_time: true },
+      //     }),
+      //   ]);
+      //   const slotMap = new Map(timeSlots.map(s => [s.id, s]));
+      //   const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
 
-        const start = new Date(start_date);
-        const end = new Date(end_date);
-        const allDates = getDatesBetween(start, end);
-        const dates =
-          days_of_week && days_of_week.length > 0
-            ? allDates.filter((d) =>
-                days_of_week.includes(moment(d).format('ddd').toUpperCase())
-              )
-            : allDates;
+      //   const start = new Date(start_date);
+      //   const end = new Date(end_date);
+      //   const allDates = getDatesBetween(start, end);
+      //   const dates =
+      //     days_of_week && days_of_week.length > 0
+      //       ? allDates.filter((d) =>
+      //           days_of_week.includes(moment(d).format('ddd').toUpperCase())
+      //         )
+      //       : allDates;
 
-        const scheduleData: Array<{
-          business_unit_id: number;
-          instructor_id: number;
-          time_slot_id: number;
-          date: Date;
-          schedule_type: typeof schedule_type.COURSE;
-          schedule_Status: typeof schedule_Status.SCHEDULED;
-          course_id: number;
-          group_identifier_key: string;
-          is_active: boolean;
-          is_deleted: boolean;
-        }> = [];
-        for (const timeSlotId of product_time_slots) {
-          const slot = slotMap.get(timeSlotId);
-          if (!slot) continue;
-          for (const instructorId of instructors) {
-            const instructor = instructorMap.get(instructorId);
-            if (!instructor) continue;
-            if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
-              continue;
-            }
-            const groupKey = crypto.randomUUID();
-            for (const date of dates) {
-              scheduleData.push({
-                business_unit_id: business_unit_id,
-                instructor_id: instructorId,
-                time_slot_id: timeSlotId,
-                date,
-                schedule_type: schedule_type.COURSE,
-                schedule_Status: schedule_Status.SCHEDULED,
-                course_id: newProduct.id,
-                group_identifier_key: groupKey,
-                is_active: true,
-                is_deleted: false,
-              });
-            }
-          }
-        }
-        if (scheduleData.length > 0) {
-          await tx.course_schedule.createMany({
-            data: scheduleData,
-          });
-        }
-      }
+      //   const scheduleData: Array<{
+      //     business_unit_id: number;
+      //     instructor_id: number;
+      //     time_slot_id: number;
+      //     date: Date;
+      //     schedule_type: typeof schedule_type.COURSE;
+      //     schedule_Status: typeof schedule_Status.SCHEDULED;
+      //     course_id: number;
+      //     group_identifier_key: string;
+      //     is_active: boolean;
+      //     is_deleted: boolean;
+      //   }> = [];
+      //   for (const timeSlotId of product_time_slots) {
+      //     const slot = slotMap.get(timeSlotId);
+      //     if (!slot) continue;
+      //     for (const instructorId of instructors) {
+      //       const instructor = instructorMap.get(instructorId);
+      //       if (!instructor) continue;
+      //       if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
+      //         continue;
+      //       }
+      //       const groupKey = crypto.randomUUID();
+      //       for (const date of dates) {
+      //         scheduleData.push({
+      //           business_unit_id: business_unit_id,
+      //           instructor_id: instructorId,
+      //           time_slot_id: timeSlotId,
+      //           date,
+      //           schedule_type: schedule_type.COURSE,
+      //           schedule_Status: schedule_Status.SCHEDULED,
+      //           course_id: newProduct.id,
+      //           group_identifier_key: groupKey,
+      //           is_active: true,
+      //           is_deleted: false,
+      //         });
+      //       }
+      //     }
+      //   }
+      //   if (scheduleData.length > 0) {
+      //     await tx.course_schedule.createMany({
+      //       data: scheduleData,
+      //     });
+      //   }
+      // }
 
       // Create course modules (only for COURSE products)
       if (product_type === 'COURSE' && course_modules && course_modules.length > 0) {
@@ -1180,106 +1180,106 @@ export class ProductService {
       }
 
       // When course_type is changed, mark course_schedule as is_deleted for all entries where status is not BOOKED
-      if (targetProductType === 'COURSE' && payload.course_type !== undefined) {
-        await tx.course_schedule.updateMany({
-          where: {
-            course_id: productId,
-            schedule_Status: { not: schedule_Status.BOOKED },
-          },
-          data: { is_deleted: true },
-        });
-      }
+      // if (targetProductType === 'COURSE' && payload.course_type !== undefined) {
+      //   await tx.course_schedule.updateMany({
+      //     where: {
+      //       course_id: productId,
+      //       schedule_Status: { not: schedule_Status.BOOKED },
+      //     },
+      //     data: { is_deleted: true },
+      //   });
+      // }
 
       // Create/refresh course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)
-      if (targetProductType === 'COURSE') {
-        const productTimeSlots = payload.product_time_slots;
-        const productInstructors = payload.instructors;
+      // if (targetProductType === 'COURSE') {
+      //   const productTimeSlots = payload.product_time_slots;
+      //   const productInstructors = payload.instructors;
 
-        if (
-          payload.course_type === 'FIXED' &&
-          payload.business_unit_id &&
-          payload.start_date &&
-          payload.end_date &&
-          productTimeSlots?.length &&
-          productTimeSlots.length > 0 &&
-          productInstructors?.length &&
-          productInstructors?.length > 0
-        ) {
-          const [timeSlots, instructorUsers] = await Promise.all([
-            tx.time_slot_range.findMany({
-              where: { id: { in: productTimeSlots }, is_deleted: false },
-              select: { id: true, start_time: true, end_time: true },
-            }),
-            tx.users.findMany({
-              where: { id: { in: productInstructors }, is_deleted: false },
-              select: { id: true, shift_start_time: true, shift_end_time: true },
-            }),
-          ]);
-          const slotMap = new Map(timeSlots.map(s => [s.id, s]));
-          const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
+      //   if (
+      //     payload.course_type === 'FIXED' &&
+      //     payload.business_unit_id &&
+      //     payload.start_date &&
+      //     payload.end_date &&
+      //     productTimeSlots?.length &&
+      //     productTimeSlots.length > 0 &&
+      //     productInstructors?.length &&
+      //     productInstructors?.length > 0
+      //   ) {
+      //     const [timeSlots, instructorUsers] = await Promise.all([
+      //       tx.time_slot_range.findMany({
+      //         where: { id: { in: productTimeSlots }, is_deleted: false },
+      //         select: { id: true, start_time: true, end_time: true },
+      //       }),
+      //       tx.users.findMany({
+      //         where: { id: { in: productInstructors }, is_deleted: false },
+      //         select: { id: true, shift_start_time: true, shift_end_time: true },
+      //       }),
+      //     ]);
+      //     const slotMap = new Map(timeSlots.map(s => [s.id, s]));
+      //     const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
 
-          // Mark existing course_schedule for this product as deleted
-          await tx.course_schedule.updateMany({
-            where: { course_id: productId },
-            data: { is_deleted: true },
-          });
+      //     // Mark existing course_schedule for this product as deleted
+      //     await tx.course_schedule.updateMany({
+      //       where: { course_id: productId },
+      //       data: { is_deleted: true },
+      //     });
 
-          const start = new Date(payload.start_date);
-          const end = new Date(payload.end_date);
-          const allDates = getDatesBetween(start, end);
-          const daysOfWeek = payload.days_of_week;
-          const dates =
-            daysOfWeek && daysOfWeek.length > 0
-              ? allDates.filter((d) =>
-                  daysOfWeek.includes(moment(d).format('ddd').toUpperCase())
-                )
-              : allDates;
+      //     const start = new Date(payload.start_date);
+      //     const end = new Date(payload.end_date);
+      //     const allDates = getDatesBetween(start, end);
+      //     const daysOfWeek = payload.days_of_week;
+      //     const dates =
+      //       daysOfWeek && daysOfWeek.length > 0
+      //         ? allDates.filter((d) =>
+      //             daysOfWeek.includes(moment(d).format('ddd').toUpperCase())
+      //           )
+      //         : allDates;
 
-          const scheduleData: Array<{
-            business_unit_id: number;
-            instructor_id: number;
-            time_slot_id: number;
-            date: Date;
-            schedule_type: typeof schedule_type.COURSE;
-            schedule_Status: typeof schedule_Status.SCHEDULED;
-            course_id: number;
-            group_identifier_key: string;
-            is_active: boolean;
-            is_deleted: boolean;
-          }> = [];
-          for (const timeSlotId of productTimeSlots) {
-            const slot = slotMap.get(timeSlotId);
-            if (!slot) continue;
-            for (const instructorId of productInstructors) {
-              const instructor = instructorMap.get(instructorId);
-              if (!instructor) continue;
-              if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
-                continue;
-              }
-              const groupKey = crypto.randomUUID();
-              for (const date of dates) {
-                scheduleData.push({
-                  business_unit_id: payload.business_unit_id,
-                  instructor_id: instructorId,
-                  time_slot_id: timeSlotId,
-                  date,
-                  schedule_type: schedule_type.COURSE,
-                  schedule_Status: schedule_Status.SCHEDULED,
-                  course_id: productId,
-                  group_identifier_key: groupKey,
-                  is_active: true,
-                  is_deleted: false,
-                });
-              }
-            }
-          }
-          if (scheduleData.length > 0) {
-            await tx.course_schedule.createMany({
-              data: scheduleData,
-            });
-          }
-        }
-      }
+      //     const scheduleData: Array<{
+      //       business_unit_id: number;
+      //       instructor_id: number;
+      //       time_slot_id: number;
+      //       date: Date;
+      //       schedule_type: typeof schedule_type.COURSE;
+      //       schedule_Status: typeof schedule_Status.SCHEDULED;
+      //       course_id: number;
+      //       group_identifier_key: string;
+      //       is_active: boolean;
+      //       is_deleted: boolean;
+      //     }> = [];
+      //     for (const timeSlotId of productTimeSlots) {
+      //       const slot = slotMap.get(timeSlotId);
+      //       if (!slot) continue;
+      //       for (const instructorId of productInstructors) {
+      //         const instructor = instructorMap.get(instructorId);
+      //         if (!instructor) continue;
+      //         if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
+      //           continue;
+      //         }
+      //         const groupKey = crypto.randomUUID();
+      //         for (const date of dates) {
+      //           scheduleData.push({
+      //             business_unit_id: payload.business_unit_id,
+      //             instructor_id: instructorId,
+      //             time_slot_id: timeSlotId,
+      //             date,
+      //             schedule_type: schedule_type.COURSE,
+      //             schedule_Status: schedule_Status.SCHEDULED,
+      //             course_id: productId,
+      //             group_identifier_key: groupKey,
+      //             is_active: true,
+      //             is_deleted: false,
+      //           });
+      //         }
+      //       }
+      //     }
+      //     if (scheduleData.length > 0) {
+      //       await tx.course_schedule.createMany({
+      //         data: scheduleData,
+      //       });
+      //     }
+      //   }
+      // }
 
       // Handle course modules (only for COURSE products)
       if (targetProductType === 'COURSE' && payload.course_modules !== undefined) {

@@ -72,28 +72,31 @@ export class AuthService {
     }
 
     let terminal_id: number | null = null;
-    if (user.is_pos_user) {
-      if (!terminal_code) {
-        throw new Error('This Terminal is not approved. Contact administrator');
-      }
-      const terminal = await prisma.terminal.findFirst({
-        where: {
-          code: terminal_code,
-          is_deleted: false,
-          status: terminal_status.APPROVED,
-          is_active: true,
-        },
-      });
-      if (!terminal) {
-        throw new Error('This Terminal is not approved. Contact administrator');
-      }
-      terminal_id = terminal.id;
-      const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
-      console.log('userDataScope ====>', userDataScope);
-      if (!userDataScope || userDataScope.business_unit.length === 0) {
-        throw new Error('User is not assigned to any business unit');
-      }
-    }
+    
+    // ------- DO NOT REMOVE THIS COMMENTED CODE -------
+
+    // if (user.is_pos_user) {
+    //   if (!terminal_code) {
+    //     throw new Error('This Terminal is not approved. Contact administrator');
+    //   }
+    //   const terminal = await prisma.terminal.findFirst({
+    //     where: {
+    //       code: terminal_code,
+    //       is_deleted: false,
+    //       status: terminal_status.APPROVED,
+    //       is_active: true,
+    //     },
+    //   });
+    //   if (!terminal) {
+    //     throw new Error('This Terminal is not approved. Contact administrator');
+    //   }
+    //   terminal_id = terminal.id;
+    //   const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
+    //   console.log('userDataScope ====>', userDataScope);
+    //   if (!userDataScope || userDataScope.business_unit.length === 0) {
+    //     throw new Error('User is not assigned to any business unit');
+    //   }
+    // }
 
     // Generate JWT token
     const secret = config.JWT.SECRET;
