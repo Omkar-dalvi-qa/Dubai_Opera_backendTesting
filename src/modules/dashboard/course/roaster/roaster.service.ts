@@ -18,9 +18,11 @@ export class RoasterService {
 
     // console.log('user ====>', user);
 
-    // If no instructors provided, fetch all instructors for the business unit
+    // If no instructors provided and user is not instructor, fetch all instructors for the business unit and also include unassigned (instructor_id null)
     let finalInstructorIds = user.is_instructor ? [user.id] : instructorIds;
-    if ((!instructorIds || instructorIds.length === 0) && !user.is_instructor) {
+    const includeUnassigned = (!instructorIds || instructorIds.length === 0) && !user.is_instructor;
+
+    if (includeUnassigned) {
       const instructors = await prisma.users.findMany({
         where: {
           business_unit_id: businessUnitId,
@@ -34,22 +36,21 @@ export class RoasterService {
       });
 
       finalInstructorIds = instructors.map(instructor => instructor.id);
-
-      // If no instructors found, return empty array
-      if (finalInstructorIds.length === 0) {
-        return [];
-      }
+      // Do not return early when no instructors found; we still want schedules where instructor_id is null
     }
-
-    // console.log('finalInstructorIds ====>', finalInstructorIds);
 
     // Get today's date at start of day
     const today = moment().startOf('day').toDate();
 
+    // When includeUnassigned, get schedules for finalInstructorIds OR instructor_id null; otherwise filter by finalInstructorIds only
+    const instructorCondition = includeUnassigned
+      ? { OR: [{ instructor_id: { in: finalInstructorIds } }, { instructor_id: null }] }
+      : { instructor_id: { in: finalInstructorIds } };
+
     // Build where clause
     const whereClause: any = {
       business_unit_id: businessUnitId,
-      // instructor_id: { in: finalInstructorIds },
+      ...instructorCondition,
       is_deleted: false,
       date: {
         gte: today,
@@ -316,8 +317,8 @@ export class RoasterService {
       new_date,
     } = payload;
 
-    // Validation
-    if (!business_unit_id || !old_date || !old_time_slot_id || !old_instructor_id || !scheduleType) {
+    // Validation (old_instructor_id can be 0 for unassigned)
+    if (!business_unit_id || !old_date || !old_time_slot_id || old_instructor_id == null || old_instructor_id === undefined || !scheduleType) {
       throw new Error('business_unit_id, old_date, old_time_slot_id, old_instructor_id, and schedule_type are required');
     }
 
@@ -338,20 +339,22 @@ export class RoasterService {
       throw new Error('Business unit not found');
     }
 
-    // Validate old instructor
-    const oldInstructor = await prisma.users.findFirst({
-      where: {
-        id: old_instructor_id,
-        business_unit_id,
-        is_deleted: false,
-        is_active: true,
-        is_instructor: true,
-      },
-      select: { id: true },
-    });
+    // Validate old instructor (skip when 0 = unassigned)
+    if (old_instructor_id !== 0) {
+      const oldInstructor = await prisma.users.findFirst({
+        where: {
+          id: old_instructor_id,
+          business_unit_id,
+          is_deleted: false,
+          is_active: true,
+          is_instructor: true,
+        },
+        select: { id: true },
+      });
 
-    if (!oldInstructor) {
-      throw new Error('Old instructor not found or not active');
+      if (!oldInstructor) {
+        throw new Error('Old instructor not found or not active');
+      }
     }
 
     // Validate new instructor
@@ -422,10 +425,10 @@ export class RoasterService {
       });
     }
 
-    // Build where clause to find the old schedule record(s)
+    // Build where clause to find the old schedule record(s) (old_instructor_id 0 = unassigned → instructor_id null)
     const whereClause: any = {
       business_unit_id,
-      instructor_id: old_instructor_id,
+      instructor_id: old_instructor_id === 0 ? null : old_instructor_id,
       time_slot_id: old_time_slot_id,
       date: oldDate,
       schedule_type: scheduleType === 'ROLE' ? schedule_type.ROLE : scheduleType === 'PRIVATE_SESSION' ? schedule_type.PRIVATE_SESSION : schedule_type.COURSE,
