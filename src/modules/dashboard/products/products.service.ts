@@ -1,6 +1,6 @@
 // import { Decimal } from '@prisma/client/runtime/client';
-import { schedule_Status, schedule_type } from '@prisma/client';
-import crypto from 'crypto';
+// import { schedule_Status, schedule_type } from '@prisma/client';
+// import crypto from 'crypto';
 import { prisma } from '../../../config/prisma';
 import {
   formatTimeToString,
@@ -13,35 +13,35 @@ import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import moment from 'moment';
+// import moment from 'moment';
 
 /** Returns all dates between start and end (inclusive), as start-of-day Date objects. */
-function getDatesBetween(start: Date, end: Date): Date[] {
-  const dates: Date[] = [];
-  const current = moment(start).startOf('day');
-  const endM = moment(end).startOf('day');
-  if (current.isAfter(endM)) return dates;
-  while (!current.isAfter(endM)) {
-    dates.push(current.toDate());
-    current.add(1, 'day');
-  }
-  return dates;
-}
+// function getDatesBetween(start: Date, end: Date): Date[] {
+//   const dates: Date[] = [];
+//   const current = moment(start).startOf('day');
+//   const endM = moment(end).startOf('day');
+//   if (current.isAfter(endM)) return dates;
+//   while (!current.isAfter(endM)) {
+//     dates.push(current.toDate());
+//     current.add(1, 'day');
+//   }
+//   return dates;
+// }
 
 /** Returns true if the time slot falls outside the instructor's shift hours (skip creating entry). */
-function isTimeSlotOutsideShift(
-  slotStart: Date,
-  slotEnd: Date,
-  shiftStart: Date | null,
-  shiftEnd: Date | null
-): boolean {
-  if (!shiftStart || !shiftEnd) return false;
-  const sStart = moment(slotStart).format('HH:mm');
-  const sEnd = moment(slotEnd).format('HH:mm');
-  const shStart = moment(shiftStart).format('HH:mm');
-  const shEnd = moment(shiftEnd).format('HH:mm');
-  return sStart < shStart || sEnd > shEnd;
-}
+// function isTimeSlotOutsideShift(
+//   slotStart: Date,
+//   slotEnd: Date,
+//   shiftStart: Date | null,
+//   shiftEnd: Date | null
+// ): boolean {
+//   if (!shiftStart || !shiftEnd) return false;
+//   const sStart = moment(slotStart).format('HH:mm');
+//   const sEnd = moment(slotEnd).format('HH:mm');
+//   const shStart = moment(shiftStart).format('HH:mm');
+//   const shEnd = moment(shiftEnd).format('HH:mm');
+//   return sStart < shStart || sEnd > shEnd;
+// }
 
 export class ProductService {
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
@@ -739,6 +739,58 @@ export class ProductService {
         });
       }
 
+      // Create schedule entries for COURSE: one row per (product_time_slot × product_price); skip if entry already exists for (product_id, time_slots, sale_channel_id)
+      if (
+        product_type === 'COURSE' &&
+        business_unit_id &&
+        product_time_slots &&
+        product_time_slots.length > 0 &&
+        product_prices &&
+        product_prices.length > 0
+      ) {
+        const [existingSchedules, createdTimeSlots, createdPrices] = await Promise.all([
+          tx.schedule.findMany({
+            where: { product_id: newProduct.id },
+            select: { time_slots: true, sale_channel_id: true },
+          }),
+          tx.product_time_slot.findMany({
+            where: { product_id: newProduct.id, is_deleted: false },
+            select: { id: true },
+          }),
+          tx.product_price.findMany({
+            where: { product_id: newProduct.id, is_deleted: false },
+            select: { id: true, sale_channel_id: true, price_card_id: true },
+          }),
+        ]);
+        const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
+          `${timeSlots}-${saleChannelId ?? 'n'}`;
+        const existingKeys = new Set(existingSchedules.map(r => scheduleKey(r.time_slots, r.sale_channel_id)));
+        const toCreate = [];
+        for (const pts of createdTimeSlots) {
+          for (const pp of createdPrices) {
+            const sc = pp.sale_channel_id ?? null;
+            const key = scheduleKey(pts.id, sc);
+            if (existingKeys.has(key)) continue;
+            existingKeys.add(key);
+            toCreate.push({
+              business_unit_id: business_unit_id,
+              sale_channel_id: sc,
+              product_id: newProduct.id,
+              date: new Date(),
+              days_of_week: 'MON',
+              time_slots: pts.id,
+              price_card_id: pp.price_card_id ?? null,
+              is_active: true,
+            });
+          }
+        }
+        if (toCreate.length > 0) {
+          await tx.schedule.createMany({
+            data: toCreate,
+          });
+        }
+      }
+
       // Create course instructors (only for COURSE products)
       if (product_type === 'COURSE' && instructors && instructors.length > 0) {
         await tx.course_instructor.createMany({
@@ -1129,6 +1181,80 @@ export class ProductService {
                 product_id: productId,
                 time_slot_range_id: tsr,
                 is_deleted: false,
+                is_active: true,
+              },
+            });
+          }
+        }
+      }
+
+      // Sync schedule for COURSE: keep existing (product_id, time_slots, sale_channel_id); create missing; set inactive if no longer in new set
+      if (
+        targetProductType === 'COURSE' &&
+        (payload.product_time_slots !== undefined || payload.product_prices !== undefined)
+      ) {
+        const businessUnitId = payload.business_unit_id ?? existingProduct.business_unit_id;
+        if (businessUnitId) {
+          const [existingSchedules, currentTimeSlots, currentPrices] = await Promise.all([
+            tx.schedule.findMany({
+              where: { product_id: productId },
+              select: { id: true, time_slots: true, sale_channel_id: true },
+            }),
+            tx.product_time_slot.findMany({
+              where: { product_id: productId, is_deleted: false },
+              select: { id: true },
+            }),
+            tx.product_price.findMany({
+              where: { product_id: productId, is_deleted: false },
+              select: { id: true, sale_channel_id: true, price_card_id: true },
+            }),
+          ]);
+          const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
+            `${timeSlots}-${saleChannelId ?? 'n'}`;
+          const newSetKeys = new Set<string>();
+          const newSetDetails = new Map<string, { time_slots: number; sale_channel_id: number | null; price_card_id: number | null }>();
+          for (const pts of currentTimeSlots) {
+            for (const pp of currentPrices) {
+              const sc = pp.sale_channel_id ?? null;
+              const key = scheduleKey(pts.id, sc);
+              newSetKeys.add(key);
+              newSetDetails.set(key, {
+                time_slots: pts.id,
+                sale_channel_id: sc,
+                price_card_id: pp.price_card_id ?? null,
+              });
+            }
+          }
+          const existingKeyToId = new Map<string, number>();
+          for (const row of existingSchedules) {
+            const key = scheduleKey(row.time_slots, row.sale_channel_id);
+            existingKeyToId.set(key, row.id);
+            if (!newSetKeys.has(key)) {
+              await tx.schedule.update({
+                where: { id: row.id },
+                data: { is_active: false },
+              });
+            }
+          }
+          for (const key of newSetKeys) {
+            const existingId = existingKeyToId.get(key);
+            if (existingId) {
+              await tx.schedule.update({
+                where: { id: existingId },
+                data: { is_active: true },
+              });
+              continue;
+            }
+            const d = newSetDetails.get(key)!;
+            await tx.schedule.create({
+              data: {
+                business_unit_id: businessUnitId,
+                sale_channel_id: d.sale_channel_id,
+                product_id: productId,
+                date: new Date(),
+                days_of_week: 'MON',
+                time_slots: d.time_slots,
+                price_card_id: d.price_card_id,
                 is_active: true,
               },
             });
