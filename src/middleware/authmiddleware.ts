@@ -71,6 +71,7 @@ export const verifyUserToken = async (
         role: { select: { id: true, name: true } },
         organization: { select: { id: true, name: true } },
         is_pos_user: true,
+        is_instructor: true,
       },
     });
 

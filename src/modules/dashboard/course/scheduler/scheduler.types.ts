@@ -66,9 +66,9 @@ interface CourseBlockCreate {
     type: "COURSE";
     course_id: number;      // selected course in dialog
     is_active: boolean;
-    start_date: string;     // "YYYY-MM-DD"
-    end_date: string;
-    days_of_week: number[]; // [1,3,5]
+    start_date?: string;     // "YYYY-MM-DD" - optional, will use course's start_date if not provided
+    end_date?: string;       // optional, will use course's end_date if not provided
+    days_of_week?: number[]; // optional, will generate all dates if not provided
 }
 
 interface RoleBlockCreate {
@@ -85,7 +85,6 @@ interface PrivateSessionBlockCreate {
     customer_name: string;
     email?: string;
     phone?: string;
-    price?: number;
     paid?: boolean;
     start_date: string;
     end_date: string;
@@ -107,7 +106,6 @@ export interface ScheduleBlockFromAPI {
     customer_name?: string | null;
     email?: string | null;
     phone?: string | null;
-    price?: number | null;
     paid?: boolean;
 }
 

@@ -14,6 +14,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/commonFunctions';
+import moment from 'moment';
 
 export class UsersService {
   userWithoutPassword = {
@@ -71,6 +72,8 @@ export class UsersService {
     sort_order_education: true,
     sort_order_certifications: true,
     sort_order_work_experience: true,
+    shift_start_time: true,
+    shift_end_time: true,
   };
 
   async getAllUsers(query: any, user: AuthenticatedRequest['user']) {
@@ -453,6 +456,17 @@ export class UsersService {
       }),
     ]);
 
+    // Helper function to convert DateTime to "HH:MM" format
+    const formatDateTimeToTime = (dateTime: Date | null | undefined): string | null => {
+      if (!dateTime) return null;
+      try {
+        const momentDate = moment(dateTime);
+        return momentDate.isValid() ? momentDate.format('HH:mm') : null;
+      } catch {
+        return null;
+      }
+    };
+
     const user = {
       ...userWithoutMaps,
       // Map camelCase to snake_case for frontend compatibility
@@ -473,6 +487,9 @@ export class UsersService {
       })),
       // Add instructor-related data
       instructor_business_unit_id: userData.business_unit_id,
+      // Convert DateTime to "HH:MM" format for shift times
+      shift_start_time: formatDateTimeToTime(userData.shift_start_time),
+      shift_end_time: formatDateTimeToTime(userData.shift_end_time),
       instructor_skills: instructorSkills,
       instructor_educations: instructorEducations,
       instructor_certifications: instructorCertifications,
@@ -535,6 +552,8 @@ export class UsersService {
       sort_order_education,
       sort_order_certifications,
       sort_order_work_experience,
+      shift_start_time,
+      shift_end_time,
     } = payload;
 
     if (password !== password_confirm) {
@@ -597,9 +616,48 @@ export class UsersService {
       createData.date_of_joining = date_of_joining ? new Date(date_of_joining) : null;
     }
 
+    // Helper function to convert "HH:MM" time string to DateTime
+    const convertTimeToDateTime = (timeString: string | null | undefined): Date | null => {
+      if (!timeString) return null;
+      try {
+        // If it's already a DateTime string, parse it with moment
+        if (timeString.includes('T') || timeString.includes(' ')) {
+          const parsed = moment(timeString);
+          return parsed.isValid() ? parsed.toDate() : null;
+        }
+        // If it's in "HH:MM" format, combine with today's date using moment
+        if (/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/.test(timeString)) {
+          const parts = timeString.split(':');
+          const hour = parts[0];
+          const minute = parts[1];
+          if (parts.length >= 2 && hour && minute) {
+            const today = moment().startOf('day');
+            const dateTime = today.hour(parseInt(hour, 10)).minute(parseInt(minute, 10)).second(0);
+            return dateTime.isValid() ? dateTime.toDate() : null;
+          }
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
     // Set instructor fields
-    if (instructor_business_unit_id !== undefined) {
-      createData.business_unit_id = instructor_business_unit_id || null;
+    if (is_instructor) {
+      if (instructor_business_unit_id !== undefined) {
+        createData.business_unit_id = instructor_business_unit_id || null;
+      }
+      if (shift_start_time !== undefined) {
+        createData.shift_start_time = convertTimeToDateTime(shift_start_time);
+      }
+      if (shift_end_time !== undefined) {
+        createData.shift_end_time = convertTimeToDateTime(shift_end_time);
+      }
+    } else {
+      // Clear instructor-specific fields if not an instructor
+      createData.business_unit_id = null;
+      createData.shift_start_time = null;
+      createData.shift_end_time = null;
     }
     if (phone !== undefined) {
       createData.phone = phone || null;
@@ -873,6 +931,8 @@ export class UsersService {
       sort_order_education,
       sort_order_certifications,
       sort_order_work_experience,
+      shift_start_time,
+      shift_end_time,
     } = payload;
 
     console.log('data_scope333', password, payload);
@@ -972,9 +1032,51 @@ export class UsersService {
       updateData.employment_typeId = employment_type_id || null;
     }
 
-    // Set instructor fields
-    if (instructor_business_unit_id !== undefined) {
-      updateData.business_unit_id = instructor_business_unit_id || null;
+    // Helper function to convert "HH:MM" time string to DateTime
+    const convertTimeToDateTime = (timeString: string | null | undefined): Date | null => {
+      if (!timeString) return null;
+      try {
+        // If it's already a DateTime string, parse it with moment
+        if (timeString.includes('T') || timeString.includes(' ')) {
+          const parsed = moment(timeString);
+          return parsed.isValid() ? parsed.toDate() : null;
+        }
+        // If it's in "HH:MM" format, combine with today's date using moment
+        if (/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/.test(timeString)) {
+          const parts = timeString.split(':');
+          const hour = parts[0];
+          const minute = parts[1];
+          if (parts.length >= 2 && hour && minute) {
+            const today = moment().startOf('day');
+            const dateTime = today.hour(parseInt(hour, 10)).minute(parseInt(minute, 10)).second(0);
+            return dateTime.isValid() ? dateTime.toDate() : null;
+          }
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    // Set instructor fields - only save business_unit_id, shift_start_time, shift_end_time when is_instructor is true
+    const targetIsInstructor = is_instructor !== undefined ? is_instructor : existingUser.is_instructor;
+    if (targetIsInstructor) {
+      if (instructor_business_unit_id !== undefined) {
+        updateData.business_unit_id = instructor_business_unit_id || null;
+      }
+      if (shift_start_time !== undefined) {
+        updateData.shift_start_time = convertTimeToDateTime(shift_start_time);
+      }
+      if (shift_end_time !== undefined) {
+        updateData.shift_end_time = convertTimeToDateTime(shift_end_time);
+      }
+    } else {
+      // Clear instructor-specific fields if not an instructor
+      if (is_instructor !== undefined) {
+        updateData.business_unit_id = null;
+        updateData.shift_start_time = null;
+        updateData.shift_end_time = null;
+      }
     }
     if (phone !== undefined) {
       updateData.phone = phone || null;

@@ -16,7 +16,7 @@ router.post('/update', verifyUserToken, schedulerController.updateSchedule);
 router.get('/business-units', verifyUserToken, schedulerController.getAllBusinessUnits);
 router.get('/courses/:business_unit_id', verifyUserToken, schedulerController.getAllCourses);
 router.get('/instructors/:business_unit_id', verifyUserToken, schedulerController.getAllInstructors);
-
+router.get('/time-slots/:business_unit_id', verifyUserToken, schedulerController.getTimeSlots);
 
 export default router;
 

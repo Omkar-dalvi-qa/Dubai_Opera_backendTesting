@@ -45,6 +45,20 @@ const dateOrNull = () =>
       'date.base': 'must be a valid date',
     });
 
+const timeStringOrNull = () =>
+  Joi.string()
+    .pattern(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/)
+    .allow(null, '')
+    .custom(value => {
+      if (value === '') {
+        return null;
+      }
+      return value;
+    })
+    .messages({
+      'string.pattern.base': 'must be a valid time in HH:MM format (e.g., 09:30)',
+    });
+
 const emailSchema = Joi.string()
   .email()
   .allow(null, '')
@@ -232,6 +246,8 @@ export const createUserBodySchema = Joi.object({
   sort_order_education: nullableNumberSchema.optional(),
   sort_order_certifications: nullableNumberSchema.optional(),
   sort_order_work_experience: nullableNumberSchema.optional(),
+  shift_start_time: timeStringOrNull().optional(),
+  shift_end_time: timeStringOrNull().optional(),
   // instructor-related arrays
   instructor_skills: Joi.array()
     .items(
@@ -396,6 +412,8 @@ export const updateUserBodySchema = Joi.object({
   sort_order_education: nullableNumberSchema.optional(),
   sort_order_certifications: nullableNumberSchema.optional(),
   sort_order_work_experience: nullableNumberSchema.optional(),
+  shift_start_time: timeStringOrNull().optional(),
+  shift_end_time: timeStringOrNull().optional(),
   // instructor-related arrays (with optional id for updates)
   instructor_skills: Joi.array()
     .items(

@@ -2,6 +2,7 @@ export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
+export type CourseType = 'FIXED' | 'FLEXIBLE';
 // export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type AccessRuleType =
@@ -62,32 +63,6 @@ export interface DistributionChannel {
   location_id: number | null;
   sub_location_id: number | null;
 }
-
-// export interface AccessRule {
-//   rule_type: AccessRuleType;
-//   priority?: number;
-//   is_blocking_rule?: boolean;
-//   is_stackable_rule?: boolean;
-//   valid_from?: string;
-//   valid_to?: string;
-//   valid_days_from_issue?: number;
-//   time_slot_range_id?: number;
-//   max_daily_usage?: number;
-//   max_hourly_usage?: number;
-//   max_total_usage?: number;
-//   date_overrides?: {
-//     date: string;
-//     max_daily_uses_override?: number;
-//     is_blocked?: boolean;
-//   }[];
-// }
-
-// export interface ProductCapacity {
-//   ticket_class_id: string;
-//   capacity: number;
-//   is_active?: boolean;
-// }
-
 export interface CreateProductPayload {
   name: string;
   description?: string | null;
@@ -106,6 +81,7 @@ export interface CreateProductPayload {
   // access_rules?: AccessRule[];
   // product_capacity?: ProductCapacity[];
   product_time_slots?: number[];
+  instructors?: number[];
   business_unit_id?: number | null;
   location_id?: number | null;
   sub_location_id?: number | null;
@@ -132,8 +108,9 @@ export interface CreateProductPayload {
   end_date?: Date | string;
   registration_start?: Date | string | null;
   registration_end?: Date | string | null;
-  duration_minutes?: number;
+  course_type?: CourseType;
   total_days?: number;
+  days_of_week?: string[];
   // Course modules (only when product_type is COURSE)
   course_modules?: CourseModulePayload[];
   isCopyMode?: boolean;
@@ -161,6 +138,7 @@ export interface UpdateProductPayload {
   location_id?: number | null;
   sub_location_id?: number | null;
   product_time_slots?: number[];
+  instructors?: number[];
   // COURSE-specific fields (only when product_type is COURSE)
   thumbnail_url?: string | null;
   min_age?: number | null;
@@ -184,8 +162,9 @@ export interface UpdateProductPayload {
   end_date?: Date | string;
   registration_start?: Date | string | null;
   registration_end?: Date | string | null;
-  duration_minutes?: number;
+  course_type?: CourseType;
   total_days?: number;
+  days_of_week?: string[];
   // Course modules (only when product_type is COURSE)
   course_modules?: (CourseModulePayload & { id?: number })[];
   isCopyMode?: boolean;
@@ -196,7 +175,6 @@ export interface CourseModulePayload {
   description?: string | null;
   content?: string | null;
   module_number: number;
-  duration_minutes?: number | null;
   learning_objectives?: string[];
   resources?: string[];
   sort_order?: number | null;

@@ -204,6 +204,12 @@ export const createProductBodySchema = Joi.object({
   // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  instructors: Joi.array().items(Joi.number().integer().positive()).min(0).optional().messages({
+    'number.base': 'instructor_id must be a number',
+    'number.integer': 'instructor_id must be an integer',
+    'number.positive': 'instructor_id must be positive',
+    'any.required': 'instructor_id is required',
+  }),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
@@ -273,7 +279,7 @@ export const createProductBodySchema = Joi.object({
   }),
   instructor_notes: stringOrNull().optional(),
   participant_notes: stringOrNull().optional(),
-  start_date: Joi.date().optional().messages({
+  start_date: Joi.date().allow(null).optional().messages({
     'date.base': 'start_date must be a valid date',
   }),
   end_date: Joi.date().allow(null).optional().messages({
@@ -285,16 +291,26 @@ export const createProductBodySchema = Joi.object({
   registration_end: Joi.date().allow(null).optional().messages({
     'date.base': 'registration_end must be a valid date',
   }),
-  duration_minutes: Joi.number().integer().min(1).optional().messages({
-    'number.base': 'duration_minutes must be a number',
-    'number.integer': 'duration_minutes must be an integer',
-    'number.min': 'duration_minutes must be at least 1',
+  course_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
+    'string.base': 'course_type must be a string',
+    'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
-  total_days: Joi.number().integer().min(1).default(1).optional().messages({
+  total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
     'number.min': 'total_days must be at least 1',
   }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
   // Course modules (only when product_type is COURSE)
   course_modules: Joi.array()
     .items(
@@ -310,11 +326,6 @@ export const createProductBodySchema = Joi.object({
           'number.integer': 'module_number must be an integer',
           'number.min': 'module_number must be at least 1',
           'any.required': 'module_number is required',
-        }),
-        duration_minutes: Joi.number().integer().min(0).allow(null).optional().messages({
-          'number.base': 'duration_minutes must be a number',
-          'number.integer': 'duration_minutes must be an integer',
-          'number.min': 'duration_minutes must be 0 or greater',
         }),
         learning_objectives: Joi.array().items(Joi.string()).optional().messages({
           'array.base': 'learning_objectives must be an array',
@@ -349,11 +360,61 @@ export const createProductBodySchema = Joi.object({
       } else if (!['ONLINE', 'IN_PERSON'].includes(value.format)) {
         errors.push('format must be one of: ONLINE, IN_PERSON');
       }
-      if (!value.start_date) {
-        errors.push('start_date is required when product_type is COURSE');
-      }
-      if (!value.duration_minutes) {
-        errors.push('duration_minutes is required when product_type is COURSE');
+      if (!value.course_type) {
+        errors.push('course_type is required when product_type is COURSE');
+      } else if (!['FIXED', 'FLEXIBLE'].includes(value.course_type)) {
+        errors.push('course_type must be one of: FIXED, FLEXIBLE');
+      } else {
+        // Validate based on course_type
+        if (value.course_type === 'FIXED') {
+          if (!value.start_date) {
+            errors.push('start_date is required when course_type is FIXED');
+          }
+          if (!value.end_date) {
+            errors.push('end_date is required when course_type is FIXED');
+          }
+          if (!value.registration_start) {
+            errors.push('registration_start is required when course_type is FIXED');
+          }
+          if (!value.registration_end) {
+            errors.push('registration_end is required when course_type is FIXED');
+          }
+          // Validate date order for FIXED courses
+          if (value.start_date && value.end_date && value.registration_start && value.registration_end) {
+            const startDate = new Date(value.start_date);
+            const endDate = new Date(value.end_date);
+            const regStart = new Date(value.registration_start);
+            const regEnd = new Date(value.registration_end);
+
+            if (regStart >= startDate) {
+              errors.push('registration_start must be before start_date');
+            }
+            if (startDate >= endDate) {
+              errors.push('start_date must be before end_date');
+            }
+            if (regEnd >= endDate) {
+              errors.push('registration_end must be before end_date');
+            }
+            if (regStart >= regEnd) {
+              errors.push('registration_start must be before registration_end');
+            }
+          }
+        } else if (value.course_type === 'FLEXIBLE') {
+          if (!value.total_days || value.total_days < 1) {
+            errors.push('total_days is required and must be at least 1 when course_type is FLEXIBLE');
+          }
+          if (!value.registration_start) {
+            errors.push('registration_start is required when course_type is FLEXIBLE');
+          }
+          // registration_end is optional for FLEXIBLE courses
+          if (value.registration_start && value.registration_end) {
+            const regStart = new Date(value.registration_start);
+            const regEnd = new Date(value.registration_end);
+            if (regStart >= regEnd) {
+              errors.push('registration_start must be before registration_end');
+            }
+          }
+        }
       }
       if (errors.length > 0) {
         return helpers.error('any.custom', { message: errors.join(', ') });
@@ -404,6 +465,12 @@ export const updateProductBodySchema = Joi.object({
   // access_rules: Joi.array().items(accessRuleSchema).min(0).optional(),
   // product_capacity: Joi.array().items(productCapacitySchema).min(0).optional(),
   product_time_slots: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  instructors: Joi.array().items(Joi.number().integer().positive()).min(0).optional().messages({
+    'number.base': 'instructor_id must be a number',
+    'number.integer': 'instructor_id must be an integer',
+    'number.positive': 'instructor_id must be positive',
+    'any.required': 'instructor_id is required',
+  }),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
@@ -473,7 +540,7 @@ export const updateProductBodySchema = Joi.object({
   }),
   instructor_notes: stringOrNull().optional(),
   participant_notes: stringOrNull().optional(),
-  start_date: Joi.date().optional().messages({
+  start_date: Joi.date().allow(null).optional().messages({
     'date.base': 'start_date must be a valid date',
   }),
   end_date: Joi.date().allow(null).optional().messages({
@@ -485,16 +552,26 @@ export const updateProductBodySchema = Joi.object({
   registration_end: Joi.date().allow(null).optional().messages({
     'date.base': 'registration_end must be a valid date',
   }),
-  duration_minutes: Joi.number().integer().min(1).optional().messages({
-    'number.base': 'duration_minutes must be a number',
-    'number.integer': 'duration_minutes must be an integer',
-    'number.min': 'duration_minutes must be at least 1',
+  course_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
+    'string.base': 'course_type must be a string',
+    'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
-  total_days: Joi.number().integer().min(1).optional().messages({
+  total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
     'number.min': 'total_days must be at least 1',
   }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
   // Course modules (only when product_type is COURSE)
   course_modules: Joi.array()
     .items(
@@ -513,11 +590,6 @@ export const updateProductBodySchema = Joi.object({
           'number.base': 'module_number must be a number',
           'number.integer': 'module_number must be an integer',
           'number.min': 'module_number must be at least 1',
-        }),
-        duration_minutes: Joi.number().integer().min(0).allow(null).optional().messages({
-          'number.base': 'duration_minutes must be a number',
-          'number.integer': 'duration_minutes must be an integer',
-          'number.min': 'duration_minutes must be 0 or greater',
         }),
         learning_objectives: Joi.array().items(Joi.string()).optional().messages({
           'array.base': 'learning_objectives must be an array',
