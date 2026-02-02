@@ -153,6 +153,19 @@ const menuSeed: MenuGroup[] = [
             },
           },
           {
+            key: '/categories',
+            label: 'Categories',
+            icon: 'Folder',
+            sort_order: 1,
+            permissions: {
+              is_allowed: true,
+              read: true,
+              create: true,
+              update: true,
+              delete: true,
+            },
+          },
+          {
             key: '/addons',
             label: 'Addons',
             icon: 'PlusCircle',
@@ -170,6 +183,54 @@ const menuSeed: MenuGroup[] = [
             label: 'Attributes',
             icon: 'Tag',
             sort_order: 4,
+            permissions: {
+              is_allowed: true,
+              read: true,
+              create: true,
+              update: true,
+              delete: true,
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Courses',
+    description: '',
+    sort_order: 2,
+    menus: [
+      {
+        key: '/courses',
+        label: 'Courses',
+        icon: 'Building2',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+        children: [
+          {
+            key: '/course-scheduler',
+            label: 'Course Scheduler',
+            icon: 'Building2',
+            sort_order: 1,
+            permissions: {
+              is_allowed: true,
+              read: true,
+              create: true,
+              update: true,
+              delete: true,
+            },
+          },
+          {
+            key: '/roaster',
+            label: 'Roaster',
+            icon: 'Building2',
+            sort_order: 2,
             permissions: {
               is_allowed: true,
               read: true,
