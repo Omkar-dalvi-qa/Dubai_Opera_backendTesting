@@ -46,6 +46,10 @@ export class VoucherPromotionService {
       modelWhereType: prisma.voucher,
     });
 
+    if (params.is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

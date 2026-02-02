@@ -68,6 +68,10 @@ export class ProductService {
       modelWhereType: prisma.product,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.AND.push({ is_active: true });
+    }
+
     // Handle business_unit_id from query parameter vs data scope
     const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
 
@@ -1177,6 +1181,17 @@ export class ProductService {
             }
           }
         }
+      }
+
+      // When course_type is changed, mark course_schedule as is_deleted for all entries where status is not BOOKED
+      if (targetProductType === 'COURSE' && payload.course_type !== undefined) {
+        await tx.course_schedule.updateMany({
+          where: {
+            course_id: productId,
+            schedule_Status: { not: schedule_Status.BOOKED },
+          },
+          data: { is_deleted: true },
+        });
       }
 
       // Create/refresh course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)

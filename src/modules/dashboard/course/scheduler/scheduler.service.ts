@@ -121,28 +121,6 @@ export class SchedulerService {
       }
     }
 
-    // const uniqueTimeSlotIds = Array.from(new Set(cells.map(cell => cell.time_slot_id)));
-
-    // Verify that the course has all the selected time slots configured in product_time_slot
-    // const courseTimeSlots = await prisma.product_time_slot.findMany({
-    //   where: {
-    //     id: { in: uniqueTimeSlotIds },
-    //     product_id: course_id,
-    //     is_deleted: false,
-    //     is_active: true,
-    //   },
-    //   select: { id: true },
-    // });
-
-    // if (scheduleType === 'COURSE' && courseTimeSlots.length !== uniqueTimeSlotIds.length) {
-    //   const missingTimeSlotIds = uniqueTimeSlotIds.filter(
-    //     tsId => !courseTimeSlots.some(cts => cts.id === tsId)
-    //   );
-    //   throw new Error(
-    //     `The course does not have the following time slots configured in course_time_slot: ${missingTimeSlotIds.join(', ')}`
-    //   );
-    // }
-
     const uniqueInstructorIds = Array.from(new Set(cells.map(cell => cell.instructor_id)));
     const instructors = await prisma.users.findMany({
       where: {
@@ -227,7 +205,7 @@ export class SchedulerService {
         is_paid: scheduleType === 'PRIVATE_SESSION' ? (block as any).paid ?? false : false,
         is_active: scheduleType === 'PRIVATE_SESSION' ? true : (block as any).is_active ?? true,
         is_deleted: false,
-        schedule_Status: schedule_Status.SCHEDULED,
+        schedule_Status: scheduleType === 'COURSE' ? schedule_Status.SCHEDULED : schedule_Status.BOOKED,
       }));
     });
 

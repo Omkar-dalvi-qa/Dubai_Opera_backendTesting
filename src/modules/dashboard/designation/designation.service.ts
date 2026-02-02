@@ -33,6 +33,10 @@ export class DesignationService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.designation,
     });
+    
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.AND.push({ is_active: true });
+    }
 
     const where = {
       ...queryWhere,

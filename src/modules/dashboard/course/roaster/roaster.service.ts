@@ -386,6 +386,37 @@ export class RoasterService {
       throw new Error('Invalid date format. Expected YYYY-MM-DD');
     }
 
+    // Check if target slot (new_date, new_time_slot_id) already has ROLE entry for new_instructor_id
+    const existingRoleAtTarget = await prisma.course_schedule.findMany({
+      where: {
+        business_unit_id,
+        instructor_id: new_instructor_id,
+        time_slot_id: new_time_slot_id,
+        date: newDate,
+        schedule_type: schedule_type.ROLE,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (existingRoleAtTarget.length > 0 && !payload.confirm_overwrite) {
+      return {
+        requires_confirmation: true,
+        conflict: {
+          message: 'The target slot already has a ROLE assignment for this instructor.',
+          count: existingRoleAtTarget.length,
+        },
+      };
+    }
+
+    // If user confirmed, mark existing ROLE entries at target slot as deleted before reassigning
+    if (existingRoleAtTarget.length > 0 && payload.confirm_overwrite) {
+      await prisma.course_schedule.updateMany({
+        where: { id: { in: existingRoleAtTarget.map((s) => s.id) } },
+        data: { is_deleted: true },
+      });
+    }
+
     // Build where clause to find the old schedule record(s)
     const whereClause: any = {
       business_unit_id,
@@ -407,6 +438,31 @@ export class RoasterService {
 
     // Get the first schedule to copy its properties
     const oldSchedule = oldSchedules[0];
+
+    // Block reassigning a booked COURSE/PRIVATE_SESSION to a target that already has another booked COURSE/PRIVATE_SESSION for the same instructor
+    const isBookedCourseOrPrivate =
+      (oldSchedule.schedule_type === schedule_type.COURSE || oldSchedule.schedule_type === schedule_type.PRIVATE_SESSION) 
+
+    if (isBookedCourseOrPrivate) {
+      const existingBookedAtTarget = await prisma.course_schedule.findMany({
+        where: {
+          business_unit_id,
+          instructor_id: new_instructor_id,
+          time_slot_id: new_time_slot_id,
+          date: newDate,
+          schedule_type: { in: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
+          schedule_Status: schedule_Status.BOOKED,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      if (existingBookedAtTarget.length > 0) {
+        throw new Error(
+          'Cannot reassign: the target slot already has a booked course or private session for this instructor.',
+        );
+      }
+    }
 
     // Mark old records as deleted
     await prisma.course_schedule.updateMany({

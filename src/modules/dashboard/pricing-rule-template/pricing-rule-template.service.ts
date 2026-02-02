@@ -16,7 +16,7 @@ export class PricingRuleTemplateService {
     params: GetAllPricingRuleTemplatesParams,
     user: AuthenticatedRequest['user'],
   ) {
-    const { page, limit, search, sort, is_all, business_unit_id } = params;
+    const { page, limit, search, sort, is_all } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -40,33 +40,25 @@ export class PricingRuleTemplateService {
       modelWhereType: prisma.pricing_rule_template,
     });
 
-    console.log('hit===>1');
+    if (is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
 
     const { business_unit, location, sub_location } = user.data_scope;
+
+    // Handle business_unit_id from query parameter vs data scope
+    const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
 
     const where: any = {
       ...queryWhere,
       is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope)
-        ? {
-            business_unit_id: business_unit_id || business_unit,
-          }
-        : isLocationUser(user.data_scope)
-          ? {
-              business_unit: {
-                location_id: location,
-              },
-            }
-          : isSubLocationUser(user.data_scope)
-            ? {
-                business_unit: {
-                  location: {
-                    sub_location_id: sub_location,
-                  },
-                },
-              }
-            : {}),
-      ...(business_unit_id ? { business_unit_id } : {}),
+      // Apply data scope business_unit_id filter only if no business_unit_id specified in query
+      // If business_unit_id is specified in query, it takes precedence over data scope
+      ...(isBusinessUnitUser(user.data_scope) && !hasBusinessUnitIdInQuery
+        ? { business_unit_id: { in: business_unit } }
+        : {}),
+      ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
+      ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
     console.log('hit===>2');
 

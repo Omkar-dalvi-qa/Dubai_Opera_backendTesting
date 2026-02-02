@@ -27,6 +27,10 @@ export class ImageSetService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.image_set,
     });
+    
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
 
     const whereClause = {
       ...where,

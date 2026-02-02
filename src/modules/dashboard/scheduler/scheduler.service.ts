@@ -1520,11 +1520,15 @@ export class SchedulerService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + 180);
+
     const schedules = await prisma.schedule.findMany({
       where: {
         business_unit_id: businessUnitId,
         date: {
           gte: today,
+          lte: endDate,
         },
       },
       select: {

@@ -37,6 +37,10 @@ export class SupportTicketService {
             modelWhereType: prisma.support_tickets,
         });
 
+        if (query.is_all === true || query.is_all === 'true') {
+            where.AND.push({ is_active: true });
+        }
+
         const selectFields = is_limited
             ? {
                 id: true,

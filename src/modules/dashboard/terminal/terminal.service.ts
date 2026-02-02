@@ -44,6 +44,10 @@ export class TerminalService {
       modelWhereType: prisma.terminal,
     });
 
+    if (query.is_all === true || query.is_all === 'true') {
+      queryWhere.AND.push({ is_active: true });
+    }
+
     const { business_unit, location, sub_location } = user.data_scope;
 
     const where = {

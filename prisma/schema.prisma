@@ -2208,8 +2208,9 @@ model booking_record {
   id Int @id @default(autoincrement())
 
   // Source references
-  reservation_id Int
-  transaction_id Int?
+  reservation_id      Int
+  reservation_item_id Int
+  transaction_id      Int?
 
   // Organization hierarchy
   organization_id    Int
@@ -2237,44 +2238,47 @@ model booking_record {
   terminal_code String?
   terminal_type String?
 
-  // Product information (arrays for multiple products)
-  product_ids        Int[]
-  product_names      String[]
-  product_skus       String[]
-  product_types      String[]
-  product_categories String[]
+  // Product information
+  product_id        Int
+  product_name      String
+  product_sku       String?
+  product_type      String?
+  product_category  String?
+  product_business_unit_id Int?
+  product_business_unit_name String?
+  product_location_id Int?
+  product_location_name String?
+  product_sub_location_id Int?
+  product_sub_location_name String?
+  quantity          Int
 
-  // Schedule information (arrays)
-  schedule_ids          Int[]
-  schedule_dates        DateTime[]
-  schedule_days_of_week String[]
-  schedule_start_times  DateTime[]
-  schedule_end_times    DateTime[]
+  // Schedule information
+  schedule_id        Int?
+  schedule_date      DateTime?
+  schedule_day       String?
+  schedule_start     DateTime?
+  schedule_end       DateTime?
 
-  // Ticket class and type information (arrays)
-  ticket_class_ids   Int[]
-  ticket_class_names String[]
-  ticket_type_ids    Int[]
-  ticket_type_names  String[]
+  // Ticket class and type information
+  ticket_class_id   Int?
+  ticket_class_name String?
+  ticket_type_id    Int?
+  ticket_type_name  String?
+
 
   // Seat information (arrays - if applicable)
-  seat_ids     Int[]
-  seat_names   String[]
-  seat_numbers String[]
+  seat_id     Int?
+  seat_name   String?
+  seat_number String?
+
 
   // Pricing information
-  sub_total       Decimal @default(0) @db.Decimal(10, 2)
+  unit_price        Decimal @db.Decimal(10, 2)
+  sub_total         Decimal @default(0) @db.Decimal(10, 2)
   tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
   addon_amount    Decimal @default(0) @db.Decimal(10, 2)
-  grand_total     Decimal @default(0) @db.Decimal(10, 2)
-
-  // Item-level pricing (arrays)
-  item_quantities    Int[]
-  item_unit_prices   Decimal[] @db.Decimal(10, 2)
-  item_total_prices  Decimal[] @db.Decimal(10, 2)
-  item_addon_amounts Decimal[] @db.Decimal(10, 2)
-  item_tax_amounts   Decimal[] @db.Decimal(10, 2)
+  total_price     Decimal @db.Decimal(10, 2)
 
   // Addon information (arrays)
   addon_ids          Int[]
@@ -2300,6 +2304,7 @@ model booking_record {
   payment_amounts                 Decimal[] @db.Decimal(10, 2)
   payment_gateway_names           String[]
   payment_gateway_transaction_ids String[]
+  payment_notes                   String?
 
   // Currency information
   currency_id     Int?
@@ -2341,10 +2346,6 @@ model booking_record {
   booking_status     String? // CONVERTED, CANCELLED, etc.
   is_tax_exclusive   Boolean @default(false)
 
-  // Quantity totals
-  total_quantity Int @default(0)
-  total_tickets  Int @default(0)
-
   // Metadata
   meta Json?
 
@@ -2380,6 +2381,11 @@ model print_format_builder {
   // Optional scoping for layout
   business_unit_id Int?
 
+  font_family       String?
+  format_type       String
+  paper_size        String
+  paper_width       Int
+  paper_height      Int
   html_content String?  @db.Text
   pdf_content  String?  @db.Text
   sdk_content  String?  @db.Text

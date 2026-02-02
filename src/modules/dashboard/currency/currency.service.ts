@@ -25,6 +25,10 @@ export class CurrencyService {
       modelWhereType: prisma.currency,
     });
 
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
+
     const whereClause = {
       ...where,
       is_deleted: false,

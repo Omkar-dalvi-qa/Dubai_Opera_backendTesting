@@ -9,6 +9,11 @@ export const createPrintFormatBuilderBodySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
+  font_family: Joi.string().optional().allow(null),
+  paper_size: Joi.string().optional().allow(null),
+  paper_width: Joi.number().optional().allow(null),
+  paper_height: Joi.number().optional().allow(null),
+  format_type: Joi.string().optional().allow(null),
   html_content: Joi.string().optional().allow(null),
   pdf_content: Joi.string().optional().allow(null),
   sdk_content: Joi.string().optional().allow(null),
@@ -23,6 +28,11 @@ export const updatePrintFormatBuilderBodySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'business_unit_id must be a number',
   }),
+  font_family: Joi.string().optional().allow(null),
+  paper_size: Joi.string().optional().allow(null),
+  paper_width: Joi.number().optional().allow(null),
+  paper_height: Joi.number().optional().allow(null),
+  format_type: Joi.string().optional().allow(null),
   html_content: Joi.string().optional().allow(null),
   pdf_content: Joi.string().optional().allow(null),
   sdk_content: Joi.string().optional().allow(null),
@@ -42,6 +52,7 @@ export const printFormatBuilderIdParamsSchema = Joi.object({
     'number.positive': 'id must be positive',
     'any.required': 'id is required',
   }),
+
 }).options({ abortEarly: false });
 
 export const getAllPrintFormatBuildersQuerySchema = Joi.object({

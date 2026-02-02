@@ -1,10 +1,10 @@
 import { prisma } from '../../src/config/prisma';
 
 export async function seedOrganization(
-  country_id: number,
-  city_id: number,
-  currency_id: number,
-  timezone_id: number,
+  country_id?: number,
+  city_id?: number,
+  currency_id?: number,
+  timezone_id?: number,
 ): Promise<number> {
   console.log('🏢 Seeding organization...');
 
