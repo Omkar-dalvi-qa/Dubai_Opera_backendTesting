@@ -61,6 +61,14 @@ const other_users = [
   },
 ];
 
+const dubai_ice_rink_instructors = [
+  { username: 'ice_john', first_name: 'John', last_name: 'Doe', email: 'john@dubaiicerink.com' },
+  { username: 'ice_jane', first_name: 'Jane', last_name: 'Lee', email: 'jane@dubaiicerink.com' },
+  { username: 'ice_ali', first_name: 'Ali', last_name: 'Khan', email: 'ali@dubaiicerink.com' },
+  { username: 'ice_sara', first_name: 'Sara', last_name: 'Ali', email: 'sara@dubaiicerink.com' },
+  { username: 'ice_mike', first_name: 'Mike', last_name: 'Ray', email: 'mike@dubaiicerink.com' },
+];
+
 export async function seedUser(organization_id: number, role_id: number): Promise<void> {
   console.log('👤 Seeding Super Admin user...');
 
@@ -118,6 +126,47 @@ export async function seedUser(organization_id: number, role_id: number): Promis
         password_hash: await bcrypt.hash('Super@123', 10),
         organization_id,
         role_id,
+      },
+    });
+  }
+}
+
+export async function seedInstructors(
+  organization_id: number,
+  role_id: number,
+): Promise<void> {
+  const businessUnit = await prisma.business_unit.findFirst({
+    where: { code: 'ICE-RNK', organization_id, is_deleted: false },
+    select: { id: true },
+  });
+  if (!businessUnit) return;
+  const hashedPassword = await bcrypt.hash('Super@123', 10);
+  for (const user of dubai_ice_rink_instructors) {
+    await prisma.users.upsert({
+      where: {
+        username_organization_id_is_deleted: {
+          username: user.username,
+          organization_id,
+          is_deleted: false,
+        },
+      },
+      update: {
+        ...user,
+        password_hash: hashedPassword,
+        organization_id,
+        role_id,
+        is_active: true,
+        is_instructor: true,
+        business_unit_id: businessUnit.id,
+      },
+      create: {
+        ...user,
+        password_hash: hashedPassword,
+        organization_id,
+        role_id,
+        is_active: true,
+        is_instructor: true,
+        business_unit_id: businessUnit.id,
       },
     });
   }
