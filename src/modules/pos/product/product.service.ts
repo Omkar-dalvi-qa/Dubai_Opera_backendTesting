@@ -59,8 +59,14 @@ export class ProductService {
       WHERE
         s.is_active = true
         
-        AND s.date >= ${formatted}::date
+       AND (
+      p.product_type = 'COURSE'
+      OR s.date >= ${formatted}::date
+    )
+
     `;
+
+    // AND s.date >= ${formatted}::date
 
     // AND s.business_unit_id = ${business_unit_id}
 
@@ -215,21 +221,21 @@ export class ProductService {
         OR: [
           subLocIds.size
             ? {
-                venue_type: 'SUB_LOCATION',
-                sub_location_id: { in: Array.from(subLocIds) },
-              }
+              venue_type: 'SUB_LOCATION',
+              sub_location_id: { in: Array.from(subLocIds) },
+            }
             : null,
           locIds.size
             ? {
-                venue_type: 'LOCATION',
-                location_id: { in: Array.from(locIds) },
-              }
+              venue_type: 'LOCATION',
+              location_id: { in: Array.from(locIds) },
+            }
             : null,
           buIds.size
             ? {
-                venue_type: 'BUSINESS_UNIT',
-                business_unit_id: { in: Array.from(buIds) },
-              }
+              venue_type: 'BUSINESS_UNIT',
+              business_unit_id: { in: Array.from(buIds) },
+            }
             : null,
         ].filter(Boolean) as any,
       },

@@ -1527,6 +1527,7 @@ export class BookingService {
     }
 
     for (const item of courseReservationItems) {
+      // variables declaration and assignment
       const product = item.product;
       if (!product) continue;
 
@@ -1544,13 +1545,14 @@ export class BookingService {
         continue;
       }
 
-      const productTimeSlot = item.schedule?.time_slots;
+      const productTimeSlotId = item.schedule?.time_slots;
 
       const instructorIds = product.courseInstructors.map(instructor => instructor.instructor.id);
 
+      // get time slot range id from product time slot id
       const productTimeSlotData = await prisma.product_time_slot.findFirst({
         where: {
-          id: productTimeSlot,
+          id: productTimeSlotId,
           is_deleted: false,
           is_active: true,
         },
@@ -1569,6 +1571,7 @@ export class BookingService {
       const allowedDays = normalizeDays(days_of_week);
       let dates: string[] = [];
 
+      // generate dates based on course type
       if (course_type === "FIXED" && start_date && end_date && allowedDays.length) {
         dates = generateFixedDates(moment(start_date).format("YYYY-MM-DD"), moment(end_date).format("YYYY-MM-DD"), allowedDays);
       }

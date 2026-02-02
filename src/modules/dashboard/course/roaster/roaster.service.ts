@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { schedule_type, product_type, schedule_Status } from '@prisma/client';
+import { schedule_type, product_type, schedule_Status, course_schedule_transaction_status } from '@prisma/client';
 import moment from 'moment';
 import { CellData, CreateSchedulePayload, ReassignSchedulePayload } from './roaster.types';
 import crypto from 'crypto';
@@ -16,9 +16,7 @@ export class RoasterService {
       throw new Error('business_unit_id is required');
     }
 
-    // console.log('user ====>', user);
-
-    // If no instructors provided and user is not instructor, fetch all instructors for the business unit and also include unassigned (instructor_id null)
+    // console.log('user ====>', user)
     let finalInstructorIds = user.is_instructor ? [user.id] : instructorIds;
     const includeUnassigned = (!instructorIds || instructorIds.length === 0) && !user.is_instructor;
 
@@ -36,7 +34,6 @@ export class RoasterService {
       });
 
       finalInstructorIds = instructors.map(instructor => instructor.id);
-      // Do not return early when no instructors found; we still want schedules where instructor_id is null
     }
 
     // Get today's date at start of day
@@ -73,7 +70,10 @@ export class RoasterService {
 
     const schedules = await prisma.course_schedule.findMany({
       where: whereClause,
-      include: {
+      select: {
+        id: true,
+        date: true,
+        time_slot_id: true,
         instructor: {
           select: {
             id: true,
@@ -81,6 +81,7 @@ export class RoasterService {
             last_name: true,
           },
         },
+        schedule_type: true,
         course: {
           select: {
             id: true,
@@ -93,6 +94,23 @@ export class RoasterService {
             name: true,
           },
         },
+        customer_name: true,
+        customer_email: true,
+        customer_phone: true,
+        is_paid: true,
+        schedule_Status: true,
+        courseScheduleTransactionMappers: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+            status: {
+              notIn: [course_schedule_transaction_status.CANCELLED, course_schedule_transaction_status.POSTPONED],
+            },
+          },
+          select: {
+            id: true,
+          }
+        }
       },
       orderBy: [
         { date: 'asc' },
@@ -108,9 +126,9 @@ export class RoasterService {
         date: moment(schedule.date).format('YYYY-MM-DD'),
         timeSlotId: schedule.time_slot_id,
         instructor: schedule.instructor ? {
-            id: schedule.instructor.id,
-            name: `${schedule.instructor.first_name} ${schedule.instructor.last_name}`,
-          } : null,
+          id: schedule.instructor.id,
+          name: `${schedule.instructor.first_name} ${schedule.instructor.last_name}`,
+        } : null,
         schedule_type: schedule.schedule_type as 'COURSE' | 'ROLE' | 'PRIVATE_SESSION',
         course: schedule.schedule_type === schedule_type.COURSE && schedule.course
           ? {
@@ -133,6 +151,7 @@ export class RoasterService {
           }
           : null,
         schedule_Status: schedule.schedule_Status,
+        students_count: schedule.courseScheduleTransactionMappers.length,
       };
     });
 
@@ -373,19 +392,6 @@ export class RoasterService {
       throw new Error('New instructor not found or not active');
     }
 
-    // Validate time slots
-    // const timeSlots = await prisma.time_slot_range.findMany({
-    //   where: {
-    //     id: { in: [old_time_slot_id, new_time_slot_id] },
-    //     is_deleted: false,
-    //   },
-    //   select: { id: true },
-    // });
-
-    // if (timeSlots.length !== 2) {
-    //   throw new Error('One or more time slots not found');
-    // }
-
     // Parse dates
     const oldDate = moment(old_date, 'YYYY-MM-DD', true).startOf('day').toDate();
     const newDate = moment(new_date, 'YYYY-MM-DD', true).startOf('day').toDate();
@@ -449,7 +455,7 @@ export class RoasterService {
 
     // Block reassigning a booked COURSE/PRIVATE_SESSION to a target that already has another booked COURSE/PRIVATE_SESSION for the same instructor
     const isBookedCourseOrPrivate =
-      (oldSchedule.schedule_type === schedule_type.COURSE || oldSchedule.schedule_type === schedule_type.PRIVATE_SESSION) 
+      (oldSchedule.schedule_type === schedule_type.COURSE || oldSchedule.schedule_type === schedule_type.PRIVATE_SESSION)
 
     if (isBookedCourseOrPrivate) {
       const existingBookedAtTarget = await prisma.course_schedule.findMany({
@@ -473,20 +479,20 @@ export class RoasterService {
     }
 
     // Mark old records as deleted
-    await prisma.course_schedule.updateMany({
-      where: {
-        id: { in: oldSchedules.map(s => s.id) },
-      },
-      data: {
-        is_deleted: true,
-      },
-    });
+    // await prisma.course_schedule.updateMany({
+    //   where: {
+    //     id: { in: oldSchedules.map(s => s.id) },
+    //   },
+    //   data: {
+    //     is_deleted: true,
+    //   },
+    // });
 
     // Create new schedule record(s) with new values
     // If schedules were grouped, maintain the group_identifier_key
     const groupIdentifierKey = oldSchedule.group_identifier_key || `REASSIGNED-${new_instructor_id}-${new_time_slot_id}-${crypto.randomUUID()}`;
 
-    const newScheduleData = {
+    const updatedScheduleData = {
       business_unit_id,
       instructor_id: new_instructor_id,
       time_slot_id: new_time_slot_id,
@@ -504,8 +510,15 @@ export class RoasterService {
       is_deleted: false,
     };
 
-    const result = await prisma.course_schedule.createMany({
-      data: oldSchedules.map(() => newScheduleData),
+    // const result = await prisma.course_schedule.createMany({
+    //   data: oldSchedules.map(() => newScheduleData),
+    // });
+
+    const result = await prisma.course_schedule.updateMany({
+      where: {
+        id: { in: oldSchedules.map(s => s.id) },
+      },
+      data: updatedScheduleData,
     });
 
     return {

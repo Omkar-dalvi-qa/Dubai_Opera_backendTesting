@@ -140,6 +140,8 @@ SELECT DISTINCT
 
   pctt.price
 FROM schedule s
+JOIN product p
+  ON p.id = s.product_id
 JOIN price_card pc
   ON pc.id = s.price_card_id
 JOIN price_card_class pcc
@@ -158,7 +160,10 @@ WHERE s.product_id = ${product_id}
   AND s.is_active = true
   AND pcc.ticket_class_id = ${class_id}
   AND pctt.ticket_type_id = ${type_id}
-  AND DATE(s.date) = ${formatted};
+  AND (
+        p.product_type = 'COURSE'
+        OR DATE(s.date) = ${formatted}
+      )
 `;
 
     // console.log('schedules====>', schedules);
