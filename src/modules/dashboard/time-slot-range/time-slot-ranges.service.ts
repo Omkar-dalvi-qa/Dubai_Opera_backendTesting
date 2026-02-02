@@ -71,6 +71,10 @@ export class TimeSlotRangeService {
       modelWhereType: prisma.time_slot_range,
     });
 
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
+
     // Build search conditions for Business Unit and Time fields
     const searchConditions: any[] = [];
     

@@ -30,6 +30,10 @@ export class OrganizationsService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.organization,
     });
+    
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
 
     const whereClause = {
       ...where,

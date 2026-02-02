@@ -55,6 +55,10 @@ export class PricingRuleService {
       modelWhereType: (prisma as any).pricing_rule_master,
     });
 
+    if (is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
+
     const whereClause = {
       ...queryWhere,
       is_deleted: false,

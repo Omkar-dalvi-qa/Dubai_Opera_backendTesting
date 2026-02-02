@@ -15,8 +15,6 @@ export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
-    console.log('user=======>', JSON.stringify(user || { not: 'user' }, null, 2));
-
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -50,6 +48,10 @@ export class BusinessUnitService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.business_unit,
     });
+
+    if (query.is_all === 'true' || query.is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
 
     // Build additional conditions for data scope
     const additionalConditions: any[] = [];
@@ -110,6 +112,8 @@ export class BusinessUnitService {
           }),
       prisma.business_unit.count({ where }),
     ]);
+
+    console.log('business unit data', businessUnitsData)
 
     // Map the data to include timezone name
     const businessUnits = isLimited

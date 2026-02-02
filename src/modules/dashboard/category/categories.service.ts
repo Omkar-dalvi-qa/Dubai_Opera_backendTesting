@@ -35,6 +35,10 @@ export class CategoryService {
       modelWhereType: prisma.category,
     });
 
+    if (is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
+
     const where: any = {
       ...queryWhere,
       is_deleted: false,

@@ -9,6 +9,7 @@ import BookingRoute from './booking/booking.route';
 import VoucherPromotionRoute from './voucher-promotion/voucher-promotion.route';
 import CustomerRoute from './customer/customer.route';
 import TerminalRoute from './terminal/terminal.route';
+import PrintEngineRoute from './print-engine/print-engine.route';
 import AppRoute from './app/app.route';
 
 const router = Router();
@@ -23,5 +24,6 @@ router.use('/voucher-promotion', VoucherPromotionRoute);
 router.use('/customer', CustomerRoute);
 router.use('/terminal', TerminalRoute);
 router.use('/terminal-apps', AppRoute);
+router.use('/print-engine', PrintEngineRoute);
 
 export default router;

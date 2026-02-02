@@ -60,7 +60,7 @@ router.delete(
 );
 
 router.get(
-  '/reservation/:reservation_id',
+  '/transaction/:transaction_id',
   verifyUserToken,
   printFormatBuilderController.getReservationPrintData,
 );
@@ -81,6 +81,12 @@ router.get(
     params: printFormatBuilderIdParamsSchema,
   }),
   printFormatBuilderController.exportSdk,
+);
+
+router.post(
+  '/generate/html',
+  verifyUserToken,
+  printFormatBuilderController.generatePreviewHTML,
 );
 
 export default router;

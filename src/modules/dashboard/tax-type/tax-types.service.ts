@@ -36,6 +36,10 @@ export class TaxTypeService {
       modelWhereType: prisma.tax_type,
     });
 
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
+
     const { is_active: _, ...whereWithoutActive } = where as any;
     const whereClause = {
       ...whereWithoutActive,

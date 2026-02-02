@@ -51,6 +51,10 @@ export class TicketTypeService {
       modelWhereType: prisma.ticket_type,
     });
 
+    if (is_all === true) {
+      where.AND.push({ is_active: true });
+    }
+
     const whereClause = {
       ...where,
       is_deleted: false,

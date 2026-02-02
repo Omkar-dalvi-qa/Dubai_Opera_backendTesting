@@ -69,7 +69,7 @@ const dubai_ice_rink_instructors = [
   { username: 'ice_mike', first_name: 'Mike', last_name: 'Ray', email: 'mike@dubaiicerink.com' },
 ];
 
-export async function seedUser(organization_id: number, role_id: number): Promise<void> {
+export async function seedUser(organization_id: number, role_id: number,superAdminOnly = false): Promise<void> {
   console.log('👤 Seeding Super Admin user...');
 
   const hashedPassword = await bcrypt.hash('Super@123', 10);
@@ -105,12 +105,12 @@ export async function seedUser(organization_id: number, role_id: number): Promis
   });
 
   console.log('✅ Super Admin user seeded successfully.');
-
-  for (const user of other_users) {
-    await prisma.users.upsert({
-      where: {
-        username_organization_id_is_deleted: {
-          username: user.username,
+  if (!superAdminOnly) {
+    for (const user of other_users) {
+      await prisma.users.upsert({
+        where: {
+          username_organization_id_is_deleted: {
+            username: user.username,
           organization_id,
           is_deleted: false,
         },
@@ -129,6 +129,24 @@ export async function seedUser(organization_id: number, role_id: number): Promis
       },
     });
   }
+}
+
+
+
+if (require.main === module) {
+  (async () => {
+    const org = await prisma.organization.findFirst();
+    const role = await prisma.roles.findFirst();
+    if (!org || !role) throw new Error('Organization and Role must be seeded first.');
+    await seedUser(org.id, role.id, true);
+  })()
+    .then(() => console.log('User seeding completed.'))
+    .catch(err => {
+      console.error('User seeding failed:', err);
+      process.exit(1);
+    })
+    .finally(async () => await prisma.$disconnect());
+  };
 }
 
 export async function seedInstructors(
@@ -170,19 +188,4 @@ export async function seedInstructors(
       },
     });
   }
-}
-
-if (require.main === module) {
-  (async () => {
-    const org = await prisma.organization.findFirst();
-    const role = await prisma.roles.findFirst();
-    if (!org || !role) throw new Error('Organization and Role must be seeded first.');
-    await seedUser(org.id, role.id);
-  })()
-    .then(() => console.log('User seeding completed.'))
-    .catch(err => {
-      console.error('User seeding failed:', err);
-      process.exit(1);
-    })
-    .finally(async () => await prisma.$disconnect());
 }

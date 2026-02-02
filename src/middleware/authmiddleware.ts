@@ -50,6 +50,7 @@ export const verifyUserToken = async (
         },
       },
     });
+    // console.log('tokenRecord ====>', tokenRecord);
 
     if (!tokenRecord) {
       res.unauthorized('Invalid token');

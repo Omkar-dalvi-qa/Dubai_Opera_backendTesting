@@ -624,7 +624,7 @@ const menuSeed: MenuGroup[] = [
         },
         children: [
           {
-            key: '/cashier-sales-summary',
+            key: '/sales-summary',
             label: 'Sales Summary',
             icon: 'FileText',
             sort_order: 1,
@@ -637,7 +637,7 @@ const menuSeed: MenuGroup[] = [
             },
           },
           {
-            key: '/cashier-transaction-report',
+            key: '/transaction-report',
             label: 'Transaction Report',
             icon: 'FileText',
             sort_order: 2,

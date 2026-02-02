@@ -422,7 +422,7 @@ const cities: { [countryCode: string]: string[] } = {
     'Chengdu',
     'Hangzhou',
     'Wuhan',
-    'Xi\'an',
+    "Xi'an",
     'Nanjing',
     'Tianjin',
   ],
@@ -800,19 +800,78 @@ const cities: { [countryCode: string]: string[] } = {
   ],
 };
 
+// Map of Country Code -> Currency Code
+const countryCurrencyMap: { [key: string]: string } = {
+  USA: 'USD',
+  GBR: 'GBP',
+  IND: 'INR',
+  CAN: 'CAD',
+  AUS: 'AUD',
+  DEU: 'EUR',
+  FRA: 'EUR',
+  ITA: 'EUR',
+  ESP: 'EUR',
+  JPN: 'JPY',
+  CHN: 'CNY',
+  BRA: 'BRL',
+  MEX: 'MXN',
+  RUS: 'RUB',
+  ZAF: 'ZAR',
+  ARE: 'AED',
+  SGP: 'SGD',
+  HKG: 'HKD',
+  KOR: 'KRW',
+  THA: 'THB',
+  IDN: 'IDR',
+  PHL: 'PHP',
+  MYS: 'MYR',
+  NLD: 'EUR',
+  BEL: 'EUR',
+  CHE: 'CHF',
+  AUT: 'EUR',
+  SWE: 'SEK',
+  NOR: 'NOK',
+  DNK: 'DKK',
+  POL: 'PLN',
+  TUR: 'TRY',
+  EGY: 'EGP',
+  SAU: 'SAR',
+  ISR: 'ILS',
+  PAK: 'PKR',
+  BGD: 'BDT',
+  NGA: 'NGN',
+  KEN: 'KES',
+  ARG: 'ARS',
+  CHL: 'CLP',
+  COL: 'COP',
+  PER: 'PEN',
+  NZL: 'NZD',
+};
+
 export const seedCountries = async () => {
+  // Fetch all currencies first
+  const allCurrencies = await prisma.currency.findMany({
+    where: { is_deleted: false },
+  });
+  const currencyMap = new Map(allCurrencies.map(c => [c.code, c.id]));
+
   for (const c of countries) {
+    const currencyCode = countryCurrencyMap[c.code];
+    const currencyId = currencyCode ? currencyMap.get(currencyCode) : undefined;
+
     await prisma.country.upsert({
       where: { code_is_deleted: { code: c.code, is_deleted: false } },
       update: {
         is_active: true,
         is_deleted: false,
         updated_at: new Date(),
+        currency_id: currencyId,
       },
       create: {
         name: c.name,
         code: c.code,
         iso_code: c.iso_code,
+        currency_id: currencyId,
       },
     });
   }

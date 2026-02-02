@@ -77,6 +77,10 @@ export class BankService {
             modelWhereType: prisma.bank,
         });
 
+        if (query.is_all === true || query.is_all === 'true') {
+            where.AND.push({ is_active: true });
+        }
+
         const isLimited = query.is_limited === 'true' || query.is_limited === true;
         const selectFields = isLimited
             ? { id: true, name: true, code: true }
