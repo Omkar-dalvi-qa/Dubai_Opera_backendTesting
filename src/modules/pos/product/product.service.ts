@@ -9,6 +9,7 @@ export class ProductService {
     sub_location_id: number | null,
     date: Date,
     category_id: number | null = null,
+    product_type: string = 'PRODUCT',
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
@@ -78,6 +79,9 @@ export class ProductService {
         is_deleted: false,
         ...(category_id && {
           category_id: category_id,
+        }),
+        ...(product_type === 'COURSE' && {
+          product_type: product_type,
         }),
       },
       select: {
