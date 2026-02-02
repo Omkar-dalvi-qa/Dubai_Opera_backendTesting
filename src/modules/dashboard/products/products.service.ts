@@ -494,38 +494,6 @@ export class ProductService {
       throw new Error('Business unit not found or missing code');
     }
 
-    // Generate SKU: {business_unit_code}-{incrementing_number}
-    // Find the highest number for this business unit code
-    const existingProducts = await prisma.product.findMany({
-      where: {
-        organization_id,
-        sku: {
-          startsWith: `${businessUnit.code}-`,
-        },
-        is_deleted: false,
-      },
-      select: {
-        sku: true,
-      },
-      orderBy: {
-        sku: 'desc',
-      },
-      take: 1,
-    });
-
-    let nextNumber = 1;
-    if (existingProducts.length > 0 && existingProducts[0]) {
-      const lastSku = existingProducts[0].sku;
-      if (lastSku) {
-        const match = lastSku.match(/-(\d+)$/);
-        if (match && match[1]) {
-          nextNumber = parseInt(match[1], 10) + 1;
-        }
-      }
-    }
-
-    const sku = `${businessUnit.code}-${nextNumber.toString().padStart(3, '0')}`;
-
     // Validate category exist
     if (category_id) {
       const category = await prisma.category.findFirst({
@@ -595,8 +563,6 @@ export class ProductService {
 
     // Validate time slot instructors
     if (instructors && instructors.length > 0) {
-      // Validate instructor IDs exist
-
       const instructorCount = await prisma.users.count({
         where: {
           id: { in: instructors },
@@ -610,302 +576,265 @@ export class ProductService {
       }
     }
 
-    // Create product with all nested relations
-    const product = await prisma.$transaction(async tx => {
-      const productData: any = {
-        organization_id,
-        name,
-        description: description ?? null,
-        short_description: shortDescription ?? null,
-        sku,
-        base_price_card_id,
-        is_tax_inclusive,
-        product_type,
-        status,
-        is_deleted: false,
-        business_unit_id: business_unit_id ?? null,
-        location_id: location_id ?? null,
-        sub_location_id: sub_location_id ?? null,
-        category_id: category_id ?? null,
-      };
+    // Prepare base product data (without SKU - will be added inside transaction)
+    const baseProductData: any = {
+      organization_id,
+      name,
+      description: description ?? null,
+      short_description: shortDescription ?? null,
+      base_price_card_id,
+      is_tax_inclusive,
+      product_type,
+      status,
+      is_deleted: false,
+      business_unit_id: business_unit_id ?? null,
+      location_id: location_id ?? null,
+      sub_location_id: sub_location_id ?? null,
+      category_id: category_id ?? null,
+    };
 
-      // Add COURSE-specific fields only when product_type is COURSE
-      if (product_type === 'COURSE') {
-        if (thumbnail_url !== undefined) productData.thumbnail_url = thumbnail_url ?? null;
-        if (min_age !== undefined) productData.min_age = min_age ?? null;
-        if (max_age !== undefined) productData.max_age = max_age ?? null;
-        if (skill_level !== undefined) productData.skill_level = skill_level;
-        if (prerequisites !== undefined) productData.prerequisites = prerequisites ?? [];
-        if (format !== undefined) productData.format = format;
-        if (learning_objectives !== undefined) productData.learning_objectives = learning_objectives ?? [];
-        if (materials_included !== undefined) productData.materials_included = materials_included ?? [];
-        if (materials_required !== undefined) productData.materials_required = materials_required ?? [];
-        if (is_featured !== undefined) productData.is_featured = is_featured ?? false;
-        if (accessibility_notes !== undefined) productData.accessibility_notes = accessibility_notes ?? null;
-        // Course session fields
-        if (is_virtual !== undefined) productData.is_virtual = is_virtual ?? false;
-        if (meeting_link !== undefined) productData.meeting_link = meeting_link ?? null;
-        if (meeting_platform !== undefined) productData.meeting_platform = meeting_platform ?? null;
-        if (max_capacity !== undefined) productData.max_capacity = max_capacity ?? null;
-        if (instructor_notes !== undefined) productData.instructor_notes = instructor_notes ?? null;
-        if (participant_notes !== undefined) productData.participant_notes = participant_notes ?? null;
-        if (start_date !== undefined) productData.start_date = start_date ? new Date(start_date) : null;
-        if (end_date !== undefined) productData.end_date = end_date ? new Date(end_date) : null;
-        if (registration_start !== undefined) productData.registration_start = registration_start ? new Date(registration_start) : null;
-        if (registration_end !== undefined) productData.registration_end = registration_end ? new Date(registration_end) : null;
-        if (course_type !== undefined) productData.course_type = course_type;
-        if (total_days !== undefined) productData.total_days = total_days ?? 1;
-        if (days_of_week !== undefined) productData.days_of_week = days_of_week ?? [];
-      }
+    // Add COURSE-specific fields only when product_type is COURSE
+    if (product_type === 'COURSE') {
+      if (thumbnail_url !== undefined) baseProductData.thumbnail_url = thumbnail_url ?? null;
+      if (min_age !== undefined) baseProductData.min_age = min_age ?? null;
+      if (max_age !== undefined) baseProductData.max_age = max_age ?? null;
+      if (skill_level !== undefined) baseProductData.skill_level = skill_level;
+      if (prerequisites !== undefined) baseProductData.prerequisites = prerequisites ?? [];
+      if (format !== undefined) baseProductData.format = format;
+      if (learning_objectives !== undefined) baseProductData.learning_objectives = learning_objectives ?? [];
+      if (materials_included !== undefined) baseProductData.materials_included = materials_included ?? [];
+      if (materials_required !== undefined) baseProductData.materials_required = materials_required ?? [];
+      if (is_featured !== undefined) baseProductData.is_featured = is_featured ?? false;
+      if (accessibility_notes !== undefined) baseProductData.accessibility_notes = accessibility_notes ?? null;
+      // Course session fields
+      if (is_virtual !== undefined) baseProductData.is_virtual = is_virtual ?? false;
+      if (meeting_link !== undefined) baseProductData.meeting_link = meeting_link ?? null;
+      if (meeting_platform !== undefined) baseProductData.meeting_platform = meeting_platform ?? null;
+      if (max_capacity !== undefined) baseProductData.max_capacity = max_capacity ?? null;
+      if (instructor_notes !== undefined) baseProductData.instructor_notes = instructor_notes ?? null;
+      if (participant_notes !== undefined) baseProductData.participant_notes = participant_notes ?? null;
+      if (start_date !== undefined) baseProductData.start_date = start_date ? new Date(start_date) : null;
+      if (end_date !== undefined) baseProductData.end_date = end_date ? new Date(end_date) : null;
+      if (registration_start !== undefined) baseProductData.registration_start = registration_start ? new Date(registration_start) : null;
+      if (registration_end !== undefined) baseProductData.registration_end = registration_end ? new Date(registration_end) : null;
+      if (course_type !== undefined) baseProductData.course_type = course_type;
+      if (total_days !== undefined) baseProductData.total_days = total_days ?? 1;
+      if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
+    }
 
-      const newProduct = await tx.product.create({
-        data: productData,
-      });
+    // Retry loop for handling SKU conflicts
+    let product;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        product = await prisma.$transaction(async tx => {
+          // Generate SKU inside transaction
+          const lastProduct = await tx.product.findFirst({
+            where: {
+              organization_id,
+              sku: { startsWith: `${businessUnit.code}-` },
+              is_deleted: false,
+            },
+            orderBy: { sku: 'desc' },
+            select: { sku: true },
+          });
 
-      // Create images
-      if (images && images.length > 0) {
-        await tx.product_image.createMany({
-          data: images.map((img: any, index) => ({
-            productId: newProduct.id,
-            imageUrl: typeof img === 'string' ? img : img.imageUrl,
-            imageSetId:
-              typeof img === 'string' ? null : (img.imageSetId ?? null),
-            sortOrder: typeof img === 'string' ? index : (img.sortOrder ?? index),
-            isPrimary:
-              typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
-          })),
-        });
-      }
+          let nextNumber = 1;
+          if (lastProduct?.sku) {
+            const match = lastProduct.sku.match(/-(\d+)$/);
+            if (match && match[1]) {
+              nextNumber = parseInt(match[1], 10) + 1;
+            }
+          }
 
-      // Create product-addon relations
-      if (addons && addons.length > 0) {
-        await tx.product_addon.createMany({
-          data: addons.map(addon_id => ({
-            product_id: newProduct.id,
-            addon_id,
-          })),
-        });
-      }
+          const sku = `${businessUnit.code}-${nextNumber.toString().padStart(3, '0')}`;
 
-      // Create product-attribute relations
-      if (attributes && attributes.length > 0) {
-        await tx.product_attribute_value.createMany({
-          data: attributes.map(attribute_id => ({
-            product_id: newProduct.id,
-            attribute_id,
-          })),
-        });
-      }
+          // Create product with generated SKU
+          const newProduct = await tx.product.create({
+            data: {
+              ...baseProductData,
+              sku,
+            },
+          });
 
-      // Create bundle items
-      if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
-        await tx.bundle.createMany({
-          data: bundle_items.map(item => ({
-            parent_product_id: newProduct.id,
-            child_product_id: item.product_id!,
-            quantity: item.quantity ?? 1,
-          })),
-        });
-      }
-
-      // Create product prices
-      if (product_prices && product_prices.length > 0) {
-        await tx.product_price.createMany({
-          data: product_prices.map(pp => ({
-            product_id: newProduct.id,
-            // channel: pp.channel,
-            sale_channel_id: pp.sale_channel_id,
-            price_card_id: pp.price_card_id,
-            is_active: pp.is_active,
-          })),
-        });
-      }
-
-      // Create distribution channels
-      if (distribution_channel && distribution_channel.length > 0) {
-        await tx.product_distribution_channel.createMany({
-          data: distribution_channel.map(dc => ({
-            product_id: newProduct.id,
-            business_unit_id: dc.business_unit_id,
-            location_id: dc.location_id ?? null,
-            sub_location_id: dc.sub_location_id ?? null,
-          })),
-        });
-      }
-
-      // Create product time slots
-      if (product_time_slots && product_time_slots.length > 0) {
-        await tx.product_time_slot.createMany({
-          data: product_time_slots.map(tsr => ({
-            product_id: newProduct.id,
-            time_slot_range_id: tsr,
-          })),
-        });
-      }
-
-      // Create schedule entries for COURSE: one row per (product_time_slot × product_price); skip if entry already exists for (product_id, time_slots, sale_channel_id)
-      if (
-        product_type === 'COURSE' &&
-        business_unit_id &&
-        product_time_slots &&
-        product_time_slots.length > 0 &&
-        product_prices &&
-        product_prices.length > 0
-      ) {
-        const [existingSchedules, createdTimeSlots, createdPrices] = await Promise.all([
-          tx.schedule.findMany({
-            where: { product_id: newProduct.id },
-            select: { time_slots: true, sale_channel_id: true },
-          }),
-          tx.product_time_slot.findMany({
-            where: { product_id: newProduct.id, is_deleted: false },
-            select: { id: true },
-          }),
-          tx.product_price.findMany({
-            where: { product_id: newProduct.id, is_deleted: false },
-            select: { id: true, sale_channel_id: true, price_card_id: true },
-          }),
-        ]);
-        const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
-          `${timeSlots}-${saleChannelId ?? 'n'}`;
-        const existingKeys = new Set(existingSchedules.map(r => scheduleKey(r.time_slots, r.sale_channel_id)));
-        const toCreate = [];
-        for (const pts of createdTimeSlots) {
-          for (const pp of createdPrices) {
-            const sc = pp.sale_channel_id ?? null;
-            const key = scheduleKey(pts.id, sc);
-            if (existingKeys.has(key)) continue;
-            existingKeys.add(key);
-            toCreate.push({
-              business_unit_id: business_unit_id,
-              sale_channel_id: sc,
-              product_id: newProduct.id,
-              date: new Date(),
-              days_of_week: 'MON',
-              time_slots: pts.id,
-              price_card_id: pp.price_card_id ?? null,
-              is_active: true,
+          // Create images
+          if (images && images.length > 0) {
+            await tx.product_image.createMany({
+              data: images.map((img: any, index) => ({
+                productId: newProduct.id,
+                imageUrl: typeof img === 'string' ? img : img.imageUrl,
+                imageSetId: typeof img === 'string' ? null : (img.imageSetId ?? null),
+                sortOrder: typeof img === 'string' ? index : (img.sortOrder ?? index),
+                isPrimary: typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
+              })),
             });
           }
-        }
-        if (toCreate.length > 0) {
-          await tx.schedule.createMany({
-            data: toCreate,
-          });
-        }
-      }
 
-      // Create course instructors (only for COURSE products)
-      if (product_type === 'COURSE' && instructors && instructors.length > 0) {
-        await tx.course_instructor.createMany({
-          data: instructors.map(i => ({
-            product_id: newProduct.id,
-            instructor_id: i,
-            is_active: true,
-            is_deleted: false,
-          })),
+          // Create product-addon relations
+          if (addons && addons.length > 0) {
+            await tx.product_addon.createMany({
+              data: addons.map(addon_id => ({
+                product_id: newProduct.id,
+                addon_id,
+              })),
+            });
+          }
+
+          // Create product-attribute relations
+          if (attributes && attributes.length > 0) {
+            await tx.product_attribute_value.createMany({
+              data: attributes.map(attribute_id => ({
+                product_id: newProduct.id,
+                attribute_id,
+              })),
+            });
+          }
+
+          // Create bundle items
+          if (product_type === 'BUNDLE' && bundle_items && bundle_items.length > 0) {
+            await tx.bundle.createMany({
+              data: bundle_items.map(item => ({
+                parent_product_id: newProduct.id,
+                child_product_id: item.product_id!,
+                quantity: item.quantity ?? 1,
+              })),
+            });
+          }
+
+          // Create product prices
+          if (product_prices && product_prices.length > 0) {
+            await tx.product_price.createMany({
+              data: product_prices.map(pp => ({
+                product_id: newProduct.id,
+                sale_channel_id: pp.sale_channel_id,
+                price_card_id: pp.price_card_id,
+                is_active: pp.is_active,
+              })),
+            });
+          }
+
+          // Create distribution channels
+          if (distribution_channel && distribution_channel.length > 0) {
+            await tx.product_distribution_channel.createMany({
+              data: distribution_channel.map(dc => ({
+                product_id: newProduct.id,
+                business_unit_id: dc.business_unit_id,
+                location_id: dc.location_id ?? null,
+                sub_location_id: dc.sub_location_id ?? null,
+              })),
+            });
+          }
+
+          // Create product time slots
+          if (product_time_slots && product_time_slots.length > 0) {
+            await tx.product_time_slot.createMany({
+              data: product_time_slots.map(tsr => ({
+                product_id: newProduct.id,
+                time_slot_range_id: tsr,
+              })),
+            });
+          }
+
+          // Create schedule entries for COURSE: one row per (product_time_slot × product_price); skip if entry already exists for (product_id, time_slots, sale_channel_id)
+          if (
+            product_type === 'COURSE' &&
+            business_unit_id &&
+            product_time_slots &&
+            product_time_slots.length > 0 &&
+            product_prices &&
+            product_prices.length > 0
+          ) {
+            const [existingSchedules, createdTimeSlots, createdPrices] = await Promise.all([
+              tx.schedule.findMany({
+                where: { product_id: newProduct.id },
+                select: { time_slots: true, sale_channel_id: true },
+              }),
+              tx.product_time_slot.findMany({
+                where: { product_id: newProduct.id, is_deleted: false },
+                select: { id: true },
+              }),
+              tx.product_price.findMany({
+                where: { product_id: newProduct.id, is_deleted: false },
+                select: { id: true, sale_channel_id: true, price_card_id: true },
+              }),
+            ]);
+
+            const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
+              `${timeSlots}-${saleChannelId ?? 'n'}`;
+            const existingKeys = new Set(existingSchedules.map(r => scheduleKey(r.time_slots, r.sale_channel_id)));
+            const toCreate = [];
+
+            for (const pts of createdTimeSlots) {
+              for (const pp of createdPrices) {
+                const sc = pp.sale_channel_id ?? null;
+                const key = scheduleKey(pts.id, sc);
+                if (existingKeys.has(key)) continue;
+                existingKeys.add(key);
+                toCreate.push({
+                  business_unit_id: business_unit_id,
+                  sale_channel_id: sc,
+                  product_id: newProduct.id,
+                  date: new Date(),
+                  days_of_week: 'MON',
+                  time_slots: pts.id,
+                  price_card_id: pp.price_card_id ?? null,
+                  is_active: true,
+                });
+              }
+            }
+
+            if (toCreate.length > 0) {
+              await tx.schedule.createMany({
+                data: toCreate,
+              });
+            }
+          }
+
+          // Create course instructors (only for COURSE products)
+          if (product_type === 'COURSE' && instructors && instructors.length > 0) {
+            await tx.course_instructor.createMany({
+              data: instructors.map(i => ({
+                product_id: newProduct.id,
+                instructor_id: i,
+                is_active: true,
+                is_deleted: false,
+              })),
+            });
+          }
+
+          // Create course modules (only for COURSE products)
+          if (product_type === 'COURSE' && course_modules && course_modules.length > 0) {
+            await (tx as any).course_module.createMany({
+              data: course_modules.map(module => ({
+                product_id: newProduct.id,
+                title: module.title,
+                description: module.description ?? null,
+                content: module.content ?? null,
+                module_number: module.module_number,
+                learning_objectives: module.learning_objectives ?? [],
+                resources: module.resources ?? [],
+                sort_order: module.sort_order !== undefined ? module.sort_order : 0,
+                is_active: module.is_active ?? true,
+              })),
+            });
+          }
+
+          return newProduct;
         });
+
+        // Transaction succeeded, break out of retry loop
+        break;
+      } catch (e: any) {
+        // Retry only on unique constraint violation (SKU conflict)
+        if (e.code === 'P2002' && attempt < 2) {
+          continue;
+        }
+        throw e;
       }
+    }
 
-      // Create course_schedule entries for COURSE + FIXED (all combinations: time_slots × instructors × dates; skip if outside instructor shift)
-      // if (
-      //   product_type === 'COURSE' &&
-      //   course_type === 'FIXED' &&
-      //   business_unit_id &&
-      //   product_time_slots &&
-      //   product_time_slots.length > 0 &&
-      //   instructors &&
-      //   instructors.length > 0 &&
-      //   start_date &&
-      //   end_date
-      // ) {
-      //   const [timeSlots, instructorUsers] = await Promise.all([
-      //     tx.time_slot_range.findMany({
-      //       where: { id: { in: product_time_slots }, is_deleted: false },
-      //       select: { id: true, start_time: true, end_time: true },
-      //     }),
-      //     tx.users.findMany({
-      //       where: { id: { in: instructors }, is_deleted: false },
-      //       select: { id: true, shift_start_time: true, shift_end_time: true },
-      //     }),
-      //   ]);
-      //   const slotMap = new Map(timeSlots.map(s => [s.id, s]));
-      //   const instructorMap = new Map(instructorUsers.map(u => [u.id, u]));
-
-      //   const start = new Date(start_date);
-      //   const end = new Date(end_date);
-      //   const allDates = getDatesBetween(start, end);
-      //   const dates =
-      //     days_of_week && days_of_week.length > 0
-      //       ? allDates.filter((d) =>
-      //           days_of_week.includes(moment(d).format('ddd').toUpperCase())
-      //         )
-      //       : allDates;
-
-      //   const scheduleData: Array<{
-      //     business_unit_id: number;
-      //     instructor_id: number;
-      //     time_slot_id: number;
-      //     date: Date;
-      //     schedule_type: typeof schedule_type.COURSE;
-      //     schedule_Status: typeof schedule_Status.SCHEDULED;
-      //     course_id: number;
-      //     group_identifier_key: string;
-      //     is_active: boolean;
-      //     is_deleted: boolean;
-      //   }> = [];
-      //   for (const timeSlotId of product_time_slots) {
-      //     const slot = slotMap.get(timeSlotId);
-      //     if (!slot) continue;
-      //     for (const instructorId of instructors) {
-      //       const instructor = instructorMap.get(instructorId);
-      //       if (!instructor) continue;
-      //       if (isTimeSlotOutsideShift(slot.start_time, slot.end_time, instructor.shift_start_time, instructor.shift_end_time)) {
-      //         continue;
-      //       }
-      //       const groupKey = crypto.randomUUID();
-      //       for (const date of dates) {
-      //         scheduleData.push({
-      //           business_unit_id: business_unit_id,
-      //           instructor_id: instructorId,
-      //           time_slot_id: timeSlotId,
-      //           date,
-      //           schedule_type: schedule_type.COURSE,
-      //           schedule_Status: schedule_Status.SCHEDULED,
-      //           course_id: newProduct.id,
-      //           group_identifier_key: groupKey,
-      //           is_active: true,
-      //           is_deleted: false,
-      //         });
-      //       }
-      //     }
-      //   }
-      //   if (scheduleData.length > 0) {
-      //     await tx.course_schedule.createMany({
-      //       data: scheduleData,
-      //     });
-      //   }
-      // }
-
-      // Create course modules (only for COURSE products)
-      if (product_type === 'COURSE' && course_modules && course_modules.length > 0) {
-        await (tx as any).course_module.createMany({
-          data: course_modules.map(module => ({
-            product_id: newProduct.id,
-            title: module.title,
-            description: module.description ?? null,
-            content: module.content ?? null,
-            module_number: module.module_number,
-            learning_objectives: module.learning_objectives ?? [],
-            resources: module.resources ?? [],
-            sort_order: module.sort_order !== undefined ? module.sort_order : 0,
-            is_active: module.is_active ?? true,
-          })),
-        });
-      }
-
-      return newProduct;
-    });
+    if (!product) {
+      throw new Error('Failed to create product after retries');
+    }
 
     return await this.getProductById(product.id);
   }
