@@ -98,6 +98,9 @@ export class ScheduleService {
         id: product_id,
         is_deleted: false,
       },
+      select:{
+        id: true,
+      }
     });
 
     if (!existingProduct) {
@@ -189,10 +192,7 @@ WHERE s.product_id = ${product_id}
     });
 
     // Create a map for quick lookup: key = schedule_id
-    const capacityMap = new Map<number, any>();
-    for (const record of capacityRecords) {
-      capacityMap.set(record.schedule_id, record);
-    }
+    const capacityMap = new Map(capacityRecords.map(r => [r.schedule_id, r]));
 
     const productTimeSlots = schedules.map(schedule => {
       const capacityRecord = capacityMap.get(schedule.schedule_id);
@@ -228,6 +228,7 @@ WHERE s.product_id = ${product_id}
         percent_filled: percentFilled,
       };
     });
+
 
     // const filteredProductTimeSlots = productTimeSlots.filter(
     //   timeSlot => timeSlot.remaining !== 0,

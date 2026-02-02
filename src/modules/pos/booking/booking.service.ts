@@ -847,6 +847,14 @@ export class BookingService {
             }
           }
 
+          if (item.schedule_id) {
+            await this.ensureInstructorAvailable(
+              tx,
+              item.product_id,
+              item.schedule_id
+            );
+          }
+
           /* ------------------- Taxes ------------------- */
 
           if (!venue?.id || !venue?.type) {
@@ -1181,6 +1189,82 @@ export class BookingService {
       };
     });
   }
+
+  private async ensureInstructorAvailable(
+    tx: any,
+    productId: number,
+    scheduleId: number,
+  ): Promise<void> {
+  
+    const schedule = await tx.schedule.findFirst({
+      where: { id: scheduleId },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range_id: true,
+            time_slot_range: { select: { start_time: true, end_time: true } }
+          }
+        },
+        product: {
+          select: { product_type: true }
+        }
+      }
+    });
+  
+    if (!schedule || schedule.product.product_type !== 'COURSE') return;
+  
+    const dayStart = moment(schedule.date).startOf('day');
+    const startMin = moment(schedule.product_time_slot.time_slot_range.start_time).hours() * 60 +
+                     moment(schedule.product_time_slot.time_slot_range.start_time).minutes();
+    const endMin = moment(schedule.product_time_slot.time_slot_range.end_time).hours() * 60 +
+                   moment(schedule.product_time_slot.time_slot_range.end_time).minutes();
+  
+    const courseInstructors = await tx.course_instructor.findMany({
+      where: { product_id: productId },
+      select: { instructor_id: true }
+    });
+  
+    const instructorIds = courseInstructors.map((i: any) => i.instructor_id);
+  
+    const instructors = await tx.users.findMany({
+      where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+      select: { id: true, shift_start_time: true, shift_end_time: true }
+    });
+  
+    const toMinutes = (d: Date) => moment(d).hours() * 60 + moment(d).minutes();
+  
+    const shiftValid = instructors.filter((inst: any) => {
+      if (!inst.shift_start_time || !inst.shift_end_time) return true;
+  
+      const shiftStartMin = toMinutes(inst.shift_start_time);
+      const shiftEndMin = toMinutes(inst.shift_end_time);
+  
+      if (shiftStartMin <= shiftEndMin) {
+        return startMin >= shiftStartMin && endMin <= shiftEndMin;
+      }
+      return startMin >= shiftStartMin || endMin <= shiftEndMin;
+    });
+  
+    if (!shiftValid.length) throw new Error('Instructor not available for this slot');
+  
+    const busy = await tx.course_schedule.findMany({
+      where: {
+        instructor_id: { in: shiftValid.map((i: any) => i.id) },
+        date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+        is_deleted: false,
+        is_active: true,
+        time_slot_id: schedule.product_time_slot.time_slot_range_id,
+      },
+      select: { instructor_id: true }
+    });
+  
+    const busySet = new Set(busy.map((b: any) => b.instructor_id));
+    const availableExists = shiftValid.some((i: any) => !busySet.has(i.id));
+  
+    if (!availableExists) throw new Error('Instructor not available for this slot');
+  }
+  
 
   async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
     const currentDate = new Date();
