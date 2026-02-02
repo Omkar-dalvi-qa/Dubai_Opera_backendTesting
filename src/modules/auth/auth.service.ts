@@ -16,10 +16,10 @@ import {
 } from './auth.types';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
-import { terminal_status } from '@prisma/client';
+// import { terminal_status } from '@prisma/client';
 
 export class AuthService {
-  async login(payload: LoginPayload, terminal_code: string | null): Promise<LoginResponse> {
+  async login(payload: LoginPayload, _terminal_code: string | null): Promise<LoginResponse> {
     const { username, password } = payload;
 
     const user = await prisma.users.findFirst({
