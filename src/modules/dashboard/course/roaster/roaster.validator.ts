@@ -145,7 +145,11 @@ export const reassignScheduleSchema = Joi.object({
   old_time_slot_id: numberSchema.required().messages({
     'any.required': 'old_time_slot_id is required',
   }),
-  old_instructor_id: numberSchema.required().messages({
+  // Allow 0 for unassigned (instructor_id null) when reassigning to an instructor
+  old_instructor_id: Joi.number().integer().min(0).required().messages({
+    'number.base': 'old_instructor_id must be a number',
+    'number.integer': 'old_instructor_id must be an integer',
+    'number.min': 'old_instructor_id must be 0 (unassigned) or positive',
     'any.required': 'old_instructor_id is required',
   }),
   // New schedule values

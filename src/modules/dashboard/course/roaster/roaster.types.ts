@@ -7,7 +7,7 @@ export interface CellData {
     instructor: {
         id: number;
         name: string;
-    },
+    } | null,
     schedule_type: "COURSE" | "ROLE" | "PRIVATE_SESSION";
     course: {
         id: number;

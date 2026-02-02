@@ -12,10 +12,51 @@ import type {
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import type { UpsertReservationPayload } from '@/modules/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
+import { CourseService } from '@/modules/course/course.service';
 
 const bookingService = new BookingService();
+const courseService = new CourseService();
 
 export class ExternalService {
+  async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const hasAccess = settings.some(s => Number(s.business_unit_id) === Number(businessUnitId));
+    if (!hasAccess) {
+      throw new Error('Access denied to this business unit');
+    }
+
+    const allowedProductIds = new Set(
+      settings
+        .filter(s => Number(s.business_unit_id) === Number(businessUnitId))
+        .map(s => Number(s.product_id))
+        .filter(id => Number.isFinite(id) && id > 0),
+    );
+
+    const courses = await courseService.getCourses(businessUnitId);
+    // Only expose courses explicitly configured for this distributor
+    return (courses as any[]).filter(c => allowedProductIds.has(Number(c.id)));
+  }
+
+  async getCourseByIdForDistributor(req: ExternalRequest, courseId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowed = settings.some(s => Number(s.product_id) === Number(courseId));
+    if (!allowed) {
+      // Avoid leaking existence; align with typical "not found" semantics
+      throw new Error('Course not found');
+    }
+
+    return await courseService.getCourseById(courseId);
+  }
+
   private async getMinPriceByPriceCardIds(priceCardIds: number[]): Promise<Map<number, number>> {
     const ids = Array.from(new Set(priceCardIds.filter(id => typeof id === 'number' && id > 0)));
     if (!ids.length) return new Map();

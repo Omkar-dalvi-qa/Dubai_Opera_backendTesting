@@ -239,3 +239,27 @@ export const externalBookBodySchema = Joi.object({
   }),
   payment_notes: Joi.string().allow('', null).optional(),
 }).options({ abortEarly: false });
+
+/**
+ * Query validation for GET /external/courses (list courses by business unit)
+ */
+export const externalGetCoursesQuerySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'business_unit_id is required',
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be a positive number',
+  }),
+}).options({ abortEarly: false });
+
+/**
+ * Params validation for GET /external/courses/:courseId (get course by id)
+ */
+export const externalCourseIdParamsSchema = Joi.object({
+  courseId: Joi.number().integer().positive().required().messages({
+    'any.required': 'courseId is required',
+    'number.base': 'courseId must be a number',
+    'number.integer': 'courseId must be an integer',
+    'number.positive': 'courseId must be a positive number',
+  }),
+}).options({ abortEarly: false });
