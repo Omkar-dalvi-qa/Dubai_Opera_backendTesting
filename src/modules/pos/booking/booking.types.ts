@@ -13,7 +13,7 @@ export interface UpsertReservationPayload {
   email: string;
   phone: string;
   reservation_items: ReservationItem[];
-  // External distributor fields (optional)
+  selected_date?: string | Date;
   source?: 'DIRECT' | 'EXTERNAL';
   external_distributor_id?: number;
 }

@@ -855,6 +855,18 @@ export class BookingService {
             );
           }
 
+          const productRecord = await tx.product.findFirst({
+            where: { id: item.product_id, is_deleted: false },
+            select: { product_type: true, course_type: true },
+          });
+          const isFlexibleCourse =
+            productRecord?.product_type === 'COURSE' &&
+            productRecord?.course_type === 'FLEXIBLE';
+          const courseFlexibleStartDate =
+            isFlexibleCourse && data.selected_date
+              ? new Date(data.selected_date as string | Date)
+              : null;
+
           /* ------------------- Taxes ------------------- */
 
           if (!venue?.id || !venue?.type) {
@@ -1045,6 +1057,7 @@ export class BookingService {
               date: scheduleDate,
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
+              course_flexible_start_date: courseFlexibleStartDate,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
             },
@@ -1062,6 +1075,7 @@ export class BookingService {
               date: scheduleDate,
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
+              course_flexible_start_date: courseFlexibleStartDate,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
             },
@@ -1195,7 +1209,7 @@ export class BookingService {
     productId: number,
     scheduleId: number,
   ): Promise<void> {
-  
+
     const schedule = await tx.schedule.findFirst({
       where: { id: scheduleId },
       select: {
@@ -1211,43 +1225,43 @@ export class BookingService {
         }
       }
     });
-  
+
     if (!schedule || schedule.product.product_type !== 'COURSE') return;
-  
+
     const dayStart = moment(schedule.date).startOf('day');
     const startMin = moment(schedule.product_time_slot.time_slot_range.start_time).hours() * 60 +
-                     moment(schedule.product_time_slot.time_slot_range.start_time).minutes();
+      moment(schedule.product_time_slot.time_slot_range.start_time).minutes();
     const endMin = moment(schedule.product_time_slot.time_slot_range.end_time).hours() * 60 +
-                   moment(schedule.product_time_slot.time_slot_range.end_time).minutes();
-  
+      moment(schedule.product_time_slot.time_slot_range.end_time).minutes();
+
     const courseInstructors = await tx.course_instructor.findMany({
       where: { product_id: productId },
       select: { instructor_id: true }
     });
-  
+
     const instructorIds = courseInstructors.map((i: any) => i.instructor_id);
-  
+
     const instructors = await tx.users.findMany({
       where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
       select: { id: true, shift_start_time: true, shift_end_time: true }
     });
-  
+
     const toMinutes = (d: Date) => moment(d).hours() * 60 + moment(d).minutes();
-  
+
     const shiftValid = instructors.filter((inst: any) => {
       if (!inst.shift_start_time || !inst.shift_end_time) return true;
-  
+
       const shiftStartMin = toMinutes(inst.shift_start_time);
       const shiftEndMin = toMinutes(inst.shift_end_time);
-  
+
       if (shiftStartMin <= shiftEndMin) {
         return startMin >= shiftStartMin && endMin <= shiftEndMin;
       }
       return startMin >= shiftStartMin || endMin <= shiftEndMin;
     });
-  
+
     if (!shiftValid.length) throw new Error('Instructor not available for this slot');
-  
+
     const busy = await tx.course_schedule.findMany({
       where: {
         instructor_id: { in: shiftValid.map((i: any) => i.id) },
@@ -1258,13 +1272,13 @@ export class BookingService {
       },
       select: { instructor_id: true }
     });
-  
+
     const busySet = new Set(busy.map((b: any) => b.instructor_id));
     const availableExists = shiftValid.some((i: any) => !busySet.has(i.id));
-  
+
     if (!availableExists) throw new Error('Instructor not available for this slot');
   }
-  
+
 
   async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
     const currentDate = new Date();
@@ -1411,6 +1425,11 @@ export class BookingService {
           id: true,
           schedule_id: true,
           product_id: true,
+          product: {
+            select: {
+              product_type: true,
+            },
+          },
           ticket_class_id: true,
           quantity: true,
         },
@@ -1450,9 +1469,15 @@ export class BookingService {
       }
 
       // Validate capacity for each reservation item
+
       for (const item of reservationItems) {
+        if (item.product?.product_type === product_type.COURSE) {
+          continue;
+        }
         const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
         const capacityRecord = capacityMap.get(key);
+
+        console.log('hit===>0.1', JSON.stringify(item, null, 2), JSON.stringify(capacityRecord, null, 2));
 
         if (!capacityRecord) {
           throw new Error(
@@ -1732,7 +1757,7 @@ export class BookingService {
             }
           }
 
-          if(!chosenInstructor) {
+          if (!chosenInstructor) {
             throw new Error('No instructor available');
           }
 
@@ -1839,9 +1864,9 @@ export class BookingService {
       const organizationId = transaction.user?.organization_id;
       const organization = organizationId
         ? await tx.organization.findFirst({
-            where: { id: organizationId, is_deleted: false },
-            select: { name: true },
-          })
+          where: { id: organizationId, is_deleted: false },
+          select: { name: true },
+        })
         : null;
 
       const offerLog = reservation.offers_logs?.[0];
@@ -1962,7 +1987,7 @@ export class BookingService {
             tax_amount: item.tax_amount ?? 0,
             discount_amount: Number(offerLog?.discount_amount ?? 0),
             total_price: Number(item.total_price ?? 0) - Number(offerLog?.discount_amount ?? 0),
-            
+
             /* ADDONS */
             addon_ids: addonIds,
             addon_names: addonNames,
