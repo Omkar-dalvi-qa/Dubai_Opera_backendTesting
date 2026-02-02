@@ -1648,6 +1648,10 @@ export class BookingService {
             }
           }
 
+          if(!chosenInstructor) {
+            throw new Error('No instructor available');
+          }
+
           console.log('hit===>5');
 
           schedule = await tx.course_schedule.create({
@@ -1755,7 +1759,7 @@ export class BookingService {
 
       // Get organization from user
       const organizationId = transaction.user?.organization_id || 0;
-      const organization = await prisma.organization.findFirst({
+      const organization = await tx.organization.findFirst({
         where: { id: organizationId, is_deleted: false },
         select: { name: true },
       });
@@ -1771,7 +1775,7 @@ export class BookingService {
 
       // Try to get from terminal first
       if (transaction.terminal_id) {
-        const terminal = await prisma.terminal.findFirst({
+        const terminal = await tx.terminal.findFirst({
           where: { id: transaction.terminal_id, is_deleted: false },
           include: {
             business_unit: true,
@@ -1950,7 +1954,7 @@ export class BookingService {
       const totalTickets = totalQuantity; // Assuming 1 ticket per quantity
 
       // Create booking record
-      await prisma.booking_record.create({
+      await tx.booking_record.create({
         data: {
           reservation_id: reservationId,
           transaction_id: transactionId,
