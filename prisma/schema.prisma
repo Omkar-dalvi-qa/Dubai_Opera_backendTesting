@@ -1884,6 +1884,11 @@ model course_schedule {
   courseScheduleTransactionMappers course_schedule_customer_mapper[]
 }
 
+model instructor_rotation {
+  course_id Int @id
+  last_instructor_id Int
+}
+
 enum course_schedule_transaction_status {
   PENDING
   ATTENDED

@@ -1461,41 +1461,245 @@ export class BookingService {
     return transaction;
   }
 
+  // async createCourseEnrollment(transactionId: number): Promise<void> {
+  //   // get all reservation items with product type as COURSE from transaction
+  //   const transaction = await prisma.transaction_master.findFirst({
+  //     where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
+  //     select: {
+  //       reservation: {
+  //         select: {
+  //           reservation_items: {
+  //             select: {
+  //               course_flexible_start_date: true,
+  //               quantity: true,
+  //               schedule: {
+  //                 select: {
+  //                   time_slots: true
+  //                 }
+  //               },
+  //               product: {
+  //                 select: {
+  //                   id: true,
+  //                   product_type: true,
+  //                   course_type: true,
+  //                   start_date: true,
+  //                   end_date: true,
+  //                   total_days: true,
+  //                   days_of_week: true,
+  //                   business_unit_id: true,
+  //                   max_capacity: true,
+  //                   courseInstructors: {
+  //                     select: {
+  //                       instructor: {
+  //                         select: {
+  //                           id: true,
+  //                         }
+  //                       }
+  //                     }
+  //                   }
+  //                 }
+  //               }
+  //             }
+  //           }
+  //         }
+  //       }
+  //     }
+  //   })
+
+  //   if (!transaction || !transaction.reservation) {
+  //     console.error('Transaction or reservation not found');
+  //     return;
+  //   }
+
+  //   const reservation = transaction.reservation;
+  //   const reservationItems = reservation.reservation_items || [];
+
+  //   if (reservationItems.length === 0) {
+  //     console.error('Reservation has no items');
+  //     return;
+  //   }
+
+  //   const courseReservationItems = reservationItems.filter(item => item.product?.product_type === product_type.COURSE);
+
+  //   if (courseReservationItems.length === 0) {
+  //     console.error('Reservation has no course items');
+  //     return;
+  //   }
+
+  //   for (const item of courseReservationItems) {
+  //     // variables declaration and assignment
+  //     const product = item.product;
+  //     if (!product) continue;
+
+  //     const {
+  //       course_type,
+  //       start_date,
+  //       end_date,
+  //       total_days,
+  //       days_of_week,
+  //       business_unit_id,
+  //     } = product;
+
+  //     if (!business_unit_id) {
+  //       console.error('Business unit not found');
+  //       continue;
+  //     }
+
+  //     const productTimeSlotId = item.schedule?.time_slots;
+
+  //     const instructorIds = product.courseInstructors.map(instructor => instructor.instructor.id);
+
+  //     // get time slot range id from product time slot id
+  //     const productTimeSlotData = await prisma.product_time_slot.findFirst({
+  //       where: {
+  //         id: productTimeSlotId,
+  //         is_deleted: false,
+  //         is_active: true,
+  //       },
+  //       select: {
+  //         time_slot_range_id: true
+  //       }
+  //     })
+
+  //     if (!productTimeSlotData) {
+  //       console.error('Product time slot not found');
+  //       continue;
+  //     }
+
+  //     const timeSlotRangeId = productTimeSlotData.time_slot_range_id;
+
+  //     const allowedDays = normalizeDays(days_of_week);
+  //     let dates: string[] = [];
+
+  //     // generate dates based on course type
+  //     if (course_type === "FIXED" && start_date && end_date && allowedDays.length) {
+  //       dates = generateFixedDates(moment(start_date).format("YYYY-MM-DD"), moment(end_date).format("YYYY-MM-DD"), allowedDays);
+  //     }
+
+  //     if (
+  //       course_type === "FLEXIBLE" &&
+  //       item.course_flexible_start_date &&
+  //       total_days &&
+  //       allowedDays.length
+  //     ) {
+  //       dates = generateFlexibleDates(
+  //         moment(item.course_flexible_start_date).format("YYYY-MM-DD"),
+  //         total_days,
+  //         allowedDays
+  //       );
+  //     }
+
+  //     if (dates.length === 0) {
+  //       console.error('No dates found');
+  //       continue;
+  //     }
+
+  //     console.log('dates ====>', JSON.stringify(dates));
+
+  //     for (const date of dates) {
+  //       const existingSchedule = await prisma.course_schedule.findFirst({
+  //         where: {
+  //           course_id: product.id,
+  //           business_unit_id: business_unit_id,
+  //           time_slot_id: timeSlotRangeId,
+  //           date: {
+  //             gte: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
+  //             lt: moment(date, "DD-MM-YYYY").endOf("day").toDate(),
+  //           },
+  //           is_deleted: false,
+  //           is_active: true,
+  //           schedule_type: schedule_type.COURSE,
+  //         }
+  //       })
+
+  //       if (existingSchedule) {
+  //         await prisma.course_schedule_customer_mapper.create({
+  //           data: {
+  //             course_schedule_id: existingSchedule.id,
+  //             transaction_id: transactionId,
+  //             status: course_schedule_transaction_status.PENDING,
+  //           }
+  //         })
+
+  //         if (existingSchedule.schedule_Status !== schedule_Status.BOOKED) {
+  //           await prisma.course_schedule.update({
+  //             where: { id: existingSchedule.id },
+  //             data: { schedule_Status: schedule_Status.BOOKED }
+  //           })
+  //         }
+  //       } else {
+  //         const instructors = await prisma.users.findMany({
+  //           where: {
+  //             id: { in: instructorIds },
+  //             is_active: true,
+  //             is_deleted: false,
+  //             is_instructor: true,
+  //           },
+  //           select: {
+  //             id: true,
+  //             shift_start_time: true,
+  //             shift_end_time: true,
+  //           }
+  //         });
+
+  //         const slot = await prisma.time_slot_range.findUnique({
+  //           where: { id: timeSlotRangeId },
+  //           select: { start_time: true, end_time: true }
+  //         });
+
+
+
+
+
+  //         const newSchedule = await prisma.course_schedule.create({
+  //           data: {
+  //             course_id: product.id,
+  //             business_unit_id: business_unit_id,
+  //             time_slot_id: timeSlotRangeId,
+  //             date: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
+  //             schedule_type: schedule_type.COURSE,
+  //             schedule_Status: schedule_Status.BOOKED,
+  //           }
+  //         })
+
+  //         await prisma.course_schedule_customer_mapper.create({
+  //           data: {
+  //             course_schedule_id: newSchedule.id,
+  //             transaction_id: transactionId,
+  //             status: course_schedule_transaction_status.PENDING,
+  //           }
+  //         })
+  //       }
+  //     }
+  //   }
+
+  // }
+
   async createCourseEnrollment(transactionId: number): Promise<void> {
-    // get all reservation items with product type as COURSE from transaction
-    const transaction = await prisma.transaction_master.findFirst({
-      where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
-      select: {
-        reservation: {
-          select: {
-            reservation_items: {
-              select: {
-                course_flexible_start_date: true,
-                quantity: true,
-                schedule: {
-                  select: {
-                    time_slots: true
-                  }
-                },
-                product: {
-                  select: {
-                    id: true,
-                    product_type: true,
-                    course_type: true,
-                    start_date: true,
-                    end_date: true,
-                    total_days: true,
-                    days_of_week: true,
-                    business_unit_id: true,
-                    max_capacity: true,
-                    courseInstructors: {
-                      select: {
-                        instructor: {
-                          select: {
-                            id: true,
-                          }
-                        }
-                      }
+    await prisma.$transaction(async (tx) => {
+
+      const transaction = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
+        select: {
+          reservation: {
+            select: {
+              reservation_items: {
+                select: {
+                  course_flexible_start_date: true,
+                  quantity: true,
+                  schedule: { select: { time_slots: true } },
+                  product: {
+                    select: {
+                      id: true,
+                      product_type: true,
+                      course_type: true,
+                      start_date: true,
+                      end_date: true,
+                      total_days: true,
+                      days_of_week: true,
+                      business_unit_id: true,
+                      max_capacity: true,
+                      courseInstructors: { select: { instructor: { select: { id: true } } } }
                     }
                   }
                 }
@@ -1503,154 +1707,186 @@ export class BookingService {
             }
           }
         }
-      }
-    })
+      });
 
-    if (!transaction || !transaction.reservation) {
-      console.error('Transaction or reservation not found');
-      return;
-    }
+      if (!transaction?.reservation) return;
 
-    const reservation = transaction.reservation;
-    const reservationItems = reservation.reservation_items || [];
+      const courseItems = transaction.reservation.reservation_items
+        .filter(i => i.product?.product_type === product_type.COURSE);
 
-    if (reservationItems.length === 0) {
-      console.error('Reservation has no items');
-      return;
-    }
+      for (const item of courseItems) {
 
-    const courseReservationItems = reservationItems.filter(item => item.product?.product_type === product_type.COURSE);
+        const product = item.product!;
+        const instructorIds = product.courseInstructors.map(i => i.instructor.id);
 
-    if (courseReservationItems.length === 0) {
-      console.error('Reservation has no course items');
-      return;
-    }
+        console.log('hit===>0.1', instructorIds);
 
-    for (const item of courseReservationItems) {
-      // variables declaration and assignment
-      const product = item.product;
-      if (!product) continue;
+        const slot = await tx.product_time_slot.findFirst({
+          where: { id: item.schedule?.time_slots, is_deleted: false, is_active: true },
+          select: { time_slot_range_id: true }
+        });
+        if (!slot) continue;
 
-      const {
-        course_type,
-        start_date,
-        end_date,
-        total_days,
-        days_of_week,
-        business_unit_id,
-      } = product;
+        const timeSlotRangeId = slot.time_slot_range_id;
 
-      if (!business_unit_id) {
-        console.error('Business unit not found');
-        continue;
-      }
+        const allowedDays = normalizeDays(product.days_of_week);
+        let dates: string[] = [];
 
-      const productTimeSlotId = item.schedule?.time_slots;
-
-      const instructorIds = product.courseInstructors.map(instructor => instructor.instructor.id);
-
-      // get time slot range id from product time slot id
-      const productTimeSlotData = await prisma.product_time_slot.findFirst({
-        where: {
-          id: productTimeSlotId,
-          is_deleted: false,
-          is_active: true,
-        },
-        select: {
-          time_slot_range_id: true
+        if (product.course_type === "FIXED" && product.start_date && product.end_date) {
+          dates = generateFixedDates(moment(product.start_date).format("YYYY-MM-DD"), moment(product.end_date).format("YYYY-MM-DD"), allowedDays);
         }
-      })
 
-      if (!productTimeSlotData) {
-        console.error('Product time slot not found');
-        continue;
-      }
+        if (product.course_type === "FLEXIBLE" && item.course_flexible_start_date) {
+          dates = generateFlexibleDates(moment(item.course_flexible_start_date).format("YYYY-MM-DD"), product.total_days!, allowedDays);
+        }
 
-      const timeSlotRangeId = productTimeSlotData.time_slot_range_id;
+        const instructors = await tx.users.findMany({
+          where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+          select: { id: true, shift_start_time: true, shift_end_time: true }
+        });
+        console.log('hit===>0.2', instructors);
 
-      const allowedDays = normalizeDays(days_of_week);
-      let dates: string[] = [];
+        const slotRange = await tx.time_slot_range.findUnique({
+          where: { id: timeSlotRangeId },
+          select: { start_time: true, end_time: true }
+        });
 
-      // generate dates based on course type
-      if (course_type === "FIXED" && start_date && end_date && allowedDays.length) {
-        dates = generateFixedDates(moment(start_date).format("YYYY-MM-DD"), moment(end_date).format("YYYY-MM-DD"), allowedDays);
-      }
+        for (const date of dates) {
 
-      if (
-        course_type === "FLEXIBLE" &&
-        item.course_flexible_start_date &&
-        total_days &&
-        allowedDays.length
-      ) {
-        dates = generateFlexibleDates(
-          moment(item.course_flexible_start_date).format("YYYY-MM-DD"),
-          total_days,
-          allowedDays
-        );
-      }
+          const dayStart = moment(date, "DD-MM-YYYY").startOf("day");
+          const scheduleStart = dayStart.clone().set({
+            hour: moment(slotRange!.start_time).hour(),
+            minute: moment(slotRange!.start_time).minute(),
+          });
+          const scheduleEnd = dayStart.clone().set({
+            hour: moment(slotRange!.end_time).hour(),
+            minute: moment(slotRange!.end_time).minute(),
+          });
+          console.log('hit===>0.3', scheduleStart, scheduleEnd);
 
-      if (dates.length === 0) {
-        console.error('No dates found');
-        continue;
-      }
-
-      console.log('dates ====>', JSON.stringify(dates));
-
-      for (const date of dates) {
-        const existingSchedule = await prisma.course_schedule.findFirst({
-          where: {
-            course_id: product.id,
-            business_unit_id: business_unit_id,
-            time_slot_id: timeSlotRangeId,
-            date: {
-              gte: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
-              lt: moment(date, "DD-MM-YYYY").endOf("day").toDate(),
-            },
-            is_deleted: false,
-            is_active: true,
-            schedule_type: schedule_type.COURSE,
-          }
-        })
-
-        if (existingSchedule) {
-          await prisma.course_schedule_customer_mapper.create({
-            data: {
-              course_schedule_id: existingSchedule.id,
-              transaction_id: transactionId,
-              status: course_schedule_transaction_status.PENDING,
-            }
-          })
-
-          if (existingSchedule.schedule_Status !== schedule_Status.BOOKED) {
-            await prisma.course_schedule.update({
-              where: { id: existingSchedule.id },
-              data: { schedule_Status: schedule_Status.BOOKED }
-            })
-          }
-        } else {
-          const newSchedule = await prisma.course_schedule.create({
-            data: {
+          let schedule = await tx.course_schedule.findFirst({
+            where: {
               course_id: product.id,
-              business_unit_id: business_unit_id,
+              business_unit_id: product.business_unit_id!,
               time_slot_id: timeSlotRangeId,
-              date: moment(date, "DD-MM-YYYY").startOf("day").toDate(),
+              date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
               schedule_type: schedule_type.COURSE,
-              schedule_Status: schedule_Status.BOOKED,
+              is_deleted: false,
+              is_active: true
             }
-          })
+          });
 
-          await prisma.course_schedule_customer_mapper.create({
+          if (!schedule) {
+            console.log('hit===>1', instructors);
+
+            const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+            // SHIFT FILTER
+            // const shiftValid = instructors.filter(inst => {
+            //   if (!inst.shift_start_time || !inst.shift_end_time) return true;
+            //   return scheduleStart.isSameOrAfter(moment(inst.shift_start_time)) &&
+            //     scheduleEnd.isSameOrBefore(moment(inst.shift_end_time));
+            // });
+            const shiftValid = instructors.filter(inst => {
+              if (!inst.shift_start_time || !inst.shift_end_time) return true;
+            
+              const shiftStart = moment(inst.shift_start_time);
+              const shiftEnd = moment(inst.shift_end_time);
+            
+              const scheduleStartMin = toMinutes(scheduleStart);
+              const scheduleEndMin = toMinutes(scheduleEnd);
+            
+              const shiftStartMin = toMinutes(shiftStart);
+              const shiftEndMin = toMinutes(shiftEnd);
+            
+              // Normal shift (e.g., 08:00 → 18:00)
+              if (shiftStartMin <= shiftEndMin) {
+                return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+              }
+            
+              // Overnight shift (e.g., 22:00 → 06:00)
+              return (
+                scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+              );
+            });
+
+            console.log('hit===>2', shiftValid);
+
+            // CLASH FILTER
+            const busy = await tx.course_schedule.findMany({
+              where: {
+                instructor_id: { in: shiftValid.map(i => i.id) },
+                date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                is_deleted: false,
+                is_active: true,
+                time_slot_id: timeSlotRangeId
+              },
+              select: { instructor_id: true }
+            });
+
+            console.log('hit===>3',busy);
+
+            const busySet = new Set(busy.map(b => b.instructor_id));
+            console.log('hit===>3.1', busySet);
+            const available = shiftValid.filter(i => !busySet.has(i.id));
+            console.log('hit===>3.2', available);
+
+            console.log('hit===>4');
+
+            // ROUND ROBIN
+            let chosenInstructor: number | null = null;
+
+            if (available && available.length) {
+              console.log('hit===>4.1');
+              const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+              if (!rotation) {
+                console.log('hit===>4.2');
+                chosenInstructor = available[0]?.id ?? null;
+              } else {
+                console.log('hit===>4.3');
+                const idx = available.findIndex(i => i.id === rotation.last_instructor_id);
+                chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+              }
+
+              if (chosenInstructor) {
+                console.log('hit===>4.4');
+                await tx.instructor_rotation.upsert({
+                  where: { course_id: product.id },
+                  update: { last_instructor_id: chosenInstructor },
+                  create: { course_id: product.id, last_instructor_id: chosenInstructor }
+                });
+              }
+            }
+
+            console.log('hit===>5');
+
+            schedule = await tx.course_schedule.create({
+              data: {
+                course_id: product.id,
+                business_unit_id: product.business_unit_id!,
+                time_slot_id: timeSlotRangeId,
+                date: dayStart.toDate(),
+                schedule_type: schedule_type.COURSE,
+                schedule_Status: schedule_Status.BOOKED,
+                instructor_id: chosenInstructor ?? null
+              }
+            });
+          }
+          console.log('hit===>6');
+
+          await tx.course_schedule_customer_mapper.create({
             data: {
-              course_schedule_id: newSchedule.id,
+              course_schedule_id: schedule.id,
               transaction_id: transactionId,
               status: course_schedule_transaction_status.PENDING,
             }
-          })
+          });
         }
       }
-    }
-
+    });
   }
+
 
   /**
    * Create a denormalized booking record for reporting purposes
