@@ -3,6 +3,10 @@ import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { validateRequest } from '@/middleware/validateRequest';
 import {
+  getCoursesQuerySchema as externalGetCoursesQuerySchema,
+  courseIdParamsSchema as externalCourseIdParamsSchema,
+} from '@/modules/course/course.validator';
+import {
   getProductsQuerySchema,
   businessUnitIdParamsSchema,
   getAllSchedulesQuerySchema,
@@ -111,5 +115,25 @@ router.get(
   }),
   externalController.getAddonsByProductId.bind(externalController),
 );
+
+
+// Course Routes
+router.get(
+  '/courses',
+  validateRequest({
+    query: externalGetCoursesQuerySchema,
+  }),
+  externalController.getCourses.bind(externalController),
+);
+
+router.get(
+  '/courses/:courseId',
+  validateRequest({
+    params: externalCourseIdParamsSchema,
+  }),
+  externalController.getCourseById.bind(externalController),
+);
+
+
 
 export default router;

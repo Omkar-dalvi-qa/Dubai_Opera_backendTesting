@@ -81,7 +81,7 @@ export class CourseService {
        
       }
     })
-
+console.log('courses', courses);
     const transformedCourses = courses.map((course) => {
       return {
         ...course,
@@ -89,7 +89,7 @@ export class CourseService {
         price: course.base_price_card?.priceCardClasses[0]?.priceCardTicketTypes[0]?.price,
       }
     }).filter((course) => course.price !== null);
-
+console.log('transformedCourses', transformedCourses);
     return transformedCourses;
   }
 

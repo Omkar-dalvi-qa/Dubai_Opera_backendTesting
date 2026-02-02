@@ -11,6 +11,51 @@ const externalService = new ExternalService();
 
 export class ExternalController {
   /**
+   * GET /external/courses?business_unit_id= — list published courses for a business unit
+   * Wrapper around CourseService.getCourses with distributor access checks.
+   */
+  async getCourses(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { business_unit_id } = req.query as unknown as { business_unit_id: string | number };
+      const businessUnitIdNum = Number(business_unit_id);
+      if (Number.isNaN(businessUnitIdNum) || businessUnitIdNum <= 0) {
+        res.fail('business_unit_id must be a valid number');
+        return;
+      }
+
+    console.log('businessUnitIdNum',  businessUnitIdNum);
+      const courses = await externalService.getCoursesForDistributor(req, businessUnitIdNum);
+      res.success(courses, 'Courses fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /external/courses/:courseId — get a single published course by id
+   * Wrapper around CourseService.getCourseById with distributor access checks.
+   */
+  async getCourseById(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { courseId } = req.params as { courseId: string };
+      const id = Number(courseId);
+      if (Number.isNaN(id) || id <= 0) {
+        res.fail('courseId must be a valid number');
+        return;
+      }
+
+      const course = await externalService.getCourseByIdForDistributor(req, id);
+      res.success(course, 'Course fetched successfully');
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Course not found') {
+        res.fail('Course not found', 404);
+        return;
+      }
+      next(error);
+    }
+  }
+
+  /**
    * Get all products accessible to the distributor
    * Filtered by distributor settings (business_unit_id, product_id, sale_channel_id)
    */
