@@ -1508,7 +1508,7 @@ export class BookingService {
       const product = item.product!;
       const instructorIds = product.courseInstructors.map((i: any) => i.instructor.id);
 
-      console.log('hit===>0.1', instructorIds);
+      // console.log('hit===>0.1', instructorIds);
 
       const slot = await tx.product_time_slot.findFirst({
         where: { id: item.schedule?.time_slots, is_deleted: false, is_active: true },
@@ -1533,7 +1533,7 @@ export class BookingService {
         where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
         select: { id: true, shift_start_time: true, shift_end_time: true }
       });
-      console.log('hit===>0.2', instructors);
+      // console.log('hit===>0.2', instructors);
 
       const slotRange = await tx.time_slot_range.findUnique({
         where: { id: timeSlotRangeId },
@@ -1551,7 +1551,7 @@ export class BookingService {
           hour: moment(slotRange!.end_time).hour(),
           minute: moment(slotRange!.end_time).minute(),
         });
-        console.log('hit===>0.3', scheduleStart, scheduleEnd);
+        // console.log('hit===>0.3', scheduleStart, scheduleEnd);
 
         let schedule = await tx.course_schedule.findFirst({
           where: {
@@ -1599,7 +1599,7 @@ export class BookingService {
             );
           });
 
-          console.log('hit===>2', shiftValid);
+          // console.log('hit===>2', shiftValid);
 
           // CLASH FILTER
           const busy = await tx.course_schedule.findMany({
@@ -1613,14 +1613,14 @@ export class BookingService {
             select: { instructor_id: true }
           });
 
-          console.log('hit===>3', busy);
+          // console.log('hit===>3', busy);
 
           const busySet = new Set(busy.map((b: any) => b.instructor_id));
-          console.log('hit===>3.1', busySet);
+          // console.log('hit===>3.1', busySet);
           const available = shiftValid.filter((i: any) => !busySet.has(i.id));
-          console.log('hit===>3.2', available);
+          // console.log('hit===>3.2', available);
 
-          console.log('hit===>4');
+          // console.log('hit===>4');
 
           // ROUND ROBIN
           let chosenInstructor: number | null = null;
@@ -1652,7 +1652,7 @@ export class BookingService {
             throw new Error('No instructor available');
           }
 
-          console.log('hit===>5');
+          // console.log('hit===>5');
 
           schedule = await tx.course_schedule.create({
             data: {
@@ -1666,7 +1666,7 @@ export class BookingService {
             }
           });
         }
-        console.log('hit===>6');
+        // console.log('hit===>6');
 
         await tx.course_schedule_customer_mapper.create({
           data: {
