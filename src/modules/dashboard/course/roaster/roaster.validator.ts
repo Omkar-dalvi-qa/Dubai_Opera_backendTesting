@@ -6,6 +6,12 @@ const numberSchema = Joi.number().integer().positive().messages({
   'number.positive': 'must be positive',
 });
 
+export const getScheduleDetailsParamsSchema = Joi.object({
+  id: numberSchema.required().messages({
+    'any.required': 'id is required',
+  }),
+}).options({ abortEarly: false });
+
 export const getRoasterDataQuerySchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
