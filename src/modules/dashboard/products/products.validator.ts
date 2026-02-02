@@ -60,9 +60,9 @@ export const getAllProductsQuerySchema = Joi.object({
       'any.only': 'sortBy must be one of: id, name, sku, created_at, updated_at',
     }),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').allow(null, '').optional().messages({
-    'string.base': 'product_type must be a string',
-    'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE',
-  }),
+      'string.base': 'product_type must be a string',
+      'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE',
+    }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').allow(null, '').optional().messages({
     'string.base': 'status must be a string',
     'any.only': 'status must be one of: DRAFT, PUBLISHED, ARCHIVED',
@@ -432,7 +432,9 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'base_price_card_id must be a number',
   }),
   is_tax_inclusive: Joi.boolean().optional(),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').optional(),
+  // product_type: Joi.any().forbidden().messages({
+  //   'any.unknown': 'the product type can\'t be change once the product is created',
+  // }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()

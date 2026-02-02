@@ -1495,7 +1495,7 @@ enum course_type {
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
-  sku                String         @unique
+  sku                String         
   name               String
   description        String?
   short_description  String?
@@ -1579,6 +1579,9 @@ model product {
   courseModules           course_module[]
   courseSchedules         course_schedule[]
   courseInstructors       course_instructor[]
+
+  // unique sku for each organization
+  @@unique([organization_id, sku])
 }
 
 model course_instructor {
