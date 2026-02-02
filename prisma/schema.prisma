@@ -1140,7 +1140,6 @@ model time_slot_range {
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
-  // courseInstructors           course_instructor[]
 }
 
 model time_slot_distribution_mapper {
@@ -1850,8 +1849,8 @@ model course_schedule {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  instructor_id Int
-  instructor    users @relation(fields: [instructor_id], references: [id])
+  instructor_id Int?
+  instructor    users? @relation(fields: [instructor_id], references: [id])
 
   time_slot_id Int
   time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
@@ -1878,10 +1877,80 @@ model course_schedule {
 
   schedule_Status schedule_Status
 
+  is_active                        Boolean                           @default(true)
+  is_deleted                       Boolean                           @default(false)
+  created_at                       DateTime                          @default(now())
+  updated_at                       DateTime                          @updatedAt
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
+}
+
+model instructor_rotation {
+  course_id Int @id
+  last_instructor_id Int
+}
+
+enum course_schedule_transaction_status {
+  PENDING
+  ATTENDED
+  ABSENT
+  CANCELLED
+  POSTPONED
+}
+
+model course_schedule_customer_mapper {
+  id                 Int             @id @default(autoincrement())
+  course_schedule_id Int
+  course_schedule    course_schedule @relation(fields: [course_schedule_id], references: [id])
+
+  customer_id Int?
+  customer    customer? @relation(fields: [customer_id], references: [id])
+
+  transaction_id Int?
+  transaction    transaction_master? @relation(fields: [transaction_id], references: [id])
+
+  enrollment_id Int?
+  enrollment    course_enrollment? @relation(fields: [enrollment_id], references: [id])
+
+  status course_schedule_transaction_status
+
+  postponed_date    DateTime?
+  postponed_reason  String?
+  postponed_to_date DateTime?
+
+  comments String?
+  rating   Int?
+  feedback String?
+
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+}
+
+enum course_enrollment_status {
+  PENDING
+  ENROLLED
+  CANCELLED
+}
+
+model course_enrollment {
+  id Int @id @default(autoincrement())
+
+  customer_id Int
+  customer    customer @relation(fields: [customer_id], references: [id])
+
+  transaction_id Int
+  transaction    transaction_master @relation(fields: [transaction_id], references: [id])
+
+  enrollment_status course_enrollment_status @default(PENDING)
+
+  meta Json?
+
+  is_active                     Boolean                           @default(true)
+  is_deleted                    Boolean                           @default(false)
+  created_at                    DateTime                          @default(now())
+  updated_at                    DateTime                          @updatedAt
+  courseScheduleCustomerMappers course_schedule_customer_mapper[]
 }
 
 model product_access_date_override {
@@ -2058,7 +2127,9 @@ model customer {
   voucherNotificationRecipients voucher_notification_recipients[]
   transactionMasters            transaction_master[]
 
-  loyaltyMembers loyalty_member[]
+  loyaltyMembers                   loyalty_member[]
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
+  courseEnrollments                course_enrollment[]
 }
 
 enum reservation_status {
@@ -2124,6 +2195,8 @@ model reservation_item {
   date       DateTime?
   start_time DateTime?
   end_time   DateTime?
+
+  course_flexible_start_date DateTime?
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
@@ -2470,7 +2543,9 @@ model transaction_master {
   print_jobs           print_job[]
   barcode_scan_links   barcode_scan_link[]
 
-  loyaltyPointLedgers loyalty_point_ledger[]
+  loyaltyPointLedgers              loyalty_point_ledger[]
+  courseScheduleTransactionMappers course_schedule_customer_mapper[]
+  courseEnrollments                course_enrollment[]
 }
 
 model transaction_payment {
