@@ -235,7 +235,7 @@ export class MenusService {
 
   async getUserMenus(user: AuthenticatedRequest['user'], locale: string) {
     const isSuperAdminRole = await isSuperAdmin(user.role.id);
-    // console.log('isSuperAdminRole ====>', isSuperAdminRole);
+
     if (isSuperAdminRole) {
       return this.getSuperAdminMenus(user.organization.id, user.role.id, locale);
     }
@@ -247,7 +247,7 @@ export class MenusService {
     return prisma.$transaction(tx =>
       this.getMenusByBusinessUnitAndRole(
         user.organization.id,
-        user.data_scope.business_unit[0] ?? 0,
+        user.active_bu_id ?? null,
         user.role.id,
         locale,
         tx,
@@ -500,6 +500,10 @@ export class MenusService {
   ) {
     const db = tx ?? prisma;
 
+    if (business_unit_id === null) {
+      throw new Error('Business unit is required');
+    }
+
     const existingBusinessUnitRole = await db.business_unit_role_mapper.findUnique({
       where: {
         business_unit_id_organization_id_role_id: {
@@ -602,8 +606,6 @@ export class MenusService {
 
     // Add menu group names to translation keys
     allKeys.push(...Array.from(menuGroupNames));
-
-    console.log('allKeys ====>', allKeys);
 
     const lang = await db.languages.findUnique({
       where: {
