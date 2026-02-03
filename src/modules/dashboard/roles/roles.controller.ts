@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 import { RolesService } from './roles.service';
 import { RolePayload, UpdateRolePayload } from './roles.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const rolesService = new RolesService();
 
@@ -17,6 +18,7 @@ export class RolesController {
         sort = 'created_at:desc',
         is_limited,
         business_unit_id,
+        is_active,
       } = req.query;
 
       const user = req.user;
@@ -30,6 +32,7 @@ export class RolesController {
           sort: String(sort),
           is_limited: Boolean(is_limited),
           business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+          is_active: parseBoolean(is_active),
         },
         user,
       );
