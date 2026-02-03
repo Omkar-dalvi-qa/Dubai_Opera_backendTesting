@@ -39,9 +39,11 @@ export class SessionService {
       throw new Error('Business unit, location or sub location not assigned to the user');
     }
 
-    if (!token_record.terminal_id) {
-      throw new Error('Terminal not assigned to the user');
-    }
+    // ------- DO NOT REMOVE THIS COMMENTED CODE -------
+    
+    // if (!token_record.terminal_id) {
+    //   throw new Error('Terminal not assigned to the user');
+    // }
 
     if (
       !payload.opening_balance_denominations ||

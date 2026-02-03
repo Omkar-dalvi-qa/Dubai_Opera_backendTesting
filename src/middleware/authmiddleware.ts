@@ -88,7 +88,7 @@ export const verifyUserToken = async (
     }
 
     const { active_bu_id } = req.query;
-    console.log('active_bu_id ====>', active_bu_id);
+    // console.log('active_bu_id ====>', active_bu_id);
     if (
       active_bu_id &&
       !isOrganizationUser(userDataScope) &&

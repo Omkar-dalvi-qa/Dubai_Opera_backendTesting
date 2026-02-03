@@ -18,3 +18,29 @@ export interface ProductTimeSlot {
   percent_filled: number | null;
   label: string | null;
 }
+
+export interface CourseDetails {
+  description: string | null;
+  min_age: number | null;
+  max_age: number | null;
+  skill_level: string | null;
+  prerequisites: string[];
+  format: string | null;
+  learning_objectives: string[];
+  materials_included: string[];
+  materials_required: string[];
+  accessibility_notes: string | null;
+  is_virtual: boolean;
+  meeting_link: string | null;
+  meeting_platform: string | null;
+  max_capacity: number | null;
+  instructor_notes: string | null;
+  participant_notes: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  registration_start: string | null;
+  registration_end: string | null;
+  total_days: number | null;
+  course_type: string | null;
+  days_of_week: string[];
+}

@@ -16,10 +16,10 @@ import {
 } from './auth.types';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
-import { terminal_status } from '@prisma/client';
+// import { terminal_status } from '@prisma/client';
 
 export class AuthService {
-  async login(payload: LoginPayload, terminal_code: string | null): Promise<LoginResponse> {
+  async login(payload: LoginPayload, _terminal_code: string | null): Promise<LoginResponse> {
     const { username, password } = payload;
 
     const user = await prisma.users.findFirst({
@@ -73,22 +73,25 @@ export class AuthService {
     }
 
     let terminal_id: number | null = null;
+    
+    // ------- DO NOT REMOVE THIS COMMENTED CODE -------
+
     if (user.is_pos_user) {
-      if (!terminal_code) {
-        throw new Error('This Terminal is not approved. Contact administrator');
-      }
-      const terminal = await prisma.terminal.findFirst({
-        where: {
-          code: terminal_code,
-          is_deleted: false,
-          status: terminal_status.APPROVED,
-          is_active: true,
-        },
-      });
-      if (!terminal) {
-        throw new Error('This Terminal is not approved. Contact administrator');
-      }
-      terminal_id = terminal.id;
+      // if (!terminal_code) {
+      //   throw new Error('This Terminal is not approved. Contact administrator');
+      // }
+      // const terminal = await prisma.terminal.findFirst({
+      //   where: {
+      //     code: terminal_code,
+      //     is_deleted: false,
+      //     status: terminal_status.APPROVED,
+      //     is_active: true,
+      //   },
+      // });
+      // if (!terminal) {
+      //   throw new Error('This Terminal is not approved. Contact administrator');
+      // }
+      // terminal_id = terminal.id;
       const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
       console.log('userDataScope ====>', userDataScope);
       if (!userDataScope || userDataScope.business_unit.length === 0) {

@@ -6,6 +6,20 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const roasterService = new RoasterService();
 
 export class RoasterController {
+  async getScheduleDetails(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const id = Number(req.params['id']);
+      const result = await roasterService.getScheduleDetails(id);
+      if (!result) {
+        res.status(404).json({ success: false, message: 'Schedule not found' });
+        return;
+      }
+      res.success(result, 'Schedule details retrieved successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getRoasterData(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { business_unit_id, instructor_ids } = req.query;

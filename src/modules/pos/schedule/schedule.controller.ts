@@ -31,13 +31,13 @@ export class ScheduleController {
   ): Promise<void> {
     try {
       const { product_id, class_id, type_id, date } = req.query;
-      const productTimeSlots = await scheduleService.getProductTimeSlots(
+      const result = await scheduleService.getProductTimeSlots(
         Number(product_id),
         Number(class_id),
         Number(type_id),
         new Date(date as string),
       );
-      res.success(productTimeSlots, 'Product time slots fetched successfully');
+      res.success(result, 'Product time slots fetched successfully');
     } catch (error) {
       console.log('getProductTimeSlots error:', error);
       next(error);

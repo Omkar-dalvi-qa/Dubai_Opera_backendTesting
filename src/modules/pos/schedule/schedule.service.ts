@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
-import { ProductTimeSlot } from './schedule.types';
+import { ProductTimeSlot, CourseDetails } from './schedule.types';
 import { formatDate, formatTimeToString } from '@/utils/commonFunctions';
 import { GetSchedulesResponse } from '@/modules/dashboard/scheduler/scheduler.types';
 import moment from 'moment';
@@ -92,16 +92,76 @@ export class ScheduleService {
     class_id: number,
     type_id: number,
     date: Date,
-  ): Promise<ProductTimeSlot[]> {
+  ): Promise<{ timeSlots: ProductTimeSlot[]; courseDetails: CourseDetails | null }> {
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: product_id,
         is_deleted: false,
       },
+      select: { id: true, product_type: true },
     });
 
     if (!existingProduct) {
       throw new Error('Product not found');
+    }
+
+    let courseDetails: CourseDetails | null = null;
+    if (existingProduct.product_type === 'COURSE') {
+      const courseProduct = await prisma.product.findFirst({
+        where: { id: product_id, is_deleted: false },
+        select: {
+          description: true,
+          min_age: true,
+          max_age: true,
+          skill_level: true,
+          prerequisites: true,
+          format: true,
+          learning_objectives: true,
+          materials_included: true,
+          materials_required: true,
+          accessibility_notes: true,
+          is_virtual: true,
+          meeting_link: true,
+          meeting_platform: true,
+          max_capacity: true,
+          instructor_notes: true,
+          participant_notes: true,
+          start_date: true,
+          end_date: true,
+          registration_start: true,
+          registration_end: true,
+          total_days: true,
+          course_type: true,
+          days_of_week: true,
+        },
+      });
+      if (courseProduct) {
+        courseDetails = {
+          description: courseProduct.description,
+          min_age: courseProduct.min_age,
+          max_age: courseProduct.max_age,
+          skill_level: courseProduct.skill_level,
+          prerequisites: courseProduct.prerequisites ?? [],
+          format: courseProduct.format,
+          learning_objectives: courseProduct.learning_objectives ?? [],
+          materials_included: courseProduct.materials_included ?? [],
+          materials_required: courseProduct.materials_required ?? [],
+          accessibility_notes: courseProduct.accessibility_notes,
+          is_virtual: courseProduct.is_virtual ?? false,
+          meeting_link: courseProduct.meeting_link,
+          meeting_platform: courseProduct.meeting_platform,
+          max_capacity: courseProduct.max_capacity,
+          instructor_notes: courseProduct.instructor_notes,
+          participant_notes: courseProduct.participant_notes,
+          start_date: courseProduct.start_date ? courseProduct.start_date.toISOString() : null,
+          end_date: courseProduct.end_date ? courseProduct.end_date.toISOString() : null,
+          registration_start: courseProduct.registration_start ? courseProduct.registration_start.toISOString() : null,
+          registration_end: courseProduct.registration_end ? courseProduct.registration_end.toISOString() : null,
+          total_days: courseProduct.total_days,
+          course_type: courseProduct.course_type,
+          days_of_week: courseProduct.days_of_week ?? [],
+        };
+      }
     }
 
     const formatted = moment(date).format('YYYY-MM-DD');
@@ -140,6 +200,8 @@ SELECT DISTINCT
 
   pctt.price
 FROM schedule s
+JOIN product p
+  ON p.id = s.product_id
 JOIN price_card pc
   ON pc.id = s.price_card_id
 JOIN price_card_class pcc
@@ -158,7 +220,10 @@ WHERE s.product_id = ${product_id}
   AND s.is_active = true
   AND pcc.ticket_class_id = ${class_id}
   AND pctt.ticket_type_id = ${type_id}
-  AND DATE(s.date) = ${formatted};
+  AND (
+        p.product_type = 'COURSE'
+        OR DATE(s.date) = ${formatted}
+      )
 `;
 
     // console.log('schedules====>', schedules);
@@ -184,10 +249,7 @@ WHERE s.product_id = ${product_id}
     });
 
     // Create a map for quick lookup: key = schedule_id
-    const capacityMap = new Map<number, any>();
-    for (const record of capacityRecords) {
-      capacityMap.set(record.schedule_id, record);
-    }
+    const capacityMap = new Map(capacityRecords.map(r => [r.schedule_id, r]));
 
     const productTimeSlots = schedules.map(schedule => {
       const capacityRecord = capacityMap.get(schedule.schedule_id);
@@ -224,10 +286,10 @@ WHERE s.product_id = ${product_id}
       };
     });
 
-    // const filteredProductTimeSlots = productTimeSlots.filter(
-    //   timeSlot => timeSlot.remaining !== 0,
-    // ) as unknown as ProductTimeSlot[];
 
-    return productTimeSlots as unknown as ProductTimeSlot[];
+    return {
+      timeSlots: productTimeSlots as unknown as ProductTimeSlot[],
+      courseDetails,
+    };
   }
 }

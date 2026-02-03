@@ -5,6 +5,12 @@ export async function seedCategories(): Promise<void> {
 
   const categories = [
     {
+      name: 'Courses',
+      slug: 'course',
+      description: 'Courses are the main product type in the system',
+      is_active: true,
+    },
+    {
       name: 'Adventure & Sports',
       slug: 'adventure-sports',
       description: 'Thrilling adventure activities and sports experiences',

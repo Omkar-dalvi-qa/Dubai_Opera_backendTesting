@@ -432,7 +432,7 @@ export class MenusService {
       }
 
 
-      console.log('menu.roleMenuAccesses?.[0] ====>', menu.roleMenuAccesses?.[0]);
+      // console.log('menu.roleMenuAccesses?.[0] ====>', menu.roleMenuAccesses?.[0]);
       const menuGroup = menuGroupsMap.get(groupId);
       const roleAccess = menu.roleMenuAccesses?.[0];
 

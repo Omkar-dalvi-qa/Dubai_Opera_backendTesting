@@ -9,6 +9,7 @@ export class ProductService {
     sub_location_id: number | null,
     date: Date,
     category_id: number | null = null,
+    product_type: 'PRODUCT' | 'COURSE' | null = null,
     user: AuthenticatedRequest['user'],
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
@@ -59,8 +60,14 @@ export class ProductService {
       WHERE
         s.is_active = true
         
-        AND s.date >= ${formatted}::date
+       AND (
+      p.product_type = 'COURSE'
+      OR s.date >= ${formatted}::date
+    )
+
     `;
+
+    // AND s.date >= ${formatted}::date
 
     // AND s.business_unit_id = ${business_unit_id}
 
@@ -72,6 +79,12 @@ export class ProductService {
         is_deleted: false,
         ...(category_id && {
           category_id: category_id,
+        }),
+        ...(product_type === 'PRODUCT' && {
+          product_type: { in: ['SINGLE', 'BUNDLE'] },
+        }),
+        ...(product_type === 'COURSE' && {
+          product_type: 'COURSE',
         }),
       },
       select: {
@@ -137,6 +150,15 @@ export class ProductService {
             },
           },
         },
+        format: true,
+        registration_start: true,
+        registration_end: true,
+        start_date: true,
+        end_date: true,
+        total_days: true,
+        days_of_week: true,
+        course_type: true,
+        product_type: true,
       },
     });
 
@@ -215,21 +237,21 @@ export class ProductService {
         OR: [
           subLocIds.size
             ? {
-                venue_type: 'SUB_LOCATION',
-                sub_location_id: { in: Array.from(subLocIds) },
-              }
+              venue_type: 'SUB_LOCATION',
+              sub_location_id: { in: Array.from(subLocIds) },
+            }
             : null,
           locIds.size
             ? {
-                venue_type: 'LOCATION',
-                location_id: { in: Array.from(locIds) },
-              }
+              venue_type: 'LOCATION',
+              location_id: { in: Array.from(locIds) },
+            }
             : null,
           buIds.size
             ? {
-                venue_type: 'BUSINESS_UNIT',
-                business_unit_id: { in: Array.from(buIds) },
-              }
+              venue_type: 'BUSINESS_UNIT',
+              business_unit_id: { in: Array.from(buIds) },
+            }
             : null,
         ].filter(Boolean) as any,
       },
@@ -349,6 +371,15 @@ export class ProductService {
             images,
             currency,
             has_time_slots: hasTimeSlots,
+            product_type: product.product_type,
+            course_data: {
+              format: product.format,
+              start_date: product.start_date,
+              end_date: product.end_date,
+              total_days: product.total_days,
+              days_of_week: product.days_of_week,
+              course_type: product.course_type,
+            },
           });
         }
       }
@@ -375,6 +406,15 @@ export class ProductService {
         category: { id: number | null; name: string | null };
         images: string[];
         currency: any;
+        product_type?: string;
+        course_data?: {
+          format?: string | null;
+          start_date?: Date | null;
+          end_date?: Date | null;
+          total_days?: number | null;
+          days_of_week?: number[] | null;
+          course_type?: string | null;
+        };
         tickets: any[];
       }
     >();
@@ -389,6 +429,8 @@ export class ProductService {
           category: item.category,
           images: item.images,
           currency: item.currency,
+          product_type: item.product_type,
+          course_data: item.course_data,
           tickets: [],
         });
       }
