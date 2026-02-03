@@ -24,8 +24,14 @@ export const getAllAttributesQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'search must be a string',
   }),
-  is_all: Joi.boolean().default(false).messages({
+  is_all: Joi.boolean().messages({
     'boolean.base': 'is_all must be a boolean',
+  }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+  is_limited: Joi.boolean().optional().messages({
+    'boolean.base': 'is_limited must be a boolean',
   }),
   sort: Joi.string().valid('id:asc', 'id:desc', 'name:asc', 'name:desc', 'slug:asc', 'slug:desc', 'created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'is_active:asc', 'is_active:desc').default('created_at:desc').messages({
     'string.base': 'sortBy must be a string',

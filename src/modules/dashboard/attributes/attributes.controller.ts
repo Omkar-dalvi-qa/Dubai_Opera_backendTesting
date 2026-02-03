@@ -13,15 +13,24 @@ export class AttributeController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
+
+      const parseBoolean = (value: any): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return undefined;
+      };
+      console.log("qurey>", req.query);
 
       const { attributes, total } = await attributeService.getAllAttributes({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
-        is_all: Boolean(is_all),
+        is_all: parseBoolean(is_all),
         sort: String(sort),
-        is_limited: Boolean(is_limited),
+        is_limited: parseBoolean(is_limited),
+        is_active: parseBoolean(is_active),
       });
 
       if (is_all) {
