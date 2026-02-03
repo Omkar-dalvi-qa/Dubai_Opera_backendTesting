@@ -1534,18 +1534,16 @@ export class SchedulerService {
       select: {
         date: true,
       },
-      distinct: ['date'],
       orderBy: {
         date: 'asc',
       },
     });
 
-    return schedules
-      .map(s => {
-        const d = s.date instanceof Date ? s.date : new Date(s.date);
-        return d.toISOString().split('T')[0];
-      })
-      .filter((d): d is string => Boolean(d));
+    const uniqueDates = Array.from(
+      new Set(schedules.map(s => s.date.toISOString().split('T')[0] as string)),
+    );
+
+    return uniqueDates;
   }
 
   async updateScheduleStatus(
@@ -2735,7 +2733,7 @@ export class SchedulerService {
         selectedTimeSlots: selected_product_timeslot_ids,
         timeSlotPriceCards,
         isOverideByPricingRule,
-        isAllowOverride:is_allow_override
+        isAllowOverride: is_allow_override,
       };
     });
 
