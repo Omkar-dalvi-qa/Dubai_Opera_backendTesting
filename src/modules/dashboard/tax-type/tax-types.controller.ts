@@ -2,13 +2,14 @@ import { Request, Response, NextFunction } from 'express';
 
 import { TaxTypeService } from './tax-types.service';
 import { TaxTypePayload, UpdateTaxTypePayload } from './tax-types.types';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const taxTypeService = new TaxTypeService();
 
 export class TaxTypeController {
   async getAllTaxTypes(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
 
       const { taxTypes, total } = await taxTypeService.getAllTaxTypes({
         page: Number(page),
@@ -17,6 +18,7 @@ export class TaxTypeController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        is_active: parseBoolean(is_active),
       });
 
       if (is_all) {

@@ -20,6 +20,7 @@ export interface GetAllTaxTypesParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  is_active?: boolean;
 }
 
 export interface TaxTypePayload {
