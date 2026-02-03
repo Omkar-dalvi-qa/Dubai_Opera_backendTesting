@@ -13,15 +13,27 @@ export class AddonController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited, is_active, is_required, created_at_min = '', created_at_max = '' } = req.query;
+
+      const parseBoolean = (value: any): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return undefined;
+      };
+
 
       const { addons, total } = await addonService.getAllAddons({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
-        is_all: Boolean(is_all),
+        is_all: parseBoolean(is_all),
         sort: String(sort),
-        is_limited: Boolean(is_limited),
+        is_limited: parseBoolean(is_limited),
+        is_active: parseBoolean(is_active),
+        is_required: parseBoolean(is_required),
+        created_at_min: String(created_at_min),
+        created_at_max: String(created_at_max),
       });
 
       if (is_all) {
