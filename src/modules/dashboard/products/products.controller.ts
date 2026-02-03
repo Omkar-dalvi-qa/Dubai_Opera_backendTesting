@@ -88,6 +88,7 @@ export class ProductController {
         payload.isCopyMode ? 'Product copied successfully' : 'Product created successfully',
       );
     } catch (error) {
+      console.log('createProduct error:', error);
       next(error);
     }
   }
