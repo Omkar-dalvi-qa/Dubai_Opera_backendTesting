@@ -62,6 +62,9 @@ export const getAllPriceCardsQuerySchema = Joi.object({
   is_limited: Joi.boolean().default(false).messages({
     'boolean.base': 'is_limited must be a boolean',
   }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
 }).options({ abortEarly: false });
 
 const priceCardClassSchema = Joi.object({

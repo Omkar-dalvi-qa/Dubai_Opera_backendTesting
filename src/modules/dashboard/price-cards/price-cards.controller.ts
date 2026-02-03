@@ -21,9 +21,15 @@ export class PriceCardController {
         sort = 'created_at:desc',
         is_limited,
         business_unit_id,
+        is_active,
       } = req.query;
 
-      console.log('getAllPriceCards', is_limited, typeof is_limited);
+      const parseBoolean = (value: any): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return undefined;
+      };
 
       const isAll = String(is_all).toLowerCase() === 'true';
       const isLimited = String(is_limited).toLowerCase() === 'true';
@@ -37,6 +43,7 @@ export class PriceCardController {
           sort: String(sort),
           is_limited: isLimited,
           business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+          is_active: parseBoolean(is_active),
         },
         req.user,
       );
