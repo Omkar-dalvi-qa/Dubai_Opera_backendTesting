@@ -13,7 +13,14 @@ export class TicketTypeController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
+
+      const parseBoolean = (value: any): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return undefined;
+      };
 
       const organization_id = req.user.data_scope.organization;
 
@@ -22,9 +29,10 @@ export class TicketTypeController {
           page: Number(page),
           limit: Number(limit),
           search: String(search),
-          is_all: Boolean(is_all),
+          is_all: parseBoolean(is_all),
           sort: String(sort),
-          is_limited: Boolean(is_limited),
+          is_limited: parseBoolean(is_limited),
+          is_active: parseBoolean(is_active),
         },
         organization_id,
       );

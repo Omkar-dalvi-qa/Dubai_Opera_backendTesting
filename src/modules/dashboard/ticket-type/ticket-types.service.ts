@@ -34,11 +34,11 @@ export class TicketTypeService {
       throw new Error('Organization ID is not assigned to the user');
     }
 
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'description' }, { field: 'image_url' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
