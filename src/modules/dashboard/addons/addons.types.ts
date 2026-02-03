@@ -19,9 +19,9 @@ export interface GetAllAddonsParams {
   page: number;
   limit: number;
   search: string;
-  is_all?: boolean;
+  is_all: boolean;
   sort: string;
-  is_limited?: boolean;
+  is_limited: boolean;
   is_active?: boolean;
   is_required?: boolean;
   created_at_min?: string;

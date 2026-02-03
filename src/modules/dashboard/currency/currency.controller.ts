@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { CurrencyService } from './currency.service';
 import { CurrencyPayload, UpdateCurrencyPayload } from './currency.types';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const currencyService = new CurrencyService();
 
 export class CurrencyController {
   async getAllCurrencies(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
 
       const { currencies, total } = await currencyService.getAllCurrencies({
         page: Number(page),
@@ -16,6 +17,7 @@ export class CurrencyController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        is_active: parseBoolean(is_active),
       });
 
       if (is_all) {

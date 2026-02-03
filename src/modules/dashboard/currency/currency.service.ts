@@ -5,11 +5,11 @@ import { GetAllCurrenciesParams, CurrencyPayload, UpdateCurrencyPayload } from '
 
 export class CurrencyService {
   async getAllCurrencies(params: GetAllCurrenciesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'symbol' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
