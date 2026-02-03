@@ -20,6 +20,24 @@ export class RoasterController {
     }
   }
 
+  async deleteSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const scheduleId = Number(req.params['id']);
+      const result = await roasterService.deleteSchedule(scheduleId);
+      res.success(result, 'Schedule deleted successfully');
+    } catch (error: any) {
+      if (error?.message === 'Schedule not found') {
+        res.status(404).json({ success: false, message: error.message });
+        return;
+      }
+      if (error?.message === 'Only ROLE schedules can be deleted') {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
   async getRoasterData(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { business_unit_id, instructor_ids } = req.query;
