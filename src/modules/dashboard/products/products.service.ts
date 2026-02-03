@@ -629,12 +629,7 @@ export class ProductService {
         product = await prisma.$transaction(async tx => {
           // Generate SKU inside transaction
           const lastProduct = await tx.product.findFirst({
-            where: {
-              organization_id,
-              sku: { startsWith: `${businessUnit.code}-` },
-              // is_deleted: false,
-            },
-            orderBy: { sku: 'desc' },
+            orderBy: { created_at: 'desc' },
             select: { sku: true },
           });
 
