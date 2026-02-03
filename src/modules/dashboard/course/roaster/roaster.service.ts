@@ -269,6 +269,24 @@ export class RoasterService {
     };
   }
 
+  async deleteSchedule(scheduleId: number): Promise<{ id: number }> {
+    const schedule = await prisma.course_schedule.findFirst({
+      where: { id: scheduleId, is_deleted: false },
+      select: { id: true, schedule_type: true },
+    });
+    if (!schedule) {
+      throw new Error('Schedule not found');
+    }
+    if (schedule.schedule_type !== schedule_type.ROLE) {
+      throw new Error('Only ROLE schedules can be deleted');
+    }
+    await prisma.course_schedule.update({
+      where: { id: scheduleId },
+      data: { is_deleted: true, updated_at: new Date() },
+    });
+    return { id: scheduleId };
+  }
+
   async createSchedule(payload: CreateSchedulePayload) {
     const { business_unit_id, instructor_id, schedule_type: scheduleType, cells } = payload;
 

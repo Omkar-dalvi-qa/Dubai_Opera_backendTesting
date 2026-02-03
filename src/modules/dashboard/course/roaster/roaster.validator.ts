@@ -12,6 +12,8 @@ export const getScheduleDetailsParamsSchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
+export const deleteScheduleParamsSchema = getScheduleDetailsParamsSchema;
+
 export const getRoasterDataQuerySchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
