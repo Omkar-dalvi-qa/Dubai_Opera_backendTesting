@@ -198,7 +198,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Courses',
     description: '',
-    sort_order: 2,
+    sort_order: 4,
     menus: [
       {
         key: '/courses',
@@ -356,7 +356,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Ticketing',
     description: '',
-    sort_order: 4,
+    sort_order: 5,
     menus: [
       {
         key: '/ticketing',
@@ -431,7 +431,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Scheduling',
     description: '',
-    sort_order: 5,
+    sort_order: 6,
     menus: [
       {
         key: '/scheduling',
@@ -480,7 +480,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Vouchers & Promotions',
     description: '',
-    sort_order: 6,
+    sort_order: 7,
     menus: [
       {
         key: '/vouchers-promotions',
@@ -516,7 +516,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Distribution',
     description: '',
-    sort_order: 7,
+    sort_order: 8,
     menus: [
       {
         key: '/sales-aggregators',
@@ -565,7 +565,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Terminals & Devices',
     description: '',
-    sort_order: 8,
+    sort_order: 9,
     menus: [
       {
         key: '/terminals-devices',
@@ -669,7 +669,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Reporting',
     description: '',
-    sort_order: 11,
+    sort_order: 10,
     menus: [
       {
         key: '/reporting',
@@ -718,7 +718,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Localisation',
     description: '',
-    sort_order: 12,
+    sort_order: 11,
     menus: [
       {
         key: '/localisation',
@@ -793,7 +793,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Masters',
     description: '',
-    sort_order: 13,
+    sort_order: 12,
     menus: [
       {
         key: '/masters',
@@ -868,7 +868,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Support & Tickets',
     description: '',
-    sort_order: 14,
+    sort_order: 13,
     menus: [
       {
         key: '/support-tickets',
@@ -904,7 +904,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'System Administration',
     description: '',
-    sort_order: 15,
+    sort_order: 14,
     menus: [
       {
         key: '/system-administration',
@@ -966,7 +966,7 @@ const menuSeed: MenuGroup[] = [
   {
     name: 'Organization',
     description: '',
-    sort_order: 16,
+    sort_order: 15,
     menus: [
       {
         key: '/settings',
