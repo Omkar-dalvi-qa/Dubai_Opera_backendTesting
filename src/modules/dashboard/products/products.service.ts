@@ -632,7 +632,7 @@ export class ProductService {
             where: {
               organization_id,
               sku: { startsWith: `${businessUnit.code}-` },
-              is_deleted: false,
+              // is_deleted: false,
             },
             orderBy: { sku: 'desc' },
             select: { sku: true },
