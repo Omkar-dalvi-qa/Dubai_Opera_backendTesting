@@ -379,6 +379,8 @@ export class ProductService {
               total_days: product.total_days,
               days_of_week: product.days_of_week,
               course_type: product.course_type,
+              registration_start: product.registration_start,
+              registration_end: product.registration_end,
             },
           });
         }

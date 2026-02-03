@@ -17,6 +17,8 @@ import {
   productIdParamsSchema,
   externalReserveBodySchema,
   externalBookBodySchema,
+  getPosProductsQuerySchema,
+  getTimeSlotsQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -134,6 +136,20 @@ router.get(
   externalController.getCourseById.bind(externalController),
 );
 
+router.get(
+  '/pos/products',
+  validateRequest({
+    query: getPosProductsQuerySchema,
+  }),
+  externalController.getPosProducts.bind(externalController),
+);
 
+router.get(
+  '/pos/schedule/time-slots',
+  validateRequest({
+    query: getTimeSlotsQuerySchema,
+  }),
+  externalController.getTimeSlots.bind(externalController),
+);
 
 export default router;
