@@ -21,7 +21,15 @@ export class TicketClassController {
         sort = 'created_at:desc',
         is_limited,
         business_unit_id,
+        is_active,
       } = req.query;
+
+      const parseBoolean = (value: any): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return undefined;
+      };
 
       const organization_id = req.user.data_scope.organization;
 
@@ -34,6 +42,7 @@ export class TicketClassController {
           sort: String(sort),
           is_limited: Boolean(is_limited),
           business_unit_id: business_unit_id ? Number(business_unit_id) : null,
+          is_active: parseBoolean(is_active),
         },
         organization_id,
       );
