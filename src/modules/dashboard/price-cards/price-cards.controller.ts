@@ -3,6 +3,7 @@ import { NextFunction, Response } from 'express';
 import { PriceCardService } from './price-cards.service';
 import { CreatePriceCardPayload, UpdatePriceCardPayload } from './price-cards.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const priceCardService = new PriceCardService();
 
@@ -23,13 +24,6 @@ export class PriceCardController {
         business_unit_id,
         is_active,
       } = req.query;
-
-      const parseBoolean = (value: any): boolean | undefined => {
-        if (value === undefined) return undefined;
-        if (value === 'true' || value === true) return true;
-        if (value === 'false' || value === false) return false;
-        return undefined;
-      };
 
       const isAll = String(is_all).toLowerCase() === 'true';
       const isLimited = String(is_limited).toLowerCase() === 'true';

@@ -3,6 +3,7 @@ import { NextFunction, Response } from 'express';
 import { TicketTypeService } from './ticket-types.service';
 import { TicketTypePayload, UpdateTicketTypePayload } from './ticket-types.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const ticketTypeService = new TicketTypeService();
 
@@ -14,13 +15,6 @@ export class TicketTypeController {
   ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
-
-      const parseBoolean = (value: any): boolean | undefined => {
-        if (value === undefined) return undefined;
-        if (value === 'true' || value === true) return true;
-        if (value === 'false' || value === false) return false;
-        return undefined;
-      };
 
       const organization_id = req.user.data_scope.organization;
 

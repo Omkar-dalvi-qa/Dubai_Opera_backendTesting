@@ -17,6 +17,7 @@ export interface GetAllPricingRuleTemplatesParams {
   sort: string;
   is_limited: boolean;
   business_unit_id?: number;
+  is_active?: boolean;
 }
 
 export interface CreatePricingRuleTemplatePayload {

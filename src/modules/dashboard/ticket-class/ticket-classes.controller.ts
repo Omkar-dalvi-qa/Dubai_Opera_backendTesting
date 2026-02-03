@@ -3,6 +3,7 @@ import { NextFunction, Response } from 'express';
 import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const ticketClassService = new TicketClassService();
 
@@ -23,13 +24,6 @@ export class TicketClassController {
         business_unit_id,
         is_active,
       } = req.query;
-
-      const parseBoolean = (value: any): boolean | undefined => {
-        if (value === undefined) return undefined;
-        if (value === 'true' || value === true) return true;
-        if (value === 'false' || value === false) return false;
-        return undefined;
-      };
 
       const organization_id = req.user.data_scope.organization;
 

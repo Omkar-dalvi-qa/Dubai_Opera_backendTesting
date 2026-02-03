@@ -3,6 +3,7 @@ import { Response, NextFunction } from 'express';
 import { AttributeService } from './attributes.service';
 import { CreateAttributePayload, UpdateAttributePayload } from './attributes.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const attributeService = new AttributeService();
 
@@ -14,13 +15,6 @@ export class AttributeController {
   ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
-
-      const parseBoolean = (value: any): boolean | undefined => {
-        if (value === undefined) return undefined;
-        if (value === 'true' || value === true) return true;
-        if (value === 'false' || value === false) return false;
-        return undefined;
-      };
 
       const { attributes, total } = await attributeService.getAllAttributes({
         page: Number(page),

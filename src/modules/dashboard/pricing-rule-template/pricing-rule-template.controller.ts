@@ -7,6 +7,7 @@ import {
   UpdatePricingRuleTemplatePayload,
 } from './pricing-rule-template.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const pricingRuleTemplateService = new PricingRuleTemplateService();
 
@@ -24,6 +25,7 @@ export class PricingRuleTemplateController {
         is_all,
         sort = 'created_at:desc',
         business_unit_id,
+        is_active,
       } = req.query;
 
       const { templates, total } = await pricingRuleTemplateService.getAllPricingRuleTemplates(
@@ -35,6 +37,7 @@ export class PricingRuleTemplateController {
           sort: String(sort),
           is_limited: false,
           business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+          is_active: parseBoolean(is_active),
         },
         req.user!,
       );
