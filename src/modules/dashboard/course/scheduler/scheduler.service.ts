@@ -5,8 +5,9 @@ import {
   getAllSchedulesPayload,
   MoveSchedulePayload,
   UpdateSchedulePayload,
+  ScheduleDetails,
 } from './scheduler.types';
-import { product_status, product_type, schedule_Status } from '@prisma/client';
+import { product_status, product_type, schedule_Status, schedule_type } from '@prisma/client';
 import moment from 'moment';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -328,6 +329,140 @@ export class SchedulerService {
       cell_data,
     };
 
+  }
+
+  async getBlockScheduleDetails(
+    business_unit_id: number,
+    course_id: number | null,
+    block_id: string,
+  ): Promise<ScheduleDetails[]> {
+    const rowMatch = block_id.match(/^row-(\d+)$/);
+    const orConditions: any[] = [{ group_identifier_key: block_id }];
+    if (rowMatch && rowMatch[1] != null) {
+      orConditions.push({ id: Number.parseInt(rowMatch[1], 10) });
+    }
+    const whereClause: any = {
+      business_unit_id,
+      is_deleted: false,
+      OR: orConditions,
+    };
+    if (course_id != null) {
+      whereClause.course_id = course_id;
+    }
+    const schedules = await prisma.course_schedule.findMany({
+      where: whereClause,
+      orderBy: [{ date: 'asc' }, { time_slot_id: 'asc' }],
+      select: {
+        id: true,
+        date: true,
+        schedule_type: true,
+        schedule_Status: true,
+        customer_name: true,
+        customer_email: true,
+        customer_phone: true,
+        is_paid: true,
+        time_slot: {
+          select: {
+            id: true,
+            start_time: true,
+            end_time: true,
+          },
+        },
+        instructor: {
+          select: {
+            id: true,
+            first_name: true,
+            last_name: true,
+          },
+        },
+        course: {
+          select: { id: true, name: true },
+        },
+        instructor_role: {
+          select: { id: true, name: true },
+        },
+        courseScheduleTransactionMappers: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            status: true,
+            customer: {
+              select: { id: true, name: true, email: true, phone: true },
+            },
+            transaction: {
+              select: {
+                id: true,
+                user: { select: { id: true, first_name: true, last_name: true, email: true } },
+                customer: { select: { id: true, name: true, email: true, phone: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return schedules.map((schedule) => {
+      const timeSlot = schedule.time_slot;
+      const startTime = timeSlot?.start_time ? moment(timeSlot.start_time).format('HH:mm') : '';
+      const endTime = timeSlot?.end_time ? moment(timeSlot.end_time).format('HH:mm') : '';
+      const students = schedule.courseScheduleTransactionMappers.map((m: any) => {
+        const cust = m.customer;
+        const txn = m.transaction;
+        const txnCustomer = txn?.customer;
+        const hasStudent = cust?.name != null || cust?.email != null || cust?.phone != null;
+        const customer_name = hasStudent ? (cust?.name ?? '') : (txnCustomer?.name ?? '');
+        const customer_email = hasStudent ? (cust?.email ?? null) : (txnCustomer?.email ?? null);
+        const customer_phone = hasStudent ? (cust?.phone ?? null) : (txnCustomer?.phone ?? null);
+        let payer_name: string | null = null;
+        let payer_email: string | null = null;
+        if (txn?.user) {
+          payer_name = [txn.user.first_name, txn.user.last_name].filter(Boolean).join(' ') || txn.user.email || null;
+          payer_email = txn.user.email ?? null;
+        }
+        if ((!payer_name || !payer_email) && txnCustomer) {
+          if (!payer_name) payer_name = txnCustomer.name;
+          if (!payer_email) payer_email = txnCustomer.email ?? null;
+        }
+        return {
+          customer_id: cust?.id ?? null,
+          customer_name,
+          customer_email,
+          customer_phone,
+          transaction_id: txn?.id ?? null,
+          payer_name,
+          payer_email,
+          status: m.status ?? '',
+        };
+      });
+      return {
+        id: schedule.id,
+        date: moment(schedule.date).format('YYYY-MM-DD'),
+        time_slot: {
+          id: timeSlot?.id ?? 0,
+          start_time: startTime,
+          end_time: endTime,
+        },
+        instructor: schedule.instructor
+          ? {
+              id: schedule.instructor.id,
+              name: `${schedule.instructor.first_name ?? ''} ${schedule.instructor.last_name ?? ''}`.trim() || 'Instructor',
+            }
+          : null,
+        schedule_type: schedule.schedule_type as 'COURSE' | 'ROLE' | 'PRIVATE_SESSION',
+        course: schedule.course ? { id: schedule.course.id, name: schedule.course.name } : null,
+        role: schedule.instructor_role ? { id: schedule.instructor_role.id, name: schedule.instructor_role.name } : null,
+        private_session:
+          schedule.schedule_type === schedule_type.PRIVATE_SESSION
+            ? {
+                customer_name: schedule.customer_name ?? '',
+                customer_email: schedule.customer_email ?? null,
+                customer_phone: schedule.customer_phone ?? null,
+                is_paid: schedule.is_paid ?? false,
+              }
+            : null,
+        schedule_Status: String(schedule.schedule_Status),
+        students,
+      };
+    });
   }
 
   async deleteSchedules(payload: DeleteSchedulesPayload) {
