@@ -19,7 +19,6 @@ export class AttributeService {
   async getAllAttributes(params: GetAllAttributesParams) {
     const { page, limit, search, sort, is_all, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
-    console.log("params", params)
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort, is_active },

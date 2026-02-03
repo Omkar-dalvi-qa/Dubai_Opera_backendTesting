@@ -21,7 +21,6 @@ export class AttributeController {
         if (value === 'false' || value === false) return false;
         return undefined;
       };
-      console.log("qurey>", req.query);
 
       const { attributes, total } = await attributeService.getAllAttributes({
         page: Number(page),
