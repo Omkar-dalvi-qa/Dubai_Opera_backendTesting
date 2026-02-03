@@ -6,6 +6,7 @@ import {
   UpdateTranslationPayload,
   BulkTranslationPayload,
 } from './language.types';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const languageService = new LanguageService();
 
@@ -16,7 +17,7 @@ export class LanguageController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active, is_translated } = req.query;
 
       const { languages, total } = await languageService.getAllLanguages({
         page: Number(page),
@@ -25,6 +26,8 @@ export class LanguageController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        is_active: parseBoolean(is_active),
+        is_translated: parseBoolean(is_translated),
       });
 
       if (is_all) {

@@ -5,11 +5,11 @@ import { GetAllLanguagesParams, LanguagePayload, UpdateLanguagePayload } from '.
 
 export class LanguageService {
   async getAllLanguages(params: GetAllLanguagesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active, is_translated } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active, is_translated },
       searchFields: [{ field: 'name' }, { field: 'code' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
