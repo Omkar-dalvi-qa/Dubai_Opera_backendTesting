@@ -10,6 +10,7 @@ const router = Router();
 
 router.post('/', verifyUserToken, schedulerController.createSchedule);
 router.get('/', verifyUserToken, schedulerController.getAllSchedules);
+router.get('/block/:block_id/details', verifyUserToken, schedulerController.getBlockScheduleDetails);
 router.post('/delete', verifyUserToken, schedulerController.deleteSchedules);
 router.post('/move', verifyUserToken, schedulerController.moveSchedule);
 router.post('/update', verifyUserToken, schedulerController.updateSchedule);

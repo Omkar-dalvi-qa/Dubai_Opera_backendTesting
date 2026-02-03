@@ -13,9 +13,13 @@ import { BookingService } from '@/modules/pos/booking/booking.service';
 import type { UpsertReservationPayload } from '@/modules/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/course/course.service';
+import { ProductService } from '@/modules/pos/product/product.service';
+import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
+const posProductService = new ProductService();
+const scheduleService = new ScheduleService();
 
 export class ExternalService {
   async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
@@ -1375,5 +1379,81 @@ export class ExternalService {
     }
 
     return transformedAddons;
+  }
+
+  async getPosProductsForDistributor(
+    req: ExternalRequest,
+    businessUnitId: number,
+    date: Date,
+    categoryId: number | null = null,
+    productType: 'PRODUCT' | 'COURSE' | null = null,
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const hasAccess = settings.some(s => Number(s.business_unit_id) === Number(businessUnitId));
+    if (!hasAccess) {
+      throw new Error('Access denied to this business unit');
+    }
+
+    const allowedProductIds = new Set(
+      settings
+        .filter(s => Number(s.business_unit_id) === Number(businessUnitId))
+        .map(s => Number(s.product_id))
+        .filter(id => Number.isFinite(id) && id > 0),
+    );
+
+    const syntheticUser: any = {
+      data_scope: {
+        business_unit: [businessUnitId],
+        location: [],
+        sub_location: [],
+      },
+    };
+
+    const allProducts = await posProductService.getAllProducts(
+      businessUnitId,
+      null,
+      null,
+      date,
+      categoryId,
+      productType,
+      syntheticUser,
+    );
+
+    const filteredProducts = allProducts.filter((p: any) => allowedProductIds.has(Number(p.product_id)));
+
+    return filteredProducts;
+  }
+
+  async getTimeSlotsForDistributor(
+    req: ExternalRequest,
+    productId: number,
+    classId: number,
+    typeId: number,
+    date: string,
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('Distributor not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const hasAccess = settings.some(s => Number(s.product_id) === Number(productId));
+    if (!hasAccess) {
+      throw new Error('Access denied to this product');
+    }
+
+    const result = await scheduleService.getProductTimeSlots(
+      productId,
+      classId,
+      typeId,
+      new Date(date),
+    );
+
+    return result;
   }
 }

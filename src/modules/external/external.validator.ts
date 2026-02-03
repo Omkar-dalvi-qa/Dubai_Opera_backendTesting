@@ -263,3 +263,48 @@ export const externalCourseIdParamsSchema = Joi.object({
     'number.positive': 'courseId must be a positive number',
   }),
 }).options({ abortEarly: false });
+
+export const getPosProductsQuerySchema = Joi.object({
+  date: dateStringSchema.optional().messages({
+    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+  }),
+  category_id: Joi.number().integer().optional().messages({
+    'number.base': 'category_id must be a number',
+    'number.integer': 'category_id must be an integer',
+  }),
+  product_type: Joi.string().valid('PRODUCT', 'COURSE').optional().messages({
+    'string.base': 'product_type must be a string',
+    'any.only': 'product_type must be either "PRODUCT" or "COURSE"',
+  }),
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'business_unit_id is required',
+    'number.base': 'business_unit_id must be a number',
+    'number.integer': 'business_unit_id must be an integer',
+    'number.positive': 'business_unit_id must be a positive number',
+  }),
+}).options({ abortEarly: false });
+
+export const getTimeSlotsQuerySchema = Joi.object({
+  product_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'product_id is required',
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  class_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'class_id is required',
+    'number.base': 'class_id must be a number',
+    'number.integer': 'class_id must be an integer',
+    'number.positive': 'class_id must be a positive number',
+  }),
+  type_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'type_id is required',
+    'number.base': 'type_id must be a number',
+    'number.integer': 'type_id must be an integer',
+    'number.positive': 'type_id must be a positive number',
+  }),
+  date: dateStringSchema.required().messages({
+    'any.required': 'date is required',
+    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+  }),
+}).options({ abortEarly: false });

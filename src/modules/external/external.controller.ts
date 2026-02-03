@@ -278,4 +278,79 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getPosProducts(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { business_unit_id, date, category_id, product_type } = req.query as {
+        business_unit_id: string;
+        date?: string;
+        category_id?: string;
+        product_type?: 'PRODUCT' | 'COURSE';
+      };
+
+      const businessUnitIdNum = Number(business_unit_id);
+      if (Number.isNaN(businessUnitIdNum) || businessUnitIdNum <= 0) {
+        res.fail('business_unit_id must be a valid positive number');
+        return;
+      }
+
+      const products = await externalService.getPosProductsForDistributor(
+        req,
+        businessUnitIdNum,
+        date ? new Date(date) : new Date(),
+        category_id ? Number(category_id) : null,
+        product_type || null,
+      );
+
+      res.success(products, 'Products fetched successfully');
+    } catch (error) {
+      console.log('getPosProducts error:', error);
+      next(error);
+    }
+  }
+
+  async getTimeSlots(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { product_id, class_id, type_id, date } = req.query as {
+        product_id: string;
+        class_id: string;
+        type_id: string;
+        date: string;
+      };
+
+      const productIdNum = Number(product_id);
+      const classIdNum = Number(class_id);
+      const typeIdNum = Number(type_id);
+
+      if (Number.isNaN(productIdNum) || productIdNum <= 0) {
+        res.fail('product_id must be a valid positive number');
+        return;
+      }
+      if (Number.isNaN(classIdNum) || classIdNum <= 0) {
+        res.fail('class_id must be a valid positive number');
+        return;
+      }
+      if (Number.isNaN(typeIdNum) || typeIdNum <= 0) {
+        res.fail('type_id must be a valid positive number');
+        return;
+      }
+      if (!date) {
+        res.fail('date is required');
+        return;
+      }
+
+      const result = await externalService.getTimeSlotsForDistributor(
+        req,
+        productIdNum,
+        classIdNum,
+        typeIdNum,
+        date,
+      );
+
+      res.success(result, 'Time slots fetched successfully');
+    } catch (error) {
+      console.log('getTimeSlots error:', error);
+      next(error);
+    }
+  }
 }

@@ -99,6 +99,22 @@ export class SchedulerController {
         }
     }
 
+    async getBlockScheduleDetails(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const block_id = String(req.params['block_id'] ?? '');
+            const business_unit_id = Number(req.query['business_unit_id']);
+            const course_id = req.query['course_id'] != null ? Number(req.query['course_id']) : null;
+            if (!block_id || !business_unit_id) {
+                res.status(400).json({ success: false, message: 'block_id and business_unit_id are required' });
+                return;
+            }
+            const schedules = await schedulerService.getBlockScheduleDetails(business_unit_id, course_id, block_id);
+            res.success({ schedules }, 'Block schedule details fetched successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
     async deleteSchedules(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const { business_unit_id, course_id, block_ids, cells } = req.body || {};
