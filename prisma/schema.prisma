@@ -2748,6 +2748,8 @@ model terminal {
   ip_address    String?
   mac_address   String?
 
+  is_alive_at DateTime @default(now())
+
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())

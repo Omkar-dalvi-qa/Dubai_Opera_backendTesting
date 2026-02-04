@@ -23,6 +23,7 @@ export class TerminalService {
     return {
       id: terminal.id,
       code: terminal.code,
+      dashboard_url: `${process.env['FRONTEND_URL']}`,
       terminal_type: terminal.terminal_type,
       status: terminal.status,
     };
@@ -78,11 +79,17 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
+    await prisma.terminal.update({
+      where: { id: terminal.id },
+      data: { is_alive_at: new Date() },
+    });
+
     return {
       id: terminal.id,
       code: terminal.code,
       terminal_type: terminal.terminal_type,
       is_active: terminal.is_active,
+      status: terminal.status,
     };
   }
 }
