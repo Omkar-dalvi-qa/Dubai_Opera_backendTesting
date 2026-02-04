@@ -196,15 +196,15 @@ export const createBusinessUnitBodySchema = Joi.object({
     )
     .optional()
     .messages({
-      'array.base': 'classes must be an array',
-      'array.min': 'classes must be at least 1',
+      'array.base': 'Classes must be an array',
+      'array.min': 'Classes must be at least 1',
     }),
   instructor_roles: Joi.array()
     .items(instructorRoleCreateSchema)
     .optional()
     .messages({
-      'array.base': 'instructor_roles must be an array',
-      'array.min': 'instructor_roles must be at least 1',
+      'array.base': 'Instructor roles must be an array',
+      'array.min': 'Instructor roles must be at least 1',
     }),
 })
   .custom((value, helpers) => {

@@ -323,7 +323,7 @@ export class BusinessUnitService {
 
     for (const role of roles) {
       if (!roleData.some(r => r.id === role)) {
-        throw new Error(`Invalid role id ${role} provided`);
+        throw new Error(`Invalid role provided`);
       }
     }
 
@@ -355,11 +355,11 @@ export class BusinessUnitService {
 
     // Validate capacity fields
     if (capacity_type === undefined || cumulative_capacity === undefined) {
-      throw new Error('capacity_type and cumulative_capacity are required');
+      throw new Error('Capacity type and cumulative capacity are required');
     }
 
     if (cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -378,22 +378,18 @@ export class BusinessUnitService {
 
       for (const classItem of classes) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid ticket class provided`);
         }
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
-          throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
-          );
+          throw new Error(`Fixed capacity is required for ticket class when capacity type is FIXED`);
         }
 
         if (
           classItem.fixed_capacity !== undefined &&
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
-          throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
-          );
+          throw new Error(`Fixed capacity for ticket class must be between 0 and cumulative capacity`);
         }
       }
     }
@@ -521,7 +517,7 @@ export class BusinessUnitService {
 
       for (const role of roles) {
         if (!roleData.some(r => r.id === role)) {
-          throw new Error(`Invalid role id ${role} provided`);
+          throw new Error(`Invalid role provided`);
         }
       }
     }
@@ -545,7 +541,7 @@ export class BusinessUnitService {
         : existingBusinessUnit.cumulative_capacity;
 
     if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -569,7 +565,7 @@ export class BusinessUnitService {
           classItem.ticket_class_id &&
           !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)
         ) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid ticket class provided`);
         }
 
         if (
@@ -577,18 +573,14 @@ export class BusinessUnitService {
           classItem.ticket_class_id &&
           classItem.fixed_capacity === undefined
         ) {
-          throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
-          );
+          throw new Error(`Fixed capacity is required for ticket class when capacity type is FIXED`);
         }
 
         if (
           classItem.fixed_capacity !== undefined &&
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
-          throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
-          );
+          throw new Error(`Fixed capacity for ticket class must be between 0 and cumulative capacity`);
         }
       }
     }
@@ -770,7 +762,7 @@ export class BusinessUnitService {
 
         if (role.id !== undefined) {
           if (!existingRolesById.has(role.id)) {
-            throw new Error(`Invalid instructor role id ${role.id} provided`);
+            throw new Error(`Invalid instructor role provided`);
           }
 
           await prisma.business_unit_instructor_roles.update({
