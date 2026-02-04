@@ -75,13 +75,15 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
       'is_active:desc',
       'timezone:asc',
       'timezone:desc',
+      'city:asc',
+      'city:desc',
       'registration_number:asc',
       'registration_number:desc',
     )
     .default('created_at:desc')
     .messages({
       'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name, code, is_active, timezone, registration_number',
+      'any.only': 'sortBy must be one of: created_at, updated_at, name, code, is_active, timezone, city, registration_number',
     }),
   is_active: Joi.string().optional(),
   organization_id: Joi.number().integer().positive().optional().messages({
