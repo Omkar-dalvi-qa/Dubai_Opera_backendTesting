@@ -70,7 +70,24 @@ export const createDistributerBodySchema = Joi.object({
 });
 
 // For now, update uses the same shape as create
-export const updateDistributerBodySchema = createDistributerBodySchema;
+export const updateDistributerBodySchema = Joi.object({
+  name: Joi.string().min(1).optional().messages({
+    'string.base': 'name must be a string',
+    'string.min': 'name must be at least 1 character long',
+    'any.required': 'name is required',
+    'string.empty': 'name cannot be empty',
+  }),
+  location: Joi.string().optional().allow('', null),
+  contact_name: Joi.string().optional().allow('', null),
+  contact_email: Joi.string().email().optional().allow('', null),
+  contact_phone: Joi.string().optional().allow('', null),
+  is_active: Joi.boolean().optional(),
+  notes: Joi.string().optional().allow('', null),
+  refresh_token: Joi.boolean().optional(),
+  integrations: Joi.array().items(integrationSchema).min(0).optional().messages({
+    'array.base': 'integrations must be an array',
+  }),
+});
 
 
 
