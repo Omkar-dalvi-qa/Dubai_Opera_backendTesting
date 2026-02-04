@@ -127,11 +127,12 @@ export const createBusinessUnitBodySchema = Joi.object({
   timezone_id: numberSchema.optional().messages({
     'number.base': 'timezone_id must be a number',
   }),
-  phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+  phone_primary: stringOrNull().min(6).max(15).optional().messages({
+    'string.min': 'phone_primary must be at least 6 characters long',
+    'string.max': 'phone_primary must not exceed 15 characters',
   }),
-  phone_country_code: stringOrNull().max(10).optional().messages({
-    'string.max': 'phone_country_code must not exceed 10 characters',
+  phone_country_code: stringOrNull().max(5).optional().messages({
+    'string.max': 'phone_country_code must not exceed 5 characters',
   }),
   has_course: Joi.boolean().default(false).messages({
     'boolean.base': 'has_course must be a boolean',
@@ -205,7 +206,20 @@ export const createBusinessUnitBodySchema = Joi.object({
       'array.base': 'instructor_roles must be an array',
       'array.min': 'instructor_roles must be at least 1',
     }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    // If phone_primary is provided, phone_country_code must also be provided
+    if (value.phone_primary && !value.phone_country_code) {
+      return helpers.error('any.custom', {
+        message: 'phone_country_code is required when phone_primary is provided',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).optional().messages({
@@ -231,11 +245,12 @@ export const updateBusinessUnitBodySchema = Joi.object({
   timezone_id: numberSchema.optional().messages({
     'number.base': 'timezone_id must be a number',
   }),
-  phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+  phone_primary: stringOrNull().min(6).max(15).optional().messages({
+    'string.min': 'phone_primary must be at least 6 characters long',
+    'string.max': 'phone_primary must not exceed 15 characters',
   }),
-  phone_country_code: stringOrNull().max(10).optional().messages({
-    'string.max': 'phone_country_code must not exceed 10 characters',
+  phone_country_code: stringOrNull().max(5).optional().messages({
+    'string.max': 'phone_country_code must not exceed 5 characters',
   }),
   has_course: Joi.boolean().optional().messages({
     'boolean.base': 'has_course must be a boolean',
@@ -309,4 +324,17 @@ export const updateBusinessUnitBodySchema = Joi.object({
       'array.base': 'instructor_roles must be an array',
       'array.min': 'instructor_roles must be at least 1',
     }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    // If phone_primary is provided, phone_country_code must also be provided
+    if (value.phone_primary && !value.phone_country_code) {
+      return helpers.error('any.custom', {
+        message: 'phone_country_code is required when phone_primary is provided',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ abortEarly: false });

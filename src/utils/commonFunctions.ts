@@ -225,3 +225,10 @@ export const getClientIp = (req: Request): string => {
   const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
   return ip || req.ip || req.socket.remoteAddress || '';
 };
+
+export const parseBoolean = (value: any): boolean | undefined => {
+  if (value === undefined) return undefined;
+  if (value === 'true' || value === true) return true;
+  if (value === 'false' || value === false) return false;
+  return undefined;
+};

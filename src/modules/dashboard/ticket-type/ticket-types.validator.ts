@@ -75,6 +75,9 @@ export const getAllTicketTypesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
   sort: Joi.string()
     .valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'is_active:asc', 'is_active:desc')
     .default('created_at:desc')

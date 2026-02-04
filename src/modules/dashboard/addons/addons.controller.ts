@@ -3,6 +3,7 @@ import { NextFunction, Response } from 'express';
 import { AddonService } from './addons.service';
 import { CreateAddonPayload, UpdateAddonPayload } from './addons.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const addonService = new AddonService();
 
@@ -13,7 +14,7 @@ export class AddonController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited, is_active, is_required, created_at_min = '', created_at_max = '' } = req.query;
 
       const { addons, total } = await addonService.getAllAddons({
         page: Number(page),
@@ -22,6 +23,10 @@ export class AddonController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        is_active: parseBoolean(is_active),
+        is_required: parseBoolean(is_required),
+        created_at_min: String(created_at_min),
+        created_at_max: String(created_at_max),
       });
 
       if (is_all) {

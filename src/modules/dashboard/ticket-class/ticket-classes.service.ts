@@ -9,11 +9,11 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TicketClassService {
   async getAllTicketClasses(params: GetAllTicketClassesParams, organization_id: number) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
-
+    
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },

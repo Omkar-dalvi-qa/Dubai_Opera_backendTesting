@@ -57,7 +57,7 @@ export class CountryService {
         showSearch: true,
         showAdd: true,
         addType: 'page', // drawer,modal,page
-        showDateRangeFilter: true,
+        // showDateRangeFilter: true,
         is_all_records: true,
         filterBy: [
           {

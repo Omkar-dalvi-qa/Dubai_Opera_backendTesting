@@ -21,8 +21,7 @@ interface RequestSchema<
 
 function formatErrorMessages(details: readonly ValidationErrorItem[]): string {
   const formatted = details.map(detail => {
-    const path = detail.path.join('.') || 'root';
-    return `${path}: ${detail.message.replace(/"/g, "'")}`;
+    return detail.message.replace(/"/g, "'");
   });
 
   return formatted.join(', ');

@@ -3,6 +3,7 @@ import { NextFunction, Response } from 'express';
 import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const ticketClassService = new TicketClassService();
 
@@ -21,6 +22,7 @@ export class TicketClassController {
         sort = 'created_at:desc',
         is_limited,
         business_unit_id,
+        is_active,
       } = req.query;
 
       const organization_id = req.user.data_scope.organization;
@@ -34,6 +36,7 @@ export class TicketClassController {
           sort: String(sort),
           is_limited: Boolean(is_limited),
           business_unit_id: business_unit_id ? Number(business_unit_id) : null,
+          is_active: parseBoolean(is_active),
         },
         organization_id,
       );

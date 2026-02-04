@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 import { TimeSlotRangeService } from './time-slot-ranges.service';
 import { TimeSlotRangePayload, UpdateTimeSlotRangePayload } from './time-slot-ranges.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const timeSlotRangeService = new TimeSlotRangeService();
 
@@ -20,6 +21,7 @@ export class TimeSlotRangeController {
         location_id,
         sub_location_id,
         filters,
+        is_active
       } = req.query;
 
       // Parse filters if provided
@@ -43,6 +45,7 @@ export class TimeSlotRangeController {
         location_id: location_id ? Number(location_id) : undefined,
         sub_location_id: sub_location_id ? Number(sub_location_id) : undefined,
         filters: parsedFilters,
+        is_active: parseBoolean(is_active)
       }, req.user);
 
       if (is_all) {

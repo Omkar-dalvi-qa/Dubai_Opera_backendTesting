@@ -29,6 +29,7 @@ export class TimeSlotRangeService {
       location_id,
       sub_location_id,
       filters,
+      is_active
     } = params;
     const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
@@ -50,6 +51,7 @@ export class TimeSlotRangeService {
     const queryParams = {
       search,
       sort,
+      is_active,
       ...parsedFilters,
     };
 

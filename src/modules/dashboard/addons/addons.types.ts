@@ -22,6 +22,10 @@ export interface GetAllAddonsParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  is_active?: boolean;
+  is_required?: boolean;
+  created_at_min?: string;
+  created_at_max?: string;
 }
 
 export interface CreateAddonPayload {

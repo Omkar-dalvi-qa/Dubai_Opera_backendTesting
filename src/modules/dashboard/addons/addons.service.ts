@@ -37,19 +37,21 @@ function convertTimeStringToDateTime(timeString: string | Date): Date {
 
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all } = params;
+    const { page, limit, search, sort, is_all, is_active, is_required, created_at_min, created_at_max } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
-
+    console.log(params)
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active, is_required, created_at_min, created_at_max },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_required', field: 'is_required', type: 'boolean' },
         { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'valid_from_min', field: 'valid_from', type: 'date' },
-        { key: 'valid_from_max', field: 'valid_from', type: 'date' },
-        { key: 'valid_to_min', field: 'valid_to', type: 'date' },
-        { key: 'valid_to_max', field: 'valid_to', type: 'date' },
+        { key: 'created_at_min', field: 'valid_from', type: 'date' },
+        { key: 'created_at_max', field: 'valid_to', type: 'date' },
+        // { key: 'valid_from_min', field: 'valid_from', type: 'date' },
+        // { key: 'valid_from_max', field: 'valid_from', type: 'date' },
+        // { key: 'valid_to_min', field: 'valid_to', type: 'date' },
+        // { key: 'valid_to_max', field: 'valid_to', type: 'date' },
       ],
       sortFields: [
         { key: 'sort_order', field: 'sort_order' },

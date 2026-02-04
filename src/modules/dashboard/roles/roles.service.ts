@@ -7,7 +7,7 @@ import { isBusinessUnitUser, isLocationUser, isSubLocationUser } from '@/utils/c
 
 export class RolesService {
   async getAllRoles(params: GetAllRolesParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { organization, business_unit } = user.data_scope;
@@ -21,7 +21,7 @@ export class RolesService {
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
