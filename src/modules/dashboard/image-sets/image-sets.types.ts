@@ -18,6 +18,8 @@ export interface GetAllImageSetsParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  is_active?: boolean;
+  is_primary?: boolean;
 }
 
 export interface ImageSetPayload {
