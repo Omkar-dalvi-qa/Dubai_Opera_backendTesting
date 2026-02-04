@@ -639,6 +639,7 @@ model users {
   instructorWorkExperiences instructor_work_experience[]
   courseSchedules           course_schedule[]
   courseInstructors         course_instructor[]
+  courseSessions            course_session[]
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1140,6 +1141,7 @@ model time_slot_range {
   productPricingRuleProducts  product_pricing_rule_product[]
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
+  courseSessions              course_session[]
 }
 
 model time_slot_distribution_mapper {
@@ -1578,6 +1580,7 @@ model product {
   courseModules           course_module[]
   courseSchedules         course_schedule[]
   courseInstructors       course_instructor[]
+  courseSessions          course_session[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
@@ -1652,6 +1655,7 @@ model attribute_value {
 
   attribute attribute @relation(fields: [attribute_id], references: [id])
   products  product[]
+  courseSessions course_session[]
 }
 
 model product_attribute_value {
@@ -1954,6 +1958,34 @@ model course_enrollment {
   created_at                    DateTime                          @default(now())
   updated_at                    DateTime                          @updatedAt
   courseScheduleCustomerMappers course_schedule_customer_mapper[]
+}
+
+model course_session {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  time_slot_id Int?
+  time_slot    time_slot_range? @relation(fields: [time_slot_id], references: [id])
+
+  attribute_id Int?
+  attribute    attribute_value? @relation(fields: [attribute_id], references: [id])
+
+  instructor_id Int?
+  instructor    users? @relation(fields: [instructor_id], references: [id])
+
+  session_dates DateTime[]
+  days_of_week  String[]
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([product_id])
+  @@index([time_slot_id])
+  @@index([instructor_id])
 }
 
 model product_access_date_override {

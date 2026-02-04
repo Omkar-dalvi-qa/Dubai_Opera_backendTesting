@@ -113,6 +113,8 @@ export interface CreateProductPayload {
   days_of_week?: string[];
   // Course modules (only when product_type is COURSE)
   course_modules?: CourseModulePayload[];
+  // Course sessions (only when product_type is COURSE)
+  course_sessions?: CourseSession[];
   isCopyMode?: boolean;
 }
 
@@ -167,6 +169,8 @@ export interface UpdateProductPayload {
   days_of_week?: string[];
   // Course modules (only when product_type is COURSE)
   course_modules?: (CourseModulePayload & { id?: number })[];
+  // Course bifurcations (only when product_type is COURSE)
+  course_sessions?: (CourseSession & { id?: number })[];
   isCopyMode?: boolean;
 }
 
@@ -179,6 +183,16 @@ export interface CourseModulePayload {
   resources?: string[];
   sort_order?: number | null;
   is_active?: boolean;
+}
+
+export interface CourseSession {
+  id?: number;
+  time_slots?: number;
+  attributes?: number;
+  instructors?: number;
+  use_dates?: boolean;
+  dates?: string[];
+  days_of_week?: string[];
 }
 
 export interface GetAllTimeSlotRangesParams {

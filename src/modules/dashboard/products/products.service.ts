@@ -44,6 +44,84 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 // }
 
 export class ProductService {
+  private async createCourseSessionsFromSessions(
+    productId: number,
+    courseSessions: any[],
+    tx: any,
+  ) {
+    try {
+      console.log('createCourseSessionsFromSessions called with:', {
+        productId,
+        courseSessionsCount: courseSessions?.length || 0,
+        courseSessions: JSON.stringify(courseSessions, null, 2),
+      });
+
+      if (!courseSessions || courseSessions.length === 0) {
+        console.log('No course sessions provided, returning early');
+        return;
+      }
+
+      await tx.course_session.updateMany({
+        where: { product_id: productId },
+        data: { is_deleted: true },
+      });
+
+      const sessionData: any[] = [];
+
+      for (const session of courseSessions) {
+        console.log('Processing session:', JSON.stringify(session, null, 2));
+        
+        if (session.time_slots === undefined || session.time_slots === null) {
+          console.log('Skipping session - no time_slots:', session);
+          continue;
+        }
+
+        const sessionDates: Date[] = [];
+        const daysOfWeek: string[] = [];
+
+        if (session.use_dates && session.dates && session.dates.length > 0) {
+          for (const dateStr of session.dates) {
+            const date = new Date(dateStr);
+            if (!isNaN(date.getTime())) {
+              sessionDates.push(date);
+            }
+          }
+        } else if (!session.use_dates && session.days_of_week && session.days_of_week.length > 0) {
+          daysOfWeek.push(...session.days_of_week);
+        }
+
+        const sessionRecord = {
+          product_id: productId,
+          time_slot_id: session.time_slots ?? null,
+          attribute_id: session.attributes ?? null,
+          instructor_id: session.instructors ?? null,
+          session_dates: sessionDates,
+          days_of_week: daysOfWeek,
+          is_active: true,
+          is_deleted: false,
+        };
+
+        console.log('Adding session record:', JSON.stringify(sessionRecord, null, 2));
+        sessionData.push(sessionRecord);
+      }
+
+      console.log(`Total sessions to create: ${sessionData.length}`);
+
+      if (sessionData.length > 0) {
+        const result = await tx.course_session.createMany({
+          data: sessionData,
+        });
+        console.log('Course sessions created successfully:', result);
+      } else {
+        console.log('No session data to create after processing');
+      }
+    } catch (error: any) {
+      console.error('Error creating course sessions:', error);
+      console.error('Error stack:', error.stack);
+      throw new Error(`Failed to create course sessions: ${error.message || error}`);
+    }
+  }
+
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
     // const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
@@ -295,6 +373,18 @@ export class ProductService {
             updated_at: true,
           },
         },
+        courseSessions: {
+          where: { is_deleted: false },
+          select: {
+            id: true,
+            time_slot_id: true,
+            attribute_id: true,
+            instructor_id: true,
+            session_dates: true,
+            days_of_week: true,
+            is_active: true,
+          },
+        },
       } as any,
     });
 
@@ -417,6 +507,36 @@ export class ProductService {
             sort_order: m.sort_order,
             is_active: m.is_active,
           }))
+        : [];
+      
+      product.course_sessions = productDataAny.courseSessions
+        ? productDataAny.courseSessions.map((cs: any) => {
+            const session: any = {
+              id: cs.id,
+              time_slots: cs.time_slot_id ?? undefined,
+              attributes: cs.attribute_id ?? undefined,
+              instructors: cs.instructor_id ?? undefined,
+            };
+            
+            if (cs.session_dates && cs.session_dates.length > 0) {
+              session.use_dates = true;
+              session.dates = cs.session_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+              session.days_of_week = [];
+            } else if (cs.days_of_week && cs.days_of_week.length > 0) {
+              session.use_dates = false;
+              session.dates = [];
+              session.days_of_week = cs.days_of_week;
+            } else {
+              session.use_dates = false;
+              session.dates = [];
+              session.days_of_week = [];
+            }
+            
+            return session;
+          })
         : [];
     }
 
@@ -813,6 +933,12 @@ export class ProductService {
             });
           }
 
+          // Create course sessions from sessions (only for COURSE products)
+          // Comment out the line below if you need to disable this functionality
+          if (product_type === 'COURSE' && payload.course_sessions) {
+            await this.createCourseSessionsFromSessions(newProduct.id, payload.course_sessions, tx);
+          }
+
           return newProduct;
         });
 
@@ -835,6 +961,15 @@ export class ProductService {
   }
 
   async updateProduct(organization_id: number, id: number, payload: UpdateProductPayload) {
+    console.log('Service updateProduct - Received payload:', {
+      hasCourseSessions: payload.course_sessions !== undefined,
+      courseSessionsType: typeof payload.course_sessions,
+      isArray: Array.isArray(payload.course_sessions),
+      courseSessionsValue: payload.course_sessions,
+      productType: payload.product_type,
+      payloadKeys: Object.keys(payload),
+    });
+    
     const productId = id;
     const existingProduct = await prisma.product.findFirst({
       where: {
@@ -1393,6 +1528,26 @@ export class ProductService {
             });
           }
         }
+      }
+
+      // Create/update course sessions from sessions (only for COURSE products)
+      // Comment out the line below if you need to disable this functionality
+      console.log('Checking course_sessions update:', {
+        targetProductType,
+        hasCourseSessions: payload.course_sessions !== undefined,
+        courseSessionsValue: payload.course_sessions,
+        courseSessionsType: typeof payload.course_sessions,
+        isArray: Array.isArray(payload.course_sessions),
+      });
+      
+      if (targetProductType === 'COURSE' && payload.course_sessions !== undefined) {
+        console.log('Calling createCourseSessionsFromSessions for update');
+        await this.createCourseSessionsFromSessions(productId, payload.course_sessions, tx);
+      } else {
+        console.log('Skipping createCourseSessionsFromSessions:', {
+          targetProductType,
+          courseSessionsUndefined: payload.course_sessions === undefined,
+        });
       }
 
       return await tx.product.findFirst({

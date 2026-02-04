@@ -124,6 +124,57 @@ const productImageSchema = Joi.object({
   }),
 }).options({ allowUnknown: false });
 
+const courseSessionSchema = Joi.object({
+  id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'session id must be a number',
+    'number.integer': 'session id must be an integer',
+    'number.positive': 'session id must be positive',
+  }),
+  time_slots: Joi.number().integer().positive().optional().messages({
+    'number.base': 'time_slots must be a number',
+    'number.integer': 'time_slots must be an integer',
+    'number.positive': 'time_slots must be positive',
+  }),
+  attributes: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'attributes must be a number',
+    'number.integer': 'attributes must be an integer',
+    'number.positive': 'attributes must be positive',
+  }),
+  instructors: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'instructors must be a number',
+    'number.integer': 'instructors must be an integer',
+    'number.positive': 'instructors must be positive',
+  }),
+  use_dates: Joi.boolean().optional().messages({
+    'boolean.base': 'use_dates must be a boolean',
+  }),
+  dates: Joi.array()
+    .items(
+      Joi.alternatives().try(
+        Joi.string().isoDate(),
+        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
+      )
+    )
+    .min(0)
+    .optional()
+    .messages({
+      'array.base': 'dates must be an array',
+      'string.isoDate': 'each date must be a valid date string',
+      'string.pattern.base': 'each date must be in YYYY-MM-DD format',
+    }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -346,6 +397,10 @@ export const createProductBodySchema = Joi.object({
       }),
     )
     .optional(),
+  // Course sessions (only when product_type is COURSE)
+  course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
+    'array.base': 'course_sessions must be an array',
+  }),
 })
   .custom((value, helpers) => {
     if (value.product_type === 'COURSE') {
@@ -612,6 +667,10 @@ export const updateProductBodySchema = Joi.object({
       }),
     )
     .optional(),
+  // Course sessions (only when product_type is COURSE)
+  course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
+    'array.base': 'course_sessions must be an array',
+  }),
 })
   .min(1)
   .messages({
