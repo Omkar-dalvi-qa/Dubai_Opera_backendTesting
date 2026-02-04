@@ -10,6 +10,9 @@ export interface BusinessUnit {
   timezone: string | null;
   phone_primary: string | null;
   has_course: boolean;
+  interval?: number;
+  opening_hours?: Date | string | null;
+  closing_hours?: Date | string | null;
   is_franchise: boolean;
   is_active: boolean;
   is_deleted: boolean;
@@ -35,12 +38,14 @@ export interface CreateBusinessUnitPayload {
   phone_primary?: string | null;
   phone_country_code?: string | null;
   has_course?: boolean;
+  interval?: number;
+  opening_hours?: string | null;
+  closing_hours?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];
   tax_type_id?: number[];
 
-  // new keys
   logo_url?: string | null;
   registration_number?: string | null;
   email_primary?: string | null;
@@ -69,6 +74,9 @@ export interface UpdateBusinessUnitPayload {
   phone_primary?: string | null;
   phone_country_code?: string | null;
   has_course?: boolean;
+  interval?: number;
+  opening_hours?: string | null;
+  closing_hours?: string | null;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];

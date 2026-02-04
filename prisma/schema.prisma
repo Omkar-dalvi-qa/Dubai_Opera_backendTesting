@@ -804,7 +804,12 @@ model business_unit {
   capacity_type       CapacityType
   cumulative_capacity Int
 
+  time_format_in_hrs Int @default(24)
+
   has_course Boolean @default(false)
+  interval Int @default(15) // in minutes
+  opening_hours DateTime?
+  closing_hours DateTime?
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
@@ -1494,7 +1499,7 @@ enum course_type {
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
-  sku                String         
+  sku                String
   name               String
   description        String?
   short_description  String?
@@ -1888,7 +1893,7 @@ model course_schedule {
 }
 
 model instructor_rotation {
-  course_id Int @id
+  course_id          Int @id
   last_instructor_id Int
 }
 
@@ -2315,25 +2320,25 @@ model booking_record {
   terminal_type String?
 
   // Product information
-  product_id        Int
-  product_name      String
-  product_sku       String?
-  product_type      String?
-  product_category  String?
-  product_business_unit_id Int?
+  product_id                 Int
+  product_name               String
+  product_sku                String?
+  product_type               String?
+  product_category           String?
+  product_business_unit_id   Int?
   product_business_unit_name String?
-  product_location_id Int?
-  product_location_name String?
-  product_sub_location_id Int?
-  product_sub_location_name String?
-  quantity          Int
+  product_location_id        Int?
+  product_location_name      String?
+  product_sub_location_id    Int?
+  product_sub_location_name  String?
+  quantity                   Int
 
   // Schedule information
-  schedule_id        Int?
-  schedule_date      DateTime?
-  schedule_day       String?
-  schedule_start     DateTime?
-  schedule_end       DateTime?
+  schedule_id    Int?
+  schedule_date  DateTime?
+  schedule_day   String?
+  schedule_start DateTime?
+  schedule_end   DateTime?
 
   // Ticket class and type information
   ticket_class_id   Int?
@@ -2341,16 +2346,14 @@ model booking_record {
   ticket_type_id    Int?
   ticket_type_name  String?
 
-
   // Seat information (arrays - if applicable)
   seat_id     Int?
   seat_name   String?
   seat_number String?
 
-
   // Pricing information
-  unit_price        Decimal @db.Decimal(10, 2)
-  sub_total         Decimal @default(0) @db.Decimal(10, 2)
+  unit_price      Decimal @db.Decimal(10, 2)
+  sub_total       Decimal @default(0) @db.Decimal(10, 2)
   tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
   addon_amount    Decimal @default(0) @db.Decimal(10, 2)
@@ -2457,11 +2460,11 @@ model print_format_builder {
   // Optional scoping for layout
   business_unit_id Int?
 
-  font_family       String?
-  format_type       String
-  paper_size        String
-  paper_width       Int
-  paper_height      Int
+  font_family  String?
+  format_type  String
+  paper_size   String
+  paper_width  Int
+  paper_height Int
   html_content String?  @db.Text
   pdf_content  String?  @db.Text
   sdk_content  String?  @db.Text
