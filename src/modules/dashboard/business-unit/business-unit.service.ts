@@ -290,6 +290,9 @@ export class BusinessUnitService {
       phone_country_code,
       has_course,
       has_cashcard,
+      interval,
+      opening_hours,
+      closing_hours,
       is_franchise,
       is_active,
       roles,
@@ -310,6 +313,11 @@ export class BusinessUnitService {
     if (roles.length === 0) {
       throw new Error('At least one role is required');
     }
+
+    const toTimeDateTime = (timeStr: string | null | undefined): Date | null => {
+      if (!timeStr || timeStr.trim() === '') return null;
+      return new Date(`1970-01-01T${timeStr}:00.000Z`);
+    };
 
     const roleData = await prisma.roles.findMany({
       where: {
@@ -408,6 +416,9 @@ export class BusinessUnitService {
       phone_country_code: phone_country_code ?? null,
       has_course: has_course ?? false,
       has_cashcard: has_cashcard ?? false,
+      interval: interval ?? 15,
+      opening_hours: toTimeDateTime(opening_hours ?? undefined),
+      closing_hours: toTimeDateTime(closing_hours ?? undefined),
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -486,6 +497,9 @@ export class BusinessUnitService {
       phone_country_code,
       has_course,
       has_cashcard,
+      interval,
+      opening_hours,
+      closing_hours,
       is_franchise,
       is_active,
       roles,
@@ -502,6 +516,11 @@ export class BusinessUnitService {
     if (!organization_id) {
       throw new Error('Organization is not assigned to the user');
     }
+
+    const toTimeDateTime = (timeStr: string | null | undefined): Date | null => {
+      if (!timeStr || (typeof timeStr === 'string' && timeStr.trim() === '')) return null;
+      return new Date(`1970-01-01T${timeStr}:00.000Z`);
+    };
 
     // Validate and fetch roles only if provided
     let roleData: Array<{ id: number }> = [];
@@ -661,6 +680,16 @@ export class BusinessUnitService {
 
     if (has_cashcard !== undefined) {
       updateData.has_cashcard = has_cashcard;
+    if (interval !== undefined) {
+      updateData.interval = interval;
+    }
+
+    if (opening_hours !== undefined) {
+      updateData.opening_hours = toTimeDateTime(opening_hours);
+    }
+
+    if (closing_hours !== undefined) {
+      updateData.closing_hours = toTimeDateTime(closing_hours);
     }
 
     if (is_franchise !== undefined) {

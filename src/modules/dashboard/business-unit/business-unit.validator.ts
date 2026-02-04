@@ -139,6 +139,17 @@ export const createBusinessUnitBodySchema = Joi.object({
   }),
   has_cashcard: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Cashcard must be a boolean',
+  interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
+    'number.base': 'interval must be a number',
+    'number.integer': 'interval must be an integer (minutes)',
+    'number.min': 'interval must be at least 1 minute',
+    'number.max': 'interval must not exceed 1440 minutes',
+  }),
+  opening_hours: Joi.string().pattern(/^\d{2}:\d{2}$/).allow(null, '').optional().messages({
+    'string.pattern.base': 'opening_hours must be in HH:mm format',
+  }),
+  closing_hours: Joi.string().pattern(/^\d{2}:\d{2}$/).allow(null, '').optional().messages({
+    'string.pattern.base': 'closing_hours must be in HH:mm format',
   }),
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'Is Franchise must be a boolean',
@@ -260,6 +271,17 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   has_cashcard: Joi.boolean().optional().messages({
     'boolean.base': 'Has Cashcard must be a boolean',
+  interval: Joi.number().integer().min(1).max(1440).optional().messages({
+    'number.base': 'interval must be a number',
+    'number.integer': 'interval must be an integer (minutes)',
+    'number.min': 'interval must be at least 1 minute',
+    'number.max': 'interval must not exceed 1440 minutes',
+  }),
+  opening_hours: Joi.string().pattern(/^\d{2}:\d{2}$/).allow(null, '').optional().messages({
+    'string.pattern.base': 'opening_hours must be in HH:mm format',
+  }),
+  closing_hours: Joi.string().pattern(/^\d{2}:\d{2}$/).allow(null, '').optional().messages({
+    'string.pattern.base': 'closing_hours must be in HH:mm format',
   }),
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'Is Franchise must be a boolean',
