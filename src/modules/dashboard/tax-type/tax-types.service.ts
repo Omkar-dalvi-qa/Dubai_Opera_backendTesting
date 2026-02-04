@@ -14,11 +14,11 @@ function toDecimal(value: string | number | undefined) {
 
 export class TaxTypeService {
   async getAllTaxTypes(params: GetAllTaxTypesParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [
         { field: 'name' },
         { field: 'code' },

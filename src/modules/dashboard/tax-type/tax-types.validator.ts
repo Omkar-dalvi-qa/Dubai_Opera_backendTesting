@@ -63,6 +63,9 @@ export const getAllTaxTypesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
   sort: Joi.string()
     .valid(
       'created_at:asc',

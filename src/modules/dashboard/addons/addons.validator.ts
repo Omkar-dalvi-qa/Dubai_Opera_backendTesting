@@ -46,6 +46,18 @@ export const getAllAddonsQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'is_all must be a boolean',
   }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+  is_required: Joi.boolean().optional().messages({
+    'boolean.base': 'is_required must be a boolean',
+  }),
+  created_at_min: Joi.string().optional().messages({
+    'string.base': 'created_at_min must be a string',
+  }),
+  created_at_max: Joi.string().optional().messages({
+    'string.base': 'created_at_max must be a string',
+  }),
   sort: Joi.string()
     .valid(
       'id:asc', 'id:desc', 'name:asc', 'name:desc', 'sort_order:asc', 'sort_order:desc', 'is_required:asc', 'is_required:desc'
@@ -100,9 +112,12 @@ export const createAddonBodySchema = Joi.object({
       Joi.object({
         start_time: Joi.alternatives()
           .try(
-            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
-              'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
-            }),
+            Joi.string()
+              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+              .messages({
+                'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                'string.empty': 'start_time cannot be empty',
+              }),
             Joi.date(),
           )
           .required()
@@ -112,9 +127,12 @@ export const createAddonBodySchema = Joi.object({
           }),
         end_time: Joi.alternatives()
           .try(
-            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
-              'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
-            }),
+            Joi.string()
+              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+              .messages({
+                'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                'string.empty': 'end_time cannot be empty',
+              }),
             Joi.date(),
           )
           .required()
@@ -131,7 +149,7 @@ export const createAddonBodySchema = Joi.object({
     .messages({
       'array.base': 'availability must be an array',
       'any.required': 'availability is required',
-    }),
+  }),
 }).options({ abortEarly: false });
 
 export const updateAddonBodySchema = Joi.object({
@@ -171,9 +189,12 @@ export const updateAddonBodySchema = Joi.object({
       Joi.object({
         start_time: Joi.alternatives()
           .try(
-            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
-              'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
-            }),
+            Joi.string()
+              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+              .messages({
+                'string.pattern.base': 'start_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                'string.empty': 'start_time cannot be empty',
+              }),
             Joi.date(),
           )
           .required()
@@ -183,9 +204,12 @@ export const updateAddonBodySchema = Joi.object({
           }),
         end_time: Joi.alternatives()
           .try(
-            Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).messages({
-              'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
-            }),
+            Joi.string()
+              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+              .messages({
+                'string.pattern.base': 'end_time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                'string.empty': 'end_time cannot be empty',
+              }),
             Joi.date(),
           )
           .required()
@@ -198,10 +222,11 @@ export const updateAddonBodySchema = Joi.object({
         }),
       }),
     )
-    .optional()
+    .required()
     .messages({
       'array.base': 'availability must be an array',
-    }),
+      'any.required': 'availability is required',
+  }),
 })
   .min(1)
   .messages({

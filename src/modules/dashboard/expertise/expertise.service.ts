@@ -76,7 +76,7 @@ export class ExpertiseService {
         showSearch: true,
         showAdd: true,
         addType: 'page', // drawer,modal,page
-        showDateRangeFilter: true,
+        // showDateRangeFilter: true,
         filterBy: [
           {
             key: 'is_active',

@@ -30,6 +30,12 @@ export const getAllLanguagesQuerySchema = Joi.object({
   sort: Joi.string().default('created_at:desc').messages({
     'string.base': 'sort must be a string',
   }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+  is_translated: Joi.boolean().optional().messages({
+    'boolean.base': 'is_translated must be a boolean',
+  }),
   is_limited: Joi.boolean().default(false).messages({
     'boolean.base': 'is_limited must be a boolean',
   }),

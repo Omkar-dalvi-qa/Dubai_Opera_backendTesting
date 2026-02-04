@@ -43,6 +43,7 @@ export class BusinessUnitService {
         { key: 'code', field: 'code' },
         { key: 'is_active', field: 'is_active' },
         { key: 'timezone', model: 'timezone', field: 'name' },
+        { key: 'city', model: 'city', field: 'name' },
         { key: 'registration_number', field: 'registration_number' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
@@ -108,12 +109,15 @@ export class BusinessUnitService {
                   name: true,
                 },
               },
+              city: {
+                select: {
+                  name: true,
+                },
+              },
             },
           }),
       prisma.business_unit.count({ where }),
     ]);
-
-    console.log('business unit data', businessUnitsData)
 
     // Map the data to include timezone name
     const businessUnits = isLimited
@@ -121,6 +125,7 @@ export class BusinessUnitService {
       : businessUnitsData.map((unit: any) => ({
           ...unit,
           timezone: unit.timezone?.name || null,
+          city: unit.city?.name || null,
         }));
 
     const dataToSend = {
@@ -158,8 +163,8 @@ export class BusinessUnitService {
           sortable: true,
         },
         {
-          key: 'code',
-          title: 'Code',
+          key: 'city',
+          title: 'City',
           type: 'text',
           width: 150,
           sortable: true,
@@ -167,20 +172,6 @@ export class BusinessUnitService {
         {
           key: 'registration_number',
           title: 'Registration Number',
-          type: 'text',
-          width: 150,
-          sortable: true,
-        },
-        {
-          key: 'is_franchise',
-          title: 'Franchise',
-          type: 'boolean',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'timezone',
-          title: 'Timezone',
           type: 'text',
           width: 150,
           sortable: true,

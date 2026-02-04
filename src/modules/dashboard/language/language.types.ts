@@ -16,6 +16,8 @@ export interface GetAllLanguagesParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  is_active?: boolean;
+  is_translated?: boolean;
 }
 
 export interface LanguagePayload {

@@ -18,48 +18,48 @@ const stringOrNull = () =>
 
 const instructorRoleCreateSchema = Joi.object({
   name: Joi.string().trim().min(1).max(255).required().messages({
-    'string.base': 'instructor role name must be a string',
-    'string.min': 'instructor role name must be at least 1 character long',
-    'string.max': 'instructor role name must not exceed 255 characters',
-    'any.required': 'instructor role name is required',
-    'string.empty': 'instructor role name cannot be empty',
+    'string.base': 'Instructor role name must be a string',
+    'string.min': 'Instructor role name must be at least 1 character long',
+    'string.max': 'Instructor role name must not exceed 255 characters',
+    'any.required': 'Instructor role name is required',
+    'string.empty': 'Instructor role name cannot be empty',
   }),
   description: stringOrNull().max(255).optional().messages({
-    'string.max': 'instructor role description must not exceed 255 characters',
+    'string.max': 'Instructor role description must not exceed 255 characters',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'instructor role is_active must be a boolean',
+    'boolean.base': 'Instructor role is_active must be a boolean',
   }),
 });
 
 const instructorRoleUpdateSchema = instructorRoleCreateSchema.keys({
   id: numberSchema.optional().messages({
-    'number.base': 'instructor role id must be a number',
-    'number.integer': 'instructor role id must be an integer',
-    'number.positive': 'instructor role id must be positive',
+    'number.base': 'Instructor role id must be a number',
+    'number.integer': 'Instructor role id must be an integer',
+    'number.positive': 'Instructor role id must be positive',
   }),
 });
 
 export const getAllBusinessUnitsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
   }),
   limit: Joi.number().integer().min(1).max(100).default(10).messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
   }),
   search: Joi.string().allow('').default('').messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_all: Joi.string().default(false).messages({
-    'string.base': 'is_all must be a string',
+    'string.base': 'Is All must be a string',
   }),
   is_limited: Joi.string().default(false).messages({
-    'string.base': 'is_limited must be a string',
+    'string.base': 'Is Limited must be a string',
   }),
   sort: Joi.string()
     .valid(
@@ -75,19 +75,21 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
       'is_active:desc',
       'timezone:asc',
       'timezone:desc',
+      'city:asc',
+      'city:desc',
       'registration_number:asc',
       'registration_number:desc',
     )
     .default('created_at:desc')
     .messages({
-      'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name, code, is_active, timezone, registration_number',
+      'string.base': 'Sort By must be a string',
+      'any.only': 'Sort By must be one of: Created At, Updated At, Name, Code, Active, Timezone, City, Registration Number',
     }),
   is_active: Joi.string().optional(),
   organization_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'organization_id must be a number',
-    'number.integer': 'organization_id must be an integer',
-    'number.positive': 'organization_id must be positive',
+    'number.base': 'Organization ID must be a number',
+    'number.integer': 'Organization ID must be an integer',
+    'number.positive': 'Organization ID must be positive',
   }),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
@@ -95,44 +97,45 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
 
 export const businessUnitIdParamsSchema = Joi.object({
   id: numberSchema.required().messages({
-    'any.required': 'business_unit id is required',
+    'any.required': 'Business Unit ID is required',
   }),
 });
 
 export const createBusinessUnitBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).required().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
-    'any.required': 'name is required',
-    'string.empty': 'name cannot be empty',
+    'string.base': 'Name must be a string',
+    'string.min': 'Name must be at least 3 characters long',
+    'string.max': 'Name must not exceed 255 characters',
+    'any.required': 'Name is required',
+    'string.empty': 'Name cannot be empty',
   }),
   code: stringOrNull().max(50).optional().messages({
-    'string.max': 'code must not exceed 50 characters',
+    'string.max': 'Code must not exceed 50 characters',
   }),
   description: stringOrNull().max(255).optional().messages({
-    'string.max': 'description must not exceed 255 characters',
+    'string.max': 'Description must not exceed 255 characters',
   }),
   address_line1: stringOrNull().max(255).optional().messages({
-    'string.max': 'address_line1 must not exceed 255 characters',
+    'string.max': 'Address Line 1 must not exceed 255 characters',
   }),
   city_id: numberSchema.optional().messages({
-    'number.base': 'city_id must be a number',
+    'number.base': 'City ID must be a number',
   }),
   country_id: numberSchema.optional().messages({
-    'number.base': 'country_id must be a number',
+    'number.base': 'Country ID must be a number',
   }),
   timezone_id: numberSchema.optional().messages({
-    'number.base': 'timezone_id must be a number',
+    'number.base': 'Timezone ID must be a number',
   }),
-  phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+  phone_primary: stringOrNull().min(6).max(15).optional().messages({
+    'string.min': 'Phone Primary must be at least 6 characters long',
+    'string.max': 'Phone Primary must not exceed 15 characters',
   }),
-  phone_country_code: stringOrNull().max(10).optional().messages({
-    'string.max': 'phone_country_code must not exceed 10 characters',
+  phone_country_code: stringOrNull().max(5).optional().messages({
+    'string.max': 'Phone Country Code must not exceed 5 characters',
   }),
   has_course: Joi.boolean().default(false).messages({
-    'boolean.base': 'has_course must be a boolean',
+    'boolean.base': 'Has Course must be a boolean',
   }),
   interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
     'number.base': 'interval must be a number',
@@ -147,59 +150,59 @@ export const createBusinessUnitBodySchema = Joi.object({
     'string.pattern.base': 'closing_hours must be in HH:mm format',
   }),
   is_franchise: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_franchise must be a boolean',
+    'boolean.base': 'Is Franchise must be a boolean',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Is Active must be a boolean',
   }),
   roles: Joi.array().items(Joi.number().integer().positive()).required().messages({
-    'array.base': 'roles must be an array',
-    'array.min': 'roles must be at least 1',
-    'number.base': 'roles must be a number',
-    'number.integer': 'roles must be an integer',
-    'number.positive': 'roles must be positive',
+    'array.base': 'Roles must be an array',
+    'array.min': 'Roles must be at least 1',
+    'number.base': 'Roles must be a number',
+    'number.integer': 'Roles must be an integer',
+    'number.positive': 'Roles must be positive',
   }),
   tax_type_id: Joi.array().items(Joi.number().integer().positive()).optional().messages({
-    'array.base': 'tax_type_id must be an array',
-    'array.min': 'tax_type_id must be at least 1',
-    'number.base': 'tax_type_id must be a number',
-    'number.integer': 'tax_type_id must be an integer',
-    'number.positive': 'tax_type_id must be positive',
+    'array.base': 'Tax type ID must be an array',
+    'array.min': 'Tax type ID must be at least 1',
+    'number.base': 'Tax type ID must be a number',
+    'number.integer': 'Tax type ID must be an integer',
+    'number.positive': 'Tax type ID must be positive',
   }),
   logo_url: stringOrNull().max(255).optional().messages({
-    'string.max': 'logo_url must not exceed 255 characters',
+    'string.max': 'Logo URL must not exceed 255 characters',
   }),
   registration_number: stringOrNull().max(255).optional().messages({
-    'string.max': 'registration_number must not exceed 255 characters',
+    'string.max': 'Registration number must not exceed 255 characters',
   }),
   email_primary: stringOrNull().max(255).optional().messages({
-    'string.max': 'email_primary must not exceed 255 characters',
+    'string.max': 'Email primary must not exceed 255 characters',
   }),
   capacity_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
-    'string.base': 'capacity_type must be a string',
-    'string.valid': 'capacity_type must be either FIXED or FLEXIBLE',
+    'string.base': 'Capacity type must be a string',
+    'string.valid': 'Capacity type must be either FIXED or FLEXIBLE',
   }),
   cumulative_capacity: Joi.number().integer().min(0).optional().messages({
-    'number.base': 'cumulative_capacity must be a number',
-    'number.integer': 'cumulative_capacity must be an integer',
-    'number.min': 'cumulative_capacity must be at least 0',
+    'number.base': 'Cumulative capacity must be a number',
+    'number.integer': 'Cumulative capacity must be an integer',
+    'number.min': 'Cumulative capacity must be at least 0',
   }),
   classes: Joi.array()
     .items(
       Joi.object({
         ticket_class_id: Joi.number().integer().positive().required().messages({
-          'number.base': 'ticket_class_id must be a number',
-          'number.integer': 'ticket_class_id must be an integer',
-          'number.positive': 'ticket_class_id must be positive',
-          'any.required': 'ticket_class_id is required',
+          'number.base': 'Ticket Class ID must be a number',
+          'number.integer': 'Ticket Class ID must be an integer',
+          'number.positive': 'Ticket Class ID must be positive',
+          'any.required': 'Ticket Class ID is required',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
-          'number.base': 'fixed_capacity must be a number',
-          'number.integer': 'fixed_capacity must be an integer',
-          'number.min': 'fixed_capacity must be at least 0',
+          'number.base': 'Fixed Capacity must be a number',
+          'number.integer': 'Fixed Capacity must be an integer',
+          'number.min': 'Fixed Capacity must be at least 0',
         }),
         is_active: Joi.boolean().default(true).messages({
-          'boolean.base': 'is_active must be a boolean',
+          'boolean.base': 'Is Active must be a boolean',
         }),
       }),
     )
@@ -215,40 +218,54 @@ export const createBusinessUnitBodySchema = Joi.object({
       'array.base': 'instructor_roles must be an array',
       'array.min': 'instructor_roles must be at least 1',
     }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    // If phone_primary is provided, phone_country_code must also be provided
+    if (value.phone_primary && !value.phone_country_code) {
+      return helpers.error('any.custom', {
+        message: 'Phone Country Code is required when Phone Primary is provided',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ abortEarly: false });
 
 export const updateBusinessUnitBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).optional().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
+    'string.base': 'Name must be a string',
+    'string.min': 'Name must be at least 3 characters long',
+    'string.max': 'Name must not exceed 255 characters',
   }),
   code: stringOrNull().max(50).optional().messages({
-    'string.max': 'code must not exceed 50 characters',
+    'string.max': 'Code must not exceed 50 characters',
   }),
   description: stringOrNull().max(255).optional().messages({
-    'string.max': 'description must not exceed 255 characters',
+    'string.max': 'Description must not exceed 255 characters',
   }),
   address_line1: stringOrNull().max(255).optional().messages({
-    'string.max': 'address_line1 must not exceed 255 characters',
+    'string.max': 'Address Line 1 must not exceed 255 characters',
   }),
   city_id: numberSchema.optional().messages({
-    'number.base': 'city_id must be a number',
+    'number.base': 'City ID must be a number',
   }),
   country_id: numberSchema.optional().messages({
-    'number.base': 'country_id must be a number',
+    'number.base': 'Country ID must be a number',
   }),
   timezone_id: numberSchema.optional().messages({
-    'number.base': 'timezone_id must be a number',
+    'number.base': 'Timezone ID must be a number',
   }),
-  phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+  phone_primary: stringOrNull().min(6).max(15).optional().messages({
+    'string.min': 'Phone Primary must be at least 6 characters long',
+    'string.max': 'Phone Primary must not exceed 15 characters',
   }),
-  phone_country_code: stringOrNull().max(10).optional().messages({
-    'string.max': 'phone_country_code must not exceed 10 characters',
+  phone_country_code: stringOrNull().max(5).optional().messages({
+    'string.max': 'Phone Country Code must not exceed 5 characters',
   }),
   has_course: Joi.boolean().optional().messages({
-    'boolean.base': 'has_course must be a boolean',
+    'boolean.base': 'Has Course must be a boolean',
   }),
   interval: Joi.number().integer().min(1).max(1440).optional().messages({
     'number.base': 'interval must be a number',
@@ -263,72 +280,85 @@ export const updateBusinessUnitBodySchema = Joi.object({
     'string.pattern.base': 'closing_hours must be in HH:mm format',
   }),
   is_franchise: Joi.boolean().optional().messages({
-    'boolean.base': 'is_franchise must be a boolean',
+    'boolean.base': 'Is Franchise must be a boolean',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Is Active must be a boolean',
   }),
   roles: Joi.array().items(Joi.number().integer().positive()).optional().messages({
-    'array.base': 'roles must be an array',
-    'array.min': 'roles must be at least 1',
-    'number.base': 'roles must be a number',
-    'number.integer': 'roles must be an integer',
-    'number.positive': 'roles must be positive',
+    'array.base': 'Roles must be an array',
+    'array.min': 'Roles must be at least 1',
+    'number.base': 'Roles must be a number',
+    'number.integer': 'Roles must be an integer',
+    'number.positive': 'Roles must be positive',
   }),
   tax_type_id: Joi.array().items(Joi.number().integer().positive()).optional().messages({
-    'array.base': 'tax_type_id must be an array',
-    'array.min': 'tax_type_id must be at least 1',
-    'number.base': 'tax_type_id must be a number',
-    'number.integer': 'tax_type_id must be an integer',
-    'number.positive': 'tax_type_id must be positive',
+    'array.base': 'Tax Type ID must be an array',
+    'array.min': 'Tax Type ID must be at least 1',
+    'number.base': 'Tax Type ID must be a number',
+    'number.integer': 'Tax Type ID must be an integer',
+    'number.positive': 'Tax Type ID must be positive',
   }),
   logo_url: stringOrNull().max(255).optional().messages({
-    'string.max': 'logo_url must not exceed 255 characters',
+    'string.max': 'Logo URL must not exceed 255 characters',
   }),
   registration_number: stringOrNull().max(255).optional().messages({
-    'string.max': 'registration_number must not exceed 255 characters',
+    'string.max': 'Registration Number must not exceed 255 characters',
   }),
   email_primary: stringOrNull().max(255).optional().messages({
-    'string.max': 'email_primary must not exceed 255 characters',
+    'string.max': 'Email Primary must not exceed 255 characters',
   }),
   capacity_type: Joi.string().valid('FIXED', 'FLEXIBLE').optional().messages({
-    'string.base': 'capacity_type must be a string',
-    'string.valid': 'capacity_type must be either FIXED or FLEXIBLE',
+    'string.base': 'Capacity Type must be a string',
+    'string.valid': 'Capacity Type must be either FIXED or FLEXIBLE',
   }),
   cumulative_capacity: Joi.number().integer().min(0).optional().messages({
-    'number.base': 'cumulative_capacity must be a number',
-    'number.integer': 'cumulative_capacity must be an integer',
-    'number.min': 'cumulative_capacity must be at least 0',
+    'number.base': 'Cumulative Capacity must be a number',
+    'number.integer': 'Cumulative Capacity must be an integer',
+    'number.min': 'Cumulative Capacity must be at least 0',
   }),
   classes: Joi.array()
     .items(
       Joi.object({
         ticket_class_id: Joi.number().integer().positive().required().messages({
-          'number.base': 'ticket_class_id must be a number',
-          'number.integer': 'ticket_class_id must be an integer',
-          'number.positive': 'ticket_class_id must be positive',
-          'any.required': 'ticket_class_id is required',
+          'number.base': 'Ticket Class ID must be a number',
+          'number.integer': 'Ticket Class ID must be an integer',
+          'number.positive': 'Ticket Class ID must be positive',
+          'any.required': 'Ticket Class ID is required',
         }),
         fixed_capacity: Joi.number().integer().min(0).optional().messages({
-          'number.base': 'fixed_capacity must be a number',
-          'number.integer': 'fixed_capacity must be an integer',
-          'number.min': 'fixed_capacity must be at least 0',
+          'number.base': 'Fixed Capacity must be a number',
+          'number.integer': 'Fixed Capacity must be an integer',
+          'number.min': 'Fixed Capacity must be at least 0',
         }),
         is_active: Joi.boolean().default(true).messages({
-          'boolean.base': 'is_active must be a boolean',
+          'boolean.base': 'Is Active must be a boolean',
         }),
       }),
     )
     .optional()
     .messages({
-      'array.base': 'classes must be an array',
-      'array.min': 'classes must be at least 1',
+      'array.base': 'Classes must be an array',
+      'array.min': 'Classes must be at least 1',
     }),
   instructor_roles: Joi.array()
     .items(instructorRoleUpdateSchema)
     .optional()
     .messages({
-      'array.base': 'instructor_roles must be an array',
-      'array.min': 'instructor_roles must be at least 1',
+      'array.base': 'Instructor Roles must be an array',
+      'array.min': 'Instructor Roles must be at least 1',
     }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    // If phone_primary is provided, phone_country_code must also be provided
+    if (value.phone_primary && !value.phone_country_code) {
+      return helpers.error('any.custom', {
+        message: 'Phone Country Code is required when Phone Primary is provided',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ abortEarly: false });

@@ -11,12 +11,12 @@ import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class PriceCardService {
   async getAllPriceCards(params: GetAllPriceCardsParams, user: AuthenticatedRequest['user']) {
-    const { page, limit, search, sort, is_all, is_limited, business_unit_id } = params;
+    const { page, limit, search, sort, is_all, is_limited, business_unit_id, is_active } = params;
     const { business_unit } = user.data_scope;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active },
       searchFields: [{ field: 'color' }, { field: 'name' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [

@@ -26,6 +26,7 @@ export interface GetAllTimeSlotRangesParams {
   location_id?: number;
   sub_location_id?: number;
   filters?: Record<string, unknown>;
+  is_active?: boolean;
 }
 
 export interface TimeSlotRangePayload {

@@ -21,6 +21,7 @@ export interface GetAllAttributesParams {
   is_all: boolean;
   sort: string;
   is_limited: boolean;
+  is_active?: boolean;
 }
 
 export interface CreateAttributePayload {
