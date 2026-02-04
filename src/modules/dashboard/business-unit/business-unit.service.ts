@@ -289,6 +289,7 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
+      has_cashcard,
       is_franchise,
       is_active,
       roles,
@@ -406,6 +407,7 @@ export class BusinessUnitService {
       phone_primary: phone_primary ?? null,
       phone_country_code: phone_country_code ?? null,
       has_course: has_course ?? false,
+      has_cashcard: has_cashcard ?? false,
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -483,6 +485,7 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
+      has_cashcard,
       is_franchise,
       is_active,
       roles,
@@ -654,6 +657,10 @@ export class BusinessUnitService {
 
     if (has_course !== undefined) {
       updateData.has_course = has_course;
+    }
+
+    if (has_cashcard !== undefined) {
+      updateData.has_cashcard = has_cashcard;
     }
 
     if (is_franchise !== undefined) {

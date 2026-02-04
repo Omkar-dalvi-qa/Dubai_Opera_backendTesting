@@ -137,6 +137,9 @@ export const createBusinessUnitBodySchema = Joi.object({
   has_course: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Course must be a boolean',
   }),
+  has_cashcard: Joi.boolean().default(false).messages({
+    'boolean.base': 'Has Cashcard must be a boolean',
+  }),
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'Is Franchise must be a boolean',
   }),
@@ -254,6 +257,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   has_course: Joi.boolean().optional().messages({
     'boolean.base': 'Has Course must be a boolean',
+  }),
+  has_cashcard: Joi.boolean().optional().messages({
+    'boolean.base': 'Has Cashcard must be a boolean',
   }),
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'Is Franchise must be a boolean',

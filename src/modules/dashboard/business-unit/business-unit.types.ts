@@ -10,6 +10,7 @@ export interface BusinessUnit {
   timezone: string | null;
   phone_primary: string | null;
   has_course: boolean;
+  has_cashcard: boolean;
   is_franchise: boolean;
   is_active: boolean;
   is_deleted: boolean;
@@ -35,6 +36,7 @@ export interface CreateBusinessUnitPayload {
   phone_primary?: string | null;
   phone_country_code?: string | null;
   has_course?: boolean;
+  has_cashcard?: boolean;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];
@@ -69,6 +71,7 @@ export interface UpdateBusinessUnitPayload {
   phone_primary?: string | null;
   phone_country_code?: string | null;
   has_course?: boolean;
+  has_cashcard?: boolean;
   is_franchise?: boolean;
   is_active?: boolean;
   roles: number[];
