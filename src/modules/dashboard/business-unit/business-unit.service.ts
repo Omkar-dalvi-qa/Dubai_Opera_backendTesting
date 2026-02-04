@@ -109,12 +109,15 @@ export class BusinessUnitService {
                   name: true,
                 },
               },
+              city: {
+                select: {
+                  name: true,
+                },
+              },
             },
           }),
       prisma.business_unit.count({ where }),
     ]);
-
-    console.log('business unit data', businessUnitsData)
 
     // Map the data to include timezone name
     const businessUnits = isLimited
@@ -122,6 +125,7 @@ export class BusinessUnitService {
       : businessUnitsData.map((unit: any) => ({
           ...unit,
           timezone: unit.timezone?.name || null,
+          city: unit.city?.name || null,
         }));
 
     const dataToSend = {
@@ -154,6 +158,13 @@ export class BusinessUnitService {
         {
           key: 'name',
           title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'city',
+          title: 'City',
           type: 'text',
           width: 150,
           sortable: true,
