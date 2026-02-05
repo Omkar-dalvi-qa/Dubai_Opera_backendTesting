@@ -55,4 +55,5 @@ export interface ReservationItem {
     quantity: number;
     price: number;
   }[];
+  base_price_card_id?: number | null;
 }

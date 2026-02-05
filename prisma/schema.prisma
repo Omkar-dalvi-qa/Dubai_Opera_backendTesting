@@ -1253,6 +1253,7 @@ model price_card {
   productPrices                 product_price[]
   productPricingRules           product_pricing_rule[]
   schedules                     schedule[]
+  coursePricings                course_pricing[]
   templateConfigurationsConfigs template_configurations_config[]
 }
 
@@ -1581,6 +1582,7 @@ model product {
   courseSchedules         course_schedule[]
   courseInstructors       course_instructor[]
   courseSessions          course_session[]
+  coursePricings          course_pricing[] @relation("CoursePricing")
 
   // unique sku for each organization
   @@unique([organization_id, sku])
@@ -1656,6 +1658,8 @@ model attribute_value {
   attribute attribute @relation(fields: [attribute_id], references: [id])
   products  product[]
   courseSessions course_session[]
+  courseSchedules course_schedule[]
+  courseScheduleCustomerMappers course_schedule_customer_mapper[]
 }
 
 model product_attribute_value {
@@ -1862,6 +1866,9 @@ model course_schedule {
   time_slot_id Int
   time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
 
+  attribute_id Int?
+  attribute    attribute_value? @relation(fields: [attribute_id], references: [id])
+
   group_identifier_key String?
 
   date DateTime
@@ -1917,6 +1924,12 @@ model course_schedule_customer_mapper {
 
   enrollment_id Int?
   enrollment    course_enrollment? @relation(fields: [enrollment_id], references: [id])
+
+  attribute_id Int?
+  attribute    attribute_value? @relation(fields: [attribute_id], references: [id])
+
+  date DateTime?
+  day  String?
 
   status course_schedule_transaction_status
 
@@ -1985,7 +1998,27 @@ model course_session {
 
   @@index([product_id])
   @@index([time_slot_id])
-  @@index([instructor_id])
+}
+
+model course_pricing {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation("CoursePricing", fields: [product_id], references: [id])
+
+  days_per_week Int // 1 for once a week, 2 for twice a week, etc.
+
+  price_card_id Int
+  price_card    price_card @relation(fields: [price_card_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([product_id, days_per_week, is_deleted])
+  @@index([product_id])
+  @@index([price_card_id])
 }
 
 model product_access_date_override {
@@ -2232,6 +2265,7 @@ model reservation_item {
   end_time   DateTime?
 
   course_flexible_start_date DateTime?
+  course_days                String[]
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])

@@ -151,6 +151,72 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
   };
 };
 
+const getPriceFromPriceCard = async (
+  priceCardId: number,
+  productId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+) => {
+  const priceCard = await prisma.price_card.findFirst({
+    where: {
+      id: priceCardId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      priceCardClasses: {
+        where: {
+          ticket_class_id: ticketClassId,
+        },
+        select: {
+          priceCardTicketTypes: {
+            where: {
+              ticket_type_id: ticketTypeId,
+            },
+            select: {
+              price: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const unitPrice = Number(
+    priceCard?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0,
+  );
+
+  const product = await prisma.product.findFirst({
+    where: { id: productId, is_deleted: false },
+    select: {
+      is_tax_inclusive: true,
+      business_unit_id: true,
+      location_id: true,
+      sub_location_id: true,
+    },
+  });
+
+  const leafVenue = getLeafVenue(
+    product?.business_unit_id ?? null,
+    product?.location_id ?? null,
+    product?.sub_location_id ?? null,
+  );
+
+  if (!leafVenue.id || !leafVenue.type) {
+    return {
+      unit_price: null,
+      venue: null,
+      is_tax_inclusive: null,
+    };
+  }
+
+  return {
+    unit_price: unitPrice,
+    venue: leafVenue,
+    is_tax_inclusive: product?.is_tax_inclusive ?? null,
+  };
+};
+
 export class BookingService {
   //DON'T REMOVE THIS COMMENTED CODE - FOR REFERENCE ONLY
   // async upsertReservation(
@@ -811,13 +877,41 @@ export class BookingService {
 
       if (data.reservation_items?.length) {
         for (const item of data.reservation_items) {
-          const { unit_price, venue, is_tax_inclusive } = await getPrice(
-            item.schedule_id ?? 0,
-            item.ticket_class.id,
-            item.ticket_type.id,
-          );
+          let unit_price: number | null = null;
+          let venue: any = null;
+          let is_tax_inclusive: boolean | null = null;
 
-          const baseItemPrice = (unit_price ?? 0) * item.quantity;
+          const productRecord = await tx.product.findFirst({
+            where: { id: item.product_id, is_deleted: false },
+            select: { product_type: true, course_type: true },
+          });
+
+          if (productRecord?.product_type === 'COURSE' && item.base_price_card_id) {
+            const priceResult = await getPriceFromPriceCard(
+              item.base_price_card_id,
+              item.product_id,
+              item.ticket_class.id,
+              item.ticket_type.id,
+            );
+            unit_price = priceResult.unit_price;
+            venue = priceResult.venue;
+            is_tax_inclusive = priceResult.is_tax_inclusive;
+          } else {
+            const priceResult = await getPrice(
+              item.schedule_id ?? 0,
+              item.ticket_class.id,
+              item.ticket_type.id,
+            );
+            unit_price = priceResult.unit_price ?? null;
+            venue = priceResult.venue;
+            is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+          }
+
+          if (unit_price === null) {
+            throw new Error(`Price not found for product ${item.product_id} with price card ${item.base_price_card_id || 'default'}`);
+          }
+
+          const baseItemPrice = unit_price * item.quantity;
 
           /* ------------------- Schedule Info ------------------- */
 
@@ -855,10 +949,6 @@ export class BookingService {
             );
           }
 
-          const productRecord = await tx.product.findFirst({
-            where: { id: item.product_id, is_deleted: false },
-            select: { product_type: true, course_type: true },
-          });
           const isFlexibleCourse =
             productRecord?.product_type === 'COURSE' &&
             productRecord?.course_type === 'FLEXIBLE';
@@ -1050,7 +1140,7 @@ export class BookingService {
             },
             update: {
               quantity: item.quantity,
-              unit_price,
+              unit_price: unit_price ?? 0,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               addon_amount: addonAmount,
@@ -1058,6 +1148,7 @@ export class BookingService {
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
               course_flexible_start_date: courseFlexibleStartDate,
+              course_days: (item as any).course_days || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
             },
@@ -1068,7 +1159,7 @@ export class BookingService {
               ticket_class_id: item.ticket_class.id,
               ticket_type_id: item.ticket_type.id,
               quantity: item.quantity,
-              unit_price,
+              unit_price: unit_price ?? 0,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               addon_amount: addonAmount,
@@ -1076,6 +1167,7 @@ export class BookingService {
               start_time: scheduleStartTime,
               end_time: scheduleEndTime,
               course_flexible_start_date: courseFlexibleStartDate,
+              course_days: (item as any).course_days || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
             },
@@ -1579,13 +1671,26 @@ export class BookingService {
     const transaction = await tx.transaction_master.findFirst({
       where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
       select: {
+        customer_id: true,
         reservation: {
           select: {
             reservation_items: {
               select: {
+                id: true,
                 course_flexible_start_date: true,
                 quantity: true,
-                schedule: { select: { time_slots: true } },
+                schedule_id: true,
+                course_days: true,
+                schedule: { 
+                  select: { 
+                    time_slots: true,
+                    product_time_slot: {
+                      select: {
+                        time_slot_range_id: true
+                      }
+                    }
+                  } 
+                },
                 product: {
                   select: {
                     id: true,
@@ -1617,173 +1722,300 @@ export class BookingService {
       const product = item.product!;
       const instructorIds = product.courseInstructors.map((i: any) => i.instructor.id);
 
-      // console.log('hit===>0.1', instructorIds);
+      if (instructorIds.length === 0) {
+        console.log(`No instructors found for course ${product.id}`);
+        continue;
+      }
 
-      const slot = await tx.product_time_slot.findFirst({
-        where: { id: item.schedule?.time_slots, is_deleted: false, is_active: true },
-        select: { time_slot_range_id: true }
+      const timeSlotRangeId = item.schedule?.product_time_slot?.time_slot_range_id;
+      if (!timeSlotRangeId) {
+        console.log(`No time slot range found for reservation item ${item.id}`);
+        continue;
+      }
+
+      const selectedDays = item.course_days || [];
+      console.log(`Processing course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
+
+      const courseSessions = await tx.course_session.findMany({
+        where: {
+          product_id: product.id,
+          time_slot_id: timeSlotRangeId,
+          is_deleted: false,
+          is_active: true,
+          ...(selectedDays.length > 0 ? {
+            days_of_week: {
+              hasSome: selectedDays
+            }
+          } : {})
+        },
+        select: {
+          id: true,
+          session_dates: true,
+          days_of_week: true,
+          time_slot_id: true,
+          attribute_id: true,
+        },
       });
-      if (!slot) continue;
 
-      const timeSlotRangeId = slot.time_slot_range_id;
-
-      const allowedDays = normalizeDays(product.days_of_week);
-      let dates: string[] = [];
-
-      if (product.course_type === "FIXED" && product.start_date && product.end_date) {
-        dates = generateFixedDates(moment(product.start_date).format("YYYY-MM-DD"), moment(product.end_date).format("YYYY-MM-DD"), allowedDays);
+      if (courseSessions.length === 0) {
+        console.log(`No course sessions found for product ${product.id} with time slot ${timeSlotRangeId}`);
+        continue;
       }
 
-      if (product.course_type === "FLEXIBLE" && item.course_flexible_start_date) {
-        dates = generateFlexibleDates(moment(item.course_flexible_start_date).format("YYYY-MM-DD"), product.total_days!, allowedDays);
+      const getDayOfWeek = (date: Date): string => {
+        const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        return dayNames[date.getDay()] || 'MON';
+      };
+
+      const selectedSessionDates: Date[] = [];
+      const sessionDaysMap = new Map<string, number[]>();
+      
+      const generateDatesFromDaysOfWeek = (daysOfWeek: string[], startDate: Date | null, endDate: Date | null): Date[] => {
+        if (!startDate || !endDate) {
+          return [];
+        }
+        const dates: Date[] = [];
+        const currentDate = new Date(startDate);
+        const end = new Date(endDate);
+        while (currentDate <= end) {
+          const dayOfWeek = getDayOfWeek(currentDate);
+          if (daysOfWeek.includes(dayOfWeek)) {
+            dates.push(new Date(currentDate));
+          }
+          currentDate.setDate(currentDate.getDate() + 1);
+        }
+        return dates;
+      };
+      
+      for (const session of courseSessions) {
+        if (selectedDays.length > 0 && session.days_of_week) {
+          const sessionMatchesSelectedDays = selectedDays.some((day: string) => session.days_of_week.includes(day));
+          if (!sessionMatchesSelectedDays) {
+            console.log(`Session ${session.id} days_of_week [${session.days_of_week.join(', ')}] does not match selected days [${selectedDays.join(', ')}] - SKIPPING`);
+            continue;
+          }
+        }
+
+        if (session.session_dates && session.session_dates.length > 0 && session.days_of_week && session.days_of_week.length > 0) {
+          for (const date of session.session_dates) {
+            const dateObj = typeof date === 'string' ? new Date(date) : date;
+            if (isNaN(dateObj.getTime())) continue;
+            
+            const dayOfWeek = getDayOfWeek(dateObj);
+            
+            const shouldInclude = selectedDays.length > 0 
+              ? selectedDays.includes(dayOfWeek) && session.days_of_week.includes(dayOfWeek)
+              : session.days_of_week.includes(dayOfWeek);
+            
+            if (shouldInclude) {
+              const dateKey = dateObj.toISOString().split('T')[0];
+              if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                selectedSessionDates.push(dateObj);
+                
+                if (!sessionDaysMap.has(dateKey)) {
+                  sessionDaysMap.set(dateKey, []);
+                }
+                if (session.attribute_id && !sessionDaysMap.get(dateKey)!.includes(session.attribute_id)) {
+                  sessionDaysMap.get(dateKey)!.push(session.attribute_id);
+                }
+              }
+            }
+          }
+        } else if ((!session.session_dates || session.session_dates.length === 0) && session.days_of_week && session.days_of_week.length > 0) {
+          if (!product.start_date || !product.end_date) {
+            console.log(`Product ${product.id} missing start_date or end_date, cannot generate dates from days_of_week`);
+            continue;
+          }
+          
+          const daysToGenerate = selectedDays.length > 0 
+            ? selectedDays.filter((day: string) => session.days_of_week.includes(day))
+            : session.days_of_week;
+          
+          if (daysToGenerate.length === 0) {
+            console.log(`No matching days between selected [${selectedDays.join(', ')}] and session [${session.days_of_week.join(', ')}] - SKIPPING`);
+            continue;
+          }
+          
+          const generatedDates = generateDatesFromDaysOfWeek(
+            daysToGenerate,
+            new Date(product.start_date),
+            new Date(product.end_date)
+          );
+          
+          console.log(`Generated ${generatedDates.length} dates for days [${daysToGenerate.join(', ')}] from session ${session.id} with attribute ${session.attribute_id}`);
+          
+          for (const dateObj of generatedDates) {
+            const dateKey = dateObj.toISOString().split('T')[0] || '';
+            if (dateKey && !selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+              selectedSessionDates.push(dateObj);
+              
+              if (!sessionDaysMap.has(dateKey)) {
+                sessionDaysMap.set(dateKey, []);
+              }
+              if (session.attribute_id && !sessionDaysMap.get(dateKey)!.includes(session.attribute_id)) {
+                sessionDaysMap.get(dateKey)!.push(session.attribute_id);
+              }
+            }
+          }
+        }
       }
+
+      if (selectedSessionDates.length === 0) {
+        console.log(`No session dates found for course sessions of product ${product.id} matching selected days`);
+        continue;
+      }
+
+      const uniqueDates = Array.from(new Set(selectedSessionDates.map(d => {
+        const dateStr = typeof d === 'string' ? d : d.toISOString().split('T')[0];
+        return dateStr || '';
+      }))).filter(dateStr => dateStr.length > 0).map(dateStr => {
+        const date = new Date(dateStr + 'T00:00:00');
+        return date;
+      }).filter(d => !isNaN(d.getTime()));
 
       const instructors = await tx.users.findMany({
         where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
         select: { id: true, shift_start_time: true, shift_end_time: true }
       });
-      // console.log('hit===>0.2', instructors);
+
+      if (instructors.length === 0) {
+        throw new Error(`No active instructors found for course ${product.id}`);
+      }
 
       const slotRange = await tx.time_slot_range.findUnique({
         where: { id: timeSlotRangeId },
         select: { start_time: true, end_time: true }
       });
 
-      for (const date of dates) {
+      if (!slotRange) {
+        console.log(`Time slot range ${timeSlotRangeId} not found`);
+        continue;
+      }
 
-        const dayStart = moment(date, "DD-MM-YYYY").startOf("day");
+      for (const sessionDate of uniqueDates) {
+        const dayStart = moment(sessionDate).startOf("day");
+        const dateKey = dayStart.format('YYYY-MM-DD');
+        
         const scheduleStart = dayStart.clone().set({
-          hour: moment(slotRange!.start_time).hour(),
-          minute: moment(slotRange!.start_time).minute(),
+          hour: moment(slotRange.start_time).hour(),
+          minute: moment(slotRange.start_time).minute(),
         });
         const scheduleEnd = dayStart.clone().set({
-          hour: moment(slotRange!.end_time).hour(),
-          minute: moment(slotRange!.end_time).minute(),
+          hour: moment(slotRange.end_time).hour(),
+          minute: moment(slotRange.end_time).minute(),
         });
-        // console.log('hit===>0.3', scheduleStart, scheduleEnd);
 
+        const attributeIdsForDate = sessionDaysMap.get(dateKey) || [];
+        const attributeIdToUse = attributeIdsForDate.length > 0 ? attributeIdsForDate[0] : null;
+        
+        if (attributeIdsForDate.length > 1) {
+          console.log(`Date ${dateKey} has multiple attributes [${attributeIdsForDate.join(', ')}], using first one: ${attributeIdToUse}`);
+        }
+        
         let schedule = await tx.course_schedule.findFirst({
-          where: {
-            course_id: product.id,
-            business_unit_id: product.business_unit_id!,
-            time_slot_id: timeSlotRangeId,
-            date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
-            schedule_type: schedule_type.COURSE,
-            is_deleted: false,
-            is_active: true
-          }
-        });
-
-        if (!schedule) {
-          console.log('hit===>1', instructors);
-
-          const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
-
-          // SHIFT FILTER
-          // const shiftValid = instructors.filter(inst => {
-          //   if (!inst.shift_start_time || !inst.shift_end_time) return true;
-          //   return scheduleStart.isSameOrAfter(moment(inst.shift_start_time)) &&
-          //     scheduleEnd.isSameOrBefore(moment(inst.shift_end_time));
-          // });
-          const shiftValid = instructors.filter((inst: any) => {
-            if (!inst.shift_start_time || !inst.shift_end_time) return true;
-
-            const shiftStart = moment(inst.shift_start_time);
-            const shiftEnd = moment(inst.shift_end_time);
-
-            const scheduleStartMin = toMinutes(scheduleStart);
-            const scheduleEndMin = toMinutes(scheduleEnd);
-
-            const shiftStartMin = toMinutes(shiftStart);
-            const shiftEndMin = toMinutes(shiftEnd);
-
-            // Normal shift (e.g., 08:00 → 18:00)
-            if (shiftStartMin <= shiftEndMin) {
-              return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
-            }
-
-            // Overnight shift (e.g., 22:00 → 06:00)
-            return (
-              scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
-            );
-          });
-
-          // console.log('hit===>2', shiftValid);
-
-          // CLASH FILTER
-          const busy = await tx.course_schedule.findMany({
             where: {
-              instructor_id: { in: shiftValid.map((i: any) => i.id) },
-              date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
-              is_deleted: false,
-              is_active: true,
-              time_slot_id: timeSlotRangeId
-            },
-            select: { instructor_id: true }
-          });
-
-          // console.log('hit===>3', busy);
-
-          const busySet = new Set(busy.map((b: any) => b.instructor_id));
-          // console.log('hit===>3.1', busySet);
-          const available = shiftValid.filter((i: any) => !busySet.has(i.id));
-          // console.log('hit===>3.2', available);
-
-          // console.log('hit===>4');
-
-          // ROUND ROBIN
-          let chosenInstructor: number | null = null;
-
-          if (available && available.length) {
-            console.log('hit===>4.1');
-            const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
-
-            if (!rotation) {
-              console.log('hit===>4.2');
-              chosenInstructor = available[0]?.id ?? null;
-            } else {
-              console.log('hit===>4.3');
-              const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
-              chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
-            }
-
-            if (chosenInstructor) {
-              console.log('hit===>4.4');
-              await tx.instructor_rotation.upsert({
-                where: { course_id: product.id },
-                update: { last_instructor_id: chosenInstructor },
-                create: { course_id: product.id, last_instructor_id: chosenInstructor }
-              });
-            }
-          }
-
-          if (!chosenInstructor) {
-            throw new Error('No instructor available');
-          }
-
-          // console.log('hit===>5');
-
-          schedule = await tx.course_schedule.create({
-            data: {
               course_id: product.id,
               business_unit_id: product.business_unit_id!,
               time_slot_id: timeSlotRangeId,
-              date: dayStart.toDate(),
+              date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
               schedule_type: schedule_type.COURSE,
-              schedule_Status: schedule_Status.BOOKED,
-              instructor_id: chosenInstructor ?? null
+              is_deleted: false,
+              is_active: true,
+              ...(attributeIdToUse !== null ? { attribute_id: attributeIdToUse } : { attribute_id: null })
             }
           });
-        }
-        // console.log('hit===>6');
 
-        await tx.course_schedule_customer_mapper.create({
-          data: {
-            course_schedule_id: schedule.id,
-            transaction_id: transactionId,
-            status: course_schedule_transaction_status.PENDING,
+          if (!schedule) {
+            const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+            const shiftValid = instructors.filter((inst: any) => {
+              if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+              const shiftStart = moment(inst.shift_start_time);
+              const shiftEnd = moment(inst.shift_end_time);
+
+              const scheduleStartMin = toMinutes(scheduleStart);
+              const scheduleEndMin = toMinutes(scheduleEnd);
+
+              const shiftStartMin = toMinutes(shiftStart);
+              const shiftEndMin = toMinutes(shiftEnd);
+
+              if (shiftStartMin <= shiftEndMin) {
+                return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+              }
+
+              return (
+                scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+              );
+            });
+
+            const busy = await tx.course_schedule.findMany({
+              where: {
+                instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                is_deleted: false,
+                is_active: true,
+                time_slot_id: timeSlotRangeId
+              },
+              select: { instructor_id: true }
+            });
+
+            const busySet = new Set(busy.map((b: any) => b.instructor_id));
+            const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+            let chosenInstructor: number | null = null;
+
+            if (available && available.length) {
+              const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+              if (!rotation) {
+                chosenInstructor = available[0]?.id ?? null;
+              } else {
+                const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+                chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+              }
+
+              if (chosenInstructor) {
+                await tx.instructor_rotation.upsert({
+                  where: { course_id: product.id },
+                  update: { last_instructor_id: chosenInstructor },
+                  create: { course_id: product.id, last_instructor_id: chosenInstructor }
+                });
+              }
+            }
+
+            if (!chosenInstructor) {
+              throw new Error(`No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')}`);
+            }
+
+            schedule = await tx.course_schedule.create({
+              data: {
+                course_id: product.id,
+                business_unit_id: product.business_unit_id!,
+                time_slot_id: timeSlotRangeId,
+                date: dayStart.toDate(),
+                schedule_type: schedule_type.COURSE,
+                schedule_Status: schedule_Status.BOOKED,
+                instructor_id: chosenInstructor,
+                attribute_id: attributeIdToUse
+              }
+            });
           }
-        });
+
+          const scheduleDate = schedule.date;
+          const dayName = getDayOfWeek(scheduleDate);
+          
+          await tx.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: schedule.id,
+              transaction_id: transactionId,
+              customer_id: transaction.customer_id,
+              status: course_schedule_transaction_status.PENDING,
+              attribute_id: attributeIdToUse,
+              date: scheduleDate,
+              day: dayName
+            }
+          });
       }
     }
 

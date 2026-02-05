@@ -401,6 +401,38 @@ export const createProductBodySchema = Joi.object({
   course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
     'array.base': 'course_sessions must be an array',
   }),
+  // Course pricing (only when product_type is COURSE)
+  course_pricing: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'id must be a number',
+          'number.integer': 'id must be an integer',
+          'number.positive': 'id must be positive',
+        }),
+        days_per_week: Joi.number().integer().min(1).max(7).required().messages({
+          'number.base': 'days_per_week must be a number',
+          'number.integer': 'days_per_week must be an integer',
+          'number.min': 'days_per_week must be at least 1',
+          'number.max': 'days_per_week cannot exceed 7',
+          'any.required': 'days_per_week is required',
+        }),
+        price_card_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'price_card_id must be a number',
+          'number.integer': 'price_card_id must be an integer',
+          'number.positive': 'price_card_id must be positive',
+          'any.required': 'price_card_id is required',
+        }),
+      })
+        .required(),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'course_pricing must be an array',
+      'array.min': 'course_pricing must have at least 0 items',
+    }),
 })
   .custom((value, helpers) => {
     if (value.product_type === 'COURSE') {
@@ -671,6 +703,38 @@ export const updateProductBodySchema = Joi.object({
   course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
     'array.base': 'course_sessions must be an array',
   }),
+  // Course pricing (only when product_type is COURSE)
+  course_pricing: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'id must be a number',
+          'number.integer': 'id must be an integer',
+          'number.positive': 'id must be positive',
+        }),
+        days_per_week: Joi.number().integer().min(1).max(7).required().messages({
+          'number.base': 'days_per_week must be a number',
+          'number.integer': 'days_per_week must be an integer',
+          'number.min': 'days_per_week must be at least 1',
+          'number.max': 'days_per_week cannot exceed 7',
+          'any.required': 'days_per_week is required',
+        }),
+        price_card_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'price_card_id must be a number',
+          'number.integer': 'price_card_id must be an integer',
+          'number.positive': 'price_card_id must be positive',
+          'any.required': 'price_card_id is required',
+        }),
+      })
+        .required(),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'course_pricing must be an array',
+      'array.min': 'course_pricing must have at least 0 items',
+    }),
 })
   .min(1)
   .messages({

@@ -115,6 +115,7 @@ export interface CreateProductPayload {
   course_modules?: CourseModulePayload[];
   // Course sessions (only when product_type is COURSE)
   course_sessions?: CourseSession[];
+  course_pricing?: CoursePricing[];
   isCopyMode?: boolean;
 }
 
@@ -171,6 +172,7 @@ export interface UpdateProductPayload {
   course_modules?: (CourseModulePayload & { id?: number })[];
   // Course bifurcations (only when product_type is COURSE)
   course_sessions?: (CourseSession & { id?: number })[];
+  course_pricing?: (CoursePricing & { id?: number })[];
   isCopyMode?: boolean;
 }
 
@@ -183,6 +185,12 @@ export interface CourseModulePayload {
   resources?: string[];
   sort_order?: number | null;
   is_active?: boolean;
+}
+
+export interface CoursePricing {
+  id?: number;
+  days_per_week: number;
+  price_card_id: number;
 }
 
 export interface CourseSession {
