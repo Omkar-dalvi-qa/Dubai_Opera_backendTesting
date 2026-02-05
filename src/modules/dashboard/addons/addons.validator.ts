@@ -222,11 +222,10 @@ export const updateAddonBodySchema = Joi.object({
         }),
       }),
     )
-    .required()
+    .optional()
     .messages({
       'array.base': 'availability must be an array',
-      'any.required': 'availability is required',
-  }),
+    }),
 })
   .min(1)
   .messages({
