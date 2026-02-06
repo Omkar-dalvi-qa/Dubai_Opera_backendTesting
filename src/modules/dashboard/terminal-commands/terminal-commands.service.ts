@@ -24,7 +24,7 @@ export class TerminalCommandsService {
   }
 
   async create(payload: CreateTerminalCommandPayload) {
-    const { terminal_id, command_type, command_payload, status } = payload;
+    const { terminal_id, command_type, status } = payload;
 
     const terminal = await prisma.terminal.findFirst({
       where: {
@@ -49,11 +49,21 @@ export class TerminalCommandsService {
       throw new Error('A pending command of this type already exists');
     }
 
+    let data: any = {}
+
+    switch (command_type) {
+      case 'SHOW_LABEL':
+        data = {
+          name: terminal.name,
+        };
+        break;
+    }
+
     return prisma.terminal_commands.create({
       data: {
         terminal_id,
         command_type: command_type as any,
-        command_payload: (command_payload ?? undefined) as any,
+        command_payload: data,
         status: (status as any) ?? 'PENDING',
         logged_at: new Date(),
       },
