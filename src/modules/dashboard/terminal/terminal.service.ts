@@ -82,29 +82,8 @@ export class TerminalService {
         terminal_type: true,
         is_active: true,
       };
-    } else {
-      queryArgs.include = {
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      };
-    }
-
+    } 
+    
     const [terminals, total] = await Promise.all([
       prisma.terminal.findMany(queryArgs),
       prisma.terminal.count({ where }),

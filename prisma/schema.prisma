@@ -2739,7 +2739,6 @@ model terminal {
   business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
   location_id      Int?
   location         location?      @relation(fields: [location_id], references: [id])
-
   sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
@@ -2751,10 +2750,15 @@ model terminal {
   name          String
   code          String?       @unique
   terminal_type terminal_type
+  is_alive_at DateTime @default(now())
+
+// device data
+  hardware_id String?
+  device_name String?
+  device_os String?
+  device_os_version String?
   ip_address    String?
   mac_address   String?
-
-  is_alive_at DateTime @default(now())
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -2800,7 +2804,9 @@ enum CommandType {
   SHOW_LABEL
   SHOW_DEBUG_INFO
   REBOOT
+  RELOAD
   SHUTDOWN
+  SCREENSHOT
   UPDATE_FIRMWARE
   UPDATE_DRIVER
   CLEAR_CACHE
@@ -2819,7 +2825,6 @@ enum CommandStatus {
 
 model terminal_commands {
   id Int @id @default(autoincrement())
-
   terminal_id     Int
   terminal        terminal      @relation(fields: [terminal_id], references: [id])
   command_type    CommandType
