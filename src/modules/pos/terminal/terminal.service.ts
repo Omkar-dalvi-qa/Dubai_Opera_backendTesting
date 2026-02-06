@@ -12,7 +12,7 @@ export class TerminalService {
         name: `Terminal-${uuid.substring(0, 8)}`,
         code: uuid,
         terminal_type: 'POS',
-        is_active: false,
+        is_active: true,
         is_deleted: false,
         status: 'PENDING',
         mac_address: payload.mac_address,
