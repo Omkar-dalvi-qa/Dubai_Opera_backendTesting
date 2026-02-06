@@ -391,14 +391,18 @@ export class BusinessUnitService {
         }
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
-          throw new Error(`Fixed capacity is required for ticket class when capacity type is FIXED`);
+          throw new Error(
+            `Fixed capacity is required for ticket class when capacity type is FIXED`,
+          );
         }
 
         if (
           classItem.fixed_capacity !== undefined &&
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
-          throw new Error(`Fixed capacity for ticket class must be between 0 and cumulative capacity`);
+          throw new Error(
+            `Fixed capacity for ticket class must be between 0 and cumulative capacity`,
+          );
         }
       }
     }
@@ -595,14 +599,18 @@ export class BusinessUnitService {
           classItem.ticket_class_id &&
           classItem.fixed_capacity === undefined
         ) {
-          throw new Error(`Fixed capacity is required for ticket class when capacity type is FIXED`);
+          throw new Error(
+            `Fixed capacity is required for ticket class when capacity type is FIXED`,
+          );
         }
 
         if (
           classItem.fixed_capacity !== undefined &&
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
-          throw new Error(`Fixed capacity for ticket class must be between 0 and cumulative capacity`);
+          throw new Error(
+            `Fixed capacity for ticket class must be between 0 and cumulative capacity`,
+          );
         }
       }
     }
@@ -680,6 +688,8 @@ export class BusinessUnitService {
 
     if (has_cashcard !== undefined) {
       updateData.has_cashcard = has_cashcard;
+    }
+
     if (interval !== undefined) {
       updateData.interval = interval;
     }
@@ -823,9 +833,7 @@ export class BusinessUnitService {
         }
       }
 
-      const rolesToDelete = existingInstructorRoles.filter(
-        role => !incomingIds.includes(role.id),
-      );
+      const rolesToDelete = existingInstructorRoles.filter(role => !incomingIds.includes(role.id));
 
       if (rolesToDelete.length > 0) {
         await prisma.business_unit_instructor_roles.updateMany({
