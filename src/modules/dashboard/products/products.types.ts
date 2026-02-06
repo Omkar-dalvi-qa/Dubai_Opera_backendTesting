@@ -109,7 +109,6 @@ export interface CreateProductPayload {
   registration_start?: Date | string | null;
   registration_end?: Date | string | null;
   course_type?: CourseType;
-  enrollment_type?: 'WEEKLY' | 'DATE_BASED' | 'SESSION_BASED';
   total_days?: number;
   days_of_week?: string[];
   // Course modules (only when product_type is COURSE)
@@ -167,7 +166,6 @@ export interface UpdateProductPayload {
   registration_start?: Date | string | null;
   registration_end?: Date | string | null;
   course_type?: CourseType;
-  enrollment_type?: 'WEEKLY' | 'DATE_BASED' | 'SESSION_BASED';
   total_days?: number;
   days_of_week?: string[];
   // Course modules (only when product_type is COURSE)

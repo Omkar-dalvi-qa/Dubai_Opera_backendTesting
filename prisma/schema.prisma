@@ -1494,11 +1494,7 @@ enum course_type {
   FLEXIBLE
 }
 
-enum enrollment_type {
-  WEEKLY
-  DATE_BASED
-  SESSION_BASED
-}
+
 
 model product {
   id                 Int            @id @default(autoincrement())
@@ -1520,7 +1516,8 @@ model product {
   sub_location       sub_location?  @relation(fields: [sub_location_id], references: [id])
   category_id        Int?
   category           category?      @relation(fields: [category_id], references: [id])
-
+course_type         course_type?
+ 
   thumbnail_url       String?
   min_age             Int?
   max_age             Int?
@@ -1543,8 +1540,6 @@ model product {
   registration_start  DateTime?
   registration_end    DateTime?
   total_days          Int?
-  course_type         course_type?
-  enrollment_type     enrollment_type?
   days_of_week        String[]     @default([])
 
   created_at DateTime @default(now())

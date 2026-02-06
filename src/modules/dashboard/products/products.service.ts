@@ -1094,7 +1094,6 @@ export class ProductService {
       product.registration_start = courseData.registration_start;
       product.registration_end = courseData.registration_end;
       product.course_type = courseData.course_type;
-      product.enrollment_type = courseData.enrollment_type;
       product.total_days = courseData.total_days ?? 1;
       product.days_of_week = courseData.days_of_week;
       // Course modules
@@ -1224,7 +1223,6 @@ export class ProductService {
       registration_start,
       registration_end,
       course_type,
-      enrollment_type,
       total_days,
       days_of_week,
       // Course modules
@@ -1375,7 +1373,6 @@ export class ProductService {
       if (registration_start !== undefined) baseProductData.registration_start = registration_start ? new Date(registration_start) : null;
       if (registration_end !== undefined) baseProductData.registration_end = registration_end ? new Date(registration_end) : null;
       if (course_type !== undefined) baseProductData.course_type = course_type;
-      if (enrollment_type !== undefined) baseProductData.enrollment_type = enrollment_type;
       if (total_days !== undefined) baseProductData.total_days = total_days ?? 1;
       if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
     }
@@ -1683,9 +1680,6 @@ export class ProductService {
       }
       if (payload.course_type !== undefined) {
         updateData.course_type = payload.course_type;
-      }
-      if (payload.enrollment_type !== undefined) {
-        updateData.enrollment_type = payload.enrollment_type;
       }
       if (payload.total_days !== undefined) {
         updateData.total_days = payload.total_days;

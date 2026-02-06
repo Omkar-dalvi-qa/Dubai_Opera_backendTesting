@@ -132,7 +132,6 @@ export class ScheduleService {
           registration_end: true,
           total_days: true,
           course_type: true,
-          enrollment_type: true,
           days_of_week: true,
           location_id: true,
           business_unit_id: true,
@@ -310,7 +309,6 @@ export class ScheduleService {
               } : null,
             };
           }),
-          enrollment_type: courseProduct.enrollment_type as 'WEEKLY' | 'DATE_BASED' | 'SESSION_COUNT' | null,
         };
       }
     }

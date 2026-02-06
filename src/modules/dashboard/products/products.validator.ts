@@ -360,21 +360,6 @@ export const createProductBodySchema = Joi.object({
     'string.base': 'course_type must be a string',
     'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
-  enrollment_type: Joi.string()
-    .valid('WEEKLY', 'DATE_BASED', 'SESSION_BASED')
-    .when('product_type', {
-      is: 'COURSE',
-      then: Joi.required().messages({
-        'any.required': 'enrollment_type is required when product_type is COURSE',
-        'string.base': 'enrollment_type must be a string',
-        'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
-      }),
-      otherwise: Joi.optional().allow(null),
-    })
-    .messages({
-      'string.base': 'enrollment_type must be a string',
-      'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
-    }),
   total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
@@ -452,8 +437,7 @@ export const createProductBodySchema = Joi.object({
           'number.positive': 'price_card_id must be positive',
           'any.required': 'price_card_id is required',
         }),
-      })
-        .required(),
+      }),
     )
     .min(0)
     .optional()
@@ -674,21 +658,6 @@ export const updateProductBodySchema = Joi.object({
     'string.base': 'course_type must be a string',
     'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
-  enrollment_type: Joi.string()
-    .valid('WEEKLY', 'DATE_BASED', 'SESSION_BASED')
-    .when('product_type', {
-      is: 'COURSE',
-      then: Joi.required().messages({
-        'any.required': 'enrollment_type is required when product_type is COURSE',
-        'string.base': 'enrollment_type must be a string',
-        'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
-      }),
-      otherwise: Joi.optional().allow(null),
-    })
-    .messages({
-      'string.base': 'enrollment_type must be a string',
-      'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
-    }),
   total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
@@ -769,8 +738,7 @@ export const updateProductBodySchema = Joi.object({
           'number.positive': 'price_card_id must be positive',
           'any.required': 'price_card_id is required',
         }),
-      })
-        .required(),
+      }),
     )
     .min(0)
     .optional()

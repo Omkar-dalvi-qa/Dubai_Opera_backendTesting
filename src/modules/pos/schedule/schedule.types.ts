@@ -52,8 +52,6 @@ export interface CoursePricing {
   } | null;
 }
 
-export type EnrollmentType = 'WEEKLY' | 'DATE_BASED' | 'SESSION_COUNT';
-
 export interface CourseDetails {
   description: string | null;
   min_age: number | null;
@@ -80,5 +78,4 @@ export interface CourseDetails {
   days_of_week: string[];
   courseSession: CourseSession[];
   coursePricing: CoursePricing[];
-  enrollment_type: EnrollmentType | null;
 }

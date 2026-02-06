@@ -883,10 +883,22 @@ export class BookingService {
 
           const productRecord = await tx.product.findFirst({
             where: { id: item.product_id, is_deleted: false },
-            select: { product_type: true, course_type: true, enrollment_type: true },
+            select: { product_type: true, course_type: true },
           });
 
           if (productRecord?.product_type === 'COURSE') {
+            const coursePricingForProduct = await tx.course_pricing.findMany({
+              where: {
+                product_id: item.product_id,
+                is_deleted: false,
+                is_active: true,
+              },
+              select: {
+                id: true,
+              },
+            });
+            const isWeekly = coursePricingForProduct.length > 0;
+
             if (item.base_price_card_id) {
               const priceResult = await getPriceFromPriceCard(
                 item.base_price_card_id,
@@ -897,7 +909,7 @@ export class BookingService {
               unit_price = priceResult.unit_price;
               venue = priceResult.venue;
               is_tax_inclusive = priceResult.is_tax_inclusive;
-            } else if (productRecord.enrollment_type === 'DATE_BASED') {
+            } else if (!isWeekly) {
               const courseScheduleIds = (item as any).course_schedule_ids;
               const firstScheduleId = courseScheduleIds && Array.isArray(courseScheduleIds) && courseScheduleIds.length > 0
                 ? courseScheduleIds[0]
@@ -939,14 +951,43 @@ export class BookingService {
                 }
               }
             } else {
-              const priceResult = await getPrice(
-                item.schedule_id ?? 0,
-                item.ticket_class.id,
-                item.ticket_type.id,
-              );
-              unit_price = priceResult.unit_price ?? null;
-              venue = priceResult.venue;
-              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+              if (item.base_price_card_id) {
+                const priceResult = await getPriceFromPriceCard(
+                  item.base_price_card_id,
+                  item.product_id,
+                  item.ticket_class.id,
+                  item.ticket_type.id,
+                );
+                unit_price = priceResult.unit_price;
+                venue = priceResult.venue;
+                is_tax_inclusive = priceResult.is_tax_inclusive;
+              } else {
+                const productRecord = await tx.product.findFirst({
+                  where: { id: item.product_id, is_deleted: false },
+                  select: { base_price_card_id: true },
+                });
+                
+                if (productRecord?.base_price_card_id) {
+                  const priceResult = await getPriceFromPriceCard(
+                    productRecord.base_price_card_id,
+                    item.product_id,
+                    item.ticket_class.id,
+                    item.ticket_type.id,
+                  );
+                  unit_price = priceResult.unit_price;
+                  venue = priceResult.venue;
+                  is_tax_inclusive = priceResult.is_tax_inclusive;
+                } else {
+                  const priceResult = await getPrice(
+                    item.schedule_id ?? 0,
+                    item.ticket_class.id,
+                    item.ticket_type.id,
+                  );
+                  unit_price = priceResult.unit_price ?? null;
+                  venue = priceResult.venue;
+                  is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+                }
+              }
             }
           } else {
             const priceResult = await getPrice(
@@ -1802,7 +1843,6 @@ export class BookingService {
                     id: true,
                     product_type: true,
                     course_type: true,
-                    enrollment_type: true,
                     start_date: true,
                     end_date: true,
                     total_days: true,
@@ -1850,6 +1890,17 @@ export class BookingService {
       const allAttributeIds: number[] = [];
       let selectedDays: string[] = [];
       
+      const coursePricing = await tx.course_pricing.findMany({
+        where: {
+          product_id: product.id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+        },
+      });
+
       const allProductSessions = await tx.course_session.findMany({
         where: {
           product_id: product.id,
@@ -1878,9 +1929,10 @@ export class BookingService {
         console.log(`No attributes found in course sessions - cannot assign attributes by week`);
       }
 
-      if (product.enrollment_type === 'DATE_BASED') {
+      const isWeekly = coursePricing.length > 0;
+      if (!isWeekly) {
         selectedDays = ['DATE_BASED'];
-        console.log(`Processing DATE_BASED course for product ${product.id}, time slot: ${timeSlotRangeId}`);
+        console.log(`Processing DATE_BASED course (no course pricing) for product ${product.id}, time slot: ${timeSlotRangeId}`);
         
         console.log(`All product sessions:`, allProductSessions.map((s: any) => ({
           id: s.id,
