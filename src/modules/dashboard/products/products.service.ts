@@ -162,29 +162,9 @@ export class ProductService {
       
       if (session.session_dates && session.session_dates.length > 0) {
         sessionDates = session.session_dates.map((d: any) => new Date(d)).filter((d: Date) => !isNaN(d.getTime()));
-      } else if (session.days_of_week && session.days_of_week.length > 0 && product.start_date && product.end_date) {
-        const generateDatesFromDaysOfWeek = (daysOfWeek: string[], startDate: Date, endDate: Date): Date[] => {
-          const dates: Date[] = [];
-          const currentDate = new Date(startDate);
-          const end = new Date(endDate);
-          const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-          
-          while (currentDate <= end) {
-            const dayOfWeek = dayNames[currentDate.getDay()];
-            if (dayOfWeek && daysOfWeek.includes(dayOfWeek)) {
-              dates.push(new Date(currentDate));
-            }
-            currentDate.setDate(currentDate.getDate() + 1);
-          }
-          return dates;
-        };
-        
-        sessionDates = generateDatesFromDaysOfWeek(
-          session.days_of_week,
-          new Date(product.start_date),
-          new Date(product.end_date)
-        );
-        console.log('syncSchedulesFromCourseSessions: Generated', sessionDates.length, 'dates from days_of_week:', session.days_of_week);
+        console.log('syncSchedulesFromCourseSessions: Using', sessionDates.length, 'included dates from session.session_dates');
+      } else {
+        console.log('syncSchedulesFromCourseSessions: No session_dates found, skipping schedule creation for this session');
       }
       
       if (sessionDates.length === 0) {
@@ -343,17 +323,51 @@ export class ProductService {
 
         const sessionDates: Date[] = [];
         const daysOfWeek: string[] = [];
+        const excludedDates: Date[] = [];
+        const excludedDateKeys = new Set<string>();
 
-        if (session.use_dates && session.dates && session.dates.length > 0) {
-          for (const dateStr of session.dates) {
-            const date = new Date(dateStr);
-            if (!isNaN(date.getTime())) {
-              sessionDates.push(date);
+        if (session.excluded_dates && session.excluded_dates.length > 0) {
+          for (const dateStr of session.excluded_dates) {
+            if (!dateStr) continue;
+            try {
+              const date = new Date(dateStr);
+              if (!isNaN(date.getTime())) {
+                excludedDates.push(date);
+                const dateKey = date.toISOString().split('T')[0];
+                if (dateKey) {
+                  excludedDateKeys.add(dateKey);
+                }
+              }
+            } catch (error) {
+              console.error('Error processing excluded date:', dateStr, error);
             }
           }
-        } else if (!session.use_dates && session.days_of_week && session.days_of_week.length > 0) {
+          console.log('Processing excluded_dates for dashboard display:', excludedDates.length, 'dates');
+        }
+
+        if (session.dates && session.dates.length > 0) {
+          for (const dateStr of session.dates) {
+            if (!dateStr) continue;
+            try {
+              const date = new Date(dateStr);
+              if (!isNaN(date.getTime())) {
+                const dateKey = date.toISOString().split('T')[0];
+                if (dateKey && !excludedDateKeys.has(dateKey)) {
+                  sessionDates.push(date);
+                } else if (dateKey) {
+                  console.log('Filtering out excluded date from session_dates:', dateKey);
+                }
+              }
+            } catch (error) {
+              console.error('Error processing included date:', dateStr, error);
+            }
+          }
+          console.log('Processing included dates from session.dates:', sessionDates.length, 'dates (after filtering excluded dates)');
+        }
+
+        if (session.days_of_week && session.days_of_week.length > 0) {
           daysOfWeek.push(...session.days_of_week);
-          console.log('Preserving days_of_week as days (not converting to dates):', session.days_of_week);
+          console.log('Preserving days_of_week:', session.days_of_week);
         }
 
         const sessionRecord = {
@@ -363,6 +377,7 @@ export class ProductService {
           instructor_id: session.instructors ?? null,
           session_dates: sessionDates,
           days_of_week: daysOfWeek,
+          excluded_dates: excludedDates,
           is_active: true,
           is_deleted: false,
         };
@@ -448,29 +463,9 @@ export class ProductService {
               datesToProcess.push(dateObj);
             }
           }
-        } else if (session.days_of_week && session.days_of_week.length > 0 && product.start_date && product.end_date) {
-          const generateDatesFromDaysOfWeek = (daysOfWeek: string[], startDate: Date, endDate: Date): Date[] => {
-            const dates: Date[] = [];
-            const currentDate = new Date(startDate);
-            const end = new Date(endDate);
-            const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-            
-            while (currentDate <= end) {
-              const dayOfWeek = dayNames[currentDate.getDay()];
-              if (dayOfWeek && daysOfWeek.includes(dayOfWeek)) {
-                dates.push(new Date(currentDate));
-              }
-              currentDate.setDate(currentDate.getDate() + 1);
-            }
-            return dates;
-          };
-          
-          datesToProcess = generateDatesFromDaysOfWeek(
-            session.days_of_week,
-            new Date(product.start_date),
-            new Date(product.end_date)
-          );
-          console.log('createCourseSchedulesFromSessions: Generated', datesToProcess.length, 'dates from days_of_week:', session.days_of_week);
+          console.log('createCourseSchedulesFromSessions: Using', datesToProcess.length, 'included dates from session.session_dates');
+        } else {
+          console.log('createCourseSchedulesFromSessions: No session_dates found, skipping schedule creation for this session');
         }
 
         if (datesToProcess.length === 0) {
@@ -983,6 +978,7 @@ export class ProductService {
             instructor_id: true,
             session_dates: true,
             days_of_week: true,
+            excluded_dates: true,
             is_active: true,
           },
         },
@@ -1098,6 +1094,7 @@ export class ProductService {
       product.registration_start = courseData.registration_start;
       product.registration_end = courseData.registration_end;
       product.course_type = courseData.course_type;
+      product.enrollment_type = courseData.enrollment_type;
       product.total_days = courseData.total_days ?? 1;
       product.days_of_week = courseData.days_of_week;
       // Course modules
@@ -1134,15 +1131,27 @@ export class ProductService {
                 const date = new Date(d);
                 return date.toISOString().split('T')[0];
               });
-              session.days_of_week = [];
-            } else if (cs.days_of_week && cs.days_of_week.length > 0) {
-              session.use_dates = false;
+            } else {
               session.dates = [];
+            }
+            
+            if (cs.days_of_week && cs.days_of_week.length > 0) {
               session.days_of_week = cs.days_of_week;
             } else {
-              session.use_dates = false;
-              session.dates = [];
               session.days_of_week = [];
+            }
+            
+            if (cs.excluded_dates && cs.excluded_dates.length > 0) {
+              session.excluded_dates = cs.excluded_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+            } else {
+              session.excluded_dates = [];
+            }
+            
+            if (!session.use_dates) {
+              session.use_dates = false;
             }
             
             return session;
@@ -1215,6 +1224,7 @@ export class ProductService {
       registration_start,
       registration_end,
       course_type,
+      enrollment_type,
       total_days,
       days_of_week,
       // Course modules
@@ -1365,6 +1375,7 @@ export class ProductService {
       if (registration_start !== undefined) baseProductData.registration_start = registration_start ? new Date(registration_start) : null;
       if (registration_end !== undefined) baseProductData.registration_end = registration_end ? new Date(registration_end) : null;
       if (course_type !== undefined) baseProductData.course_type = course_type;
+      if (enrollment_type !== undefined) baseProductData.enrollment_type = enrollment_type;
       if (total_days !== undefined) baseProductData.total_days = total_days ?? 1;
       if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
     }
@@ -1672,6 +1683,9 @@ export class ProductService {
       }
       if (payload.course_type !== undefined) {
         updateData.course_type = payload.course_type;
+      }
+      if (payload.enrollment_type !== undefined) {
+        updateData.enrollment_type = payload.enrollment_type;
       }
       if (payload.total_days !== undefined) {
         updateData.total_days = payload.total_days;

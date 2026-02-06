@@ -132,6 +132,7 @@ export class ScheduleService {
           registration_end: true,
           total_days: true,
           course_type: true,
+          enrollment_type: true,
           days_of_week: true,
           location_id: true,
           business_unit_id: true,
@@ -152,6 +153,12 @@ export class ScheduleService {
               end_time: true,
             },
           },
+          attribute: {
+            select: {
+              id: true,
+              value: true,
+            },
+          },
         },
         orderBy: {
           id: 'asc',
@@ -167,6 +174,11 @@ export class ScheduleService {
           end_time: formatTimeToString(session.time_slot.end_time) || '',
         } : null,
         attribute_id: session.attribute_id,
+        attribute: session.attribute ? {
+          id: session.attribute.id,
+          name: session.attribute.value,
+          value: session.attribute.value,
+        } : null,
         instructor_id: session.instructor_id,
         session_dates: session.session_dates.map(d => d.toISOString().split('T')[0]).filter((d): d is string => !!d),
         days_of_week: session.days_of_week,
@@ -298,6 +310,7 @@ export class ScheduleService {
               } : null,
             };
           }),
+          enrollment_type: courseProduct.enrollment_type as 'WEEKLY' | 'DATE_BASED' | 'SESSION_COUNT' | null,
         };
       }
     }

@@ -28,6 +28,11 @@ export interface CourseSession {
     end_time: string;
   } | null;
   attribute_id: number | null;
+  attribute: {
+    id: number;
+    name: string;
+    value: string;
+  } | null;
   instructor_id: number | null;
   session_dates: string[];
   days_of_week: string[];
@@ -46,6 +51,8 @@ export interface CoursePricing {
     symbol: string;
   } | null;
 }
+
+export type EnrollmentType = 'WEEKLY' | 'DATE_BASED' | 'SESSION_COUNT';
 
 export interface CourseDetails {
   description: string | null;
@@ -73,4 +80,5 @@ export interface CourseDetails {
   days_of_week: string[];
   courseSession: CourseSession[];
   coursePricing: CoursePricing[];
+  enrollment_type: EnrollmentType | null;
 }

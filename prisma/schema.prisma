@@ -1494,6 +1494,12 @@ enum course_type {
   FLEXIBLE
 }
 
+enum enrollment_type {
+  WEEKLY
+  DATE_BASED
+  SESSION_BASED
+}
+
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
@@ -1538,6 +1544,7 @@ model product {
   registration_end    DateTime?
   total_days          Int?
   course_type         course_type?
+  enrollment_type     enrollment_type?
   days_of_week        String[]     @default([])
 
   created_at DateTime @default(now())
@@ -1990,6 +1997,7 @@ model course_session {
 
   session_dates DateTime[]
   days_of_week  String[]
+  excluded_dates DateTime[] @default([])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

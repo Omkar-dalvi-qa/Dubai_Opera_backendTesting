@@ -173,6 +173,20 @@ const courseSessionSchema = Joi.object({
       'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
       'array.max': 'days_of_week cannot have more than 7 days',
     }),
+  excluded_dates: Joi.array()
+    .items(
+      Joi.alternatives().try(
+        Joi.string().isoDate(),
+        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
+      )
+    )
+    .min(0)
+    .optional()
+    .messages({
+      'array.base': 'excluded_dates must be an array',
+      'string.isoDate': 'each excluded date must be a valid date string',
+      'string.pattern.base': 'each excluded date must be in YYYY-MM-DD format',
+    }),
 }).options({ allowUnknown: false });
 
 // const accessRuleSchema = Joi.object({
@@ -346,6 +360,21 @@ export const createProductBodySchema = Joi.object({
     'string.base': 'course_type must be a string',
     'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
+  enrollment_type: Joi.string()
+    .valid('WEEKLY', 'DATE_BASED', 'SESSION_BASED')
+    .when('product_type', {
+      is: 'COURSE',
+      then: Joi.required().messages({
+        'any.required': 'enrollment_type is required when product_type is COURSE',
+        'string.base': 'enrollment_type must be a string',
+        'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
+      }),
+      otherwise: Joi.optional().allow(null),
+    })
+    .messages({
+      'string.base': 'enrollment_type must be a string',
+      'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
+    }),
   total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
@@ -645,6 +674,21 @@ export const updateProductBodySchema = Joi.object({
     'string.base': 'course_type must be a string',
     'any.only': 'course_type must be one of: FIXED, FLEXIBLE',
   }),
+  enrollment_type: Joi.string()
+    .valid('WEEKLY', 'DATE_BASED', 'SESSION_BASED')
+    .when('product_type', {
+      is: 'COURSE',
+      then: Joi.required().messages({
+        'any.required': 'enrollment_type is required when product_type is COURSE',
+        'string.base': 'enrollment_type must be a string',
+        'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
+      }),
+      otherwise: Joi.optional().allow(null),
+    })
+    .messages({
+      'string.base': 'enrollment_type must be a string',
+      'any.only': 'enrollment_type must be one of: WEEKLY, DATE_BASED, SESSION_BASED',
+    }),
   total_days: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'total_days must be a number',
     'number.integer': 'total_days must be an integer',
