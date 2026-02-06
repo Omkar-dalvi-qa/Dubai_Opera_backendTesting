@@ -137,6 +137,9 @@ export const createBusinessUnitBodySchema = Joi.object({
   has_course: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Course must be a boolean',
   }),
+  has_cashcard: Joi.boolean().default(false).messages({
+    'boolean.base': 'Has Cashcard must be a boolean',
+  }),
   interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
     'number.base': 'interval must be a number',
     'number.integer': 'interval must be an integer (minutes)',
@@ -208,15 +211,15 @@ export const createBusinessUnitBodySchema = Joi.object({
     )
     .optional()
     .messages({
-      'array.base': 'classes must be an array',
-      'array.min': 'classes must be at least 1',
+      'array.base': 'Classes must be an array',
+      'array.min': 'Classes must be at least 1',
     }),
   instructor_roles: Joi.array()
     .items(instructorRoleCreateSchema)
     .optional()
     .messages({
-      'array.base': 'instructor_roles must be an array',
-      'array.min': 'instructor_roles must be at least 1',
+      'array.base': 'Instructor roles must be an array',
+      'array.min': 'Instructor roles must be at least 1',
     }),
 })
   .custom((value, helpers) => {
@@ -266,6 +269,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   has_course: Joi.boolean().optional().messages({
     'boolean.base': 'Has Course must be a boolean',
+  }),
+  has_cashcard: Joi.boolean().optional().messages({
+    'boolean.base': 'Has Cashcard must be a boolean',
   }),
   interval: Joi.number().integer().min(1).max(1440).optional().messages({
     'number.base': 'interval must be a number',

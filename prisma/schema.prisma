@@ -811,6 +811,9 @@ model business_unit {
   opening_hours DateTime?
   closing_hours DateTime?
 
+  has_cashcard Boolean @default(false)
+
+
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
   is_deleted   Boolean    @default(false)
@@ -2999,6 +3002,7 @@ model distributor {
   contact_name  String?
   contact_email String?
   contact_phone String?
+  contact_phone_country_code String?
   notes         String?
 
   is_active  Boolean  @default(true)

@@ -5,11 +5,11 @@ import { GetAllImageSetsParams, ImageSetPayload, UpdateImageSetPayload } from '.
 
 export class ImageSetService {
   async getAllImageSets(params: GetAllImageSetsParams) {
-    const { page, limit, search, sort, is_all, is_limited } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active, is_primary } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: { search, sort, is_active, is_primary },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
