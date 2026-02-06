@@ -4,8 +4,6 @@ import {
   UpdateTerminalPayload,
   CreateTerminalDevicePayload,
   UpdateTerminalDevicePayload,
-  CreateTerminalCommandPayload,
-  UpdateTerminalCommandPayload,
 } from './terminal.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 

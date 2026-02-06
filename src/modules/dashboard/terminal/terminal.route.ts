@@ -7,11 +7,7 @@ import {
   getAllTerminalDevicesQuerySchema,
   terminalDeviceIdParamsSchema,
   createTerminalDeviceBodySchema,
-  updateTerminalDeviceBodySchema,
-  getAllTerminalCommandsQuerySchema,
-  terminalCommandIdParamsSchema,
-  createTerminalCommandBodySchema,
-  updateTerminalCommandBodySchema,
+  updateTerminalDeviceBodySchema
 } from './terminal.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';

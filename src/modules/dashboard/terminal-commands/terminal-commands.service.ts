@@ -61,7 +61,7 @@ export class TerminalCommandsService {
         };
         break;
 
-case 'SCREENSHOT': {
+      case 'SCREENSHOT': {
         const uploadPath = `screenshots/terminal_${terminal_id}/${randomUUID()}.png`;
         data = { upload_path: uploadPath };
         break;

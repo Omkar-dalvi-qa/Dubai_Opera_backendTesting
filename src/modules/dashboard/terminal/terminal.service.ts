@@ -3,8 +3,6 @@ import {
   UpdateTerminalPayload,
   CreateTerminalDevicePayload,
   UpdateTerminalDevicePayload,
-  CreateTerminalCommandPayload,
-  UpdateTerminalCommandPayload,
 } from './terminal.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
