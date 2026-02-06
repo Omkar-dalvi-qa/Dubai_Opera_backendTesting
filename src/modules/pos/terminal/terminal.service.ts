@@ -99,16 +99,16 @@ export class TerminalService {
       data: { is_alive_at: new Date() },
     });
 
-    await prisma.terminal_commands.updateMany({
-      where: {
-        id: {
-          in: terminal.terminalCommands.map((command) => command.id),
-        },
-      },
-      data: {
-        status: 'SUCCESS',
-      },
-    });
+    // await prisma.terminal_commands.updateMany({
+    //   where: {
+    //     id: {
+    //       in: terminal.terminalCommands.map((command) => command.id),
+    //     },
+    //   },
+    //   data: {
+    //     status: 'SUCCESS',
+    //   },
+    // });
 
     return {
       id: terminal.id,
@@ -117,6 +117,7 @@ export class TerminalService {
       is_active: terminal.is_active,
       status: terminal.status,
       terminalCommands: terminal.terminalCommands.map((command) => ({
+        command_id: command.id,
         type: command.command_type,
         payload: command.command_payload,
         created_at: command.created_at,

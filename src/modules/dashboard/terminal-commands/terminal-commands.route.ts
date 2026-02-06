@@ -1,3 +1,4 @@
+import multer from 'multer';
 import { Router } from 'express';
 import { TerminalCommandsController } from './terminal-commands.controller';
 import {
@@ -10,6 +11,15 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const controller = new TerminalCommandsController();
 const router = Router();
+const screenshotUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (allowed.includes(file.mimetype)) cb(null, true);
+    else cb(new Error('Invalid file type'));
+  },
+});
 
 
 
@@ -41,6 +51,11 @@ router.put(
   controller.update,
 );
 
-
+router.post(
+  '/screenshot-upload',
+  // verifyUserToken,
+  screenshotUpload.single('file'),
+  controller.uploadScreenshot,
+);
 
 export default router;

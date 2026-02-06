@@ -54,5 +54,26 @@ export class TerminalCommandsController {
     }
   }
 
-  
+  async uploadScreenshot(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const uploadPath = req.body?.upload_path as string;
+      const file = req.file;
+      if (!uploadPath || typeof uploadPath !== 'string') {
+        res.fail('upload_path is required', 400);
+        return;
+      }
+      if (!file?.buffer) {
+        res.fail('File is required', 400);
+        return;
+      }
+      const result = await service.uploadScreenshot(uploadPath, file.buffer);
+      res.success(result, 'Screenshot uploaded successfully');
+    } catch (err) {
+      next(err);
+    }
+  }
 }

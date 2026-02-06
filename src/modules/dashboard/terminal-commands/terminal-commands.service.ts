@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+import { randomUUID } from 'crypto';
 import { prisma } from '../../../config/prisma';
 import {
   CreateTerminalCommandPayload,
@@ -57,6 +60,12 @@ export class TerminalCommandsService {
           name: terminal.name,
         };
         break;
+
+case 'SCREENSHOT': {
+        const uploadPath = `screenshots/terminal_${terminal_id}/${randomUUID()}.png`;
+        data = { upload_path: uploadPath };
+        break;
+      }
     }
 
     return prisma.terminal_commands.create({
@@ -77,6 +86,21 @@ export class TerminalCommandsService {
         },
       },
     });
+  }
+
+  async uploadScreenshot(uploadPath: string, buffer: Buffer): Promise<{ url: string }> {
+    const allowedPrefix = 'screenshots/terminal_';
+    const pathNormalized = path.normalize(uploadPath).replace(/\\/g, '/');
+    if (!pathNormalized.startsWith(allowedPrefix) || pathNormalized.includes('..')) {
+      throw new Error('Invalid upload path');
+    }
+    const fullPath = path.join(process.cwd(), 'public', 'uploads', pathNormalized);
+    const dir = path.dirname(fullPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(fullPath, buffer);
+    return { url: `/uploads/${pathNormalized}` };
   }
 
   async update(id: number, payload: UpdateTerminalCommandPayload) {
