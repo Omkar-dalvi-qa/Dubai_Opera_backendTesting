@@ -140,7 +140,7 @@ export class VoucherPromotionService {
       tableHeader: [
         {
           key: 'code',
-          title: 'Code',
+          title: 'Voucher Code',
           type: 'text',
           width: 150,
           sortable: true,
