@@ -1736,17 +1736,11 @@ export class BookingService {
       const selectedDays = item.course_days || [];
       console.log(`Processing course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
 
-      const courseSessions = await tx.course_session.findMany({
+      const allProductSessions = await tx.course_session.findMany({
         where: {
           product_id: product.id,
-          time_slot_id: timeSlotRangeId,
           is_deleted: false,
           is_active: true,
-          ...(selectedDays.length > 0 ? {
-            days_of_week: {
-              hasSome: selectedDays
-            }
-          } : {})
         },
         select: {
           id: true,
@@ -1756,6 +1750,16 @@ export class BookingService {
           attribute_id: true,
         },
       });
+
+      const courseSessions = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+      
+      console.log(`Found ${allProductSessions.length} total course sessions for product ${product.id}`);
+      console.log(`Found ${courseSessions.length} course sessions for time slot ${timeSlotRangeId}`);
+      console.log(`Course sessions details:`, courseSessions.map((s: any) => ({
+        id: s.id,
+        days_of_week: s.days_of_week,
+        attribute_id: s.attribute_id
+      })));
 
       if (courseSessions.length === 0) {
         console.log(`No course sessions found for product ${product.id} with time slot ${timeSlotRangeId}`);
@@ -1768,7 +1772,8 @@ export class BookingService {
       };
 
       const selectedSessionDates: Date[] = [];
-      const sessionDaysMap = new Map<string, number[]>();
+      const dateToWeekMap = new Map<string, number>();
+      const allAttributeIds: number[] = [];
       
       const generateDatesFromDaysOfWeek = (daysOfWeek: string[], startDate: Date | null, endDate: Date | null): Date[] => {
         if (!startDate || !endDate) {
@@ -1787,73 +1792,111 @@ export class BookingService {
         return dates;
       };
       
-      for (const session of courseSessions) {
-        if (selectedDays.length > 0 && session.days_of_week) {
-          const sessionMatchesSelectedDays = selectedDays.some((day: string) => session.days_of_week.includes(day));
-          if (!sessionMatchesSelectedDays) {
-            console.log(`Session ${session.id} days_of_week [${session.days_of_week.join(', ')}] does not match selected days [${selectedDays.join(', ')}] - SKIPPING`);
-            continue;
-          }
+      for (const session of allProductSessions) {
+        if (session.attribute_id && !allAttributeIds.includes(session.attribute_id)) {
+          allAttributeIds.push(session.attribute_id);
         }
-
-        if (session.session_dates && session.session_dates.length > 0 && session.days_of_week && session.days_of_week.length > 0) {
-          for (const date of session.session_dates) {
-            const dateObj = typeof date === 'string' ? new Date(date) : date;
-            if (isNaN(dateObj.getTime())) continue;
-            
-            const dayOfWeek = getDayOfWeek(dateObj);
-            
-            const shouldInclude = selectedDays.length > 0 
-              ? selectedDays.includes(dayOfWeek) && session.days_of_week.includes(dayOfWeek)
-              : session.days_of_week.includes(dayOfWeek);
-            
-            if (shouldInclude) {
-              const dateKey = dateObj.toISOString().split('T')[0];
-              if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
-                selectedSessionDates.push(dateObj);
-                
-                if (!sessionDaysMap.has(dateKey)) {
-                  sessionDaysMap.set(dateKey, []);
-                }
-                if (session.attribute_id && !sessionDaysMap.get(dateKey)!.includes(session.attribute_id)) {
-                  sessionDaysMap.get(dateKey)!.push(session.attribute_id);
+      }
+      
+      allAttributeIds.sort((a, b) => a - b);
+      console.log(`All attribute IDs found across all sessions: [${allAttributeIds.join(', ')}]`);
+      
+      if (allAttributeIds.length === 0) {
+        console.log(`No attributes found in course sessions - cannot assign attributes by week`);
+      }
+      
+      for (const selectedDay of selectedDays) {
+        console.log(`Processing selected day: ${selectedDay}`);
+        
+        const sessionsForDay = courseSessions.filter((session: any) => 
+          session.days_of_week && session.days_of_week.includes(selectedDay)
+        );
+        
+        console.log(`Found ${sessionsForDay.length} sessions for day ${selectedDay}`);
+        
+        if (sessionsForDay.length === 0) {
+          console.log(`No course sessions found for selected day ${selectedDay} - SKIPPING`);
+          continue;
+        }
+        
+        for (const session of sessionsForDay) {
+          if (session.session_dates && session.session_dates.length > 0 && session.days_of_week && session.days_of_week.length > 0) {
+            for (const date of session.session_dates) {
+              const dateObj = typeof date === 'string' ? new Date(date) : date;
+              if (isNaN(dateObj.getTime())) continue;
+              
+              const dayOfWeek = getDayOfWeek(dateObj);
+              
+              if (dayOfWeek === selectedDay && session.days_of_week.includes(selectedDay)) {
+                const dateKey = dateObj.toISOString().split('T')[0];
+                if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                  selectedSessionDates.push(dateObj);
                 }
               }
             }
-          }
-        } else if ((!session.session_dates || session.session_dates.length === 0) && session.days_of_week && session.days_of_week.length > 0) {
-          if (!product.start_date || !product.end_date) {
-            console.log(`Product ${product.id} missing start_date or end_date, cannot generate dates from days_of_week`);
-            continue;
-          }
-          
-          const daysToGenerate = selectedDays.length > 0 
-            ? selectedDays.filter((day: string) => session.days_of_week.includes(day))
-            : session.days_of_week;
-          
-          if (daysToGenerate.length === 0) {
-            console.log(`No matching days between selected [${selectedDays.join(', ')}] and session [${session.days_of_week.join(', ')}] - SKIPPING`);
-            continue;
-          }
-          
-          const generatedDates = generateDatesFromDaysOfWeek(
-            daysToGenerate,
-            new Date(product.start_date),
-            new Date(product.end_date)
-          );
-          
-          console.log(`Generated ${generatedDates.length} dates for days [${daysToGenerate.join(', ')}] from session ${session.id} with attribute ${session.attribute_id}`);
-          
-          for (const dateObj of generatedDates) {
-            const dateKey = dateObj.toISOString().split('T')[0] || '';
-            if (dateKey && !selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
-              selectedSessionDates.push(dateObj);
-              
-              if (!sessionDaysMap.has(dateKey)) {
-                sessionDaysMap.set(dateKey, []);
+          } else if ((!session.session_dates || session.session_dates.length === 0) && session.days_of_week && session.days_of_week.length > 0) {
+            if (!product.start_date || !product.end_date) {
+              console.log(`Product ${product.id} missing start_date or end_date, cannot generate dates from days_of_week`);
+              continue;
+            }
+            
+            if (!session.days_of_week.includes(selectedDay)) {
+              continue;
+            }
+            
+            const generatedDates = generateDatesFromDaysOfWeek(
+              [selectedDay],
+              new Date(product.start_date),
+              new Date(product.end_date)
+            );
+            
+            console.log(`Generated ${generatedDates.length} dates for day [${selectedDay}] from session ${session.id}`);
+            
+            for (const dateObj of generatedDates) {
+              const dateKey = dateObj.toISOString().split('T')[0] || '';
+              if (dateKey && !selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                selectedSessionDates.push(dateObj);
               }
-              if (session.attribute_id && !sessionDaysMap.get(dateKey)!.includes(session.attribute_id)) {
-                sessionDaysMap.get(dateKey)!.push(session.attribute_id);
+            }
+          }
+        }
+      }
+      
+      selectedSessionDates.sort((a, b) => a.getTime() - b.getTime());
+      
+      if (selectedSessionDates.length > 0 && allAttributeIds.length > 0 && product.start_date) {
+        const startDate = new Date(product.start_date);
+        startDate.setHours(0, 0, 0, 0);
+        
+        const datesByWeek = new Map<number, Date[]>();
+        
+        for (const date of selectedSessionDates) {
+          const daysDiff = Math.floor((date.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+          const weekNumber = Math.floor(daysDiff / 7) + 1;
+          
+          if (!datesByWeek.has(weekNumber)) {
+            datesByWeek.set(weekNumber, []);
+          }
+          datesByWeek.get(weekNumber)!.push(date);
+        }
+        
+        const sortedWeekNumbers = Array.from(datesByWeek.keys()).sort((a, b) => a - b);
+        
+        for (const weekNumber of sortedWeekNumbers) {
+          const weekDates = datesByWeek.get(weekNumber) || [];
+          weekDates.sort((a, b) => a.getTime() - b.getTime());
+          
+          const attributeIndex = (weekNumber - 1) % allAttributeIds.length;
+          const attributeId = allAttributeIds[attributeIndex];
+          
+          if (attributeId !== undefined) {
+            console.log(`Week ${weekNumber}: Assigning attribute ${attributeId} to ${weekDates.length} date(s)`);
+            for (const date of weekDates) {
+              const dateKey = date.toISOString().split('T')[0] || '';
+              if (dateKey) {
+                dateToWeekMap.set(dateKey, attributeId);
+                const dayName = getDayOfWeek(date);
+                console.log(`  - Date ${dateKey} (${dayName}, Week ${weekNumber}) assigned attribute ${attributeId}`);
               }
             }
           }
@@ -1861,9 +1904,11 @@ export class BookingService {
       }
 
       if (selectedSessionDates.length === 0) {
-        console.log(`No session dates found for course sessions of product ${product.id} matching selected days`);
+        console.log(`No session dates found for course sessions of product ${product.id} matching selected days [${selectedDays.join(', ')}]`);
         continue;
       }
+
+      console.log(`Found ${selectedSessionDates.length} session dates before deduplication for selected days [${selectedDays.join(', ')}]`);
 
       const uniqueDates = Array.from(new Set(selectedSessionDates.map(d => {
         const dateStr = typeof d === 'string' ? d : d.toISOString().split('T')[0];
@@ -1872,6 +1917,8 @@ export class BookingService {
         const date = new Date(dateStr + 'T00:00:00');
         return date;
       }).filter(d => !isNaN(d.getTime()));
+
+      console.log(`After deduplication, processing ${uniqueDates.length} unique dates:`, uniqueDates.map(d => moment(d).format('YYYY-MM-DD (ddd)')).join(', '));
 
       const instructors = await tx.users.findMany({
         where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
@@ -1892,27 +1939,33 @@ export class BookingService {
         continue;
       }
 
+      console.log(`Processing ${uniqueDates.length} unique dates for product ${product.id}, selected days: [${selectedDays.join(', ')}]`);
+      
       for (const sessionDate of uniqueDates) {
-        const dayStart = moment(sessionDate).startOf("day");
-        const dateKey = dayStart.format('YYYY-MM-DD');
-        
-        const scheduleStart = dayStart.clone().set({
-          hour: moment(slotRange.start_time).hour(),
-          minute: moment(slotRange.start_time).minute(),
-        });
-        const scheduleEnd = dayStart.clone().set({
-          hour: moment(slotRange.end_time).hour(),
-          minute: moment(slotRange.end_time).minute(),
-        });
+        try {
+          const dayStart = moment(sessionDate).startOf("day");
+          const dateKey = dayStart.format('YYYY-MM-DD');
+          const dayName = getDayOfWeek(sessionDate);
+          
+          console.log(`Processing date: ${dateKey} (${dayName})`);
+          
+          const scheduleStart = dayStart.clone().set({
+            hour: moment(slotRange.start_time).hour(),
+            minute: moment(slotRange.start_time).minute(),
+          });
+          const scheduleEnd = dayStart.clone().set({
+            hour: moment(slotRange.end_time).hour(),
+            minute: moment(slotRange.end_time).minute(),
+          });
 
-        const attributeIdsForDate = sessionDaysMap.get(dateKey) || [];
-        const attributeIdToUse = attributeIdsForDate.length > 0 ? attributeIdsForDate[0] : null;
+        const attributeIdFromMap = dateToWeekMap.get(dateKey);
+        const attributeIdToUse = attributeIdFromMap !== undefined ? attributeIdFromMap : null;
         
-        if (attributeIdsForDate.length > 1) {
-          console.log(`Date ${dateKey} has multiple attributes [${attributeIdsForDate.join(', ')}], using first one: ${attributeIdToUse}`);
+        if (!attributeIdToUse) {
+          console.log(`WARNING: No attribute assigned for date ${dateKey} - will use null`);
         }
-        
-        let schedule = await tx.course_schedule.findFirst({
+          
+          let schedule = await tx.course_schedule.findFirst({
             where: {
               course_id: product.id,
               business_unit_id: product.business_unit_id!,
@@ -2003,7 +2056,9 @@ export class BookingService {
           }
 
           const scheduleDate = schedule.date;
-          const dayName = getDayOfWeek(scheduleDate);
+          const scheduleDayName = getDayOfWeek(scheduleDate);
+          
+          console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}`);
           
           await tx.course_schedule_customer_mapper.create({
             data: {
@@ -2013,10 +2068,19 @@ export class BookingService {
               status: course_schedule_transaction_status.PENDING,
               attribute_id: attributeIdToUse,
               date: scheduleDate,
-              day: dayName
+              day: scheduleDayName
             }
           });
+          
+          console.log(`Successfully created mapper entry for date ${dateKey}`);
+        } catch (error: any) {
+          console.error(`Error processing date ${sessionDate} for product ${product.id}:`, error.message);
+          console.error(error);
+          throw error;
+        }
       }
+      
+      console.log(`Completed processing all dates for product ${product.id}`);
     }
 
   }

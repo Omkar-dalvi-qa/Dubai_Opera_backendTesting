@@ -368,6 +368,12 @@ export class ProductService {
         };
 
         console.log('Adding session record:', JSON.stringify(sessionRecord, null, 2));
+        console.log(`Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}`);
+        
+        if (!sessionRecord.instructor_id) {
+          console.warn(`WARNING: Session has no instructor_id! This will prevent course_schedule creation for this session.`);
+        }
+        
         sessionData.push(sessionRecord);
       }
 
@@ -419,8 +425,17 @@ export class ProductService {
       const scheduleData: any[] = [];
 
       for (const session of sessionData) {
-        if (!session.time_slot_id || !session.instructor_id) {
-          console.log('Skipping schedule creation - missing time_slot_id or instructor_id:', session);
+        const instructorId = session.instructor_id;
+        const timeSlotId = session.time_slot_id;
+        
+        if (!timeSlotId) {
+          console.log('Skipping schedule creation - missing time_slot_id:', session);
+          continue;
+        }
+        
+        if (!instructorId) {
+          console.log('WARNING: Skipping schedule creation - missing instructor_id for session:', session);
+          console.log('This session will not have schedules created. Please ensure instructor_id is provided in course sessions.');
           continue;
         }
 
@@ -471,8 +486,8 @@ export class ProductService {
             where: {
               course_id: productId,
               business_unit_id: businessUnitId,
-              time_slot_id: session.time_slot_id,
-              instructor_id: session.instructor_id,
+              time_slot_id: timeSlotId,
+              instructor_id: instructorId,
               date: { gte: dayStart, lt: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000) },
               schedule_type: 'COURSE',
               is_deleted: false,
@@ -480,15 +495,15 @@ export class ProductService {
           });
 
           if (existingSchedule) {
-            console.log(`Schedule already exists for date ${dayStart.toISOString()}, instructor ${session.instructor_id}, time_slot ${session.time_slot_id} - skipping duplicate`);
+            console.log(`Schedule already exists for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId} - skipping duplicate`);
             continue;
           }
 
-          console.log(`Creating schedule for date ${dayStart.toISOString()}, instructor ${session.instructor_id}, time_slot ${session.time_slot_id}`);
+          console.log(`Creating schedule for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId}, attribute ${session.attribute_id || 'null'}`);
           scheduleData.push({
             business_unit_id: businessUnitId,
-            instructor_id: session.instructor_id,
-            time_slot_id: session.time_slot_id,
+            instructor_id: instructorId,
+            time_slot_id: timeSlotId,
             date: dayStart,
             schedule_type: 'COURSE',
             course_id: productId,
