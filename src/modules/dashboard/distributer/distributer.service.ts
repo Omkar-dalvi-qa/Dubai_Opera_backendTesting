@@ -74,18 +74,73 @@ export class DistributerService {
       prisma.distributor.count({ where }),
     ]);
 
-    const data = rows.map(d => ({
-      id: d.id,
-      name: d.name,
-      location: d.location,
-      contact_name: d.contact_name,
-      contact_email: d.contact_email,
-      contact_phone: d.contact_phone,
-      is_active: d.is_active,
-      created_at: d.created_at,
-    }));
+    const dataToSend = {
+      pageHeader: {
+        title: 'Distributers',
+        key: 'distributers',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page', // drawer,modal,page
+        // showDateRangeFilter: true,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Active',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
+          key: 'location',
+          title: 'Location',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'contact_phone',
+          title: 'Contact Phone',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'contact_email',
+          title: 'Contact Email',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 100,
+          sortable: true,
+        },
+      ],
+      data: rows,
+    };
 
-    return { data, total };
+    return { data: dataToSend, total };
   }
 
   async getById(id: number) {
@@ -176,6 +231,7 @@ export class DistributerService {
       contact_name: distributor.contact_name ?? undefined,
       contact_email: distributor.contact_email ?? undefined,
       contact_phone: distributor.contact_phone ?? undefined,
+      contact_phone_country_code: distributor.contact_phone_country_code ?? undefined,
       is_active: distributor.is_active,
       notes: distributor.notes ?? undefined,
       integrations,
@@ -184,7 +240,7 @@ export class DistributerService {
     return payload;
   }
 
-  async create(payload: DistributorPayload) {
+  async create(payload: DistributorPayload, organization_id: number) {
     const created = await prisma.$transaction(async tx => {
       const distributor = await tx.distributor.create({
         data: {
@@ -193,9 +249,11 @@ export class DistributerService {
           contact_name: payload.contact_name ?? null,
           contact_email: payload.contact_email ?? null,
           contact_phone: payload.contact_phone ?? null,
+          contact_phone_country_code: payload.contact_phone_country_code ?? null,
           notes: payload.notes ?? null,
           is_active: payload.is_active ?? true,
           is_deleted: false,
+          organization_id: organization_id,
         },
       });
 
@@ -303,6 +361,7 @@ export class DistributerService {
           contact_name: payload.contact_name ?? null,
           contact_email: payload.contact_email ?? null,
           contact_phone: payload.contact_phone ?? null,
+          contact_phone_country_code: payload.contact_phone_country_code ?? null,
           notes: payload.notes ?? null,
           is_active: payload.is_active ?? true,
         },

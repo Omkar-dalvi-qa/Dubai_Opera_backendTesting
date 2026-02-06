@@ -17,23 +17,7 @@ export class DistributerController {
         res.success(data, 'Distributers fetched successfully');
       } else {
         res.paginated(
-          {
-            pageHeader: {
-              title: 'Distributers',
-              key: 'distributers',
-              showSearch: true,
-              showAdd: true,
-              addType: 'page',
-              showDateRangeFilter: false,
-              filterBy: [],
-            },
-            tableHeader: [
-              { key: 'name', title: 'Name', type: 'text', sortable: true },
-              { key: 'location', title: 'Location', type: 'text', sortable: false },
-              { key: 'contact_name', title: 'Contact', type: 'text', sortable: false },
-            ],
-            data,
-          },
+          data,
           Number(page),
           Number(limit),
           Number(total),
@@ -58,7 +42,8 @@ export class DistributerController {
   async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload: DistributorPayload = req.body;
-      const distributor = await distributerService.create(payload);
+      const organization_id = req.user.data_scope.organization;
+      const distributor = await distributerService.create(payload, organization_id);
       res.created(distributor, 'Distributer created successfully');
     } catch (error) {
       next(error);

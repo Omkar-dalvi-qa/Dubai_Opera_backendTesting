@@ -19,6 +19,7 @@ export interface DistributorPayload {
   contact_name?: string;
   contact_email?: string;
   contact_phone?: string;
+  contact_phone_country_code?: string;
   is_active?: boolean;
   notes?: string;
   refresh_token?: boolean;

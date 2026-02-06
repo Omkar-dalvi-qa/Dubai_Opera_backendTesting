@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { ImageSetService } from './image-sets.service';
 import { ImageSetPayload, UpdateImageSetPayload } from './image-sets.types';
+import { parseBoolean } from '@/utils/commonFunctions';
 
 const imageSetService = new ImageSetService();
 
 export class ImageSetController {
   async getAllImageSets(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active, is_primary } = req.query;
 
       const { imageSets, total } = await imageSetService.getAllImageSets({
         page: Number(page),
@@ -16,6 +17,8 @@ export class ImageSetController {
         is_all: Boolean(is_all),
         sort: String(sort),
         is_limited: Boolean(is_limited),
+        is_active: parseBoolean(is_active),
+        is_primary: parseBoolean(is_primary),
       });
 
       if (is_all) {
