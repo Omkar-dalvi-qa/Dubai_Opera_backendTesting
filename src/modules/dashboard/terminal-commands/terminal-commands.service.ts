@@ -62,7 +62,7 @@ export class TerminalCommandsService {
         break;
 
       case 'SCREENSHOT': {
-        const uploadPath = `screenshots/terminal_${terminal_id}/${randomUUID()}.png`;
+        const uploadPath = `screenshots/terminal/${randomUUID()}.png`;
         data = { upload_path: uploadPath };
         break;
       }
@@ -89,7 +89,7 @@ export class TerminalCommandsService {
   }
 
   async uploadScreenshot(uploadPath: string, buffer: Buffer): Promise<{ url: string }> {
-    const allowedPrefix = 'screenshots/terminal_';
+    const allowedPrefix = 'screenshots/terminal';
     const pathNormalized = path.normalize(uploadPath).replace(/\\/g, '/');
     if (!pathNormalized.startsWith(allowedPrefix) || pathNormalized.includes('..')) {
       throw new Error('Invalid upload path');
