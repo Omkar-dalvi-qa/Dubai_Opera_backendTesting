@@ -120,54 +120,13 @@ router.delete(
   terminalController.deleteTerminalDevice,
 );
 
-// ============================================
-// TERMINAL COMMAND ROUTES
-// ============================================
-
 router.get(
-  '/commands',
+  '/:id/last-active-time',
   verifyUserToken,
   validateRequest({
-    query: getAllTerminalCommandsQuerySchema,
+    params: terminalIdParamsSchema,
   }),
-  terminalController.getAllTerminalCommands,
-);
-
-router.get(
-  '/commands/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalCommandIdParamsSchema,
-  }),
-  terminalController.getTerminalCommandById,
-);
-
-router.post(
-  '/commands',
-  verifyUserToken,
-  validateRequest({
-    body: createTerminalCommandBodySchema,
-  }),
-  terminalController.createTerminalCommand,
-);
-
-router.put(
-  '/commands/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalCommandIdParamsSchema,
-    body: updateTerminalCommandBodySchema,
-  }),
-  terminalController.updateTerminalCommand,
-);
-
-router.delete(
-  '/commands/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalCommandIdParamsSchema,
-  }),
-  terminalController.deleteTerminalCommand,
+  terminalController.getLastActiveTime,
 );
 
 export default router;
