@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "terminal" ADD COLUMN     "is_alive_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

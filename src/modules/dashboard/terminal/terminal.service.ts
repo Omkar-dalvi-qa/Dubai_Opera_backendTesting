@@ -53,7 +53,14 @@ export class TerminalService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isBusinessUnitUser(user.data_scope)
+        ? {
+            OR: [
+              { business_unit_id: { in: business_unit } },
+              { business_unit_id: null },
+            ],
+          }
+        : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
