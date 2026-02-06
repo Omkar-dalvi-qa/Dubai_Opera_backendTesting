@@ -189,7 +189,9 @@ export interface CourseModulePayload {
 
 export interface CoursePricing {
   id?: number;
-  days_per_week: number;
+  days_per_week?: number | null;
+  session_count?: number | null;
+  pricing_type?: 'WEEKLY' | 'SESSION_BASED' | null;
   price_card_id: number;
 }
 

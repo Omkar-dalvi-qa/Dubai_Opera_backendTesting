@@ -2009,7 +2009,9 @@ model course_pricing {
   product_id Int
   product    product @relation("CoursePricing", fields: [product_id], references: [id])
 
-  days_per_week Int // 1 for once a week, 2 for twice a week, etc.
+  days_per_week Int? // 1 for once a week, 2 for twice a week, etc. (nullable for session-based)
+  session_count Int? // For session-based pricing (5, 10, 15, 20, etc.)
+  pricing_type String? // "WEEKLY" | "SESSION_BASED" | null (null = legacy/weekly)
 
   price_card_id Int
   price_card    price_card @relation(fields: [price_card_id], references: [id])
@@ -2019,7 +2021,7 @@ model course_pricing {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  @@unique([product_id, days_per_week, is_deleted])
+  @@unique([product_id, days_per_week, session_count, is_deleted])
   @@index([product_id])
   @@index([price_card_id])
 }

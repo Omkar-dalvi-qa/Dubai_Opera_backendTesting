@@ -193,6 +193,8 @@ export class ScheduleService {
         select: {
           id: true,
           days_per_week: true,
+          session_count: true,
+          pricing_type: true,
           price_card_id: true,
           price_card: {
             select: {
@@ -299,6 +301,8 @@ export class ScheduleService {
             return {
               id: cp.id,
               days_per_week: cp.days_per_week,
+              session_count: cp.session_count,
+              pricing_type: cp.pricing_type as 'WEEKLY' | 'SESSION_BASED' | null,
               price_card_id: cp.price_card_id,
               price: price,
               currency: currency ? {

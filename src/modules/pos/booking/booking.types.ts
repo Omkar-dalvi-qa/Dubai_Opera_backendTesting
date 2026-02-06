@@ -56,4 +56,8 @@ export interface ReservationItem {
     price: number;
   }[];
   base_price_card_id?: number | null;
+  course_days?: string[];
+  course_session_count?: number;
+  course_selected_dates?: string[];
+  course_schedule_ids?: number[];
 }

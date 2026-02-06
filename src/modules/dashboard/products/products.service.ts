@@ -607,60 +607,101 @@ export class ProductService {
       for (const pricing of coursePricing) {
         console.log('Processing pricing:', JSON.stringify(pricing, null, 2));
 
-        // Validate required fields
         if (
-          pricing.days_per_week === undefined ||
-          pricing.days_per_week === null ||
           pricing.price_card_id === undefined ||
           pricing.price_card_id === null ||
           pricing.price_card_id === 0
         ) {
-          console.log('Skipping pricing - missing required fields:', pricing);
+          console.log('Skipping pricing - missing price_card_id:', pricing);
+          continue;
+        }
+        
+        let pricingType = pricing.pricing_type;
+        console.log('Initial pricing_type from input:', pricingType);
+        
+        if (!pricingType) {
+          if (pricing.session_count && !pricing.days_per_week) {
+            pricingType = 'SESSION_BASED';
+            console.log('Inferred pricing_type as SESSION_BASED from session_count');
+          } else if (pricing.days_per_week) {
+            pricingType = 'WEEKLY';
+            console.log('Inferred pricing_type as WEEKLY from days_per_week');
+          }
+        }
+        
+        if (!pricingType) {
+          console.log('Skipping pricing - cannot determine pricing type:', pricing);
+          continue;
+        }
+        
+        console.log('Final determined pricing_type:', pricingType);
+        
+        if (pricingType === 'WEEKLY' && (!pricing.days_per_week || pricing.days_per_week < 1 || pricing.days_per_week > 7)) {
+          console.log('Skipping pricing - invalid days_per_week for WEEKLY:', pricing);
           continue;
         }
 
-        const pricingRecord = {
+        const updateData: any = {
           product_id: productId,
-          days_per_week: Number(pricing.days_per_week),
           price_card_id: Number(pricing.price_card_id),
           is_active: true,
           is_deleted: false,
         };
+        
+        if (pricingType === 'SESSION_BASED') {
+          updateData.pricing_type = 'SESSION_BASED';
+          updateData.days_per_week = null;
+          updateData.session_count = 1;
+        } else {
+          updateData.pricing_type = 'WEEKLY';
+          if (pricing.days_per_week !== undefined && pricing.days_per_week !== null) {
+            updateData.days_per_week = Number(pricing.days_per_week);
+          } else {
+            updateData.days_per_week = null;
+          }
+          updateData.session_count = null;
+        }
+        
+        console.log('Update data for pricing:', JSON.stringify(updateData, null, 2));
 
         if (pricing.id && pricing.id > 0) {
-          // Update existing record
           try {
-            await tx.course_pricing.update({
+            const updated = await tx.course_pricing.update({
               where: { id: Number(pricing.id) },
-              data: pricingRecord,
+              data: updateData,
             });
-            console.log('Updated course pricing:', pricing.id);
+            console.log('Updated course pricing:', pricing.id, 'New pricing_type:', updated.pricing_type);
           } catch (updateError: any) {
             console.error('Error updating course pricing:', updateError);
-            // If update fails (record doesn't exist), create new one
-            pricingData.push(pricingRecord);
+            pricingData.push(updateData);
           }
         } else {
-          // Check if a record with same product_id and days_per_week already exists (even if deleted)
+          const whereClause: any = {
+            product_id: productId,
+            is_deleted: false,
+          };
+          
+          if (pricingType === 'SESSION_BASED') {
+            whereClause.pricing_type = 'SESSION_BASED';
+          } else {
+            if (pricing.days_per_week !== undefined && pricing.days_per_week !== null) {
+              whereClause.days_per_week = Number(pricing.days_per_week);
+            }
+          }
+          
           const existingRecord = await tx.course_pricing.findFirst({
-            where: {
-              product_id: productId,
-              days_per_week: Number(pricing.days_per_week),
-              is_deleted: false,
-            },
+            where: whereClause,
           });
 
           if (existingRecord) {
-            // Update existing record instead of creating new one
             console.log('Updating existing record instead of creating:', existingRecord.id);
-            await tx.course_pricing.update({
+            const updated = await tx.course_pricing.update({
               where: { id: existingRecord.id },
-              data: pricingRecord,
+              data: updateData,
             });
-            console.log('Updated existing course pricing:', existingRecord.id);
+            console.log('Updated existing course pricing:', existingRecord.id, 'New pricing_type:', updated.pricing_type);
           } else {
-            // Create new record
-            pricingData.push(pricingRecord);
+            pricingData.push(updateData);
           }
         }
       }
@@ -668,44 +709,61 @@ export class ProductService {
       console.log(`Total new pricing records to create: ${pricingData.length}`);
 
       if (pricingData.length > 0) {
-        try {
-          const result = await tx.course_pricing.createMany({
-            data: pricingData,
-            skipDuplicates: true, // Skip if unique constraint violation
-          });
-          console.log('Course pricing created successfully:', result);
-        } catch (createError: any) {
-          console.error('Error creating course pricing:', createError);
-          // If createMany fails due to unique constraint, try individual creates/updates
-          for (const record of pricingData) {
-            try {
-              // Check if record already exists
-              const existing = await tx.course_pricing.findFirst({
-                where: {
-                  product_id: record.product_id,
-                  days_per_week: record.days_per_week,
-                  is_deleted: false,
-                },
-              });
-
-              if (existing) {
-                // Update existing record
-                await tx.course_pricing.update({
-                  where: { id: existing.id },
-                  data: record,
-                });
-                console.log('Updated existing course pricing:', existing.id);
-              } else {
-                // Create new record
-                await tx.course_pricing.create({
-                  data: record,
-                });
-                console.log('Created course pricing:', record);
+        for (const record of pricingData) {
+          try {
+            const createData: any = {
+              product_id: record.product_id,
+              price_card_id: record.price_card_id,
+              is_active: record.is_active,
+              is_deleted: record.is_deleted,
+            };
+            
+            const recordPricingType = record.pricing_type || (record.session_count && !record.days_per_week ? 'SESSION_BASED' : record.days_per_week ? 'WEEKLY' : null);
+            
+            if (recordPricingType === 'SESSION_BASED') {
+              createData.pricing_type = 'SESSION_BASED';
+              createData.days_per_week = null;
+              createData.session_count = 1;
+            } else {
+              createData.pricing_type = 'WEEKLY';
+              if (record.days_per_week !== null && record.days_per_week !== undefined) {
+                createData.days_per_week = record.days_per_week;
               }
-            } catch (individualError: any) {
-              console.error('Error processing individual course pricing:', individualError);
-              throw individualError;
+              createData.session_count = null;
             }
+            
+            const whereClause: any = {
+              product_id: record.product_id,
+              is_deleted: false,
+            };
+            
+            if (recordPricingType === 'SESSION_BASED') {
+              whereClause.pricing_type = 'SESSION_BASED';
+            } else {
+              if (record.days_per_week !== null && record.days_per_week !== undefined) {
+                whereClause.days_per_week = record.days_per_week;
+              }
+            }
+            
+            const existing = await tx.course_pricing.findFirst({
+              where: whereClause,
+            });
+
+            if (existing) {
+              await tx.course_pricing.update({
+                where: { id: existing.id },
+                data: createData,
+              });
+              console.log('Updated existing course pricing:', existing.id);
+            } else {
+              await tx.course_pricing.create({
+                data: createData,
+              });
+              console.log('Created course pricing:', createData);
+            }
+          } catch (individualError: any) {
+            console.error('Error processing individual course pricing:', individualError);
+            throw individualError;
           }
         }
       } else {
@@ -987,6 +1045,8 @@ export class ProductService {
           select: {
             id: true,
             days_per_week: true,
+            session_count: true,
+            pricing_type: true,
             price_card_id: true,
             is_active: true,
           },
@@ -1160,6 +1220,8 @@ export class ProductService {
         ? productDataAny.coursePricings.map((cp: any) => ({
             id: cp.id,
             days_per_week: cp.days_per_week,
+            session_count: cp.session_count,
+            pricing_type: cp.pricing_type,
             price_card_id: cp.price_card_id,
           }))
         : [];
