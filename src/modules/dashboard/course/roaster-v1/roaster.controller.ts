@@ -42,4 +42,22 @@ export class RoasterController {
       next(error);
     }
   }
+
+  async deleteSchedule(req: any, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const id = Number(req.params.id);
+      const result = await roasterService.deleteSchedule(id);
+      res.success(result, 'Schedule deleted successfully');
+    } catch (error: any) {
+      if (error?.message === 'Schedule not found') {
+        res.status(404).json({ success: false, message: error.message });
+        return;
+      }
+      if (error?.message === 'Only BREAK and ROLE schedules can be deleted') {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
 }

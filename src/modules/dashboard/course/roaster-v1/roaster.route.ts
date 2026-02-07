@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { RoasterController } from './roaster.controller';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getSchedulesQuerySchema, createScheduleSchema } from './roaster.validator';
+import { getSchedulesQuerySchema, createScheduleSchema, deleteScheduleParamsSchema } from './roaster.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const roasterController = new RoasterController();
@@ -20,6 +20,13 @@ router.post(
   verifyUserToken,
   validateRequest({ body: createScheduleSchema }),
   roasterController.createSchedule.bind(roasterController),
+);
+
+router.delete(
+  '/:id',
+  verifyUserToken,
+  validateRequest({ params: deleteScheduleParamsSchema }),
+  roasterController.deleteSchedule.bind(roasterController),
 );
 
 export default router;

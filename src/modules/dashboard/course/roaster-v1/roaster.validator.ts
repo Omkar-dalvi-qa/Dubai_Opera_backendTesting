@@ -91,3 +91,9 @@ export const createScheduleSchema = Joi.object({
     otherwise: Joi.optional(),
   }),
 }).options({ abortEarly: false });
+
+export const deleteScheduleParamsSchema = Joi.object({
+  id: numberSchema.required().messages({
+    'any.required': 'id is required',
+  }),
+}).options({ abortEarly: false });
