@@ -293,7 +293,7 @@ export class BookingService {
     }
 
     if (dates.length < sessionCount) {
-      console.warn(`Warning: Only found ${sessionsFound} sessions out of ${sessionCount} requested. Reached max iterations or date range limit.`);
+      console.warn(`Warning: Only found ${dates.length} sessions out of ${sessionCount} requested. Reached max iterations or date range limit.`);
     }
 
     return dates.sort((a, b) => a.getTime() - b.getTime());
@@ -1155,11 +1155,11 @@ export class BookingService {
           if (item.schedule_id && item.schedule_id > 0) {
             const isSessionBasedCourse = productRecord?.product_type === 'COURSE' && (item as any).course_session_count;
             if (!isSessionBasedCourse) {
-              await this.ensureInstructorAvailable(
-                tx,
-                item.product_id,
-                item.schedule_id
-              );
+            await this.ensureInstructorAvailable(
+              tx,
+              item.product_id,
+              item.schedule_id
+            );
             }
           }
 
@@ -1918,8 +1918,555 @@ export class BookingService {
     })
   }
 
-  async createCourseEnrollment(tx: any, transactionId: number): Promise<void> {
+  private getDayOfWeek(date: Date): string {
+    const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    return dayNames[date.getDay()] || 'MON';
+  }
 
+  private async createScheduleAndMapper(
+    tx: any,
+    product: any,
+    date: Date,
+    dateTimeSlotId: number,
+    attributeId: number | null,
+    instructorIds: number[],
+    transactionId: number,
+    customerId: number,
+    dateToWeekMap: Map<string, number>
+  ): Promise<void> {
+    const dayStart = moment(date).startOf("day");
+    const dateKey = dayStart.format('YYYY-MM-DD');
+    const dayName = this.getDayOfWeek(date);
+    
+    console.log(`Processing date: ${dateKey} (${dayName})`);
+    
+    const slotRange = await tx.time_slot_range.findUnique({
+      where: { id: dateTimeSlotId },
+      select: { start_time: true, end_time: true }
+    });
+
+    if (!slotRange) {
+      console.log(`Time slot range ${dateTimeSlotId} not found for date ${dateKey} - SKIPPING`);
+      return;
+    }
+    
+    const scheduleStart = dayStart.clone().set({
+      hour: moment(slotRange.start_time).hour(),
+      minute: moment(slotRange.start_time).minute(),
+    });
+    const scheduleEnd = dayStart.clone().set({
+      hour: moment(slotRange.end_time).hour(),
+      minute: moment(slotRange.end_time).minute(),
+    });
+
+    const attributeIdFromMap = dateToWeekMap.get(dateKey);
+    const attributeIdToUse = attributeIdFromMap !== undefined ? attributeIdFromMap : attributeId;
+    
+    if (!attributeIdToUse) {
+      console.log(`WARNING: No attribute assigned for date ${dateKey} - will use null`);
+    }
+
+    let schedule = await tx.course_schedule.findFirst({
+      where: {
+        course_id: product.id,
+        business_unit_id: product.business_unit_id!,
+        time_slot_id: dateTimeSlotId,
+        date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+        schedule_type: schedule_type.COURSE,
+        is_deleted: false,
+        is_active: true,
+        ...(attributeIdToUse !== null ? { attribute_id: attributeIdToUse } : { attribute_id: null })
+      }
+    });
+
+    if (!schedule) {
+      let chosenInstructor: number | null = null;
+
+      if (instructorIds.length > 0) {
+        const instructors = await tx.users.findMany({
+          where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+          select: { id: true, shift_start_time: true, shift_end_time: true }
+        });
+
+        if (instructors.length > 0) {
+          const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+          const shiftValid = instructors.filter((inst: any) => {
+            if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+            const shiftStart = moment(inst.shift_start_time);
+            const shiftEnd = moment(inst.shift_end_time);
+
+            const scheduleStartMin = toMinutes(scheduleStart);
+            const scheduleEndMin = toMinutes(scheduleEnd);
+
+            const shiftStartMin = toMinutes(shiftStart);
+            const shiftEndMin = toMinutes(shiftEnd);
+
+            if (shiftStartMin <= shiftEndMin) {
+              return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+            }
+
+            return (
+              scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+            );
+          });
+
+          const busy = shiftValid.length > 0
+            ? await tx.course_schedule.findMany({
+                where: {
+                  instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                  date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                  is_deleted: false,
+                  is_active: true,
+                  time_slot_id: dateTimeSlotId
+                },
+                select: { instructor_id: true }
+              })
+            : [];
+
+          const busySet = new Set(busy.map((b: any) => b.instructor_id));
+          const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+          if (available && available.length) {
+            const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+            if (!rotation) {
+              chosenInstructor = available[0]?.id ?? null;
+            } else {
+              const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+              chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+            }
+
+            if (chosenInstructor) {
+              await tx.instructor_rotation.upsert({
+                where: { course_id: product.id },
+                update: { last_instructor_id: chosenInstructor },
+                create: { course_id: product.id, last_instructor_id: chosenInstructor }
+              });
+            }
+          }
+
+          if (!chosenInstructor) {
+            console.log(`WARNING: No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')} - creating schedule without instructor`);
+          }
+        } else {
+          console.log(`WARNING: No active instructors found for course ${product.id} - proceeding without instructor assignment`);
+        }
+      } else {
+        console.log(`No instructors assigned to course ${product.id} - creating schedule without instructor`);
+      }
+
+      schedule = await tx.course_schedule.create({
+        data: {
+          course_id: product.id,
+          business_unit_id: product.business_unit_id!,
+          time_slot_id: dateTimeSlotId,
+          date: dayStart.toDate(),
+          schedule_type: schedule_type.COURSE,
+          schedule_Status: schedule_Status.BOOKED,
+          instructor_id: chosenInstructor,
+          attribute_id: attributeIdToUse
+        }
+      });
+    }
+
+    const scheduleDate = schedule.date;
+    const scheduleDayName = this.getDayOfWeek(scheduleDate);
+    
+    if (!customerId) {
+      console.error(`ERROR: customer_id is null for transaction ${transactionId} - cannot create mapper entry`);
+      throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+    }
+    
+    console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${customerId}`);
+    
+    try {
+      const existingMapper = await tx.course_schedule_customer_mapper.findFirst({
+        where: {
+          course_schedule_id: schedule.id,
+          transaction_id: transactionId,
+          customer_id: customerId,
+          is_deleted: false,
+        },
+      });
+      
+      if (existingMapper) {
+        console.log(`Mapper entry already exists for schedule ${schedule.id}, transaction ${transactionId}, customer ${customerId} - skipping`);
+      } else {
+        await tx.course_schedule_customer_mapper.create({
+          data: {
+            course_schedule_id: schedule.id,
+            transaction_id: transactionId,
+            customer_id: customerId,
+            status: course_schedule_transaction_status.PENDING,
+            attribute_id: attributeIdToUse,
+            date: scheduleDate,
+            day: scheduleDayName
+          }
+        });
+        
+        console.log(`Successfully created mapper entry for date ${dateKey} (schedule ${schedule.id}, customer ${customerId})`);
+      }
+    } catch (mapperError: any) {
+      console.error(`Error creating mapper entry for date ${dateKey}:`, mapperError.message);
+      console.error(`Mapper error details:`, mapperError);
+      throw mapperError;
+    }
+  }
+
+  private async createSessionBasedEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number
+  ): Promise<void> {
+    const sessionCount = (item as any).course_session_count;
+    const selectedDaysForSessions = item.course_days || [];
+    
+    console.log(`Processing SESSION_BASED course enrollment for product ${product.id}, session count: ${sessionCount}, selected days:`, selectedDaysForSessions);
+    
+    if (selectedDaysForSessions.length === 0) {
+      console.log(`No days selected for session-based enrollment - SKIPPING`);
+      return;
+    }
+    
+    let relevantSessions = allProductSessions;
+    
+    if (timeSlotRangeId) {
+      const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+      if (sessionsForTimeSlot.length > 0) {
+        relevantSessions = sessionsForTimeSlot;
+        console.log(`Filtering by time slot ${timeSlotRangeId}: found ${relevantSessions.length} sessions`);
+      } else {
+        console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
+      }
+    }
+    
+    console.log(`Checking ${relevantSessions.length} sessions for dates matching selected days:`, selectedDaysForSessions);
+    
+    const allIncludedDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+    
+    for (const session of relevantSessions) {
+      if (session.session_dates && session.session_dates.length > 0 && session.time_slot_id) {
+        for (const date of session.session_dates) {
+          const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+          if (!isNaN(dateObj.getTime())) {
+            const dayOfWeek = this.getDayOfWeek(dateObj);
+            if (selectedDaysForSessions.includes(dayOfWeek)) {
+              const dateKey = dateObj.toISOString().split('T')[0];
+              if (!allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                allIncludedDates.push(dateObj);
+                dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                console.log(`  - Found date ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    allIncludedDates.sort((a, b) => a.getTime() - b.getTime());
+    
+    const sessionDates = allIncludedDates.slice(0, sessionCount);
+    
+    console.log(`Using ${sessionDates.length} included dates from session_dates for ${sessionCount} sessions:`, sessionDates.map(d => d.toISOString().split('T')[0]));
+    
+    if (sessionDates.length === 0) {
+      console.log(`No session dates found for SESSION_BASED course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(sessionDates, allAttributeIds, product.start_date);
+
+    for (const sessionDate of sessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+      
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+      
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap
+      );
+    }
+  }
+
+  private async createDateBasedEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number
+  ): Promise<void> {
+    console.log(`Processing DATE_BASED course (no course pricing) for product ${product.id}, time slot: ${timeSlotRangeId}`);
+    
+    console.log(`All product sessions:`, allProductSessions.map((s: any) => ({
+      id: s.id,
+      time_slot_id: s.time_slot_id,
+      session_dates_count: s.session_dates?.length || 0,
+      session_dates: s.session_dates
+    })));
+    
+    if (allProductSessions.length === 0) {
+      console.log(`No course sessions found for product ${product.id} - SKIPPING`);
+      return;
+    }
+    
+    const selectedSessionDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+    
+    for (const session of allProductSessions) {
+      if (session.session_dates && session.session_dates.length > 0) {
+        console.log(`Processing session ${session.id} (time_slot_id: ${session.time_slot_id}) with ${session.session_dates.length} dates:`, session.session_dates);
+        for (const date of session.session_dates) {
+          const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+          if (!isNaN(dateObj.getTime())) {
+            const dateKey = dateObj.toISOString().split('T')[0];
+            const existingDate = selectedSessionDates.find(d => d.toISOString().split('T')[0] === dateKey);
+            if (!existingDate) {
+              selectedSessionDates.push(dateObj);
+              if (session.time_slot_id) {
+                dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+              }
+              console.log(`  - Added date: ${dateKey} from session ${session.id}, time slot: ${session.time_slot_id}`);
+            } else {
+              console.log(`  - Skipped duplicate date: ${dateKey}`);
+            }
+          } else {
+            console.log(`  - Skipped invalid date: ${date}`);
+          }
+        }
+        console.log(`Processed ${session.session_dates.length} dates from session ${session.id} for DATE_BASED course`);
+      } else {
+        console.log(`Session ${session.id} has no session_dates, skipping`);
+      }
+    }
+    
+    console.log(`Total ${selectedSessionDates.length} unique dates collected for DATE_BASED course from all sessions:`, selectedSessionDates.map(d => d.toISOString().split('T')[0]));
+    
+    if (selectedSessionDates.length === 0) {
+      console.log(`No session dates found for DATE_BASED course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(selectedSessionDates, allAttributeIds, product.start_date);
+
+    for (const sessionDate of selectedSessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+      
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+      
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap
+      );
+    }
+  }
+
+  private async createWeeklyEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number
+  ): Promise<void> {
+    const selectedDays = item.course_days || [];
+    console.log(`Processing WEEKLY course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
+
+    let courseSessions = allProductSessions;
+    
+    if (timeSlotRangeId) {
+      const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+      if (sessionsForTimeSlot.length > 0) {
+        courseSessions = sessionsForTimeSlot;
+        console.log(`Filtering by time slot ${timeSlotRangeId}: found ${courseSessions.length} sessions`);
+      } else {
+        console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
+      }
+    }
+    
+    console.log(`Found ${allProductSessions.length} total course sessions for product ${product.id}`);
+    console.log(`Using ${courseSessions.length} course sessions for processing`);
+    console.log(`Course sessions details:`, courseSessions.map((s: any) => ({
+      id: s.id,
+      time_slot_id: s.time_slot_id,
+      days_of_week: s.days_of_week,
+      attribute_id: s.attribute_id,
+      session_dates_count: s.session_dates?.length || 0
+    })));
+
+    if (courseSessions.length === 0) {
+      console.log(`No course sessions found for product ${product.id}`);
+      return;
+    }
+    
+    const selectedSessionDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+    
+    for (const selectedDay of selectedDays) {
+      console.log(`Processing selected day: ${selectedDay}`);
+      
+      const sessionsForDay = courseSessions.filter((session: any) => 
+        session.days_of_week && session.days_of_week.includes(selectedDay)
+      );
+      
+      console.log(`Found ${sessionsForDay.length} sessions for day ${selectedDay}`);
+      
+      if (sessionsForDay.length === 0) {
+        console.log(`No course sessions found for selected day ${selectedDay} - SKIPPING`);
+        continue;
+      }
+      
+      for (const session of sessionsForDay) {
+        if (session.session_dates && session.session_dates.length > 0) {
+          for (const date of session.session_dates) {
+            const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+            if (isNaN(dateObj.getTime())) continue;
+            
+            const dayOfWeek = this.getDayOfWeek(dateObj);
+            
+            if (dayOfWeek === selectedDay) {
+              const dateKey = dateObj.toISOString().split('T')[0];
+              if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                selectedSessionDates.push(dateObj);
+                if (session.time_slot_id) {
+                  dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                }
+                console.log(`  - Added date: ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
+              }
+            }
+          }
+          console.log(`Using ${session.session_dates.length} included dates from session ${session.id} for day ${selectedDay}`);
+        } else {
+          console.log(`Session ${session.id} has no session_dates (included dates) for day ${selectedDay} - SKIPPING`);
+        }
+      }
+    }
+    
+    console.log(`Total ${selectedSessionDates.length} unique dates collected for WEEKLY course from selected days [${selectedDays.join(', ')}]:`, selectedSessionDates.map(d => d.toISOString().split('T')[0]));
+    
+    if (selectedSessionDates.length === 0) {
+      console.log(`No session dates found for WEEKLY course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(selectedSessionDates, allAttributeIds, product.start_date);
+
+    for (const sessionDate of selectedSessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+      
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+      
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap
+      );
+    }
+  }
+
+  private assignAttributesByWeek(
+    dates: Date[],
+    allAttributeIds: number[],
+    startDate: Date | null
+  ): Map<string, number> {
+    const dateToWeekMap = new Map<string, number>();
+    
+    if (dates.length > 0 && allAttributeIds.length > 0 && startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      
+      const datesByWeek = new Map<number, Date[]>();
+      
+      for (const date of dates) {
+        const daysDiff = Math.floor((date.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+        const weekNumber = Math.floor(daysDiff / 7) + 1;
+        
+        if (!datesByWeek.has(weekNumber)) {
+          datesByWeek.set(weekNumber, []);
+        }
+        datesByWeek.get(weekNumber)!.push(date);
+      }
+      
+      const sortedWeekNumbers = Array.from(datesByWeek.keys()).sort((a, b) => a - b);
+      
+      for (const weekNumber of sortedWeekNumbers) {
+        const weekDates = datesByWeek.get(weekNumber) || [];
+        weekDates.sort((a, b) => a.getTime() - b.getTime());
+        
+        const attributeIndex = (weekNumber - 1) % allAttributeIds.length;
+        const attributeId = allAttributeIds[attributeIndex];
+        
+        if (attributeId !== undefined) {
+          console.log(`Week ${weekNumber}: Assigning attribute ${attributeId} to ${weekDates.length} date(s)`);
+          for (const date of weekDates) {
+            const dateKey = date.toISOString().split('T')[0] || '';
+            if (dateKey) {
+              dateToWeekMap.set(dateKey, attributeId);
+              const dayName = this.getDayOfWeek(date);
+              console.log(`  - Date ${dateKey} (${dayName}, Week ${weekNumber}) assigned attribute ${attributeId}`);
+            }
+          }
+        }
+      }
+    }
+    
+    return dateToWeekMap;
+  }
+
+  async createCourseEnrollment(tx: any, transactionId: number): Promise<void> {
     const transaction = await tx.transaction_master.findFirst({
       where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
       select: {
@@ -1933,6 +2480,7 @@ export class BookingService {
                 quantity: true,
                 schedule_id: true,
                 course_days: true,
+                course_session_count: true,
                 schedule: { 
                   select: { 
                     time_slots: true,
@@ -1970,13 +2518,11 @@ export class BookingService {
       .filter((i: any) => i.product?.product_type === product_type.COURSE);
 
     for (const item of courseItems) {
-
       const product = item.product!;
       const instructorIds = product.courseInstructors.map((i: any) => i.instructor.id);
 
       if (instructorIds.length === 0) {
-        console.log(`No instructors found for course ${product.id}`);
-        continue;
+        console.log(`No instructors found for course ${product.id} - proceeding without instructor assignment`);
       }
 
       const timeSlotRangeId = item.schedule?.product_time_slot?.time_slot_range_id;
@@ -1985,16 +2531,6 @@ export class BookingService {
         continue;
       }
 
-      const getDayOfWeek = (date: Date): string => {
-        const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-        return dayNames[date.getDay()] || 'MON';
-      };
-
-      const selectedSessionDates: Date[] = [];
-      const dateToWeekMap = new Map<string, number>();
-      const allAttributeIds: number[] = [];
-      let selectedDays: string[] = [];
-      
       const coursePricing = await tx.course_pricing.findMany({
         where: {
           product_id: product.id,
@@ -2024,6 +2560,7 @@ export class BookingService {
         },
       });
 
+      const allAttributeIds: number[] = [];
       for (const session of allProductSessions) {
         if (session.attribute_id && !allAttributeIds.includes(session.attribute_id)) {
           allAttributeIds.push(session.attribute_id);
@@ -2039,45 +2576,101 @@ export class BookingService {
 
       const isWeekly = coursePricing.some((cp: any) => cp.pricing_type === 'WEEKLY' || (!cp.pricing_type && cp.days_per_week));
       const isSessionBased = coursePricing.some((cp: any) => cp.pricing_type === 'SESSION_BASED' || cp.session_count);
-      
+
+      if (!transaction.customer_id) {
+        console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId}`);
+        throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+      }
+
       if (isSessionBased && (item as any).course_session_count) {
-        const sessionCount = (item as any).course_session_count;
-        const selectedDaysForSessions = item.course_days || [];
-        
-        console.log(`Processing SESSION_BASED course enrollment for product ${product.id}, session count: ${sessionCount}, selected days:`, selectedDaysForSessions);
-        
-        if (!product.start_date) {
-          console.log(`Product ${product.id} has no start_date - cannot calculate session dates`);
-          continue;
-        }
+        await this.createSessionBasedEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id
+        );
+      } else if (!isWeekly) {
+        await this.createDateBasedEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id
+        );
+      } else {
+        await this.createWeeklyEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id
+        );
+      }
+      
+      console.log(`Completed processing all dates for product ${product.id}`);
+    }
+  }
+
+
+  /**
         
         if (selectedDaysForSessions.length === 0) {
           console.log(`No days selected for session-based enrollment - SKIPPING`);
           continue;
         }
         
-        const relevantSessions = timeSlotRangeId 
-          ? allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId)
-          : allProductSessions;
+        let relevantSessions = allProductSessions;
         
-        const excludedDates = relevantSessions.flatMap((s: any) => {
-          if (s.excluded_dates && Array.isArray(s.excluded_dates)) {
-            return s.excluded_dates.map((d: any) => {
-              const dateObj = typeof d === 'string' ? new Date(d + 'T00:00:00') : new Date(d);
-              return isNaN(dateObj.getTime()) ? null : dateObj;
-            }).filter((d): d is Date => d !== null);
+        if (timeSlotRangeId) {
+          const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+          if (sessionsForTimeSlot.length > 0) {
+            relevantSessions = sessionsForTimeSlot;
+            console.log(`Filtering by time slot ${timeSlotRangeId}: found ${relevantSessions.length} sessions`);
+          } else {
+            console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
           }
-          return [];
-        });
+        }
         
-        const sessionDates = this.calculateSessionDates(
-          new Date(product.start_date),
-          selectedDaysForSessions,
-          sessionCount,
-          excludedDates
-        );
+        console.log(`Checking ${relevantSessions.length} sessions for dates matching selected days:`, selectedDaysForSessions);
         
-        console.log(`Calculated ${sessionDates.length} session dates for ${sessionCount} sessions:`, sessionDates.map(d => d.toISOString().split('T')[0]));
+        const allIncludedDates: Date[] = [];
+        for (const session of relevantSessions) {
+          if (session.session_dates && session.session_dates.length > 0 && session.time_slot_id) {
+            for (const date of session.session_dates) {
+              const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+              if (!isNaN(dateObj.getTime())) {
+                const dayOfWeek = getDayOfWeek(dateObj);
+                if (selectedDaysForSessions.includes(dayOfWeek)) {
+                  const dateKey = dateObj.toISOString().split('T')[0];
+                  if (!allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                    allIncludedDates.push(dateObj);
+                    dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                    console.log(`  - Found date ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+        
+        allIncludedDates.sort((a, b) => a.getTime() - b.getTime());
+        
+        const sessionDates = allIncludedDates.slice(0, sessionCount);
+        
+        console.log(`Using ${sessionDates.length} included dates from session_dates for ${sessionCount} sessions:`, sessionDates.map(d => d.toISOString().split('T')[0]));
         
         selectedSessionDates.push(...sessionDates);
         selectedDays = selectedDaysForSessions;
@@ -2107,7 +2700,10 @@ export class BookingService {
                 const existingDate = selectedSessionDates.find(d => d.toISOString().split('T')[0] === dateKey);
                 if (!existingDate) {
                   selectedSessionDates.push(dateObj);
-                  console.log(`  - Added date: ${dateKey} from session ${session.id}`);
+                  if (session.time_slot_id) {
+                    dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                  }
+                  console.log(`  - Added date: ${dateKey} from session ${session.id}, time slot: ${session.time_slot_id}`);
                 } else {
                   console.log(`  - Skipped duplicate date: ${dateKey}`);
                 }
@@ -2125,21 +2721,32 @@ export class BookingService {
         selectedDays = ['DATE_BASED'];
       } else {
         selectedDays = item.course_days || [];
-        console.log(`Processing course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
+        console.log(`Processing WEEKLY course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
 
-        const courseSessions = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+        let courseSessions = allProductSessions;
+        
+        if (timeSlotRangeId) {
+          const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+          if (sessionsForTimeSlot.length > 0) {
+            courseSessions = sessionsForTimeSlot;
+            console.log(`Filtering by time slot ${timeSlotRangeId}: found ${courseSessions.length} sessions`);
+          } else {
+            console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
+          }
+        }
         
         console.log(`Found ${allProductSessions.length} total course sessions for product ${product.id}`);
-        console.log(`Found ${courseSessions.length} course sessions for time slot ${timeSlotRangeId}`);
+        console.log(`Using ${courseSessions.length} course sessions for processing`);
         console.log(`Course sessions details:`, courseSessions.map((s: any) => ({
           id: s.id,
+          time_slot_id: s.time_slot_id,
           days_of_week: s.days_of_week,
           attribute_id: s.attribute_id,
           session_dates_count: s.session_dates?.length || 0
         })));
 
         if (courseSessions.length === 0) {
-          console.log(`No course sessions found for product ${product.id} with time slot ${timeSlotRangeId}`);
+          console.log(`No course sessions found for product ${product.id}`);
           continue;
         }
         
@@ -2169,6 +2776,10 @@ export class BookingService {
                   const dateKey = dateObj.toISOString().split('T')[0];
                   if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
                     selectedSessionDates.push(dateObj);
+                    if (session.time_slot_id) {
+                      dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                    }
+                    console.log(`  - Added date: ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
                   }
                 }
               }
@@ -2178,6 +2789,8 @@ export class BookingService {
             }
           }
         }
+        
+        console.log(`Total ${selectedSessionDates.length} unique dates collected for WEEKLY course from selected days [${selectedDays.join(', ')}]:`, selectedSessionDates.map(d => d.toISOString().split('T')[0]));
       }
       
       selectedSessionDates.sort((a, b) => a.getTime() - b.getTime());
@@ -2238,23 +2851,15 @@ export class BookingService {
 
       console.log(`After deduplication, processing ${uniqueDates.length} unique dates:`, uniqueDates.map(d => moment(d).format('YYYY-MM-DD (ddd)')).join(', '));
 
-      const instructors = await tx.users.findMany({
-        where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
-        select: { id: true, shift_start_time: true, shift_end_time: true }
-      });
+      const instructors = instructorIds.length > 0
+        ? await tx.users.findMany({
+            where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+            select: { id: true, shift_start_time: true, shift_end_time: true }
+          })
+        : [];
 
-      if (instructors.length === 0) {
-        throw new Error(`No active instructors found for course ${product.id}`);
-      }
-
-      const slotRange = await tx.time_slot_range.findUnique({
-        where: { id: timeSlotRangeId },
-        select: { start_time: true, end_time: true }
-      });
-
-      if (!slotRange) {
-        console.log(`Time slot range ${timeSlotRangeId} not found`);
-        continue;
+      if (instructors.length === 0 && instructorIds.length > 0) {
+        console.log(`WARNING: No active instructors found for course ${product.id} - proceeding without instructor assignment`);
       }
 
       console.log(`Processing ${uniqueDates.length} unique dates for product ${product.id}, selected days: [${selectedDays.join(', ')}]`);
@@ -2266,6 +2871,23 @@ export class BookingService {
           const dayName = getDayOfWeek(sessionDate);
           
           console.log(`Processing date: ${dateKey} (${dayName})`);
+          
+          const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+          
+          if (!dateTimeSlotId) {
+            console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+            continue;
+          }
+          
+          const slotRange = await tx.time_slot_range.findUnique({
+            where: { id: dateTimeSlotId },
+            select: { start_time: true, end_time: true }
+          });
+
+          if (!slotRange) {
+            console.log(`Time slot range ${dateTimeSlotId} not found for date ${dateKey} - SKIPPING`);
+            continue;
+          }
           
         const scheduleStart = dayStart.clone().set({
             hour: moment(slotRange.start_time).hour(),
@@ -2287,7 +2909,7 @@ export class BookingService {
           where: {
             course_id: product.id,
             business_unit_id: product.business_unit_id!,
-            time_slot_id: timeSlotRangeId,
+            time_slot_id: dateTimeSlotId,
             date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
             schedule_type: schedule_type.COURSE,
             is_deleted: false,
@@ -2297,73 +2919,79 @@ export class BookingService {
         });
 
         if (!schedule) {
-          const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
-
-          const shiftValid = instructors.filter((inst: any) => {
-            if (!inst.shift_start_time || !inst.shift_end_time) return true;
-
-            const shiftStart = moment(inst.shift_start_time);
-            const shiftEnd = moment(inst.shift_end_time);
-
-            const scheduleStartMin = toMinutes(scheduleStart);
-            const scheduleEndMin = toMinutes(scheduleEnd);
-
-            const shiftStartMin = toMinutes(shiftStart);
-            const shiftEndMin = toMinutes(shiftEnd);
-
-            if (shiftStartMin <= shiftEndMin) {
-              return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
-            }
-
-            return (
-              scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
-            );
-          });
-
-          const busy = await tx.course_schedule.findMany({
-            where: {
-              instructor_id: { in: shiftValid.map((i: any) => i.id) },
-              date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
-              is_deleted: false,
-              is_active: true,
-              time_slot_id: timeSlotRangeId
-            },
-            select: { instructor_id: true }
-          });
-
-          const busySet = new Set(busy.map((b: any) => b.instructor_id));
-          const available = shiftValid.filter((i: any) => !busySet.has(i.id));
-
           let chosenInstructor: number | null = null;
 
-          if (available && available.length) {
-            const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+          if (instructors.length > 0) {
+            const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
 
-            if (!rotation) {
-              chosenInstructor = available[0]?.id ?? null;
-            } else {
-              const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
-              chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+            const shiftValid = instructors.filter((inst: any) => {
+              if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+              const shiftStart = moment(inst.shift_start_time);
+              const shiftEnd = moment(inst.shift_end_time);
+
+              const scheduleStartMin = toMinutes(scheduleStart);
+              const scheduleEndMin = toMinutes(scheduleEnd);
+
+              const shiftStartMin = toMinutes(shiftStart);
+              const shiftEndMin = toMinutes(shiftEnd);
+
+              if (shiftStartMin <= shiftEndMin) {
+                return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+              }
+
+              return (
+                scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+              );
+            });
+
+            const busy = shiftValid.length > 0
+              ? await tx.course_schedule.findMany({
+                  where: {
+                    instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                    date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                    is_deleted: false,
+                    is_active: true,
+                    time_slot_id: dateTimeSlotId
+                  },
+                  select: { instructor_id: true }
+                })
+              : [];
+
+            const busySet = new Set(busy.map((b: any) => b.instructor_id));
+            const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+            if (available && available.length) {
+              const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+              if (!rotation) {
+                chosenInstructor = available[0]?.id ?? null;
+              } else {
+                const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+                chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+              }
+
+              if (chosenInstructor) {
+                await tx.instructor_rotation.upsert({
+                  where: { course_id: product.id },
+                  update: { last_instructor_id: chosenInstructor },
+                  create: { course_id: product.id, last_instructor_id: chosenInstructor }
+                });
+              }
             }
 
-            if (chosenInstructor) {
-              await tx.instructor_rotation.upsert({
-                where: { course_id: product.id },
-                update: { last_instructor_id: chosenInstructor },
-                create: { course_id: product.id, last_instructor_id: chosenInstructor }
-              });
+            if (!chosenInstructor) {
+              console.log(`WARNING: No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')} - creating schedule without instructor`);
             }
-          }
-
-          if (!chosenInstructor) {
-              throw new Error(`No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')}`);
+          } else {
+            console.log(`No instructors assigned to course ${product.id} - creating schedule without instructor`);
           }
 
           schedule = await tx.course_schedule.create({
             data: {
               course_id: product.id,
               business_unit_id: product.business_unit_id!,
-              time_slot_id: timeSlotRangeId,
+              time_slot_id: dateTimeSlotId,
               date: dayStart.toDate(),
               schedule_type: schedule_type.COURSE,
               schedule_Status: schedule_Status.BOOKED,
@@ -2376,22 +3004,40 @@ export class BookingService {
           const scheduleDate = schedule.date;
           const scheduleDayName = getDayOfWeek(scheduleDate);
           
-          console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}`);
+          if (!transaction.customer_id) {
+            console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId} - cannot create mapper entry`);
+            throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+          }
+          
+          console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${transaction.customer_id}`);
           
           try {
+            const existingMapper = await tx.course_schedule_customer_mapper.findFirst({
+              where: {
+                course_schedule_id: schedule.id,
+                transaction_id: transactionId,
+                customer_id: transaction.customer_id,
+                is_deleted: false,
+              },
+            });
+            
+            if (existingMapper) {
+              console.log(`Mapper entry already exists for schedule ${schedule.id}, transaction ${transactionId}, customer ${transaction.customer_id} - skipping`);
+            } else {
         await tx.course_schedule_customer_mapper.create({
           data: {
             course_schedule_id: schedule.id,
             transaction_id: transactionId,
-                customer_id: transaction.customer_id,
+                  customer_id: transaction.customer_id,
             status: course_schedule_transaction_status.PENDING,
-                attribute_id: attributeIdToUse,
-                date: scheduleDate,
-                day: scheduleDayName
-              }
-            });
-            
-            console.log(`Successfully created mapper entry for date ${dateKey} (schedule ${schedule.id})`);
+                  attribute_id: attributeIdToUse,
+                  date: scheduleDate,
+                  day: scheduleDayName
+                }
+              });
+              
+              console.log(`Successfully created mapper entry for date ${dateKey} (schedule ${schedule.id}, customer ${transaction.customer_id})`);
+            }
           } catch (mapperError: any) {
             console.error(`Error creating mapper entry for date ${dateKey}:`, mapperError.message);
             console.error(`Mapper error details:`, mapperError);
