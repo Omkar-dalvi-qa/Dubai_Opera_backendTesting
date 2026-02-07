@@ -2271,6 +2271,7 @@ model reservation_item {
 
   course_flexible_start_date DateTime?
   course_days                String[]
+  course_session_count       Int?
 
   product_id Int
   product    product @relation(fields: [product_id], references: [id])

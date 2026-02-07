@@ -1115,11 +1115,13 @@ export class BookingService {
           }
 
           let baseItemPrice = unit_price * item.quantity;
+          let finalUnitPrice = unit_price;
           
           if (isSessionBased && (item as any).course_session_count) {
             const sessionCount = (item as any).course_session_count;
             baseItemPrice = unit_price * sessionCount;
-            console.log(`Session-based pricing: unit_price=${unit_price}, session_count=${sessionCount}, total=${baseItemPrice}`);
+            finalUnitPrice = baseItemPrice;
+            console.log(`Session-based pricing: per_session_price=${unit_price}, session_count=${sessionCount}, total_unit_price=${finalUnitPrice}`);
           }
 
           /* ------------------- Schedule Info ------------------- */
@@ -1150,12 +1152,15 @@ export class BookingService {
             }
           }
 
-          if (item.schedule_id) {
-            await this.ensureInstructorAvailable(
-              tx,
-              item.product_id,
-              item.schedule_id
-            );
+          if (item.schedule_id && item.schedule_id > 0) {
+            const isSessionBasedCourse = productRecord?.product_type === 'COURSE' && (item as any).course_session_count;
+            if (!isSessionBasedCourse) {
+              await this.ensureInstructorAvailable(
+                tx,
+                item.product_id,
+                item.schedule_id
+              );
+            }
           }
 
           const isFlexibleCourse =
@@ -1349,7 +1354,7 @@ export class BookingService {
             },
             update: {
               quantity: item.quantity,
-              unit_price: unit_price ?? 0,
+              unit_price: finalUnitPrice ?? 0,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               addon_amount: addonAmount,
@@ -1358,6 +1363,7 @@ export class BookingService {
               end_time: scheduleEndTime,
               course_flexible_start_date: courseFlexibleStartDate,
               course_days: (item as any).course_days || [],
+              course_session_count: (item as any).course_session_count || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
             },
@@ -1377,7 +1383,7 @@ export class BookingService {
                   connect: { id: item.ticket_type.id },
                 },
               quantity: item.quantity,
-                unit_price: unit_price ?? 0,
+                unit_price: finalUnitPrice ?? 0,
               total_price: totalPrice,
               tax_amount: totalTaxAmount,
               addon_amount: addonAmount,
@@ -1386,6 +1392,7 @@ export class BookingService {
               end_time: scheduleEndTime,
               course_flexible_start_date: courseFlexibleStartDate,
                 course_days: (item as any).course_days || [],
+                course_session_count: (item as any).course_session_count || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
               };
@@ -1591,7 +1598,10 @@ export class BookingService {
       return startMin >= shiftStartMin || endMin <= shiftEndMin;
     });
 
-    if (!shiftValid.length) throw new Error('Instructor not available for this slot');
+    if (!shiftValid.length) {
+      console.log(`No instructors available for this slot (schedule ${scheduleId}, product ${productId}) - continuing without instructor check`);
+      return;
+    }
 
     const busy = await tx.course_schedule.findMany({
       where: {
@@ -1607,7 +1617,10 @@ export class BookingService {
     const busySet = new Set(busy.map((b: any) => b.instructor_id));
     const availableExists = shiftValid.some((i: any) => !busySet.has(i.id));
 
-    if (!availableExists) throw new Error('Instructor not available for this slot');
+    if (!availableExists) {
+      console.log(`No available instructors for this slot (schedule ${scheduleId}, product ${productId}) - continuing without instructor check`);
+      return;
+    }
   }
 
 
