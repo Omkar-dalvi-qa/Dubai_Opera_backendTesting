@@ -137,6 +137,26 @@ export const createBusinessUnitBodySchema = Joi.object({
   has_course: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Course must be a boolean',
   }),
+  interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
+    'number.base': 'Interval must be a number',
+    'number.integer': 'Interval must be an integer',
+    'number.min': 'Interval must be at least 1 minute',
+    'number.max': 'Interval must not exceed 1440 minutes',
+  }),
+  opening_hours: Joi.string()
+    .pattern(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.pattern.base': 'Opening hours must be in hh:mm format (24h)',
+    }),
+  closing_hours: Joi.string()
+    .pattern(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.pattern.base': 'Closing hours must be in hh:mm format (24h)',
+    }),
   is_franchise: Joi.boolean().default(false).messages({
     'boolean.base': 'Is Franchise must be a boolean',
   }),
@@ -255,6 +275,26 @@ export const updateBusinessUnitBodySchema = Joi.object({
   has_course: Joi.boolean().optional().messages({
     'boolean.base': 'Has Course must be a boolean',
   }),
+  interval: Joi.number().integer().min(1).max(1440).optional().messages({
+    'number.base': 'Interval must be a number',
+    'number.integer': 'Interval must be an integer',
+    'number.min': 'Interval must be at least 1 minute',
+    'number.max': 'Interval must not exceed 1440 minutes',
+  }),
+  opening_hours: Joi.string()
+    .pattern(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.pattern.base': 'Opening hours must be in hh:mm format (24h)',
+    }),
+  closing_hours: Joi.string()
+    .pattern(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.pattern.base': 'Closing hours must be in hh:mm format (24h)',
+    }),
   is_franchise: Joi.boolean().optional().messages({
     'boolean.base': 'Is Franchise must be a boolean',
   }),

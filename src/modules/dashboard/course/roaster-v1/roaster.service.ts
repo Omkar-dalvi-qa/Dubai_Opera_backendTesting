@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type, schedule_Status, product_type } from '@prisma/client';
 import crypto from 'crypto';
-import { CreateSchedulePayload } from './roaster.types';
+import { CreateSchedulePayload, MoveBlockPayload } from './roaster.types';
 
 function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
   const parts = dateStr.trim().split('-');
@@ -241,5 +241,71 @@ export class RoasterService {
 
     const result = await prisma.course_schedule.createMany({ data: rows });
     return { created: result.count };
+  }
+
+  async moveBlock(payload: MoveBlockPayload): Promise<{ id: number }> {
+    const { old_block_id, new_start_time, new_instructor_id, interval } = payload;
+
+    const block = await prisma.course_schedule.findFirst({
+      where: { id: old_block_id, is_deleted: false },
+      select: { id: true, date: true, business_unit_id: true },
+    });
+    if (!block) {
+      throw new Error('Block not found');
+    }
+
+    const d = block.date;
+    const year = d.getFullYear();
+    const month = d.getMonth();
+    const day = d.getDate();
+    const { hours, minutes } = parseTimeToMinutes(new_start_time);
+    const newStartDateTime = new Date(year, month, day, hours, minutes, 0, 0);
+    const newEndDateTime = new Date(newStartDateTime.getTime() + interval * 60 * 1000);
+
+    const instructor = await prisma.users.findFirst({
+      where: {
+        id: new_instructor_id,
+        business_unit_id: block.business_unit_id,
+        is_deleted: false,
+        is_active: true,
+        is_instructor: true,
+      },
+      select: { id: true },
+    });
+    if (!instructor) {
+      throw new Error('Instructor not found');
+    }
+
+    const dateStart = new Date(year, month, day, 0, 0, 0, 0);
+    const dateEnd = new Date(year, month, day, 23, 59, 59, 999);
+
+    const overlapping = await prisma.course_schedule.findMany({
+      where: {
+        business_unit_id: block.business_unit_id,
+        date: { gte: dateStart, lte: dateEnd },
+        instructor_id: new_instructor_id,
+        is_deleted: false,
+        id: { not: old_block_id },
+        start_time: { lt: newEndDateTime },
+        end_time: { gt: newStartDateTime },
+      },
+      select: { id: true },
+    });
+
+    if (overlapping.length > 0) {
+      throw new Error('Overlap detected with an existing block for this instructor');
+    }
+
+    await prisma.course_schedule.update({
+      where: { id: old_block_id },
+      data: {
+        instructor_id: new_instructor_id,
+        start_time: newStartDateTime,
+        end_time: newEndDateTime,
+        updated_at: new Date(),
+      },
+    });
+
+    return { id: old_block_id };
   }
 }

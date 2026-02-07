@@ -11,6 +11,22 @@ import {
 } from '@/utils/commonFunctions';
 import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
+function timeStringToDate(value: string | null | undefined): Date | null {
+  if (value == null || value === '') return null;
+  const parts = value.split(':');
+  const h = parseInt(parts[0] ?? '', 10);
+  const m = parseInt(parts[1] ?? '', 10);
+  if (isNaN(h) || isNaN(m)) return null;
+  return new Date(1970, 0, 1, h, m, 0, 0);
+}
+
+function dateToTimeString(d: Date | null): string | null {
+  if (!d) return null;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
@@ -126,6 +142,8 @@ export class BusinessUnitService {
           ...unit,
           timezone: unit.timezone?.name || null,
           city: unit.city?.name || null,
+          opening_hours: dateToTimeString(unit.opening_hours),
+          closing_hours: dateToTimeString(unit.closing_hours),
         }));
 
     const dataToSend = {
@@ -254,6 +272,8 @@ export class BusinessUnitService {
 
     businessUnit = {
       ...businessUnitDataWithoutRelations,
+      opening_hours: businessUnitDataWithoutRelations.opening_hours,
+      closing_hours: businessUnitDataWithoutRelations.closing_hours,
       roles: business_unit_role_mapper.map(r => r.role.id),
       tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
       instructor_roles: businessUnitInstructorRoles
@@ -289,6 +309,9 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
+      interval,
+      opening_hours,
+      closing_hours,
       is_franchise,
       is_active,
       roles,
@@ -410,6 +433,9 @@ export class BusinessUnitService {
       phone_primary: phone_primary ?? null,
       phone_country_code: phone_country_code ?? null,
       has_course: has_course ?? false,
+      interval: interval ?? 15,
+      opening_hours: timeStringToDate(opening_hours) ?? null,
+      closing_hours: timeStringToDate(closing_hours) ?? null,
       is_franchise: is_franchise ?? false,
       is_active: is_active ?? true,
       is_deleted: false,
@@ -487,6 +513,9 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
+      interval,
+      opening_hours,
+      closing_hours,
       is_franchise,
       is_active,
       roles,
@@ -504,7 +533,6 @@ export class BusinessUnitService {
       throw new Error('Organization is not assigned to the user');
     }
 
-    // Validate and fetch roles only if provided
     let roleData: Array<{ id: number }> = [];
     if (roles !== undefined && roles.length > 0) {
       roleData = await prisma.roles.findMany({
@@ -662,6 +690,18 @@ export class BusinessUnitService {
 
     if (has_course !== undefined) {
       updateData.has_course = has_course;
+    }
+
+    if (interval !== undefined) {
+      updateData.interval = interval;
+    }
+
+    if (opening_hours !== undefined) {
+      updateData.opening_hours = timeStringToDate(opening_hours) ?? null;
+    }
+
+    if (closing_hours !== undefined) {
+      updateData.closing_hours = timeStringToDate(closing_hours) ?? null;
     }
 
     if (is_franchise !== undefined) {

@@ -437,25 +437,42 @@ export class ProductService {
         return;
       }
 
+      const timeSlotIds = [...new Set(sessionData.map((s: any) => s.time_slot_id).filter(Boolean))] as number[];
+      const timeSlots =
+        timeSlotIds.length > 0
+          ? await tx.time_slot_range.findMany({
+              where: { id: { in: timeSlotIds }, is_deleted: false },
+              select: { id: true, start_time: true, end_time: true },
+            })
+          : [];
+      type TimeSlotRange = { id: number; start_time: Date; end_time: Date };
+      const timeSlotMap = new Map<number, TimeSlotRange>(timeSlots.map((ts: TimeSlotRange) => [ts.id, ts]));
+
       const scheduleData: any[] = [];
 
       for (const session of sessionData) {
         const instructorId = session.instructor_id;
         const timeSlotId = session.time_slot_id;
-        
+
         if (!timeSlotId) {
           console.log('Skipping schedule creation - missing time_slot_id:', session);
           continue;
         }
-        
+
         if (!instructorId) {
           console.log('WARNING: Skipping schedule creation - missing instructor_id for session:', session);
           console.log('This session will not have schedules created. Please ensure instructor_id is provided in course sessions.');
           continue;
         }
 
+        const timeSlot = timeSlotMap.get(timeSlotId);
+        if (!timeSlot) {
+          console.log('Skipping schedule creation - time_slot not found:', timeSlotId);
+          continue;
+        }
+
         let datesToProcess: Date[] = [];
-        
+
         if (session.session_dates && session.session_dates.length > 0) {
           for (const date of session.session_dates) {
             const dateObj = typeof date === 'string' ? new Date(date) : date;
@@ -473,9 +490,17 @@ export class ProductService {
           continue;
         }
 
+        const tsStart = timeSlot.start_time instanceof Date ? timeSlot.start_time : new Date(timeSlot.start_time);
+        const tsEnd = timeSlot.end_time instanceof Date ? timeSlot.end_time : new Date(timeSlot.end_time);
+
         for (const sessionDate of datesToProcess) {
           const dayStart = new Date(sessionDate);
           dayStart.setHours(0, 0, 0, 0);
+
+          const scheduleStart = new Date(dayStart);
+          scheduleStart.setHours(tsStart.getHours(), tsStart.getMinutes(), tsStart.getSeconds(), tsStart.getMilliseconds());
+          const scheduleEnd = new Date(dayStart);
+          scheduleEnd.setHours(tsEnd.getHours(), tsEnd.getMinutes(), tsEnd.getSeconds(), tsEnd.getMilliseconds());
 
           const existingSchedule = await tx.course_schedule.findFirst({
             where: {
@@ -500,6 +525,8 @@ export class ProductService {
             instructor_id: instructorId,
             time_slot_id: timeSlotId,
             date: dayStart,
+            start_time: scheduleStart,
+            end_time: scheduleEnd,
             schedule_type: 'COURSE',
             course_id: productId,
             schedule_Status: 'SCHEDULED',

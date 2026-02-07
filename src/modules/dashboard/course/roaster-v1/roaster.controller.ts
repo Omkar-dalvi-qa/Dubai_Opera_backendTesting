@@ -1,6 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { RoasterService } from './roaster.service';
-import { CreateSchedulePayload } from './roaster.types';
+import { CreateSchedulePayload, MoveBlockPayload } from './roaster.types';
 
 const roasterService = new RoasterService();
 
@@ -54,6 +54,33 @@ export class RoasterController {
         return;
       }
       if (error?.message === 'Only BREAK and ROLE schedules can be deleted') {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async moveBlock(req: any, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: MoveBlockPayload = {
+        old_block_id: Number(req.body.old_block_id),
+        new_start_time: req.body.new_start_time,
+        new_instructor_id: Number(req.body.new_instructor_id),
+        interval: Number(req.body.interval),
+      };
+      const result = await roasterService.moveBlock(payload);
+      res.success(result, 'Block moved successfully');
+    } catch (error: any) {
+      if (error?.message === 'Schedule not found') {
+        res.status(404).json({ success: false, message: error.message });
+        return;
+      }
+      if (error?.message === 'Instructor not found or not active for this business unit') {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      if (error?.message === 'Move would overlap with an existing block for this instructor') {
         res.status(400).json({ success: false, message: error.message });
         return;
       }

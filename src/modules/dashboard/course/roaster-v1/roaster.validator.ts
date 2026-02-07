@@ -97,3 +97,18 @@ export const deleteScheduleParamsSchema = Joi.object({
     'any.required': 'id is required',
   }),
 }).options({ abortEarly: false });
+
+export const moveBlockSchema = Joi.object({
+  old_block_id: numberSchema.required().messages({
+    'any.required': 'old_block_id is required',
+  }),
+  new_start_time: timeSchema.required().messages({
+    'any.required': 'new_start_time is required',
+  }),
+  new_instructor_id: numberSchema.required().messages({
+    'any.required': 'new_instructor_id is required',
+  }),
+  interval: numberSchema.required().messages({
+    'any.required': 'interval is required (duration in minutes)',
+  }),
+}).options({ abortEarly: false });

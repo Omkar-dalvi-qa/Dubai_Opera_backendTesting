@@ -18,3 +18,10 @@ export interface CreateSchedulePayload {
   customer_phone?: string;
   is_paid?: boolean;
 }
+
+export interface MoveBlockPayload {
+  old_block_id: number;
+  new_start_time: string;
+  new_instructor_id: number;
+  interval: number;
+}

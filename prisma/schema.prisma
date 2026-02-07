@@ -806,6 +806,9 @@ model business_unit {
   cumulative_capacity Int
 
   has_course Boolean @default(false)
+  interval Int @default(15) // in minutes
+  opening_hours DateTime?
+  closing_hours DateTime?
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
@@ -1847,6 +1850,7 @@ enum schedule_type {
   COURSE
   ROLE
   PRIVATE_SESSION
+  BREAK
 }
 
 enum schedule_Status {
@@ -1865,8 +1869,8 @@ model course_schedule {
   instructor_id Int?
   instructor    users? @relation(fields: [instructor_id], references: [id])
 
-  time_slot_id Int
-  time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
+  time_slot_id Int?
+  time_slot    time_slot_range? @relation(fields: [time_slot_id], references: [id])
 
   attribute_id Int?
   attribute    attribute_value? @relation(fields: [attribute_id], references: [id])
@@ -1874,6 +1878,9 @@ model course_schedule {
   group_identifier_key String?
 
   date DateTime
+
+  start_time DateTime?
+  end_time DateTime?
 
   schedule_type schedule_type
 
