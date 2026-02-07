@@ -112,3 +112,16 @@ export const moveBlockSchema = Joi.object({
     'any.required': 'interval is required (duration in minutes)',
   }),
 }).options({ abortEarly: false });
+
+export const copyPreviousDaySchema = Joi.object({
+  business_unit_id: numberSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  date: Joi.string()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'date must be in dd-mm-yyyy format',
+      'any.required': 'date is required',
+    }),
+}).options({ abortEarly: false });

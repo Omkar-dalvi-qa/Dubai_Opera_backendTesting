@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type, schedule_Status, product_type } from '@prisma/client';
 import crypto from 'crypto';
-import { CreateSchedulePayload, MoveBlockPayload } from './roaster.types';
+import { CreateSchedulePayload, MoveBlockPayload, CopyPreviousDayPayload } from './roaster.types';
 
 function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
   const parts = dateStr.trim().split('-');
@@ -307,5 +307,111 @@ export class RoasterService {
     });
 
     return { id: old_block_id };
+  }
+
+  async copyPreviousDayToDate(payload: CopyPreviousDayPayload): Promise<{ created: number; skipped: number }> {
+    const { business_unit_id, date: dateStr } = payload;
+    const { year, month, day } = parseDdMmYyyy(dateStr);
+    const targetDateStart = new Date(year, month, day, 0, 0, 0, 0);
+    const targetDateEnd = new Date(year, month, day, 23, 59, 59, 999);
+
+    const prevDay = new Date(year, month, day);
+    prevDay.setDate(prevDay.getDate() - 1);
+    const py = prevDay.getFullYear();
+    const pm = prevDay.getMonth();
+    const pd = prevDay.getDate();
+    const sourceDateStart = new Date(py, pm, pd, 0, 0, 0, 0);
+    const sourceDateEnd = new Date(py, pm, pd, 23, 59, 59, 999);
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: { id: business_unit_id, is_deleted: false },
+      select: { id: true },
+    });
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    const sourceSchedules = await prisma.course_schedule.findMany({
+      where: {
+        business_unit_id,
+        is_deleted: false,
+        schedule_type: { in: [schedule_type.BREAK, schedule_type.ROLE] },
+        date: { gte: sourceDateStart, lte: sourceDateEnd },
+      },
+      select: {
+        id: true,
+        instructor_id: true,
+        time_slot_id: true,
+        attribute_id: true,
+        start_time: true,
+        end_time: true,
+        schedule_type: true,
+        instructor_role_id: true,
+      },
+    });
+
+    let created = 0;
+    let skipped = 0;
+    const groupKey = crypto.randomUUID();
+
+    for (const src of sourceSchedules) {
+      if (src.start_time == null || src.end_time == null) {
+        skipped += 1;
+        continue;
+      }
+      const srcStart = src.start_time instanceof Date ? src.start_time : new Date(src.start_time);
+      const srcEnd = src.end_time instanceof Date ? src.end_time : new Date(src.end_time);
+      const newStart = new Date(year, month, day, srcStart.getHours(), srcStart.getMinutes(), srcStart.getSeconds(), srcStart.getMilliseconds());
+      const newEnd = new Date(year, month, day, srcEnd.getHours(), srcEnd.getMinutes(), srcEnd.getSeconds(), srcEnd.getMilliseconds());
+
+      const instructorId = src.instructor_id;
+      if (instructorId == null) {
+        skipped += 1;
+        continue;
+      }
+
+      const overlapping = await prisma.course_schedule.findMany({
+        where: {
+          business_unit_id,
+          date: { gte: targetDateStart, lte: targetDateEnd },
+          instructor_id: instructorId,
+          is_deleted: false,
+          start_time: { lt: newEnd },
+          end_time: { gt: newStart },
+        },
+        select: { id: true },
+      });
+
+      if (overlapping.length > 0) {
+        skipped += 1;
+        continue;
+      }
+
+      await prisma.course_schedule.create({
+        data: {
+          business_unit_id,
+          instructor_id: instructorId,
+          time_slot_id: src.time_slot_id,
+          attribute_id: src.attribute_id,
+          date: targetDateStart,
+          start_time: newStart,
+          end_time: newEnd,
+          schedule_type: src.schedule_type,
+          instructor_role_id: src.schedule_type === schedule_type.ROLE ? src.instructor_role_id : null,
+          course_id: null,
+          customer_name: null,
+          customer_email: null,
+          customer_phone: null,
+          is_paid: false,
+          schedule_Status: schedule_Status.SCHEDULED,
+          group_identifier_key: `roaster-v1-copy-${groupKey}`,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+      created += 1;
+    }
+
+    return { created, skipped };
   }
 }

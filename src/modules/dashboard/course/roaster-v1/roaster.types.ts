@@ -25,3 +25,8 @@ export interface MoveBlockPayload {
   new_instructor_id: number;
   interval: number;
 }
+
+export interface CopyPreviousDayPayload {
+  business_unit_id: number;
+  date: string;
+}
