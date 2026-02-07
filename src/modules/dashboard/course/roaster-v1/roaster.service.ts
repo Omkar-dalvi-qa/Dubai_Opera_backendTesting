@@ -1,0 +1,227 @@
+import { prisma } from '@/config/prisma';
+import { schedule_type, schedule_Status, product_type } from '@prisma/client';
+import crypto from 'crypto';
+import { CreateSchedulePayload } from './roaster.types';
+
+function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
+  const parts = dateStr.trim().split('-');
+  if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
+    throw new Error('date must be in dd-mm-yyyy format');
+  }
+  const day = Number.parseInt(parts[0], 10);
+  const month = Number.parseInt(parts[1], 10) - 1;
+  const year = Number.parseInt(parts[2], 10);
+  if (isNaN(day) || isNaN(month) || isNaN(year)) {
+    throw new Error('date must be in dd-mm-yyyy format');
+  }
+  const startOfDay = new Date(year, month, day, 0, 0, 0, 0);
+  const endOfDay = new Date(year, month, day, 23, 59, 59, 999);
+  return { startOfDay, endOfDay };
+}
+
+function parseDdMmYyyy(dateStr: string): { year: number; month: number; day: number } {
+  const parts = dateStr.trim().split('-');
+  if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
+    throw new Error('date must be in dd-mm-yyyy format');
+  }
+  const day = Number.parseInt(parts[0], 10);
+  const month = Number.parseInt(parts[1], 10) - 1;
+  const year = Number.parseInt(parts[2], 10);
+  if (isNaN(day) || isNaN(month) || isNaN(year)) {
+    throw new Error('date must be in dd-mm-yyyy format');
+  }
+  return { year, month, day };
+}
+
+function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; seconds: number } {
+  const parts = timeStr.trim().split(':');
+  const hours = Number.parseInt(parts[0] ?? '0', 10);
+  const minutes = Number.parseInt(parts[1] ?? '0', 10);
+  const seconds = parts[2] !== undefined ? Number.parseInt(parts[2], 10) : 0;
+  if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) {
+    throw new Error(`Invalid time format: ${timeStr}. Use HH:mm or HH:mm:ss`);
+  }
+  return { hours, minutes, seconds };
+}
+
+function toScheduleDateTime(
+  year: number,
+  month: number,
+  day: number,
+  timeStr: string,
+): Date {
+  const { hours, minutes, seconds } = parseTimeToMinutes(timeStr);
+  return new Date(year, month, day, hours, minutes, seconds, 0);
+}
+
+export class RoasterService {
+  async getSchedulesByBusinessUnitAndDate(businessUnitId: number, dateStr: string) {
+    const { startOfDay, endOfDay } = parseDdMmYyyyToDateRange(dateStr);
+    const schedules = await prisma.course_schedule.findMany({
+      where: {
+        business_unit_id: businessUnitId,
+        is_deleted: false,
+        date: { gte: startOfDay, lte: endOfDay },
+      },
+      select:{
+        id: true,
+        date: true,
+        start_time: true,
+        end_time: true,
+        schedule_type: true,
+        instructor: {
+          select: { id: true, first_name: true, last_name: true },
+        },
+        course: {
+          select: { id: true, name: true },
+        },
+        instructor_role: {
+          select: { id: true, name: true },
+        },
+        customer_name: true,
+        customer_email: true,
+        customer_phone: true,
+        is_paid: true,
+        schedule_Status: true,
+        attribute: {
+          select: { id: true, value: true },
+        },
+      },
+    });
+    return schedules;
+  }
+
+  async createSchedule(payload: CreateSchedulePayload) {
+    const {
+      business_unit_id,
+      date: dateStr,
+      schedule_type: scheduleType,
+      slots,
+      instructor_role_id,
+      course_id,
+      customer_name,
+      customer_email,
+      customer_phone,
+      is_paid,
+    } = payload;
+
+    const { year, month, day } = parseDdMmYyyy(dateStr);
+    const dateOnly = new Date(year, month, day, 0, 0, 0, 0);
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: { id: business_unit_id, is_deleted: false },
+      select: { id: true },
+    });
+    if (!businessUnit) {
+      throw new Error('Business unit not found');
+    }
+
+    const instructorIds = [...new Set(slots.map((s) => s.instructor_id))];
+    const instructors = await prisma.users.findMany({
+      where: {
+        id: { in: instructorIds },
+        business_unit_id,
+        is_deleted: false,
+        is_active: true,
+        is_instructor: true,
+      },
+      select: { id: true },
+    });
+    const foundIds = new Set(instructors.map((i) => i.id));
+    const missing = instructorIds.filter((id) => !foundIds.has(id));
+    if (missing.length > 0) {
+      throw new Error(`Instructors not found or not active: ${missing.join(', ')}`);
+    }
+
+    if (scheduleType === 'ROLE') {
+      if (instructor_role_id == null || instructor_role_id === undefined) {
+        throw new Error('instructor_role_id is required for ROLE schedules');
+      }
+      const role = await prisma.business_unit_instructor_roles.findFirst({
+        where: {
+          id: instructor_role_id,
+          business_unit_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (!role) {
+        throw new Error('Instructor role not found or not active');
+      }
+    }
+
+    if (scheduleType === 'PRIVATE_SESSION') {
+      if (!customer_name?.trim()) {
+        throw new Error('customer_name is required for PRIVATE_SESSION schedules');
+      }
+      if (course_id != null) {
+        const course = await prisma.product.findFirst({
+          where: {
+            id: course_id,
+            business_unit_id,
+            product_type: product_type.COURSE,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+        if (!course) {
+          throw new Error('Course not found for the selected business unit');
+        }
+      }
+    }
+
+    const scheduleTypeEnum =
+      scheduleType === 'ROLE'
+        ? schedule_type.ROLE
+        : scheduleType === 'PRIVATE_SESSION'
+          ? schedule_type.PRIVATE_SESSION
+          : schedule_type.BREAK;
+
+    const groupKey = crypto.randomUUID();
+    const status =
+      scheduleType === 'PRIVATE_SESSION' ? schedule_Status.BOOKED : schedule_Status.SCHEDULED;
+
+    const rows = slots.map((slot) => {
+      const startDateTime = toScheduleDateTime(year, month, day, slot.start_time);
+      const endDateTime = toScheduleDateTime(year, month, day, slot.end_time);
+      const row: any = {
+        business_unit_id,
+        instructor_id: slot.instructor_id,
+        date: dateOnly,
+        start_time: startDateTime,
+        end_time: endDateTime,
+        schedule_type: scheduleTypeEnum,
+        schedule_Status: status,
+        is_deleted: false,
+        group_identifier_key: `roaster-v1-${scheduleType}-${groupKey}`,
+      };
+      if (scheduleType === 'ROLE' && instructor_role_id != null) {
+        row.instructor_role_id = instructor_role_id;
+        row.course_id = null;
+        row.customer_name = null;
+        row.customer_email = null;
+        row.customer_phone = null;
+        row.is_paid = false;
+      } else if (scheduleType === 'PRIVATE_SESSION') {
+        row.instructor_role_id = null;
+        row.course_id = course_id ?? null;
+        row.customer_name = customer_name ?? null;
+        row.customer_email = customer_email ?? null;
+        row.customer_phone = customer_phone ?? null;
+        row.is_paid = is_paid ?? false;
+      } else {
+        row.instructor_role_id = null;
+        row.course_id = null;
+        row.customer_name = null;
+        row.customer_email = null;
+        row.customer_phone = null;
+        row.is_paid = false;
+      }
+      return row;
+    });
+
+    const result = await prisma.course_schedule.createMany({ data: rows });
+    return { created: result.count };
+  }
+}
