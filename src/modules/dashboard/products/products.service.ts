@@ -561,16 +561,23 @@ export class ProductService {
           const scheduleEnd = new Date(dayStart);
           scheduleEnd.setHours(tsEnd.getHours(), tsEnd.getMinutes(), tsEnd.getSeconds(), tsEnd.getMilliseconds());
 
+          const whereClause: any = {
+            course_id: productId,
+            business_unit_id: businessUnitId,
+            time_slot_id: timeSlotId,
+            date: { gte: dayStart, lt: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000) },
+            schedule_type: 'COURSE',
+            is_deleted: false,
+          };
+          
+          if (instructorId !== null && instructorId !== undefined) {
+            whereClause.instructor_id = instructorId;
+          } else {
+            whereClause.instructor_id = null;
+          }
+          
           const existingSchedule = await tx.course_schedule.findFirst({
-            where: {
-              course_id: productId,
-              business_unit_id: businessUnitId,
-              time_slot_id: timeSlotId,
-              instructor_id: instructorId,
-              date: { gte: dayStart, lt: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000) },
-              schedule_type: 'COURSE',
-              is_deleted: false,
-            }
+            where: whereClause,
           });
 
           if (existingSchedule) {
