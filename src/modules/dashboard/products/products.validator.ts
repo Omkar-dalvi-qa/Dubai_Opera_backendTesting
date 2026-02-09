@@ -187,6 +187,9 @@ const courseSessionSchema = Joi.object({
       'string.isoDate': 'each excluded date must be a valid date string',
       'string.pattern.base': 'each excluded date must be in YYYY-MM-DD format',
     }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
 }).options({ allowUnknown: false });
 
 // const accessRuleSchema = Joi.object({
@@ -443,6 +446,9 @@ export const createProductBodySchema = Joi.object({
           'number.integer': 'price_card_id must be an integer',
           'number.positive': 'price_card_id must be positive',
           'any.required': 'price_card_id is required',
+        }),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
         }),
       }).custom((value, helpers) => {
         const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);
@@ -769,6 +775,9 @@ export const updateProductBodySchema = Joi.object({
           'number.integer': 'price_card_id must be an integer',
           'number.positive': 'price_card_id must be positive',
           'any.required': 'price_card_id is required',
+        }),
+        is_active: Joi.boolean().optional().messages({
+          'boolean.base': 'is_active must be a boolean',
         }),
       }).custom((value, helpers) => {
         const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);

@@ -1909,7 +1909,8 @@ export class BookingService {
     instructorIds: number[],
     transactionId: number,
     customerId: number,
-    dateToWeekMap: Map<string, number>
+    dateToWeekMap: Map<string, number>,
+    quantity: number = 1
   ): Promise<void> {
     const dayStart = moment(date).startOf("day");
     const dateKey = dayStart.format('YYYY-MM-DD');
@@ -2163,7 +2164,8 @@ export class BookingService {
     console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${customerId}`);
     
     try {
-      const existingMapper = await tx.course_schedule_customer_mapper.findFirst({
+      // Check how many mapper entries already exist for this schedule, transaction, and customer
+      const existingMappers = await tx.course_schedule_customer_mapper.findMany({
         where: {
           course_schedule_id: schedule.id,
           transaction_id: transactionId,
@@ -2172,22 +2174,30 @@ export class BookingService {
         },
       });
       
-      if (existingMapper) {
-        console.log(`Mapper entry already exists for schedule ${schedule.id}, transaction ${transactionId}, customer ${customerId} - skipping`);
+      const existingCount = existingMappers.length;
+      const neededCount = quantity;
+      
+      if (existingCount >= neededCount) {
+        console.log(`Mapper entries already exist (${existingCount}) for schedule ${schedule.id}, transaction ${transactionId}, customer ${customerId} - skipping`);
       } else {
-        await tx.course_schedule_customer_mapper.create({
-          data: {
-            course_schedule_id: schedule.id,
-            transaction_id: transactionId,
-            customer_id: customerId,
-            status: course_schedule_transaction_status.PENDING,
-            attribute_id: attributeIdToUse,
-            date: scheduleDate,
-            day: scheduleDayName
-          }
-        });
+        const entriesToCreate = neededCount - existingCount;
+        console.log(`Creating ${entriesToCreate} mapper entry/entries for date ${dateKey} (schedule ${schedule.id}, customer ${customerId}, quantity: ${quantity})`);
         
-        console.log(`Successfully created mapper entry for date ${dateKey} (schedule ${schedule.id}, customer ${customerId})`);
+        for (let i = 0; i < entriesToCreate; i++) {
+          await tx.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: schedule.id,
+              transaction_id: transactionId,
+              customer_id: customerId,
+              status: course_schedule_transaction_status.PENDING,
+              attribute_id: attributeIdToUse,
+              date: scheduleDate,
+              day: scheduleDayName
+            }
+          });
+        }
+        
+        console.log(`Successfully created ${entriesToCreate} mapper entry/entries for date ${dateKey} (schedule ${schedule.id}, customer ${customerId})`);
       }
     } catch (mapperError: any) {
       console.error(`Error creating mapper entry for date ${dateKey}:`, mapperError.message);
@@ -2290,14 +2300,15 @@ export class BookingService {
         instructorIds,
         transactionId,
         customerId,
-        dateToWeekMap
+        dateToWeekMap,
+        item.quantity || 1
       );
     }
   }
 
   private async createDateBasedEnrollment(
     tx: any,
-    _item: any,
+    item: any,
     product: any,
     allProductSessions: any[],
     timeSlotRangeId: number | null,
@@ -2383,7 +2394,8 @@ export class BookingService {
         instructorIds,
         transactionId,
         customerId,
-        dateToWeekMap
+        dateToWeekMap,
+        item.quantity || 1
       );
     }
   }
@@ -2503,7 +2515,8 @@ export class BookingService {
         instructorIds,
         transactionId,
         customerId,
-        dateToWeekMap
+        dateToWeekMap,
+        item.quantity || 1
       );
     }
   }

@@ -306,12 +306,51 @@ export class ProductService {
         console.log(`Product ${productId} has no business_unit_id, skipping course_schedule creation`);
       }
 
-      await tx.course_session.updateMany({
-        where: { product_id: productId },
-        data: { is_deleted: true },
+      const existingSessionIds = courseSessions
+        .map((s) => s.id)
+        .filter((id) => id !== undefined && id !== null && id > 0);
+
+      console.log('Existing session IDs from payload:', existingSessionIds);
+
+      const existingRecords = await tx.course_session.findMany({
+        where: {
+          product_id: productId,
+          is_deleted: false,
+        },
+        select: { id: true },
       });
 
+      console.log('Existing non-deleted records:', existingRecords.map((r: any) => r.id));
+
+      if (existingSessionIds.length > 0) {
+        const idsToDelete = existingRecords
+          .map((r: any) => r.id)
+          .filter((id: number) => !existingSessionIds.includes(id));
+        
+        if (idsToDelete.length > 0) {
+          console.log('Marking sessions as deleted:', idsToDelete);
+          await tx.course_session.updateMany({
+            where: {
+              product_id: productId,
+              id: { in: idsToDelete },
+              is_deleted: false,
+            },
+            data: { is_deleted: true },
+          });
+        }
+      } else if (existingRecords.length > 0) {
+        console.log('No existing IDs in payload, marking all existing as deleted');
+        await tx.course_session.updateMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+
       const sessionData: any[] = [];
+      const sessionsToUpdate: any[] = [];
 
       for (const session of courseSessions) {
         console.log('Processing session:', JSON.stringify(session, null, 2));
@@ -378,18 +417,35 @@ export class ProductService {
           session_dates: sessionDates,
           days_of_week: daysOfWeek,
           excluded_dates: excludedDates,
-          is_active: true,
+          is_active: session.is_active !== undefined ? session.is_active : true,
           is_deleted: false,
         };
 
-        console.log('Adding session record:', JSON.stringify(sessionRecord, null, 2));
-        console.log(`Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}`);
+        console.log('Session record:', JSON.stringify(sessionRecord, null, 2));
+        console.log(`Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}, is_active: ${sessionRecord.is_active}`);
         
         if (!sessionRecord.instructor_id) {
           console.warn(`WARNING: Session has no instructor_id! This will prevent course_schedule creation for this session.`);
         }
-        
-        sessionData.push(sessionRecord);
+
+        if (session.id && session.id > 0) {
+          sessionsToUpdate.push({ id: session.id, data: sessionRecord });
+        } else {
+          sessionData.push(sessionRecord);
+        }
+      }
+
+      for (const { id, data } of sessionsToUpdate) {
+        try {
+          await tx.course_session.update({
+            where: { id: Number(id) },
+            data: data,
+          });
+          console.log('Updated course session:', id);
+        } catch (updateError: any) {
+          console.error('Error updating course session:', updateError);
+          sessionData.push(data);
+        }
       }
 
       console.log(`Total sessions to create: ${sessionData.length}`);
@@ -399,17 +455,20 @@ export class ProductService {
           data: sessionData,
         });
         console.log('Course sessions created successfully:', result);
+      }
 
-        if (product.business_unit_id) {
-          await this.createCourseSchedulesFromSessions(
-            productId,
-            product.business_unit_id,
-            sessionData,
-            tx
-          );
-        }
-      } else {
-        console.log('No session data to create after processing');
+      const allSessionData = [
+        ...sessionsToUpdate.map(s => s.data),
+        ...sessionData
+      ];
+
+      if (product.business_unit_id && allSessionData.length > 0) {
+        await this.createCourseSchedulesFromSessions(
+          productId,
+          product.business_unit_id,
+          allSessionData,
+          tx
+        );
       }
     } catch (error: any) {
       console.error('Error creating course sessions:', error);
@@ -671,7 +730,7 @@ export class ProductService {
         const updateData: any = {
           product_id: productId,
           price_card_id: Number(pricing.price_card_id),
-          is_active: true,
+          is_active: pricing.is_active !== undefined ? pricing.is_active : true,
           is_deleted: false,
         };
         
@@ -741,7 +800,7 @@ export class ProductService {
             const createData: any = {
               product_id: record.product_id,
               price_card_id: record.price_card_id,
-              is_active: record.is_active,
+              is_active: record.is_active !== undefined ? record.is_active : true,
               is_deleted: record.is_deleted,
             };
             
@@ -1209,6 +1268,7 @@ export class ProductService {
               time_slots: cs.time_slot_id ?? undefined,
               attributes: cs.attribute_id ?? undefined,
               instructors: cs.instructor_id ?? undefined,
+              is_active: cs.is_active !== undefined ? cs.is_active : true,
             };
             
             if (cs.session_dates && cs.session_dates.length > 0) {
@@ -1250,6 +1310,7 @@ export class ProductService {
             session_count: cp.session_count,
             pricing_type: cp.pricing_type,
             price_card_id: cp.price_card_id,
+            is_active: cp.is_active !== undefined ? cp.is_active : true,
           }))
         : [];
     }
