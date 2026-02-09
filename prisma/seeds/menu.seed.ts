@@ -213,9 +213,35 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
         children: [
+          // {
+          //   key: '/course-scheduler',
+          //   label: 'Course Scheduler',
+          //   icon: 'Building2',
+          //   sort_order: 1,
+          //   permissions: {
+          //     is_allowed: true,
+          //     read: true,
+          //     create: true,
+          //     update: true,
+          //     delete: true,
+          //   },
+          // },
+          // {
+          //   key: '/roaster',
+          //   label: 'Roaster',
+          //   icon: 'Building2',
+          //   sort_order: 2,
+          //   permissions: {
+          //     is_allowed: true,
+          //     read: true,
+          //     create: true,
+          //     update: true,
+          //     delete: true,
+          //   },
+          // },
           {
-            key: '/course-scheduler',
-            label: 'Course Scheduler',
+            key: '/schedule-template',
+            label: 'Schedule Template',
             icon: 'Building2',
             sort_order: 1,
             permissions: {
@@ -227,21 +253,8 @@ const menuSeed: MenuGroup[] = [
             },
           },
           {
-            key: '/roaster',
-            label: 'Roaster',
-            icon: 'Building2',
-            sort_order: 2,
-            permissions: {
-              is_allowed: true,
-              read: true,
-              create: true,
-              update: true,
-              delete: true,
-            },
-          },
-          {
             key: '/roaster-v1',
-            label: 'Roaster V1',
+            label: 'Roaster',
             icon: 'Building2',
             sort_order: 2,
             permissions: {
