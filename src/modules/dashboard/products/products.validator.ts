@@ -124,6 +124,71 @@ const productImageSchema = Joi.object({
   }),
 }).options({ allowUnknown: false });
 
+const courseSessionSchema = Joi.object({
+  id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'session id must be a number',
+    'number.integer': 'session id must be an integer',
+    'number.positive': 'session id must be positive',
+  }),
+  time_slots: Joi.number().integer().positive().optional().messages({
+    'number.base': 'time_slots must be a number',
+    'number.integer': 'time_slots must be an integer',
+    'number.positive': 'time_slots must be positive',
+  }),
+  attributes: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'attributes must be a number',
+    'number.integer': 'attributes must be an integer',
+    'number.positive': 'attributes must be positive',
+  }),
+  instructors: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'instructors must be a number',
+    'number.integer': 'instructors must be an integer',
+    'number.positive': 'instructors must be positive',
+  }),
+  use_dates: Joi.boolean().optional().messages({
+    'boolean.base': 'use_dates must be a boolean',
+  }),
+  dates: Joi.array()
+    .items(
+      Joi.alternatives().try(
+        Joi.string().isoDate(),
+        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
+      )
+    )
+    .min(0)
+    .optional()
+    .messages({
+      'array.base': 'dates must be an array',
+      'string.isoDate': 'each date must be a valid date string',
+      'string.pattern.base': 'each date must be in YYYY-MM-DD format',
+    }),
+  days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .min(0)
+    .max(7)
+    .optional()
+    .messages({
+      'array.base': 'days_of_week must be an array',
+      'string.base': 'each day must be a string',
+      'any.only': 'each day must be one of: MON, TUE, WED, THU, FRI, SAT, SUN',
+      'array.max': 'days_of_week cannot have more than 7 days',
+    }),
+  excluded_dates: Joi.array()
+    .items(
+      Joi.alternatives().try(
+        Joi.string().isoDate(),
+        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
+      )
+    )
+    .min(0)
+    .optional()
+    .messages({
+      'array.base': 'excluded_dates must be an array',
+      'string.isoDate': 'each excluded date must be a valid date string',
+      'string.pattern.base': 'each excluded date must be in YYYY-MM-DD format',
+    }),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -346,6 +411,66 @@ export const createProductBodySchema = Joi.object({
       }),
     )
     .optional(),
+  // Course sessions (only when product_type is COURSE)
+  course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
+    'array.base': 'course_sessions must be an array',
+  }),
+  // Course pricing (only when product_type is COURSE)
+  course_pricing: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'id must be a number',
+          'number.integer': 'id must be an integer',
+          'number.positive': 'id must be positive',
+        }),
+        days_per_week: Joi.number().integer().min(1).max(7).allow(null).optional().messages({
+          'number.base': 'days_per_week must be a number',
+          'number.integer': 'days_per_week must be an integer',
+          'number.min': 'days_per_week must be at least 1',
+          'number.max': 'days_per_week cannot exceed 7',
+        }),
+        session_count: Joi.number().integer().min(1).allow(null).optional().messages({
+          'number.base': 'session_count must be a number',
+          'number.integer': 'session_count must be an integer',
+          'number.min': 'session_count must be at least 1',
+        }),
+        pricing_type: Joi.string().valid('WEEKLY', 'SESSION_BASED').allow(null).optional().messages({
+          'any.only': 'pricing_type must be either WEEKLY or SESSION_BASED',
+        }),
+        price_card_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'price_card_id must be a number',
+          'number.integer': 'price_card_id must be an integer',
+          'number.positive': 'price_card_id must be positive',
+          'any.required': 'price_card_id is required',
+        }),
+      }).custom((value, helpers) => {
+        const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);
+        
+        if (pricingType === 'SESSION_BASED') {
+          if (value.days_per_week !== null && value.days_per_week !== undefined) {
+            return helpers.error('any.custom', {
+              message: 'For SESSION_BASED pricing, days_per_week must be null',
+            });
+          }
+        } else if (pricingType === 'WEEKLY' || value.days_per_week) {
+          if (!value.days_per_week || value.days_per_week < 1 || value.days_per_week > 7) {
+            return helpers.error('any.custom', {
+              message: 'For WEEKLY pricing, days_per_week must be between 1 and 7',
+            });
+          }
+        }
+        
+        return value;
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'course_pricing must be an array',
+      'array.min': 'course_pricing must have at least 0 items',
+    }),
 })
   .custom((value, helpers) => {
     if (value.product_type === 'COURSE') {
@@ -612,6 +737,66 @@ export const updateProductBodySchema = Joi.object({
       }),
     )
     .optional(),
+  // Course sessions (only when product_type is COURSE)
+  course_sessions: Joi.array().items(courseSessionSchema).min(0).optional().messages({
+    'array.base': 'course_sessions must be an array',
+  }),
+  // Course pricing (only when product_type is COURSE)
+  course_pricing: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'id must be a number',
+          'number.integer': 'id must be an integer',
+          'number.positive': 'id must be positive',
+        }),
+        days_per_week: Joi.number().integer().min(1).max(7).allow(null).optional().messages({
+          'number.base': 'days_per_week must be a number',
+          'number.integer': 'days_per_week must be an integer',
+          'number.min': 'days_per_week must be at least 1',
+          'number.max': 'days_per_week cannot exceed 7',
+        }),
+        session_count: Joi.number().integer().min(1).allow(null).optional().messages({
+          'number.base': 'session_count must be a number',
+          'number.integer': 'session_count must be an integer',
+          'number.min': 'session_count must be at least 1',
+        }),
+        pricing_type: Joi.string().valid('WEEKLY', 'SESSION_BASED').allow(null).optional().messages({
+          'any.only': 'pricing_type must be either WEEKLY or SESSION_BASED',
+        }),
+        price_card_id: Joi.number().integer().positive().required().messages({
+          'number.base': 'price_card_id must be a number',
+          'number.integer': 'price_card_id must be an integer',
+          'number.positive': 'price_card_id must be positive',
+          'any.required': 'price_card_id is required',
+        }),
+      }).custom((value, helpers) => {
+        const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);
+        
+        if (pricingType === 'SESSION_BASED') {
+          if (value.days_per_week !== null && value.days_per_week !== undefined) {
+            return helpers.error('any.custom', {
+              message: 'For SESSION_BASED pricing, days_per_week must be null',
+            });
+          }
+        } else if (pricingType === 'WEEKLY' || value.days_per_week) {
+          if (!value.days_per_week || value.days_per_week < 1 || value.days_per_week > 7) {
+            return helpers.error('any.custom', {
+              message: 'For WEEKLY pricing, days_per_week must be between 1 and 7',
+            });
+          }
+        }
+        
+        return value;
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'course_pricing must be an array',
+      'array.min': 'course_pricing must have at least 0 items',
+    }),
 })
   .min(1)
   .messages({
