@@ -120,6 +120,7 @@ export class RoasterService {
       customer_name,
       customer_email,
       customer_phone,
+      customer_country_code,
       is_paid,
     } = payload;
 
@@ -220,6 +221,7 @@ export class RoasterService {
         row.customer_name = null;
         row.customer_email = null;
         row.customer_phone = null;
+        row.customer_country_code = null;
         row.is_paid = false;
       } else if (scheduleType === 'PRIVATE_SESSION') {
         row.instructor_role_id = null;
@@ -227,6 +229,7 @@ export class RoasterService {
         row.customer_name = customer_name ?? null;
         row.customer_email = customer_email ?? null;
         row.customer_phone = customer_phone ?? null;
+        row.customer_country_code = customer_country_code ?? null;
         row.is_paid = is_paid ?? false;
       } else {
         row.instructor_role_id = null;
@@ -234,6 +237,7 @@ export class RoasterService {
         row.customer_name = null;
         row.customer_email = null;
         row.customer_phone = null;
+        row.customer_country_code = null;
         row.is_paid = false;
       }
       return row;

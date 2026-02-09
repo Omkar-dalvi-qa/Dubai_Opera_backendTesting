@@ -34,6 +34,7 @@ export class RoasterController {
         customer_name: req.body.customer_name,
         customer_email: req.body.customer_email,
         customer_phone: req.body.customer_phone,
+        customer_country_code: req.body.customer_country_code,
         is_paid: req.body.is_paid,
       };
       const result = await roasterService.createSchedule(payload);
