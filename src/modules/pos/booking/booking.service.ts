@@ -8,59 +8,59 @@ import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from "moment";
 
-const DAY_MAP: Record<string, number> = {
-  MON: 1,
-  TUE: 2,
-  WED: 3,
-  THU: 4,
-  FRI: 5,
-  SAT: 6,
-  SUN: 7,
-};
+// const DAY_MAP: Record<string, number> = {
+//   MON: 1,
+//   TUE: 2,
+//   WED: 3,
+//   THU: 4,
+//   FRI: 5,
+//   SAT: 6,
+//   SUN: 7,
+// };
 
-const normalizeDays = (days: (string | number)[] = []) =>
-  days.map(d => (typeof d === "string" ? DAY_MAP[d.toUpperCase()] : d)).filter(d => d !== undefined) as number[];
+// const normalizeDays = (days: (string | number)[] = []) =>
+//   days.map(d => (typeof d === "string" ? DAY_MAP[d.toUpperCase()] : d)).filter(d => d !== undefined) as number[];
 
-const format = (m: moment.Moment) => m.format("DD-MM-YYYY");
+// const format = (m: moment.Moment) => m.format("DD-MM-YYYY");
 
-const generateFixedDates = (
-  start_date: string,
-  end_date: string,
-  allowedDays: number[]
-) => {
-  const dates: string[] = [];
-  const current = moment(start_date).startOf("day");
-  const end = moment(end_date).startOf("day");
+// const generateFixedDates = (
+//   start_date: string,
+//   end_date: string,
+//   allowedDays: number[]
+// ) => {
+//   const dates: string[] = [];
+//   const current = moment(start_date).startOf("day");
+//   const end = moment(end_date).startOf("day");
 
-  while (current.isSameOrBefore(end)) {
-    if (allowedDays.includes(current.isoWeekday())) {
-      dates.push(format(current));
-    }
-    current.add(1, "day");
-  }
+//   while (current.isSameOrBefore(end)) {
+//     if (allowedDays.includes(current.isoWeekday())) {
+//       dates.push(format(current));
+//     }
+//     current.add(1, "day");
+//   }
 
-  return dates;
-};
+//   return dates;
+// };
 
-const generateFlexibleDates = (
-  start_date: string,
-  total_days: number,
-  allowedDays: number[]
-) => {
-  const dates: string[] = [];
-  const current = moment(start_date).startOf("day");
-  let sessionCount = 0;
+// const generateFlexibleDates = (
+//   start_date: string,
+//   total_days: number,
+//   allowedDays: number[]
+// ) => {
+//   const dates: string[] = [];
+//   const current = moment(start_date).startOf("day");
+//   let sessionCount = 0;
 
-  while (sessionCount < total_days) {
-    if (allowedDays.includes(current.isoWeekday())) {
-      dates.push(format(current));
-      sessionCount++;
-    }
-    current.add(1, "day");
-  }
+//   while (sessionCount < total_days) {
+//     if (allowedDays.includes(current.isoWeekday())) {
+//       dates.push(format(current));
+//       sessionCount++;
+//     }
+//     current.add(1, "day");
+//   }
 
-  return dates;
-};
+//   return dates;
+// };
 
 
 const getLeafVenue = (
@@ -218,86 +218,86 @@ const getPriceFromPriceCard = async (
 };
 
 export class BookingService {
-  private calculateSessionDates(
-    startDate: Date,
-    selectedDays: string[],
-    sessionCount: number,
-    excludedDates: Date[] = []
-  ): Date[] {
-    const dates: Date[] = [];
-    const dayMap: { [key: string]: number } = {
-      MON: 1,
-      TUE: 2,
-      WED: 3,
-      THU: 4,
-      FRI: 5,
-      SAT: 6,
-      SUN: 0,
-    };
+  // private calculateSessionDates(
+  //   startDate: Date,
+  //   selectedDays: string[],
+  //   sessionCount: number,
+  //   excludedDates: Date[] = []
+  // ): Date[] {
+  //   const dates: Date[] = [];
+  //   const dayMap: { [key: string]: number } = {
+  //     MON: 1,
+  //     TUE: 2,
+  //     WED: 3,
+  //     THU: 4,
+  //     FRI: 5,
+  //     SAT: 6,
+  //     SUN: 0,
+  //   };
 
-    if (selectedDays.length === 0) {
-      console.log('No days selected for session calculation');
-      return dates;
-    }
+  //   if (selectedDays.length === 0) {
+  //     console.log('No days selected for session calculation');
+  //     return dates;
+  //   }
 
-    const sessionsPerDay = Math.floor(sessionCount / selectedDays.length);
-    const remainder = sessionCount % selectedDays.length;
+  //   const sessionsPerDay = Math.floor(sessionCount / selectedDays.length);
+  //   const remainder = sessionCount % selectedDays.length;
     
-    const daySessionCounts: { [key: string]: number } = {};
-    selectedDays.forEach((day, index) => {
-      daySessionCounts[day] = sessionsPerDay + (index < remainder ? 1 : 0);
-    });
+  //   const daySessionCounts: { [key: string]: number } = {};
+  //   selectedDays.forEach((day, index) => {
+  //     daySessionCounts[day] = sessionsPerDay + (index < remainder ? 1 : 0);
+  //   });
 
-    console.log(`Distributing ${sessionCount} sessions across ${selectedDays.length} days:`, daySessionCounts);
+  //   console.log(`Distributing ${sessionCount} sessions across ${selectedDays.length} days:`, daySessionCounts);
 
-    let currentDate = new Date(startDate);
-    currentDate.setHours(0, 0, 0, 0);
+  //   let currentDate = new Date(startDate);
+  //   currentDate.setHours(0, 0, 0, 0);
     
-    const daySessionsFound: { [key: string]: number } = {};
-    selectedDays.forEach(day => {
-      daySessionsFound[day] = 0;
-    });
+  //   const daySessionsFound: { [key: string]: number } = {};
+  //   selectedDays.forEach(day => {
+  //     daySessionsFound[day] = 0;
+  //   });
     
-    const maxIterations = 365 * 2;
-    let iterations = 0;
+  //   const maxIterations = 365 * 2;
+  //   let iterations = 0;
 
-    while (dates.length < sessionCount && iterations < maxIterations) {
-      const dayOfWeek = currentDate.getDay();
-      const dayName = Object.keys(dayMap).find(
-        key => dayMap[key] === dayOfWeek
-      );
+  //   while (dates.length < sessionCount && iterations < maxIterations) {
+  //     const dayOfWeek = currentDate.getDay();
+  //     const dayName = Object.keys(dayMap).find(
+  //       key => dayMap[key] === dayOfWeek
+  //     );
 
-      if (dayName && selectedDays.includes(dayName)) {
-        const requiredCount = daySessionCounts[dayName] || 0;
-        const foundCount = daySessionsFound[dayName] || 0;
+  //     if (dayName && selectedDays.includes(dayName)) {
+  //       const requiredCount = daySessionCounts[dayName] || 0;
+  //       const foundCount = daySessionsFound[dayName] || 0;
         
-        if (foundCount < requiredCount) {
-          const dateStr = currentDate.toISOString().split('T')[0];
-          const isExcluded = excludedDates.some(ex => {
-            const exStr = ex.toISOString().split('T')[0];
-            return exStr === dateStr;
-          });
+  //       if (foundCount < requiredCount) {
+  //         const dateStr = currentDate.toISOString().split('T')[0];
+  //         const isExcluded = excludedDates.some(ex => {
+  //           const exStr = ex.toISOString().split('T')[0];
+  //           return exStr === dateStr;
+  //         });
 
-          if (!isExcluded) {
-            const isDuplicate = dates.some(d => d.toISOString().split('T')[0] === dateStr);
-            if (!isDuplicate) {
-              dates.push(new Date(currentDate));
-              daySessionsFound[dayName] = foundCount + 1;
-            }
-          }
-        }
-      }
+  //         if (!isExcluded) {
+  //           const isDuplicate = dates.some(d => d.toISOString().split('T')[0] === dateStr);
+  //           if (!isDuplicate) {
+  //             dates.push(new Date(currentDate));
+  //             daySessionsFound[dayName] = foundCount + 1;
+  //           }
+  //         }
+  //       }
+  //     }
 
-      currentDate.setDate(currentDate.getDate() + 1);
-      iterations++;
-    }
+  //     currentDate.setDate(currentDate.getDate() + 1);
+  //     iterations++;
+  //   }
 
-    if (dates.length < sessionCount) {
-      console.warn(`Warning: Only found ${dates.length} sessions out of ${sessionCount} requested. Reached max iterations or date range limit.`);
-    }
+  //   if (dates.length < sessionCount) {
+  //     console.warn(`Warning: Only found ${dates.length} sessions out of ${sessionCount} requested. Reached max iterations or date range limit.`);
+  //   }
 
-    return dates.sort((a, b) => a.getTime() - b.getTime());
-  }
+  //   return dates.sort((a, b) => a.getTime() - b.getTime());
+  // }
 
   //DON'T REMOVE THIS COMMENTED CODE - FOR REFERENCE ONLY
   // async upsertReservation(
@@ -1011,30 +1011,7 @@ export class BookingService {
                 venue = priceResult.venue;
                 is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
               } else {
-                const productTimeSlot = await tx.product_time_slot.findFirst({
-                  where: {
-                    product_id: item.product_id,
-                    is_deleted: false,
-                    is_active: true,
-                  },
-                  select: {
-                    price_card_id: true,
-                  },
-                });
-
-                if (productTimeSlot?.price_card_id) {
-                  const priceResult = await getPriceFromPriceCard(
-                    productTimeSlot.price_card_id,
-                    item.product_id,
-                    item.ticket_class.id,
-                    item.ticket_type.id,
-                  );
-                  unit_price = priceResult.unit_price;
-                  venue = priceResult.venue;
-                  is_tax_inclusive = priceResult.is_tax_inclusive;
-                } else {
-                  unit_price = null;
-                }
+                unit_price = null;
               }
             } else {
               if (item.base_price_card_id) {
@@ -2161,9 +2138,11 @@ export class BookingService {
             const dayOfWeek = this.getDayOfWeek(dateObj);
             if (selectedDaysForSessions.includes(dayOfWeek)) {
               const dateKey = dateObj.toISOString().split('T')[0];
-              if (!allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+              if (dateKey && !allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
                 allIncludedDates.push(dateObj);
-                dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                if (session.time_slot_id) {
+                  dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                }
                 console.log(`  - Found date ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
               }
             }
@@ -2187,6 +2166,8 @@ export class BookingService {
 
     for (const sessionDate of sessionDates) {
       const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+      
       const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
       
       if (!dateTimeSlotId) {
@@ -2212,7 +2193,7 @@ export class BookingService {
 
   private async createDateBasedEnrollment(
     tx: any,
-    item: any,
+    _item: any,
     product: any,
     allProductSessions: any[],
     timeSlotRangeId: number | null,
@@ -2245,6 +2226,8 @@ export class BookingService {
           const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
           if (!isNaN(dateObj.getTime())) {
             const dateKey = dateObj.toISOString().split('T')[0];
+            if (!dateKey) continue;
+            
             const existingDate = selectedSessionDates.find(d => d.toISOString().split('T')[0] === dateKey);
             if (!existingDate) {
               selectedSessionDates.push(dateObj);
@@ -2276,6 +2259,8 @@ export class BookingService {
 
     for (const sessionDate of selectedSessionDates) {
       const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+      
       const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
       
       if (!dateTimeSlotId) {
@@ -2367,7 +2352,7 @@ export class BookingService {
             
             if (dayOfWeek === selectedDay) {
               const dateKey = dateObj.toISOString().split('T')[0];
-              if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+              if (dateKey && !selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
                 selectedSessionDates.push(dateObj);
                 if (session.time_slot_id) {
                   dateToTimeSlotMap.set(dateKey, session.time_slot_id);
@@ -2394,6 +2379,8 @@ export class BookingService {
 
     for (const sessionDate of selectedSessionDates) {
       const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+      
       const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
       
       if (!dateTimeSlotId) {

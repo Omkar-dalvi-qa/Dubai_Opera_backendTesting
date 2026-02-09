@@ -122,7 +122,7 @@ export class RoasterService {
       return {
         course_schedule_id: schedule.id,
         date: moment(schedule.date).format('YYYY-MM-DD'),
-        timeSlotId: schedule.time_slot_id,
+        timeSlotId: schedule.time_slot_id ?? 0,
         instructor: schedule.instructor ? {
           id: schedule.instructor.id,
           name: `${schedule.instructor.first_name} ${schedule.instructor.last_name}`,
