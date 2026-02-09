@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ScheduleTemplateController } from './schedule-template.controller';
 import { validateRequest } from '@/middleware/validateRequest';
-import { createScheduleTemplateSchema, getScheduleTemplatesQuerySchema, moveTemplateBlockSchema } from './schedule-template.validator';
+import { createScheduleTemplateSchema, getScheduleTemplatesQuerySchema, moveTemplateBlockSchema, deleteScheduleTemplateParamsSchema } from './schedule-template.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const scheduleTemplateController = new ScheduleTemplateController();
@@ -27,6 +27,13 @@ router.patch(
   verifyUserToken,
   validateRequest({ body: moveTemplateBlockSchema }),
   scheduleTemplateController.moveBlock.bind(scheduleTemplateController),
+);
+
+router.delete(
+  '/:id',
+  verifyUserToken,
+  validateRequest({ params: deleteScheduleTemplateParamsSchema }),
+  scheduleTemplateController.deleteTemplate.bind(scheduleTemplateController),
 );
 
 export default router;

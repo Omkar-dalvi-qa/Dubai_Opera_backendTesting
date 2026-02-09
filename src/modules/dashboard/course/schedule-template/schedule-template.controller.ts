@@ -2,6 +2,8 @@ import { Response, NextFunction } from 'express';
 import { ScheduleTemplateService } from './schedule-template.service';
 import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload } from './schedule-template.types';
 
+type DeleteTemplateParams = { id: string };
+
 const scheduleTemplateService = new ScheduleTemplateService();
 
 export class ScheduleTemplateController {
@@ -74,6 +76,20 @@ export class ScheduleTemplateController {
         error?.message === 'Move would overlap with an existing block for this instructor'
       ) {
         res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async deleteTemplate(req: any, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const id = Number((req.params as DeleteTemplateParams).id);
+      await scheduleTemplateService.deleteTemplate(id);
+      res.success(undefined, 'Template deleted successfully');
+    } catch (error: any) {
+      if (error?.message === 'Template not found') {
+        res.status(404).json({ success: false, message: error.message });
         return;
       }
       next(error);

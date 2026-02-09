@@ -80,3 +80,9 @@ export const moveTemplateBlockSchema = Joi.object({
     'any.required': 'interval is required (duration in minutes)',
   }),
 }).options({ abortEarly: false });
+
+export const deleteScheduleTemplateParamsSchema = Joi.object({
+  id: numberSchema.required().messages({
+    'any.required': 'id is required',
+  }),
+}).options({ abortEarly: false });

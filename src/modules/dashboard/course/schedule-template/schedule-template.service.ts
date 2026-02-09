@@ -187,4 +187,18 @@ export class ScheduleTemplateService {
 
     return { id: old_block_id };
   }
+
+  async deleteTemplate(id: number): Promise<void> {
+    const template = await prisma.schedule_template.findFirst({
+      where: { id, is_deleted: false },
+      select: { id: true },
+    });
+    if (!template) {
+      throw new Error('Template not found');
+    }
+    await prisma.schedule_template.update({
+      where: { id },
+      data: { is_deleted: true },
+    });
+  }
 }
