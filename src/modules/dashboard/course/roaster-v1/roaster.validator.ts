@@ -85,6 +85,11 @@ export const createScheduleSchema = Joi.object({
     then: Joi.string().optional().allow('', null),
     otherwise: Joi.optional(),
   }),
+  customer_country_code: Joi.when('schedule_type', {
+    is: 'PRIVATE_SESSION',
+    then: Joi.string().optional().allow('', null),
+    otherwise: Joi.optional(),
+  }),
   is_paid: Joi.when('schedule_type', {
     is: 'PRIVATE_SESSION',
     then: Joi.boolean().default(false),

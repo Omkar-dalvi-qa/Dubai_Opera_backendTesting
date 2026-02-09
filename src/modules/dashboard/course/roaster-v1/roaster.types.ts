@@ -16,6 +16,7 @@ export interface CreateSchedulePayload {
   customer_name?: string;
   customer_email?: string;
   customer_phone?: string;
+  customer_country_code?: string;
   is_paid?: boolean;
 }
 

@@ -1928,6 +1928,7 @@ model course_schedule {
   // type - private session
   customer_name  String?
   customer_email String?
+  customer_country_code String?
   customer_phone String?
   is_paid        Boolean @default(false)
 
