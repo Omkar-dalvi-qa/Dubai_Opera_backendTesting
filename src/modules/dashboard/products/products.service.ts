@@ -561,39 +561,6 @@ export class ProductService {
           const scheduleEnd = new Date(dayStart);
           scheduleEnd.setHours(tsEnd.getHours(), tsEnd.getMinutes(), tsEnd.getSeconds(), tsEnd.getMilliseconds());
 
-          const dayEnd = new Date(dayStart);
-          dayEnd.setHours(23, 59, 59, 999);
-          
-          let existingSchedule = null;
-          try {
-            const whereClause: any = {
-              course_id: productId,
-              business_unit_id: businessUnitId,
-              time_slot_id: timeSlotId,
-              date: {
-                gte: dayStart,
-                lte: dayEnd,
-              },
-              schedule_type: 'COURSE',
-            };
-            
-            if (instructorId !== null && instructorId !== undefined) {
-              whereClause.instructor_id = instructorId;
-            }
-            
-            existingSchedule = await tx.course_schedule.findFirst({
-              where: whereClause,
-            });
-          } catch (queryError: any) {
-            console.error('Error checking for existing schedule:', queryError);
-            console.log('Continuing with schedule creation despite query error');
-          }
-          
-          if (existingSchedule) {
-            console.log(`Schedule already exists for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId} - skipping duplicate`);
-            continue;
-          }
-
           console.log(`Creating schedule for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId}, attribute ${session.attribute_id || 'null'}`);
           scheduleData.push({
             business_unit_id: businessUnitId,
