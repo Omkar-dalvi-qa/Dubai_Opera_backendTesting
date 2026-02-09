@@ -339,8 +339,14 @@ export class RoasterService {
         end_time: true,
         schedule_type: true,
         instructor_role_id: true,
+        used_dates: true,
       },
     });
+
+    const alreadyUsed = templates.some((t) => (t.used_dates ?? []).includes(day));
+    if (alreadyUsed) {
+      return { created: 0, skipped: templates.length };
+    }
 
     let created = 0;
     let skipped = 0;
@@ -401,6 +407,13 @@ export class RoasterService {
           is_deleted: false,
         },
       });
+      const existingUsed = src.used_dates ?? [];
+      if (!existingUsed.includes(day)) {
+        await prisma.schedule_template.update({
+          where: { id: src.id },
+          data: { used_dates: [...existingUsed, day] },
+        });
+      }
       created += 1;
     }
 
