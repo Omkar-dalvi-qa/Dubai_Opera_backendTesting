@@ -1943,6 +1943,7 @@ export class BookingService {
       console.log(`WARNING: No attribute assigned for date ${dateKey} - will use null`);
     }
 
+    // First, try to find an existing SCHEDULED entry to update
     let schedule = await tx.course_schedule.findFirst({
       where: {
         course_id: product.id,
@@ -1950,13 +1951,115 @@ export class BookingService {
         time_slot_id: dateTimeSlotId,
         date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
         schedule_type: schedule_type.COURSE,
+        schedule_Status: schedule_Status.SCHEDULED,
         is_deleted: false,
         is_active: true,
         ...(attributeIdToUse !== null ? { attribute_id: attributeIdToUse } : { attribute_id: null })
       }
     });
 
-    if (!schedule) {
+    if (schedule) {
+      // Update existing SCHEDULED entry to BOOKED
+      console.log(`Updating existing SCHEDULED schedule ${schedule.id} to BOOKED for date ${dateKey}`);
+      
+      let chosenInstructor: number | null = schedule.instructor_id;
+
+      // If no instructor assigned, try to assign one
+      if (!chosenInstructor && instructorIds.length > 0) {
+        const instructors = await tx.users.findMany({
+          where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+          select: { id: true, shift_start_time: true, shift_end_time: true }
+        });
+
+        if (instructors.length > 0) {
+          const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+          const shiftValid = instructors.filter((inst: any) => {
+            if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+            const shiftStart = moment(inst.shift_start_time);
+            const shiftEnd = moment(inst.shift_end_time);
+
+            const scheduleStartMin = toMinutes(scheduleStart);
+            const scheduleEndMin = toMinutes(scheduleEnd);
+
+            const shiftStartMin = toMinutes(shiftStart);
+            const shiftEndMin = toMinutes(shiftEnd);
+
+            if (shiftStartMin <= shiftEndMin) {
+              return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+            }
+
+            return (
+              scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+            );
+          });
+
+          const busy = shiftValid.length > 0
+            ? await tx.course_schedule.findMany({
+                where: {
+                  instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                  date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                  is_deleted: false,
+                  is_active: true,
+                  time_slot_id: dateTimeSlotId,
+                  id: { not: schedule.id } // Exclude current schedule
+                },
+                select: { instructor_id: true }
+              })
+            : [];
+
+          const busySet = new Set(busy.map((b: any) => b.instructor_id));
+          const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+          if (available && available.length) {
+            const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+            if (!rotation) {
+              chosenInstructor = available[0]?.id ?? null;
+            } else {
+              const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+              chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+            }
+
+            if (chosenInstructor) {
+              await tx.instructor_rotation.upsert({
+                where: { course_id: product.id },
+                update: { last_instructor_id: chosenInstructor },
+                create: { course_id: product.id, last_instructor_id: chosenInstructor }
+              });
+            }
+          }
+        }
+      }
+
+      schedule = await tx.course_schedule.update({
+        where: { id: schedule.id },
+        data: {
+          schedule_Status: schedule_Status.BOOKED,
+          ...(chosenInstructor !== null && chosenInstructor !== schedule.instructor_id ? { instructor_id: chosenInstructor } : {}),
+          ...(attributeIdToUse !== null && attributeIdToUse !== schedule.attribute_id ? { attribute_id: attributeIdToUse } : {})
+        }
+      });
+      
+      console.log(`Successfully updated schedule ${schedule.id} from SCHEDULED to BOOKED`);
+    } else {
+      // No SCHEDULED entry found, check if there's already a BOOKED entry
+      schedule = await tx.course_schedule.findFirst({
+        where: {
+          course_id: product.id,
+          business_unit_id: product.business_unit_id!,
+          time_slot_id: dateTimeSlotId,
+          date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+          schedule_type: schedule_type.COURSE,
+          schedule_Status: schedule_Status.BOOKED,
+          is_deleted: false,
+          is_active: true,
+          ...(attributeIdToUse !== null ? { attribute_id: attributeIdToUse } : { attribute_id: null })
+        }
+      });
+
+      if (!schedule) {
       let chosenInstructor: number | null = null;
 
       if (instructorIds.length > 0) {
@@ -2034,18 +2137,19 @@ export class BookingService {
         console.log(`No instructors assigned to course ${product.id} - creating schedule without instructor`);
       }
 
-      schedule = await tx.course_schedule.create({
-        data: {
-          course_id: product.id,
-          business_unit_id: product.business_unit_id!,
-          time_slot_id: dateTimeSlotId,
-          date: dayStart.toDate(),
-          schedule_type: schedule_type.COURSE,
-          schedule_Status: schedule_Status.BOOKED,
-          instructor_id: chosenInstructor,
-          attribute_id: attributeIdToUse
-        }
-      });
+        schedule = await tx.course_schedule.create({
+          data: {
+            course_id: product.id,
+            business_unit_id: product.business_unit_id!,
+            time_slot_id: dateTimeSlotId,
+            date: dayStart.toDate(),
+            schedule_type: schedule_type.COURSE,
+            schedule_Status: schedule_Status.BOOKED,
+            instructor_id: chosenInstructor,
+            attribute_id: attributeIdToUse
+          }
+        });
+      }
     }
 
     const scheduleDate = schedule.date;
