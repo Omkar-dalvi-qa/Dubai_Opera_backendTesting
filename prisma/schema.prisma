@@ -1869,6 +1869,8 @@ model schedule_template {
   start_time DateTime
   end_time   DateTime
 
+  used_dates Int[]
+
   schedule_type schedule_type
 
   is_active  Boolean  @default(true)

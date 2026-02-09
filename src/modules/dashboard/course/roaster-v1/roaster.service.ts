@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type, schedule_Status, product_type } from '@prisma/client';
 import crypto from 'crypto';
-import { CreateSchedulePayload, MoveBlockPayload, CopyPreviousDayPayload } from './roaster.types';
+import { CreateSchedulePayload, MoveBlockPayload, CopyTemplateToDatePayload } from './roaster.types';
 
 function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
   const parts = dateStr.trim().split('-');
@@ -309,19 +309,11 @@ export class RoasterService {
     return { id: old_block_id };
   }
 
-  async copyPreviousDayToDate(payload: CopyPreviousDayPayload): Promise<{ created: number; skipped: number }> {
+  async copyTemplateToDate(payload: CopyTemplateToDatePayload): Promise<{ created: number; skipped: number }> {
     const { business_unit_id, date: dateStr } = payload;
     const { year, month, day } = parseDdMmYyyy(dateStr);
     const targetDateStart = new Date(year, month, day, 0, 0, 0, 0);
     const targetDateEnd = new Date(year, month, day, 23, 59, 59, 999);
-
-    const prevDay = new Date(year, month, day);
-    prevDay.setDate(prevDay.getDate() - 1);
-    const py = prevDay.getFullYear();
-    const pm = prevDay.getMonth();
-    const pd = prevDay.getDate();
-    const sourceDateStart = new Date(py, pm, pd, 0, 0, 0, 0);
-    const sourceDateEnd = new Date(py, pm, pd, 23, 59, 59, 999);
 
     const businessUnit = await prisma.business_unit.findFirst({
       where: { id: business_unit_id, is_deleted: false },
@@ -331,18 +323,18 @@ export class RoasterService {
       throw new Error('Business unit not found');
     }
 
-    const sourceSchedules = await prisma.course_schedule.findMany({
+    const templateMonth = month + 1;
+    const templates = await prisma.schedule_template.findMany({
       where: {
         business_unit_id,
+        month: templateMonth,
+        year,
         is_deleted: false,
         schedule_type: { in: [schedule_type.BREAK, schedule_type.ROLE] },
-        date: { gte: sourceDateStart, lte: sourceDateEnd },
       },
       select: {
         id: true,
         instructor_id: true,
-        time_slot_id: true,
-        attribute_id: true,
         start_time: true,
         end_time: true,
         schedule_type: true,
@@ -354,7 +346,7 @@ export class RoasterService {
     let skipped = 0;
     const groupKey = crypto.randomUUID();
 
-    for (const src of sourceSchedules) {
+    for (const src of templates) {
       if (src.start_time == null || src.end_time == null) {
         skipped += 1;
         continue;
@@ -391,8 +383,8 @@ export class RoasterService {
         data: {
           business_unit_id,
           instructor_id: instructorId,
-          time_slot_id: src.time_slot_id,
-          attribute_id: src.attribute_id,
+          time_slot_id: null,
+          attribute_id: null,
           date: targetDateStart,
           start_time: newStart,
           end_time: newEnd,

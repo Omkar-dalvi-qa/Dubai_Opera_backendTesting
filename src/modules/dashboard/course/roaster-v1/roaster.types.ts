@@ -26,7 +26,7 @@ export interface MoveBlockPayload {
   interval: number;
 }
 
-export interface CopyPreviousDayPayload {
+export interface CopyTemplateToDatePayload {
   business_unit_id: number;
   date: string;
 }

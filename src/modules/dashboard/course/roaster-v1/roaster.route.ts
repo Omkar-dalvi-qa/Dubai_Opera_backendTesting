@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { RoasterController } from './roaster.controller';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getSchedulesQuerySchema, createScheduleSchema, deleteScheduleParamsSchema, moveBlockSchema, copyPreviousDaySchema } from './roaster.validator';
+import { getSchedulesQuerySchema, createScheduleSchema, deleteScheduleParamsSchema, moveBlockSchema, copyTemplateToDateSchema } from './roaster.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const roasterController = new RoasterController();
@@ -37,10 +37,10 @@ router.patch(
 );
 
 router.post(
-  '/copy-previous-day',
+  '/copy-from-template',
   verifyUserToken,
-  validateRequest({ body: copyPreviousDaySchema }),
-  roasterController.copyPreviousDay.bind(roasterController),
+  validateRequest({ body: copyTemplateToDateSchema }),
+  roasterController.copyTemplateToDate.bind(roasterController),
 );
 
 export default router;

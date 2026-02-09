@@ -113,7 +113,7 @@ export const moveBlockSchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
-export const copyPreviousDaySchema = Joi.object({
+export const copyTemplateToDateSchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
     'any.required': 'business_unit_id is required',
   }),

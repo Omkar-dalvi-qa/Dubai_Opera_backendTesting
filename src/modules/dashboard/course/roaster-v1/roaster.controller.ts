@@ -1,6 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { RoasterService } from './roaster.service';
-import { CreateSchedulePayload, MoveBlockPayload, CopyPreviousDayPayload } from './roaster.types';
+import { CreateSchedulePayload, MoveBlockPayload, CopyTemplateToDatePayload } from './roaster.types';
 
 const roasterService = new RoasterService();
 
@@ -88,14 +88,14 @@ export class RoasterController {
     }
   }
 
-  async copyPreviousDay(req: any, res: Response, next: NextFunction): Promise<void> {
+  async copyTemplateToDate(req: any, res: Response, next: NextFunction): Promise<void> {
     try {
-      const payload: CopyPreviousDayPayload = {
+      const payload: CopyTemplateToDatePayload = {
         business_unit_id: Number(req.body.business_unit_id),
         date: req.body.date,
       };
-      const result = await roasterService.copyPreviousDayToDate(payload);
-      res.success(result, 'Previous day copied successfully');
+      const result = await roasterService.copyTemplateToDate(payload);
+      res.success(result, 'Schedule template copied to date successfully');
     } catch (error: any) {
       if (error?.message === 'Business unit not found') {
         res.status(404).json({ success: false, message: error.message });
