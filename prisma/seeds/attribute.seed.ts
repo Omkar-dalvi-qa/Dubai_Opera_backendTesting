@@ -64,6 +64,16 @@ const attributes = [
       { value: 'Weather Dependent', sort_order: 3 },
     ],
   },
+  {
+    name: 'Course Sessions',
+    values: [
+      { value: 'Foundation 1', sort_order: 1 },
+      { value: 'Foundation 2', sort_order: 2 },
+      { value: 'Foundation 3', sort_order: 3 },
+      { value: 'Foundation 4', sort_order: 4 },
+      { value: 'Foundation 5', sort_order: 5 },
+    ],
+  },
 ];
 export async function seedAttributes() {
   console.log('🏷️  Seeding Attributes...');
