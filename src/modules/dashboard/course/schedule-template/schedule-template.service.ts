@@ -18,6 +18,45 @@ function toTemplateDateTime(year: number, month: number, timeStr: string): Date 
   return new Date(year, month - 1, 1, hours, minutes, seconds, 0);
 }
 
+function dayKey(d: Date): number {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x.getTime();
+}
+
+function isNextDay(a: Date, b: Date): boolean {
+  const dayMs = 24 * 60 * 60 * 1000;
+  return dayKey(b) - dayKey(a) === dayMs;
+}
+
+function collapseConsecutiveDates(dates: Date[]): { start_date: Date; end_date: Date }[] {
+  if (dates.length === 0) return [];
+  const sorted = [...dates].sort((a, b) => dayKey(a) - dayKey(b));
+  const ranges: { start_date: Date; end_date: Date }[] = [];
+  const first = sorted[0]!;
+  let start = new Date(first);
+  start.setHours(0, 0, 0, 0);
+  let end = new Date(first);
+  end.setHours(23, 59, 59, 999);
+  for (let i = 1; i < sorted.length; i++) {
+    const d = sorted[i]!;
+    const dStart = new Date(d);
+    dStart.setHours(0, 0, 0, 0);
+    if (isNextDay(end, dStart)) {
+      end = new Date(d);
+      end.setHours(23, 59, 59, 999);
+    } else {
+      ranges.push({ start_date: start, end_date: end });
+      start = new Date(d);
+      start.setHours(0, 0, 0, 0);
+      end = new Date(d);
+      end.setHours(23, 59, 59, 999);
+    }
+  }
+  ranges.push({ start_date: start, end_date: end });
+  return ranges;
+}
+
 export class ScheduleTemplateService {
   async createScheduleTemplate(payload: CreateScheduleTemplatePayload): Promise<{ created: number }> {
     const { business_unit_id, month, year, slots } = payload;
@@ -129,7 +168,7 @@ export class ScheduleTemplateService {
 
     const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
     const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
-    const courseSchedules = await prisma.course_schedule.findMany({
+    const courseSchedulesRaw = await prisma.course_schedule.findMany({
       where: {
         business_unit_id: businessUnitId,
         date: { gte: startOfMonth, lte: endOfMonth },
@@ -144,6 +183,7 @@ export class ScheduleTemplateService {
         schedule_type: true,
         course_id: true,
         instructor_id: true,
+        group_identifier_key: true,
         instructor: {
           select: { id: true, first_name: true, last_name: true },
         },
@@ -155,6 +195,64 @@ export class ScheduleTemplateService {
         schedule_Status: true,
       },
     });
+
+    const groupKey = (row: typeof courseSchedulesRaw[0]) =>
+      row.instructor_id != null && row.group_identifier_key != null
+        ? `${row.instructor_id}:${row.group_identifier_key}`
+        : `single:${row.id}`;
+
+    const grouped = new Map<
+      string,
+      {
+        instructor_id: number | null;
+        instructor: { id: number; first_name: string | null; last_name: string | null } | null;
+        start_time: Date | null;
+        end_time: Date | null;
+        schedule_type: string;
+        course_id: number | null;
+        course: { id: number; name: string } | null;
+        customer_name: string | null;
+        customer_email: string | null;
+        schedule_Status: string;
+        dates: Date[];
+      }
+    >();
+
+    for (const row of courseSchedulesRaw) {
+      const key = groupKey(row);
+      const date = row.date instanceof Date ? row.date : new Date(row.date);
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          instructor_id: row.instructor_id,
+          instructor: row.instructor,
+          start_time: row.start_time,
+          end_time: row.end_time,
+          schedule_type: row.schedule_type,
+          course_id: row.course_id,
+          course: row.course,
+          customer_name: row.customer_name,
+          customer_email: row.customer_email,
+          schedule_Status: row.schedule_Status,
+          dates: [date],
+        });
+      } else {
+        grouped.get(key)!.dates.push(date);
+      }
+    }
+
+    const courseSchedules = Array.from(grouped.values()).map((g) => ({
+      instructor_id: g.instructor_id,
+      instructor: g.instructor,
+      start_time: g.start_time,
+      end_time: g.end_time,
+      schedule_type: g.schedule_type,
+      course_id: g.course_id,
+      course: g.course,
+      customer_name: g.customer_name,
+      customer_email: g.customer_email,
+      schedule_Status: g.schedule_Status,
+      date_ranges: collapseConsecutiveDates(g.dates),
+    }));
 
     return { templates, courseSchedules };
   }

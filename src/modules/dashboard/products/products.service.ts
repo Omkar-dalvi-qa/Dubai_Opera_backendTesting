@@ -509,7 +509,10 @@ export class ProductService {
 
       const scheduleData: any[] = [];
 
+      let sessionIndex = 0;
       for (const session of sessionData) {
+        const groupIdentifierKey = `course-${productId}-${sessionIndex}`;
+        sessionIndex += 1;
         const instructorId = session.instructor_id;
         const timeSlotId = session.time_slot_id;
 
@@ -573,6 +576,7 @@ export class ProductService {
             course_id: productId,
             schedule_Status: 'SCHEDULED',
             attribute_id: session.attribute_id || null,
+            group_identifier_key: groupIdentifierKey,
             is_active: true,
             is_deleted: false,
           });
