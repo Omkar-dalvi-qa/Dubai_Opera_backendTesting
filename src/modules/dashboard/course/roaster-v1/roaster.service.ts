@@ -63,7 +63,7 @@ export class RoasterService {
         is_deleted: false,
         date: { gte: startOfDay, lte: endOfDay },
       },
-      select:{
+      select: {
         id: true,
         date: true,
         start_time: true,
@@ -280,25 +280,25 @@ export class RoasterService {
       throw new Error('Instructor not found');
     }
 
-    const dateStart = new Date(year, month, day, 0, 0, 0, 0);
-    const dateEnd = new Date(year, month, day, 23, 59, 59, 999);
+    // const dateStart = new Date(year, month, day, 0, 0, 0, 0);
+    // const dateEnd = new Date(year, month, day, 23, 59, 59, 999);
 
-    const overlapping = await prisma.course_schedule.findMany({
-      where: {
-        business_unit_id: block.business_unit_id,
-        date: { gte: dateStart, lte: dateEnd },
-        instructor_id: new_instructor_id,
-        is_deleted: false,
-        id: { not: old_block_id },
-        start_time: { lt: newEndDateTime },
-        end_time: { gt: newStartDateTime },
-      },
-      select: { id: true },
-    });
+    // const overlapping = await prisma.course_schedule.findMany({
+    //   where: {
+    //     business_unit_id: block.business_unit_id,
+    //     date: { gte: dateStart, lte: dateEnd },
+    //     instructor_id: new_instructor_id,
+    //     is_deleted: false,
+    //     id: { not: old_block_id }, 
+    //     start_time: { lt: newEndDateTime },
+    //     end_time: { gt: newStartDateTime }, 
+    //   },
+    //   select: { id: true },
+    // });
 
-    if (overlapping.length > 0) {
-      throw new Error('Overlap detected with an existing block for this instructor');
-    }
+    // if (overlapping.length > 0) {
+    //   throw new Error('Overlap detected with an existing block for this instructor');
+    // }
 
     await prisma.course_schedule.update({
       where: { id: old_block_id },
