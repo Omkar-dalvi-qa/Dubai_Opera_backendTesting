@@ -126,7 +126,37 @@ export class ScheduleTemplateService {
         },
       },
     });
-    return templates;
+
+    const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
+    const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+    const courseSchedules = await prisma.course_schedule.findMany({
+      where: {
+        business_unit_id: businessUnitId,
+        date: { gte: startOfMonth, lte: endOfMonth },
+        schedule_type: { in: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        date: true,
+        start_time: true,
+        end_time: true,
+        schedule_type: true,
+        course_id: true,
+        instructor_id: true,
+        instructor: {
+          select: { id: true, first_name: true, last_name: true },
+        },
+        course: {
+          select: { id: true, name: true },
+        },
+        customer_name: true,
+        customer_email: true,
+        schedule_Status: true,
+      },
+    });
+
+    return { templates, courseSchedules };
   }
 
   async moveBlock(payload: MoveTemplateBlockPayload): Promise<{ id: number }> {

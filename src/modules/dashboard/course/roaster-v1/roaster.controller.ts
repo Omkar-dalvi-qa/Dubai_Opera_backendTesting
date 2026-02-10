@@ -40,6 +40,7 @@ export class RoasterController {
       const result = await roasterService.createSchedule(payload);
       res.success(result, 'Schedules created successfully');
     } catch (error) {
+      console.log('error ====>', error);
       next(error);
     }
   }
