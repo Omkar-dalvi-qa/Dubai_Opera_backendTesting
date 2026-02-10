@@ -940,7 +940,11 @@ export class SchedulerService {
         last_name: true,
         shift_start_time: true,
         shift_end_time: true,
-      }
+      },
+      orderBy: {
+        first_name: 'asc',
+       
+      },
     });
 
     const transformedInstructors = instructors.map((instructor) => {
