@@ -1873,6 +1873,8 @@ model schedule_template {
 
   schedule_type schedule_type
 
+  is_copied Boolean @default(false)
+
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
@@ -1926,11 +1928,11 @@ model course_schedule {
   instructor_role    business_unit_instructor_roles? @relation(fields: [instructor_role_id], references: [id])
 
   // type - private session
-  customer_name  String?
-  customer_email String?
+  customer_name         String?
+  customer_email        String?
   customer_country_code String?
-  customer_phone String?
-  is_paid        Boolean @default(false)
+  customer_phone        String?
+  is_paid               Boolean @default(false)
 
   schedule_Status schedule_Status
 

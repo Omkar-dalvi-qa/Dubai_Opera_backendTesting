@@ -86,3 +86,17 @@ export const deleteScheduleTemplateParamsSchema = Joi.object({
     'any.required': 'id is required',
   }),
 }).options({ abortEarly: false });
+
+export const copyScheduleTemplateSchema = Joi.object({
+  business_unit_id: numberSchema.required().messages({
+    'any.required': 'business_unit_id is required',
+  }),
+  month: Joi.number().integer().min(1).max(12).required().messages({
+    'any.required': 'month is required',
+    'number.min': 'month must be 1-12',
+    'number.max': 'month must be 1-12',
+  }),
+  year: numberSchema.required().messages({
+    'any.required': 'year is required',
+  }),
+}).options({ abortEarly: false });

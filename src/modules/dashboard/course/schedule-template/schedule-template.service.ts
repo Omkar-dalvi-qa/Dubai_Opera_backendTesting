@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type } from '@prisma/client';
-import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload } from './schedule-template.types';
+import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload, CopyScheduleTemplatePayload } from './schedule-template.types';
 
 function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; seconds: number } {
   const parts = timeStr.trim().split(':');
@@ -328,5 +328,115 @@ export class ScheduleTemplateService {
       where: { id },
       data: { is_deleted: true },
     });
+  }
+
+  async copyFromPreviousMonth(payload: CopyScheduleTemplatePayload): Promise<{ created: number; skipped: boolean; message?: string }> {
+    const { business_unit_id, month, year } = payload;
+
+    // Check if target month has been copied previously (use is_copied flag)
+    const alreadyCopiedCount = await prisma.schedule_template.count({
+      where: {
+        business_unit_id,
+        month,
+        year,
+        is_deleted: false,
+        is_copied: true,
+      },
+    });
+
+    if (alreadyCopiedCount > 0) {
+      return { created: 0, skipped: true, message: 'Template already copied for this month.' };
+    }
+
+    // Find the latest previous month with data
+    const latestTemplate = await prisma.schedule_template.findFirst({
+      where: {
+        business_unit_id,
+        is_deleted: false,
+        schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
+        OR: [
+          { year: { lt: year } },
+          { year: year, month: { lt: month } },
+        ],
+      },
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
+      select: { month: true, year: true },
+    });
+
+    if (!latestTemplate) {
+      return { created: 0, skipped: true, message: 'No previous data found.' };
+    }
+
+    const { month: sourceMonth, year: sourceYear } = latestTemplate;
+
+    // Fetch source templates
+    const sourceTemplates = await prisma.schedule_template.findMany({
+      where: {
+        business_unit_id,
+        month: sourceMonth,
+        year: sourceYear,
+        is_deleted: false,
+        schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
+      },
+    });
+
+    let createdCount = 0;
+
+    for (const t of sourceTemplates) {
+      if (t.start_time == null || t.end_time == null) continue;
+
+      // Calculate new start/end times (preserve time, update date to 1st of target month)
+      const startH = t.start_time.getHours();
+      const startM = t.start_time.getMinutes();
+      const startS = t.start_time.getSeconds();
+
+      const endH = t.end_time.getHours();
+      const endM = t.end_time.getMinutes();
+      const endS = t.end_time.getSeconds();
+
+      const newStart = new Date(year, month - 1, 1, startH, startM, startS);
+      const newEnd = new Date(year, month - 1, 1, endH, endM, endS);
+
+      const instructorId = t.instructor_id;
+      if (instructorId == null) continue;
+
+      // Check overlap in target month
+      const overlapping = await prisma.schedule_template.findFirst({
+        where: {
+          business_unit_id,
+          month,
+          year,
+          instructor_id: instructorId,
+          is_deleted: false,
+          start_time: { lt: newEnd },
+          end_time: { gt: newStart },
+        },
+        select: { id: true },
+      });
+
+      if (overlapping) {
+        continue;
+      }
+
+      await prisma.schedule_template.create({
+        data: {
+          business_unit_id,
+          instructor_id: t.instructor_id,
+          instructor_role_id: t.instructor_role_id,
+          month,
+          year,
+          start_time: newStart,
+          end_time: newEnd,
+          schedule_type: t.schedule_type,
+          is_copied: true,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+
+      createdCount++;
+    }
+
+    return { created: createdCount, skipped: false };
   }
 }
