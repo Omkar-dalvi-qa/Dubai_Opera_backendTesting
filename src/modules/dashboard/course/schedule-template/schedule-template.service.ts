@@ -420,19 +420,19 @@ export class ScheduleTemplateService {
     const { business_unit_id, month, year, move_block } = payload;
 
     // Check if target month has been copied previously (use is_copied flag)
-    const alreadyCopiedCount = await prisma.schedule_template.count({
-      where: {
-        business_unit_id,
-        month,
-        year,
-        is_deleted: false,
-        is_copied: true,
-      },
-    });
+    // const alreadyCopiedCount = await prisma.schedule_template.count({
+    //   where: {
+    //     business_unit_id,
+    //     month,
+    //     year,
+    //     is_deleted: false,
+    //     is_copied: true,
+    //   },
+    // });
 
-    if (alreadyCopiedCount > 0) {
-      return { created: 0, skipped: true, message: 'Template already copied for this month.' };
-    }
+    // if (alreadyCopiedCount > 0) {
+    //   return { created: 0, skipped: true, message: 'Template already copied for this month.' };
+    // }
 
     // Find the latest previous month with data
     const latestTemplate = await prisma.schedule_template.findFirst({
@@ -520,7 +520,7 @@ export class ScheduleTemplateService {
           start_time: newStart,
           end_time: newEnd,
           schedule_type: t.schedule_type,
-          is_copied: true,
+          // is_copied: true,
           is_active: true,
           is_deleted: false,
         },

@@ -1873,7 +1873,7 @@ model schedule_template {
 
   schedule_type schedule_type
 
-  is_copied Boolean @default(false)
+  // is_copied Boolean @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
