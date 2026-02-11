@@ -6,6 +6,7 @@ import {
   getAllExpertisesQuerySchema,
   expertiseIdParamsSchema,
   updateExpertiseBodySchema,
+  deleteBulkExpertiseQuerySchema,
 } from './expertise.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateExpertiseBodySchema,
   }),
   expertiseController.updateExpertise,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkExpertiseQuerySchema,
+  }),
+  expertiseController.deleteExpertiseBulk,
 );
 
 router.delete(
