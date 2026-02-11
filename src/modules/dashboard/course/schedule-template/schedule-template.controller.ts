@@ -63,6 +63,8 @@ export class ScheduleTemplateController {
         new_start_time: req.body.new_start_time,
         new_instructor_id: Number(req.body.new_instructor_id),
         interval: Number(req.body.interval),
+        month: Number(req.body.month),
+        year: Number(req.body.year),
       };
       const result = await scheduleTemplateService.moveBlock(payload);
       res.success(result, 'Template block moved successfully');

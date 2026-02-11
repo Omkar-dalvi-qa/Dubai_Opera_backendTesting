@@ -1,6 +1,10 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type } from '@prisma/client';
-import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload, CopyScheduleTemplatePayload } from './schedule-template.types';
+import {
+  CreateScheduleTemplatePayload,
+  MoveTemplateBlockPayload,
+  CopyScheduleTemplatePayload,
+} from './schedule-template.types';
 
 function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; seconds: number } {
   const parts = timeStr.trim().split(':');
@@ -58,7 +62,9 @@ function collapseConsecutiveDates(dates: Date[]): { start_date: Date; end_date: 
 }
 
 export class ScheduleTemplateService {
-  async createScheduleTemplate(payload: CreateScheduleTemplatePayload): Promise<{ created: number }> {
+  async createScheduleTemplate(
+    payload: CreateScheduleTemplatePayload,
+  ): Promise<{ created: number }> {
     const { business_unit_id, month, year, slots } = payload;
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -69,7 +75,7 @@ export class ScheduleTemplateService {
       throw new Error('Business unit not found');
     }
 
-    const instructorIds = [...new Set(slots.map((s) => s.instructor_id))];
+    const instructorIds = [...new Set(slots.map(s => s.instructor_id))];
     const instructors = await prisma.users.findMany({
       where: {
         id: { in: instructorIds },
@@ -80,13 +86,20 @@ export class ScheduleTemplateService {
       },
       select: { id: true },
     });
-    const foundIds = new Set(instructors.map((i) => i.id));
-    const missing = instructorIds.filter((id) => !foundIds.has(id));
+    const foundIds = new Set(instructors.map(i => i.id));
+    const missing = instructorIds.filter(id => !foundIds.has(id));
     if (missing.length > 0) {
       throw new Error(`Instructors not found or not active: ${missing.join(', ')}`);
     }
 
-    const roleIds = [...new Set(slots.filter((s) => s.schedule_type === 'ROLE').map((s) => s.instructor_role_id!).filter(Boolean))];
+    const roleIds = [
+      ...new Set(
+        slots
+          .filter(s => s.schedule_type === 'ROLE')
+          .map(s => s.instructor_role_id!)
+          .filter(Boolean),
+      ),
+    ];
     for (const roleId of roleIds) {
       const role = await prisma.business_unit_instructor_roles.findFirst({
         where: {
@@ -102,7 +115,7 @@ export class ScheduleTemplateService {
       }
     }
 
-    const rows = slots.map((slot) => {
+    const rows = slots.map(slot => {
       const startDateTime = toTemplateDateTime(year, month, slot.start_time);
       const endDateTime = toTemplateDateTime(year, month, slot.end_time);
       const row: {
@@ -119,7 +132,8 @@ export class ScheduleTemplateService {
       } = {
         business_unit_id,
         instructor_id: slot.instructor_id,
-        instructor_role_id: slot.schedule_type === 'ROLE' ? (slot.instructor_role_id ?? null) : null,
+        instructor_role_id:
+          slot.schedule_type === 'ROLE' ? (slot.instructor_role_id ?? null) : null,
         month,
         year,
         start_time: startDateTime,
@@ -143,9 +157,12 @@ export class ScheduleTemplateService {
     if (!businessUnit) {
       throw new Error('Business unit not found');
     }
-    const templates = await prisma.schedule_template.findMany({
+
+    let templates = [];
+    templates = await prisma.schedule_template.findMany({
       where: {
         business_unit_id: businessUnitId,
+        schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
         month,
         year,
         is_deleted: false,
@@ -165,6 +182,45 @@ export class ScheduleTemplateService {
         },
       },
     });
+
+    if (templates.length === 0) {
+      const latestPreviousTemplate = await prisma.schedule_template.findFirst({
+        where: {
+          business_unit_id: businessUnitId,
+          is_deleted: false,
+          schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
+          OR: [{ year: { lt: year } }, { year: year, month: { lt: month } }],
+        },
+        orderBy: [{ year: 'desc' }, { month: 'desc' }],
+        select: { month: true, year: true },
+      });
+
+      if (latestPreviousTemplate) {
+        templates = await prisma.schedule_template.findMany({
+          where: {
+            business_unit_id: businessUnitId,
+            schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
+            month: latestPreviousTemplate.month,
+            year: latestPreviousTemplate.year,
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            month: true,
+            year: true,
+            start_time: true,
+            end_time: true,
+            schedule_type: true,
+            instructor: {
+              select: { id: true, first_name: true, last_name: true },
+            },
+            instructor_role: {
+              select: { id: true, name: true },
+            },
+          },
+        });
+      }
+    }
 
     const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
     const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
@@ -196,7 +252,7 @@ export class ScheduleTemplateService {
       },
     });
 
-    const groupKey = (row: typeof courseSchedulesRaw[0]) =>
+    const groupKey = (row: (typeof courseSchedulesRaw)[0]) =>
       row.instructor_id != null && row.group_identifier_key != null
         ? `${row.instructor_id}:${row.group_identifier_key}`
         : `single:${row.id}`;
@@ -240,7 +296,7 @@ export class ScheduleTemplateService {
       }
     }
 
-    const courseSchedules = Array.from(grouped.values()).map((g) => ({
+    const courseSchedules = Array.from(grouped.values()).map(g => ({
       instructor_id: g.instructor_id,
       instructor: g.instructor,
       start_time: g.start_time,
@@ -258,14 +314,42 @@ export class ScheduleTemplateService {
   }
 
   async moveBlock(payload: MoveTemplateBlockPayload): Promise<{ id: number }> {
-    const { old_block_id, new_start_time, new_instructor_id, interval } = payload;
+    const { old_block_id, new_start_time, new_instructor_id, interval, month, year } = payload;
 
     const template = await prisma.schedule_template.findFirst({
       where: { id: old_block_id, is_deleted: false },
-      select: { id: true, business_unit_id: true, month: true, year: true },
+      select: {
+        id: true,
+        business_unit_id: true,
+        month: true,
+        year: true,
+        instructor_id: true,
+        start_time: true,
+        end_time: true,
+        schedule_type: true,
+        instructor_role_id: true,
+      },
     });
+
     if (!template) {
       throw new Error('Template not found');
+    }
+
+    let oldBlock = template;
+    if (template.month !== month || template.year !== year) {
+      const newBlock = await prisma.schedule_template.create({
+        data: {
+          month,
+          year,
+          business_unit_id: template.business_unit_id,
+          instructor_id: template.instructor_id,
+          start_time: template.start_time,
+          end_time: template.end_time,
+          schedule_type: template.schedule_type,
+          instructor_role_id: template.instructor_role_id,
+        },
+      });
+      oldBlock = newBlock;
     }
 
     const newStartDateTime = toTemplateDateTime(template.year, template.month, new_start_time);
@@ -288,11 +372,11 @@ export class ScheduleTemplateService {
     const overlapping = await prisma.schedule_template.findMany({
       where: {
         business_unit_id: template.business_unit_id,
-        month: template.month,
-        year: template.year,
+        month: oldBlock.month,
+        year: oldBlock.year,
         instructor_id: new_instructor_id,
         is_deleted: false,
-        id: { not: old_block_id },
+        id: { not: oldBlock.id },
         start_time: { lt: newEndDateTime },
         end_time: { gt: newStartDateTime },
       },
@@ -304,7 +388,7 @@ export class ScheduleTemplateService {
     }
 
     await prisma.schedule_template.update({
-      where: { id: old_block_id },
+      where: { id: oldBlock.id },
       data: {
         instructor_id: new_instructor_id,
         start_time: newStartDateTime,
@@ -313,7 +397,7 @@ export class ScheduleTemplateService {
       },
     });
 
-    return { id: old_block_id };
+    return { id: oldBlock.id };
   }
 
   async deleteTemplate(id: number): Promise<void> {
@@ -330,7 +414,9 @@ export class ScheduleTemplateService {
     });
   }
 
-  async copyFromPreviousMonth(payload: CopyScheduleTemplatePayload): Promise<{ created: number; skipped: boolean; message?: string }> {
+  async copyFromPreviousMonth(
+    payload: CopyScheduleTemplatePayload,
+  ): Promise<{ created: number; skipped: boolean; message?: string }> {
     const { business_unit_id, month, year } = payload;
 
     // Check if target month has been copied previously (use is_copied flag)
@@ -354,10 +440,7 @@ export class ScheduleTemplateService {
         business_unit_id,
         is_deleted: false,
         schedule_type: { in: [schedule_type.ROLE, schedule_type.BREAK] },
-        OR: [
-          { year: { lt: year } },
-          { year: year, month: { lt: month } },
-        ],
+        OR: [{ year: { lt: year } }, { year: year, month: { lt: month } }],
       },
       orderBy: [{ year: 'desc' }, { month: 'desc' }],
       select: { month: true, year: true },

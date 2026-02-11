@@ -79,6 +79,14 @@ export const moveTemplateBlockSchema = Joi.object({
   interval: numberSchema.required().messages({
     'any.required': 'interval is required (duration in minutes)',
   }),
+  month: Joi.number().integer().min(1).max(12).required().messages({
+    'any.required': 'month is required',
+    'number.min': 'month must be 1-12',
+    'number.max': 'month must be 1-12',
+  }),
+  year: numberSchema.required().messages({
+    'any.required': 'year is required',
+  }),
 }).options({ abortEarly: false });
 
 export const deleteScheduleTemplateParamsSchema = Joi.object({
