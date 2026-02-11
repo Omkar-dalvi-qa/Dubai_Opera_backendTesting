@@ -28,4 +28,10 @@ export interface CopyScheduleTemplatePayload {
   business_unit_id: number;
   month: number;
   year: number;
+  move_block?: {
+    old_block_id: number;
+    new_start_time: string;
+    new_instructor_id: number;
+    interval: number;
+  };
 }

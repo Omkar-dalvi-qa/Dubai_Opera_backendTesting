@@ -417,7 +417,7 @@ export class ScheduleTemplateService {
   async copyFromPreviousMonth(
     payload: CopyScheduleTemplatePayload,
   ): Promise<{ created: number; skipped: boolean; message?: string }> {
-    const { business_unit_id, month, year } = payload;
+    const { business_unit_id, month, year, move_block } = payload;
 
     // Check if target month has been copied previously (use is_copied flag)
     const alreadyCopiedCount = await prisma.schedule_template.count({
@@ -466,21 +466,30 @@ export class ScheduleTemplateService {
     let createdCount = 0;
 
     for (const t of sourceTemplates) {
-      if (t.start_time == null || t.end_time == null) continue;
+      let newStart: Date;
+      let newEnd: Date;
+      let instructorId: number | null = t.instructor_id;
 
-      // Calculate new start/end times (preserve time, update date to 1st of target month)
-      const startH = t.start_time.getHours();
-      const startM = t.start_time.getMinutes();
-      const startS = t.start_time.getSeconds();
+      if (move_block && t.id === move_block.old_block_id) {
+        newStart = toTemplateDateTime(year, month, move_block.new_start_time);
+        newEnd = new Date(newStart.getTime() + move_block.interval * 60 * 1000);
+        instructorId = move_block.new_instructor_id;
+      } else {
+        if (t.start_time == null || t.end_time == null) continue;
 
-      const endH = t.end_time.getHours();
-      const endM = t.end_time.getMinutes();
-      const endS = t.end_time.getSeconds();
+        // Calculate new start/end times (preserve time, update date to 1st of target month)
+        const startH = t.start_time.getHours();
+        const startM = t.start_time.getMinutes();
+        const startS = t.start_time.getSeconds();
 
-      const newStart = new Date(year, month - 1, 1, startH, startM, startS);
-      const newEnd = new Date(year, month - 1, 1, endH, endM, endS);
+        const endH = t.end_time.getHours();
+        const endM = t.end_time.getMinutes();
+        const endS = t.end_time.getSeconds();
 
-      const instructorId = t.instructor_id;
+        newStart = new Date(year, month - 1, 1, startH, startM, startS);
+        newEnd = new Date(year, month - 1, 1, endH, endM, endS);
+      }
+
       if (instructorId == null) continue;
 
       // Check overlap in target month
@@ -504,7 +513,7 @@ export class ScheduleTemplateService {
       await prisma.schedule_template.create({
         data: {
           business_unit_id,
-          instructor_id: t.instructor_id,
+          instructor_id: instructorId,
           instructor_role_id: t.instructor_role_id,
           month,
           year,
