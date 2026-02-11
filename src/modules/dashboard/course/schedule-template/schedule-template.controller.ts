@@ -1,6 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { ScheduleTemplateService } from './schedule-template.service';
-import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload } from './schedule-template.types';
+import { CreateScheduleTemplatePayload, MoveTemplateBlockPayload, CopyScheduleTemplatePayload } from './schedule-template.types';
 
 type DeleteTemplateParams = { id: string };
 
@@ -63,6 +63,8 @@ export class ScheduleTemplateController {
         new_start_time: req.body.new_start_time,
         new_instructor_id: Number(req.body.new_instructor_id),
         interval: Number(req.body.interval),
+        month: Number(req.body.month),
+        year: Number(req.body.year),
       };
       const result = await scheduleTemplateService.moveBlock(payload);
       res.success(result, 'Template block moved successfully');
@@ -92,6 +94,20 @@ export class ScheduleTemplateController {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
+      next(error);
+    }
+  }
+
+  async copyFromPrevious(req: any, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: CopyScheduleTemplatePayload = {
+        business_unit_id: Number(req.body.business_unit_id),
+        month: Number(req.body.month),
+        year: Number(req.body.year),
+      };
+      const result = await scheduleTemplateService.copyFromPreviousMonth(payload);
+      res.success(result, 'Schedule templates copied successfully');
+    } catch (error: any) {
       next(error);
     }
   }

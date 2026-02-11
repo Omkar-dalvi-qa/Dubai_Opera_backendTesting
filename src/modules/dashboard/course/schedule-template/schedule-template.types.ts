@@ -20,4 +20,12 @@ export interface MoveTemplateBlockPayload {
   new_start_time: string;
   new_instructor_id: number;
   interval: number;
+  month: number;
+  year: number;
+}
+
+export interface CopyScheduleTemplatePayload {
+  business_unit_id: number;
+  month: number;
+  year: number;
 }
