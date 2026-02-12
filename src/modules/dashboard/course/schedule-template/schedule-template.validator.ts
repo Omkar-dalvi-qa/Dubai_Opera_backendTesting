@@ -107,4 +107,18 @@ export const copyScheduleTemplateSchema = Joi.object({
   year: numberSchema.required().messages({
     'any.required': 'year is required',
   }),
+  move_block: Joi.object({
+    old_block_id: numberSchema.required().messages({
+      'any.required': 'old_block_id is required',
+    }),
+    new_start_time: timeSchema.required().messages({
+      'any.required': 'new_start_time is required',
+    }),
+    new_instructor_id: numberSchema.required().messages({
+      'any.required': 'new_instructor_id is required',
+    }),
+    interval: numberSchema.required().messages({
+      'any.required': 'interval is required (duration in minutes)',
+    }),
+  }).optional(),
 }).options({ abortEarly: false });

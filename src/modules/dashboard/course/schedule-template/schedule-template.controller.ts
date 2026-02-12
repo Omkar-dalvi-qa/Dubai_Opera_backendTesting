@@ -104,6 +104,14 @@ export class ScheduleTemplateController {
         business_unit_id: Number(req.body.business_unit_id),
         month: Number(req.body.month),
         year: Number(req.body.year),
+        move_block: req.body.move_block
+          ? {
+            old_block_id: Number(req.body.move_block.old_block_id),
+            new_start_time: req.body.move_block.new_start_time,
+            new_instructor_id: Number(req.body.move_block.new_instructor_id),
+            interval: Number(req.body.move_block.interval),
+          }
+          : undefined,
       };
       const result = await scheduleTemplateService.copyFromPreviousMonth(payload);
       res.success(result, 'Schedule templates copied successfully');
