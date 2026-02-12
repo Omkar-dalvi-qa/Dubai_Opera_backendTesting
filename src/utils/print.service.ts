@@ -441,10 +441,11 @@ export async function generateHTMLTemplate({
             const label = keyValue.label || '';
             const placeholder = keyValue.placeholder || '';
             const justify = keyValue.justifyContent || 'space-between';
-            const widthMm = el.width || el.maxWidth || innerWidthMm;
+            const gapMm = el.gap || 5;
+            const paddingXMm = el.paddingX || 5;
 
             return `
-            <div style="${baseStyle} display: flex; justify-content: ${justify}; width: ${widthMm}mm; max-width: 100%; min-width: 0; box-sizing: border-box;">
+            <div style="${baseStyle} display: flex; justify-content: ${justify}; gap: ${gapMm}mm; padding-left: ${paddingXMm}mm; padding-right: ${paddingXMm}mm; width: ${paperWidth}mm; max-width: 100%; min-width: 0; box-sizing: border-box;">
                 <span style="font-weight: ${el.style?.fontWeight || 'normal'}; padding-right: 5px; white-space: nowrap; flex-shrink: 0;">${label}</span>
                 <span style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal; min-width: 0; text-align: right;">${placeholder}</span>
             </div>
@@ -581,7 +582,7 @@ export async function generateHTMLTemplate({
   <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
   <title>${layoutName}</title>
   <style>
-    @page { size: 100mm auto; margin: 0; }
+    @page { size: ${paperWidth}mm auto; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       margin: 0;
