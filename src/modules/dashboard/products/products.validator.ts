@@ -59,9 +59,9 @@ export const getAllProductsQuerySchema = Joi.object({
       'string.base': 'sortBy must be a string',
       'any.only': 'sortBy must be one of: id, name, sku, created_at, updated_at',
     }),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').allow(null, '').optional().messages({
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION').allow(null, '').optional().messages({
       'string.base': 'product_type must be a string',
-      'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE',
+      'any.only': 'product_type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION',
     }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').allow(null, '').optional().messages({
     'string.base': 'status must be a string',
@@ -192,6 +192,45 @@ const courseSessionSchema = Joi.object({
   }),
 }).options({ allowUnknown: false });
 
+const privateSessionConfigSchema = Joi.object({
+  id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'config id must be a number',
+    'number.integer': 'config id must be an integer',
+    'number.positive': 'config id must be positive',
+  }),
+  product_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be positive',
+  }),
+  price_card_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'price_card_id must be a number',
+    'number.integer': 'price_card_id must be an integer',
+    'number.positive': 'price_card_id must be positive',
+    'any.required': 'price_card_id is required',
+  }),
+  pricing_type: Joi.string().valid('PER_MINUTE', 'PER_HOUR', 'PER_DAY', 'FIXED').required().messages({
+    'string.base': 'pricing_type must be a string',
+    'any.only': 'pricing_type must be one of: PER_MINUTE, PER_HOUR, PER_DAY, FIXED',
+    'any.required': 'pricing_type is required',
+  }),
+  min_enrollment: Joi.number().integer().min(1).required().messages({
+    'number.base': 'min_enrollment must be a number',
+    'number.integer': 'min_enrollment must be an integer',
+    'number.min': 'min_enrollment must be at least 1',
+    'any.required': 'min_enrollment is required',
+  }),
+  max_enrollment: Joi.number().integer().min(1).required().messages({
+    'number.base': 'max_enrollment must be a number',
+    'number.integer': 'max_enrollment must be an integer',
+    'number.min': 'max_enrollment must be at least 1',
+    'any.required': 'max_enrollment is required',
+  }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'is_active must be a boolean',
+  }),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -238,7 +277,7 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'base_price_card_id must be a number',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE').optional(),
+  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION').optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   // Backward compatible: previously accepted string URLs; now supports structured product images
@@ -476,6 +515,16 @@ export const createProductBodySchema = Joi.object({
     .messages({
       'array.base': 'course_pricing must be an array',
       'array.min': 'course_pricing must have at least 0 items',
+    }),
+  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_session_configs: Joi.array()
+    .items(privateSessionConfigSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'private_session_configs must be an array',
+      'array.min': 'private_session_configs must have at least 0 items',
     }),
 })
   .custom((value, helpers) => {
@@ -805,6 +854,16 @@ export const updateProductBodySchema = Joi.object({
     .messages({
       'array.base': 'course_pricing must be an array',
       'array.min': 'course_pricing must have at least 0 items',
+    }),
+  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_session_configs: Joi.array()
+    .items(privateSessionConfigSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'private_session_configs must be an array',
+      'array.min': 'private_session_configs must have at least 0 items',
     }),
 })
   .min(1)

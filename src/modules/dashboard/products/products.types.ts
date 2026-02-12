@@ -1,8 +1,9 @@
-export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE';
+export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
 export type CourseType = 'FIXED' | 'FLEXIBLE';
+export type PricingType = 'PER_MINUTE' | 'PER_HOUR' | 'PER_DAY' | 'FIXED';
 // export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type AccessRuleType =
@@ -116,6 +117,8 @@ export interface CreateProductPayload {
   // Course sessions (only when product_type is COURSE)
   course_sessions?: CourseSession[];
   course_pricing?: CoursePricing[];
+  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_session_configs?: PrivateSessionConfig[];
   isCopyMode?: boolean;
 }
 
@@ -173,6 +176,8 @@ export interface UpdateProductPayload {
   // Course bifurcations (only when product_type is COURSE)
   course_sessions?: (CourseSession & { id?: number })[];
   course_pricing?: (CoursePricing & { id?: number })[];
+  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_session_configs?: (PrivateSessionConfig & { id?: number })[];
   isCopyMode?: boolean;
 }
 
@@ -204,6 +209,16 @@ export interface CourseSession {
   dates?: string[];
   days_of_week?: string[];
   excluded_dates?: string[];
+}
+
+export interface PrivateSessionConfig {
+  id?: number;
+  product_id?: number; // linked_product_id in the DB
+  price_card_id: number;
+  pricing_type: PricingType;
+  min_enrollment: number;
+  max_enrollment: number;
+  is_active?: boolean;
 }
 
 export interface GetAllTimeSlotRangesParams {

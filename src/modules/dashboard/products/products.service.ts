@@ -1124,6 +1124,18 @@ export class ProductService {
             is_active: true,
           },
         },
+        privateSessionConfigs: {
+          where: { is_deleted: false },
+          select: {
+            id: true,
+            linked_product_id: true,
+            price_card_id: true,
+            pricing_type: true,
+            min_enrollment: true,
+            max_enrollment: true,
+            is_active: true,
+          },
+        },
       } as any,
     });
 
@@ -1298,6 +1310,21 @@ export class ProductService {
             pricing_type: cp.pricing_type,
             price_card_id: cp.price_card_id,
             is_active: cp.is_active !== undefined ? cp.is_active : true,
+          }))
+        : [];
+    }
+
+    // Add PRIVATE_SESSION-specific fields if product_type is PRIVATE_SESSION
+    if ((productDataAny.product_type as string) === 'PRIVATE_SESSION') {
+      product.private_session_configs = productDataAny.privateSessionConfigs
+       ? productDataAny.privateSessionConfigs.map((psc: any) => ({
+            id: psc.id,
+            product_id: psc.linked_product_id,
+            price_card_id: psc.price_card_id,
+            pricing_type: psc.pricing_type,
+            min_enrollment: psc.min_enrollment,
+            max_enrollment: psc.max_enrollment,
+            is_active: psc.is_active !== undefined ? psc.is_active : true,
           }))
         : [];
     }
@@ -1659,6 +1686,22 @@ export class ProductService {
           // Create course pricing (only for COURSE products)
           if (product_type === 'COURSE' && payload.course_pricing) {
             await this.upsertCoursePricing(newProduct.id, payload.course_pricing, tx);
+          }
+
+          // Create private session configs (only for PRIVATE_SESSION products)
+          if (product_type === 'PRIVATE_SESSION' && payload.private_session_configs && payload.private_session_configs.length > 0) {
+            await tx.private_session_config.createMany({
+              data: payload.private_session_configs.map(psc => ({
+                parent_product_id: newProduct.id,
+                linked_product_id: psc.product_id || null,
+                price_card_id: psc.price_card_id,
+                pricing_type: psc.pricing_type,
+                min_enrollment: psc.min_enrollment,
+                max_enrollment: psc.max_enrollment,
+                is_active: psc.is_active !== undefined ? psc.is_active : true,
+                is_deleted: false,
+              })),
+            });
           }
 
           // Sync schedules from course sessions (only for COURSE products)
@@ -2214,6 +2257,83 @@ export class ProductService {
           targetProductType,
           coursePricingUndefined: payload.course_pricing === undefined,
         });
+      }
+
+      // Update private session configs (only for PRIVATE_SESSION products)
+      if (targetProductType === 'PRIVATE_SESSION' && payload.private_session_configs !== undefined) {
+        // Get existing private_session_configs IDs from the payload
+        const existingIds = payload.private_session_configs
+          .map(psc => psc.id)
+          .filter(id => id !== undefined && id !== null && id > 0);
+
+        // Get all current configs for the product that are not deleted
+        const existingRecords = await tx.private_session_config.findMany({
+          where: {
+            parent_product_id: productId,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+
+        // Mark configs not in the payload as deleted
+        if (existingIds.length > 0) {
+          const idsToDelete = existingRecords
+            .map((r: any) => r.id)
+            .filter((id: number) => !existingIds.includes(id));
+          
+          if (idsToDelete.length > 0) {
+            await tx.private_session_config.updateMany({
+              where: {
+                parent_product_id: productId,
+                id: { in: idsToDelete },
+                is_deleted: false,
+              },
+              data: { is_deleted: true },
+            });
+          }
+        } else if (existingRecords.length > 0) {
+          // If no existing IDs in payload but there are existing records, mark all as deleted
+          await tx.private_session_config.updateMany({
+            where: {
+              parent_product_id: productId,
+              is_deleted: false,
+            },
+            data: { is_deleted: true },
+          });
+        }
+
+        // Upsert provided configs
+        for (const psc of payload.private_session_configs) {
+          if (psc.id) {
+            // Update existing config
+            await tx.private_session_config.update({
+              where: { id: psc.id },
+              data: {
+                linked_product_id: psc.product_id || null,
+                price_card_id: psc.price_card_id,
+                pricing_type: psc.pricing_type,
+                min_enrollment: psc.min_enrollment,
+                max_enrollment: psc.max_enrollment,
+                is_active: psc.is_active !== undefined ? psc.is_active : true,
+                is_deleted: false,
+              },
+            });
+          } else {
+            // Create new config
+            await tx.private_session_config.create({
+              data: {
+                parent_product_id: productId,
+                linked_product_id: psc.product_id || null,
+                price_card_id: psc.price_card_id,
+                pricing_type: psc.pricing_type,
+                min_enrollment: psc.min_enrollment,
+                max_enrollment: psc.max_enrollment,
+                is_active: psc.is_active !== undefined ? psc.is_active : true,
+                is_deleted: false,
+              },
+            });
+          }
+        }
       }
 
       // Sync schedules from course sessions (only for COURSE products)

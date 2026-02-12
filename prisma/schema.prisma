@@ -1265,6 +1265,7 @@ model price_card {
   schedules                     schedule[]
   coursePricings                course_pricing[]
   templateConfigurationsConfigs template_configurations_config[]
+  privateSessionConfigs         private_session_config[]
 }
 
 model price_card_class {
@@ -1457,6 +1458,7 @@ enum product_type {
   SINGLE
   BUNDLE
   COURSE
+  PRIVATE_SESSION
 }
 
 enum product_status {
@@ -1502,6 +1504,13 @@ enum format {
 enum course_type {
   FIXED
   FLEXIBLE
+}
+
+enum pricing_type {
+  PER_MINUTE
+  PER_HOUR
+  PER_DAY
+  FIXED
 }
 
 model product {
@@ -1593,9 +1602,28 @@ model product {
   courseInstructors       course_instructor[]
   courseSessions          course_session[]
   coursePricings          course_pricing[]           @relation("CoursePricing")
+  privateSessionConfigs   private_session_config[]
+  linkedProductConfigs    private_session_config[]   @relation("LinkedProduct")
 
   // unique sku for each organization
   @@unique([organization_id, sku])
+}
+
+model private_session_config {
+  id                Int           @id @default(autoincrement())
+  parent_product_id Int
+  parent_product    product       @relation(fields: [parent_product_id], references: [id])
+  linked_product_id Int?
+  linked_product    product?      @relation("LinkedProduct", fields: [linked_product_id], references: [id])
+  price_card_id     Int
+  price_card        price_card    @relation(fields: [price_card_id], references: [id])
+  pricing_type      pricing_type
+  min_enrollment    Int           @default(1)
+  max_enrollment    Int           @default(1)
+  is_active         Boolean       @default(true)
+  is_deleted        Boolean       @default(false)
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
 }
 
 model course_instructor {
