@@ -60,7 +60,7 @@ export const getAllAddonsQuerySchema = Joi.object({
   }),
   sort: Joi.string()
     .valid(
-      'id:asc', 'id:desc', 'name:asc', 'name:desc', 'sort_order:asc', 'sort_order:desc', 'is_required:asc', 'is_required:desc'
+      'id:asc', 'id:desc', 'name:asc', 'name:desc', 'sort_order:asc', 'sort_order:desc', 'is_required:asc', 'is_required:desc', 'is_active:asc', 'is_active:desc'
     )
     .default('sort_order:asc')
     .messages({
