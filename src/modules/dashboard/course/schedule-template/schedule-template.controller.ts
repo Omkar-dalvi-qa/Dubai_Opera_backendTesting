@@ -12,7 +12,28 @@ export class ScheduleTemplateController {
       const business_unit_id = Number(req.query.business_unit_id);
       const month = Number(req.query.month);
       const year = Number(req.query.year);
-      const result = await scheduleTemplateService.getByBusinessUnitMonthYear(business_unit_id, month, year);
+
+      let instructorIds: number[] | undefined;
+      if (req.query.instructor_ids) {
+        const ids = req.query.instructor_ids;
+        if (Array.isArray(ids)) {
+          instructorIds = ids.map(Number);
+        } else {
+          instructorIds = String(ids).split(',').map(Number);
+        }
+      }
+
+      let courseIds: number[] | undefined;
+      if (req.query.course_ids) {
+        const ids = req.query.course_ids;
+        if (Array.isArray(ids)) {
+          courseIds = ids.map(Number);
+        } else {
+          courseIds = String(ids).split(',').map(Number);
+        }
+      }
+
+      const result = await scheduleTemplateService.getByBusinessUnitMonthYear(business_unit_id, month, year, instructorIds, courseIds);
       res.success(result, 'Schedule templates retrieved successfully');
     } catch (error: any) {
       if (error?.message === 'Business unit not found') {

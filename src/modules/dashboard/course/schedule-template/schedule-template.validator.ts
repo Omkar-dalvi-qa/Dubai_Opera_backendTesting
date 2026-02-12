@@ -64,6 +64,14 @@ export const getScheduleTemplatesQuerySchema = Joi.object({
   year: numberSchema.required().messages({
     'any.required': 'year is required',
   }),
+  instructor_ids: Joi.alternatives().try(
+    Joi.array().items(Joi.number()),
+    Joi.string()
+  ).optional(),
+  course_ids: Joi.alternatives().try(
+    Joi.array().items(Joi.number()),
+    Joi.string()
+  ).optional(),
 }).options({ abortEarly: false });
 
 export const moveTemplateBlockSchema = Joi.object({
