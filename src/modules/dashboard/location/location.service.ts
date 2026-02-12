@@ -787,4 +787,31 @@ export class LocationService {
 
     return locationResponse;
   }
+
+  async deleteLocationBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.location.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((l) => l.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.location.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

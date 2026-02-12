@@ -6,6 +6,7 @@ import {
   getAllSubLocationsQuerySchema,
   subLocationIdParamsSchema,
   updateSubLocationBodySchema,
+  deleteBulkSubLocationQuerySchema,
 } from './sub-location.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateSubLocationBodySchema,
   }),
   subLocationController.updateSubLocation,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkSubLocationQuerySchema,
+  }),
+  subLocationController.deleteSubLocationBulk,
 );
 
 router.delete(

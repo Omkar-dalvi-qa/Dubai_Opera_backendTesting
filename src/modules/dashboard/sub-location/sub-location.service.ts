@@ -672,4 +672,31 @@ export class SubLocationService {
 
     return subLocationResponse;
   }
+
+  async deleteSubLocationBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.sub_location.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((s) => s.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.sub_location.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }
