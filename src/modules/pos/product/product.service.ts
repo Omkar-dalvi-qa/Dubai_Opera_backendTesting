@@ -55,7 +55,7 @@ export class ProductService {
       WHERE
         p.is_deleted = false
         AND (
-          p.product_type = 'COURSE'
+          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
           OR (s.id IS NOT NULL AND s.date >= ${formatted}::date)
         )
     `;
@@ -77,7 +77,7 @@ export class ProductService {
           product_type: { in: ['SINGLE', 'BUNDLE'] },
         }),
         ...(product_type === 'COURSE' && {
-          product_type: 'COURSE',
+          product_type: { in: ['COURSE', 'PRIVATE_SESSION'] },
         }),
       },
       select: {
