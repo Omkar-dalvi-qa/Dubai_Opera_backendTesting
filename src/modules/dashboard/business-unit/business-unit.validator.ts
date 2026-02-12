@@ -95,6 +95,14 @@ export const getAllBusinessUnitsQuerySchema = Joi.object({
   created_at_max: Joi.date().optional(),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkBusinessUnitQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 export const businessUnitIdParamsSchema = Joi.object({
   id: numberSchema.required().messages({
     'any.required': 'Business Unit ID is required',

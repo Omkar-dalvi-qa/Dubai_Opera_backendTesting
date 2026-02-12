@@ -6,6 +6,7 @@ import {
   getAllTimeSlotRangesQuerySchema,
   timeSlotRangeIdParamsSchema,
   updateTimeSlotRangeBodySchema,
+  deleteBulkTimeSlotRangeQuerySchema,
 } from './time-slot-ranges.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateTimeSlotRangeBodySchema,
   }),
   timeSlotRangeController.updateTimeSlotRange,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkTimeSlotRangeQuerySchema,
+  }),
+  timeSlotRangeController.deleteTimeSlotRangeBulk,
 );
 
 router.delete(

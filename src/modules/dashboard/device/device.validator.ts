@@ -112,6 +112,14 @@ export const deviceIdParamsSchema = Joi.object({
     }),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkDeviceQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 export const createDeviceBodySchema = Joi.object({
   organization_id: numberSchema.optional().messages({
     'number.base': 'organization_id must be a number',

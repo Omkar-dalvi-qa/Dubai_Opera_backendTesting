@@ -6,6 +6,7 @@ import {
   getAllPriceCardsQuerySchema,
   priceCardIdParamsSchema,
   updatePriceCardBodySchema,
+  deleteBulkPriceCardQuerySchema,
 } from './price-cards.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updatePriceCardBodySchema,
   }),
   priceCardController.updatePriceCard,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkPriceCardQuerySchema,
+  }),
+  priceCardController.deletePriceCardBulk,
 );
 
 router.delete(

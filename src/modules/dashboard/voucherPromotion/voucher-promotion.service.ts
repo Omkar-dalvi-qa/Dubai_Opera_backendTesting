@@ -1248,4 +1248,25 @@ export class VoucherPromotionService {
 
     return { message: 'Voucher promotion deleted successfully' };
   }
+
+  async deleteVoucherPromotionBulk(ids: number[], organizationId: number) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.voucher.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+        voucherApplicabilities: {
+          some: {
+            organization_id: organizationId,
+          },
+        },
+      },
+      data: { is_deleted: true },
+    });
+
+    return { count: result.count };
+  }
 }

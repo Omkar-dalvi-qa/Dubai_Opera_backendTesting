@@ -1199,4 +1199,52 @@ export class PricingRuleTemplateService {
 
     return deletedTemplate;
   }
+
+  async deletePricingRuleTemplateBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    let count = 0;
+    await prisma.$transaction(async tx => {
+      for (const id of ids) {
+        const existingTemplate = await tx.pricing_rule_template.findFirst({
+          where: { id, is_deleted: false },
+        });
+        if (!existingTemplate) continue;
+
+        await tx.pricing_rule_template.update({
+          where: { id },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        await tx.template_configurations.updateMany({
+          where: {
+            pricing_rule_template_id: id,
+            is_deleted: false,
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        const configs = await tx.template_configurations.findMany({
+          where: { pricing_rule_template_id: id },
+          select: { id: true },
+        });
+
+        if (configs.length > 0) {
+          await tx.template_configurations_config.updateMany({
+            where: {
+              template_configurations_id: { in: configs.map(c => c.id) },
+              is_deleted: false,
+            },
+            data: { is_deleted: true, is_active: false },
+          });
+        }
+
+        count += 1;
+      }
+    });
+
+    return { count };
+  }
 }

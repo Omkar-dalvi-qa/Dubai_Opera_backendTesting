@@ -129,4 +129,33 @@ export class EmploymentTypeController {
       next(error);
     }
   }
+
+  async deleteEmploymentTypeBulk(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const organization_id = req.user?.data_scope?.organization;
+
+      if (!organization_id) {
+        res.fail('User is not assigned to any organization');
+        return;
+      }
+
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+
+      const result = await employmentTypeService.deleteEmploymentTypeBulk(ids, organization_id);
+      res.success(
+        result,
+        `Employment type(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error) {
+      console.log('deleteEmploymentTypeBulk error:', error);
+      next(error);
+    }
+  }
 }

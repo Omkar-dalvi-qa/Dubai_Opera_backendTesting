@@ -6,6 +6,7 @@ import {
   getAllSaleChannelsQuerySchema,
   saleChannelIdParamsSchema,
   updateSaleChannelBodySchema,
+  deleteBulkSaleChannelQuerySchema,
 } from './sale-channel.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateSaleChannelBodySchema,
   }),
   saleChannelController.updateSaleChannel,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkSaleChannelQuerySchema,
+  }),
+  saleChannelController.deleteSaleChannelBulk,
 );
 
 router.delete(

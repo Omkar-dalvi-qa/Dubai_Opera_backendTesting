@@ -7,6 +7,7 @@ import {
   updateLanguageBodySchema,
   updateTranslationBodySchema,
   bulkTranslationBodySchema,
+  deleteBulkLanguageQuerySchema,
 } from './language.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -85,6 +86,15 @@ router.put(
     body: updateLanguageBodySchema,
   }),
   languageController.updateLanguage.bind(languageController),
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkLanguageQuerySchema,
+  }),
+  languageController.deleteLanguageBulk.bind(languageController),
 );
 
 router.delete(

@@ -456,4 +456,32 @@ export class DistributerService {
       return distributor;
     });
   }
+
+  async deleteBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    let count = 0;
+    await prisma.$transaction(async tx => {
+      for (const id of ids) {
+        const existing = await tx.distributor.findFirst({
+          where: { id, is_deleted: false },
+        });
+        if (!existing) continue;
+
+        await tx.distributor.update({
+          where: { id },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        await tx.distributor_setting.deleteMany({
+          where: { distributor_id: id },
+        });
+        count += 1;
+      }
+    });
+
+    return { count };
+  }
 }

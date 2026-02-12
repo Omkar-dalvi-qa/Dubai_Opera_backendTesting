@@ -6,6 +6,7 @@ import {
   getAllTicketClassesQuerySchema,
   ticketClassIdParamsSchema,
   updateTicketClassBodySchema,
+  deleteBulkTicketClassQuerySchema,
 } from './ticket-classes.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -55,6 +56,15 @@ router.put(
     body: updateTicketClassBodySchema,
   }),
   ticketClassController.updateTicketClass,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkTicketClassQuerySchema,
+  }),
+  ticketClassController.deleteTicketClassBulk,
 );
 
 router.delete(

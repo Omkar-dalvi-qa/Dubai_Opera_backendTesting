@@ -6,6 +6,7 @@ import {
   getAllRolesQuerySchema,
   roleIdParamsSchema,
   updateRoleBodySchema,
+  deleteBulkRoleQuerySchema,
 } from './roles.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -50,6 +51,15 @@ router.put(
   }),
   verifyUserToken,
   rolesController.updateRole,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkRoleQuerySchema,
+  }),
+  rolesController.deleteRoleBulk,
 );
 
 router.delete(

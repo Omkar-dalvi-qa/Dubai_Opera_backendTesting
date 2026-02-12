@@ -5,6 +5,7 @@ import {
   getAllVoucherPromotionsQuerySchema,
   updateVoucherPromotionBodySchema,
   voucherPromotionIdParamsSchema,
+  deleteBulkVoucherPromotionQuerySchema,
 } from './voucher-promotion.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -48,6 +49,15 @@ router.put(
     body: updateVoucherPromotionBodySchema,
   }),
   voucherPromotionController.updateVoucherPromotion,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkVoucherPromotionQuerySchema,
+  }),
+  voucherPromotionController.deleteVoucherPromotionBulk,
 );
 
 router.delete(

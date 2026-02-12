@@ -345,6 +345,22 @@ export class TerminalService {
     return deletedTerminal;
   }
 
+  async deleteTerminalBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.terminal.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
+
   // ============================================
   // TERMINAL DEVICE CRUD OPERATIONS
   // ============================================

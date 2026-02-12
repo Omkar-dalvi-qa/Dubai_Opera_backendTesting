@@ -327,4 +327,36 @@ export class RolesService {
 
     return deletedRole;
   }
+
+  async deleteRoleBulk(ids: number[], organization_id: number) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.roles.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+        organization_id,
+        name: { not: 'superadmin' },
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((r) => r.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.roles.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

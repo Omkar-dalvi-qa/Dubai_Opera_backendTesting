@@ -6,6 +6,7 @@ import {
   getAllTaxTypesQuerySchema,
   taxTypeIdParamsSchema,
   updateTaxTypeBodySchema,
+  deleteBulkTaxTypeQuerySchema,
 } from './tax-types.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateTaxTypeBodySchema,
   }),
   taxTypeController.updateTaxType,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkTaxTypeQuerySchema,
+  }),
+  taxTypeController.deleteTaxTypeBulk,
 );
 
 router.delete(

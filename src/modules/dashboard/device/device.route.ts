@@ -5,6 +5,7 @@ import {
   getAllDevicesQuerySchema,
   deviceIdParamsSchema,
   updateDeviceBodySchema,
+  deleteBulkDeviceQuerySchema,
 } from './device.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -48,6 +49,15 @@ router.put(
     body: updateDeviceBodySchema,
   }),
   deviceController.updateDevice,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkDeviceQuerySchema,
+  }),
+  deviceController.deleteDeviceBulk,
 );
 
 router.delete(

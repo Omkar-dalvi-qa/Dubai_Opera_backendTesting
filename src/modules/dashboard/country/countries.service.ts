@@ -325,4 +325,31 @@ export class CountryService {
 
     return countryResponse;
   }
+
+  async deleteCountryBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.country.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((c) => c.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.country.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

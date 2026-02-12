@@ -305,6 +305,39 @@ export class LanguageService {
     return deletedLanguage;
   }
 
+  async deleteLanguageBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.languages.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true, code: true },
+    });
+
+    const existingIds = existing.map((l) => l.id);
+    let count = 0;
+
+    for (const row of existing) {
+      const timestamp = Date.now();
+      const uniqueCode = `${row.code}_deleted_${timestamp}`;
+      await prisma.languages.update({
+        where: { id: row.id },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          code: uniqueCode,
+        },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
+
   async getLanguageTranslations() {
     const translations = await prisma.languages.findMany({
       where: {

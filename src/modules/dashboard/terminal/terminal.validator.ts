@@ -77,6 +77,14 @@ export const terminalIdParamsSchema = Joi.object({
     }),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkTerminalQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 // export const createTerminalBodySchema = Joi.object({
 //   business_unit_id: numberSchema.optional(),
 //   location_id: numberSchema.optional().allow(null),

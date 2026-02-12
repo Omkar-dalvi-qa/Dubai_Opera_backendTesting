@@ -53,6 +53,14 @@ export const saleChannelIdParamsSchema = Joi.object({
   }),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkSaleChannelQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 export const productIdParamsSchema = Joi.object({
   productId: Joi.number().integer().positive().required().messages({
     'any.required': 'productId is required',

@@ -92,6 +92,24 @@ export class LanguageController {
     }
   }
 
+  async deleteLanguageBulk(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await languageService.deleteLanguageBulk(ids);
+      res.success(result, `Language(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteLanguageBulk error:', error);
+      next(error);
+    }
+  }
+
   async getLanguageTranslations(_: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const translations = await languageService.getLanguageTranslations();

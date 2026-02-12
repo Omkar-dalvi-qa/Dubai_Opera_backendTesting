@@ -256,5 +256,22 @@ export class EmploymentTypeService {
 
     return employmentTypeResponse;
   }
+
+  async deleteEmploymentTypeBulk(ids: number[], organization_id: number) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.employment_type.updateMany({
+      where: {
+        id: { in: ids },
+        organization_id,
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }
 

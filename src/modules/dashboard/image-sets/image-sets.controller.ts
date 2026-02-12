@@ -82,4 +82,22 @@ export class ImageSetController {
       next(error);
     }
   }
+
+  async deleteImageSetBulk(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await imageSetService.deleteImageSetBulk(ids);
+      res.success(result, `Image set(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteImageSetBulk error:', error);
+      next(error);
+    }
+  }
 }

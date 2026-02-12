@@ -972,4 +972,31 @@ export class BusinessUnitService {
 
     return businessUnitResponse;
   }
+
+  async deleteBusinessUnitBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.business_unit.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((bu) => bu.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.business_unit.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

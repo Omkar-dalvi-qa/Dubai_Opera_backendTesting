@@ -147,4 +147,25 @@ export class SubLocationController {
       next(error);
     }
   }
+
+  async deleteSubLocationBulk(req: Request, res: Response, next: NextFunction) {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await subLocationService.deleteSubLocationBulk(ids);
+      res.success(
+        result,
+        `Sub location(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error) {
+      console.log('deleteSubLocationBulk error:', error);
+      next(error);
+    }
+  }
 }

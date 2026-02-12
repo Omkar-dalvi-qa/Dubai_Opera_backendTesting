@@ -411,4 +411,24 @@ export class TicketTypeService {
 
     return deletedTicketType;
   }
+
+  async deleteTicketTypeBulk(ids: number[], organization_id: number) {
+    if (!organization_id) {
+      throw new Error('Organization ID is not assigned to the user');
+    }
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.ticket_type.updateMany({
+      where: {
+        id: { in: ids },
+        organization_id,
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }

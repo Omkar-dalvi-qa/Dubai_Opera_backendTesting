@@ -5,6 +5,7 @@ import {
   getAllCurrenciesQuerySchema,
   currencyIdParamsSchema,
   updateCurrencyBodySchema,
+  deleteBulkCurrencyQuerySchema,
 } from './currency.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -48,6 +49,15 @@ router.put(
     body: updateCurrencyBodySchema,
   }),
   currencyController.updateCurrency.bind(currencyController),
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkCurrencyQuerySchema,
+  }),
+  currencyController.deleteCurrencyBulk.bind(currencyController),
 );
 
 router.delete(

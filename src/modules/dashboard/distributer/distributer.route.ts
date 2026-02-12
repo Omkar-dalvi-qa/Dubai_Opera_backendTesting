@@ -7,6 +7,7 @@ import {
   distributerIdParamsSchema,
   createDistributerBodySchema,
   updateDistributerBodySchema,
+  deleteBulkDistributerQuerySchema,
 } from './distributer.validator';
 
 const router = Router();
@@ -36,6 +37,13 @@ router.put(
     body: updateDistributerBodySchema,
   }),
   controller.update,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({ query: deleteBulkDistributerQuerySchema }),
+  controller.deleteBulk,
 );
 
 router.delete(

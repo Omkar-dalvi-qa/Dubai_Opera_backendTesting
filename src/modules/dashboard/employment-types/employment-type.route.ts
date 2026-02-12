@@ -6,6 +6,7 @@ import {
   getAllEmploymentTypesQuerySchema,
   employmentTypeIdParamsSchema,
   updateEmploymentTypeBodySchema,
+  deleteBulkEmploymentTypeQuerySchema,
 } from './employment-type.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateEmploymentTypeBodySchema,
   }),
   employmentTypeController.updateEmploymentType,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkEmploymentTypeQuerySchema,
+  }),
+  employmentTypeController.deleteEmploymentTypeBulk,
 );
 
 router.delete(

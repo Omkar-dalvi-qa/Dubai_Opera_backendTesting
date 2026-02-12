@@ -1537,6 +1537,37 @@ export class UsersService {
     return userResponse;
   }
 
+  async deleteUserBulk(ids: number[], organization_id: number) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.users.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+        organization_id,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((u) => u.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.users.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false, organization_id },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
+
   async getBookmark(userId: number): Promise<GetBookmarkResponse> {
     // Verify user exists and is active
     const user = await prisma.users.findFirst({

@@ -284,5 +284,38 @@ export class CurrencyService {
 
     return deletedCurrency;
   }
+
+  async deleteCurrencyBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.currency.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true, code: true },
+    });
+
+    const existingIds = existing.map((c) => c.id);
+    let count = 0;
+
+    for (const row of existing) {
+      const timestamp = Date.now();
+      const uniqueCode = `${row.code}_deleted_${timestamp}`;
+      await prisma.currency.update({
+        where: { id: row.id },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          code: uniqueCode,
+        },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }
 
