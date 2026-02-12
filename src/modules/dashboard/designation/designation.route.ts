@@ -6,6 +6,7 @@ import {
   getAllDesignationsQuerySchema,
   designationIdParamsSchema,
   updateDesignationBodySchema,
+  deleteBulkDesignationQuerySchema,
 } from './designation.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateDesignationBodySchema,
   }),
   designationController.updateDesignation,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkDesignationQuerySchema,
+  }),
+  designationController.deleteDesignationBulk,
 );
 
 router.delete(

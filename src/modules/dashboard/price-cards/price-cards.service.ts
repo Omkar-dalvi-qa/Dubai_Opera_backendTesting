@@ -521,4 +521,43 @@ export class PriceCardService {
 
     return deletedPriceCard;
   }
+
+  async deletePriceCardBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    let count = 0;
+    await prisma.$transaction(async tx => {
+      for (const id of ids) {
+        const existingPriceCard = await tx.price_card.findFirst({
+          where: { id, is_deleted: false },
+        });
+        if (!existingPriceCard) continue;
+
+        const existingClasses = await tx.price_card_class.findMany({
+          where: { price_card_id: id },
+          select: { id: true },
+        });
+
+        for (const existingClass of existingClasses) {
+          await tx.price_card_ticket_types.deleteMany({
+            where: { price_card_class_id: existingClass.id },
+          });
+        }
+
+        await tx.price_card_class.deleteMany({
+          where: { price_card_id: id },
+        });
+
+        await tx.price_card.update({
+          where: { id },
+          data: { is_deleted: true, is_active: false },
+        });
+        count += 1;
+      }
+    });
+
+    return { count };
+  }
 }

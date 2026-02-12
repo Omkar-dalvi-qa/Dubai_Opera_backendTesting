@@ -6,6 +6,7 @@ import {
   getAllCountriesQuerySchema,
   countryIdParamsSchema,
   updateCountryBodySchema,
+  deleteBulkCountryQuerySchema,
 } from './countries.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateCountryBodySchema,
   }),
   countryController.updateCountry,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkCountryQuerySchema,
+  }),
+  countryController.deleteCountryBulk,
 );
 
 router.delete(

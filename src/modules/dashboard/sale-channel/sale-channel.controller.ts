@@ -74,6 +74,24 @@ export class SaleChannelController {
     }
   }
 
+  async deleteSaleChannelBulk(req: Request, res: Response, next: NextFunction) {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await saleChannelService.deleteSaleChannelBulk(ids);
+      res.success(result, `Sale channel(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteSaleChannelBulk error:', error);
+      next(error);
+    }
+  }
+
   async getSaleChannelsByProductId(req: Request, res: Response, next: NextFunction) {
     const { product_id } = req.params;
     try {

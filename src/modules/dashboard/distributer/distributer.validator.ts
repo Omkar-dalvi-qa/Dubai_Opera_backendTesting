@@ -10,6 +10,14 @@ export const distributerIdParamsSchema = Joi.object({
   }),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkDistributerQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 // Integration row schema (per entry in the Integrations UI)
 const integrationSchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().required().messages({

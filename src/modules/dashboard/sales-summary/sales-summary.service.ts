@@ -219,6 +219,7 @@ export class SaleSummaryService {
           showSearch: true,
           showAdd: false,
           showActionColumn: false,
+          showBulkDelete: false,
           showDateRangeFilter: true,
           showExportPdf: true,
           showExportExcel: true,

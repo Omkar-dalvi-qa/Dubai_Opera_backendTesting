@@ -4,6 +4,7 @@ import {
   getAllTerminalsQuerySchema,
   terminalIdParamsSchema,
   updateTerminalBodySchema,
+  deleteBulkTerminalQuerySchema,
   getAllTerminalDevicesQuerySchema,
   terminalDeviceIdParamsSchema,
   createTerminalDeviceBodySchema,
@@ -55,6 +56,15 @@ router.put(
     body: updateTerminalBodySchema,
   }),
   terminalController.updateTerminal,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkTerminalQuerySchema,
+  }),
+  terminalController.deleteTerminalBulk,
 );
 
 router.delete(

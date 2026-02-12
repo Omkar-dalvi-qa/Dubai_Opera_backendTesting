@@ -79,6 +79,26 @@ export class UsersController {
     }
   }
 
+  async deleteUserBulk(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n))
+        .filter((id) => id !== req.user.id);
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const organization_id = req.user.organization.id;
+      const result = await usersService.deleteUserBulk(ids, organization_id);
+      res.success(result, `User(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteUserBulk error:', error);
+      next(error);
+    }
+  }
+
   async getBookmark(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.user.id;

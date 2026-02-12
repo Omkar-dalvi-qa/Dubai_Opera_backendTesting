@@ -123,6 +123,28 @@ export class TicketClassController {
     }
   }
 
+  async deleteTicketClassBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organization_id = req.user.data_scope.organization;
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await ticketClassService.deleteTicketClassBulk(ids, organization_id);
+      res.success(result, `Ticket class(es) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getTicketClassesByTicketType(
     req: AuthenticatedRequest,
     res: Response,

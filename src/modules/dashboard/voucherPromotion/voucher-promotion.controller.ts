@@ -182,4 +182,32 @@ export class VoucherPromotionController {
       next(error);
     }
   }
+
+  async deleteVoucherPromotionBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organizationId = req.user.data_scope.organization;
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await voucherPromotionService.deleteVoucherPromotionBulk(
+        ids,
+        organizationId,
+      );
+      res.success(
+        result,
+        `Voucher promotion(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error: any) {
+      next(error);
+    }
+  }
 }

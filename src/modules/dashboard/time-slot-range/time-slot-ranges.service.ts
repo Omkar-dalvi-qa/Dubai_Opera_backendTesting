@@ -555,4 +555,36 @@ export class TimeSlotRangeService {
 
     return deletedTimeSlotRange;
   }
+
+  async deleteTimeSlotRangeBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    let count = 0;
+    await prisma.$transaction(async (tx) => {
+      for (const id of ids) {
+        const existing = await tx.time_slot_range.findFirst({
+          where: { id, is_deleted: false },
+        });
+        if (!existing) continue;
+
+        await tx.time_slot_distribution_mapper.updateMany({
+          where: {
+            time_slot_range_id: id,
+            is_deleted: false,
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        await tx.time_slot_range.update({
+          where: { id },
+          data: { is_deleted: true, is_active: false },
+        });
+        count += 1;
+      }
+    });
+
+    return { count };
+  }
 }

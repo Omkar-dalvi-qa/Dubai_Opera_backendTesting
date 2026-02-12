@@ -8,6 +8,7 @@ import {
   updateUserBodySchema,
   updateBookmarkBodySchema,
   resetPasswordBodySchema,
+  deleteBulkUserQuerySchema,
 } from './users.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
@@ -66,6 +67,15 @@ router.put(
     body: updateUserBodySchema,
   }),
   usersController.updateUser,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkUserQuerySchema,
+  }),
+  usersController.deleteUserBulk,
 );
 
 router.delete(

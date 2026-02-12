@@ -423,4 +423,53 @@ export class DeviceService {
 
     return deviceResponse;
   }
+
+  async deleteDeviceBulk(ids: number[], user: AuthenticatedRequest['user']) {
+    const organization = user?.data_scope.organization;
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    // Find devices that belong to org, are not deleted, and are not assigned to any terminal
+    const devices = await prisma.device.findMany({
+      where: {
+        id: { in: ids },
+        organization_id: organization,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const deviceIds = devices.map((d) => d.id);
+    const inUseIds = new Set<number>();
+
+    for (const deviceId of deviceIds) {
+      const count = await prisma.terminal_device.count({
+        where: { device_id: deviceId },
+      });
+      if (count > 0) {
+        inUseIds.add(deviceId);
+      }
+    }
+
+    const safeToDeleteIds = deviceIds.filter((id) => !inUseIds.has(id));
+
+    if (safeToDeleteIds.length === 0) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.device.updateMany({
+      where: {
+        id: { in: safeToDeleteIds },
+        organization_id: organization,
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }

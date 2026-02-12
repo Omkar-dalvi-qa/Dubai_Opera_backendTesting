@@ -98,6 +98,28 @@ export class TerminalController {
     }
   }
 
+  async deleteTerminalBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await terminalService.deleteTerminalBulk(ids);
+      res.success(result, `Terminal(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteTerminalBulk error:', error);
+      next(error);
+    }
+  }
+
   // ============================================
   // TERMINAL DEVICE CRUD OPERATIONS
   // ============================================

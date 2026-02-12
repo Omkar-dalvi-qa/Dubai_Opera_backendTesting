@@ -304,5 +304,21 @@ export class ImageSetService {
 
     return deletedImageSet;
   }
+
+  async deleteImageSetBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.image_set.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }
 

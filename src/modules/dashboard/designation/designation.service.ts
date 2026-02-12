@@ -256,5 +256,22 @@ export class DesignationService {
 
     return designationResponse;
   }
+
+  async deleteDesignationBulk(ids: number[], organization_id: number) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.designation.updateMany({
+      where: {
+        id: { in: ids },
+        organization_id,
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }
 

@@ -277,6 +277,22 @@ export class SaleChannelService {
     return saleChannelResponse;
   }
 
+  async deleteSaleChannelBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.sale_channel.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
+
   async getSaleChannelsByProductIds(productIds: number[]) {
     if (!productIds || productIds.length === 0) {
       return [];

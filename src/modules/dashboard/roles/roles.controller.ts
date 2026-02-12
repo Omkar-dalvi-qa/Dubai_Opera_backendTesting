@@ -102,4 +102,23 @@ export class RolesController {
       next(error);
     }
   }
+
+  async deleteRoleBulk(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const organization_id = req.user.data_scope.organization;
+      const result = await rolesService.deleteRoleBulk(ids, organization_id);
+      res.success(result, `Role(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteRoleBulk error:', error);
+      next(error);
+    }
+  }
 }

@@ -7,6 +7,7 @@ import {
   createPricingRuleTemplateBodySchema,
   updatePricingRuleTemplateBodySchema,
   checkSchedulesBodySchema,
+  deleteBulkPricingRuleTemplateQuerySchema,
 } from './pricing-rule-template.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -50,6 +51,15 @@ router.put(
     body: updatePricingRuleTemplateBodySchema,
   }),
   pricingRuleTemplateController.updatePricingRuleTemplate,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkPricingRuleTemplateQuerySchema,
+  }),
+  pricingRuleTemplateController.deletePricingRuleTemplateBulk,
 );
 
 router.delete(

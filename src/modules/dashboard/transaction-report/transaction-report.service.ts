@@ -231,6 +231,7 @@ export class TransactionReportService {
           showSearch: true,
           showAdd: false,
           showActionColumn: false,
+          showBulkDelete: false,
           showDateRangeFilter: true,
           showExportExcel: true,
           filterBy: [

@@ -6,6 +6,7 @@ import {
   getAllCitiesQuerySchema,
   cityIdParamsSchema,
   updateCityBodySchema,
+  deleteBulkCityQuerySchema,
 } from './cities.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateCityBodySchema,
   }),
   cityController.updateCity,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkCityQuerySchema,
+  }),
+  cityController.deleteCityBulk,
 );
 
 router.delete(

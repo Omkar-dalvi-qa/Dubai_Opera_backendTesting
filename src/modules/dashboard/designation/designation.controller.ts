@@ -123,4 +123,30 @@ export class DesignationController {
       next(error);
     }
   }
+
+  async deleteDesignationBulk(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const organization_id = req.user?.data_scope?.organization;
+
+      if (!organization_id) {
+        res.fail('User is not assigned to any organization');
+        return;
+      }
+
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+
+      const result = await designationService.deleteDesignationBulk(ids, organization_id);
+      res.success(result, `Designation(s) deleted successfully (${result.count} deleted)`);
+    } catch (error) {
+      console.log('deleteDesignationBulk error:', error);
+      next(error);
+    }
+  }
 }

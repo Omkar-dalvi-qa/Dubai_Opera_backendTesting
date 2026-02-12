@@ -5,6 +5,7 @@ import {
   getAllImageSetsQuerySchema,
   imageSetIdParamsSchema,
   updateImageSetBodySchema,
+  deleteBulkImageSetQuerySchema,
 } from './image-sets.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -48,6 +49,15 @@ router.put(
     body: updateImageSetBodySchema,
   }),
   imageSetController.updateImageSet.bind(imageSetController),
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkImageSetQuerySchema,
+  }),
+  imageSetController.deleteImageSetBulk.bind(imageSetController),
 );
 
 router.delete(
