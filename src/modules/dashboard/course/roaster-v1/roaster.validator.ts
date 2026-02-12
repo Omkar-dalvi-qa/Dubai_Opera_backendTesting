@@ -27,6 +27,14 @@ export const getSchedulesQuerySchema = Joi.object({
       'string.pattern.base': 'date must be in dd-mm-yyyy format',
       'any.required': 'date is required',
     }),
+  instructor_ids: Joi.alternatives().try(
+    Joi.array().items(Joi.number()),
+    Joi.string()
+  ).optional(),
+  course_ids: Joi.alternatives().try(
+    Joi.array().items(Joi.number()),
+    Joi.string()
+  ).optional(),
 }).options({ abortEarly: false });
 
 export const createScheduleSchema = Joi.object({
