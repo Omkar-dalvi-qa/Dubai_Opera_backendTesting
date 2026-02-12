@@ -194,40 +194,6 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
     }
   });
 
-  // Helper function to generate SKU based on business unit code
-  const generateSku = async (businessUnitCode: string): Promise<string> => {
-    // Find the highest number for this business unit code
-    const existingProducts = await prisma.product.findMany({
-      where: {
-        organization_id,
-        sku: {
-          startsWith: `${businessUnitCode}-`,
-        },
-        is_deleted: false,
-      },
-      select: {
-        sku: true,
-      },
-      orderBy: {
-        sku: 'desc',
-      },
-      take: 1,
-    });
-
-    let nextNumber = 1;
-    if (existingProducts.length > 0 && existingProducts[0]) {
-      const lastSku = existingProducts[0].sku;
-      if (lastSku) {
-        const match = lastSku.match(/-(\d+)$/);
-        if (match && match[1]) {
-          nextNumber = parseInt(match[1], 10) + 1;
-        }
-      }
-    }
-
-    return `${businessUnitCode}-${nextNumber.toString().padStart(3, '0')}`;
-  };
-
   let createdCount = 0;
   let updatedCount = 0;
 
@@ -240,9 +206,6 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
         );
         continue;
       }
-
-      // Generate SKU based on business unit code
-      const sku = await generateSku(product.business_unit_code);
 
       // Check if category exists by slug
       let categoryId: number | null = null;
@@ -284,9 +247,15 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
 
       let productRecord;
       if (existing) {
+        const existingSkuHasId = existing.sku && existing.sku.includes(`-${existing.id.toString().padStart(6, '0')}`);
+        const finalSku = existingSkuHasId 
+          ? existing.sku 
+          : `${product.business_unit_code}-${existing.id.toString().padStart(6, '0')}`;
+        
         productRecord = await prisma.product.update({
           where: { id: existing.id },
           data: {
+            sku: finalSku,
             name: product.name,
             description: product.description,
             short_description: product.short_description,
@@ -303,9 +272,11 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
         });
         updatedCount++;
       } else {
+        const tempSku = `${product.business_unit_code}-TEMP-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        
         productRecord = await prisma.product.create({
           data: {
-            sku,
+            sku: tempSku,
             name: product.name,
             description: product.description,
             short_description: product.short_description,
@@ -320,6 +291,14 @@ export async function seedProducts(organization_id: number, business_unit_ids: n
             organization_id,
           },
         });
+        
+        const finalSku = `${product.business_unit_code}-${productRecord.id.toString().padStart(6, '0')}`;
+        
+        productRecord = await prisma.product.update({
+          where: { id: productRecord.id },
+          data: { sku: finalSku },
+        });
+        
         createdCount++;
       }
 

@@ -44,6 +44,811 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 // }
 
 export class ProductService {
+  private async syncSchedulesFromCourseSessions(
+    productId: number,
+    businessUnitId: number | null,
+    tx: any,
+  ): Promise<void> {
+    if (!businessUnitId) {
+      console.log('syncSchedulesFromCourseSessions: No businessUnitId provided');
+      return;
+    }
+
+    console.log('syncSchedulesFromCourseSessions: Starting for product', productId, 'businessUnit', businessUnitId);
+
+    const product = await tx.product.findFirst({
+      where: { id: productId, is_deleted: false },
+      select: { start_date: true, end_date: true },
+    });
+
+    if (!product) {
+      console.log('syncSchedulesFromCourseSessions: Product not found');
+      return;
+    }
+
+    const courseSessions = await tx.course_session.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        time_slot_id: true,
+        session_dates: true,
+        days_of_week: true,
+      },
+    });
+
+    console.log('syncSchedulesFromCourseSessions: Found', courseSessions.length, 'course sessions');
+
+    if (courseSessions.length === 0) {
+      const existingSchedules = await tx.schedule.findMany({
+        where: { product_id: productId },
+      });
+      for (const schedule of existingSchedules) {
+        await tx.schedule.update({
+          where: { id: schedule.id },
+          data: { is_active: false },
+        });
+      }
+      return;
+    }
+
+    const productPrices = await tx.product_price.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      select: {
+        sale_channel_id: true,
+        price_card_id: true,
+      },
+    });
+
+    const productTimeSlots = await tx.product_time_slot.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        time_slot_range_id: true,
+      },
+    });
+
+    const timeSlotRangeToProductTimeSlot = new Map<number, number>();
+    for (const pts of productTimeSlots) {
+      timeSlotRangeToProductTimeSlot.set(pts.time_slot_range_id, pts.id);
+    }
+
+    const scheduleKey = (date: Date, productTimeSlotId: number, saleChannelId: number | null) => {
+      const dateStr = date.toISOString().split('T')[0];
+      return `${dateStr}-${productTimeSlotId}-${saleChannelId ?? 'n'}`;
+    };
+
+    const newScheduleKeys = new Set<string>();
+    const newScheduleDetails = new Map<string, {
+      date: Date;
+      productTimeSlotId: number;
+      saleChannelId: number | null;
+      priceCardId: number | null;
+      dayOfWeek: string;
+    }>();
+
+    console.log('syncSchedulesFromCourseSessions: productTimeSlots count:', productTimeSlots.length);
+    console.log('syncSchedulesFromCourseSessions: timeSlotRangeToProductTimeSlot map:', Array.from(timeSlotRangeToProductTimeSlot.entries()));
+    console.log('syncSchedulesFromCourseSessions: productPrices count:', productPrices.length);
+
+    for (const session of courseSessions) {
+      console.log('syncSchedulesFromCourseSessions: Processing session', session.id, {
+        time_slot_id: session.time_slot_id,
+        session_dates_count: session.session_dates?.length || 0,
+        session_dates: session.session_dates,
+      });
+
+      if (!session.time_slot_id) {
+        console.log('syncSchedulesFromCourseSessions: Session', session.id, 'has no time_slot_id - SKIPPING');
+        continue;
+      }
+
+      const productTimeSlotId = timeSlotRangeToProductTimeSlot.get(session.time_slot_id);
+      if (!productTimeSlotId) {
+        console.log('syncSchedulesFromCourseSessions: No product_time_slot found for time_slot_range_id', session.time_slot_id, 'Available mappings:', Array.from(timeSlotRangeToProductTimeSlot.keys()), '- SKIPPING');
+        continue;
+      }
+
+      let sessionDates: Date[] = [];
+      
+      if (session.session_dates && session.session_dates.length > 0) {
+        sessionDates = session.session_dates.map((d: any) => new Date(d)).filter((d: Date) => !isNaN(d.getTime()));
+        console.log('syncSchedulesFromCourseSessions: Using', sessionDates.length, 'included dates from session.session_dates');
+      } else {
+        console.log('syncSchedulesFromCourseSessions: No session_dates found, skipping schedule creation for this session');
+      }
+      
+      if (sessionDates.length === 0) {
+        console.log('syncSchedulesFromCourseSessions: Session', session.id, 'has no session_dates and no valid days_of_week - SKIPPING');
+        continue;
+      }
+
+      console.log('syncSchedulesFromCourseSessions: Session', session.id, 'VALID - processing', sessionDates.length, 'dates with productTimeSlotId:', productTimeSlotId);
+
+      const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+      for (const sessionDate of sessionDates) {
+        const date = new Date(sessionDate);
+        if (isNaN(date.getTime())) {
+          console.log('syncSchedulesFromCourseSessions: Invalid date:', sessionDate, '- SKIPPING');
+          continue;
+        }
+
+        const dayOfWeek = dayNames[date.getDay()] || 'MON';
+        console.log('syncSchedulesFromCourseSessions: Processing date', date.toISOString().split('T')[0], 'dayOfWeek:', dayOfWeek);
+
+        if (productPrices.length === 0) {
+          const key = scheduleKey(date, productTimeSlotId, null);
+          newScheduleKeys.add(key);
+          newScheduleDetails.set(key, {
+            date,
+            productTimeSlotId,
+            saleChannelId: null,
+            priceCardId: null,
+            dayOfWeek,
+          });
+        } else {
+          for (const price of productPrices) {
+            const key = scheduleKey(date, productTimeSlotId, price.sale_channel_id);
+            newScheduleKeys.add(key);
+            newScheduleDetails.set(key, {
+              date,
+              productTimeSlotId,
+              saleChannelId: price.sale_channel_id,
+              priceCardId: price.price_card_id,
+              dayOfWeek,
+            });
+          }
+        }
+      }
+    }
+
+    console.log('syncSchedulesFromCourseSessions: Total schedules to create/update:', newScheduleKeys.size);
+
+    const existingSchedules = await tx.schedule.findMany({
+      where: { product_id: productId },
+      select: {
+        id: true,
+        date: true,
+        time_slots: true,
+        sale_channel_id: true,
+      },
+    });
+
+    console.log('syncSchedulesFromCourseSessions: Found', existingSchedules.length, 'existing schedules');
+
+    const existingKeyToId = new Map<string, number>();
+    let deactivatedCount = 0;
+    for (const schedule of existingSchedules) {
+      const key = scheduleKey(schedule.date, schedule.time_slots, schedule.sale_channel_id);
+      existingKeyToId.set(key, schedule.id);
+      if (!newScheduleKeys.has(key)) {
+        await tx.schedule.update({
+          where: { id: schedule.id },
+          data: { is_active: false },
+        });
+        deactivatedCount++;
+      }
+    }
+
+    console.log('syncSchedulesFromCourseSessions: Deactivated', deactivatedCount, 'schedules');
+
+    let updatedCount = 0;
+    let createdCount = 0;
+    for (const key of newScheduleKeys) {
+      const existingId = existingKeyToId.get(key);
+      if (existingId) {
+        await tx.schedule.update({
+          where: { id: existingId },
+          data: { is_active: true },
+        });
+        updatedCount++;
+        continue;
+      }
+
+      const details = newScheduleDetails.get(key);
+      if (!details) continue;
+
+      await tx.schedule.create({
+        data: {
+          business_unit_id: businessUnitId,
+          sale_channel_id: details.saleChannelId,
+          product_id: productId,
+          date: details.date,
+          days_of_week: details.dayOfWeek,
+          time_slots: details.productTimeSlotId,
+          price_card_id: details.priceCardId,
+          is_active: true,
+        },
+      });
+      createdCount++;
+    }
+
+    console.log('syncSchedulesFromCourseSessions: Created', createdCount, 'schedules, updated', updatedCount, 'schedules');
+  }
+
+  private async createCourseSessionsFromSessions(
+    productId: number,
+    courseSessions: any[],
+    tx: any,
+  ) {
+    try {
+      console.log('createCourseSessionsFromSessions called with:', {
+        productId,
+        courseSessionsCount: courseSessions?.length || 0,
+        courseSessions: JSON.stringify(courseSessions, null, 2),
+      });
+
+      if (!courseSessions || courseSessions.length === 0) {
+        console.log('No course sessions provided, returning early');
+        return;
+      }
+
+      const product = await tx.product.findFirst({
+        where: { id: productId, is_deleted: false },
+        select: { start_date: true, end_date: true, business_unit_id: true },
+      });
+
+      if (!product) {
+        throw new Error(`Product ${productId} not found`);
+      }
+
+      if (!product.business_unit_id) {
+        console.log(`Product ${productId} has no business_unit_id, skipping course_schedule creation`);
+      }
+
+      const existingSessionIds = courseSessions
+        .map((s) => s.id)
+        .filter((id) => id !== undefined && id !== null && id > 0);
+
+      console.log('Existing session IDs from payload:', existingSessionIds);
+
+      const existingRecords = await tx.course_session.findMany({
+        where: {
+          product_id: productId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      console.log('Existing non-deleted records:', existingRecords.map((r: any) => r.id));
+
+      if (existingSessionIds.length > 0) {
+        const idsToDelete = existingRecords
+          .map((r: any) => r.id)
+          .filter((id: number) => !existingSessionIds.includes(id));
+        
+        if (idsToDelete.length > 0) {
+          console.log('Marking sessions as deleted:', idsToDelete);
+          await tx.course_session.updateMany({
+            where: {
+              product_id: productId,
+              id: { in: idsToDelete },
+              is_deleted: false,
+            },
+            data: { is_deleted: true },
+          });
+        }
+      } else if (existingRecords.length > 0) {
+        console.log('No existing IDs in payload, marking all existing as deleted');
+        await tx.course_session.updateMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+
+      const sessionData: any[] = [];
+      const sessionsToUpdate: any[] = [];
+
+      for (const session of courseSessions) {
+        console.log('Processing session:', JSON.stringify(session, null, 2));
+        
+        if (session.time_slots === undefined || session.time_slots === null) {
+          console.log('Skipping session - no time_slots:', session);
+          continue;
+        }
+
+        const sessionDates: Date[] = [];
+        const daysOfWeek: string[] = [];
+        const excludedDates: Date[] = [];
+        const excludedDateKeys = new Set<string>();
+
+        if (session.excluded_dates && session.excluded_dates.length > 0) {
+          for (const dateStr of session.excluded_dates) {
+            if (!dateStr) continue;
+            try {
+              const date = new Date(dateStr);
+              if (!isNaN(date.getTime())) {
+                excludedDates.push(date);
+                const dateKey = date.toISOString().split('T')[0];
+                if (dateKey) {
+                  excludedDateKeys.add(dateKey);
+                }
+              }
+            } catch (error) {
+              console.error('Error processing excluded date:', dateStr, error);
+            }
+          }
+          console.log('Processing excluded_dates for dashboard display:', excludedDates.length, 'dates');
+        }
+
+        if (session.dates && session.dates.length > 0) {
+          for (const dateStr of session.dates) {
+            if (!dateStr) continue;
+            try {
+              const date = new Date(dateStr);
+              if (!isNaN(date.getTime())) {
+                const dateKey = date.toISOString().split('T')[0];
+                if (dateKey && !excludedDateKeys.has(dateKey)) {
+                  sessionDates.push(date);
+                } else if (dateKey) {
+                  console.log('Filtering out excluded date from session_dates:', dateKey);
+                }
+              }
+            } catch (error) {
+              console.error('Error processing included date:', dateStr, error);
+            }
+          }
+          console.log('Processing included dates from session.dates:', sessionDates.length, 'dates (after filtering excluded dates)');
+        }
+
+        if (session.days_of_week && session.days_of_week.length > 0) {
+          daysOfWeek.push(...session.days_of_week);
+          console.log('Preserving days_of_week:', session.days_of_week);
+        }
+
+        const sessionRecord = {
+          product_id: productId,
+          time_slot_id: session.time_slots ?? null,
+          attribute_id: session.attributes ?? null,
+          instructor_id: session.instructors ?? null,
+          session_dates: sessionDates,
+          days_of_week: daysOfWeek,
+          excluded_dates: excludedDates,
+          is_active: session.is_active !== undefined ? session.is_active : true,
+          is_deleted: false,
+        };
+
+        console.log('Session record:', JSON.stringify(sessionRecord, null, 2));
+        console.log(`Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}, is_active: ${sessionRecord.is_active}`);
+        
+        if (!sessionRecord.instructor_id) {
+          console.warn(`WARNING: Session has no instructor_id! This will prevent course_schedule creation for this session.`);
+        }
+
+        if (session.id && session.id > 0) {
+          sessionsToUpdate.push({ id: session.id, data: sessionRecord });
+        } else {
+          sessionData.push(sessionRecord);
+        }
+      }
+
+      for (const { id, data } of sessionsToUpdate) {
+        try {
+          await tx.course_session.update({
+            where: { id: Number(id) },
+            data: data,
+          });
+          console.log('Updated course session:', id);
+        } catch (updateError: any) {
+          console.error('Error updating course session:', updateError);
+          sessionData.push(data);
+        }
+      }
+
+      console.log(`Total sessions to create: ${sessionData.length}`);
+
+      if (sessionData.length > 0) {
+        const result = await tx.course_session.createMany({
+          data: sessionData,
+        });
+        console.log('Course sessions created successfully:', result);
+      }
+
+      const allSessionData = [
+        ...sessionsToUpdate.map(s => s.data),
+        ...sessionData
+      ];
+
+      if (product.business_unit_id && allSessionData.length > 0) {
+        await this.createCourseSchedulesFromSessions(
+          productId,
+          product.business_unit_id,
+          allSessionData,
+          tx
+        );
+      }
+    } catch (error: any) {
+      console.error('Error creating course sessions:', error);
+      console.error('Error stack:', error.stack);
+      throw new Error(`Failed to create course sessions: ${error.message || error}`);
+    }
+  }
+
+  private async createCourseSchedulesFromSessions(
+    productId: number,
+    businessUnitId: number,
+    sessionData: any[],
+    tx: any,
+  ): Promise<void> {
+    try {
+      console.log('createCourseSchedulesFromSessions called for product:', productId, 'businessUnit:', businessUnitId);
+
+      const product = await tx.product.findFirst({
+        where: { id: productId, is_deleted: false },
+        select: { start_date: true, end_date: true },
+      });
+
+      if (!product) {
+        console.log('createCourseSchedulesFromSessions: Product not found');
+        return;
+      }
+
+      const timeSlotIds = [...new Set(sessionData.map((s: any) => s.time_slot_id).filter(Boolean))] as number[];
+      const timeSlots =
+        timeSlotIds.length > 0
+          ? await tx.time_slot_range.findMany({
+              where: { id: { in: timeSlotIds }, is_deleted: false },
+              select: { id: true, start_time: true, end_time: true },
+            })
+          : [];
+      type TimeSlotRange = { id: number; start_time: Date; end_time: Date };
+      const timeSlotMap = new Map<number, TimeSlotRange>(timeSlots.map((ts: TimeSlotRange) => [ts.id, ts]));
+
+      const scheduleData: any[] = [];
+
+      let sessionIndex = 0;
+      for (const session of sessionData) {
+        const groupIdentifierKey = `course-${productId}-${sessionIndex}`;
+        sessionIndex += 1;
+        const instructorId = session.instructor_id;
+        const timeSlotId = session.time_slot_id;
+
+        if (!timeSlotId) {
+          console.log('Skipping schedule creation - missing time_slot_id:', session);
+          continue;
+        }
+
+        if (!instructorId) {
+          console.log('WARNING: Skipping schedule creation - missing instructor_id for session:', session);
+          console.log('This session will not have schedules created. Please ensure instructor_id is provided in course sessions.');
+          continue;
+        }
+
+        const timeSlot = timeSlotMap.get(timeSlotId);
+        if (!timeSlot) {
+          console.log('Skipping schedule creation - time_slot not found:', timeSlotId);
+          continue;
+        }
+
+        let datesToProcess: Date[] = [];
+
+        if (session.session_dates && session.session_dates.length > 0) {
+          for (const date of session.session_dates) {
+            const dateObj = typeof date === 'string' ? new Date(date) : date;
+            if (!isNaN(dateObj.getTime())) {
+              datesToProcess.push(dateObj);
+            }
+          }
+          console.log('createCourseSchedulesFromSessions: Using', datesToProcess.length, 'included dates from session.session_dates');
+        } else {
+          console.log('createCourseSchedulesFromSessions: No session_dates found, skipping schedule creation for this session');
+        }
+
+        if (datesToProcess.length === 0) {
+          console.log('No dates to process for session:', session);
+          continue;
+        }
+
+        const tsStart = timeSlot.start_time instanceof Date ? timeSlot.start_time : new Date(timeSlot.start_time);
+        const tsEnd = timeSlot.end_time instanceof Date ? timeSlot.end_time : new Date(timeSlot.end_time);
+
+        for (const sessionDate of datesToProcess) {
+          const dayStart = new Date(sessionDate);
+          dayStart.setHours(0, 0, 0, 0);
+
+          const scheduleStart = new Date(dayStart);
+          scheduleStart.setHours(tsStart.getHours(), tsStart.getMinutes(), tsStart.getSeconds(), tsStart.getMilliseconds());
+          const scheduleEnd = new Date(dayStart);
+          scheduleEnd.setHours(tsEnd.getHours(), tsEnd.getMinutes(), tsEnd.getSeconds(), tsEnd.getMilliseconds());
+
+          console.log(`Creating schedule for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId}, attribute ${session.attribute_id || 'null'}`);
+          scheduleData.push({
+            business_unit_id: businessUnitId,
+            instructor_id: instructorId,
+            time_slot_id: timeSlotId,
+            date: dayStart,
+            start_time: scheduleStart,
+            end_time: scheduleEnd,
+            schedule_type: 'COURSE',
+            course_id: productId,
+            schedule_Status: 'SCHEDULED',
+            attribute_id: session.attribute_id || null,
+            group_identifier_key: groupIdentifierKey,
+            is_active: true,
+            is_deleted: false,
+          });
+        }
+      }
+
+      if (scheduleData.length > 0) {
+        console.log(`Creating ${scheduleData.length} course schedules`);
+        await tx.course_schedule.createMany({
+          data: scheduleData,
+          skipDuplicates: true,
+        });
+        console.log('Course schedules created successfully');
+      } else {
+        console.log('No course schedules to create');
+      }
+    } catch (error: any) {
+      console.error('Error creating course schedules:', error);
+      console.error('Error stack:', error.stack);
+      throw new Error(`Failed to create course schedules: ${error.message || error}`);
+    }
+  }
+
+  private async upsertCoursePricing(
+    productId: number,
+    coursePricing: any[],
+    tx: any,
+  ) {
+    try {
+      console.log('upsertCoursePricing called with:', {
+        productId,
+        coursePricingCount: coursePricing?.length || 0,
+        coursePricing: JSON.stringify(coursePricing, null, 2),
+      });
+
+      if (!coursePricing || coursePricing.length === 0) {
+        console.log('No course pricing provided, marking all as deleted');
+        // Only mark as deleted if there are existing records (for updates)
+        const existingCount = await tx.course_pricing.count({
+          where: { product_id: productId, is_deleted: false },
+        });
+        if (existingCount > 0) {
+          await tx.course_pricing.updateMany({
+            where: { product_id: productId, is_deleted: false },
+            data: { is_deleted: true },
+          });
+        }
+        return;
+      }
+
+      // Get existing pricing IDs from the payload
+      const existingIds = coursePricing
+        .map((p) => p.id)
+        .filter((id) => id !== undefined && id !== null && id > 0);
+
+      console.log('Existing pricing IDs from payload:', existingIds);
+
+      // Check if there are any existing non-deleted records
+      const existingRecords = await tx.course_pricing.findMany({
+        where: {
+          product_id: productId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      console.log('Existing non-deleted records:', existingRecords.map((r: any) => r.id));
+
+      // Mark pricing not in the payload as deleted (only for updates)
+      if (existingIds.length > 0) {
+        // Mark records that exist but are not in the payload as deleted
+        const idsToDelete = existingRecords
+          .map((r: any) => r.id)
+          .filter((id: number) => !existingIds.includes(id));
+        
+        if (idsToDelete.length > 0) {
+          console.log('Marking records as deleted:', idsToDelete);
+          await tx.course_pricing.updateMany({
+            where: {
+              product_id: productId,
+              id: { in: idsToDelete },
+              is_deleted: false,
+            },
+            data: { is_deleted: true },
+          });
+        }
+      } else if (existingRecords.length > 0) {
+        // If no existing IDs in payload but there are existing records, mark all as deleted
+        console.log('No existing IDs in payload, marking all existing as deleted');
+        await tx.course_pricing.updateMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+
+      const pricingData: any[] = [];
+
+      for (const pricing of coursePricing) {
+        console.log('Processing pricing:', JSON.stringify(pricing, null, 2));
+
+        if (
+          pricing.price_card_id === undefined ||
+          pricing.price_card_id === null ||
+          pricing.price_card_id === 0
+        ) {
+          console.log('Skipping pricing - missing price_card_id:', pricing);
+          continue;
+        }
+        
+        let pricingType = pricing.pricing_type;
+        console.log('Initial pricing_type from input:', pricingType);
+        
+        if (!pricingType) {
+          if (pricing.session_count && !pricing.days_per_week) {
+            pricingType = 'SESSION_BASED';
+            console.log('Inferred pricing_type as SESSION_BASED from session_count');
+          } else if (pricing.days_per_week) {
+            pricingType = 'WEEKLY';
+            console.log('Inferred pricing_type as WEEKLY from days_per_week');
+          }
+        }
+        
+        if (!pricingType) {
+          console.log('Skipping pricing - cannot determine pricing type:', pricing);
+          continue;
+        }
+        
+        console.log('Final determined pricing_type:', pricingType);
+        
+        if (pricingType === 'WEEKLY' && (!pricing.days_per_week || pricing.days_per_week < 1 || pricing.days_per_week > 7)) {
+          console.log('Skipping pricing - invalid days_per_week for WEEKLY:', pricing);
+          continue;
+        }
+
+        const updateData: any = {
+          product_id: productId,
+          price_card_id: Number(pricing.price_card_id),
+          is_active: pricing.is_active !== undefined ? pricing.is_active : true,
+          is_deleted: false,
+        };
+        
+        if (pricingType === 'SESSION_BASED') {
+          updateData.pricing_type = 'SESSION_BASED';
+          updateData.days_per_week = null;
+          updateData.session_count = 1;
+        } else {
+          updateData.pricing_type = 'WEEKLY';
+          if (pricing.days_per_week !== undefined && pricing.days_per_week !== null) {
+            updateData.days_per_week = Number(pricing.days_per_week);
+          } else {
+            updateData.days_per_week = null;
+          }
+          updateData.session_count = null;
+        }
+        
+        console.log('Update data for pricing:', JSON.stringify(updateData, null, 2));
+
+        if (pricing.id && pricing.id > 0) {
+          try {
+            const updated = await tx.course_pricing.update({
+              where: { id: Number(pricing.id) },
+              data: updateData,
+            });
+            console.log('Updated course pricing:', pricing.id, 'New pricing_type:', updated.pricing_type);
+          } catch (updateError: any) {
+            console.error('Error updating course pricing:', updateError);
+            pricingData.push(updateData);
+          }
+        } else {
+          const whereClause: any = {
+            product_id: productId,
+            is_deleted: false,
+          };
+          
+          if (pricingType === 'SESSION_BASED') {
+            whereClause.pricing_type = 'SESSION_BASED';
+          } else {
+            if (pricing.days_per_week !== undefined && pricing.days_per_week !== null) {
+              whereClause.days_per_week = Number(pricing.days_per_week);
+            }
+          }
+          
+          const existingRecord = await tx.course_pricing.findFirst({
+            where: whereClause,
+          });
+
+          if (existingRecord) {
+            console.log('Updating existing record instead of creating:', existingRecord.id);
+            const updated = await tx.course_pricing.update({
+              where: { id: existingRecord.id },
+              data: updateData,
+            });
+            console.log('Updated existing course pricing:', existingRecord.id, 'New pricing_type:', updated.pricing_type);
+          } else {
+            pricingData.push(updateData);
+          }
+        }
+      }
+
+      console.log(`Total new pricing records to create: ${pricingData.length}`);
+
+      if (pricingData.length > 0) {
+        for (const record of pricingData) {
+          try {
+            const createData: any = {
+              product_id: record.product_id,
+              price_card_id: record.price_card_id,
+              is_active: record.is_active !== undefined ? record.is_active : true,
+              is_deleted: record.is_deleted,
+            };
+            
+            const recordPricingType = record.pricing_type || (record.session_count && !record.days_per_week ? 'SESSION_BASED' : record.days_per_week ? 'WEEKLY' : null);
+            
+            if (recordPricingType === 'SESSION_BASED') {
+              createData.pricing_type = 'SESSION_BASED';
+              createData.days_per_week = null;
+              createData.session_count = 1;
+            } else {
+              createData.pricing_type = 'WEEKLY';
+              if (record.days_per_week !== null && record.days_per_week !== undefined) {
+                createData.days_per_week = record.days_per_week;
+              }
+              createData.session_count = null;
+            }
+            
+            const whereClause: any = {
+              product_id: record.product_id,
+              is_deleted: false,
+            };
+            
+            if (recordPricingType === 'SESSION_BASED') {
+              whereClause.pricing_type = 'SESSION_BASED';
+            } else {
+              if (record.days_per_week !== null && record.days_per_week !== undefined) {
+                whereClause.days_per_week = record.days_per_week;
+              }
+            }
+            
+            const existing = await tx.course_pricing.findFirst({
+              where: whereClause,
+            });
+
+            if (existing) {
+              await tx.course_pricing.update({
+                where: { id: existing.id },
+                data: createData,
+              });
+              console.log('Updated existing course pricing:', existing.id);
+            } else {
+              await tx.course_pricing.create({
+                data: createData,
+              });
+              console.log('Created course pricing:', createData);
+            }
+          } catch (individualError: any) {
+            console.error('Error processing individual course pricing:', individualError);
+            throw individualError;
+          }
+        }
+      } else {
+        console.log('No new pricing data to create after processing');
+      }
+    } catch (error: any) {
+      console.error('Error upserting course pricing:', error);
+      console.error('Error stack:', error.stack);
+      throw new Error(`Failed to upsert course pricing: ${error.message || error}`);
+    }
+  }
+
   async getAllProducts(query: any, user: AuthenticatedRequest['user']) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
     // const { page, limit, search, sort, is_all, is_limited, product_type, status } = params;
@@ -295,6 +1100,30 @@ export class ProductService {
             updated_at: true,
           },
         },
+        courseSessions: {
+          where: { is_deleted: false },
+          select: {
+            id: true,
+            time_slot_id: true,
+            attribute_id: true,
+            instructor_id: true,
+            session_dates: true,
+            days_of_week: true,
+            excluded_dates: true,
+            is_active: true,
+          },
+        },
+        coursePricings: {
+          where: { is_deleted: false },
+          select: {
+            id: true,
+            days_per_week: true,
+            session_count: true,
+            pricing_type: true,
+            price_card_id: true,
+            is_active: true,
+          },
+        },
       } as any,
     });
 
@@ -418,12 +1247,75 @@ export class ProductService {
             is_active: m.is_active,
           }))
         : [];
+      
+      product.course_sessions = productDataAny.courseSessions
+        ? productDataAny.courseSessions.map((cs: any) => {
+            const session: any = {
+              id: cs.id,
+              time_slots: cs.time_slot_id ?? undefined,
+              attributes: cs.attribute_id ?? undefined,
+              instructors: cs.instructor_id ?? undefined,
+              is_active: cs.is_active !== undefined ? cs.is_active : true,
+            };
+            
+            if (cs.session_dates && cs.session_dates.length > 0) {
+              session.use_dates = true;
+              session.dates = cs.session_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+            } else {
+              session.dates = [];
+            }
+            
+            if (cs.days_of_week && cs.days_of_week.length > 0) {
+              session.days_of_week = cs.days_of_week;
+            } else {
+              session.days_of_week = [];
+            }
+            
+            if (cs.excluded_dates && cs.excluded_dates.length > 0) {
+              session.excluded_dates = cs.excluded_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+            } else {
+              session.excluded_dates = [];
+            }
+            
+            if (!session.use_dates) {
+              session.use_dates = false;
+            }
+            
+            return session;
+          })
+        : [];
+      product.course_pricing = productDataAny.coursePricings
+        ? productDataAny.coursePricings.map((cp: any) => ({
+            id: cp.id,
+            days_per_week: cp.days_per_week,
+            session_count: cp.session_count,
+            pricing_type: cp.pricing_type,
+            price_card_id: cp.price_card_id,
+            is_active: cp.is_active !== undefined ? cp.is_active : true,
+          }))
+        : [];
     }
 
     return product;
   }
 
   async createProduct(organization_id: number, payload: CreateProductPayload) {
+    console.log('createProduct - course_pricing in payload:', {
+      hasCoursePricing: payload.course_pricing !== undefined,
+      coursePricingValue: payload.course_pricing,
+      productType: payload.product_type,
+    });
+    console.log('createProduct - course_pricing in payload:', {
+      hasCoursePricing: payload.course_pricing !== undefined,
+      coursePricingValue: payload.course_pricing,
+      productType: payload.product_type,
+    });
     const {
       name,
       description,
@@ -729,61 +1621,6 @@ export class ProductService {
             });
           }
 
-          // Create schedule entries for COURSE: one row per (product_time_slot × product_price); skip if entry already exists for (product_id, time_slots, sale_channel_id)
-          if (
-            product_type === 'COURSE' &&
-            business_unit_id &&
-            product_time_slots &&
-            product_time_slots.length > 0 &&
-            product_prices &&
-            product_prices.length > 0
-          ) {
-            const [existingSchedules, createdTimeSlots, createdPrices] = await Promise.all([
-              tx.schedule.findMany({
-                where: { product_id: newProduct.id },
-                select: { time_slots: true, sale_channel_id: true },
-              }),
-              tx.product_time_slot.findMany({
-                where: { product_id: newProduct.id, is_deleted: false },
-                select: { id: true },
-              }),
-              tx.product_price.findMany({
-                where: { product_id: newProduct.id, is_deleted: false },
-                select: { id: true, sale_channel_id: true, price_card_id: true },
-              }),
-            ]);
-
-            const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
-              `${timeSlots}-${saleChannelId ?? 'n'}`;
-            const existingKeys = new Set(existingSchedules.map(r => scheduleKey(r.time_slots, r.sale_channel_id)));
-            const toCreate = [];
-
-            for (const pts of createdTimeSlots) {
-              for (const pp of createdPrices) {
-                const sc = pp.sale_channel_id ?? null;
-                const key = scheduleKey(pts.id, sc);
-                if (existingKeys.has(key)) continue;
-                existingKeys.add(key);
-                toCreate.push({
-                  business_unit_id: business_unit_id,
-                  sale_channel_id: sc,
-                  product_id: newProduct.id,
-                  date: new Date(),
-                  days_of_week: 'MON',
-                  time_slots: pts.id,
-                  price_card_id: pp.price_card_id ?? null,
-                  is_active: true,
-                });
-              }
-            }
-
-            if (toCreate.length > 0) {
-              await tx.schedule.createMany({
-                data: toCreate,
-              });
-            }
-          }
-
           // Create course instructors (only for COURSE products)
           if (product_type === 'COURSE' && instructors && instructors.length > 0) {
             await tx.course_instructor.createMany({
@@ -813,6 +1650,23 @@ export class ProductService {
             });
           }
 
+          // Create course sessions from sessions (only for COURSE products)
+          // Comment out the line below if you need to disable this functionality
+          if (product_type === 'COURSE' && payload.course_sessions) {
+            await this.createCourseSessionsFromSessions(newProduct.id, payload.course_sessions, tx);
+          }
+
+          // Create course pricing (only for COURSE products)
+          if (product_type === 'COURSE' && payload.course_pricing) {
+            await this.upsertCoursePricing(newProduct.id, payload.course_pricing, tx);
+          }
+
+          // Sync schedules from course sessions (only for COURSE products)
+          // This should be called after course_sessions are created
+          if (product_type === 'COURSE' && business_unit_id) {
+            await this.syncSchedulesFromCourseSessions(newProduct.id, business_unit_id, tx);
+          }
+
           return newProduct;
         });
 
@@ -835,6 +1689,15 @@ export class ProductService {
   }
 
   async updateProduct(organization_id: number, id: number, payload: UpdateProductPayload) {
+    console.log('Service updateProduct - Received payload:', {
+      hasCourseSessions: payload.course_sessions !== undefined,
+      courseSessionsType: typeof payload.course_sessions,
+      isArray: Array.isArray(payload.course_sessions),
+      courseSessionsValue: payload.course_sessions,
+      productType: payload.product_type,
+      payloadKeys: Object.keys(payload),
+    });
+    
     const productId = id;
     const existingProduct = await prisma.product.findFirst({
       where: {
@@ -1116,79 +1979,6 @@ export class ProductService {
         }
       }
 
-      // Sync schedule for COURSE: keep existing (product_id, time_slots, sale_channel_id); create missing; set inactive if no longer in new set
-      if (
-        targetProductType === 'COURSE' &&
-        (payload.product_time_slots !== undefined || payload.product_prices !== undefined)
-      ) {
-        const businessUnitId = payload.business_unit_id ?? existingProduct.business_unit_id;
-        if (businessUnitId) {
-          const [existingSchedules, currentTimeSlots, currentPrices] = await Promise.all([
-            tx.schedule.findMany({
-              where: { product_id: productId },
-              select: { id: true, time_slots: true, sale_channel_id: true },
-            }),
-            tx.product_time_slot.findMany({
-              where: { product_id: productId, is_deleted: false },
-              select: { id: true },
-            }),
-            tx.product_price.findMany({
-              where: { product_id: productId, is_deleted: false },
-              select: { id: true, sale_channel_id: true, price_card_id: true },
-            }),
-          ]);
-          const scheduleKey = (timeSlots: number, saleChannelId: number | null) =>
-            `${timeSlots}-${saleChannelId ?? 'n'}`;
-          const newSetKeys = new Set<string>();
-          const newSetDetails = new Map<string, { time_slots: number; sale_channel_id: number | null; price_card_id: number | null }>();
-          for (const pts of currentTimeSlots) {
-            for (const pp of currentPrices) {
-              const sc = pp.sale_channel_id ?? null;
-              const key = scheduleKey(pts.id, sc);
-              newSetKeys.add(key);
-              newSetDetails.set(key, {
-                time_slots: pts.id,
-                sale_channel_id: sc,
-                price_card_id: pp.price_card_id ?? null,
-              });
-            }
-          }
-          const existingKeyToId = new Map<string, number>();
-          for (const row of existingSchedules) {
-            const key = scheduleKey(row.time_slots, row.sale_channel_id);
-            existingKeyToId.set(key, row.id);
-            if (!newSetKeys.has(key)) {
-              await tx.schedule.update({
-                where: { id: row.id },
-                data: { is_active: false },
-              });
-            }
-          }
-          for (const key of newSetKeys) {
-            const existingId = existingKeyToId.get(key);
-            if (existingId) {
-              await tx.schedule.update({
-                where: { id: existingId },
-                data: { is_active: true },
-              });
-              continue;
-            }
-            const d = newSetDetails.get(key)!;
-            await tx.schedule.create({
-              data: {
-                business_unit_id: businessUnitId,
-                sale_channel_id: d.sale_channel_id,
-                product_id: productId,
-                date: new Date(),
-                days_of_week: 'MON',
-                time_slots: d.time_slots,
-                price_card_id: d.price_card_id,
-                is_active: true,
-              },
-            });
-          }
-        }
-      }
 
       // Update course instructors (only for COURSE products)
       if (targetProductType === 'COURSE' && payload.instructors !== undefined) {
@@ -1392,6 +2182,46 @@ export class ProductService {
               },
             });
           }
+        }
+      }
+
+      // Create/update course sessions from sessions (only for COURSE products)
+      // Comment out the line below if you need to disable this functionality
+      console.log('Checking course_sessions update:', {
+        targetProductType,
+        hasCourseSessions: payload.course_sessions !== undefined,
+        courseSessionsValue: payload.course_sessions,
+        courseSessionsType: typeof payload.course_sessions,
+        isArray: Array.isArray(payload.course_sessions),
+      });
+      
+      if (targetProductType === 'COURSE' && payload.course_sessions !== undefined) {
+        console.log('Calling createCourseSessionsFromSessions for update');
+        await this.createCourseSessionsFromSessions(productId, payload.course_sessions, tx);
+      } else {
+        console.log('Skipping createCourseSessionsFromSessions:', {
+          targetProductType,
+          courseSessionsUndefined: payload.course_sessions === undefined,
+        });
+      }
+
+      // Update course pricing (only for COURSE products)
+      if (targetProductType === 'COURSE' && payload.course_pricing !== undefined) {
+        console.log('Calling upsertCoursePricing for update');
+        await this.upsertCoursePricing(productId, payload.course_pricing, tx);
+      } else {
+        console.log('Skipping upsertCoursePricing:', {
+          targetProductType,
+          coursePricingUndefined: payload.course_pricing === undefined,
+        });
+      }
+
+      // Sync schedules from course sessions (only for COURSE products)
+      // This should be called after course_sessions are created/updated
+      if (targetProductType === 'COURSE') {
+        const businessUnitId = payload.business_unit_id ?? existingProduct.business_unit_id;
+        if (businessUnitId && (payload.course_sessions !== undefined || payload.product_prices !== undefined || payload.product_time_slots !== undefined)) {
+          await this.syncSchedulesFromCourseSessions(productId, businessUnitId, tx);
         }
       }
 

@@ -39,32 +39,25 @@ export class ProductService {
         pdc_sub_location_id: number | null;
       }[]
     >`
-      SELECT
-        s.product_id,
-
+      SELECT DISTINCT
+        p.id AS product_id,
         p.business_unit_id,
         p.location_id,
         p.sub_location_id,
-
         pdc.business_unit_id  AS pdc_business_unit_id,
         pdc.location_id       AS pdc_location_id,
         pdc.sub_location_id   AS pdc_sub_location_id
-
-      FROM schedule s
-      INNER JOIN product p
-        ON p.id = s.product_id
-
+      FROM product p
+      LEFT JOIN schedule s
+        ON s.product_id = p.id AND s.is_active = true
       LEFT JOIN product_distribution_channel pdc
         ON pdc.product_id = p.id
-
       WHERE
-        s.is_active = true
-        
-       AND (
-      p.product_type = 'COURSE'
-      OR s.date >= ${formatted}::date
-    )
-
+        p.is_deleted = false
+        AND (
+          p.product_type = 'COURSE'
+          OR (s.id IS NOT NULL AND s.date >= ${formatted}::date)
+        )
     `;
 
     // AND s.date >= ${formatted}::date

@@ -268,4 +268,20 @@ export class ExpertiseService {
 
     return expertiseResponse;
   }
+
+  async deleteExpertiseBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const result = await prisma.expertise.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      data: { is_deleted: true, is_active: false },
+    });
+
+    return { count: result.count };
+  }
 }

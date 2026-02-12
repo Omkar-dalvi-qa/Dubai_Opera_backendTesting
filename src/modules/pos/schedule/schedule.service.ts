@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
-import { ProductTimeSlot, CourseDetails } from './schedule.types';
+import { ProductTimeSlot, CourseDetails, CourseSession } from './schedule.types';
 import { formatDate, formatTimeToString } from '@/utils/commonFunctions';
 import { GetSchedulesResponse } from '@/modules/dashboard/scheduler/scheduler.types';
 import moment from 'moment';
@@ -133,8 +133,140 @@ export class ScheduleService {
           total_days: true,
           course_type: true,
           days_of_week: true,
+          location_id: true,
+          business_unit_id: true,
         },
       });
+
+      const courseSessions = await prisma.course_session.findMany({
+        where: {
+          product_id: product_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          time_slot: {
+            select: {
+              id: true,
+              start_time: true,
+              end_time: true,
+            },
+          },
+          attribute: {
+            select: {
+              id: true,
+              value: true,
+            },
+          },
+        },
+        orderBy: {
+          id: 'asc',
+        },
+      });
+
+      const formattedCourseSessions: CourseSession[] = courseSessions.map(session => ({
+        id: session.id,
+        time_slot_id: session.time_slot_id,
+        time_slot: session.time_slot && session.time_slot.start_time && session.time_slot.end_time ? {
+          id: session.time_slot.id,
+          start_time: formatTimeToString(session.time_slot.start_time) || '',
+          end_time: formatTimeToString(session.time_slot.end_time) || '',
+        } : null,
+        attribute_id: session.attribute_id,
+        attribute: session.attribute ? {
+          id: session.attribute.id,
+          name: session.attribute.value,
+          value: session.attribute.value,
+        } : null,
+        instructor_id: session.instructor_id,
+        session_dates: session.session_dates.map(d => d.toISOString().split('T')[0]).filter((d): d is string => !!d),
+        days_of_week: session.days_of_week,
+        is_active: session.is_active,
+      }));
+
+      const coursePricing = await prisma.course_pricing.findMany({
+        where: {
+          product_id: product_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          days_per_week: true,
+          session_count: true,
+          pricing_type: true,
+          price_card_id: true,
+          price_card: {
+            select: {
+              priceCardClasses: {
+                where: {
+                  ticket_class_id: class_id,
+                },
+                select: {
+                  priceCardTicketTypes: {
+                    where: {
+                      ticket_type_id: type_id,
+                    },
+                    select: {
+                      price: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          days_per_week: 'asc',
+        },
+      });
+
+      let currency = null;
+      if (courseProduct?.location_id) {
+        const location = await prisma.location.findFirst({
+          where: { id: courseProduct.location_id, is_deleted: false },
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+        currency = location?.country?.currency || null;
+      } else if (courseProduct?.business_unit_id) {
+        const businessUnit = await prisma.business_unit.findFirst({
+          where: { id: courseProduct.business_unit_id, is_deleted: false },
+          select: {
+            locations: {
+              take: 1,
+              select: {
+                country: {
+                  select: {
+                    currency: {
+                      select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        symbol: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        currency = businessUnit?.locations?.[0]?.country?.currency || null;
+      }
+
       if (courseProduct) {
         courseDetails = {
           description: courseProduct.description,
@@ -160,6 +292,27 @@ export class ScheduleService {
           total_days: courseProduct.total_days,
           course_type: courseProduct.course_type,
           days_of_week: courseProduct.days_of_week ?? [],
+          courseSession: formattedCourseSessions,
+          coursePricing: coursePricing.map(cp => {
+            const priceCardClass = cp.price_card?.priceCardClasses?.[0];
+            const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
+            const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
+            
+            return {
+              id: cp.id,
+              days_per_week: cp.days_per_week,
+              session_count: cp.session_count,
+              pricing_type: cp.pricing_type as 'WEEKLY' | 'SESSION_BASED' | null,
+              price_card_id: cp.price_card_id,
+              price: price,
+              currency: currency ? {
+                id: currency.id,
+                name: currency.name,
+                code: currency.code,
+                symbol: currency.symbol,
+              } : null,
+            };
+          }),
         };
       }
     }

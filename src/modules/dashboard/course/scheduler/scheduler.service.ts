@@ -34,7 +34,7 @@ export class SchedulerService {
     // For other types, dates come from the block
     let startDate: moment.Moment;
     let endDate: moment.Moment;
-    
+
     if (scheduleType === 'COURSE') {
       // Dates will be fetched from course later, skip validation here
       startDate = moment().startOf('day'); // Placeholder, will be replaced
@@ -88,7 +88,7 @@ export class SchedulerService {
         product_type: product_type.COURSE,
         is_deleted: false,
       },
-      select: { 
+      select: {
         id: true,
         start_date: true,
         end_date: true,
@@ -112,11 +112,11 @@ export class SchedulerService {
       }
       actualStartDate = moment(course.start_date).startOf('day');
       actualEndDate = moment(course.end_date).startOf('day');
-      
+
       if (!actualStartDate.isValid() || !actualEndDate.isValid()) {
         throw new Error('Course start_date and end_date must be valid dates');
       }
-      
+
       if (actualStartDate.isAfter(actualEndDate)) {
         throw new Error('Course start_date cannot be after end_date');
       }
@@ -443,9 +443,9 @@ export class SchedulerService {
         },
         instructor: schedule.instructor
           ? {
-              id: schedule.instructor.id,
-              name: `${schedule.instructor.first_name ?? ''} ${schedule.instructor.last_name ?? ''}`.trim() || 'Instructor',
-            }
+            id: schedule.instructor.id,
+            name: `${schedule.instructor.first_name ?? ''} ${schedule.instructor.last_name ?? ''}`.trim() || 'Instructor',
+          }
           : null,
         schedule_type: schedule.schedule_type as 'COURSE' | 'ROLE' | 'PRIVATE_SESSION',
         course: schedule.course ? { id: schedule.course.id, name: schedule.course.name } : null,
@@ -453,11 +453,11 @@ export class SchedulerService {
         private_session:
           schedule.schedule_type === schedule_type.PRIVATE_SESSION
             ? {
-                customer_name: schedule.customer_name ?? '',
-                customer_email: schedule.customer_email ?? null,
-                customer_phone: schedule.customer_phone ?? null,
-                is_paid: schedule.is_paid ?? false,
-              }
+              customer_name: schedule.customer_name ?? '',
+              customer_email: schedule.customer_email ?? null,
+              customer_phone: schedule.customer_phone ?? null,
+              is_paid: schedule.is_paid ?? false,
+            }
             : null,
         schedule_Status: String(schedule.schedule_Status),
         students,
@@ -873,6 +873,9 @@ export class SchedulerService {
       select: {
         id: true,
         name: true,
+        interval: true,
+        opening_hours: true,
+        closing_hours: true,
         businessUnitInstructorRoles: {
           select: {
             id: true,
@@ -886,6 +889,9 @@ export class SchedulerService {
       return {
         id: businessUnit.id,
         name: businessUnit.name,
+        interval: businessUnit.interval,
+        opening_hours: businessUnit.opening_hours ? moment(businessUnit.opening_hours).format('HH:mm') : null,
+        closing_hours: businessUnit.closing_hours ? moment(businessUnit.closing_hours).format('HH:mm') : null,
         instructor_roles: businessUnit.businessUnitInstructorRoles,
       }
     });
@@ -919,7 +925,7 @@ export class SchedulerService {
 
   }
 
-  async getAllInstructors(business_unit_id: number, user: AuthenticatedRequest['user']  ) {
+  async getAllInstructors(business_unit_id: number, user: AuthenticatedRequest['user']) {
     const instructors = await prisma.users.findMany({
       where: {
         business_unit_id: business_unit_id,
@@ -934,7 +940,11 @@ export class SchedulerService {
         last_name: true,
         shift_start_time: true,
         shift_end_time: true,
-      }
+      },
+      orderBy: {
+        first_name: 'asc',
+       
+      },
     });
 
     const transformedInstructors = instructors.map((instructor) => {

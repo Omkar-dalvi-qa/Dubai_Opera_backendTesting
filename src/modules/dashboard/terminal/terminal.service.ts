@@ -3,8 +3,6 @@ import {
   UpdateTerminalPayload,
   CreateTerminalDevicePayload,
   UpdateTerminalDevicePayload,
-  CreateTerminalCommandPayload,
-  UpdateTerminalCommandPayload,
 } from './terminal.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -53,7 +51,14 @@ export class TerminalService {
     const where = {
       ...queryWhere,
       is_deleted: false,
-      ...(isBusinessUnitUser(user.data_scope) ? { business_unit_id: { in: business_unit } } : {}),
+      ...(isBusinessUnitUser(user.data_scope)
+        ? {
+            OR: [
+              { business_unit_id: { in: business_unit } },
+              { business_unit_id: null },
+            ],
+          }
+        : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
@@ -75,28 +80,7 @@ export class TerminalService {
         terminal_type: true,
         is_active: true,
       };
-    } else {
-      queryArgs.include = {
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        sub_location: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      };
-    }
+    } 
 
     const [terminals, total] = await Promise.all([
       prisma.terminal.findMany(queryArgs),
@@ -662,168 +646,22 @@ export class TerminalService {
     return { success: true, message: 'Terminal device deleted successfully' };
   }
 
-  // ============================================
-  // TERMINAL COMMAND CRUD OPERATIONS
-  // ============================================
+  
 
-  async getAllTerminalCommands(query: any) {
-    const { skip, take } = getPaginationOptions(query, 10);
-
-    const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query,
-      filterFields: [
-        { key: 'terminal_id', field: 'terminal_id', type: 'number' },
-        { key: 'command_type', field: 'command_type', type: 'string' },
-        { key: 'status', field: 'status', type: 'string' },
-      ],
-      sortFields: [
-        { key: 'created_at', field: 'created_at' },
-        { key: 'logged_at', field: 'logged_at' },
-        { key: 'status', field: 'status' },
-      ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
-      modelWhereType: prisma.terminal_commands,
-    });
-
-    const where = {
-      ...queryWhere,
-    };
-
-    const isAll = query.is_all === 'true';
-
-    const queryArgs: any = {
-      skip: isAll ? undefined : skip,
-      take: isAll ? undefined : take,
-      where,
-      orderBy,
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-      },
-    };
-
-    const [terminalCommands, total] = await Promise.all([
-      prisma.terminal_commands.findMany(queryArgs),
-      prisma.terminal_commands.count({ where }),
-    ]);
-
-    return { terminalCommands, total };
-  }
-
-  async getTerminalCommandById(id: number) {
-    const terminalCommand = await prisma.terminal_commands.findFirst({
-      where: { id },
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
+  async getLastActiveTime(terminal_id: number) {
+    const lastActiveTime = await prisma.terminal.findFirst({
+      where: { id: terminal_id },
+      select: {
+        is_alive_at: true,
       },
     });
 
-    if (!terminalCommand) {
-      throw new Error('Terminal command not found');
-    }
-
-    return terminalCommand;
-  }
-
-  async createTerminalCommand(payload: CreateTerminalCommandPayload) {
-    const { terminal_id, command_type, command_payload, status } = payload;
-
-    // Verify terminal exists
-    const terminal = await prisma.terminal.findFirst({
-      where: {
-        id: terminal_id,
-        is_deleted: false,
-      },
-    });
-
-    if (!terminal) {
+    if (!lastActiveTime) {
       throw new Error('Terminal not found');
     }
 
-    const newTerminalCommand = await prisma.terminal_commands.create({
-      data: {
-        terminal_id,
-        command_type: command_type as any,
-        command_payload: command_payload || null,
-        status: (status as any) || 'PENDING',
-        logged_at: new Date(),
-      },
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-      },
-    });
-
-    return newTerminalCommand;
-  }
-
-  async updateTerminalCommand(id: number, payload: UpdateTerminalCommandPayload) {
-    const existingTerminalCommand = await prisma.terminal_commands.findFirst({
-      where: { id },
-    });
-
-    if (!existingTerminalCommand) {
-      throw new Error('Terminal command not found');
-    }
-
-    const updateData: any = {};
-
-    Object.keys(payload).forEach(key => {
-      if (payload[key as keyof UpdateTerminalCommandPayload] !== undefined) {
-        if (key === 'command_type' || key === 'status') {
-          updateData[key] = payload[key as keyof UpdateTerminalCommandPayload] as any;
-        } else {
-          updateData[key] = payload[key as keyof UpdateTerminalCommandPayload];
-        }
-      }
-    });
-
-    const updatedTerminalCommand = await prisma.terminal_commands.update({
-      where: { id },
-      data: updateData,
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-      },
-    });
-
-    return updatedTerminalCommand;
-  }
-
-  async deleteTerminalCommand(id: number) {
-    const existingTerminalCommand = await prisma.terminal_commands.findFirst({
-      where: { id },
-    });
-
-    if (!existingTerminalCommand) {
-      throw new Error('Terminal command not found');
-    }
-
-    await prisma.terminal_commands.delete({
-      where: { id },
-    });
-
-    return { success: true, message: 'Terminal command deleted successfully' };
+    return {
+      lastActiveTime: lastActiveTime.is_alive_at,
+    };
   }
 }

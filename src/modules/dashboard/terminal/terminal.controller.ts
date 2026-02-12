@@ -4,8 +4,6 @@ import {
   UpdateTerminalPayload,
   CreateTerminalDevicePayload,
   UpdateTerminalDevicePayload,
-  CreateTerminalCommandPayload,
-  UpdateTerminalCommandPayload,
 } from './terminal.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -195,97 +193,19 @@ export class TerminalController {
     }
   }
 
-  // ============================================
-  // TERMINAL COMMAND CRUD OPERATIONS
-  // ============================================
+  
 
-  async getAllTerminalCommands(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    const { is_all, page, limit } = req.query;
-    try {
-      const { terminalCommands, total } = await terminalService.getAllTerminalCommands(req.query);
-
-      const isAll = String(is_all) === 'true';
-      if (isAll) {
-        res.success(terminalCommands, 'Terminal commands fetched successfully');
-      } else {
-        res.paginated(
-          terminalCommands,
-          Number(page),
-          Number(limit),
-          Number(total),
-          'Terminal commands fetched successfully',
-        );
-      }
-    } catch (error) {
-      console.log('getAllTerminalCommands error:', error);
-      next(error);
-    }
-  }
-
-  async getTerminalCommandById(
+  async getLastActiveTime(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     const { id } = req.params;
     try {
-      const terminalCommand = await terminalService.getTerminalCommandById(Number(id));
-      res.success(terminalCommand, 'Terminal command found successfully');
+      const lastActiveTime = await terminalService.getLastActiveTime(Number(id));
+      res.success(lastActiveTime, 'Last active time fetched successfully');
     } catch (error) {
-      console.log('getTerminalCommandById error:', error);
-      next(error);
-    }
-  }
-
-  async createTerminalCommand(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const terminalCommandData: CreateTerminalCommandPayload = req.body;
-      const terminalCommand = await terminalService.createTerminalCommand(terminalCommandData);
-      res.created(terminalCommand, 'Terminal command created successfully');
-    } catch (error) {
-      console.log('createTerminalCommand error:', error);
-      next(error);
-    }
-  }
-
-  async updateTerminalCommand(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { id } = req.params;
-      const terminalCommandData: UpdateTerminalCommandPayload = req.body;
-      const terminalCommand = await terminalService.updateTerminalCommand(
-        Number(id),
-        terminalCommandData,
-      );
-      res.success(terminalCommand, 'Terminal command updated successfully');
-    } catch (error) {
-      console.log('updateTerminalCommand error:', error);
-      next(error);
-    }
-  }
-
-  async deleteTerminalCommand(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { id } = req.params;
-      const result = await terminalService.deleteTerminalCommand(Number(id));
-      res.success(result, 'Terminal command deleted successfully');
-    } catch (error) {
-      console.log('deleteTerminalCommand error:', error);
+      console.log('getLastActiveTime error:', error);
       next(error);
     }
   }

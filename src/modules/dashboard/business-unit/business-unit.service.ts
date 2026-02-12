@@ -11,6 +11,22 @@ import {
 } from '@/utils/commonFunctions';
 import { updateScheduleCapacityRecords } from '@/utils/capacity.service';
 
+function timeStringToDate(value: string | null | undefined): Date | null {
+  if (value == null || value === '') return null;
+  const parts = value.split(':');
+  const h = parseInt(parts[0] ?? '', 10);
+  const m = parseInt(parts[1] ?? '', 10);
+  if (isNaN(h) || isNaN(m)) return null;
+  return new Date(1970, 0, 1, h, m, 0, 0);
+}
+
+function dateToTimeString(d: Date | null): string | null {
+  if (!d) return null;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 export class BusinessUnitService {
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
@@ -126,6 +142,8 @@ export class BusinessUnitService {
           ...unit,
           timezone: unit.timezone?.name || null,
           city: unit.city?.name || null,
+          opening_hours: dateToTimeString(unit.opening_hours),
+          closing_hours: dateToTimeString(unit.closing_hours),
         }));
 
     const dataToSend = {
@@ -254,6 +272,8 @@ export class BusinessUnitService {
 
     businessUnit = {
       ...businessUnitDataWithoutRelations,
+      opening_hours: businessUnitDataWithoutRelations.opening_hours,
+      closing_hours: businessUnitDataWithoutRelations.closing_hours,
       roles: business_unit_role_mapper.map(r => r.role.id),
       tax_type_id: businessUnitData.business_unit_tax_types.map((t: any) => t.tax_type_id),
       instructor_roles: businessUnitInstructorRoles
@@ -289,6 +309,7 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
+     
       has_cashcard,
       interval,
       opening_hours,
@@ -521,10 +542,10 @@ export class BusinessUnitService {
       throw new Error('Organization is not assigned to the user');
     }
 
-    const toTimeDateTime = (timeStr: string | null | undefined): Date | null => {
-      if (!timeStr || (typeof timeStr === 'string' && timeStr.trim() === '')) return null;
-      return new Date(`1970-01-01T${timeStr}:00.000Z`);
-    };
+    // const toTimeDateTime = (timeStr: string | null | undefined): Date | null => {
+    //   if (!timeStr || (typeof timeStr === 'string' && timeStr.trim() === '')) return null;
+    //   return new Date(`1970-01-01T${timeStr}:00.000Z`);
+    // };
 
     // Validate and fetch roles only if provided
     let roleData: Array<{ id: number }> = [];
@@ -695,11 +716,11 @@ export class BusinessUnitService {
     }
 
     if (opening_hours !== undefined) {
-      updateData.opening_hours = toTimeDateTime(opening_hours);
+      updateData.opening_hours = timeStringToDate(opening_hours) ?? null;
     }
 
     if (closing_hours !== undefined) {
-      updateData.closing_hours = toTimeDateTime(closing_hours);
+      updateData.closing_hours = timeStringToDate(closing_hours) ?? null;
     }
 
     if (is_franchise !== undefined) {

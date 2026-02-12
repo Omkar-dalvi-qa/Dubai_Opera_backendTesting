@@ -12,7 +12,7 @@ export class TerminalService {
         name: `Terminal-${uuid.substring(0, 8)}`,
         code: uuid,
         terminal_type: 'POS',
-        is_active: false,
+        is_active: true,
         is_deleted: false,
         status: 'PENDING',
         mac_address: payload.mac_address,
@@ -23,6 +23,7 @@ export class TerminalService {
     return {
       id: terminal.id,
       code: terminal.code,
+      dashboard_url: `${process.env['FRONTEND_URL']}`,
       terminal_type: terminal.terminal_type,
       status: terminal.status,
     };
@@ -71,6 +72,21 @@ export class TerminalService {
         terminal_type: true,
         is_active: true,
         status: true,
+        terminalCommands: {
+          where: {
+            status: 'PENDING',
+          },
+          orderBy: {
+            created_at: 'asc',
+          },
+          select: {
+            id: true,
+            command_type: true,
+            command_payload: true,
+            status: true,
+            created_at: true,
+          }
+        }
       },
     });
 
@@ -78,11 +94,34 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
+    await prisma.terminal.update({
+      where: { id: terminal.id },
+      data: { is_alive_at: new Date() },
+    });
+
+    await prisma.terminal_commands.updateMany({
+      where: {
+        id: {
+          in: terminal.terminalCommands.map((command) => command.id),
+        },
+      },
+      data: {
+        status: 'SUCCESS',
+      },
+    });
+
     return {
       id: terminal.id,
       code: terminal.code,
       terminal_type: terminal.terminal_type,
       is_active: terminal.is_active,
+      status: terminal.status,
+      terminalCommands: terminal.terminalCommands.map((command) => ({
+        command_id: command.id,
+        type: command.command_type,
+        payload: command.command_payload,
+        created_at: command.created_at,
+      })),
     };
   }
 }
