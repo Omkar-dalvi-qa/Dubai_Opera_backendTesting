@@ -20,7 +20,6 @@ import { seedSaleChannels } from './saleChannel.seed';
 // import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
-import { seedTimeSlots } from './timeSlot.seed';
 import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
@@ -34,6 +33,7 @@ import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
+import { seedTimeSlots } from './timeSlot.seed';
 // import { seedImageSets } from './image-set.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 

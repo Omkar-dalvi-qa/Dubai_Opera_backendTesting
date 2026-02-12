@@ -171,32 +171,6 @@ const menuSeed: MenuGroup[] = [
     sort_order: 4,
     menus: [
       {
-        key: '/course-scheduler',
-        label: 'Course Scheduler',
-        icon: 'Building2',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/roaster',
-        label: 'Roaster',
-        icon: 'Building2',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
         key: '/schedule-template',
         label: 'Schedule Template',
         icon: 'Building2',
