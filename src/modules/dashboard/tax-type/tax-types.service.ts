@@ -386,4 +386,39 @@ export class TaxTypeService {
 
     return deletedTaxType;
   }
+
+  async deleteTaxTypeBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.tax_type.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true, name: true, code: true },
+    });
+
+    const existingIds = existing.map((t) => t.id);
+    let count = 0;
+
+    for (const row of existing) {
+      const timestamp = Date.now();
+      const uniqueName = `${row.name}_deleted_${timestamp}`;
+      const uniqueCode = row.code ? `${row.code}_deleted_${timestamp}` : null;
+      await prisma.tax_type.update({
+        where: { id: row.id },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          name: uniqueName,
+          code: uniqueCode,
+        },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

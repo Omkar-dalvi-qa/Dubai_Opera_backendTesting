@@ -6,6 +6,7 @@ import {
   createBusinessUnitBodySchema,
   getAllBusinessUnitsQuerySchema,
   updateBusinessUnitBodySchema,
+  deleteBulkBusinessUnitQuerySchema,
 } from './business-unit.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateBusinessUnitBodySchema,
   }),
   businessUnitController.updateBusinessUnit,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkBusinessUnitQuerySchema,
+  }),
+  businessUnitController.deleteBusinessUnitBulk,
 );
 
 router.delete(

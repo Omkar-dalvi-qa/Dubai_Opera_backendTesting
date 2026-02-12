@@ -58,6 +58,14 @@ export const getAllSubLocationsQuerySchema = Joi.object({
   created_at_max: Joi.date().optional(),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkSubLocationQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 export const subLocationIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
     'number.base': 'id must be a number',

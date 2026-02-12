@@ -6,6 +6,7 @@ import {
   getAllLocationsQuerySchema,
   locationIdParamsSchema,
   updateLocationBodySchema,
+  deleteBulkLocationQuerySchema,
 } from './location.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateLocationBodySchema,
   }),
   locationController.updateLocation,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkLocationQuerySchema,
+  }),
+  locationController.deleteLocationBulk,
 );
 
 router.delete(
