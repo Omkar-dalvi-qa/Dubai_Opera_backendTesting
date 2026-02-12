@@ -252,11 +252,69 @@ export class ScheduleTemplateService {
       },
     });
 
-    const groupKey = (row: (typeof courseSchedulesRaw)[0]) =>
-      row.instructor_id != null && row.group_identifier_key != null
-        ? `${row.instructor_id}:${row.group_identifier_key}`
-        : `single:${row.id}`;
+    // const groupKey = (row: (typeof courseSchedulesRaw)[0]) =>
+    //   row.instructor_id != null && row.group_identifier_key != null
+    //     ? `${row.instructor_id}:${row.group_identifier_key}`
+    //     : `single:${row.id}`;
 
+    // const grouped = new Map<
+    //   string,
+    //   {
+    //     instructor_id: number | null;
+    //     instructor: { id: number; first_name: string | null; last_name: string | null } | null;
+    //     start_time: Date | null;
+    //     end_time: Date | null;
+    //     schedule_type: string;
+    //     course_id: number | null;
+    //     course: { id: number; name: string } | null;
+    //     customer_name: string | null;
+    //     customer_email: string | null;
+    //     schedule_Status: string;
+    //     dates: Date[];
+    //   }
+    // >();
+
+    // for (const row of courseSchedulesRaw) {
+    //   const key = groupKey(row);
+    //   const date = row.date instanceof Date ? row.date : new Date(row.date);
+    //   if (!grouped.has(key)) {
+    //     grouped.set(key, {
+    //       instructor_id: row.instructor_id,
+    //       instructor: row.instructor,
+    //       start_time: row.start_time,
+    //       end_time: row.end_time,
+    //       schedule_type: row.schedule_type,
+    //       course_id: row.course_id,
+    //       course: row.course,
+    //       customer_name: row.customer_name,
+    //       customer_email: row.customer_email,
+    //       schedule_Status: row.schedule_Status,
+    //       dates: [date],
+    //     });
+    //   } else {
+    //     grouped.get(key)!.dates.push(date);
+    //   }
+    // }
+
+    // const courseSchedules = Array.from(grouped.values()).map(g => ({
+    //   instructor_id: g.instructor_id,
+    //   instructor: g.instructor,
+    //   start_time: g.start_time,
+    //   end_time: g.end_time,
+    //   schedule_type: g.schedule_type,
+    //   course_id: g.course_id,
+    //   course: g.course,
+    //   customer_name: g.customer_name,
+    //   customer_email: g.customer_email,
+    //   schedule_Status: g.schedule_Status,
+    //   date_ranges: collapseConsecutiveDates(g.dates),
+    // }));
+
+    // Helper to normalize time (CLOCK time only — ignores date part)
+    const formatTimeOnly = (date: Date | null) =>
+      date ? new Date(date).toISOString().slice(11, 19) : "null";
+
+    // Group by instructor + course + start_time + end_time
     const grouped = new Map<
       string,
       {
@@ -275,8 +333,11 @@ export class ScheduleTemplateService {
     >();
 
     for (const row of courseSchedulesRaw) {
-      const key = groupKey(row);
+      const key = `${row.instructor_id ?? "null"}:${row.course_id ?? "null"
+        }:${formatTimeOnly(row.start_time)}:${formatTimeOnly(row.end_time)}`;
+
       const date = row.date instanceof Date ? row.date : new Date(row.date);
+
       if (!grouped.has(key)) {
         grouped.set(key, {
           instructor_id: row.instructor_id,
@@ -307,7 +368,9 @@ export class ScheduleTemplateService {
       customer_name: g.customer_name,
       customer_email: g.customer_email,
       schedule_Status: g.schedule_Status,
-      date_ranges: collapseConsecutiveDates(g.dates),
+      date_ranges: collapseConsecutiveDates(
+        g.dates.sort((a, b) => a.getTime() - b.getTime())
+      ),
     }));
 
     return { templates, courseSchedules };
