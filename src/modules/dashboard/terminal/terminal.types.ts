@@ -15,19 +15,6 @@ export interface Terminal {
   updated_at: Date;
 }
 
-// export interface CreateTerminalPayload {
-//   business_unit_id?: number;
-//   location_id?: number;
-//   sub_location_id?: number;
-//   user_id?: number;
-//   name: string;
-//   code?: string;
-//   terminal_type: string;
-//   ip_address?: string;
-//   mac_address?: string;
-//   is_active?: boolean;
-// }
-
 export interface UpdateTerminalPayload {
   business_unit_id?: number;
   location_id?: number;
@@ -40,51 +27,6 @@ export interface UpdateTerminalPayload {
   mac_address?: string;
   is_active?: boolean;
   status?: string;
-}
-
-export interface TerminalDevice {
-  id: number;
-  terminal_id: number;
-  device_id: number;
-  device_code: string;
-  serial_number: string | null;
-  ip_address: string | null;
-  mac_address: string | null;
-  firmware_version: string | null;
-  driver_version: string | null;
-  status: string;
-  installation_date: Date | null;
-  purchase_date: Date | null;
-  warranty_expiry: Date | null;
-}
-
-export interface CreateTerminalDevicePayload {
-  terminal_id: number;
-  device_id: number;
-  device_code: string;
-  serial_number?: string;
-  ip_address?: string;
-  mac_address?: string;
-  firmware_version?: string;
-  driver_version?: string;
-  status?: string;
-  installation_date?: Date;
-  purchase_date?: Date;
-  warranty_expiry?: Date;
-}
-
-export interface UpdateTerminalDevicePayload {
-  device_id?: number;
-  device_code?: string;
-  serial_number?: string;
-  ip_address?: string;
-  mac_address?: string;
-  firmware_version?: string;
-  driver_version?: string;
-  status?: string;
-  installation_date?: Date;
-  purchase_date?: Date;
-  warranty_expiry?: Date;
 }
 
 export interface TerminalCommand {
