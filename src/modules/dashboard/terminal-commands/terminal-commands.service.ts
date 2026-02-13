@@ -66,6 +66,13 @@ export class TerminalCommandsService {
         data = { upload_path: uploadPath };
         break;
       }
+
+      case 'REFRESH_DEVICE_LIST': {
+        data = {
+          url : `/pos/terminal/devices/${terminal.code}`,
+        };
+        break;
+      }
     }
 
     return prisma.terminal_commands.create({

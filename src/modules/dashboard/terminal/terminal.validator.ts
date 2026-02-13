@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { CommandType, CommandStatus } from '@prisma/client';
 
 const numberSchema = Joi.number()
   .integer()
@@ -159,21 +160,10 @@ export const getAllTerminalCommandsQuerySchema = Joi.object({
     .default('created_at:desc'),
   terminal_id: numberSchema.required(),
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .optional(),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .optional(),
 });
 
@@ -184,43 +174,21 @@ export const terminalCommandIdParamsSchema = Joi.object({
 export const createTerminalCommandBodySchema = Joi.object({
   terminal_id: numberSchema.required(),
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .required(),
   command_payload: Joi.object().optional().allow(null),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .default('PENDING'),
 }).options({ abortEarly: false });
 
 export const updateTerminalCommandBodySchema = Joi.object({
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .optional(),
   command_payload: Joi.object().optional().allow(null),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .optional(),
 })
   .min(1)

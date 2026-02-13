@@ -124,4 +124,72 @@ export class TerminalService {
       })),
     };
   }
+
+  async getTerminalDevices(terminal_code: string | undefined) {
+    if (!terminal_code) {
+      throw new Error('Terminal code is required');
+    }
+
+    const terminal = await prisma.terminal.findUnique({
+      where: {
+        code: terminal_code,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        terminalDevices: {
+          where: {
+            status: 'ACTIVE',
+            is_deleted: false,
+          },
+          select: {
+            device: {
+              select: {
+                device_category: true,
+                device_type: true,
+                connection_type: true,
+                sdk: true,
+                manufacturer: true,
+                model: true,
+                name: true,
+                specifications: true,
+              }
+            },
+            device_code: true,
+            serial_number: true,
+            firmware_version: true,
+            driver_version: true,
+            status: true,
+          },
+        }
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal not found');
+    }
+
+    const devices = terminal.terminalDevices?.map((terminalDevice) => {
+      return {
+        device_code: terminalDevice.device_code,
+        serial_number: terminalDevice.serial_number,
+        firmware_version: terminalDevice.firmware_version,
+        driver_version: terminalDevice.driver_version,
+        status: terminalDevice.status,
+        device: {
+          device_category: terminalDevice.device.device_category,
+          device_type: terminalDevice.device.device_type,
+          connection_type: terminalDevice.device.connection_type,
+          sdk: terminalDevice.device.sdk,
+          manufacturer: terminalDevice.device.manufacturer,
+          model: terminalDevice.device.model,
+          name: terminalDevice.device.name,
+          specifications: terminalDevice.device.specifications,
+        },
+      };
+    }) || [];
+
+    return devices;
+  }
 }

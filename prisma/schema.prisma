@@ -2920,6 +2920,8 @@ enum CommandType {
   SHUTDOWN
   SCREENSHOT
   CLEAR_CACHE
+
+  REFRESH_DEVICE_LIST
 }
 
 enum CommandStatus {
