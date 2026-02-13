@@ -66,6 +66,13 @@ export class TerminalCommandsService {
         data = { upload_path: uploadPath };
         break;
       }
+
+      case 'REFRESH_DEVICE_LIST': {
+        data = {
+          url : `http://192.168.0.221:3001/endpoint/v1/pos/terminal/devices/${terminal.code}`,
+        };
+        break;
+      }
     }
 
     return prisma.terminal_commands.create({

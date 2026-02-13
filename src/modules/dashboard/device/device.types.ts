@@ -1,9 +1,14 @@
+import { DeviceCategory, DeviceType, DeviceConnectionType, Sdk } from '@prisma/client';
+
+export { DeviceCategory, DeviceType, DeviceConnectionType, Sdk };
+
 export interface Device {
   id: number;
   organization_id: number;
-  device_category: string;
-  device_type: string;
-  connection_type: string;
+  device_category: DeviceCategory;
+  device_type: DeviceType;
+  connection_type: DeviceConnectionType;
+  sdk?: Sdk | null;
   manufacturer: string;
   model: string;
   name: string;
@@ -18,9 +23,10 @@ export interface Device {
 
 export interface CreateDevicePayload {
   organization_id: number;
-  device_category: string;
-  device_type: string;
-  connection_type: string;
+  device_category: DeviceCategory;
+  device_type: DeviceType;
+  connection_type: DeviceConnectionType;
+  sdk?: Sdk | null;
   manufacturer: string;
   model: string;
   name: string;
@@ -31,9 +37,10 @@ export interface CreateDevicePayload {
 }
 
 export interface UpdateDevicePayload {
-  device_category?: string;
-  device_type?: string;
-  connection_type?: string;
+  device_category?: DeviceCategory;
+  device_type?: DeviceType;
+  connection_type?: DeviceConnectionType;
+  sdk?: Sdk | null;
   manufacturer?: string;
   model?: string;
   name?: string;

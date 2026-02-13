@@ -55,13 +55,26 @@ function toScheduleDateTime(
 }
 
 export class RoasterService {
-  async getSchedulesByBusinessUnitAndDate(businessUnitId: number, dateStr: string) {
+  async getSchedulesByBusinessUnitAndDate(businessUnitId: number, dateStr: string, instructorIds?: number[], courseIds?: number[]) {
     const { startOfDay, endOfDay } = parseDdMmYyyyToDateRange(dateStr);
+    console.log("startOfDay===>", instructorIds, courseIds);
+    // console.log("endOfDay", endOfDay);
     const schedules = await prisma.course_schedule.findMany({
       where: {
         business_unit_id: businessUnitId,
         is_deleted: false,
         date: { gte: startOfDay, lte: endOfDay },
+        ...(instructorIds && instructorIds.length > 0 && { instructor_id: { in: instructorIds } }),
+        ...(courseIds && courseIds.length > 0 && {
+          OR: [
+            {
+              schedule_type: { notIn: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
+            },
+            {
+              course_id: { in: courseIds },
+            },
+          ],
+        }),
       },
       select: {
         id: true,

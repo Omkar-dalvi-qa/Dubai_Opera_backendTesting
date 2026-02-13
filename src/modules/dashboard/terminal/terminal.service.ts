@@ -1,19 +1,14 @@
 import { prisma } from '../../../config/prisma';
 import {
   UpdateTerminalPayload,
-  CreateTerminalDevicePayload,
-  UpdateTerminalDevicePayload,
 } from './terminal.types';
+import { DeviceStatus } from '@prisma/client';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class TerminalService {
-  // ============================================
-  // TERMINAL CRUD OPERATIONS
-  // ============================================
-
   async getAllTerminals(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -53,11 +48,11 @@ export class TerminalService {
       is_deleted: false,
       ...(isBusinessUnitUser(user.data_scope)
         ? {
-            OR: [
-              { business_unit_id: { in: business_unit } },
-              { business_unit_id: null },
-            ],
-          }
+          OR: [
+            { business_unit_id: { in: business_unit } },
+            { business_unit_id: null },
+          ],
+        }
         : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
@@ -80,7 +75,7 @@ export class TerminalService {
         terminal_type: true,
         is_active: true,
       };
-    } 
+    }
 
     const [terminals, total] = await Promise.all([
       prisma.terminal.findMany(queryArgs),
@@ -205,6 +200,11 @@ export class TerminalService {
             email: true,
           },
         },
+        terminalDevices: {
+          where: {
+            is_deleted: false
+          }
+        },
       },
     });
 
@@ -215,74 +215,9 @@ export class TerminalService {
     return terminalData;
   }
 
-  // async createTerminal(payload: CreateTerminalPayload) {
-  //   const {
-  //     business_unit_id,
-  //     location_id,
-  //     sub_location_id,
-  //     user_id,
-  //     name,
-  //     code,
-  //     terminal_type,
-  //     ip_address,
-  //     mac_address,
-  //     is_active,
-  //   } = payload;
-
-  //   // Check if code is unique (if provided)
-  //   if (code) {
-  //     const existingByCode = await prisma.terminal.findFirst({
-  //       where: {
-  //         code,
-  //         is_deleted: false,
-  //       },
-  //     });
-
-  //     if (existingByCode) {
-  //       throw new Error('Terminal with this code already exists');
-  //     }
-  //   }
-
-  //   const newTerminal = await prisma.terminal.create({
-  //     data: {
-  //       business_unit_id: business_unit_id || null,
-  //       location_id: location_id || null,
-  //       sub_location_id: sub_location_id || null,
-  //       user_id: user_id || null,
-  //       name,
-  //       code: code || null,
-  //       terminal_type: terminal_type as any,
-  //       ip_address: ip_address || null,
-  //       mac_address: mac_address || null,
-  //       is_active: is_active ?? true,
-  //       is_deleted: false,
-  //     },
-  //     include: {
-  //       business_unit: {
-  //         select: {
-  //           id: true,
-  //           name: true,
-  //         },
-  //       },
-  //       location: {
-  //         select: {
-  //           id: true,
-  //           name: true,
-  //         },
-  //       },
-  //       sub_location: {
-  //         select: {
-  //           id: true,
-  //           name: true,
-  //         },
-  //       },
-  //     },
-  //   });
-
-  //   return newTerminal;
-  // }
-
   async updateTerminal(id: number, payload: UpdateTerminalPayload) {
+    const { terminal_devices, ...restPayload } = payload;
+
     const existingTerminal = await prisma.terminal.findFirst({
       where: {
         id,
@@ -294,35 +229,97 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
-    const updateData: any = {};
+    const updatedTerminal = await prisma.$transaction(async (tx) => {
+      const updateData: any = {};
 
-    if (payload.status) {
-      const isApproving = payload.status === 'APPROVED';
+      if (restPayload.status) {
+        const isApproving = restPayload.status === 'APPROVED';
 
-      if (isApproving && !payload.business_unit_id) {
-        throw new Error('Business unit is required to approve a terminal');
+        if (isApproving && !restPayload.business_unit_id && !existingTerminal.business_unit_id) {
+          throw new Error('Business unit is required to approve a terminal');
+        }
+
+        updateData.status = restPayload.status as any;
       }
 
-      updateData.status = payload.status as any;
-    }
+      Object.keys(restPayload).forEach(key => {
+        const val = (restPayload as any)[key];
+        if (val !== undefined) {
+          if (key === 'terminal_type') {
+            updateData[key] = val as any;
+          } else {
+            updateData[key] = val;
+          }
+        }
+      });
 
-    console.log('payload===>', updateData);
+      // Update terminal
+      const updated = await tx.terminal.update({
+        where: { id },
+        data: updateData,
+      });
 
-    Object.keys(payload).forEach(key => {
-      if (payload[key as keyof UpdateTerminalPayload] !== undefined) {
-        if (key === 'terminal_type') {
-          updateData[key] = payload[key as keyof UpdateTerminalPayload] as any;
-        } else {
-          updateData[key] = payload[key as keyof UpdateTerminalPayload];
+      // Handle terminal devices if provided
+      if (terminal_devices && terminal_devices.length > 0) {
+        const existingDevices = await tx.terminal_device.findMany({
+          where: { terminal_id: id },
+          select: { id: true },
+        });
+
+        const existingIds = existingDevices.map(d => d.id);
+        const payloadIds = terminal_devices
+          .filter(d => d.id !== undefined && d.id !== null)
+          .map(d => d.id as number);
+
+        // Delete devices not in payload
+        const toDeleteIds = existingIds.filter(eid => !payloadIds.includes(eid));
+        if (toDeleteIds.length > 0) {
+          await tx.terminal_device.updateMany({
+            where: { id: { in: toDeleteIds } },
+            data: { is_deleted: true },
+          });
+        }
+
+        // Upsert devices
+        for (const device of terminal_devices) {
+          const deviceData = {
+            terminal_id: id,
+            device_id: device.device_id!,
+            device_code: device.device_code!,
+            serial_number: device.serial_number,
+            ip_address: device.ip_address,
+            mac_address: device.mac_address,
+            firmware_version: device.firmware_version,
+            driver_version: device.driver_version,
+            status: (device.status as DeviceStatus) || DeviceStatus.ACTIVE,
+            installation_date: device.installation_date ? new Date(device.installation_date) : null,
+            purchase_date: device.purchase_date ? new Date(device.purchase_date) : null,
+            warranty_expiry: device.warranty_expiry ? new Date(device.warranty_expiry) : null,
+            sdk: device.sdk,
+          };
+
+          if (device.id && existingIds.includes(device.id)) {
+            await tx.terminal_device.update({
+              where: { id: device.id },
+              data: deviceData,
+            });
+          } else {
+            await tx.terminal_device.create({
+              data: deviceData,
+            });
+          }
         }
       }
-    });
 
-    console.log('updateData', updateData);
+      // If terminal is being deactivated, mark linked devices as INACTIVE
+      if (restPayload.is_active === false) {
+        await tx.terminal_device.updateMany({
+          where: { terminal_id: id },
+          data: { status: DeviceStatus.INACTIVE },
+        });
+      }
 
-    const updatedTerminal = await prisma.terminal.update({
-      where: { id },
-      data: updateData,
+      return updated;
     });
 
     return updatedTerminal;
@@ -337,6 +334,12 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
+    // Mark linked devices as INACTIVE
+    await prisma.terminal_device.updateMany({
+      where: { terminal_id: id },
+      data: { status: DeviceStatus.INACTIVE },
+    });
+
     const deletedTerminal = await prisma.terminal.update({
       where: { id },
       data: { is_deleted: true, is_active: false },
@@ -350,6 +353,12 @@ export class TerminalService {
       return { count: 0 };
     }
 
+    // Mark linked devices as INACTIVE
+    await prisma.terminal_device.updateMany({
+      where: { terminal_id: { in: ids } },
+      data: { status: DeviceStatus.INACTIVE },
+    });
+
     const result = await prisma.terminal.updateMany({
       where: {
         id: { in: ids },
@@ -360,309 +369,6 @@ export class TerminalService {
 
     return { count: result.count };
   }
-
-  // ============================================
-  // TERMINAL DEVICE CRUD OPERATIONS
-  // ============================================
-
-  async getAllTerminalDevices(query: any) {
-    const { skip, take } = getPaginationOptions(query, 10);
-
-    const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query,
-      searchFields: [{ field: 'device_code' }, { field: 'serial_number' }],
-      filterFields: [
-        { key: 'terminal_id', field: 'terminal_id', type: 'number' },
-        { key: 'device_id', field: 'device_id', type: 'number' },
-        { key: 'status', field: 'status', type: 'string' },
-      ],
-      sortFields: [
-        { key: 'created_at', field: 'created_at' },
-        { key: 'device_code', field: 'device_code' },
-        { key: 'status', field: 'status' },
-      ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
-      modelWhereType: prisma.terminal_device,
-    });
-
-    const where = {
-      ...queryWhere,
-    };
-
-    const isAll = query.is_all === 'true';
-
-    const queryArgs: any = {
-      skip: isAll ? undefined : skip,
-      take: isAll ? undefined : take,
-      where,
-      orderBy,
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-        device: {
-          select: {
-            id: true,
-            name: true,
-            manufacturer: true,
-            model: true,
-            device_category: true,
-            device_type: true,
-          },
-        },
-      },
-    };
-
-    const [terminalDevices, total] = await Promise.all([
-      prisma.terminal_device.findMany(queryArgs),
-      prisma.terminal_device.count({ where }),
-    ]);
-
-    return { terminalDevices, total };
-  }
-
-  async getTerminalDeviceById(id: number) {
-    const terminalDevice = await prisma.terminal_device.findFirst({
-      where: { id },
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-        device: {
-          select: {
-            id: true,
-            name: true,
-            manufacturer: true,
-            model: true,
-            device_category: true,
-            device_type: true,
-            connection_type: true,
-          },
-        },
-      },
-    });
-
-    if (!terminalDevice) {
-      throw new Error('Terminal device not found');
-    }
-
-    return terminalDevice;
-  }
-
-  async createTerminalDevice(payload: CreateTerminalDevicePayload) {
-    const {
-      terminal_id,
-      device_id,
-      device_code,
-      serial_number,
-      ip_address,
-      mac_address,
-      firmware_version,
-      driver_version,
-      status,
-      installation_date,
-      purchase_date,
-      warranty_expiry,
-    } = payload;
-
-    // Verify terminal exists
-    const terminal = await prisma.terminal.findFirst({
-      where: {
-        id: terminal_id,
-        is_deleted: false,
-      },
-    });
-
-    if (!terminal) {
-      throw new Error('Terminal not found');
-    }
-
-    // Verify device exists
-    const device = await prisma.device.findFirst({
-      where: {
-        id: device_id,
-        is_deleted: false,
-      },
-    });
-
-    if (!device) {
-      throw new Error('Device not found');
-    }
-
-    // Check if device_code is unique
-    const existingByCode = await prisma.terminal_device.findFirst({
-      where: {
-        device_code,
-      },
-    });
-
-    if (existingByCode) {
-      throw new Error('Terminal device with this code already exists');
-    }
-
-    // Check if serial_number is unique (if provided)
-    if (serial_number) {
-      const existingBySerial = await prisma.terminal_device.findFirst({
-        where: {
-          serial_number,
-        },
-      });
-
-      if (existingBySerial) {
-        throw new Error('Terminal device with this serial number already exists');
-      }
-    }
-
-    const newTerminalDevice = await prisma.terminal_device.create({
-      data: {
-        terminal_id,
-        device_id,
-        device_code,
-        serial_number: serial_number || null,
-        ip_address: ip_address || null,
-        mac_address: mac_address || null,
-        firmware_version: firmware_version || null,
-        driver_version: driver_version || null,
-        status: (status as any) || 'ACTIVE',
-        installation_date: installation_date || null,
-        purchase_date: purchase_date || null,
-        warranty_expiry: warranty_expiry || null,
-      },
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-        device: {
-          select: {
-            id: true,
-            name: true,
-            manufacturer: true,
-            model: true,
-          },
-        },
-      },
-    });
-
-    return newTerminalDevice;
-  }
-
-  async updateTerminalDevice(id: number, payload: UpdateTerminalDevicePayload) {
-    const existingTerminalDevice = await prisma.terminal_device.findFirst({
-      where: { id },
-    });
-
-    if (!existingTerminalDevice) {
-      throw new Error('Terminal device not found');
-    }
-
-    // Check for duplicate device_code
-    if (payload.device_code && payload.device_code !== existingTerminalDevice.device_code) {
-      const duplicateCode = await prisma.terminal_device.findFirst({
-        where: {
-          id: { not: id },
-          device_code: payload.device_code,
-        },
-      });
-
-      if (duplicateCode) {
-        throw new Error('Terminal device with the same code already exists');
-      }
-    }
-
-    // Check for duplicate serial_number
-    if (payload.serial_number && payload.serial_number !== existingTerminalDevice.serial_number) {
-      const duplicateSerial = await prisma.terminal_device.findFirst({
-        where: {
-          id: { not: id },
-          serial_number: payload.serial_number,
-        },
-      });
-
-      if (duplicateSerial) {
-        throw new Error('Terminal device with the same serial number already exists');
-      }
-    }
-
-    // Verify device exists if device_id is being updated
-    if (payload.device_id) {
-      const device = await prisma.device.findFirst({
-        where: {
-          id: payload.device_id,
-          is_deleted: false,
-        },
-      });
-
-      if (!device) {
-        throw new Error('Device not found');
-      }
-    }
-
-    const updateData: any = {};
-
-    Object.keys(payload).forEach(key => {
-      if (payload[key as keyof UpdateTerminalDevicePayload] !== undefined) {
-        if (key === 'status') {
-          updateData[key] = payload[key as keyof UpdateTerminalDevicePayload] as any;
-        } else {
-          updateData[key] = payload[key as keyof UpdateTerminalDevicePayload];
-        }
-      }
-    });
-
-    const updatedTerminalDevice = await prisma.terminal_device.update({
-      where: { id },
-      data: updateData,
-      include: {
-        terminal: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-        device: {
-          select: {
-            id: true,
-            name: true,
-            manufacturer: true,
-            model: true,
-          },
-        },
-      },
-    });
-
-    return updatedTerminalDevice;
-  }
-
-  async deleteTerminalDevice(id: number) {
-    const existingTerminalDevice = await prisma.terminal_device.findFirst({
-      where: { id },
-    });
-
-    if (!existingTerminalDevice) {
-      throw new Error('Terminal device not found');
-    }
-
-    await prisma.terminal_device.delete({
-      where: { id },
-    });
-
-    return { success: true, message: 'Terminal device deleted successfully' };
-  }
-
-  
 
   async getLastActiveTime(terminal_id: number) {
     const lastActiveTime = await prisma.terminal.findFirst({

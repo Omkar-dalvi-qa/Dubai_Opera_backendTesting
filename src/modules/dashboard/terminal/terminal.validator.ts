@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { CommandType, CommandStatus } from '@prisma/client';
 
 const numberSchema = Joi.number()
   .integer()
@@ -85,39 +86,21 @@ export const deleteBulkTerminalQuerySchema = Joi.object({
   }),
 });
 
-// export const createTerminalBodySchema = Joi.object({
-//   business_unit_id: numberSchema.optional(),
-//   location_id: numberSchema.optional().allow(null),
-//   sub_location_id: numberSchema.optional().allow(null),
-//   user_id: numberSchema.optional(),
-//   name: Joi.string().min(1).max(255).required().messages({
-//     'string.base': 'name must be a string',
-//     'string.min': 'name must be at least 1 character long',
-//     'string.max': 'name must not exceed 255 characters',
-//     'any.required': 'name is required',
-//     'string.empty': 'name cannot be empty',
-//   }),
-//   code: Joi.string().min(1).max(100).optional().allow('', null).messages({
-//     'string.base': 'code must be a string',
-//     'string.min': 'code must be at least 1 character long',
-//     'string.max': 'code must not exceed 100 characters',
-//   }),
-//   terminal_type: Joi.string().valid('POS', 'KIOSK').required().messages({
-//     'string.base': 'terminal_type must be a string',
-//     'any.only': 'terminal_type must be one of: POS, KIOSK',
-//     'any.required': 'terminal_type is required',
-//   }),
-//   ip_address: Joi.string().ip().optional().allow('', null).messages({
-//     'string.base': 'ip_address must be a string',
-//     'string.ip': 'ip_address must be a valid IP address',
-//   }),
-//   mac_address: Joi.string().optional().allow('', null).messages({
-//     'string.base': 'mac_address must be a string',
-//   }),
-//   is_active: Joi.boolean().default(true).messages({
-//     'boolean.base': 'is_active must be a boolean',
-//   }),
-// }).options({ abortEarly: false });
+const terminalDeviceSchema = Joi.object({
+  id: numberSchema.optional(),
+  device_id: numberSchema.required(),
+  device_code: Joi.string().required(),
+  serial_number: Joi.string().optional().allow(null, ''),
+  ip_address: Joi.string().ip().optional().allow(null, ''),
+  mac_address: Joi.string().optional().allow(null, ''),
+  firmware_version: Joi.string().optional().allow(null, ''),
+  driver_version: Joi.string().optional().allow(null, ''),
+  status: Joi.string().valid('ACTIVE', 'INACTIVE', 'MAINTENANCE', 'FAULTY', 'RETIRED').optional(),
+  installation_date: Joi.date().iso().optional().allow(null),
+  purchase_date: Joi.date().iso().optional().allow(null),
+  warranty_expiry: Joi.date().iso().optional().allow(null),
+  sdk: Joi.string().valid('EPSON_TM', 'STAR').optional().allow(null),
+});
 
 export const updateTerminalBodySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
@@ -152,73 +135,7 @@ export const updateTerminalBodySchema = Joi.object({
     'string.base': 'status must be a string',
     'any.only': 'status must be one of: PENDING, APPROVED, REJECTED',
   }),
-})
-  .min(1)
-  .messages({
-    'object.min': 'at least one field must be provided for update',
-  })
-  .options({ abortEarly: false });
-
-// Terminal Device Validators
-export const getAllTerminalDevicesQuerySchema = Joi.object({
-  page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(10),
-  search: Joi.string().allow('').default(''),
-  is_all: Joi.string().default('false'),
-  sort: Joi.string()
-    .valid(
-      'created_at:asc',
-      'created_at:desc',
-      'device_code:asc',
-      'device_code:desc',
-      'status:asc',
-      'status:desc',
-    )
-    .default('created_at:desc'),
-  terminal_id: numberSchema.optional(),
-  device_id: numberSchema.optional(),
-  status: Joi.string()
-    .valid('ACTIVE', 'INACTIVE', 'MAINTENANCE', 'FAULTY', 'RETIRED')
-    .optional(),
-});
-
-export const terminalDeviceIdParamsSchema = Joi.object({
-  id: numberSchema.required(),
-});
-
-export const createTerminalDeviceBodySchema = Joi.object({
-  terminal_id: numberSchema.required(),
-  device_id: numberSchema.required(),
-  device_code: Joi.string().min(1).max(100).required().messages({
-    'any.required': 'device_code is required',
-  }),
-  serial_number: Joi.string().optional().allow('', null),
-  ip_address: Joi.string().ip().optional().allow('', null),
-  mac_address: Joi.string().optional().allow('', null),
-  firmware_version: Joi.string().optional().allow('', null),
-  driver_version: Joi.string().optional().allow('', null),
-  status: Joi.string()
-    .valid('ACTIVE', 'INACTIVE', 'MAINTENANCE', 'FAULTY', 'RETIRED')
-    .default('ACTIVE'),
-  installation_date: Joi.date().optional().allow(null),
-  purchase_date: Joi.date().optional().allow(null),
-  warranty_expiry: Joi.date().optional().allow(null),
-}).options({ abortEarly: false });
-
-export const updateTerminalDeviceBodySchema = Joi.object({
-  device_id: numberSchema.optional(),
-  device_code: Joi.string().min(1).max(100).optional(),
-  serial_number: Joi.string().optional().allow('', null),
-  ip_address: Joi.string().ip().optional().allow('', null),
-  mac_address: Joi.string().optional().allow('', null),
-  firmware_version: Joi.string().optional().allow('', null),
-  driver_version: Joi.string().optional().allow('', null),
-  status: Joi.string()
-    .valid('ACTIVE', 'INACTIVE', 'MAINTENANCE', 'FAULTY', 'RETIRED')
-    .optional(),
-  installation_date: Joi.date().optional().allow(null),
-  purchase_date: Joi.date().optional().allow(null),
-  warranty_expiry: Joi.date().optional().allow(null),
+  terminal_devices: Joi.array().items(terminalDeviceSchema).optional(),
 })
   .min(1)
   .messages({
@@ -243,21 +160,10 @@ export const getAllTerminalCommandsQuerySchema = Joi.object({
     .default('created_at:desc'),
   terminal_id: numberSchema.required(),
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .optional(),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .optional(),
 });
 
@@ -268,43 +174,21 @@ export const terminalCommandIdParamsSchema = Joi.object({
 export const createTerminalCommandBodySchema = Joi.object({
   terminal_id: numberSchema.required(),
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .required(),
   command_payload: Joi.object().optional().allow(null),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .default('PENDING'),
 }).options({ abortEarly: false });
 
 export const updateTerminalCommandBodySchema = Joi.object({
   command_type: Joi.string()
-    .valid(
-      'SHOW_LABEL',
-      'SHOW_DEBUG_INFO',
-      'REBOOT',
-      'SHUTDOWN',
-      'UPDATE_FIRMWARE',
-      'UPDATE_DRIVER',
-      'CLEAR_CACHE',
-      'GET_STATUS',
-      'GET_DEVICE_INFO',
-      'GET_DEVICE_LOG',
-    )
+    .valid(...Object.values(CommandType))
     .optional(),
   command_payload: Joi.object().optional().allow(null),
   status: Joi.string()
-    .valid('PENDING', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED')
+    .valid(...Object.values(CommandStatus))
     .optional(),
 })
   .min(1)

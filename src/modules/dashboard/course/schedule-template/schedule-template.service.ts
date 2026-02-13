@@ -149,7 +149,13 @@ export class ScheduleTemplateService {
     return { created: result.count };
   }
 
-  async getByBusinessUnitMonthYear(businessUnitId: number, month: number, year: number) {
+  async getByBusinessUnitMonthYear(
+    businessUnitId: number,
+    month: number,
+    year: number,
+    instructorIds?: number[],
+    courseIds?: number[]
+  ) {
     const businessUnit = await prisma.business_unit.findFirst({
       where: { id: businessUnitId, is_deleted: false },
       select: { id: true },
@@ -166,6 +172,7 @@ export class ScheduleTemplateService {
         month,
         year,
         is_deleted: false,
+        ...(instructorIds && instructorIds.length > 0 && { instructor_id: { in: instructorIds } }),
       },
       select: {
         id: true,
@@ -230,6 +237,8 @@ export class ScheduleTemplateService {
         date: { gte: startOfMonth, lte: endOfMonth },
         schedule_type: { in: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
         is_deleted: false,
+        ...(instructorIds && instructorIds.length > 0 && { instructor_id: { in: instructorIds } }),
+        ...(courseIds && courseIds.length > 0 && { course_id: { in: courseIds } }),
       },
       select: {
         id: true,

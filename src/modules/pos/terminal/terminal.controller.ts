@@ -54,4 +54,18 @@ export class TerminalController {
       next(error);
     }
   }
+
+  async getTerminalDevices(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    const { terminal_code } = req.params;
+    try {
+      const terminal = await terminalService.getTerminalDevices(terminal_code);
+      res.success(terminal, 'Terminal devices fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }
