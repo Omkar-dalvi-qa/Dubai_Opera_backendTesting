@@ -7,18 +7,26 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { getReservationPrintData, generateHTMLTemplate, fillHTMLTemplate } from '@/utils/print.service';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class PrintFormatBuilderService {
-  async getAllPrintFormatBuilders(params: GetAllPrintFormatBuildersParams) {
-    const { page, limit, search, sort, is_all, is_active } = params;
+  async getAllPrintFormatBuilders(params: GetAllPrintFormatBuildersParams, user: AuthenticatedRequest['user']) {
+    const { page, limit, is_all, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+    const { organization } = user.data_scope;
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort },
+      query: params,
       searchFields: [{ field: 'name' }],
-      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      filterFields: [
+        { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
+        { key: 'format_type', field: 'format_type', type: 'string' },
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
+      ],
       sortFields: [
         { key: 'name', field: 'name' },
+        { key: 'format_type', field: 'format_type' },
+        { key: 'is_active', field: 'is_active' },
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
       ],
@@ -44,12 +52,16 @@ export class PrintFormatBuilderService {
     const selectFields = {
       id: true,
       name: true,
-      business_unit_id: true,
+      business_unit: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
       font_family: true,
       format_type: true,
+      paper_size: true,
       html_content: true,
-      pdf_content: true,
-      sdk_content: true,
       elements: true,
       is_active: true,
       created_at: true,
@@ -67,8 +79,113 @@ export class PrintFormatBuilderService {
       prisma.print_format_builder.count({ where }),
     ]);
 
+    const transformedLayouts = layouts.map((layout) => {
+      return {
+        ...layout,
+        business_unit: layout.business_unit?.name,
+      };
+    });
+
+    const businessUnits = await prisma.business_unit.findMany({
+      where: {
+        organization_id: organization,
+        is_deleted: false,
+      },
+      select: { id: true, name: true },
+    });
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Print Format Builder',
+        key: 'print_format_builder',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'business_unit_id',
+            label: 'Business Unit',
+            type: 'select',
+            options: businessUnits.map(bu => ({
+              label: bu.name,
+              value: bu.id,
+            })),
+          },
+          {
+            key: 'format_type',
+            label: 'Format Type',
+            type: 'select',
+            options: [
+              {
+                label: 'Ticket',
+                value: 'ticket',
+              },
+              {
+                label: 'Receipt',
+                value: 'receipt',
+              },
+            ],
+          },
+          {
+            key: 'is_active',
+            label: 'Status',
+            type: 'boolean',
+            options: [
+              {
+                label: 'Active',
+                value: true,
+              },
+              {
+                label: 'Inactive',
+                value: false,
+              },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        {
+          key: 'name',
+          title: 'Name',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'format_type',
+          title: 'Format Type',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'paper_size',
+          title: 'Paper Size',
+          type: 'text',
+          width: 150,
+          sortable: true,
+        },
+        {
+          key: 'business_unit',
+          title: 'Business Unit',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'is_active',
+          title: 'Active',
+          type: 'boolean',
+          width: 100,
+          sortable: true,
+        },
+      ],
+      data: transformedLayouts,
+    };
+
     return {
-      data: layouts,
+      data: dataToSend,
       total,
     };
   }
@@ -89,8 +206,6 @@ export class PrintFormatBuilderService {
         paper_width: true,
         paper_height: true,
         html_content: true,
-        pdf_content: true,
-        sdk_content: true,
         elements: true,
         is_active: true,
         created_at: true,
@@ -122,8 +237,6 @@ export class PrintFormatBuilderService {
         paper_width: payload.paper_width,
         paper_height: payload.paper_height,
         html_content: htmlContent,
-        pdf_content: payload.pdf_content,
-        sdk_content: payload.sdk_content,
         elements: payload.elements || null,
         organization_id: organizationId,
         created_by: String(userId),
@@ -137,8 +250,6 @@ export class PrintFormatBuilderService {
         font_family: true,
         format_type: true,
         html_content: true,
-        pdf_content: true,
-        sdk_content: true,
         elements: true,
         is_active: true,
         created_at: true,
@@ -182,8 +293,6 @@ export class PrintFormatBuilderService {
         ...(payload.paper_width !== undefined && { paper_width: payload.paper_width }),
         ...(payload.paper_height !== undefined && { paper_height: payload.paper_height }),
         ...(payload.elements !== undefined && { html_content: htmlContent }),
-        ...(payload.pdf_content !== undefined && { pdf_content: payload.pdf_content }),
-        ...(payload.sdk_content !== undefined && { sdk_content: payload.sdk_content }),
         ...(payload.elements !== undefined && { elements: payload.elements }),
         ...(payload.is_active !== undefined && { is_active: payload.is_active }),
       },
@@ -194,8 +303,6 @@ export class PrintFormatBuilderService {
         font_family: true,
         format_type: true,
         html_content: true,
-        pdf_content: true,
-        sdk_content: true,
         elements: true,
         is_active: true,
         created_at: true,

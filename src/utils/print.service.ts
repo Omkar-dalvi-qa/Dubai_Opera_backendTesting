@@ -29,7 +29,7 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
   /* ======================================================
        RECEIPT → SINGLE HTML PER BUSINESS UNIT
        ====================================================== */
-  if (format_type === 'reciept') {
+  if (format_type === 'receipt') {
     const layout = await prisma.print_format_builder.findFirst({
       where: {
         business_unit_id: reservationData.pos_business_unit_id,
@@ -137,6 +137,260 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
           business_unit_id: businessUnitId,
           layout_id: layout.id,
           html,
+        });
+      }
+    }
+
+    return results;
+  }
+
+  throw new Error(`Unsupported format_type: ${format_type}`);
+}
+
+/* =========================================================
+   GENERATE PRINT ELEMENTS (JSON) WITH DATA FILLED
+   ========================================================= */
+
+export async function generatePrintElements(options: {
+  transaction_id: number;
+  format_type: string;
+}) {
+  const { transaction_id, format_type } = options;
+
+  if (!transaction_id || !format_type) {
+    throw new Error('transaction_id and format_type are required');
+  }
+
+  const reservationData = await getReservationPrintData(transaction_id);
+
+  if (!reservationData.items?.length) {
+    throw new Error('No reservation items found');
+  }
+
+  const groupedItems = groupItemsByBusinessUnitAndProduct(reservationData.items);
+
+  const results: {
+    business_unit_id: number | null;
+    layout_id: number;
+    elements: any[];
+  }[] = [];
+
+  /* ---------- helper: replace {{placeholders}} in a string ---------- */
+  const buildReplacer = (data: any) => {
+    const formatISODate = (value?: string | Date | null): string => {
+      if (!value) return '';
+      const d = new Date(value);
+      return d.toISOString().split('T')[0] || '';
+    };
+
+    const formatTime = (value?: string | Date | null): string => {
+      if (!value) return '';
+      const d = new Date(value);
+      return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    };
+
+    const formatDateTime = (value: string | number | Date | null | undefined): string => {
+      if (!value) return '';
+      const date = new Date(value);
+      if (isNaN(date.getTime())) return '';
+      const day = String(date.getDate()).padStart(2, '0');
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const year = date.getFullYear();
+      let hours = date.getHours();
+      const minutes = String(date.getMinutes()).padStart(2, '0');
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12 || 12;
+      return `${day}/${month}/${year} ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+    };
+
+    return (text: string | undefined): string => {
+      if (!text) return '';
+      return text.replace(/\{\{(\w+)\}\}/g, (_match: string, key: string): string => {
+        const items = data?.items;
+
+        if (Array.isArray(items)) {
+          if (key === 'schedule_date') {
+            const item = items.find((i: any) => i?.schedule_date);
+            return formatISODate(item?.schedule_date) || `{{${key}}}`;
+          }
+          if (key === 'schedule_start_time') {
+            const item = items.find((i: any) => i?.schedule_start_time);
+            return formatTime(item?.schedule_start_time) || `{{${key}}}`;
+          }
+          if (key === 'schedule_end_time') {
+            const item = items.find((i: any) => i?.schedule_end_time);
+            return formatTime(item?.schedule_end_time) || `{{${key}}}`;
+          }
+        }
+
+        const topValue = data?.[key];
+        if (topValue != null) {
+          if (key === 'transaction_datetime') return formatDateTime(topValue);
+          return String(topValue);
+        }
+
+        if (!Array.isArray(items) || items.length === 0) return `{{${key}}}`;
+
+        if (
+          key === 'business_unit_name' ||
+          key === 'location_name' ||
+          key === 'sub_location_name'
+        ) {
+          const first = items.find((i: any) => i?.[key])?.[key];
+          return first ? String(first) : `{{${key}}}`;
+        }
+
+        if (key === 'product_name') {
+          const first = items.find((i: any) => i?.product_name)?.product_name;
+          return first ? String(first) : `{{${key}}}`;
+        }
+
+        if (key === 'item_name_with_quantity') {
+          const map = new Map<string, number>();
+          for (const item of items) {
+            const type = item?.ticket_type_name;
+            const cls = item?.ticket_class_name;
+            const qty = Number(item?.quantity) || 0;
+            if (!type || !cls || !qty) continue;
+            const pair = `${type} - ${cls}`;
+            map.set(pair, (map.get(pair) ?? 0) + qty);
+          }
+          const result = Array.from(map.entries())
+            .map(([pair, qty]) => `${pair} (${qty})`)
+            .join(', ');
+          return result || `{{${key}}}`;
+        }
+
+        if (key === 'quantity') {
+          const total = items.reduce((sum: number, i: any) => sum + (Number(i?.quantity) || 0), 0);
+          return String(total);
+        }
+
+        const values = items
+          .map((i: any) => i?.[key])
+          .filter((v: any) => v != null)
+          .map((v: any) => (v instanceof Date ? formatISODate(v) : String(v)));
+
+        return values.length > 0 ? values.join(', ') : `{{${key}}}`;
+      });
+    };
+  };
+
+  /* ---------- helper: fill placeholders in elements JSON ---------- */
+  const fillElements = (
+    elements: any[],
+    replacer: (text: string | undefined) => string,
+    data: any,
+  ): any[] => {
+    return elements.map((el: any) => {
+      const filled = JSON.parse(JSON.stringify(el)); // deep clone
+
+      // text / dashed_line content
+      if (filled.content) {
+        filled.content = replacer(filled.content);
+      }
+
+      // keyValue label + placeholder
+      if (filled.properties?.keyValue) {
+        if (filled.properties.keyValue.label) {
+          filled.properties.keyValue.label = replacer(filled.properties.keyValue.label);
+        }
+        if (filled.properties.keyValue.placeholder) {
+          filled.properties.keyValue.placeholder = replacer(filled.properties.keyValue.placeholder);
+        }
+      }
+
+      // barcode dataToEncode
+      if (filled.properties?.dataToEncode) {
+        filled.properties.dataToEncode = replacer(filled.properties.dataToEncode);
+      }
+
+      // table → inject filled items data
+      if (filled.type === 'table' && filled.properties?.source === 'reservation_items') {
+        const items = data?.items;
+        if (Array.isArray(items)) {
+          filled.properties.filledItems = items.map((item: any) => ({
+            quantity: item.quantity ?? 0,
+            description: [item.product_name, item.ticket_type_name, item.ticket_class_name]
+              .filter(Boolean)
+              .join(' - '),
+            unit_price: item.unit_price ?? 0,
+            currency: data?.currency_code ?? '',
+          }));
+        }
+      }
+
+      return filled;
+    });
+  };
+
+  /* ======================================================
+       RECEIPT → SINGLE ELEMENT SET PER BUSINESS UNIT
+       ====================================================== */
+  if (format_type === 'receipt') {
+    const layout = await prisma.print_format_builder.findFirst({
+      where: {
+        business_unit_id: reservationData.pos_business_unit_id,
+        format_type,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!layout) {
+      throw new Error(
+        'Receipt layout not found for business unit ID: ' + reservationData.pos_business_unit_id,
+      );
+    }
+
+    const elements =
+      typeof layout.elements === 'string' ? JSON.parse(layout.elements) : (layout.elements ?? []);
+
+    const scopedData = { ...reservationData };
+    const replacer = buildReplacer(scopedData);
+    const filledEls = fillElements(elements, replacer, scopedData);
+
+    results.push({
+      business_unit_id: reservationData.pos_business_unit_id,
+      layout_id: layout.id,
+      elements: filledEls,
+    });
+
+    return results;
+  }
+
+  /* ======================================================
+       TICKET → ONE ELEMENT SET PER PRODUCT
+       ====================================================== */
+  if (format_type === 'ticket') {
+    for (const [businessUnitId, productMap] of groupedItems.entries()) {
+      for (const [productName, items] of productMap.entries()) {
+        const layout = await prisma.print_format_builder.findFirst({
+          where: {
+            business_unit_id: businessUnitId,
+            format_type,
+            is_deleted: false,
+            is_active: true,
+          },
+        });
+
+        if (!layout) {
+          throw new Error('Ticket layout not found for business unit ID: ' + businessUnitId);
+        }
+
+        const elements =
+          typeof layout.elements === 'string'
+            ? JSON.parse(layout.elements)
+            : (layout.elements ?? []);
+
+        const scopedData = { ...reservationData, items, product_name: productName };
+        const replacer = buildReplacer(scopedData);
+        const filledEls = fillElements(elements, replacer, scopedData);
+
+        results.push({
+          business_unit_id: businessUnitId,
+          layout_id: layout.id,
+          elements: filledEls,
         });
       }
     }
@@ -377,11 +631,7 @@ export async function generateHTMLTemplate({
   const layoutName = layout.name ?? 'Print Layout';
   const fontFamily = layout.font_family ?? 'Courier Prime';
   const paperWidth = layout.paper_width ?? 80; // mm
-
-  /* ---------------- CONSTANTS ---------------- */
-
-  const pageMarginMm = 3;
-  const innerWidthMm = Math.max(paperWidth - pageMarginMm * 2, 0);
+  console.log('elements', elements);
 
   /* ---------------- GROUP ELEMENTS BY ROW ---------------- */
 
@@ -431,40 +681,56 @@ export async function generateHTMLTemplate({
     `;
 
     switch (el.type) {
-        case 'text': {
-            const maxWidthMm = el.maxWidth || el.width || 200;
-            return `<div style="${baseStyle} max-width: ${maxWidthMm}mm; width: 100%; min-width: 0; white-space: normal;">${el.content || ''}</div>`;
-        }
+      case 'text': {
+        const maxWidthMm = el.maxWidth || el.width || 200;
+        return `<div style="${baseStyle} max-width: ${maxWidthMm}mm; width: 100%; min-width: 0; white-space: normal;">${el.content || ''}</div>`;
+      }
 
-        case 'key': {
-            const keyValue = el.properties?.keyValue || {};
-            const label = keyValue.label || '';
-            const placeholder = keyValue.placeholder || '';
-            const justify = keyValue.justifyContent || 'space-between';
-            const gapMm = el.gap || 5;
-            const paddingXMm = el.paddingX || 5;
-
-            return `
+      case 'key': {
+        const keyValue = el.properties?.keyValue || {};
+        const label = keyValue.label || '';
+        const placeholder = keyValue.placeholder || '';
+        const justify = keyValue.justifyContent || 'space-between';
+        const gapMm = keyValue.gap;
+        const paddingXMm = keyValue.paddingX;
+        return `
             <div style="${baseStyle} display: flex; justify-content: ${justify}; gap: ${gapMm}mm; padding-left: ${paddingXMm}mm; padding-right: ${paddingXMm}mm; width: ${paperWidth}mm; max-width: 100%; min-width: 0; box-sizing: border-box;">
                 <span style="font-weight: ${el.style?.fontWeight || 'normal'}; padding-right: 5px; white-space: nowrap; flex-shrink: 0;">${label}</span>
                 <span style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal; min-width: 0; text-align: right;">${placeholder}</span>
             </div>
             `;
-        }
+      }
 
-        case 'line':
-            return `<hr style="width: ${el.width}mm; max-width: 100%; border-top: 1px solid ${el.style?.color || '#000'}; margin: 0; border-bottom: none;" />`;
+      case 'line':
+      case 'dashed_line': {
+        const alignStyle =
+          {
+            left: 'margin: 0;',
+            center: 'margin: 0 auto;',
+            right: 'margin-left: auto; margin-right: 0;',
+          }[el.align as 'left' | 'center' | 'right'] || 'margin: 0;';
 
-        case 'dashed_line':
-            return `<hr style="width: ${el.width}mm; max-width: 100%; border-top: 1px dashed ${el.style?.color || '#000'}; margin: 0; border-bottom: none;" />`;
+        const borderStyle = el.type === 'dashed_line' ? 'dashed' : 'solid';
 
-        case 'barcode': {
+        return `
+          <hr style="
+            width: ${el.width || 100}mm;
+            max-width: 100%;
+            ${alignStyle}
+            border: none;
+            border-top: 1px ${borderStyle} ${el.style?.color || '#000'};
+            padding: 0;
+            height: 0;
+          " />
+        `;
+      }
+
+      case 'barcode': {
         const barcodeWidthMm = el.width || 50;
         const barcodeHeightMm = el.height || 20;
 
         // keep placeholder semantic, NOT replaced yet
-        const barcodeKey = el.content || 'reservation_id';
-        const barcodePlaceholder = `{{${barcodeKey}}}`;
+        const barcodeKey = el.properties?.dataToEncode || 'reservation_id';
 
         return `
             <div
@@ -481,19 +747,19 @@ export async function generateHTMLTemplate({
                 color: #000;
                 box-sizing: border-box;
             "
-            data-barcode-placeholder="${barcodePlaceholder}"
+            data-barcode-placeholder="${barcodeKey}"
             >
             BARCODE
             </div>
         `;
-        }
+      }
 
-        case 'qrcode':
-            return `<div style="${baseStyle} width: ${el.width}mm; height: ${el.height}mm; max-width: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[QR CODE: ${el.content || ''}]</div>`;
+      case 'qrcode':
+        return `<div style="${baseStyle} width: ${el.width}mm; height: ${el.height}mm; max-width: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[QR CODE: ${el.content || ''}]</div>`;
 
-        case 'table': {
-            if (el.properties?.source === 'reservation_items') {
-                const dashedLine = `<div style="border-top: 1px dashed #000;"></div>`;
+      case 'table': {
+        if (el.properties?.source === 'reservation_items') {
+          const dashedLine = `<div style="border-top: 1px dashed #000;"></div>`;
 
           const header = `
             <div style="display: flex; font-size: 10pt; margin: 4px 0; align-items: center;">
@@ -505,12 +771,12 @@ export async function generateHTMLTemplate({
           return `<div style="width: 100%; max-width: 100%;" data-table-placeholder="reservation_items">${dashedLine}${header}${dashedLine}__TABLE_ROWS_PLACEHOLDER__${dashedLine}</div>`;
         }
         return '';
-        }
+      }
 
-        case 'image':
-            return `<div style="${baseStyle} width: ${el.width}mm; height: ${el.height}mm; max-width: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[IMAGE]</div>`;
+      case 'image':
+        return `<div style="${baseStyle} width: ${el.width}mm; height: ${el.height}mm; max-width: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[IMAGE]</div>`;
 
-        default:
+      default:
         return '';
     }
   };
@@ -536,6 +802,10 @@ export async function generateHTMLTemplate({
             ? 'flex-end'
             : 'flex-start';
 
+      // Compute margin-left from the first element's x position
+      const firstElX = firstEl?.x ?? 0;
+      const marginLeftMm = firstElX > 0 ? (firstElX / paperWidth) * paperWidth : 0;
+
       const elementsHtml = row.elements
         .map((el, elIndex) => {
           const isLast = row.elements.length > 1 && elIndex === row.elements.length - 1;
@@ -554,16 +824,17 @@ export async function generateHTMLTemplate({
 
       return `
       <div class="print-row"
-           style="
-             margin-bottom: ${finalMarginBottom}px;
-             display: flex;
-             flex-direction: row;
-             justify-content: ${rowAlign};
-             gap: 5px;
-             width: 100%;
-             max-width: 100%;
-             box-sizing: border-box;
-           ">
+        style="
+          margin-bottom: ${finalMarginBottom}px;
+          ${firstEl.align === 'custom' ? `margin-left: ${marginLeftMm}mm;` : ''}
+          display: flex;
+          flex-direction: row;
+          justify-content: ${rowAlign};
+          gap: 5px;
+          width: 100%;
+          max-width: 100%;
+          box-sizing: border-box;
+        ">
         ${elementsHtml}
       </div>
     `;
@@ -592,10 +863,10 @@ export async function generateHTMLTemplate({
       overflow-x: hidden;
     }
     .print-container {
-      width: 90mm;
-      max-width: 90mm;
-      margin: ${pageMarginMm}mm auto;
-      padding: 20px 16px 24px 16px;
+      width: ${paperWidth}mm;
+      max-width: ${paperWidth}mm;
+      margin: 0 auto;
+      padding: 5mm 0mm 5mm 0mm;
       background: #ffffff;
       box-sizing: border-box;
       overflow-x: hidden;
@@ -780,28 +1051,29 @@ export async function fillHTMLTemplate({
     filledHTML = filledHTML.replace(/__TABLE_ROWS_PLACEHOLDER__/g, tableRows);
   }
 
-    /* ---------------- REPLACE BARCODE ---------------- */
-    const barcodeRegex =/<div[^>]*data-barcode-placeholder="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g;
-    const barcodeMatches = [...filledHTML.matchAll(barcodeRegex)];
+  /* ---------------- REPLACE BARCODE ---------------- */
+  const barcodeRegex = /<div[^>]*data-barcode-placeholder="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g;
+  const barcodeMatches = [...filledHTML.matchAll(barcodeRegex)];
 
-    for (const match of barcodeMatches) {
+  for (const match of barcodeMatches) {
     const fullMatch = match[0];
-    const key = match[1] || '' ; // {{reservation_id}}
+    const key = match[1] || ''; // {{reservation_id}}
 
     const value = replacePlaceholders(key);
     if (!value) continue;
 
     const png = await bwipjs.toBuffer({
-        bcid: 'code128',
-        text: value,
-        scale: 3,
-        height: 7,
-        includetext: false,
+      bcid: 'code128',
+      text: value,
+      scale: 1,
+      height: 6,
+      includetext: false,
     });
 
     const barcodeHTML = `
         <div style="
         width: 50mm;
+        height: 20mm;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
@@ -819,7 +1091,7 @@ export async function fillHTMLTemplate({
     `;
 
     filledHTML = filledHTML.replace(fullMatch, barcodeHTML);
-    }
+  }
 
   /* ---------------- REPLACE TEXT PLACEHOLDERS ---------------- */
   filledHTML = filledHTML.replace(/\{\{(\w+)\}\}/g, (match, _key) => {

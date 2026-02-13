@@ -845,6 +845,7 @@ model business_unit {
   courseSchedules              course_schedule[]
   businessUnitInstructorRoles  business_unit_instructor_roles[]
   scheduleTemplates            schedule_template[]
+  printFormatBuilders          print_format_builder[]
 }
 
 model business_unit_instructor_roles {
@@ -2569,6 +2570,7 @@ model print_format_builder {
 
   // Optional scoping for layout
   business_unit_id Int?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
   font_family  String?
   format_type  String
@@ -2576,8 +2578,6 @@ model print_format_builder {
   paper_width  Int
   paper_height Int
   html_content String?  @db.Text
-  pdf_content  String?  @db.Text
-  sdk_content  String?  @db.Text
   elements     Json? // Store the layout elements as JSON
   is_active    Boolean  @default(true)
   is_deleted   Boolean  @default(false)
