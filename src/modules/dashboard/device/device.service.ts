@@ -74,6 +74,7 @@ export class DeviceService {
         device_code: true,
         device_category: true,
         device_type: true,
+        sdk: true,
       };
     } else {
       queryArgs.include = {

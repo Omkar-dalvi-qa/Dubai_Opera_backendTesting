@@ -98,6 +98,7 @@ const terminalDeviceSchema = Joi.object({
   installation_date: Joi.date().iso().optional().allow(null),
   purchase_date: Joi.date().iso().optional().allow(null),
   warranty_expiry: Joi.date().iso().optional().allow(null),
+  sdk: Joi.string().valid('EPSON_TM', 'STAR').optional().allow(null),
 });
 
 export const updateTerminalBodySchema = Joi.object({

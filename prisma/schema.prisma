@@ -2968,6 +2968,11 @@ enum DeviceConnectionType {
   RJ12
 }
 
+enum Sdk {
+  EPSON_TM
+  STAR
+}
+
 model device {
   id Int @id @default(autoincrement())
 
@@ -2976,6 +2981,7 @@ model device {
   device_category DeviceCategory
   device_type     DeviceType
   connection_type DeviceConnectionType
+  sdk             Sdk?
   manufacturer    String
   model           String
   name            String

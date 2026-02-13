@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { DeviceCategory, DeviceConnectionType, DeviceType } from '@prisma/client';
+import { DeviceCategory, DeviceConnectionType, DeviceType, Sdk } from '@prisma/client';
 
 const numberSchema = Joi.number()
   .integer()
@@ -29,6 +29,13 @@ const connectionTypeSchema = Joi.string()
   .messages({
     'string.base': 'connection_type must be a string',
     'any.only': `connection_type must be one of: ${Object.values(DeviceConnectionType).join(', ')}`,
+  });
+
+const sdkSchema = Joi.string()
+  .valid(...Object.values(Sdk))
+  .messages({
+    'string.base': 'sdk must be a string',
+    'any.only': `sdk must be one of: ${Object.values(Sdk).join(', ')}`,
   });
 
 export const getAllDevicesQuerySchema = Joi.object({
@@ -124,6 +131,7 @@ export const createDeviceBodySchema = Joi.object({
   connection_type: connectionTypeSchema.required().messages({
     'any.required': 'connection_type is required',
   }),
+  sdk: sdkSchema.optional().allow(null),
   manufacturer: Joi.string().min(1).max(255).required().messages({
     'string.base': 'manufacturer must be a string',
     'string.min': 'manufacturer must be at least 1 character long',
@@ -163,6 +171,7 @@ export const updateDeviceBodySchema = Joi.object({
   device_category: deviceCategorySchema.optional(),
   device_type: deviceTypeSchema.optional(),
   connection_type: connectionTypeSchema.optional(),
+  sdk: sdkSchema.optional().allow(null),
   manufacturer: Joi.string().min(1).max(255).optional().messages({
     'string.base': 'manufacturer must be a string',
     'string.min': 'manufacturer must be at least 1 character long',

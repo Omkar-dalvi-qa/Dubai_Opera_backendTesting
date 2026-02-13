@@ -28,6 +28,7 @@ export interface TerminalDevicePayload {
   installation_date?: Date | string | null;
   purchase_date?: Date | string | null;
   warranty_expiry?: Date | string | null;
+  sdk?: any;
 }
 
 export interface CreateTerminalPayload {

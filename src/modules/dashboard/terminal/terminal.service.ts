@@ -295,6 +295,7 @@ export class TerminalService {
             installation_date: device.installation_date ? new Date(device.installation_date) : null,
             purchase_date: device.purchase_date ? new Date(device.purchase_date) : null,
             warranty_expiry: device.warranty_expiry ? new Date(device.warranty_expiry) : null,
+            sdk: device.sdk,
           };
 
           if (device.id && existingIds.includes(device.id)) {
