@@ -14,6 +14,8 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
 
   const reservationData = await getReservationPrintData(transaction_id);
 
+  // console.log("reservationData===>", JSON.stringify(reservationData, null, 2))
+
   if (!reservationData.items?.length) {
     throw new Error('No reservation items found');
   }
@@ -162,6 +164,8 @@ export async function generatePrintElements(options: {
   }
 
   const reservationData = await getReservationPrintData(transaction_id);
+
+  console.log("reservationData===>", JSON.stringify(reservationData, null, 2))
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items found');
@@ -559,7 +563,9 @@ export async function getReservationPrintData(transaction_id: number) {
     throw new Error('Transaction not found');
   }
 
-  const businessUnitId = transaction?.terminal?.business_unit_id ?? null;
+  // console.log("reservationData===>", JSON.stringify(transaction, null, 2))
+
+  const businessUnitId = transaction?.terminal?.business_unit_id || null;
   const currencyId = transaction?.terminal?.business_unit?.organization?.currency_id ?? null;
   const currencyCode = transaction?.terminal?.business_unit?.organization?.currency?.code ?? null;
   const transactionId = transaction?.id ?? null;

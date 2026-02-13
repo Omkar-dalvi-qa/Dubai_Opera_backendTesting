@@ -1712,9 +1712,10 @@ export class BookingService {
   ): Promise<any> {
     const currentDate = new Date();
     const { currency_id, terminal_id } = user.token_record;
-    // if (!terminal_id) {
-    //   throw new Error('Terminal not assigned to the user');
-    // }
+    // console.log("manav===>1", terminal_id)
+    if (!terminal_id) {
+      throw new Error('Terminal not assigned to the user');
+    }
 
     return prisma.$transaction(async (tx) => {
 
