@@ -69,7 +69,7 @@ export class TerminalCommandsService {
 
       case 'REFRESH_DEVICE_LIST': {
         data = {
-          url : `/pos/terminal/devices/${terminal.code}`,
+          url : `http://192.168.0.221:3001/endpoint/v1/pos/terminal/devices/${terminal.code}`,
         };
         break;
       }
