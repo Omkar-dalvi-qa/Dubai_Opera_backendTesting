@@ -2905,6 +2905,9 @@ model terminal_device {
   installation_date DateTime?
   purchase_date     DateTime?
   warranty_expiry   DateTime?
+  is_deleted        Boolean      @default(false)
+  created_at        DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
 }
 
 enum CommandType {

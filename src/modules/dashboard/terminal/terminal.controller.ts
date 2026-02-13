@@ -2,6 +2,7 @@ import { NextFunction, Response } from 'express';
 import { TerminalService } from './terminal.service';
 import {
   UpdateTerminalPayload,
+  CreateTerminalPayload,
   CreateTerminalDevicePayload,
   UpdateTerminalDevicePayload,
 } from './terminal.types';
@@ -120,102 +121,8 @@ export class TerminalController {
     }
   }
 
-  // ============================================
-  // TERMINAL DEVICE CRUD OPERATIONS
-  // ============================================
 
-  async getAllTerminalDevices(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    const { is_all, page, limit } = req.query;
-    try {
-      const { terminalDevices, total } = await terminalService.getAllTerminalDevices(req.query);
 
-      const isAll = String(is_all) === 'true';
-      if (isAll) {
-        res.success(terminalDevices, 'Terminal devices fetched successfully');
-      } else {
-        res.paginated(
-          terminalDevices,
-          Number(page),
-          Number(limit),
-          Number(total),
-          'Terminal devices fetched successfully',
-        );
-      }
-    } catch (error) {
-      console.log('getAllTerminalDevices error:', error);
-      next(error);
-    }
-  }
-
-  async getTerminalDeviceById(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    const { id } = req.params;
-    try {
-      const terminalDevice = await terminalService.getTerminalDeviceById(Number(id));
-      res.success(terminalDevice, 'Terminal device found successfully');
-    } catch (error) {
-      console.log('getTerminalDeviceById error:', error);
-      next(error);
-    }
-  }
-
-  async createTerminalDevice(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const terminalDeviceData: CreateTerminalDevicePayload = req.body;
-      const terminalDevice = await terminalService.createTerminalDevice(terminalDeviceData);
-      res.created(terminalDevice, 'Terminal device created successfully');
-    } catch (error) {
-      console.log('createTerminalDevice error:', error);
-      next(error);
-    }
-  }
-
-  async updateTerminalDevice(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { id } = req.params;
-      const terminalDeviceData: UpdateTerminalDevicePayload = req.body;
-      const terminalDevice = await terminalService.updateTerminalDevice(
-        Number(id),
-        terminalDeviceData,
-      );
-      res.success(terminalDevice, 'Terminal device updated successfully');
-    } catch (error) {
-      console.log('updateTerminalDevice error:', error);
-      next(error);
-    }
-  }
-
-  async deleteTerminalDevice(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { id } = req.params;
-      const result = await terminalService.deleteTerminalDevice(Number(id));
-      res.success(result, 'Terminal device deleted successfully');
-    } catch (error) {
-      console.log('deleteTerminalDevice error:', error);
-      next(error);
-    }
-  }
-
-  
 
   async getLastActiveTime(
     req: AuthenticatedRequest,

@@ -2,16 +2,13 @@ import { prisma } from '../../../config/prisma';
 import {
   UpdateTerminalPayload,
 } from './terminal.types';
+import { DeviceStatus } from '@prisma/client';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class TerminalService {
-  // ============================================
-  // TERMINAL CRUD OPERATIONS
-  // ============================================
-
   async getAllTerminals(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -203,6 +200,11 @@ export class TerminalService {
             email: true,
           },
         },
+        terminalDevices: {
+          where: {
+            is_deleted: false
+          }
+        },
       },
     });
 
@@ -214,6 +216,8 @@ export class TerminalService {
   }
 
   async updateTerminal(id: number, payload: UpdateTerminalPayload) {
+    const { terminal_devices, ...restPayload } = payload;
+
     const existingTerminal = await prisma.terminal.findFirst({
       where: {
         id,
@@ -225,35 +229,96 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
-    const updateData: any = {};
+    const updatedTerminal = await prisma.$transaction(async (tx) => {
+      const updateData: any = {};
 
-    if (payload.status) {
-      const isApproving = payload.status === 'APPROVED';
+      if (restPayload.status) {
+        const isApproving = restPayload.status === 'APPROVED';
 
-      if (isApproving && !payload.business_unit_id) {
-        throw new Error('Business unit is required to approve a terminal');
+        if (isApproving && !restPayload.business_unit_id && !existingTerminal.business_unit_id) {
+          throw new Error('Business unit is required to approve a terminal');
+        }
+
+        updateData.status = restPayload.status as any;
       }
 
-      updateData.status = payload.status as any;
-    }
+      Object.keys(restPayload).forEach(key => {
+        const val = (restPayload as any)[key];
+        if (val !== undefined) {
+          if (key === 'terminal_type') {
+            updateData[key] = val as any;
+          } else {
+            updateData[key] = val;
+          }
+        }
+      });
 
-    console.log('payload===>', updateData);
+      // Update terminal
+      const updated = await tx.terminal.update({
+        where: { id },
+        data: updateData,
+      });
 
-    Object.keys(payload).forEach(key => {
-      if (payload[key as keyof UpdateTerminalPayload] !== undefined) {
-        if (key === 'terminal_type') {
-          updateData[key] = payload[key as keyof UpdateTerminalPayload] as any;
-        } else {
-          updateData[key] = payload[key as keyof UpdateTerminalPayload];
+      // Handle terminal devices if provided
+      if (terminal_devices && terminal_devices.length > 0) {
+        const existingDevices = await tx.terminal_device.findMany({
+          where: { terminal_id: id },
+          select: { id: true },
+        });
+
+        const existingIds = existingDevices.map(d => d.id);
+        const payloadIds = terminal_devices
+          .filter(d => d.id !== undefined && d.id !== null)
+          .map(d => d.id as number);
+
+        // Delete devices not in payload
+        const toDeleteIds = existingIds.filter(eid => !payloadIds.includes(eid));
+        if (toDeleteIds.length > 0) {
+          await tx.terminal_device.updateMany({
+            where: { id: { in: toDeleteIds } },
+            data: { is_deleted: true },
+          });
+        }
+
+        // Upsert devices
+        for (const device of terminal_devices) {
+          const deviceData = {
+            terminal_id: id,
+            device_id: device.device_id!,
+            device_code: device.device_code!,
+            serial_number: device.serial_number,
+            ip_address: device.ip_address,
+            mac_address: device.mac_address,
+            firmware_version: device.firmware_version,
+            driver_version: device.driver_version,
+            status: (device.status as DeviceStatus) || DeviceStatus.ACTIVE,
+            installation_date: device.installation_date ? new Date(device.installation_date) : null,
+            purchase_date: device.purchase_date ? new Date(device.purchase_date) : null,
+            warranty_expiry: device.warranty_expiry ? new Date(device.warranty_expiry) : null,
+          };
+
+          if (device.id && existingIds.includes(device.id)) {
+            await tx.terminal_device.update({
+              where: { id: device.id },
+              data: deviceData,
+            });
+          } else {
+            await tx.terminal_device.create({
+              data: deviceData,
+            });
+          }
         }
       }
-    });
 
-    console.log('updateData', updateData);
+      // If terminal is being deactivated, mark linked devices as INACTIVE
+      if (restPayload.is_active === false) {
+        await tx.terminal_device.updateMany({
+          where: { terminal_id: id },
+          data: { status: DeviceStatus.INACTIVE },
+        });
+      }
 
-    const updatedTerminal = await prisma.terminal.update({
-      where: { id },
-      data: updateData,
+      return updated;
     });
 
     return updatedTerminal;
@@ -268,6 +333,12 @@ export class TerminalService {
       throw new Error('Terminal not found');
     }
 
+    // Mark linked devices as INACTIVE
+    await prisma.terminal_device.updateMany({
+      where: { terminal_id: id },
+      data: { status: DeviceStatus.INACTIVE },
+    });
+
     const deletedTerminal = await prisma.terminal.update({
       where: { id },
       data: { is_deleted: true, is_active: false },
@@ -280,6 +351,12 @@ export class TerminalService {
     if (!ids.length) {
       return { count: 0 };
     }
+
+    // Mark linked devices as INACTIVE
+    await prisma.terminal_device.updateMany({
+      where: { terminal_id: { in: ids } },
+      data: { status: DeviceStatus.INACTIVE },
+    });
 
     const result = await prisma.terminal.updateMany({
       where: {

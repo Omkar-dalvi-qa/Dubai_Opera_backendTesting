@@ -15,6 +15,36 @@ export interface Terminal {
   updated_at: Date;
 }
 
+export interface TerminalDevicePayload {
+  id?: number;
+  device_id?: number | null;
+  device_code?: string;
+  serial_number?: string;
+  ip_address?: string;
+  mac_address?: string;
+  firmware_version?: string;
+  driver_version?: string;
+  status?: any; // DeviceStatus
+  installation_date?: Date | string | null;
+  purchase_date?: Date | string | null;
+  warranty_expiry?: Date | string | null;
+}
+
+export interface CreateTerminalPayload {
+  business_unit_id: number;
+  location_id?: number | null;
+  sub_location_id?: number | null;
+  user_id?: number;
+  name: string;
+  code?: string;
+  terminal_type: string;
+  ip_address?: string;
+  mac_address?: string;
+  is_active?: boolean;
+  status?: string;
+  terminal_devices?: TerminalDevicePayload[];
+}
+
 export interface UpdateTerminalPayload {
   business_unit_id?: number;
   location_id?: number;
@@ -27,6 +57,36 @@ export interface UpdateTerminalPayload {
   mac_address?: string;
   is_active?: boolean;
   status?: string;
+  terminal_devices?: TerminalDevicePayload[];
+}
+
+export interface CreateTerminalDevicePayload {
+  terminal_id: number;
+  device_id: number;
+  device_code: string;
+  serial_number?: string;
+  ip_address?: string;
+  mac_address?: string;
+  firmware_version?: string;
+  driver_version?: string;
+  status?: any;
+  installation_date?: Date;
+  purchase_date?: Date;
+  warranty_expiry?: Date;
+}
+
+export interface UpdateTerminalDevicePayload {
+  device_id?: number;
+  device_code?: string;
+  serial_number?: string;
+  ip_address?: string;
+  mac_address?: string;
+  firmware_version?: string;
+  driver_version?: string;
+  status?: any;
+  installation_date?: Date;
+  purchase_date?: Date;
+  warranty_expiry?: Date;
 }
 
 export interface TerminalCommand {
@@ -45,6 +105,7 @@ export interface CreateTerminalCommandPayload {
   command_type: string;
   command_payload?: any;
   status?: string;
+  logged_at?: Date;
 }
 
 export interface UpdateTerminalCommandPayload {
@@ -52,4 +113,3 @@ export interface UpdateTerminalCommandPayload {
   command_payload?: any;
   status?: string;
 }
-

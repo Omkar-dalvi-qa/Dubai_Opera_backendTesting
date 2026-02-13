@@ -85,6 +85,21 @@ export const deleteBulkTerminalQuerySchema = Joi.object({
   }),
 });
 
+const terminalDeviceSchema = Joi.object({
+  id: numberSchema.optional(),
+  device_id: numberSchema.required(),
+  device_code: Joi.string().required(),
+  serial_number: Joi.string().optional().allow(null, ''),
+  ip_address: Joi.string().ip().optional().allow(null, ''),
+  mac_address: Joi.string().optional().allow(null, ''),
+  firmware_version: Joi.string().optional().allow(null, ''),
+  driver_version: Joi.string().optional().allow(null, ''),
+  status: Joi.string().valid('ACTIVE', 'INACTIVE', 'MAINTENANCE', 'FAULTY', 'RETIRED').optional(),
+  installation_date: Joi.date().iso().optional().allow(null),
+  purchase_date: Joi.date().iso().optional().allow(null),
+  warranty_expiry: Joi.date().iso().optional().allow(null),
+});
+
 export const updateTerminalBodySchema = Joi.object({
   business_unit_id: numberSchema.optional(),
   location_id: numberSchema.optional().allow(null),
@@ -118,6 +133,7 @@ export const updateTerminalBodySchema = Joi.object({
     'string.base': 'status must be a string',
     'any.only': 'status must be one of: PENDING, APPROVED, REJECTED',
   }),
+  terminal_devices: Joi.array().items(terminalDeviceSchema).optional(),
 })
   .min(1)
   .messages({
