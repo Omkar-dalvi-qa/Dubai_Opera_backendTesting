@@ -46,7 +46,7 @@ export class DeviceService {
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
       modelWhereType: prisma.device,
     });
-    
+
     if (query.is_all === true || query.is_all === 'true') {
       queryWhere.AND.push({ is_active: true });
     }
@@ -106,13 +106,8 @@ export class DeviceService {
             label: 'Device Category',
             type: 'select',
             options: [
-              { label: 'Input', value: 'INPUT' },
-              { label: 'Output', value: 'OUTPUT' },
-              { label: 'Payment', value: 'PAYMENT' },
-              { label: 'Cash', value: 'CASH' },
-              { label: 'Security', value: 'SECURITY' },
-              { label: 'Display', value: 'DISPLAY' },
-              { label: 'Other', value: 'OTHER' },
+              { label: 'Printer', value: 'PRINTER' },
+              { label: 'Scanner', value: 'SCANNER' },
             ],
           },
           {
@@ -120,18 +115,12 @@ export class DeviceService {
             label: 'Device Type',
             type: 'select',
             options: [
+              { label: 'Ticket Printer', value: 'TICKET_PRINTER' },
+              { label: 'Receipt Printer', value: 'RECEIPT_PRINTER' },
               { label: 'Barcode Scanner', value: 'BARCODE_SCANNER' },
               { label: 'QR Scanner', value: 'QR_SCANNER' },
               { label: 'RFID Reader', value: 'RFID_READER' },
               { label: 'MSR Reader', value: 'MSR_READER' },
-              { label: 'Receipt Printer', value: 'RECEIPT_PRINTER' },
-              { label: 'Ticket Printer', value: 'TICKET_PRINTER' },
-              { label: 'Cash Drawer', value: 'CASH_DRAWER' },
-              { label: 'Payment Terminal', value: 'PAYMENT_TERMINAL' },
-              { label: 'PIN Pad', value: 'PIN_PAD' },
-              { label: 'NFC Reader', value: 'NFC_READER' },
-              { label: 'Customer Display', value: 'CUSTOMER_DISPLAY' },
-              { label: 'Other', value: 'OTHER' },
             ],
           },
           {
@@ -146,8 +135,6 @@ export class DeviceService {
               { label: 'WiFi', value: 'WIFI' },
               { label: 'RJ11', value: 'RJ11' },
               { label: 'RJ12', value: 'RJ12' },
-              { label: 'HDMI', value: 'HDMI' },
-              { label: 'Display Port', value: 'DISPLAY_PORT' },
             ],
           },
           {
@@ -379,7 +366,7 @@ export class DeviceService {
     const updatedDevice = await prisma.device.update({
       where: { id },
       data: updateData,
-      
+
     });
 
     return updatedDevice;

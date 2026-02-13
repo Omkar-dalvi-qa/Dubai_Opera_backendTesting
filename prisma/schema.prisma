@@ -2940,28 +2940,19 @@ model terminal_commands {
 }
 
 enum DeviceCategory {
-  INPUT // scanner, keyboard, scale
-  OUTPUT // printer, display
-  PAYMENT // card reader, pin pad
-  CASH // cash drawer, coin dispenser
-  SECURITY // biometric, lock, RFID
-  DISPLAY // customer display, signage
-  OTHER
+  PRINTER
+  SCANNER
 }
 
 enum DeviceType {
+  // PRINTER
+  RECEIPT_PRINTER
+
+  // SCANNER
   BARCODE_SCANNER
   QR_SCANNER
   RFID_READER
   MSR_READER
-  RECEIPT_PRINTER
-  TICKET_PRINTER
-  CASH_DRAWER
-  PAYMENT_TERMINAL
-  PIN_PAD
-  NFC_READER
-  CUSTOMER_DISPLAY
-  OTHER
 }
 
 enum DeviceConnectionType {
@@ -2972,8 +2963,6 @@ enum DeviceConnectionType {
   WIFI
   RJ11
   RJ12
-  HDMI
-  DISPLAY_PORT
 }
 
 model device {

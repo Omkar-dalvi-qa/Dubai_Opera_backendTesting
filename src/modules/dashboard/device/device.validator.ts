@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { DeviceCategory, DeviceConnectionType, DeviceType } from '@prisma/client';
 
 const numberSchema = Joi.number()
   .integer()
@@ -7,6 +8,27 @@ const numberSchema = Joi.number()
     'number.base': 'must be a number',
     'number.integer': 'must be an integer',
     'number.positive': 'must be positive',
+  });
+
+const deviceCategorySchema = Joi.string()
+  .valid(...Object.values(DeviceCategory))
+  .messages({
+    'string.base': 'device_category must be a string',
+    'any.only': `device_category must be one of: ${Object.values(DeviceCategory).join(', ')}`,
+  });
+
+const deviceTypeSchema = Joi.string()
+  .valid(...Object.values(DeviceType))
+  .messages({
+    'string.base': 'device_type must be a string',
+    'any.only': `device_type must be one of the valid device types`,
+  });
+
+const connectionTypeSchema = Joi.string()
+  .valid(...Object.values(DeviceConnectionType))
+  .messages({
+    'string.base': 'connection_type must be a string',
+    'any.only': `connection_type must be one of: ${Object.values(DeviceConnectionType).join(', ')}`,
   });
 
 export const getAllDevicesQuerySchema = Joi.object({
@@ -57,40 +79,9 @@ export const getAllDevicesQuerySchema = Joi.object({
       'any.only': 'sort must be one of the valid sort options',
     }),
   organization_id: numberSchema.optional(),
-  device_category: Joi.string()
-    .valid('INPUT', 'OUTPUT', 'PAYMENT', 'CASH', 'SECURITY', 'DISPLAY', 'OTHER')
-    .optional()
-    .messages({
-      'string.base': 'device_category must be a string',
-      'any.only': 'device_category must be one of: INPUT, OUTPUT, PAYMENT, CASH, SECURITY, DISPLAY, OTHER',
-    }),
-  device_type: Joi.string()
-    .valid(
-      'BARCODE_SCANNER',
-      'QR_SCANNER',
-      'RFID_READER',
-      'MSR_READER',
-      'RECEIPT_PRINTER',
-      'TICKET_PRINTER',
-      'CASH_DRAWER',
-      'PAYMENT_TERMINAL',
-      'PIN_PAD',
-      'NFC_READER',
-      'CUSTOMER_DISPLAY',
-      'OTHER',
-    )
-    .optional()
-    .messages({
-      'string.base': 'device_type must be a string',
-      'any.only': 'device_type must be one of the valid device types',
-    }),
-  connection_type: Joi.string()
-    .valid('USB', 'SERIAL', 'ETHERNET', 'BLUETOOTH', 'WIFI', 'RJ11', 'RJ12', 'HDMI', 'DISPLAY_PORT')
-    .optional()
-    .messages({
-      'string.base': 'connection_type must be a string',
-      'any.only': 'connection_type must be one of: USB, SERIAL, ETHERNET, BLUETOOTH, WIFI, RJ11, RJ12, HDMI, DISPLAY_PORT',
-    }),
+  device_category: deviceCategorySchema.optional(),
+  device_type: deviceTypeSchema.optional(),
+  connection_type: connectionTypeSchema.optional(),
   is_active: Joi.string().optional().messages({
     'string.base': 'is_active must be a string',
   }),
@@ -124,43 +115,15 @@ export const createDeviceBodySchema = Joi.object({
   organization_id: numberSchema.optional().messages({
     'number.base': 'organization_id must be a number',
   }),
-  device_category: Joi.string()
-    .valid('INPUT', 'OUTPUT', 'PAYMENT', 'CASH', 'SECURITY', 'DISPLAY', 'OTHER')
-    .required()
-    .messages({
-      'string.base': 'device_category must be a string',
-      'any.only': 'device_category must be one of: INPUT, OUTPUT, PAYMENT, CASH, SECURITY, DISPLAY, OTHER',
-      'any.required': 'device_category is required',
-    }),
-  device_type: Joi.string()
-    .valid(
-      'BARCODE_SCANNER',
-      'QR_SCANNER',
-      'RFID_READER',
-      'MSR_READER',
-      'RECEIPT_PRINTER',
-      'TICKET_PRINTER',
-      'CASH_DRAWER',
-      'PAYMENT_TERMINAL',
-      'PIN_PAD',
-      'NFC_READER',
-      'CUSTOMER_DISPLAY',
-      'OTHER',
-    )
-    .required()
-    .messages({
-      'string.base': 'device_type must be a string',
-      'any.only': 'device_type must be one of the valid device types',
-      'any.required': 'device_type is required',
-    }),
-  connection_type: Joi.string()
-    .valid('USB', 'SERIAL', 'ETHERNET', 'BLUETOOTH', 'WIFI', 'RJ11', 'RJ12', 'HDMI', 'DISPLAY_PORT')
-    .required()
-    .messages({
-      'string.base': 'connection_type must be a string',
-      'any.only': 'connection_type must be one of: USB, SERIAL, ETHERNET, BLUETOOTH, WIFI, RJ11, RJ12, HDMI, DISPLAY_PORT',
-      'any.required': 'connection_type is required',
-    }),
+  device_category: deviceCategorySchema.required().messages({
+    'any.required': 'device_category is required',
+  }),
+  device_type: deviceTypeSchema.required().messages({
+    'any.required': 'device_type is required',
+  }),
+  connection_type: connectionTypeSchema.required().messages({
+    'any.required': 'connection_type is required',
+  }),
   manufacturer: Joi.string().min(1).max(255).required().messages({
     'string.base': 'manufacturer must be a string',
     'string.min': 'manufacturer must be at least 1 character long',
@@ -197,40 +160,9 @@ export const createDeviceBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateDeviceBodySchema = Joi.object({
-  device_category: Joi.string()
-    .valid('INPUT', 'OUTPUT', 'PAYMENT', 'CASH', 'SECURITY', 'DISPLAY', 'OTHER')
-    .optional()
-    .messages({
-      'string.base': 'device_category must be a string',
-      'any.only': 'device_category must be one of: INPUT, OUTPUT, PAYMENT, CASH, SECURITY, DISPLAY, OTHER',
-    }),
-  device_type: Joi.string()
-    .valid(
-      'BARCODE_SCANNER',
-      'QR_SCANNER',
-      'RFID_READER',
-      'MSR_READER',
-      'RECEIPT_PRINTER',
-      'TICKET_PRINTER',
-      'CASH_DRAWER',
-      'PAYMENT_TERMINAL',
-      'PIN_PAD',
-      'NFC_READER',
-      'CUSTOMER_DISPLAY',
-      'OTHER',
-    )
-    .optional()
-    .messages({
-      'string.base': 'device_type must be a string',
-      'any.only': 'device_type must be one of the valid device types',
-    }),
-  connection_type: Joi.string()
-    .valid('USB', 'SERIAL', 'ETHERNET', 'BLUETOOTH', 'WIFI', 'RJ11', 'RJ12', 'HDMI', 'DISPLAY_PORT')
-    .optional()
-    .messages({
-      'string.base': 'connection_type must be a string',
-      'any.only': 'connection_type must be one of: USB, SERIAL, ETHERNET, BLUETOOTH, WIFI, RJ11, RJ12, HDMI, DISPLAY_PORT',
-    }),
+  device_category: deviceCategorySchema.optional(),
+  device_type: deviceTypeSchema.optional(),
+  connection_type: connectionTypeSchema.optional(),
   manufacturer: Joi.string().min(1).max(255).optional().messages({
     'string.base': 'manufacturer must be a string',
     'string.min': 'manufacturer must be at least 1 character long',
