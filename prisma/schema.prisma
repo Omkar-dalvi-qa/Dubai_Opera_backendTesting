@@ -846,6 +846,7 @@ model business_unit {
   courseSchedules              course_schedule[]
   businessUnitInstructorRoles  business_unit_instructor_roles[]
   scheduleTemplates            schedule_template[]
+  printFormatBuilders          print_format_builder[]
 }
 
 model business_unit_instructor_roles {
@@ -2622,6 +2623,7 @@ model print_format_builder {
 
   // Optional scoping for layout
   business_unit_id Int?
+  business_unit    business_unit? @relation(fields: [business_unit_id], references: [id])
 
   font_family  String?
   format_type  String
@@ -2629,8 +2631,6 @@ model print_format_builder {
   paper_width  Int
   paper_height Int
   html_content String?  @db.Text
-  pdf_content  String?  @db.Text
-  sdk_content  String?  @db.Text
   elements     Json? // Store the layout elements as JSON
   is_active    Boolean  @default(true)
   is_deleted   Boolean  @default(false)
@@ -2958,6 +2958,9 @@ model terminal_device {
   installation_date DateTime?
   purchase_date     DateTime?
   warranty_expiry   DateTime?
+  is_deleted        Boolean      @default(false)
+  created_at        DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
 }
 
 enum CommandType {
@@ -2970,6 +2973,8 @@ enum CommandType {
   SHUTDOWN
   SCREENSHOT
   CLEAR_CACHE
+
+  REFRESH_DEVICE_LIST
 }
 
 enum CommandStatus {
@@ -2993,28 +2998,19 @@ model terminal_commands {
 }
 
 enum DeviceCategory {
-  INPUT // scanner, keyboard, scale
-  OUTPUT // printer, display
-  PAYMENT // card reader, pin pad
-  CASH // cash drawer, coin dispenser
-  SECURITY // biometric, lock, RFID
-  DISPLAY // customer display, signage
-  OTHER
+  PRINTER
+  SCANNER
 }
 
 enum DeviceType {
+  // PRINTER
+  RECEIPT_PRINTER
+
+  // SCANNER
   BARCODE_SCANNER
   QR_SCANNER
   RFID_READER
   MSR_READER
-  RECEIPT_PRINTER
-  TICKET_PRINTER
-  CASH_DRAWER
-  PAYMENT_TERMINAL
-  PIN_PAD
-  NFC_READER
-  CUSTOMER_DISPLAY
-  OTHER
 }
 
 enum DeviceConnectionType {
@@ -3025,8 +3021,11 @@ enum DeviceConnectionType {
   WIFI
   RJ11
   RJ12
-  HDMI
-  DISPLAY_PORT
+}
+
+enum Sdk {
+  EPSON_TM
+  STAR
 }
 
 model device {
@@ -3037,6 +3036,7 @@ model device {
   device_category DeviceCategory
   device_type     DeviceType
   connection_type DeviceConnectionType
+  sdk             Sdk?
   manufacturer    String
   model           String
   name            String

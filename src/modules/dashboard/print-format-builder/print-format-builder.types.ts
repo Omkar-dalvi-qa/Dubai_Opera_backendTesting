@@ -7,8 +7,6 @@ export interface CreatePrintFormatBuilderPayload {
   paper_width: number;
   paper_height: number;
   html_content?: string;
-  pdf_content?: string;
-  sdk_content?: string;
   elements?: any;
 }
 
@@ -21,8 +19,6 @@ export interface UpdatePrintFormatBuilderPayload {
   paper_height: number;
   format_type: string;
   html_content?: string;
-  pdf_content?: string;
-  sdk_content?: string;
   elements?: any;
   is_active?: boolean;
 }
@@ -34,4 +30,6 @@ export interface GetAllPrintFormatBuildersParams {
   is_all?: boolean;
   sort?: string;
   is_active?: boolean;
+  business_unit_id?: number | null;
+  format_type?: string;
 }

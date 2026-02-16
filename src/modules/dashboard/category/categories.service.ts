@@ -281,4 +281,31 @@ export class CategoryService {
 
     return deletedCategory;
   }
+
+  async deleteCategoryBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0 };
+    }
+
+    const existing = await prisma.category.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((c) => c.id);
+    let count = 0;
+
+    for (const row of existing) {
+      await prisma.category.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      count += 1;
+    }
+
+    return { count, deletedIds: existingIds };
+  }
 }

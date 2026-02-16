@@ -62,6 +62,14 @@ export const categoryIdParamsSchema = Joi.object({
   }),
 });
 
+/** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
+export const deleteBulkCategoryQuerySchema = Joi.object({
+  ids: Joi.string().required().messages({
+    'string.base': 'ids must be a string',
+    'any.required': 'ids query parameter is required',
+  }),
+});
+
 export const createCategoryBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required().messages({
     'string.base': 'name must be a string',

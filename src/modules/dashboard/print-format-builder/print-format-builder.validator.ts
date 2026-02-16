@@ -15,7 +15,6 @@ export const createPrintFormatBuilderBodySchema = Joi.object({
   paper_height: Joi.number().optional().allow(null),
   format_type: Joi.string().optional().allow(null),
   html_content: Joi.string().optional().allow(null),
-  pdf_content: Joi.string().optional().allow(null),
   sdk_content: Joi.string().optional().allow(null),
   elements: Joi.any().optional(),
 }).options({ abortEarly: false });
@@ -34,7 +33,6 @@ export const updatePrintFormatBuilderBodySchema = Joi.object({
   paper_height: Joi.number().optional().allow(null),
   format_type: Joi.string().optional().allow(null),
   html_content: Joi.string().optional().allow(null),
-  pdf_content: Joi.string().optional().allow(null),
   sdk_content: Joi.string().optional().allow(null),
   elements: Joi.any().optional(),
   is_active: Joi.boolean().optional(),
@@ -78,5 +76,11 @@ export const getAllPrintFormatBuildersQuerySchema = Joi.object({
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'business_unit_id must be a number',
+  }),
+  format_type: Joi.string().optional().allow(null).messages({
+    'string.base': 'format_type must be a string',
   }),
 }).options({ abortEarly: false });

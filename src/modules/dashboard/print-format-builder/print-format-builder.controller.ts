@@ -15,7 +15,7 @@ export class PrintFormatBuilderController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'updated_at:desc', is_active } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'updated_at:desc', is_active, business_unit_id, format_type } = req.query;
 
       // Normalize query params to avoid accidental filters when values are undefined
       const normalizedSearch =
@@ -38,7 +38,9 @@ export class PrintFormatBuilderController {
         is_all: normalizedIsAll,
         sort: String(sort),
         is_active: normalizedIsActive,
-      });
+        business_unit_id: business_unit_id ? Number(business_unit_id) : undefined,
+        format_type: format_type ? String(format_type) : undefined,
+      }, req.user);
 
       if (normalizedIsAll) {
         res.success(data, 'Print format builders fetched successfully');

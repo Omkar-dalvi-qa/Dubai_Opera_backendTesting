@@ -20,7 +20,6 @@ import { seedSaleChannels } from './saleChannel.seed';
 // import { seedSaleChannels } from './saleChannel.seed';
 import { seedLocations } from './location.seed';
 import { seedSubLocations } from './subLocation.seed';
-import { seedTimeSlots } from './timeSlot.seed';
 import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
@@ -34,6 +33,8 @@ import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
+import { seedTimeSlots } from './timeSlot.seed';
+import { seedPrintFormatBuilder } from './printFormatBuilder.seed';
 // import { seedImageSets } from './image-set.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
@@ -187,6 +188,7 @@ async function runAllSeeds() {
     // console.log('done===>superadmin business unit role mapper');
     // 8. Seed menus
     await seedMenus(superadmin_mapper_id);
+    await seedPrintFormatBuilder(organization_id, business_unit_ids);
     // console.log('done===>menus');
     console.log('\n✅ All seeds completed successfully!');
   } catch (error) {

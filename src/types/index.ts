@@ -438,7 +438,7 @@ export type Menu = {
     update: boolean;
     delete: boolean;
   };
-  children?: Menu[];
+  // children?: Menu[];
 };
 
 export type UserDataScope = {

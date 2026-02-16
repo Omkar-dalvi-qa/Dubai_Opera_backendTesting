@@ -5,10 +5,6 @@ import {
   terminalIdParamsSchema,
   updateTerminalBodySchema,
   deleteBulkTerminalQuerySchema,
-  getAllTerminalDevicesQuerySchema,
-  terminalDeviceIdParamsSchema,
-  createTerminalDeviceBodySchema,
-  updateTerminalDeviceBodySchema
 } from './terminal.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -39,15 +35,6 @@ router.get(
   terminalController.getTerminalById,
 );
 
-// router.post(
-//   '/',
-//   verifyUserToken,
-//   validateRequest({
-//     body: createTerminalBodySchema,
-//   }),
-//   terminalController.createTerminal,
-// );
-
 router.put(
   '/:id',
   verifyUserToken,
@@ -74,56 +61,6 @@ router.delete(
     params: terminalIdParamsSchema,
   }),
   terminalController.deleteTerminal,
-);
-
-// ============================================
-// TERMINAL DEVICE ROUTES
-// ============================================
-
-router.get(
-  '/devices',
-  verifyUserToken,
-  validateRequest({
-    query: getAllTerminalDevicesQuerySchema,
-  }),
-  terminalController.getAllTerminalDevices,
-);
-
-router.get(
-  '/devices/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalDeviceIdParamsSchema,
-  }),
-  terminalController.getTerminalDeviceById,
-);
-
-router.post(
-  '/devices',
-  verifyUserToken,
-  validateRequest({
-    body: createTerminalDeviceBodySchema,
-  }),
-  terminalController.createTerminalDevice,
-);
-
-router.put(
-  '/devices/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalDeviceIdParamsSchema,
-    body: updateTerminalDeviceBodySchema,
-  }),
-  terminalController.updateTerminalDevice,
-);
-
-router.delete(
-  '/devices/:id',
-  verifyUserToken,
-  validateRequest({
-    params: terminalDeviceIdParamsSchema,
-  }),
-  terminalController.deleteTerminalDevice,
 );
 
 router.get(

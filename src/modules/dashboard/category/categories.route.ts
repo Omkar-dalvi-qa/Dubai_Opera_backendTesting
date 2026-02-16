@@ -6,6 +6,7 @@ import {
   createCategoryBodySchema,
   getAllCategoriesQuerySchema,
   updateCategoryBodySchema,
+  deleteBulkCategoryQuerySchema,
 } from './categories.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateCategoryBodySchema,
   }),
   categoryController.updateCategory,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkCategoryQuerySchema,
+  }),
+  categoryController.deleteCategoryBulk,
 );
 
 router.delete(

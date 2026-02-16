@@ -8,9 +8,31 @@ export class RoasterController {
   async getSchedules(req: any, res: Response, next: NextFunction): Promise<void> {
     try {
       const { business_unit_id, date } = req.query as { business_unit_id: string; date: string };
+      let instructorIds: number[] | undefined;
+      if (req.query.instructor_ids) {
+        const ids = req.query.instructor_ids;
+        if (Array.isArray(ids)) {
+          instructorIds = ids.map(Number);
+        } else {
+          instructorIds = String(ids).split(',').map(Number);
+        }
+      }
+
+      let courseIds: number[] | undefined;
+      if (req.query.course_ids) {
+        const ids = req.query.course_ids;
+        if (Array.isArray(ids)) {
+          courseIds = ids.map(Number);
+        } else {
+          courseIds = String(ids).split(',').map(Number);
+        }
+      }
+
       const result = await roasterService.getSchedulesByBusinessUnitAndDate(
         Number(business_unit_id),
         date,
+        instructorIds,
+        courseIds
       );
       res.success(result, 'Schedules retrieved successfully');
     } catch (error) {
