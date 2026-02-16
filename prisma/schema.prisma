@@ -1525,6 +1525,7 @@ model product {
   is_tax_inclusive   Boolean        @default(true)
   status             product_status
   is_deleted         Boolean        @default(false)
+  private_sessions Boolean      @default(false) // When true, product/course also has private session configs (no separate PRIVATE_SESSION type needed)
   business_unit_id   Int?
   business_unit      business_unit? @relation(fields: [business_unit_id], references: [id])
   location_id        Int?

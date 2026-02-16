@@ -54,7 +54,12 @@ export class ProductService {
       return;
     }
 
-    console.log('syncSchedulesFromCourseSessions: Starting for product', productId, 'businessUnit', businessUnitId);
+    console.log(
+      'syncSchedulesFromCourseSessions: Starting for product',
+      productId,
+      'businessUnit',
+      businessUnitId,
+    );
 
     const product = await tx.product.findFirst({
       where: { id: productId, is_deleted: false },
@@ -128,16 +133,25 @@ export class ProductService {
     };
 
     const newScheduleKeys = new Set<string>();
-    const newScheduleDetails = new Map<string, {
-      date: Date;
-      productTimeSlotId: number;
-      saleChannelId: number | null;
-      priceCardId: number | null;
-      dayOfWeek: string;
-    }>();
+    const newScheduleDetails = new Map<
+      string,
+      {
+        date: Date;
+        productTimeSlotId: number;
+        saleChannelId: number | null;
+        priceCardId: number | null;
+        dayOfWeek: string;
+      }
+    >();
 
-    console.log('syncSchedulesFromCourseSessions: productTimeSlots count:', productTimeSlots.length);
-    console.log('syncSchedulesFromCourseSessions: timeSlotRangeToProductTimeSlot map:', Array.from(timeSlotRangeToProductTimeSlot.entries()));
+    console.log(
+      'syncSchedulesFromCourseSessions: productTimeSlots count:',
+      productTimeSlots.length,
+    );
+    console.log(
+      'syncSchedulesFromCourseSessions: timeSlotRangeToProductTimeSlot map:',
+      Array.from(timeSlotRangeToProductTimeSlot.entries()),
+    );
     console.log('syncSchedulesFromCourseSessions: productPrices count:', productPrices.length);
 
     for (const session of courseSessions) {
@@ -148,31 +162,60 @@ export class ProductService {
       });
 
       if (!session.time_slot_id) {
-        console.log('syncSchedulesFromCourseSessions: Session', session.id, 'has no time_slot_id - SKIPPING');
+        console.log(
+          'syncSchedulesFromCourseSessions: Session',
+          session.id,
+          'has no time_slot_id - SKIPPING',
+        );
         continue;
       }
 
       const productTimeSlotId = timeSlotRangeToProductTimeSlot.get(session.time_slot_id);
       if (!productTimeSlotId) {
-        console.log('syncSchedulesFromCourseSessions: No product_time_slot found for time_slot_range_id', session.time_slot_id, 'Available mappings:', Array.from(timeSlotRangeToProductTimeSlot.keys()), '- SKIPPING');
+        console.log(
+          'syncSchedulesFromCourseSessions: No product_time_slot found for time_slot_range_id',
+          session.time_slot_id,
+          'Available mappings:',
+          Array.from(timeSlotRangeToProductTimeSlot.keys()),
+          '- SKIPPING',
+        );
         continue;
       }
 
       let sessionDates: Date[] = [];
-      
+
       if (session.session_dates && session.session_dates.length > 0) {
-        sessionDates = session.session_dates.map((d: any) => new Date(d)).filter((d: Date) => !isNaN(d.getTime()));
-        console.log('syncSchedulesFromCourseSessions: Using', sessionDates.length, 'included dates from session.session_dates');
+        sessionDates = session.session_dates
+          .map((d: any) => new Date(d))
+          .filter((d: Date) => !isNaN(d.getTime()));
+        console.log(
+          'syncSchedulesFromCourseSessions: Using',
+          sessionDates.length,
+          'included dates from session.session_dates',
+        );
       } else {
-        console.log('syncSchedulesFromCourseSessions: No session_dates found, skipping schedule creation for this session');
+        console.log(
+          'syncSchedulesFromCourseSessions: No session_dates found, skipping schedule creation for this session',
+        );
       }
-      
+
       if (sessionDates.length === 0) {
-        console.log('syncSchedulesFromCourseSessions: Session', session.id, 'has no session_dates and no valid days_of_week - SKIPPING');
+        console.log(
+          'syncSchedulesFromCourseSessions: Session',
+          session.id,
+          'has no session_dates and no valid days_of_week - SKIPPING',
+        );
         continue;
       }
 
-      console.log('syncSchedulesFromCourseSessions: Session', session.id, 'VALID - processing', sessionDates.length, 'dates with productTimeSlotId:', productTimeSlotId);
+      console.log(
+        'syncSchedulesFromCourseSessions: Session',
+        session.id,
+        'VALID - processing',
+        sessionDates.length,
+        'dates with productTimeSlotId:',
+        productTimeSlotId,
+      );
 
       const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
@@ -184,7 +227,12 @@ export class ProductService {
         }
 
         const dayOfWeek = dayNames[date.getDay()] || 'MON';
-        console.log('syncSchedulesFromCourseSessions: Processing date', date.toISOString().split('T')[0], 'dayOfWeek:', dayOfWeek);
+        console.log(
+          'syncSchedulesFromCourseSessions: Processing date',
+          date.toISOString().split('T')[0],
+          'dayOfWeek:',
+          dayOfWeek,
+        );
 
         if (productPrices.length === 0) {
           const key = scheduleKey(date, productTimeSlotId, null);
@@ -212,7 +260,10 @@ export class ProductService {
       }
     }
 
-    console.log('syncSchedulesFromCourseSessions: Total schedules to create/update:', newScheduleKeys.size);
+    console.log(
+      'syncSchedulesFromCourseSessions: Total schedules to create/update:',
+      newScheduleKeys.size,
+    );
 
     const existingSchedules = await tx.schedule.findMany({
       where: { product_id: productId },
@@ -224,7 +275,11 @@ export class ProductService {
       },
     });
 
-    console.log('syncSchedulesFromCourseSessions: Found', existingSchedules.length, 'existing schedules');
+    console.log(
+      'syncSchedulesFromCourseSessions: Found',
+      existingSchedules.length,
+      'existing schedules',
+    );
 
     const existingKeyToId = new Map<string, number>();
     let deactivatedCount = 0;
@@ -273,7 +328,13 @@ export class ProductService {
       createdCount++;
     }
 
-    console.log('syncSchedulesFromCourseSessions: Created', createdCount, 'schedules, updated', updatedCount, 'schedules');
+    console.log(
+      'syncSchedulesFromCourseSessions: Created',
+      createdCount,
+      'schedules, updated',
+      updatedCount,
+      'schedules',
+    );
   }
 
   private async createCourseSessionsFromSessions(
@@ -303,12 +364,14 @@ export class ProductService {
       }
 
       if (!product.business_unit_id) {
-        console.log(`Product ${productId} has no business_unit_id, skipping course_schedule creation`);
+        console.log(
+          `Product ${productId} has no business_unit_id, skipping course_schedule creation`,
+        );
       }
 
       const existingSessionIds = courseSessions
-        .map((s) => s.id)
-        .filter((id) => id !== undefined && id !== null && id > 0);
+        .map(s => s.id)
+        .filter(id => id !== undefined && id !== null && id > 0);
 
       console.log('Existing session IDs from payload:', existingSessionIds);
 
@@ -320,13 +383,16 @@ export class ProductService {
         select: { id: true },
       });
 
-      console.log('Existing non-deleted records:', existingRecords.map((r: any) => r.id));
+      console.log(
+        'Existing non-deleted records:',
+        existingRecords.map((r: any) => r.id),
+      );
 
       if (existingSessionIds.length > 0) {
         const idsToDelete = existingRecords
           .map((r: any) => r.id)
           .filter((id: number) => !existingSessionIds.includes(id));
-        
+
         if (idsToDelete.length > 0) {
           console.log('Marking sessions as deleted:', idsToDelete);
           await tx.course_session.updateMany({
@@ -354,7 +420,7 @@ export class ProductService {
 
       for (const session of courseSessions) {
         console.log('Processing session:', JSON.stringify(session, null, 2));
-        
+
         if (session.time_slots === undefined || session.time_slots === null) {
           console.log('Skipping session - no time_slots:', session);
           continue;
@@ -381,7 +447,11 @@ export class ProductService {
               console.error('Error processing excluded date:', dateStr, error);
             }
           }
-          console.log('Processing excluded_dates for dashboard display:', excludedDates.length, 'dates');
+          console.log(
+            'Processing excluded_dates for dashboard display:',
+            excludedDates.length,
+            'dates',
+          );
         }
 
         if (session.dates && session.dates.length > 0) {
@@ -401,7 +471,11 @@ export class ProductService {
               console.error('Error processing included date:', dateStr, error);
             }
           }
-          console.log('Processing included dates from session.dates:', sessionDates.length, 'dates (after filtering excluded dates)');
+          console.log(
+            'Processing included dates from session.dates:',
+            sessionDates.length,
+            'dates (after filtering excluded dates)',
+          );
         }
 
         if (session.days_of_week && session.days_of_week.length > 0) {
@@ -422,10 +496,14 @@ export class ProductService {
         };
 
         console.log('Session record:', JSON.stringify(sessionRecord, null, 2));
-        console.log(`Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}, is_active: ${sessionRecord.is_active}`);
-        
+        console.log(
+          `Session instructor_id: ${sessionRecord.instructor_id}, time_slot_id: ${sessionRecord.time_slot_id}, is_active: ${sessionRecord.is_active}`,
+        );
+
         if (!sessionRecord.instructor_id) {
-          console.warn(`WARNING: Session has no instructor_id! This will prevent course_schedule creation for this session.`);
+          console.warn(
+            `WARNING: Session has no instructor_id! This will prevent course_schedule creation for this session.`,
+          );
         }
 
         if (session.id && session.id > 0) {
@@ -457,17 +535,14 @@ export class ProductService {
         console.log('Course sessions created successfully:', result);
       }
 
-      const allSessionData = [
-        ...sessionsToUpdate.map(s => s.data),
-        ...sessionData
-      ];
+      const allSessionData = [...sessionsToUpdate.map(s => s.data), ...sessionData];
 
       if (product.business_unit_id && allSessionData.length > 0) {
         await this.createCourseSchedulesFromSessions(
           productId,
           product.business_unit_id,
           allSessionData,
-          tx
+          tx,
         );
       }
     } catch (error: any) {
@@ -484,7 +559,12 @@ export class ProductService {
     tx: any,
   ): Promise<void> {
     try {
-      console.log('createCourseSchedulesFromSessions called for product:', productId, 'businessUnit:', businessUnitId);
+      console.log(
+        'createCourseSchedulesFromSessions called for product:',
+        productId,
+        'businessUnit:',
+        businessUnitId,
+      );
 
       const product = await tx.product.findFirst({
         where: { id: productId, is_deleted: false },
@@ -496,7 +576,9 @@ export class ProductService {
         return;
       }
 
-      const timeSlotIds = [...new Set(sessionData.map((s: any) => s.time_slot_id).filter(Boolean))] as number[];
+      const timeSlotIds = [
+        ...new Set(sessionData.map((s: any) => s.time_slot_id).filter(Boolean)),
+      ] as number[];
       const timeSlots =
         timeSlotIds.length > 0
           ? await tx.time_slot_range.findMany({
@@ -505,7 +587,9 @@ export class ProductService {
             })
           : [];
       type TimeSlotRange = { id: number; start_time: Date; end_time: Date };
-      const timeSlotMap = new Map<number, TimeSlotRange>(timeSlots.map((ts: TimeSlotRange) => [ts.id, ts]));
+      const timeSlotMap = new Map<number, TimeSlotRange>(
+        timeSlots.map((ts: TimeSlotRange) => [ts.id, ts]),
+      );
 
       const scheduleData: any[] = [];
 
@@ -522,8 +606,13 @@ export class ProductService {
         }
 
         if (!instructorId) {
-          console.log('WARNING: Skipping schedule creation - missing instructor_id for session:', session);
-          console.log('This session will not have schedules created. Please ensure instructor_id is provided in course sessions.');
+          console.log(
+            'WARNING: Skipping schedule creation - missing instructor_id for session:',
+            session,
+          );
+          console.log(
+            'This session will not have schedules created. Please ensure instructor_id is provided in course sessions.',
+          );
           continue;
         }
 
@@ -542,9 +631,15 @@ export class ProductService {
               datesToProcess.push(dateObj);
             }
           }
-          console.log('createCourseSchedulesFromSessions: Using', datesToProcess.length, 'included dates from session.session_dates');
+          console.log(
+            'createCourseSchedulesFromSessions: Using',
+            datesToProcess.length,
+            'included dates from session.session_dates',
+          );
         } else {
-          console.log('createCourseSchedulesFromSessions: No session_dates found, skipping schedule creation for this session');
+          console.log(
+            'createCourseSchedulesFromSessions: No session_dates found, skipping schedule creation for this session',
+          );
         }
 
         if (datesToProcess.length === 0) {
@@ -552,19 +647,33 @@ export class ProductService {
           continue;
         }
 
-        const tsStart = timeSlot.start_time instanceof Date ? timeSlot.start_time : new Date(timeSlot.start_time);
-        const tsEnd = timeSlot.end_time instanceof Date ? timeSlot.end_time : new Date(timeSlot.end_time);
+        const tsStart =
+          timeSlot.start_time instanceof Date ? timeSlot.start_time : new Date(timeSlot.start_time);
+        const tsEnd =
+          timeSlot.end_time instanceof Date ? timeSlot.end_time : new Date(timeSlot.end_time);
 
         for (const sessionDate of datesToProcess) {
           const dayStart = new Date(sessionDate);
           dayStart.setHours(0, 0, 0, 0);
 
           const scheduleStart = new Date(dayStart);
-          scheduleStart.setHours(tsStart.getHours(), tsStart.getMinutes(), tsStart.getSeconds(), tsStart.getMilliseconds());
+          scheduleStart.setHours(
+            tsStart.getHours(),
+            tsStart.getMinutes(),
+            tsStart.getSeconds(),
+            tsStart.getMilliseconds(),
+          );
           const scheduleEnd = new Date(dayStart);
-          scheduleEnd.setHours(tsEnd.getHours(), tsEnd.getMinutes(), tsEnd.getSeconds(), tsEnd.getMilliseconds());
+          scheduleEnd.setHours(
+            tsEnd.getHours(),
+            tsEnd.getMinutes(),
+            tsEnd.getSeconds(),
+            tsEnd.getMilliseconds(),
+          );
 
-          console.log(`Creating schedule for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId}, attribute ${session.attribute_id || 'null'}`);
+          console.log(
+            `Creating schedule for date ${dayStart.toISOString()}, instructor ${instructorId}, time_slot ${timeSlotId}, attribute ${session.attribute_id || 'null'}`,
+          );
           scheduleData.push({
             business_unit_id: businessUnitId,
             instructor_id: instructorId,
@@ -600,11 +709,7 @@ export class ProductService {
     }
   }
 
-  private async upsertCoursePricing(
-    productId: number,
-    coursePricing: any[],
-    tx: any,
-  ) {
+  private async upsertCoursePricing(productId: number, coursePricing: any[], tx: any) {
     try {
       console.log('upsertCoursePricing called with:', {
         productId,
@@ -629,8 +734,8 @@ export class ProductService {
 
       // Get existing pricing IDs from the payload
       const existingIds = coursePricing
-        .map((p) => p.id)
-        .filter((id) => id !== undefined && id !== null && id > 0);
+        .map(p => p.id)
+        .filter(id => id !== undefined && id !== null && id > 0);
 
       console.log('Existing pricing IDs from payload:', existingIds);
 
@@ -643,7 +748,10 @@ export class ProductService {
         select: { id: true },
       });
 
-      console.log('Existing non-deleted records:', existingRecords.map((r: any) => r.id));
+      console.log(
+        'Existing non-deleted records:',
+        existingRecords.map((r: any) => r.id),
+      );
 
       // Mark pricing not in the payload as deleted (only for updates)
       if (existingIds.length > 0) {
@@ -651,7 +759,7 @@ export class ProductService {
         const idsToDelete = existingRecords
           .map((r: any) => r.id)
           .filter((id: number) => !existingIds.includes(id));
-        
+
         if (idsToDelete.length > 0) {
           console.log('Marking records as deleted:', idsToDelete);
           await tx.course_pricing.updateMany({
@@ -688,10 +796,10 @@ export class ProductService {
           console.log('Skipping pricing - missing price_card_id:', pricing);
           continue;
         }
-        
+
         let pricingType = pricing.pricing_type;
         console.log('Initial pricing_type from input:', pricingType);
-        
+
         if (!pricingType) {
           if (pricing.session_count && !pricing.days_per_week) {
             pricingType = 'SESSION_BASED';
@@ -701,15 +809,18 @@ export class ProductService {
             console.log('Inferred pricing_type as WEEKLY from days_per_week');
           }
         }
-        
+
         if (!pricingType) {
           console.log('Skipping pricing - cannot determine pricing type:', pricing);
           continue;
         }
-        
+
         console.log('Final determined pricing_type:', pricingType);
-        
-        if (pricingType === 'WEEKLY' && (!pricing.days_per_week || pricing.days_per_week < 1 || pricing.days_per_week > 7)) {
+
+        if (
+          pricingType === 'WEEKLY' &&
+          (!pricing.days_per_week || pricing.days_per_week < 1 || pricing.days_per_week > 7)
+        ) {
           console.log('Skipping pricing - invalid days_per_week for WEEKLY:', pricing);
           continue;
         }
@@ -720,7 +831,7 @@ export class ProductService {
           is_active: pricing.is_active !== undefined ? pricing.is_active : true,
           is_deleted: false,
         };
-        
+
         if (pricingType === 'SESSION_BASED') {
           updateData.pricing_type = 'SESSION_BASED';
           updateData.days_per_week = null;
@@ -734,7 +845,7 @@ export class ProductService {
           }
           updateData.session_count = null;
         }
-        
+
         console.log('Update data for pricing:', JSON.stringify(updateData, null, 2));
 
         if (pricing.id && pricing.id > 0) {
@@ -743,7 +854,12 @@ export class ProductService {
               where: { id: Number(pricing.id) },
               data: updateData,
             });
-            console.log('Updated course pricing:', pricing.id, 'New pricing_type:', updated.pricing_type);
+            console.log(
+              'Updated course pricing:',
+              pricing.id,
+              'New pricing_type:',
+              updated.pricing_type,
+            );
           } catch (updateError: any) {
             console.error('Error updating course pricing:', updateError);
             pricingData.push(updateData);
@@ -753,7 +869,7 @@ export class ProductService {
             product_id: productId,
             is_deleted: false,
           };
-          
+
           if (pricingType === 'SESSION_BASED') {
             whereClause.pricing_type = 'SESSION_BASED';
           } else {
@@ -761,7 +877,7 @@ export class ProductService {
               whereClause.days_per_week = Number(pricing.days_per_week);
             }
           }
-          
+
           const existingRecord = await tx.course_pricing.findFirst({
             where: whereClause,
           });
@@ -772,7 +888,12 @@ export class ProductService {
               where: { id: existingRecord.id },
               data: updateData,
             });
-            console.log('Updated existing course pricing:', existingRecord.id, 'New pricing_type:', updated.pricing_type);
+            console.log(
+              'Updated existing course pricing:',
+              existingRecord.id,
+              'New pricing_type:',
+              updated.pricing_type,
+            );
           } else {
             pricingData.push(updateData);
           }
@@ -790,9 +911,15 @@ export class ProductService {
               is_active: record.is_active !== undefined ? record.is_active : true,
               is_deleted: record.is_deleted,
             };
-            
-            const recordPricingType = record.pricing_type || (record.session_count && !record.days_per_week ? 'SESSION_BASED' : record.days_per_week ? 'WEEKLY' : null);
-            
+
+            const recordPricingType =
+              record.pricing_type ||
+              (record.session_count && !record.days_per_week
+                ? 'SESSION_BASED'
+                : record.days_per_week
+                  ? 'WEEKLY'
+                  : null);
+
             if (recordPricingType === 'SESSION_BASED') {
               createData.pricing_type = 'SESSION_BASED';
               createData.days_per_week = null;
@@ -804,12 +931,12 @@ export class ProductService {
               }
               createData.session_count = null;
             }
-            
+
             const whereClause: any = {
               product_id: record.product_id,
               is_deleted: false,
             };
-            
+
             if (recordPricingType === 'SESSION_BASED') {
               whereClause.pricing_type = 'SESSION_BASED';
             } else {
@@ -817,7 +944,7 @@ export class ProductService {
                 whereClause.days_per_week = record.days_per_week;
               }
             }
-            
+
             const existing = await tx.course_pricing.findFirst({
               where: whereClause,
             });
@@ -895,31 +1022,31 @@ export class ProductService {
 
     const selectFields = query.is_limited
       ? {
-        id: true,
-        name: true,
-        sku: true,
-        product_type: true,
-        status: true,
-        business_unit_id: true,
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
+          id: true,
+          name: true,
+          sku: true,
+          product_type: true,
+          status: true,
+          business_unit_id: true,
+          business_unit: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
-        },
-      }
+        }
       : {
-        id: true,
-        name: true,
-        sku: true,
-        description: true,
-        short_description: true,
-        is_tax_inclusive: true,
-        product_type: true,
-        status: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          sku: true,
+          description: true,
+          short_description: true,
+          is_tax_inclusive: true,
+          product_type: true,
+          status: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
@@ -1028,7 +1155,7 @@ export class ProductService {
             imageSetId: true,
             isPrimary: true,
             sortOrder: true,
-          }
+          },
         },
         product_addon: {
           include: {
@@ -1167,7 +1294,6 @@ export class ProductService {
       },
     });
 
-
     const productDataAny = productData as any;
     const product: any = {
       id: productDataAny.id,
@@ -1179,16 +1305,19 @@ export class ProductService {
       is_tax_inclusive: productDataAny.is_tax_inclusive,
       product_type: productDataAny.product_type,
       status: productDataAny.status,
+      private_sessions:
+        productDataAny.private_sessions ?? productDataAny.product_type === 'PRIVATE_SESSION',
       business_unit_id: productDataAny.business_unit_id,
       location_id: productDataAny.location_id,
       sub_location_id: productDataAny.sub_location_id,
-      images: productDataAny.images?.map((img: any) => ({
-        id: img.id,
-        imageUrl: img.imageUrl,
-        imageSetId: img.imageSetId,
-        isPrimary: img.isPrimary,
-        sortOrder: img.sortOrder,
-      })) || [],
+      images:
+        productDataAny.images?.map((img: any) => ({
+          id: img.id,
+          imageUrl: img.imageUrl,
+          imageSetId: img.imageSetId,
+          isPrimary: img.isPrimary,
+          sortOrder: img.sortOrder,
+        })) || [],
       category_id: productDataAny.category?.id || null,
       addons: productDataAny.product_addon?.map((pa: any) => pa.addon_id) || [],
       attributes: productDataAny.product_attribute_value?.map((pav: any) => pav.attribute_id) || [],
@@ -1213,8 +1342,8 @@ export class ProductService {
           location_id: dc.location_id ?? null,
           sub_location_id: dc.sub_location_id ?? null,
         })) || [],
-      product_time_slots: productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
-
+      product_time_slots:
+        productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
     };
 
     // Add COURSE-specific fields if product_type is COURSE
@@ -1246,24 +1375,25 @@ export class ProductService {
       product.total_days = courseData.total_days ?? 1;
       product.days_of_week = courseData.days_of_week;
       // Course modules
-      product.instructors = productDataAny.courseInstructors?.map((ci: any) => ci.instructor_id) || [];
+      product.instructors =
+        productDataAny.courseInstructors?.map((ci: any) => ci.instructor_id) || [];
       product.course_modules = courseData.courseModules
         ? courseData.courseModules
-          .filter((m: any) => !m.is_deleted)
-          .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
-          .map((m: any) => ({
-            id: m.id,
-            title: m.title,
-            description: m.description,
-            content: m.content,
-            module_number: m.module_number,
-            learning_objectives: m.learning_objectives || [],
-            resources: m.resources || [],
-            sort_order: m.sort_order,
-            is_active: m.is_active,
-          }))
+            .filter((m: any) => !m.is_deleted)
+            .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
+            .map((m: any) => ({
+              id: m.id,
+              title: m.title,
+              description: m.description,
+              content: m.content,
+              module_number: m.module_number,
+              learning_objectives: m.learning_objectives || [],
+              resources: m.resources || [],
+              sort_order: m.sort_order,
+              is_active: m.is_active,
+            }))
         : [];
-      
+
       product.course_sessions = productDataAny.courseSessions
         ? productDataAny.courseSessions.map((cs: any) => {
             const session: any = {
@@ -1273,7 +1403,7 @@ export class ProductService {
               instructors: cs.instructor_id ?? undefined,
               is_active: cs.is_active !== undefined ? cs.is_active : true,
             };
-            
+
             if (cs.session_dates && cs.session_dates.length > 0) {
               session.use_dates = true;
               session.dates = cs.session_dates.map((d: Date) => {
@@ -1283,13 +1413,13 @@ export class ProductService {
             } else {
               session.dates = [];
             }
-            
+
             if (cs.days_of_week && cs.days_of_week.length > 0) {
               session.days_of_week = cs.days_of_week;
             } else {
               session.days_of_week = [];
             }
-            
+
             if (cs.excluded_dates && cs.excluded_dates.length > 0) {
               session.excluded_dates = cs.excluded_dates.map((d: Date) => {
                 const date = new Date(d);
@@ -1298,11 +1428,11 @@ export class ProductService {
             } else {
               session.excluded_dates = [];
             }
-            
+
             if (!session.use_dates) {
               session.use_dates = false;
             }
-            
+
             return session;
           })
         : [];
@@ -1318,10 +1448,13 @@ export class ProductService {
         : [];
     }
 
-    // Add PRIVATE_SESSION-specific fields if product_type is PRIVATE_SESSION
-    if ((productDataAny.product_type as string) === 'PRIVATE_SESSION') {
+    // Add private session configs when private_sessions is true or product_type is PRIVATE_SESSION
+    if (
+      productDataAny.private_sessions === true ||
+      (productDataAny.product_type as string) === 'PRIVATE_SESSION'
+    ) {
       product.private_session_configs = productDataAny.privateSessionConfigs
-       ? productDataAny.privateSessionConfigs.map((psc: any) => ({
+        ? productDataAny.privateSessionConfigs.map((psc: any) => ({
             id: psc.id,
             product_id: psc.linked_product_id,
             price_card_id: psc.price_card_id,
@@ -1514,6 +1647,7 @@ export class ProductService {
       product_type,
       status,
       is_deleted: false,
+      private_sessions: (payload as any).private_sessions ?? false,
       business_unit_id: business_unit_id ?? null,
       location_id: location_id ?? null,
       sub_location_id: sub_location_id ?? null,
@@ -1528,22 +1662,34 @@ export class ProductService {
       if (skill_level !== undefined) baseProductData.skill_level = skill_level;
       if (prerequisites !== undefined) baseProductData.prerequisites = prerequisites ?? [];
       if (format !== undefined) baseProductData.format = format;
-      if (learning_objectives !== undefined) baseProductData.learning_objectives = learning_objectives ?? [];
-      if (materials_included !== undefined) baseProductData.materials_included = materials_included ?? [];
-      if (materials_required !== undefined) baseProductData.materials_required = materials_required ?? [];
+      if (learning_objectives !== undefined)
+        baseProductData.learning_objectives = learning_objectives ?? [];
+      if (materials_included !== undefined)
+        baseProductData.materials_included = materials_included ?? [];
+      if (materials_required !== undefined)
+        baseProductData.materials_required = materials_required ?? [];
       if (is_featured !== undefined) baseProductData.is_featured = is_featured ?? false;
-      if (accessibility_notes !== undefined) baseProductData.accessibility_notes = accessibility_notes ?? null;
+      if (accessibility_notes !== undefined)
+        baseProductData.accessibility_notes = accessibility_notes ?? null;
       // Course session fields
       if (is_virtual !== undefined) baseProductData.is_virtual = is_virtual ?? false;
       if (meeting_link !== undefined) baseProductData.meeting_link = meeting_link ?? null;
-      if (meeting_platform !== undefined) baseProductData.meeting_platform = meeting_platform ?? null;
+      if (meeting_platform !== undefined)
+        baseProductData.meeting_platform = meeting_platform ?? null;
       if (max_capacity !== undefined) baseProductData.max_capacity = max_capacity ?? null;
-      if (instructor_notes !== undefined) baseProductData.instructor_notes = instructor_notes ?? null;
-      if (participant_notes !== undefined) baseProductData.participant_notes = participant_notes ?? null;
-      if (start_date !== undefined) baseProductData.start_date = start_date ? new Date(start_date) : null;
+      if (instructor_notes !== undefined)
+        baseProductData.instructor_notes = instructor_notes ?? null;
+      if (participant_notes !== undefined)
+        baseProductData.participant_notes = participant_notes ?? null;
+      if (start_date !== undefined)
+        baseProductData.start_date = start_date ? new Date(start_date) : null;
       if (end_date !== undefined) baseProductData.end_date = end_date ? new Date(end_date) : null;
-      if (registration_start !== undefined) baseProductData.registration_start = registration_start ? new Date(registration_start) : null;
-      if (registration_end !== undefined) baseProductData.registration_end = registration_end ? new Date(registration_end) : null;
+      if (registration_start !== undefined)
+        baseProductData.registration_start = registration_start
+          ? new Date(registration_start)
+          : null;
+      if (registration_end !== undefined)
+        baseProductData.registration_end = registration_end ? new Date(registration_end) : null;
       if (course_type !== undefined) baseProductData.course_type = course_type;
       if (total_days !== undefined) baseProductData.total_days = total_days ?? 1;
       if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
@@ -1696,12 +1842,18 @@ export class ProductService {
             await this.upsertCoursePricing(newProduct.id, payload.course_pricing, tx);
           }
 
-          // Create private session configs (only for PRIVATE_SESSION products)
-          if (product_type === 'PRIVATE_SESSION' && payload.private_session_configs && payload.private_session_configs.length > 0) {
+          // Create private session configs when private_sessions is true or product_type is PRIVATE_SESSION (use parent product as linked)
+          const runPrivateSessions =
+            (payload as any).private_sessions === true || product_type === 'PRIVATE_SESSION';
+          if (
+            runPrivateSessions &&
+            payload.private_session_configs &&
+            payload.private_session_configs.length > 0
+          ) {
             await tx.private_session_config.createMany({
               data: payload.private_session_configs.map(psc => ({
                 parent_product_id: newProduct.id,
-                linked_product_id: psc.product_id || null,
+                linked_product_id: psc.product_id ?? newProduct.id,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
                 min_duration: psc.min_duration ?? null,
@@ -1752,7 +1904,7 @@ export class ProductService {
       productType: payload.product_type,
       payloadKeys: Object.keys(payload),
     });
-    
+
     const productId = id;
     const existingProduct = await prisma.product.findFirst({
       where: {
@@ -1801,6 +1953,9 @@ export class ProductService {
     }
     if (payload.category_id !== undefined) {
       updateData.category_id = payload.category_id;
+    }
+    if ((payload as any).private_sessions !== undefined) {
+      updateData.private_sessions = (payload as any).private_sessions;
     }
 
     // Handle COURSE-specific fields (only when product_type is COURSE or being changed to COURSE)
@@ -1865,10 +2020,14 @@ export class ProductService {
         updateData.end_date = payload.end_date ? new Date(payload.end_date) : null;
       }
       if (payload.registration_start !== undefined) {
-        updateData.registration_start = payload.registration_start ? new Date(payload.registration_start) : null;
+        updateData.registration_start = payload.registration_start
+          ? new Date(payload.registration_start)
+          : null;
       }
       if (payload.registration_end !== undefined) {
-        updateData.registration_end = payload.registration_end ? new Date(payload.registration_end) : null;
+        updateData.registration_end = payload.registration_end
+          ? new Date(payload.registration_end)
+          : null;
       }
       if (payload.course_type !== undefined) {
         updateData.course_type = payload.course_type;
@@ -1901,10 +2060,8 @@ export class ProductService {
             data: payload.images.map((img: any, index) => ({
               productId: productId,
               imageUrl: typeof img === 'string' ? img : img.imageUrl,
-              imageSetId:
-                typeof img === 'string' ? null : (img.imageSetId ?? null),
-              isPrimary:
-                typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
+              imageSetId: typeof img === 'string' ? null : (img.imageSetId ?? null),
+              isPrimary: typeof img === 'string' ? index === 0 : (img.isPrimary ?? index === 0),
               sortOrder: typeof img === 'string' ? index : (img.sortOrder ?? index),
             })),
           });
@@ -2033,7 +2190,6 @@ export class ProductService {
           }
         }
       }
-
 
       // Update course instructors (only for COURSE products)
       if (targetProductType === 'COURSE' && payload.instructors !== undefined) {
@@ -2191,7 +2347,9 @@ export class ProductService {
         ).map((m: any) => m.id);
 
         const providedModuleIds = payload.course_modules.filter(m => m.id).map(m => m.id!);
-        const idsToDelete = existingModuleIds.filter((id: number) => !providedModuleIds.includes(id));
+        const idsToDelete = existingModuleIds.filter(
+          (id: number) => !providedModuleIds.includes(id),
+        );
 
         // Soft delete modules not in the provided array
         if (idsToDelete.length > 0) {
@@ -2209,8 +2367,10 @@ export class ProductService {
             if (module.title !== undefined) updateModuleData.title = module.title;
             if (module.description !== undefined) updateModuleData.description = module.description;
             if (module.content !== undefined) updateModuleData.content = module.content;
-            if (module.module_number !== undefined) updateModuleData.module_number = module.module_number;
-            if (module.learning_objectives !== undefined) updateModuleData.learning_objectives = module.learning_objectives;
+            if (module.module_number !== undefined)
+              updateModuleData.module_number = module.module_number;
+            if (module.learning_objectives !== undefined)
+              updateModuleData.learning_objectives = module.learning_objectives;
             if (module.resources !== undefined) updateModuleData.resources = module.resources;
             if (module.sort_order !== undefined) updateModuleData.sort_order = module.sort_order;
             if (module.is_active !== undefined) updateModuleData.is_active = module.is_active;
@@ -2249,7 +2409,7 @@ export class ProductService {
         courseSessionsType: typeof payload.course_sessions,
         isArray: Array.isArray(payload.course_sessions),
       });
-      
+
       if (targetProductType === 'COURSE' && payload.course_sessions !== undefined) {
         console.log('Calling createCourseSessionsFromSessions for update');
         await this.createCourseSessionsFromSessions(productId, payload.course_sessions, tx);
@@ -2271,8 +2431,10 @@ export class ProductService {
         });
       }
 
-      // Update private session configs (only for PRIVATE_SESSION products)
-      if (targetProductType === 'PRIVATE_SESSION' && payload.private_session_configs !== undefined) {
+      // Update private session configs when private_sessions is true or product_type is PRIVATE_SESSION
+      const runPrivateSessions =
+        (payload as any).private_sessions === true || targetProductType === 'PRIVATE_SESSION';
+      if (runPrivateSessions && payload.private_session_configs !== undefined) {
         // Get existing private_session_configs IDs from the payload
         const existingIds = payload.private_session_configs
           .map(psc => psc.id)
@@ -2292,7 +2454,7 @@ export class ProductService {
           const idsToDelete = existingRecords
             .map((r: any) => r.id)
             .filter((id: number) => !existingIds.includes(id));
-          
+
           if (idsToDelete.length > 0) {
             await tx.private_session_config.updateMany({
               where: {
@@ -2321,7 +2483,7 @@ export class ProductService {
             await tx.private_session_config.update({
               where: { id: psc.id },
               data: {
-                linked_product_id: psc.product_id || null,
+                linked_product_id: psc.product_id ?? productId,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
                 min_duration: psc.min_duration ?? null,
@@ -2335,11 +2497,11 @@ export class ProductService {
               },
             });
           } else {
-            // Create new config
+            // Create new config (use parent product as linked when product_id not provided)
             await tx.private_session_config.create({
               data: {
                 parent_product_id: productId,
-                linked_product_id: psc.product_id || null,
+                linked_product_id: psc.product_id ?? productId,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
                 min_duration: psc.min_duration ?? null,
@@ -2360,7 +2522,12 @@ export class ProductService {
       // This should be called after course_sessions are created/updated
       if (targetProductType === 'COURSE') {
         const businessUnitId = payload.business_unit_id ?? existingProduct.business_unit_id;
-        if (businessUnitId && (payload.course_sessions !== undefined || payload.product_prices !== undefined || payload.product_time_slots !== undefined)) {
+        if (
+          businessUnitId &&
+          (payload.course_sessions !== undefined ||
+            payload.product_prices !== undefined ||
+            payload.product_time_slots !== undefined)
+        ) {
           await this.syncSchedulesFromCourseSessions(productId, businessUnitId, tx);
         }
       }
@@ -2460,8 +2627,8 @@ export class ProductService {
         is_deleted: false,
         id: product_id
           ? {
-            not: product_id,
-          }
+              not: product_id,
+            }
           : undefined,
       },
       select: {
@@ -2625,7 +2792,7 @@ export class ProductService {
     const ticketTypeMap = new Map<number, any>();
 
     // Add from reservation items
-    reservationTicketTypes.forEach((item) => {
+    reservationTicketTypes.forEach(item => {
       if (item.ticket_type && item.ticket_type.is_active) {
         ticketTypeMap.set(item.ticket_type.id, {
           id: item.ticket_type.id,
@@ -2636,9 +2803,9 @@ export class ProductService {
     });
 
     // Add from price cards
-    priceCardTicketTypes.forEach((productPrice) => {
-      productPrice.price_card?.priceCardClasses?.forEach((priceCardClass) => {
-        priceCardClass.priceCardTicketTypes?.forEach((pctt) => {
+    priceCardTicketTypes.forEach(productPrice => {
+      productPrice.price_card?.priceCardClasses?.forEach(priceCardClass => {
+        priceCardClass.priceCardTicketTypes?.forEach(pctt => {
           if (pctt.ticket_type && pctt.ticket_type.is_active) {
             ticketTypeMap.set(pctt.ticket_type.id, {
               id: pctt.ticket_type.id,

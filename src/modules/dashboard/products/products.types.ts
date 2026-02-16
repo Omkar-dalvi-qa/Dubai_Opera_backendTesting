@@ -117,7 +117,8 @@ export interface CreateProductPayload {
   // Course sessions (only when product_type is COURSE)
   course_sessions?: CourseSession[];
   course_pricing?: CoursePricing[];
-  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_sessions?: boolean;
+  // Private session configs (when private_sessions is true)
   private_session_configs?: PrivateSessionConfig[];
   isCopyMode?: boolean;
 }
@@ -176,7 +177,7 @@ export interface UpdateProductPayload {
   // Course bifurcations (only when product_type is COURSE)
   course_sessions?: (CourseSession & { id?: number })[];
   course_pricing?: (CoursePricing & { id?: number })[];
-  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  private_sessions?: boolean;
   private_session_configs?: (PrivateSessionConfig & { id?: number })[];
   isCopyMode?: boolean;
 }

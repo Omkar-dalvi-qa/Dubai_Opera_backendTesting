@@ -107,14 +107,20 @@ export class ScheduleService {
         id: product_id,
         is_deleted: false,
       },
-      select: { id: true, product_type: true, location_id: true, business_unit_id: true },
+      select: {
+        id: true,
+        product_type: true,
+        private_sessions: true,
+        location_id: true,
+        business_unit_id: true,
+      },
     });
 
     if (!existingProduct) {
       throw new Error('Product not found');
     }
 
-    // PRIVATE_SESSION: return configs with price (no time slots)
+    // PRIVATE_SESSION (legacy): return only configs with price (no time slots)
     if (existingProduct.product_type === 'PRIVATE_SESSION') {
       const configs = await prisma.private_session_config.findMany({
         where: {
@@ -179,12 +185,10 @@ export class ScheduleService {
         currency = businessUnit?.locations?.[0]?.country?.currency ?? null;
       }
 
-      const privateSessionConfigs: PrivateSessionConfigItem[] = configs.map((c) => {
+      const privateSessionConfigs: PrivateSessionConfigItem[] = configs.map(c => {
         const priceCardClass = c.price_card?.priceCardClasses?.[0];
         const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
-        const price = priceCardTicketType?.price
-          ? Number(priceCardTicketType.price)
-          : null;
+        const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
         return {
           id: c.id,
           linked_product_id: c.linked_product_id,
@@ -269,19 +273,26 @@ export class ScheduleService {
       const formattedCourseSessions: CourseSession[] = courseSessions.map(session => ({
         id: session.id,
         time_slot_id: session.time_slot_id,
-        time_slot: session.time_slot && session.time_slot.start_time && session.time_slot.end_time ? {
-          id: session.time_slot.id,
-          start_time: formatTimeToString(session.time_slot.start_time) || '',
-          end_time: formatTimeToString(session.time_slot.end_time) || '',
-        } : null,
+        time_slot:
+          session.time_slot && session.time_slot.start_time && session.time_slot.end_time
+            ? {
+                id: session.time_slot.id,
+                start_time: formatTimeToString(session.time_slot.start_time) || '',
+                end_time: formatTimeToString(session.time_slot.end_time) || '',
+              }
+            : null,
         attribute_id: session.attribute_id,
-        attribute: session.attribute ? {
-          id: session.attribute.id,
-          name: session.attribute.value,
-          value: session.attribute.value,
-        } : null,
+        attribute: session.attribute
+          ? {
+              id: session.attribute.id,
+              name: session.attribute.value,
+              value: session.attribute.value,
+            }
+          : null,
         instructor_id: session.instructor_id,
-        session_dates: session.session_dates.map(d => d.toISOString().split('T')[0]).filter((d): d is string => !!d),
+        session_dates: session.session_dates
+          .map(d => d.toISOString().split('T')[0])
+          .filter((d): d is string => !!d),
         days_of_week: session.days_of_week,
         is_active: session.is_active,
       }));
@@ -389,8 +400,12 @@ export class ScheduleService {
           participant_notes: courseProduct.participant_notes,
           start_date: courseProduct.start_date ? courseProduct.start_date.toISOString() : null,
           end_date: courseProduct.end_date ? courseProduct.end_date.toISOString() : null,
-          registration_start: courseProduct.registration_start ? courseProduct.registration_start.toISOString() : null,
-          registration_end: courseProduct.registration_end ? courseProduct.registration_end.toISOString() : null,
+          registration_start: courseProduct.registration_start
+            ? courseProduct.registration_start.toISOString()
+            : null,
+          registration_end: courseProduct.registration_end
+            ? courseProduct.registration_end.toISOString()
+            : null,
           total_days: courseProduct.total_days,
           course_type: courseProduct.course_type,
           days_of_week: courseProduct.days_of_week ?? [],
@@ -399,7 +414,7 @@ export class ScheduleService {
             const priceCardClass = cp.price_card?.priceCardClasses?.[0];
             const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
             const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
-            
+
             return {
               id: cp.id,
               days_per_week: cp.days_per_week,
@@ -407,12 +422,14 @@ export class ScheduleService {
               pricing_type: cp.pricing_type as 'WEEKLY' | 'SESSION_BASED' | null,
               price_card_id: cp.price_card_id,
               price: price,
-              currency: currency ? {
-                id: currency.id,
-                name: currency.name,
-                code: currency.code,
-                symbol: currency.symbol,
-              } : null,
+              currency: currency
+                ? {
+                    id: currency.id,
+                    name: currency.name,
+                    code: currency.code,
+                    symbol: currency.symbol,
+                  }
+                : null,
             };
           }),
         };
@@ -541,11 +558,94 @@ WHERE s.product_id = ${product_id}
       };
     });
 
+    // When product has private_sessions, also return private session configs (so POS can show both tabs)
+    let privateSessionConfigsFinal: PrivateSessionConfigItem[] = [];
+    if (existingProduct.private_sessions === true) {
+      const configs = await prisma.private_session_config.findMany({
+        where: {
+          parent_product_id: product_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          linked_product: {
+            select: { id: true, name: true },
+          },
+          price_card: {
+            select: {
+              id: true,
+              priceCardClasses: {
+                where: { ticket_class_id: class_id },
+                select: {
+                  priceCardTicketTypes: {
+                    where: { ticket_type_id: type_id },
+                    select: { price: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      let currency: { id: number; name: string; code: string; symbol: string } | null = null;
+      if (existingProduct.location_id) {
+        const location = await prisma.location.findFirst({
+          where: { id: existingProduct.location_id, is_deleted: false },
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: { id: true, name: true, code: true, symbol: true },
+                },
+              },
+            },
+          },
+        });
+        currency = location?.country?.currency ?? null;
+      } else if (existingProduct.business_unit_id) {
+        const businessUnit = await prisma.business_unit.findFirst({
+          where: { id: existingProduct.business_unit_id, is_deleted: false },
+          select: {
+            locations: {
+              take: 1,
+              select: {
+                country: {
+                  select: {
+                    currency: {
+                      select: { id: true, name: true, code: true, symbol: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        currency = businessUnit?.locations?.[0]?.country?.currency ?? null;
+      }
+      privateSessionConfigsFinal = configs.map(c => {
+        const priceCardClass = c.price_card?.priceCardClasses?.[0];
+        const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
+        const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
+        return {
+          id: c.id,
+          linked_product_id: c.linked_product_id,
+          linked_product_name: c.linked_product?.name ?? null,
+          pricing_type: c.pricing_type,
+          min_duration: c.min_duration ?? null,
+          max_duration: c.max_duration ?? null,
+          min_enrollment: c.min_enrollment,
+          max_enrollment: c.max_enrollment,
+          price_card_id: c.price_card_id,
+          price,
+          currency,
+        };
+      });
+    }
 
     return {
       timeSlots: productTimeSlots as unknown as ProductTimeSlot[],
       courseDetails,
-      privateSessionConfigs: [],
+      privateSessionConfigs: privateSessionConfigsFinal,
     };
   }
 }

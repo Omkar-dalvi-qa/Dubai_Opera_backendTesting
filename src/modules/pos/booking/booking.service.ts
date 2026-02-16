@@ -1466,7 +1466,7 @@ export class BookingService {
           /* ------------------- UPSERT ITEM ------------------- */
 
           let effectiveScheduleId = item.schedule_id ?? 0;
-          if (effectiveScheduleId === 0 && productRecord?.product_type === 'PRIVATE_SESSION') {
+          if (effectiveScheduleId === 0 && (productRecord?.product_type === 'PRIVATE_SESSION' || (item as any).private_session_config_id)) {
             effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
           }
 
@@ -2909,8 +2909,10 @@ export class BookingService {
   }
 
   /**
-   * Creates course_schedule and course_schedule_customer_mapper entries for PRIVATE_SESSION items only.
-   * One course_schedule + one mapper per selected date/time slot. Does not touch COURSE flow.
+   * Creates course_schedule and course_schedule_customer_mapper entries for private session items:
+   * - PRIVATE_SESSION product type, or
+   * - Any reservation item with private_session_config_id (e.g. "Run Private Sessions" on a course).
+   * One course_schedule + one mapper per selected date/time slot. Does not touch regular COURSE flow.
    */
   async createPrivateSessionEnrollment(tx: any, transactionId: number): Promise<void> {
     const transaction = await tx.transaction_master.findFirst({
@@ -2961,7 +2963,7 @@ export class BookingService {
     if (!transaction?.reservation) return;
 
     const privateItems = transaction.reservation.reservation_items
-      .filter((i: any) => i.product?.product_type === product_type.PRIVATE_SESSION);
+      .filter((i: any) => i.product?.product_type === product_type.PRIVATE_SESSION || (i as any).private_session_config_id);
 
     if (privateItems.length === 0) return;
 

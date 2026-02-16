@@ -536,7 +536,11 @@ export const createProductBodySchema = Joi.object({
       'array.base': 'course_pricing must be an array',
       'array.min': 'course_pricing must have at least 0 items',
     }),
-  // PRIVATE_SESSION-specific fields (only when product_type is PRIVATE_SESSION)
+  // Run private sessions (toggle for any product/course)
+  private_sessions: Joi.boolean().optional().messages({
+    'boolean.base': 'private_sessions must be a boolean',
+  }),
+  // Private session configs (when private_sessions is true)
   private_session_configs: Joi.array()
     .items(privateSessionConfigSchema)
     .min(0)
@@ -636,6 +640,9 @@ export const updateProductBodySchema = Joi.object({
   //   'any.unknown': 'the product type can\'t be change once the product is created',
   // }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
+  private_sessions: Joi.boolean().optional().messages({
+    'boolean.base': 'private_sessions must be a boolean',
+  }),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
     .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))

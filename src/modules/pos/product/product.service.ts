@@ -152,6 +152,7 @@ export class ProductService {
         days_of_week: true,
         course_type: true,
         product_type: true,
+        private_sessions: true,
       },
     });
 
@@ -365,6 +366,7 @@ export class ProductService {
             currency,
             has_time_slots: hasTimeSlots,
             product_type: product.product_type,
+            private_sessions: product.private_sessions ?? false,
             course_data: {
               format: product.format,
               start_date: product.start_date,
@@ -402,6 +404,7 @@ export class ProductService {
         images: string[];
         currency: any;
         product_type?: string;
+        private_sessions?: boolean;
         course_data?: {
           format?: string | null;
           start_date?: Date | null;
@@ -425,6 +428,7 @@ export class ProductService {
           images: item.images,
           currency: item.currency,
           product_type: item.product_type,
+          private_sessions: item.private_sessions,
           course_data: item.course_data,
           tickets: [],
         });
