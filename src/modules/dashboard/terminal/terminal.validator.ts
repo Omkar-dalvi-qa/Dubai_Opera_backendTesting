@@ -5,10 +5,10 @@ const numberSchema = Joi.number()
   .integer()
   .positive()
   .messages({
-    'number.base': 'must be a number',
-    'number.integer': 'must be an integer',
-    'number.positive': 'must be positive',
-  });
+  'number.base': 'must be a number',
+  'number.integer': 'must be an integer',
+  'number.positive': 'must be positive',
+});
 
 export const getAllTerminalsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
@@ -71,11 +71,11 @@ export const terminalIdParamsSchema = Joi.object({
   id: numberSchema
     .required()
     .messages({
-      'any.required': 'terminal id is required',
-      'number.base': 'terminal id must be a number',
-      'number.integer': 'terminal id must be an integer',
-      'number.positive': 'terminal id must be positive',
-    }),
+    'any.required': 'terminal id is required',
+    'number.base': 'terminal id must be a number',
+    'number.integer': 'terminal id must be an integer',
+    'number.positive': 'terminal id must be positive',
+  }),
 });
 
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
@@ -121,6 +121,15 @@ export const updateTerminalBodySchema = Joi.object({
     'string.base': 'terminal_type must be a string',
     'any.only': 'terminal_type must be one of: POS, KIOSK',
   }),
+  device_os: Joi.string()
+    .valid('android', 'windows', 'ios', 'linux')
+    .empty('')
+    .required()
+    .messages({
+      'string.base': 'device_os must be a string',
+      'any.required': 'device_os is required',
+      'any.only': 'device_os must be one of: android, windows, ios, linux',
+    }),
   ip_address: Joi.string().ip().optional().allow('', null).messages({
     'string.base': 'ip_address must be a string',
     'string.ip': 'ip_address must be a valid IP address',
@@ -196,4 +205,3 @@ export const updateTerminalCommandBodySchema = Joi.object({
     'object.min': 'at least one field must be provided for update',
   })
   .options({ abortEarly: false });
-
