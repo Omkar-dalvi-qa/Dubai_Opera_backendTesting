@@ -11,6 +11,7 @@ export interface Terminal {
   mac_address: string | null;
   is_active: boolean;
   is_deleted: boolean;
+  device_os: string;
   created_at: Date;
   updated_at: Date;
 }
@@ -28,6 +29,7 @@ export interface TerminalDevicePayload {
   installation_date?: Date | string | null;
   purchase_date?: Date | string | null;
   warranty_expiry?: Date | string | null;
+  device_os?: string;
   sdk?: any;
 }
 
@@ -58,6 +60,7 @@ export interface UpdateTerminalPayload {
   mac_address?: string;
   is_active?: boolean;
   status?: string;
+  device_os?: string;
   terminal_devices?: TerminalDevicePayload[];
 }
 

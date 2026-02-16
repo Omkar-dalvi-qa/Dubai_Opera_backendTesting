@@ -1,6 +1,6 @@
 import Joi from 'joi';
 
-export const getHtmlQuerySchema = Joi.object({
+export const getPrintDataQuerySchema = Joi.object({
   format_type: Joi.string().required().messages({
     'string.base': 'format_type must be a string',
     'any.required': 'format_type is required',

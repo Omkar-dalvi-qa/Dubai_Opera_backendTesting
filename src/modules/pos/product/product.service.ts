@@ -14,8 +14,6 @@ export class ProductService {
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
-    console.log('business_unit===', category_id);
-
     if (!business_unit.includes(business_unit_id)) {
       throw new Error('Business unit not found');
     }
