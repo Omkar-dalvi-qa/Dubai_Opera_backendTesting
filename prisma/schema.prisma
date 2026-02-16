@@ -641,6 +641,7 @@ model users {
   courseInstructors         course_instructor[]
   courseSessions            course_session[]
   scheduleTemplates         schedule_template[]
+  privateSessionConfigsAsInstructor private_session_config[] @relation("PrivateSessionConfigInstructor")
 
   @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
@@ -1509,7 +1510,6 @@ enum course_type {
 enum pricing_type {
   PER_MINUTE
   PER_HOUR
-  PER_DAY
   FIXED
 }
 
@@ -1604,6 +1604,7 @@ model product {
   coursePricings          course_pricing[]           @relation("CoursePricing")
   privateSessionConfigs   private_session_config[]
   linkedProductConfigs    private_session_config[]   @relation("LinkedProduct")
+  reservationItemsAsLinkedProduct reservation_item[] @relation("ReservationItemLinkedProduct")
 
   // unique sku for each organization
   @@unique([organization_id, sku])
@@ -1618,12 +1619,20 @@ model private_session_config {
   price_card_id     Int
   price_card        price_card    @relation(fields: [price_card_id], references: [id])
   pricing_type      pricing_type
+  min_duration      Int?          // Min time: hours (PER_HOUR), minutes (PER_MINUTE/FIXED)
+  max_duration      Int?          // Max time: same unit; for FIXED same as min_duration
   min_enrollment    Int           @default(1)
   max_enrollment    Int           @default(1)
   is_active         Boolean       @default(true)
   is_deleted        Boolean       @default(false)
+  instructor_id     Int?
+  instructor        users?        @relation("PrivateSessionConfigInstructor", fields: [instructor_id], references: [id])
+  attribute_id      Int?
+  attribute         attribute_value? @relation("PrivateSessionConfigAttribute", fields: [attribute_id], references: [id])
   created_at        DateTime      @default(now())
   updated_at        DateTime      @updatedAt
+
+  reservation_items reservation_item[]
 }
 
 model course_instructor {
@@ -1698,6 +1707,7 @@ model attribute_value {
   courseSessions                course_session[]
   courseSchedules               course_schedule[]
   courseScheduleCustomerMappers course_schedule_customer_mapper[]
+  privateSessionConfigs         private_session_config[]          @relation("PrivateSessionConfigAttribute")
 }
 
 model product_attribute_value {
@@ -2365,6 +2375,20 @@ model reservation_item {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+
+  /// Display name for private session items (linked product + pricing type, e.g. "Ice Skating Lesson - PER HOUR")
+  private_session_display_name String?
+
+  /// For private session: the linked product/course that was actually booked (reports can join for details)
+  linked_product_id            Int?
+  linked_product               product?                 @relation("ReservationItemLinkedProduct", fields: [linked_product_id], references: [id])
+
+  /// For private session: config used (reports can join for pricing_type, min/max enrollment, etc.)
+  private_session_config_id    Int?
+  private_session_config       private_session_config?   @relation(fields: [private_session_config_id], references: [id])
+
+  /// For private session: array of { date, fromTime, toTime } for each selected slot (one course_schedule per slot on book)
+  private_session_slots       Json?
 
   // product     product     @relation(fields: [product_id], references: [id])
   reservationItemTaxes  reservation_item_tax[]

@@ -54,6 +54,25 @@ export interface CoursePricing {
   } | null;
 }
 
+export interface PrivateSessionConfigItem {
+  id: number;
+  linked_product_id: number | null;
+  linked_product_name: string | null;
+  pricing_type: string;
+  min_duration: number | null;
+  max_duration: number | null;
+  min_enrollment: number;
+  max_enrollment: number;
+  price_card_id: number;
+  price: number | null;
+  currency: {
+    id: number;
+    name: string;
+    code: string;
+    symbol: string;
+  } | null;
+}
+
 export interface CourseDetails {
   description: string | null;
   min_age: number | null;

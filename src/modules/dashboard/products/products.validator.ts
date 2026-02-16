@@ -209,10 +209,20 @@ const privateSessionConfigSchema = Joi.object({
     'number.positive': 'price_card_id must be positive',
     'any.required': 'price_card_id is required',
   }),
-  pricing_type: Joi.string().valid('PER_MINUTE', 'PER_HOUR', 'PER_DAY', 'FIXED').required().messages({
+  pricing_type: Joi.string().valid('PER_MINUTE', 'PER_HOUR', 'FIXED').required().messages({
     'string.base': 'pricing_type must be a string',
-    'any.only': 'pricing_type must be one of: PER_MINUTE, PER_HOUR, PER_DAY, FIXED',
+    'any.only': 'pricing_type must be one of: PER_MINUTE, PER_HOUR, FIXED',
     'any.required': 'pricing_type is required',
+  }),
+  min_duration: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'min_duration must be a number',
+    'number.integer': 'min_duration must be an integer',
+    'number.min': 'min_duration must be at least 0',
+  }),
+  max_duration: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'max_duration must be a number',
+    'number.integer': 'max_duration must be an integer',
+    'number.min': 'max_duration must be at least 0',
   }),
   min_enrollment: Joi.number().integer().min(1).required().messages({
     'number.base': 'min_enrollment must be a number',
@@ -228,6 +238,16 @@ const privateSessionConfigSchema = Joi.object({
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'is_active must be a boolean',
+  }),
+  instructor_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'instructor_id must be a number',
+    'number.integer': 'instructor_id must be an integer',
+    'number.positive': 'instructor_id must be positive',
+  }),
+  attribute_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'attribute_id must be a number',
+    'number.integer': 'attribute_id must be an integer',
+    'number.positive': 'attribute_id must be positive',
   }),
 }).options({ allowUnknown: false });
 

@@ -1,7 +1,12 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
-import { ProductTimeSlot, CourseDetails, CourseSession } from './schedule.types';
+import {
+  ProductTimeSlot,
+  CourseDetails,
+  CourseSession,
+  PrivateSessionConfigItem,
+} from './schedule.types';
 import { formatDate, formatTimeToString } from '@/utils/commonFunctions';
 import { GetSchedulesResponse } from '@/modules/dashboard/scheduler/scheduler.types';
 import moment from 'moment';
@@ -92,17 +97,114 @@ export class ScheduleService {
     class_id: number,
     type_id: number,
     date: Date,
-  ): Promise<{ timeSlots: ProductTimeSlot[]; courseDetails: CourseDetails | null }> {
+  ): Promise<{
+    timeSlots: ProductTimeSlot[];
+    courseDetails: CourseDetails | null;
+    privateSessionConfigs: PrivateSessionConfigItem[];
+  }> {
     const existingProduct = await prisma.product.findFirst({
       where: {
         id: product_id,
         is_deleted: false,
       },
-      select: { id: true, product_type: true },
+      select: { id: true, product_type: true, location_id: true, business_unit_id: true },
     });
 
     if (!existingProduct) {
       throw new Error('Product not found');
+    }
+
+    // PRIVATE_SESSION: return configs with price (no time slots)
+    if (existingProduct.product_type === 'PRIVATE_SESSION') {
+      const configs = await prisma.private_session_config.findMany({
+        where: {
+          parent_product_id: product_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          linked_product: {
+            select: { id: true, name: true },
+          },
+          price_card: {
+            select: {
+              id: true,
+              priceCardClasses: {
+                where: { ticket_class_id: class_id },
+                select: {
+                  priceCardTicketTypes: {
+                    where: { ticket_type_id: type_id },
+                    select: { price: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      let currency: { id: number; name: string; code: string; symbol: string } | null = null;
+      if (existingProduct.location_id) {
+        const location = await prisma.location.findFirst({
+          where: { id: existingProduct.location_id, is_deleted: false },
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: { id: true, name: true, code: true, symbol: true },
+                },
+              },
+            },
+          },
+        });
+        currency = location?.country?.currency ?? null;
+      } else if (existingProduct.business_unit_id) {
+        const businessUnit = await prisma.business_unit.findFirst({
+          where: { id: existingProduct.business_unit_id, is_deleted: false },
+          select: {
+            locations: {
+              take: 1,
+              select: {
+                country: {
+                  select: {
+                    currency: {
+                      select: { id: true, name: true, code: true, symbol: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        currency = businessUnit?.locations?.[0]?.country?.currency ?? null;
+      }
+
+      const privateSessionConfigs: PrivateSessionConfigItem[] = configs.map((c) => {
+        const priceCardClass = c.price_card?.priceCardClasses?.[0];
+        const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
+        const price = priceCardTicketType?.price
+          ? Number(priceCardTicketType.price)
+          : null;
+        return {
+          id: c.id,
+          linked_product_id: c.linked_product_id,
+          linked_product_name: c.linked_product?.name ?? null,
+          pricing_type: c.pricing_type,
+          min_duration: c.min_duration ?? null,
+          max_duration: c.max_duration ?? null,
+          min_enrollment: c.min_enrollment,
+          max_enrollment: c.max_enrollment,
+          price_card_id: c.price_card_id,
+          price,
+          currency,
+        };
+      });
+
+      return {
+        timeSlots: [],
+        courseDetails: null,
+        privateSessionConfigs,
+      };
     }
 
     let courseDetails: CourseDetails | null = null;
@@ -443,6 +545,7 @@ WHERE s.product_id = ${product_id}
     return {
       timeSlots: productTimeSlots as unknown as ProductTimeSlot[],
       courseDetails,
+      privateSessionConfigs: [],
     };
   }
 }

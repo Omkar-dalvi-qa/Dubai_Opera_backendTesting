@@ -1131,9 +1131,13 @@ export class ProductService {
             linked_product_id: true,
             price_card_id: true,
             pricing_type: true,
+            min_duration: true,
+            max_duration: true,
             min_enrollment: true,
             max_enrollment: true,
             is_active: true,
+            instructor_id: true,
+            attribute_id: true,
           },
         },
       } as any,
@@ -1322,9 +1326,13 @@ export class ProductService {
             product_id: psc.linked_product_id,
             price_card_id: psc.price_card_id,
             pricing_type: psc.pricing_type,
+            min_duration: psc.min_duration ?? null,
+            max_duration: psc.max_duration ?? null,
             min_enrollment: psc.min_enrollment,
             max_enrollment: psc.max_enrollment,
             is_active: psc.is_active !== undefined ? psc.is_active : true,
+            instructor_id: psc.instructor_id ?? null,
+            attribute_id: psc.attribute_id ?? null,
           }))
         : [];
     }
@@ -1696,10 +1704,14 @@ export class ProductService {
                 linked_product_id: psc.product_id || null,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
+                min_duration: psc.min_duration ?? null,
+                max_duration: psc.max_duration ?? null,
                 min_enrollment: psc.min_enrollment,
                 max_enrollment: psc.max_enrollment,
                 is_active: psc.is_active !== undefined ? psc.is_active : true,
                 is_deleted: false,
+                instructor_id: psc.instructor_id ?? null,
+                attribute_id: psc.attribute_id ?? null,
               })),
             });
           }
@@ -2312,10 +2324,14 @@ export class ProductService {
                 linked_product_id: psc.product_id || null,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
+                min_duration: psc.min_duration ?? null,
+                max_duration: psc.max_duration ?? null,
                 min_enrollment: psc.min_enrollment,
                 max_enrollment: psc.max_enrollment,
                 is_active: psc.is_active !== undefined ? psc.is_active : true,
                 is_deleted: false,
+                instructor_id: psc.instructor_id ?? null,
+                attribute_id: psc.attribute_id ?? null,
               },
             });
           } else {
@@ -2326,10 +2342,14 @@ export class ProductService {
                 linked_product_id: psc.product_id || null,
                 price_card_id: psc.price_card_id,
                 pricing_type: psc.pricing_type,
+                min_duration: psc.min_duration ?? null,
+                max_duration: psc.max_duration ?? null,
                 min_enrollment: psc.min_enrollment,
                 max_enrollment: psc.max_enrollment,
                 is_active: psc.is_active !== undefined ? psc.is_active : true,
                 is_deleted: false,
+                instructor_id: psc.instructor_id ?? null,
+                attribute_id: psc.attribute_id ?? null,
               },
             });
           }

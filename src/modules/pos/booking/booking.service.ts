@@ -217,6 +217,82 @@ const getPriceFromPriceCard = async (
   };
 };
 
+/**
+ * Get or create a placeholder schedule for PRIVATE_SESSION product (used when schedule_id is 0).
+ * Separate function for private session only so other flows are unchanged.
+ */
+/**
+ * Whether to run schedule capacity validation for this reservation item.
+ * Do not check capacity for private sessions or courses; use for all other product types.
+ */
+const shouldValidateCapacityForItem = (item: { product?: { product_type?: string } | null }): boolean => {
+  const type = item.product?.product_type;
+  if (type === product_type.COURSE || type === product_type.PRIVATE_SESSION) {
+    return false;
+  }
+  return true;
+};
+
+const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): Promise<number> => {
+  const existing = await tx.schedule.findFirst({
+    where: { product_id: productId, is_active: true },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  const product = await tx.product.findFirst({
+    where: { id: productId, is_deleted: false },
+    select: { business_unit_id: true },
+  });
+  if (!product?.business_unit_id) {
+    throw new Error(`Product ${productId} has no business_unit_id; cannot create private session schedule.`);
+  }
+
+  let timeSlotRange = await tx.time_slot_range.findFirst({
+    where: { is_deleted: false },
+    select: { id: true },
+  });
+  if (!timeSlotRange) {
+    const today = new Date();
+    const start = new Date(today);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(today);
+    end.setHours(23, 59, 59, 999);
+    timeSlotRange = await tx.time_slot_range.create({
+      data: { start_time: start, end_time: end },
+      select: { id: true },
+    });
+  }
+
+  let productTimeSlot = await tx.product_time_slot.findFirst({
+    where: { product_id: productId, time_slot_range_id: timeSlotRange.id, is_deleted: false },
+    select: { id: true },
+  });
+  if (!productTimeSlot) {
+    productTimeSlot = await tx.product_time_slot.create({
+      data: {
+        product_id: productId,
+        time_slot_range_id: timeSlotRange.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  const scheduleDate = new Date();
+  scheduleDate.setHours(0, 0, 0, 0);
+  const schedule = await tx.schedule.create({
+    data: {
+      business_unit_id: product.business_unit_id,
+      product_id: productId,
+      date: scheduleDate,
+      days_of_week: 'MON',
+      time_slots: productTimeSlot.id,
+    },
+    select: { id: true },
+  });
+  return schedule.id;
+};
+
 export class BookingService {
   // private calculateSessionDates(
   //   startDate: Date,
@@ -1053,14 +1129,26 @@ export class BookingService {
               }
             }
           } else {
-            const priceResult = await getPrice(
-              item.schedule_id ?? 0,
-              item.ticket_class.id,
-              item.ticket_type.id,
-            );
-            unit_price = priceResult.unit_price ?? null;
-            venue = priceResult.venue;
-            is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            if (productRecord?.product_type === 'PRIVATE_SESSION' && item.base_price_card_id) {
+              const priceResult = await getPriceFromPriceCard(
+                item.base_price_card_id,
+                item.product_id,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            } else {
+              const priceResult = await getPrice(
+                item.schedule_id ?? 0,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            }
           }
 
           if (unit_price === null || unit_price === 0) {
@@ -1093,12 +1181,49 @@ export class BookingService {
 
           let baseItemPrice = unit_price * item.quantity;
           let finalUnitPrice = unit_price;
-          
+
           if (isSessionBased && (item as any).course_session_count) {
             const sessionCount = (item as any).course_session_count;
             baseItemPrice = unit_price * sessionCount;
             finalUnitPrice = baseItemPrice;
             console.log(`Session-based pricing: per_session_price=${unit_price}, session_count=${sessionCount}, total_unit_price=${finalUnitPrice}`);
+          }
+
+          // Private session: price = unit_price × multiplier (number of slots for FIXED, total hours for PER_HOUR, total minutes for PER_MINUTE)
+          const privateSlotsForPricing = (item as any).private_session_slots as Array<{ date: string | Date; fromTime?: string; toTime?: string }> | undefined;
+          if (productRecord?.product_type === 'PRIVATE_SESSION' && Array.isArray(privateSlotsForPricing) && privateSlotsForPricing.length > 0) {
+            const configId = (item as any).private_session_config_id;
+            let pricingType: string = 'FIXED';
+            if (configId) {
+              const config = await tx.private_session_config.findFirst({
+                where: { id: configId, is_deleted: false },
+                select: { pricing_type: true },
+              });
+              if (config?.pricing_type) pricingType = config.pricing_type;
+            }
+            let multiplier: number;
+            if (pricingType === 'PER_HOUR') {
+              let totalMinutes = 0;
+              for (const s of privateSlotsForPricing) {
+                const from = s.fromTime != null ? this.parseTimeToMinutes(String(s.fromTime)) : 0;
+                const to = s.toTime != null ? this.parseTimeToMinutes(String(s.toTime)) : 0;
+                totalMinutes += Math.max(0, to - from);
+              }
+              multiplier = totalMinutes / 60;
+            } else if (pricingType === 'PER_MINUTE') {
+              let totalMinutes = 0;
+              for (const s of privateSlotsForPricing) {
+                const from = s.fromTime != null ? this.parseTimeToMinutes(String(s.fromTime)) : 0;
+                const to = s.toTime != null ? this.parseTimeToMinutes(String(s.toTime)) : 0;
+                totalMinutes += Math.max(0, to - from);
+              }
+              multiplier = totalMinutes;
+            } else {
+              // FIXED: price per slot (per date)
+              multiplier = privateSlotsForPricing.length;
+            }
+            baseItemPrice = unit_price * multiplier;
+            finalUnitPrice = baseItemPrice;
           }
 
           /* ------------------- Schedule Info ------------------- */
@@ -1126,6 +1251,27 @@ export class BookingService {
               scheduleDate = schedule.date;
               scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
               scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+            }
+          }
+
+          // Private session: use first slot from private_session_slots for date/time when present
+          const privateSlots = (item as any).private_session_slots as Array<{ date: string | Date; fromTime?: string; toTime?: string }> | undefined;
+          if (productRecord?.product_type === 'PRIVATE_SESSION' && privateSlots?.length) {
+            const first = privateSlots[0];
+            if (first?.date) {
+              scheduleDate = typeof first.date === 'string' ? new Date(first.date + 'T00:00:00') : new Date(first.date);
+            }
+            if (first?.fromTime != null) {
+              const parts = String(first.fromTime).split(':');
+              const h = Number(parts[0]) || 0;
+              const m = Number(parts[1]) || 0;
+              scheduleStartTime = moment().hour(h).minute(m).second(0).millisecond(0).toDate();
+            }
+            if (first?.toTime != null) {
+              const parts = String(first.toTime).split(':');
+              const h = Number(parts[0]) || 0;
+              const m = Number(parts[1]) || 0;
+              scheduleEndTime = moment().hour(h).minute(m).second(0).millisecond(0).toDate();
             }
           }
 
@@ -1319,11 +1465,16 @@ export class BookingService {
 
           /* ------------------- UPSERT ITEM ------------------- */
 
+          let effectiveScheduleId = item.schedule_id ?? 0;
+          if (effectiveScheduleId === 0 && productRecord?.product_type === 'PRIVATE_SESSION') {
+            effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
+          }
+
           const reservationItem = await tx.reservation_item.upsert({
             where: {
               reservation_item_unique: {
                 reservation_id: final_reservation_id,
-                schedule_id: item.schedule_id ?? 0,
+                schedule_id: effectiveScheduleId,
                 product_id: item.product_id,
                 ticket_class_id: item.ticket_class.id,
                 ticket_type_id: item.ticket_type.id,
@@ -1343,9 +1494,12 @@ export class BookingService {
               course_session_count: (item as any).course_session_count || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
+              private_session_display_name: (item as any).private_session_display_name ?? undefined,
+              linked_product_id: (item as any).linked_product_id ?? undefined,
+              private_session_config_id: (item as any).private_session_config_id ?? undefined,
+              ...(Array.isArray((item as any).private_session_slots) && { private_session_slots: (item as any).private_session_slots as object }),
             },
             create: (() => {
-              const scheduleId = item.schedule_id ?? 0;
               const createData: any = {
                 reservation: {
                   connect: { id: final_reservation_id },
@@ -1372,23 +1526,32 @@ export class BookingService {
                 course_session_count: (item as any).course_session_count || null,
               is_deleted: item.is_deleted,
               is_tax_exclusive: !is_tax_inclusive,
+              private_session_display_name: (item as any).private_session_display_name ?? undefined,
               };
+              // private_session_slots set in a follow-up update (create input may not include it in some Prisma versions)
 
-              if (scheduleId > 0) {
+              if ((item as any).linked_product_id) {
+                createData.linked_product = { connect: { id: (item as any).linked_product_id } };
+              }
+              if ((item as any).private_session_config_id) {
+                createData.private_session_config = { connect: { id: (item as any).private_session_config_id } };
+              }
+
+              if (effectiveScheduleId > 0) {
                 createData.schedule = {
-                  connect: { id: scheduleId },
+                  connect: { id: effectiveScheduleId },
                 };
               } else {
                 const firstScheduleId = (item as any).course_schedule_ids && Array.isArray((item as any).course_schedule_ids) && (item as any).course_schedule_ids.length > 0
                   ? (item as any).course_schedule_ids[0]
                   : null;
-                
+
                 if (firstScheduleId && firstScheduleId > 0) {
                   createData.schedule = {
                     connect: { id: firstScheduleId },
                   };
                 } else {
-                  throw new Error(`Cannot create reservation_item: schedule_id is required but was ${scheduleId}. For DATE_BASED courses, ensure course_schedule_ids contains valid schedule IDs.`);
+                  throw new Error(`Cannot create reservation_item: schedule_id is required but was ${effectiveScheduleId}. For DATE_BASED courses, ensure course_schedule_ids contains valid schedule IDs.`);
                 }
               }
 
@@ -1396,6 +1559,13 @@ export class BookingService {
             })(),
             select: { id: true },
           });
+
+          if (Array.isArray((item as any).private_session_slots) && (item as any).private_session_slots.length > 0) {
+            await tx.reservation_item.update({
+              where: { id: reservationItem.id },
+              data: { private_session_slots: (item as any).private_session_slots as object },
+            });
+          }
 
           /* ------------------- ITEM TAX UPSERT ------------------- */
 
@@ -1789,10 +1959,9 @@ export class BookingService {
         capacityMap.set(key, record);
       }
 
-      // Validate capacity for each reservation item
-
+      // Validate capacity for each reservation item (skip for COURSE and PRIVATE_SESSION)
       for (const item of reservationItems) {
-        if (item.product?.product_type === product_type.COURSE) {
+        if (!shouldValidateCapacityForItem(item)) {
           continue;
         }
         const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
@@ -1890,6 +2059,7 @@ export class BookingService {
       // Create booking record
       await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
+      await this.createPrivateSessionEnrollment(tx, transaction.id);
 
       return transaction;
     })
@@ -2728,6 +2898,221 @@ export class BookingService {
     }
   }
 
+  /** Parse "HH:mm" to minutes since midnight */
+  private parseTimeToMinutes(timeStr: string | undefined): number {
+    if (timeStr == null || typeof timeStr !== 'string') return 0;
+    const parts = timeStr.trim().split(':');
+    const h = parseInt(String(parts[0] ?? 0), 10);
+    const m = parts.length > 1 ? parseInt(String(parts[1] ?? 0), 10) : 0;
+    if (Number.isNaN(h)) return 0;
+    return (h || 0) * 60 + (Number.isNaN(m) ? 0 : m);
+  }
+
+  /**
+   * Creates course_schedule and course_schedule_customer_mapper entries for PRIVATE_SESSION items only.
+   * One course_schedule + one mapper per selected date/time slot. Does not touch COURSE flow.
+   */
+  async createPrivateSessionEnrollment(tx: any, transactionId: number): Promise<void> {
+    const transaction = await tx.transaction_master.findFirst({
+      where: { id: transactionId, is_active: true, is_deleted: false, payment_status: payment_status.PAID },
+      select: {
+        customer_id: true,
+        reservation: {
+          select: {
+            customer_name: true,
+            email: true,
+            phone: true,
+            reservation_items: {
+              where: { is_deleted: false },
+              select: {
+                id: true,
+                date: true,
+                start_time: true,
+                end_time: true,
+                private_session_slots: true,
+                product_id: true,
+                linked_product_id: true,
+                private_session_config_id: true,
+                private_session_config: {
+                  select: { instructor_id: true, attribute_id: true, pricing_type: true, min_duration: true, max_duration: true },
+                },
+                product: {
+                  select: {
+                    id: true,
+                    business_unit_id: true,
+                    product_type: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+      },
+    });
+
+    if (!transaction?.reservation) return;
+
+    const privateItems = transaction.reservation.reservation_items
+      .filter((i: any) => i.product?.product_type === product_type.PRIVATE_SESSION);
+
+    if (privateItems.length === 0) return;
+
+    const customerName = transaction.reservation.customer_name
+      ?? (transaction.customer as { name?: string } | null)?.name
+      ?? 'Customer';
+    const customerEmail = transaction.reservation.email ?? (transaction.customer as { email?: string } | null)?.email ?? null;
+    const customerPhone = transaction.reservation.phone ?? (transaction.customer as { phone?: string } | null)?.phone ?? null;
+    const customerCountryCode: string | null = null;
+    const customerId = transaction.customer_id;
+
+    for (const item of privateItems) {
+      const product = item.product;
+      const businessUnitId = product?.business_unit_id;
+      if (!businessUnitId) {
+        console.log(`Private session item ${item.id}: product has no business_unit_id - skipping`);
+        continue;
+      }
+
+      const courseId = item.linked_product_id ?? item.product_id;
+
+      const configInstructorId = (item.private_session_config as { instructor_id?: number | null } | null)?.instructor_id ?? null;
+
+      const courseInstructors = await tx.course_instructor.findMany({
+        where: {
+          product_id: courseId,
+          is_active: true,
+          is_deleted: false,
+          instructor: {
+            is_active: true,
+            is_deleted: false,
+            is_instructor: true,
+          },
+        },
+        select: { instructor_id: true },
+      });
+      const instructorIds = courseInstructors.map((ci: { instructor_id: number }) => ci.instructor_id);
+      const chosenInstructorId: number | null = configInstructorId ?? (instructorIds.length > 0
+        ? instructorIds[Math.floor(Math.random() * instructorIds.length)]
+        : null);
+
+      type Slot = { date: string | Date; fromTime?: string; toTime?: string };
+      let slots: Slot[] = [];
+      const rawSlots = item.private_session_slots;
+      if (Array.isArray(rawSlots) && rawSlots.length > 0) {
+        slots = rawSlots as Slot[];
+      } else if (item.date != null) {
+        const fromTime = item.start_time != null ? moment(item.start_time).format('HH:mm') : undefined;
+        const toTime = item.end_time != null ? moment(item.end_time).format('HH:mm') : undefined;
+        slots = [{ date: item.date, fromTime, toTime }];
+      }
+
+      if (slots.length === 0) {
+        console.log(`Private session item ${item.id}: no date/slots - skipping`);
+        continue;
+      }
+
+      const config = item.private_session_config as { pricing_type?: string; min_duration?: number | null; max_duration?: number | null } | null;
+      const minDur = config?.min_duration ?? null;
+      const maxDur = config?.max_duration ?? null;
+      if (minDur != null || maxDur != null) {
+        const pt = config?.pricing_type ?? 'PER_HOUR';
+        if (pt === 'FIXED') {
+          const expected = minDur ?? maxDur ?? 0;
+          for (let i = 0; i < slots.length; i++) {
+            const s = slots[i];
+            if (s == null) continue;
+            const from = this.parseTimeToMinutes(s.fromTime);
+            const to = this.parseTimeToMinutes(s.toTime);
+            const slotMinutes = Math.max(0, to - from);
+            if (slotMinutes !== expected) {
+              throw new Error(`Private session: each slot must be exactly ${expected} minutes. Slot ${i + 1}: ${slotMinutes} minutes.`);
+            }
+          }
+        } else {
+          let totalMinutes = 0;
+          for (const s of slots) {
+            const from = this.parseTimeToMinutes(s?.fromTime);
+            const to = this.parseTimeToMinutes(s?.toTime);
+            totalMinutes += Math.max(0, to - from);
+          }
+          const duration = pt === 'PER_HOUR' ? totalMinutes / 60 : totalMinutes;
+          if (minDur != null && duration < minDur) {
+            throw new Error(`Private session duration ${duration} is below minimum ${minDur}.`);
+          }
+          if (maxDur != null && duration > maxDur) {
+            throw new Error(`Private session duration ${duration} exceeds maximum ${maxDur}.`);
+          }
+        }
+      }
+
+      for (const slot of slots) {
+        const dateObj = typeof slot.date === 'string'
+          ? moment(slot.date).startOf('day').toDate()
+          : moment(slot.date).startOf('day').toDate();
+        let startTime: Date | null = null;
+        let endTime: Date | null = null;
+        if (slot.fromTime != null) {
+          const parts = String(slot.fromTime).split(':');
+          const h = Number(parts[0]) || 0;
+          const m = Number(parts[1]) || 0;
+          startTime = moment(dateObj).hour(h).minute(m).second(0).millisecond(0).toDate();
+        } else if (item.start_time) {
+          startTime = moment(item.start_time).toDate();
+        }
+        if (slot.toTime != null) {
+          const parts = String(slot.toTime).split(':');
+          const h = Number(parts[0]) || 0;
+          const m = Number(parts[1]) || 0;
+          endTime = moment(dateObj).hour(h).minute(m).second(0).millisecond(0).toDate();
+        } else if (item.end_time) {
+          endTime = moment(item.end_time).toDate();
+        }
+
+        const configAttributeId = (item.private_session_config as { attribute_id?: number | null } | null)?.attribute_id ?? null;
+
+        const schedule = await tx.course_schedule.create({
+          data: {
+            business_unit_id: businessUnitId,
+            course_id: courseId,
+            date: dateObj,
+            start_time: startTime,
+            end_time: endTime,
+            schedule_type: schedule_type.PRIVATE_SESSION,
+            schedule_Status: schedule_Status.BOOKED,
+            instructor_id: chosenInstructorId,
+            attribute_id: configAttributeId,
+            customer_name: customerName,
+            customer_email: customerEmail,
+            customer_phone: customerPhone,
+            customer_country_code: customerCountryCode,
+            is_paid: true,
+          },
+        });
+
+        if (customerId) {
+          await tx.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: schedule.id,
+              transaction_id: transactionId,
+              customer_id: customerId,
+              status: course_schedule_transaction_status.PENDING,
+              date: dateObj,
+              day: this.getDayOfWeek(dateObj),
+            },
+          });
+        }
+      }
+    }
+  }
+
 
   /**
         
@@ -3447,9 +3832,34 @@ export class BookingService {
           select: {
             reservation_items: {
               select: {
+                private_session_display_name: true,
+                linked_product_id: true,
+                private_session_config_id: true,
                 product: {
                   select: {
+                    id: true,
                     name: true,
+                    product_type: true,
+                    sku: true,
+                  },
+                },
+                linked_product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    product_type: true,
+                    sku: true,
+                  },
+                },
+                private_session_config: {
+                  select: {
+                    id: true,
+                    pricing_type: true,
+                    min_duration: true,
+                    max_duration: true,
+                    min_enrollment: true,
+                    max_enrollment: true,
+                    linked_product_id: true,
                   },
                 },
                 ticket_class: {
@@ -3497,8 +3907,22 @@ export class BookingService {
       tax_amount: existingTransaction.tax_amount,
       discount_amount: existingTransaction.discount_amount,
       grand_total: existingTransaction.grand_total,
-      reservation_items: existingTransaction.reservation?.reservation_items.map(item => ({
-        product: item.product.name,
+      reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
+        product: item.private_session_display_name ?? item.product?.name,
+        product_id: item.product_id ?? item.product?.id,
+        product_name: item.product?.name ?? null,
+        linked_product_id: item.linked_product_id ?? null,
+        linked_product_name: item.linked_product?.name ?? null,
+        private_session_config_id: item.private_session_config_id ?? null,
+        private_session_display_name: item.private_session_display_name ?? null,
+        private_session_config: item.private_session_config ? {
+          id: item.private_session_config.id,
+          pricing_type: item.private_session_config.pricing_type,
+          min_duration: item.private_session_config.min_duration ?? null,
+          max_duration: item.private_session_config.max_duration ?? null,
+          min_enrollment: item.private_session_config.min_enrollment,
+          max_enrollment: item.private_session_config.max_enrollment,
+        } : null,
         ticket_class: item.ticket_class.name,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,
@@ -3795,6 +4219,9 @@ export class BookingService {
         },
         reservation_items: {
           select: {
+            private_session_display_name: true,
+            linked_product_id: true,
+            private_session_config_id: true,
             quantity: true,
             is_deleted: true,
             schedule_id: true,
@@ -3818,7 +4245,10 @@ export class BookingService {
             product_id: true,
             product: {
               select: {
+                id: true,
                 name: true,
+                product_type: true,
+                sku: true,
                 description: true,
                 short_description: true,
                 images: {
@@ -3826,6 +4256,25 @@ export class BookingService {
                     imageUrl: true,
                   },
                 },
+              },
+            },
+            linked_product: {
+              select: {
+                id: true,
+                name: true,
+                product_type: true,
+                sku: true,
+              },
+            },
+            private_session_config: {
+              select: {
+                id: true,
+                pricing_type: true,
+                min_duration: true,
+                max_duration: true,
+                min_enrollment: true,
+                max_enrollment: true,
+                linked_product_id: true,
               },
             },
             ticket_class_id: true,
@@ -3870,10 +4319,23 @@ export class BookingService {
       expiry_time: existingReservation.expires_at,
       reservation_items: existingReservation.reservation_items.map(item => ({
         product_id: item.product_id,
+        product_name: item.product?.name ?? null,
         schedule_id: item.schedule_id,
-        name: item.product.name,
+        name: item.private_session_display_name ?? item.product.name,
         description: item.product.description,
         short_description: item.product.short_description,
+        linked_product_id: item.linked_product_id ?? null,
+        linked_product_name: item.linked_product?.name ?? null,
+        private_session_config_id: item.private_session_config_id ?? null,
+        private_session_display_name: item.private_session_display_name ?? null,
+        private_session_config: item.private_session_config ? {
+          id: item.private_session_config.id,
+          pricing_type: item.private_session_config.pricing_type,
+          min_duration: item.private_session_config.min_duration ?? null,
+          max_duration: item.private_session_config.max_duration ?? null,
+          min_enrollment: item.private_session_config.min_enrollment,
+          max_enrollment: item.private_session_config.max_enrollment,
+        } : null,
         ticket_class: {
           id: item.ticket_class_id,
           name: item.ticket_class.name,

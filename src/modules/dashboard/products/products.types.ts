@@ -3,7 +3,7 @@ export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
 export type CourseType = 'FIXED' | 'FLEXIBLE';
-export type PricingType = 'PER_MINUTE' | 'PER_HOUR' | 'PER_DAY' | 'FIXED';
+export type PricingType = 'PER_MINUTE' | 'PER_HOUR' | 'FIXED';
 // export type PriceChannel = 'POS' | 'KIOSK' | 'WEB' | 'APP';
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type AccessRuleType =
@@ -216,6 +216,8 @@ export interface PrivateSessionConfig {
   product_id?: number; // linked_product_id in the DB
   price_card_id: number;
   pricing_type: PricingType;
+  min_duration?: number | null; // hours (PER_HOUR), minutes (PER_MINUTE/FIXED)
+  max_duration?: number | null;
   min_enrollment: number;
   max_enrollment: number;
   is_active?: boolean;
