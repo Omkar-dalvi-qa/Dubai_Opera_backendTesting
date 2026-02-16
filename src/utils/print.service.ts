@@ -14,7 +14,6 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
 
   const reservationData = await getReservationPrintData(transaction_id);
 
-  // console.log("reservationData===>", JSON.stringify(reservationData, null, 2))
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items found');
@@ -164,8 +163,6 @@ export async function generatePrintElements(options: {
   }
 
   const reservationData = await getReservationPrintData(transaction_id);
-
-  console.log("reservationData===>", JSON.stringify(reservationData, null, 2))
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items found');
@@ -563,8 +560,6 @@ export async function getReservationPrintData(transaction_id: number) {
     throw new Error('Transaction not found');
   }
 
-  // console.log("reservationData===>", JSON.stringify(transaction, null, 2))
-
   const businessUnitId = transaction?.terminal?.business_unit_id || null;
   const currencyId = transaction?.terminal?.business_unit?.organization?.currency_id ?? null;
   const currencyCode = transaction?.terminal?.business_unit?.organization?.currency?.code ?? null;
@@ -637,7 +632,6 @@ export async function generateHTMLTemplate({
   const layoutName = layout.name ?? 'Print Layout';
   const fontFamily = layout.font_family ?? 'Courier Prime';
   const paperWidth = layout.paper_width ?? 80; // mm
-  console.log('elements', elements);
 
   /* ---------------- GROUP ELEMENTS BY ROW ---------------- */
 
@@ -774,7 +768,7 @@ export async function generateHTMLTemplate({
               <span style="width: 90px; text-align: right; flex-shrink: 0;">AMOUNT</span>
             </div>`;
 
-          return `<div style="width: 100%; max-width: 100%;" data-table-placeholder="reservation_items">${dashedLine}${header}${dashedLine}__TABLE_ROWS_PLACEHOLDER__${dashedLine}</div>`;
+          return `<div style="width: ${el.width}mm; max-width: 100%;" data-table-placeholder="reservation_items">${dashedLine}${header}${dashedLine}__TABLE_ROWS_PLACEHOLDER__${dashedLine}</div>`;
         }
         return '';
       }
