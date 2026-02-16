@@ -6,6 +6,7 @@ import {
   getAllAttributesQuerySchema,
   attributeIdParamsSchema,
   updateAttributeBodySchema,
+  deleteBulkAttributeQuerySchema,
 } from './attributes.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -49,6 +50,15 @@ router.put(
     body: updateAttributeBodySchema,
   }),
   attributeController.updateAttribute,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkAttributeQuerySchema,
+  }),
+  attributeController.deleteAttributeBulk,
 );
 
 router.delete(

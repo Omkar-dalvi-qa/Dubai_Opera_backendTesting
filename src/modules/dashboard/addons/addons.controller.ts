@@ -101,4 +101,28 @@ export class AddonController {
       next(error);
     }
   }
+
+  async deleteAddonBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await addonService.deleteAddonBulk(ids);
+      res.success(
+        result,
+        `Addon(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
 }

@@ -98,4 +98,28 @@ export class AttributeController {
       next(error);
     }
   }
+
+  async deleteAttributeBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await attributeService.deleteAttributeBulk(ids);
+      res.success(
+        result,
+        `Attribute(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
 }

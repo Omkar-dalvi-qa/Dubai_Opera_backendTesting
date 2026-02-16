@@ -106,4 +106,28 @@ export class CategoryController {
       next(error);
     }
   }
+
+  async deleteCategoryBulk(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const idsParam = req.query['ids'] as string;
+      const ids = idsParam
+        .split(',')
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!ids.length) {
+        throw new Error('Valid ids are required');
+      }
+      const result = await categoryService.deleteCategoryBulk(ids);
+      res.success(
+        result,
+        `Category(s) deleted successfully (${result.count} deleted)`,
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
 }

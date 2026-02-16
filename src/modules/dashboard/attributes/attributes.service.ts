@@ -323,4 +323,43 @@ export class AttributeService {
 
     return deletedAttribute;
   }
+
+  async deleteAttributeBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0, deletedIds: [] };
+    }
+
+    const existing = await prisma.attribute.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const deletedIds: number[] = [];
+    let count = 0;
+
+    for (const row of existing) {
+      const productAttributeCount = await prisma.product_attribute_value.count({
+        where: { attribute_id: row.id },
+      });
+      if (productAttributeCount > 0) {
+        continue;
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.attribute_value.deleteMany({
+          where: { attribute_id: row.id },
+        });
+        await tx.attribute.update({
+          where: { id: row.id },
+          data: { is_deleted: true, is_active: false },
+        });
+      });
+      deletedIds.push(row.id);
+      count += 1;
+    }
+
+    return { count, deletedIds };
+  }
 }
