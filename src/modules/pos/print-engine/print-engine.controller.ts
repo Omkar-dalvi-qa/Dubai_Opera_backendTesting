@@ -5,15 +5,15 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const printEngineService = new PrintEngineService();
 
 export class PrintEngineController {
-  async generatePrintHtml(
+  async generatePrintData(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
       const { format_type, transaction_id } = req.query;
-      const data = await printEngineService.generatePrintHtml({ format_type: String(format_type), transaction_id: Number(transaction_id) });
-      res.success(data, 'Print html fetched successfully');
+      const data = await printEngineService.generatePrintData({ format_type: String(format_type), transaction_id: Number(transaction_id) }, req.user);
+      res.success(data, 'Print data fetched successfully');
     } catch (error) {
       next(error);
     }
