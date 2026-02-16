@@ -6,6 +6,7 @@ import {
   getAllAddonsQuerySchema,
   addonIdParamsSchema,
   updateAddonBodySchema,
+  deleteBulkAddonQuerySchema,
 } from './addons.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -50,6 +51,15 @@ router.put(
     body: updateAddonBodySchema,
   }),
   addonController.updateAddon,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkAddonQuerySchema,
+  }),
+  addonController.deleteAddonBulk,
 );
 
 router.delete(

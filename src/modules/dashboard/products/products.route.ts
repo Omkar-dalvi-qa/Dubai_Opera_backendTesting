@@ -6,6 +6,7 @@ import {
   getAllProductsQuerySchema,
   productIdParamsSchema,
   updateProductBodySchema,
+  deleteBulkProductQuerySchema,
   // getAllTimeSlotRangesParamsSchema
 } from './products.validator';
 import { validateRequest } from '@/middleware/validateRequest';
@@ -77,6 +78,15 @@ router.put(
     body: updateProductBodySchema,
   }),
   productController.updateProduct,
+);
+
+router.delete(
+  '/',
+  verifyUserToken,
+  validateRequest({
+    query: deleteBulkProductQuerySchema,
+  }),
+  productController.deleteProductBulk,
 );
 
 router.delete(

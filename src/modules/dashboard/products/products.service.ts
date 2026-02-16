@@ -2272,6 +2272,45 @@ export class ProductService {
     };
   }
 
+  async deleteProductBulk(ids: number[], organization_id: number) {
+    if (!organization_id) {
+      throw new Error('Organization is not assigned to the user');
+    }
+    if (!ids.length) {
+      return { count: 0, deletedIds: [] };
+    }
+
+    const existing = await prisma.product.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+        organization_id,
+      },
+      select: { id: true },
+    });
+
+    const existingIds = existing.map((p) => p.id);
+    const deletedIds: number[] = [];
+    let count = 0;
+
+    for (const row of existing) {
+      const bundleCount = await prisma.bundle.count({
+        where: { child_product_id: row.id },
+      });
+      if (bundleCount > 0) {
+        continue;
+      }
+      await prisma.product.update({
+        where: { id: row.id },
+        data: { is_deleted: true, status: 'ARCHIVED' },
+      });
+      deletedIds.push(row.id);
+      count += 1;
+    }
+
+    return { count, deletedIds };
+  }
+
   async getAllTimeSlotRanges(
     business_unit_id: number,
     location_id: number | null,

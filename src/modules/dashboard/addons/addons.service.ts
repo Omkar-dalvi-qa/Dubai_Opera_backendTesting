@@ -480,4 +480,38 @@ export class AddonService {
         typeof deletedAddon.price === 'object' ? deletedAddon.price.toNumber() : deletedAddon.price,
     };
   }
+
+  async deleteAddonBulk(ids: number[]) {
+    if (!ids.length) {
+      return { count: 0, deletedIds: [] };
+    }
+
+    const existing = await prisma.addon.findMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    const deletedIds: number[] = [];
+    let count = 0;
+
+    for (const row of existing) {
+      const productAddonCount = await prisma.product_addon.count({
+        where: { addon_id: row.id },
+      });
+      if (productAddonCount > 0) {
+        continue;
+      }
+      await prisma.addon.update({
+        where: { id: row.id },
+        data: { is_deleted: true, is_active: false },
+      });
+      deletedIds.push(row.id);
+      count += 1;
+    }
+
+    return { count, deletedIds };
+  }
 }
