@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { PrintEngineController } from './print-engine.controller';
-import { getHtmlQuerySchema } from './print-engine.validator';
+import { getPrintDataQuerySchema } from './print-engine.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 
@@ -9,12 +9,12 @@ const printEngineController = new PrintEngineController();
 const router = Router();
 
 router.get(
-  '/html',
+  '/print-data',
   verifyUserToken,
   validateRequest({
-    query: getHtmlQuerySchema,
+    query: getPrintDataQuerySchema,
   }),
-  printEngineController.generatePrintHtml,
+  printEngineController.generatePrintData,
 );
 
 export default router;
