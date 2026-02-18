@@ -2289,7 +2289,7 @@ export class ProductService {
       select: { id: true },
     });
 
-    const existingIds = existing.map((p) => p.id);
+    // const existingIds = existing.map((p) => p.id);
     const deletedIds: number[] = [];
     let count = 0;
 

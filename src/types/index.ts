@@ -196,11 +196,7 @@ export interface CacheDependency {
 /**
  * Express middleware function type
  */
-export type MiddlewareFunction = (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => void;
+export type MiddlewareFunction = (req: Request, res: Response, next: NextFunction) => void;
 
 /**
  * Async middleware function type
@@ -438,7 +434,7 @@ export type Menu = {
     update: boolean;
     delete: boolean;
   };
-  // children?: Menu[];
+  children?: Menu[];
 };
 
 export type UserDataScope = {

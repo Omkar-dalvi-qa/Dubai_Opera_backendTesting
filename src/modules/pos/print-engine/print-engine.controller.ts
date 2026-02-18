@@ -12,7 +12,11 @@ export class PrintEngineController {
   ): Promise<void> {
     try {
       const { format_type, transaction_id } = req.query;
-      const data = await printEngineService.generatePrintData({ format_type: String(format_type), transaction_id: Number(transaction_id) }, req.user);
+      const data = await printEngineService.generatePrintData(
+        { format_type: String(format_type), transaction_id: Number(transaction_id) },
+        req.user,
+      );
+
       res.success(data, 'Print data fetched successfully');
     } catch (error) {
       next(error);
