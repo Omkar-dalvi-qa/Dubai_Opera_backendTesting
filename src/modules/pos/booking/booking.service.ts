@@ -3929,7 +3929,7 @@ export class BookingService {
         quantity: item.quantity,
         unit_price: item.unit_price,
         total_price: item.total_price,
-        selected_addons: item.reservationItemAddons.map(addon => ({
+        selected_addons: item.reservationItemAddons.map((addon: any) => ({
           id: addon.addon.id,
           name: addon.addon.name,
           price: Number(addon.addon.price),

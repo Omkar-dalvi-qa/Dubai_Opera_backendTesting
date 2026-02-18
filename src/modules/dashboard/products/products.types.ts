@@ -222,6 +222,9 @@ export interface PrivateSessionConfig {
   min_enrollment: number;
   max_enrollment: number;
   is_active?: boolean;
+  instructor_id?: number | null;
+  attribute_id?: number | null;
+  min_duration_unit?: 'HOURS' | 'MINUTES' | null;
 }
 
 export interface GetAllTimeSlotRangesParams {
