@@ -24,45 +24,30 @@ export class ProductService {
       throw new Error('Sub location not found');
     }
 
-    const formatted = moment(date).format('YYYY-MM-DD');
+    const formattedDate = moment(date).format('YYYY-MM-DD');
 
     const schedules = await prisma.$queryRaw<
       {
         product_id: number;
-        business_unit_id: number | null;
-        location_id: number | null;
-        sub_location_id: number | null;
-        pdc_business_unit_id: number | null;
-        pdc_location_id: number | null;
-        pdc_sub_location_id: number | null;
       }[]
     >`
       SELECT DISTINCT
-        p.id AS product_id,
-        p.business_unit_id,
-        p.location_id,
-        p.sub_location_id,
-        pdc.business_unit_id  AS pdc_business_unit_id,
-        pdc.location_id       AS pdc_location_id,
-        pdc.sub_location_id   AS pdc_sub_location_id
+        p.id AS product_id
       FROM product p
       LEFT JOIN schedule s
         ON s.product_id = p.id AND s.is_active = true
-      LEFT JOIN product_distribution_channel pdc
-        ON pdc.product_id = p.id
       WHERE
         p.is_deleted = false
         AND (
           p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-          OR (s.id IS NOT NULL AND s.date >= ${formatted}::date)
+          OR (s.id IS NOT NULL AND s.date >= ${formattedDate}::date)
         )
     `;
 
-    // AND s.date >= ${formatted}::date
-
-    // AND s.business_unit_id = ${business_unit_id}
-
-    const productIds = Array.from(schedules).map(s => Number(s.product_id));
+    const productIds = schedules.map(s => Number(s.product_id));
+    if (!productIds.length) {
+      return [];
+    }
 
     const products = await prisma.product.findMany({
       where: {
@@ -154,6 +139,10 @@ export class ProductService {
       },
     });
 
+    if (!products.length) {
+      return [];
+    }
+
     const buIds = new Set<number>();
     const locIds = new Set<number>();
     const subLocIds = new Set<number>();
@@ -164,98 +153,113 @@ export class ProductService {
       if (p.sub_location_id) subLocIds.add(p.sub_location_id);
     }
 
-    const locations = await prisma.location.findMany({
-      where: {
-        id: { in: Array.from(locIds) },
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        id: true,
-        country: {
-          select: {
-            currency: {
-              select: {
-                id: true,
-                name: true,
-                code: true,
-                symbol: true,
+    const buIdList = Array.from(buIds);
+    const locIdList = Array.from(locIds);
+    const subLocIdList = Array.from(subLocIds);
+
+    const venueCapacityOrFilters = [
+      ...(subLocIdList.length
+        ? [
+            {
+              venue_type: 'SUB_LOCATION' as const,
+              sub_location_id: { in: subLocIdList },
+            },
+          ]
+        : []),
+      ...(locIdList.length
+        ? [
+            {
+              venue_type: 'LOCATION' as const,
+              location_id: { in: locIdList },
+            },
+          ]
+        : []),
+      ...(buIdList.length
+        ? [
+            {
+              venue_type: 'BUSINESS_UNIT' as const,
+              business_unit_id: { in: buIdList },
+            },
+          ]
+        : []),
+    ];
+
+    const [locations, businessUnits, venueCapacities] = await Promise.all([
+      locIdList.length
+        ? prisma.location.findMany({
+            where: {
+              id: { in: locIdList },
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              id: true,
+              country: {
+                select: {
+                  currency: {
+                    select: {
+                      id: true,
+                      name: true,
+                      code: true,
+                      symbol: true,
+                    },
+                  },
+                },
               },
             },
-          },
-        },
-        business_unit_id: true,
-      },
-    });
-
-    const businessUnits = await prisma.business_unit.findMany({
-      where: {
-        id: { in: Array.from(buIds) },
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        id: true,
-        country: {
-          select: {
-            currency: {
-              select: {
-                id: true,
-                name: true,
-                code: true,
-                symbol: true,
+          })
+        : Promise.resolve([]),
+      buIdList.length
+        ? prisma.business_unit.findMany({
+            where: {
+              id: { in: buIdList },
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              id: true,
+              country: {
+                select: {
+                  currency: {
+                    select: {
+                      id: true,
+                      name: true,
+                      code: true,
+                      symbol: true,
+                    },
+                  },
+                },
               },
             },
-          },
-        },
-      },
-    });
+          })
+        : Promise.resolve([]),
+      venueCapacityOrFilters.length
+        ? prisma.venue_capacity.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+              OR: venueCapacityOrFilters as any,
+            },
+            select: {
+              venue_type: true,
+              business_unit_id: true,
+              location_id: true,
+              sub_location_id: true,
+              ticket_class_id: true,
+              sort_order: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
-    const currencyMap = new Map<number, any>();
+    const locationCurrencyMap = new Map<number, any>();
+    const businessUnitCurrencyMap = new Map<number, any>();
     for (const l of locations) {
-      currencyMap.set(l.id, l.country?.currency ?? null);
+      locationCurrencyMap.set(l.id, l.country?.currency ?? null);
     }
     for (const b of businessUnits) {
-      currencyMap.set(b.id, b.country?.currency ?? null);
+      businessUnitCurrencyMap.set(b.id, b.country?.currency ?? null);
     }
-
-    // --------------------------------------------------
-    //  Ticket class sort orders from venue capacities
-    // --------------------------------------------------
-    const venueCapacities = await prisma.venue_capacity.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        OR: [
-          subLocIds.size
-            ? {
-              venue_type: 'SUB_LOCATION',
-              sub_location_id: { in: Array.from(subLocIds) },
-            }
-            : null,
-          locIds.size
-            ? {
-              venue_type: 'LOCATION',
-              location_id: { in: Array.from(locIds) },
-            }
-            : null,
-          buIds.size
-            ? {
-              venue_type: 'BUSINESS_UNIT',
-              business_unit_id: { in: Array.from(buIds) },
-            }
-            : null,
-        ].filter(Boolean) as any,
-      },
-      select: {
-        venue_type: true,
-        business_unit_id: true,
-        location_id: true,
-        sub_location_id: true,
-        ticket_class_id: true,
-        sort_order: true,
-      },
-    });
 
     type VenueKey = string;
     const capacitySortMap = new Map<VenueKey, Map<number, number>>();
@@ -281,7 +285,28 @@ export class ProductService {
       capacitySortMap.get(key)!.set(vc.ticket_class_id, vc.sort_order ?? 0);
     }
 
-    let productList: any[] = [];
+    const result: Array<{
+      product_id: number;
+      name: string;
+      description: string | null;
+      short_description: string | null;
+      category: { id: number | null; name: string | null };
+      images: string[];
+      currency: any;
+      product_type?: string;
+      private_sessions?: boolean;
+      course_data?: {
+        format?: string | null;
+        start_date?: Date | null;
+        end_date?: Date | null;
+        total_days?: number | null;
+        days_of_week?: string[] | number[] | null;
+        course_type?: string | null;
+        registration_start?: Date | null;
+        registration_end?: Date | null;
+      };
+      tickets: any[];
+    }> = [];
 
     for (const product of products) {
       const {
@@ -300,8 +325,8 @@ export class ProductService {
       }
 
       const currency =
-        (location_id ? currencyMap.get(location_id) : null) ??
-        currencyMap.get(business_unit_id) ??
+        (location_id ? locationCurrencyMap.get(location_id) : null) ??
+        businessUnitCurrencyMap.get(business_unit_id) ??
         null;
 
       const images = product.images?.map(i => i.imageUrl) ?? [];
@@ -313,11 +338,12 @@ export class ProductService {
           image_url: a.addon.image_url,
         })) ?? [];
 
-      const hasTimeSlots = product.productTimeSlots?.length && product.productTimeSlots?.length > 0;
+      const hasTimeSlots = Boolean(product.productTimeSlots?.length);
 
       const priceCardClasses = product.base_price_card?.priceCardClasses;
       if (!priceCardClasses?.length) continue;
 
+      const tickets: any[] = [];
       for (const pc of priceCardClasses) {
         const ticketClass = pc.ticket_class;
         const ticketTypes = pc.priceCardTicketTypes;
@@ -339,16 +365,8 @@ export class ProductService {
         }
 
         for (const tt of ticketTypes) {
-          productList.push({
-            date: (date as Date).toISOString().split('T')[0],
-            category: {
-              id: product.category?.id,
-              name: product.category?.name,
-            },
-            product_id: id,
-            name,
-            description: description ?? null,
-            short_description: short_description ?? null,
+          tickets.push({
+            date: formattedDate,
             ticket_class: {
               id: ticketClass.id,
               name: ticketClass.name,
@@ -360,89 +378,51 @@ export class ProductService {
             },
             price: tt.price,
             addons,
-            images,
-            currency,
             has_time_slots: hasTimeSlots,
-            product_type: product.product_type,
-            private_sessions: product.private_sessions ?? false,
-            course_data: {
-              format: product.format,
-              start_date: product.start_date,
-              end_date: product.end_date,
-              total_days: product.total_days,
-              days_of_week: product.days_of_week,
-              course_type: product.course_type,
-              registration_start: product.registration_start,
-              registration_end: product.registration_end,
-            },
           });
         }
       }
-    }
 
-    // Sort by product, then ticket class sort_order, then ticket_type
-    productList.sort((a, b) => {
-      if (a.product_id !== b.product_id) return a.product_id - b.product_id;
-      const aOrder = a.ticket_class.sort_order ?? 0;
-      const bOrder = b.ticket_class.sort_order ?? 0;
-      if (aOrder !== bOrder) return aOrder - bOrder;
-      if (a.ticket_class.id !== b.ticket_class.id) return a.ticket_class.id - b.ticket_class.id;
-      return a.ticket_type.id - b.ticket_type.id;
-    });
+      if (!tickets.length) continue;
 
-    // Group products by product_id
-    const productMap = new Map<
-      number,
-      {
-        product_id: number;
-        name: string;
-        description: string | null;
-        short_description: string | null;
-        category: { id: number | null; name: string | null };
-        images: string[];
-        currency: any;
-        product_type?: string;
-        private_sessions?: boolean;
-        course_data?: {
-          format?: string | null;
-          start_date?: Date | null;
-          end_date?: Date | null;
-          total_days?: number | null;
-          days_of_week?: number[] | null;
-          course_type?: string | null;
-        };
-        tickets: any[];
-      }
-    >();
+      tickets.sort((a, b) => {
+        const aOrder = a.ticket_class.sort_order ?? 0;
+        const bOrder = b.ticket_class.sort_order ?? 0;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        if (a.ticket_class.id !== b.ticket_class.id) {
+          return a.ticket_class.id - b.ticket_class.id;
+        }
+        return a.ticket_type.id - b.ticket_type.id;
+      });
 
-    for (const item of productList) {
-      if (!productMap.has(item.product_id)) {
-        productMap.set(item.product_id, {
-          product_id: item.product_id,
-          name: item.name,
-          description: item.description,
-          short_description: item.short_description,
-          category: item.category,
-          images: item.images,
-          currency: item.currency,
-          product_type: item.product_type,
-          private_sessions: item.private_sessions,
-          course_data: item.course_data,
-          tickets: [],
-        });
-      }
-      const product = productMap.get(item.product_id)!;
-      product.tickets.push({
-        ticket_class: item.ticket_class,
-        ticket_type: item.ticket_type,
-        price: item.price,
-        addons: item.addons,
-        has_time_slots: item.has_time_slots,
-        date: item.date,
+      result.push({
+        product_id: id,
+        name,
+        description: description ?? null,
+        short_description: short_description ?? null,
+        category: {
+          id: product.category?.id ?? null,
+          name: product.category?.name ?? null,
+        },
+        images,
+        currency,
+        product_type: product.product_type,
+        private_sessions: product.private_sessions ?? false,
+        course_data: {
+          format: product.format,
+          start_date: product.start_date,
+          end_date: product.end_date,
+          total_days: product.total_days,
+          days_of_week: product.days_of_week,
+          course_type: product.course_type,
+          registration_start: product.registration_start,
+          registration_end: product.registration_end,
+        },
+        tickets,
       });
     }
 
-    // Convert map to array
-    return Array.from(productMap.values());
+    result.sort((a, b) => a.product_id - b.product_id);
+    return result;
   }
 }

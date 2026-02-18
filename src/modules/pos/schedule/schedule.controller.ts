@@ -31,11 +31,27 @@ export class ScheduleController {
   ): Promise<void> {
     try {
       const { product_id, class_id, type_id, date } = req.query;
+
+      const productId = Number(product_id);
+      const classId = Number(class_id);
+      const typeId = Number(type_id);
+      const dateValue = String(date ?? '');
+      const parsedDateMs = Date.parse(dateValue);
+
+      if (
+        !Number.isFinite(productId) ||
+        !Number.isFinite(classId) ||
+        !Number.isFinite(typeId) ||
+        Number.isNaN(parsedDateMs)
+      ) {
+        throw new Error('Invalid query params: product_id, class_id, type_id, date');
+      }
+
       const result = await scheduleService.getProductTimeSlots(
-        Number(product_id),
-        Number(class_id),
-        Number(type_id),
-        new Date(date as string),
+        productId,
+        classId,
+        typeId,
+        new Date(parsedDateMs),
       );
       res.success(result, 'Product time slots fetched successfully');
     } catch (error) {
