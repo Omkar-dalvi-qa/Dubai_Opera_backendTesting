@@ -99,8 +99,6 @@ export class MenusService {
           },
         });
 
-        // console.log('roleMenuAccess ====>', roleMenuAccess);
-
         // Process children menus if they exist
         if (menu.children && menu.children.length > 0) {
           for (const childMenu of menu.children) {

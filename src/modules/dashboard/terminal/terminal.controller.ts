@@ -2,9 +2,9 @@ import { NextFunction, Response } from 'express';
 import { TerminalService } from './terminal.service';
 import {
   UpdateTerminalPayload,
-  CreateTerminalPayload,
-  CreateTerminalDevicePayload,
-  UpdateTerminalDevicePayload,
+  // CreateTerminalPayload,
+  // CreateTerminalDevicePayload,
+  // UpdateTerminalDevicePayload,
 } from './terminal.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 

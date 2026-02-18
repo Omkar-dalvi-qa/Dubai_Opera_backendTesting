@@ -17,7 +17,6 @@ export class DeviceService {
       query,
       searchFields: [
         { field: 'name' },
-        { field: 'device_code' },
         { field: 'manufacturer' },
         { field: 'model' },
       ],

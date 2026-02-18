@@ -1335,8 +1335,6 @@ export class BookingService {
                 tax_name: tax.tax_type.name,
               }));
 
-              console.log('businessUnitTaxes', taxes);
-
               taxesArr = taxes;
 
               break;

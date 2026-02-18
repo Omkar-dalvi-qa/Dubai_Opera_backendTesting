@@ -122,13 +122,13 @@ export const updateTerminalBodySchema = Joi.object({
     'any.only': 'terminal_type must be one of: POS, KIOSK',
   }),
   device_os: Joi.string()
-    .valid('android', 'windows', 'ios', 'linux')
+    .valid('android', 'windows', 'ios', 'linux', 'macos', 'web')
     .empty('')
     .required()
     .messages({
       'string.base': 'device_os must be a string',
       'any.required': 'device_os is required',
-      'any.only': 'device_os must be one of: android, windows, ios, linux',
+      'any.only': 'device_os must be one of: android, windows, ios, linux, macos, web',
     }),
   ip_address: Joi.string().ip().optional().allow('', null).messages({
     'string.base': 'ip_address must be a string',
