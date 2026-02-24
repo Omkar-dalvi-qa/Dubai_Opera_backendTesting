@@ -36,6 +36,7 @@ export class CountryService {
           id: true,
           name: true,
           code: true,
+          iso_code: true,
         }
       : undefined;
 
