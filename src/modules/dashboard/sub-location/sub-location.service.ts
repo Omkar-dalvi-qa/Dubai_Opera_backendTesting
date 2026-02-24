@@ -310,11 +310,11 @@ export class SubLocationService {
 
     // Validate capacity fields
     if (capacity_type === undefined || cumulative_capacity === undefined) {
-      throw new Error('capacity_type and cumulative_capacity are required');
+      throw new Error('Capacity Type and Cumulative Capacity are required');
     }
 
     if (cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative Capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -337,12 +337,12 @@ export class SubLocationService {
         is_active: boolean;
       }>) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid Ticket Class_id ${classItem.ticket_class_id} provided`);
         }
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
           throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when capacity_type is FIXED`,
           );
         }
 
@@ -351,7 +351,7 @@ export class SubLocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
           throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
           );
         }
       }
@@ -451,7 +451,7 @@ export class SubLocationService {
         : existingSubLocation.cumulative_capacity;
 
     if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative Capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -475,7 +475,7 @@ export class SubLocationService {
           classItem.ticket_class_id &&
           !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)
         ) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid Ticket Class Id ${classItem.ticket_class_id} provided`);
         }
 
         if (
@@ -484,7 +484,7 @@ export class SubLocationService {
           classItem.fixed_capacity === undefined
         ) {
           throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity Type is FIXED`,
           );
         }
 
@@ -493,7 +493,7 @@ export class SubLocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
           throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
           );
         }
       }

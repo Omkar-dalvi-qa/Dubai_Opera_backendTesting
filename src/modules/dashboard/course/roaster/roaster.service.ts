@@ -292,7 +292,7 @@ export class RoasterService {
 
     // Common validation
     if (!business_unit_id || !instructor_id || !scheduleType) {
-      throw new Error('business_unit_id, instructor_id, and schedule_type are required');
+      throw new Error('Business unit id, Instructor id, and Schedule Type are required');
     }
 
     if (!cells || cells.length === 0) {
@@ -350,7 +350,7 @@ export class RoasterService {
     if (scheduleType === 'ROLE') {
       // Validate ROLE specific fields
       if (!payload.role_id) {
-        throw new Error('role_id is required for ROLE schedules');
+        throw new Error('Role id is required for ROLE schedules');
       }
 
       // Validate role
@@ -398,7 +398,7 @@ export class RoasterService {
     } else if (scheduleType === 'PRIVATE_SESSION') {
       // Validate PRIVATE_SESSION specific fields
       if (!payload.course_id || !payload.customer_name) {
-        throw new Error('course_id and customer_name are required for PRIVATE_SESSION schedules');
+        throw new Error('Course id and Customer name are required for PRIVATE SESSION schedules');
       }
 
       // Validate course
@@ -443,7 +443,7 @@ export class RoasterService {
         };
       });
     } else {
-      throw new Error(`Unsupported schedule_type: ${scheduleType}. Only ROLE and PRIVATE_SESSION are supported`);
+      throw new Error(`Unsupported schedule type: ${scheduleType}. Only ROLE and PRIVATE SESSION are supported`);
     }
 
     const result = await prisma.course_schedule.createMany({
@@ -467,11 +467,11 @@ export class RoasterService {
 
     // Validation (old_instructor_id can be 0 for unassigned)
     if (!business_unit_id || !old_date || !old_time_slot_id || old_instructor_id == null || old_instructor_id === undefined || !scheduleType) {
-      throw new Error('business_unit_id, old_date, old_time_slot_id, old_instructor_id, and schedule_type are required');
+      throw new Error('Business unit id, Old date, Old time slot id, Old Instructor id, and Schedule type are required');
     }
 
     if (!new_time_slot_id || !new_instructor_id || !new_date) {
-      throw new Error('new_time_slot_id, new_instructor_id, and new_date are required');
+      throw new Error('New time slot id, New Instructor id, and New Date are required');
     }
 
     // Validate business unit

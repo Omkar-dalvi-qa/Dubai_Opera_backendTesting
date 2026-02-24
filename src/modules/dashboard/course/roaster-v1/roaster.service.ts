@@ -167,7 +167,7 @@ export class RoasterService {
 
     if (scheduleType === 'ROLE') {
       if (instructor_role_id == null || instructor_role_id === undefined) {
-        throw new Error('instructor_role_id is required for ROLE schedules');
+        throw new Error('Instructor role id is required for ROLE schedules');
       }
       const role = await prisma.business_unit_instructor_roles.findFirst({
         where: {
@@ -185,7 +185,7 @@ export class RoasterService {
 
     if (scheduleType === 'PRIVATE_SESSION') {
       if (!customer_name?.trim()) {
-        throw new Error('customer_name is required for PRIVATE_SESSION schedules');
+        throw new Error('Customer name is required for PRIVATE SESSION schedules');
       }
       if (course_id != null) {
         const course = await prisma.product.findFirst({

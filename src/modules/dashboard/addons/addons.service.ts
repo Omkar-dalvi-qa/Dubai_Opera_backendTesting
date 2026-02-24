@@ -254,7 +254,7 @@ export class AddonService {
 
     // Validate date range
     if (valid_from && valid_to && new Date(valid_from) > new Date(valid_to)) {
-      throw new Error('valid_to must be after valid_from');
+      throw new Error('Valid To must be after Valid From');
     }
 
     // Validate availability time ranges
@@ -263,7 +263,7 @@ export class AddonService {
         const startDateTime = convertTimeStringToDateTime(avail.start_time);
         const endDateTime = convertTimeStringToDateTime(avail.end_time);
         if (startDateTime >= endDateTime) {
-          throw new Error('end_time must be after start_time for all availability entries');
+          throw new Error('End Time must be after Start Time for all availability entries');
         }
       }
     }
@@ -370,15 +370,15 @@ export class AddonService {
       const validFrom = updateData.valid_from || existingAddon.valid_from;
       const validTo = updateData.valid_to || existingAddon.valid_to;
       if (validFrom && validTo && new Date(validFrom) > new Date(validTo)) {
-        throw new Error('valid_to must be after valid_from');
+        throw new Error('Valid To must be after Valid From');
       }
     } else if (updateData.valid_from !== undefined && existingAddon.valid_to) {
       if (new Date(updateData.valid_from) > new Date(existingAddon.valid_to)) {
-        throw new Error('valid_to must be after valid_from');
+        throw new Error('Valid To must be after Valid From');
       }
     } else if (updateData.valid_to !== undefined && existingAddon.valid_from) {
       if (new Date(existingAddon.valid_from) > new Date(updateData.valid_to)) {
-        throw new Error('valid_to must be after valid_from');
+        throw new Error('Valid To must be after Valid From');
       }
     }
 
@@ -390,7 +390,7 @@ export class AddonService {
           const startDateTime = convertTimeStringToDateTime(avail.start_time);
           const endDateTime = convertTimeStringToDateTime(avail.end_time);
           if (startDateTime >= endDateTime) {
-            throw new Error('end_time must be after start_time for all availability entries');
+            throw new Error('End Time must be after Start Time for all availability entries');
           }
         }
       }

@@ -97,6 +97,12 @@ export class LocationService {
                   name: true,
                 },
               },
+              business_unit: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
               timezone: {
                 select: {
                   id: true,
@@ -186,6 +192,13 @@ export class LocationService {
           sortable: false,
         },
         {
+          key: 'business_unit',
+          title: 'Business Unit',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
           key: 'country',
           title: 'Country',
           type: 'text',
@@ -226,7 +239,9 @@ export class LocationService {
         : locations.map((loc: any) => ({
             ...loc,
             city: loc.city?.name || null,
+            business_unit: loc.business_unit?.name || null,
             country: loc.country?.name || null,
+            
             timezone: loc.timezone ? `${loc.timezone.name}${loc.timezone.abbreviation ? ` (${loc.timezone.abbreviation})` : ''}` : null,
           })),
     };
@@ -350,11 +365,11 @@ export class LocationService {
 
     // Validate capacity fields
     if (capacity_type === undefined || cumulative_capacity === undefined) {
-      throw new Error('capacity_type and cumulative_capacity are required');
+      throw new Error('Capacity Type and Cumulative Capacity are required');
     }
 
     if (cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative Capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -378,7 +393,7 @@ export class LocationService {
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
           throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity type is FIXED`,
           );
         }
 
@@ -387,7 +402,7 @@ export class LocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
           throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
           );
         }
       }
@@ -507,7 +522,7 @@ export class LocationService {
       cumulative_capacity !== undefined ? cumulative_capacity : existingLocation.cumulative_capacity;
 
     if (cumulative_capacity !== undefined && cumulative_capacity < 0) {
-      throw new Error('cumulative_capacity must be a non-negative number');
+      throw new Error('Cumulative Capacity must be a non-negative number');
     }
 
     // Validate ticket classes if provided
@@ -528,7 +543,7 @@ export class LocationService {
 
       for (const classItem of classes) {
         if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid Ticket Class Id ${classItem.ticket_class_id} provided`);
         }
 
         if (
@@ -537,7 +552,7 @@ export class LocationService {
           classItem.fixed_capacity === undefined
         ) {
           throw new Error(
-            `fixed_capacity is required for ticket_class_id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity type is FIXED`,
           );
         }
 
@@ -546,7 +561,7 @@ export class LocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
           throw new Error(
-            `fixed_capacity for ticket_class_id ${classItem.ticket_class_id} must be between 0 and cumulative_capacity`,
+            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
           );
         }
       }
