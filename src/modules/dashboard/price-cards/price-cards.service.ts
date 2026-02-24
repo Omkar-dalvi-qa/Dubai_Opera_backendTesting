@@ -209,9 +209,18 @@ export class PriceCardService {
       },
       include: {
         business_unit: {
-          select: {
-            id: true,
-            name: true,
+          include: {
+            country: {
+              include: {
+                currency: {
+                  select: {
+                    id: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
           },
         },
         priceCardClasses: {
@@ -241,6 +250,11 @@ export class PriceCardService {
       throw new Error('Price card not found');
     }
 
+    const bu = priceCardData.business_unit as any;
+    const currency = bu?.country?.currency
+      ? { id: bu.country.currency.id, code: bu.country.currency.code, symbol: bu.country.currency.symbol }
+      : null;
+
     const transformedPriceCard = {
       id: priceCardData.id,
       name: priceCardData.name,
@@ -251,6 +265,7 @@ export class PriceCardService {
         id: priceCardData.business_unit.id,
         name: priceCardData.business_unit.name,
       } : null,
+      currency,
       is_active: priceCardData.is_active,
       created_at: priceCardData.created_at,
       updated_at: priceCardData.updated_at,

@@ -213,6 +213,17 @@ export class BusinessUnitService {
     const businessUnitData = await prisma.business_unit.findFirst({
       where: { id: id, is_deleted: false },
       include: {
+        country: {
+          include: {
+            currency: {
+              select: {
+                id: true,
+                code: true,
+                symbol: true,
+              },
+            },
+          },
+        },
         business_unit_tax_types: {
           select: {
             tax_type_id: true,
@@ -267,11 +278,17 @@ export class BusinessUnitService {
       business_unit_role_mapper,
       venueCapacities,
       businessUnitInstructorRoles,
+      country,
       ...businessUnitDataWithoutRelations
     } = businessUnitData;
 
+    const currency = (country as any)?.currency
+      ? { id: (country as any).currency.id, code: (country as any).currency.code, symbol: (country as any).currency.symbol }
+      : null;
+
     businessUnit = {
       ...businessUnitDataWithoutRelations,
+      currency,
       opening_hours: businessUnitDataWithoutRelations.opening_hours,
       closing_hours: businessUnitDataWithoutRelations.closing_hours,
       roles: business_unit_role_mapper.map(r => r.role.id),
