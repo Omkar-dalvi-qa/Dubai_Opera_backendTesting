@@ -76,7 +76,7 @@ export class TicketClassService {
         filterBy: [
           {
             key: 'is_active',
-            label: 'Active',
+            label: 'Status',
             type: 'boolean',
             options: [
               {

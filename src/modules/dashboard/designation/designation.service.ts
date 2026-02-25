@@ -75,7 +75,7 @@ export class DesignationService {
         filterBy: [
           {
             key: 'is_active',
-            label: 'Active',
+            label: 'Status',
             type: 'boolean',
             options: [
               {

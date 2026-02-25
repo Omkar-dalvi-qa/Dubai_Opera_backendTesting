@@ -227,7 +227,7 @@ export class TimeSlotRangeService {
         filterBy: [
           {
             key: 'is_active',
-            label: 'Active',
+            label: 'Status',
             type: 'boolean',
             options: [
               {

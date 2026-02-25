@@ -250,7 +250,7 @@ export class PricingRuleService {
         filterBy: [
           {
             key: 'is_active',
-            label: 'Active',
+            label: 'Status',
             type: 'boolean',
             options: [
               { label: 'Active', value: true },

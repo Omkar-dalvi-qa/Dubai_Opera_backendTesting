@@ -75,7 +75,7 @@ export class EmploymentTypeService {
         filterBy: [
           {
             key: 'is_active',
-            label: 'Active',
+            label: 'Status',
             type: 'boolean',
             options: [
               {
