@@ -36,7 +36,7 @@ export class ScheduleTemplateController {
       const result = await scheduleTemplateService.getByBusinessUnitMonthYear(business_unit_id, month, year, instructorIds, courseIds);
       res.success(result, 'Schedule templates retrieved successfully');
     } catch (error: any) {
-      if (error?.message === 'Business unit not found') {
+      if (error?.message === 'Business unit was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
@@ -61,14 +61,14 @@ export class ScheduleTemplateController {
       const result = await scheduleTemplateService.createScheduleTemplate(payload);
       res.success(result, 'Schedule template created successfully');
     } catch (error: any) {
-      if (error?.message === 'Business unit not found') {
+      if (error?.message === 'Business unit was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
       if (
-        error?.message?.startsWith('Instructors not found') ||
-        error?.message === 'Instructor role not found or not active' ||
-        error?.message === 'instructor_role_id is required for ROLE'
+        error?.message === 'One or more instructors were not found or are not active' ||
+        error?.message === 'Instructor role was not found or is not active' ||
+        error?.message === 'Instructor role ID is required when schedule type is ROLE'
       ) {
         res.status(400).json({ success: false, message: error.message });
         return;
@@ -90,13 +90,13 @@ export class ScheduleTemplateController {
       const result = await scheduleTemplateService.moveBlock(payload);
       res.success(result, 'Template block moved successfully');
     } catch (error: any) {
-      if (error?.message === 'Template not found') {
+      if (error?.message === 'Template was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
       if (
-        error?.message === 'Instructor not found or not active for this business unit' ||
-        error?.message === 'Move would overlap with an existing block for this instructor'
+        error?.message === 'Instructor was not found or is not active for this business unit' ||
+        error?.message === 'This move would overlap with an existing block for this instructor'
       ) {
         res.status(400).json({ success: false, message: error.message });
         return;
@@ -111,7 +111,7 @@ export class ScheduleTemplateController {
       await scheduleTemplateService.deleteTemplate(id);
       res.success(undefined, 'Template deleted successfully');
     } catch (error: any) {
-      if (error?.message === 'Template not found') {
+      if (error?.message === 'Template was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }

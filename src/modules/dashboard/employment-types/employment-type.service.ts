@@ -139,7 +139,7 @@ export class EmploymentTypeService {
     });
 
     if (!employmentTypeData) {
-      throw new Error('Employment type not found');
+      throw new Error('Employment type was not found');
     }
 
     const employmentType = {
@@ -167,7 +167,7 @@ export class EmploymentTypeService {
     });
 
     if (existingEmploymentType) {
-      throw new Error('Employment type with the same name already exists in this organization');
+      throw new Error('An employment type with this name already exists in this organization');
     }
 
     const newEmploymentType = await prisma.employment_type.create({
@@ -195,7 +195,7 @@ export class EmploymentTypeService {
     });
 
     if (!existingEmploymentType) {
-      throw new Error('Employment type not found');
+      throw new Error('Employment type was not found');
     }
 
     // Check for duplicate name in the same organization
@@ -210,7 +210,7 @@ export class EmploymentTypeService {
       });
 
       if (duplicateEmploymentType) {
-        throw new Error('Employment type with the same name already exists in this organization');
+        throw new Error('An employment type with this name already exists in this organization');
       }
     }
 
@@ -244,7 +244,7 @@ export class EmploymentTypeService {
     });
 
     if (!existingEmploymentType) {
-      throw new Error('Employment type not found');
+      throw new Error('Employment type was not found');
     }
 
     const deletedEmploymentType = await prisma.employment_type.update({

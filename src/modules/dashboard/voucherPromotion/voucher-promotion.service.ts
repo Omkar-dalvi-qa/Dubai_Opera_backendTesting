@@ -300,7 +300,7 @@ export class VoucherPromotionService {
     });
 
     if (!voucher) {
-      throw new Error('Voucher promotion not found');
+      throw new Error('Voucher promotion was not found');
     }
 
     // Get value settings (first record)
@@ -442,19 +442,19 @@ export class VoucherPromotionService {
     });
 
     if (existingVoucher) {
-      throw new Error('Voucher code already exists');
+      throw new Error('A voucher with this code already exists');
     }
 
     // Validate bank offers when voucher_type is BANK_OFFER
     if (voucher_type === 'BANK_OFFER') {
       if (!bank_offers || bank_offers.length === 0) {
-        throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+        throw new Error('Bank offers are required when voucher type is BANK_OFFER');
       }
 
       // Validate each bank offer has required bank_id
       for (const offer of bank_offers) {
         if (!offer.bank_id) {
-          throw new Error('bank_id is required for each bank offer');
+          throw new Error('A bank is required for each bank offer');
         }
 
         // Validate bank exists
@@ -466,7 +466,7 @@ export class VoucherPromotionService {
         });
 
         if (!bank) {
-          throw new Error(`Bank with id ${offer.bank_id} not found`);
+          throw new Error('Bank was not found');
         }
 
         // Validate card networks if provided
@@ -479,9 +479,7 @@ export class VoucherPromotionService {
           });
 
           if (bankCardNetworks.length !== offer.card_networks.length) {
-            throw new Error(
-              `One or more card networks are not associated with bank ${offer.bank_id}`,
-            );
+            throw new Error('One or more card networks are not associated with this bank');
           }
         }
 
@@ -496,14 +494,14 @@ export class VoucherPromotionService {
           });
 
           if (binRanges.length !== offer.bin_range_ids.length) {
-            throw new Error(`One or more BIN ranges are not associated with bank ${offer.bank_id}`);
+            throw new Error('One or more BIN ranges are not associated with this bank');
           }
         }
       }
     } else {
       // If voucher_type is not BANK_OFFER, bank_offers should not be provided
       if (bank_offers && bank_offers.length > 0) {
-        throw new Error('bank_offers can only be provided when voucher_type is BANK_OFFER');
+        throw new Error('Bank offers can only be provided when voucher type is BANK_OFFER');
       }
     }
 
@@ -522,7 +520,7 @@ export class VoucherPromotionService {
       });
 
       if (!ticketType) {
-        throw new Error('Ticket type not found');
+        throw new Error('Ticket type was not found');
       }
     }
 
@@ -537,7 +535,7 @@ export class VoucherPromotionService {
       });
 
       if (!ticketClass) {
-        throw new Error('Ticket class not found');
+        throw new Error('Ticket class was not found');
       }
     }
 
@@ -558,7 +556,7 @@ export class VoucherPromotionService {
       });
 
       if (productCount !== uniqueProductIds.length) {
-        throw new Error('One or more products not found');
+        throw new Error('One or more products were not found');
       }
     }
 
@@ -579,7 +577,7 @@ export class VoucherPromotionService {
       });
 
       if (ticketClassCount !== uniqueTicketClassIds.length) {
-        throw new Error('One or more ticket classes not found');
+        throw new Error('One or more ticket classes were not found');
       }
     }
 
@@ -600,7 +598,7 @@ export class VoucherPromotionService {
       });
 
       if (ticketTypeCount !== uniqueTicketTypeIds.length) {
-        throw new Error('One or more ticket types not found');
+        throw new Error('One or more ticket types were not found');
       }
     }
 
@@ -619,7 +617,7 @@ export class VoucherPromotionService {
       });
 
       if (saleChannelTypeCount !== uniqueSaleChannelTypeIds.length) {
-        throw new Error('One or more sale channel types not found');
+        throw new Error('One or more sale channel types were not found');
       }
     }
 
@@ -812,7 +810,7 @@ export class VoucherPromotionService {
     });
 
     if (!existingVoucher) {
-      throw new Error('Voucher promotion not found');
+      throw new Error('Voucher promotion was not found');
     }
 
     // Validate code uniqueness if code is being updated
@@ -826,7 +824,7 @@ export class VoucherPromotionService {
       });
 
       if (codeExists) {
-        throw new Error('Voucher code already exists');
+        throw new Error('A voucher with this code already exists');
       }
     }
 
@@ -838,13 +836,13 @@ export class VoucherPromotionService {
       // If bank_offers are being updated, validate them
       if (payload.bank_offers !== undefined) {
         if (!payload.bank_offers || payload.bank_offers.length === 0) {
-          throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+          throw new Error('Bank offers are required when voucher type is BANK_OFFER');
         }
 
         // Validate each bank offer has required bank_id
         for (const offer of payload.bank_offers) {
           if (!offer.bank_id) {
-            throw new Error('bank_id is required for each bank offer');
+            throw new Error('A bank is required for each bank offer');
           }
 
           // Validate bank exists
@@ -856,7 +854,7 @@ export class VoucherPromotionService {
           });
 
           if (!bank) {
-            throw new Error(`Bank with id ${offer.bank_id} not found`);
+            throw new Error('Bank was not found');
           }
 
           // Validate card networks if provided
@@ -886,22 +884,20 @@ export class VoucherPromotionService {
             });
 
             if (binRanges.length !== offer.bin_range_ids.length) {
-              throw new Error(
-                `One or more BIN ranges are not associated with bank ${offer.bank_id}`,
-              );
+              throw new Error('One or more BIN ranges are not associated with this bank');
             }
           }
         }
       } else if (existingVoucher.voucher_type !== 'BANK_OFFER') {
         // If changing to BANK_OFFER but bank_offers not provided, throw error
         if (payload.voucher_type === 'BANK_OFFER') {
-          throw new Error('bank_offers is required when voucher_type is BANK_OFFER');
+          throw new Error('Bank offers are required when voucher type is BANK_OFFER');
         }
       }
     } else {
       // If voucher_type is not BANK_OFFER, bank_offers should not be provided
       if (payload.bank_offers && payload.bank_offers.length > 0) {
-        throw new Error('bank_offers can only be provided when voucher_type is BANK_OFFER');
+        throw new Error('Bank offers can only be provided when voucher type is BANK_OFFER');
       }
     }
 
@@ -1236,7 +1232,7 @@ export class VoucherPromotionService {
     });
 
     if (!voucher) {
-      throw new Error('Voucher promotion not found');
+      throw new Error('Voucher promotion was not found');
     }
 
     await prisma.voucher.update({

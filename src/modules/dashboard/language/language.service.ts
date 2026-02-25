@@ -160,7 +160,7 @@ export class LanguageService {
     });
 
     if (!languageData) {
-      throw new Error('Language not found');
+      throw new Error('Language was not found');
     }
 
     const language = {
@@ -182,9 +182,9 @@ export class LanguageService {
 
     if (duplicateCode) {
       if (duplicateCode.is_deleted) {
-        throw new Error('Language with this code was previously deleted. Please use a different code.');
+        throw new Error('This language code was previously deleted. Please use a different code.');
       }
-      throw new Error('Language code already exists');
+      throw new Error('A language with this code already exists');
     }
 
     // Check for duplicate name (only non-deleted)
@@ -196,7 +196,7 @@ export class LanguageService {
     });
 
     if (duplicateName) {
-      throw new Error('Language name already exists');
+      throw new Error('A language with this name already exists');
     }
 
     const language = await prisma.languages.create({
@@ -221,7 +221,7 @@ export class LanguageService {
     });
 
     if (!existingLanguage) {
-      throw new Error('Language not found');
+      throw new Error('Language was not found');
     }
 
     // Check for duplicate code if code is being updated
@@ -235,7 +235,7 @@ export class LanguageService {
       });
 
       if (duplicateCode) {
-        throw new Error('Language code already exists');
+        throw new Error('A language with this code already exists');
       }
     }
 
@@ -250,7 +250,7 @@ export class LanguageService {
       });
 
       if (duplicateName) {
-        throw new Error('Language name already exists');
+        throw new Error('A language with this name already exists');
       }
     }
 
@@ -286,7 +286,7 @@ export class LanguageService {
     });
 
     if (!existingLanguage) {
-      throw new Error('Language not found');
+      throw new Error('Language was not found');
     }
 
     // Append timestamp to code to ensure uniqueness when soft-deleting
@@ -423,7 +423,7 @@ export class LanguageService {
     });
 
     if (!existing) {
-      throw new Error('Translation not found');
+      throw new Error('Translation was not found');
     }
 
     // Update existing translation
@@ -449,7 +449,7 @@ export class LanguageService {
     if (existingTranslations.length > 0) {
       const existingLanguageIds = existingTranslations.map((t) => t.language_id);
       throw new Error(
-        `Translation key "${key}" already exists for languages: ${existingLanguageIds.join(', ')}`
+        `This translation key already exists for the following language IDs: ${existingLanguageIds.join(', ')}`
       );
     }
 

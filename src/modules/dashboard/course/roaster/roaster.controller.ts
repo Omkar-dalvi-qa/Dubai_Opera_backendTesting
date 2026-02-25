@@ -11,7 +11,7 @@ export class RoasterController {
       const id = Number(req.params['id']);
       const result = await roasterService.getScheduleDetails(id);
       if (!result) {
-        res.status(404).json({ success: false, message: 'Schedule not found' });
+        res.status(404).json({ success: false, message: 'Schedule was not found' });
         return;
       }
       res.success(result, 'Schedule details retrieved successfully');
@@ -26,7 +26,7 @@ export class RoasterController {
       const result = await roasterService.deleteSchedule(scheduleId);
       res.success(result, 'Schedule deleted successfully');
     } catch (error: any) {
-      if (error?.message === 'Schedule not found') {
+      if (error?.message === 'Schedule was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }

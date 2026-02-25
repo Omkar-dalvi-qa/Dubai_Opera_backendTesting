@@ -1,31 +1,31 @@
 import Joi from 'joi';
 
 const numberSchema = Joi.number().integer().positive().messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be positive',
+  'number.base': 'Must be a number',
+  'number.integer': 'Must be an integer',
+  'number.positive': 'Must be positive',
 });
 
 const timeSchema = Joi.string()
   .pattern(/^\d{1,2}:\d{2}(:\d{2})?$/)
-  .messages({ 'string.pattern.base': 'time must be in HH:mm or HH:mm:ss format' });
+  .messages({ 'string.pattern.base': 'Time must be in HH:mm or HH:mm:ss format' });
 
 const slotSchema = Joi.object({
-  instructor_id: numberSchema.required().messages({ 'any.required': 'instructor_id is required' }),
-  start_time: timeSchema.required().messages({ 'any.required': 'start_time is required' }),
-  end_time: timeSchema.required().messages({ 'any.required': 'end_time is required' }),
+  instructor_id: numberSchema.required().messages({ 'any.required': 'Instructor ID is required' }),
+  start_time: timeSchema.required().messages({ 'any.required': 'Start time is required' }),
+  end_time: timeSchema.required().messages({ 'any.required': 'End time is required' }),
 }).options({ abortEarly: false });
 
 export const getSchedulesQuerySchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
-    'any.required': 'business_unit_id is required',
+    'any.required': 'Business unit ID is required',
   }),
   date: Joi.string()
     .pattern(/^\d{2}-\d{2}-\d{4}$/)
     .required()
     .messages({
-      'string.pattern.base': 'date must be in dd-mm-yyyy format',
-      'any.required': 'date is required',
+      'string.pattern.base': 'Date must be in dd-mm-yyyy format',
+      'any.required': 'Date is required',
     }),
   instructor_ids: Joi.alternatives().try(
     Joi.array().items(Joi.number()),
@@ -39,21 +39,21 @@ export const getSchedulesQuerySchema = Joi.object({
 
 export const createScheduleSchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
-    'any.required': 'business_unit_id is required',
+    'any.required': 'Business unit ID is required',
   }),
   date: Joi.string()
     .pattern(/^\d{2}-\d{2}-\d{4}$/)
     .required()
     .messages({
-      'string.pattern.base': 'date must be in dd-mm-yyyy format',
-      'any.required': 'date is required',
+      'string.pattern.base': 'Date must be in dd-mm-yyyy format',
+      'any.required': 'Date is required',
     }),
   schedule_type: Joi.string()
     .valid('ROLE', 'PRIVATE_SESSION', 'BREAK')
     .required()
     .messages({
-      'any.only': 'schedule_type must be ROLE, PRIVATE_SESSION, or BREAK (COURSE cannot be created by this API)',
-      'any.required': 'schedule_type is required',
+      'any.only': 'Schedule type must be ROLE, PRIVATE_SESSION, or BREAK (COURSE cannot be created by this API)',
+      'any.required': 'Schedule type is required',
     }),
   slots: Joi.array()
     .items(slotSchema)
@@ -61,12 +61,12 @@ export const createScheduleSchema = Joi.object({
     .required()
     .messages({
       'array.min': 'At least one slot is required',
-      'any.required': 'slots is required',
+      'any.required': 'Slots are required',
     }),
   instructor_role_id: Joi.when('schedule_type', {
     is: 'ROLE',
     then: numberSchema.required().messages({
-      'any.required': 'instructor_role_id is required for ROLE schedules',
+      'any.required': 'Instructor role ID is required for ROLE schedules',
     }),
     otherwise: Joi.optional(),
   }),
@@ -78,8 +78,8 @@ export const createScheduleSchema = Joi.object({
   customer_name: Joi.when('schedule_type', {
     is: 'PRIVATE_SESSION',
     then: Joi.string().trim().required().messages({
-      'string.empty': 'customer_name cannot be empty',
-      'any.required': 'customer_name is required for PRIVATE_SESSION schedules',
+      'string.empty': 'Customer name cannot be empty',
+      'any.required': 'Customer name is required for PRIVATE_SESSION schedules',
     }),
     otherwise: Joi.optional(),
   }),
@@ -107,34 +107,34 @@ export const createScheduleSchema = Joi.object({
 
 export const deleteScheduleParamsSchema = Joi.object({
   id: numberSchema.required().messages({
-    'any.required': 'id is required',
+    'any.required': 'Schedule ID is required',
   }),
 }).options({ abortEarly: false });
 
 export const moveBlockSchema = Joi.object({
   old_block_id: numberSchema.required().messages({
-    'any.required': 'old_block_id is required',
+    'any.required': 'Old block ID is required',
   }),
   new_start_time: timeSchema.required().messages({
-    'any.required': 'new_start_time is required',
+    'any.required': 'New start time is required',
   }),
   new_instructor_id: numberSchema.required().messages({
-    'any.required': 'new_instructor_id is required',
+    'any.required': 'New instructor ID is required',
   }),
   interval: numberSchema.required().messages({
-    'any.required': 'interval is required (duration in minutes)',
+    'any.required': 'Interval is required (duration in minutes)',
   }),
 }).options({ abortEarly: false });
 
 export const copyTemplateToDateSchema = Joi.object({
   business_unit_id: numberSchema.required().messages({
-    'any.required': 'business_unit_id is required',
+    'any.required': 'Business unit ID is required',
   }),
   date: Joi.string()
     .pattern(/^\d{2}-\d{2}-\d{4}$/)
     .required()
     .messages({
-      'string.pattern.base': 'date must be in dd-mm-yyyy format',
-      'any.required': 'date is required',
+      'string.pattern.base': 'Date must be in dd-mm-yyyy format',
+      'any.required': 'Date is required',
     }),
 }).options({ abortEarly: false });

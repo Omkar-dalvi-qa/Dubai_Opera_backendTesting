@@ -147,7 +147,7 @@ export class CategoryService {
       });
 
       if (!categoryData) {
-        throw new Error('Category not found');
+        throw new Error('Category was not found');
       }
 
     category = categoryData;
@@ -174,7 +174,7 @@ export class CategoryService {
     });
 
     if (duplicateSlug) {
-      throw new Error('Category slug already exists');
+      throw new Error('A category with this slug already exists');
     }
 
     // Check for duplicate name
@@ -186,7 +186,7 @@ export class CategoryService {
     });
 
     if (duplicateName) {
-      throw new Error('Category name already exists');
+      throw new Error('A category with this name already exists');
     }
 
     const category = await prisma.category.create({
@@ -211,7 +211,7 @@ export class CategoryService {
     });
 
     if (!existingCategory) {
-      throw new Error('Category not found');
+      throw new Error('Category was not found');
     }
 
     const updateData: any = {};
@@ -227,7 +227,7 @@ export class CategoryService {
       });
 
       if (duplicateName) {
-        throw new Error('Category name already exists');
+        throw new Error('A category with this name already exists');
       }
       updateData.name = payload.name;
     }
@@ -256,7 +256,7 @@ export class CategoryService {
     });
 
     if (!existingCategory) {
-      throw new Error('Category not found');
+      throw new Error('Category was not found');
     }
 
     // Check if category is used in any products

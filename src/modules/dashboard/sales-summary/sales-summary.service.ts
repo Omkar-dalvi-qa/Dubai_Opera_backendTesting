@@ -12,7 +12,7 @@ export class SaleSummaryService {
     const isConsolidated = query.consolidated === 'true';
 
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('The user is not assigned to any organization');
     }
 
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */

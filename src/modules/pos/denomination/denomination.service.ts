@@ -8,7 +8,7 @@ export class SessionService {
     const country_id = token_record.country_id;
 
     if (!country_id) {
-      throw new Error('Country not assigned to the organization');
+      throw new Error('No country is assigned to the organization');
     }
 
     const existingCountry = await prisma.country.findFirst({
@@ -40,7 +40,7 @@ export class SessionService {
     });
 
     if (!existingCountry) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     const transformedData = {

@@ -163,7 +163,7 @@ export class LoyaltyService {
     });
 
     if (!tier) {
-      throw new Error('Tier not found');
+      throw new Error('Tier was not found');
     }
 
     return {
@@ -189,13 +189,13 @@ export class LoyaltyService {
     });
 
     if (existingTier) {
-      throw new Error('Tier with this name already exists');
+      throw new Error('A tier with this name already exists');
     }
 
     // Validate point ranges
     if (payload.max_points !== null && payload.max_points !== undefined) {
       if (payload.max_points <= payload.min_points) {
-        throw new Error('max_points must be greater than min_points');
+        throw new Error('Max points must be greater than min points');
       }
     }
 
@@ -231,7 +231,7 @@ export class LoyaltyService {
     });
 
     if (!existingTier) {
-      throw new Error('Tier not found');
+      throw new Error('Tier was not found');
     }
 
     // Check if name is being updated and if it conflicts
@@ -240,7 +240,7 @@ export class LoyaltyService {
         where: { name: payload.name },
       });
       if (nameConflict) {
-        throw new Error('Tier with this name already exists');
+        throw new Error('A tier with this name already exists');
       }
     }
 
@@ -249,7 +249,7 @@ export class LoyaltyService {
     const maxPoints = payload.max_points !== undefined ? payload.max_points : existingTier.max_points;
 
     if (maxPoints !== null && maxPoints <= minPoints) {
-      throw new Error('max_points must be greater than min_points');
+      throw new Error('Max points must be greater than min points');
     }
 
     const updateData: any = {};
@@ -296,11 +296,11 @@ export class LoyaltyService {
     });
 
     if (!tier) {
-      throw new Error('Tier not found');
+      throw new Error('Tier was not found');
     }
 
     if (tier._count.loyalty_members > 0) {
-      throw new Error('Cannot delete tier with existing members. Please reassign members first.');
+      throw new Error('This tier cannot be deleted because it has members. Please reassign members first.');
     }
 
     await prisma.loyalty_tier.delete({
@@ -491,7 +491,7 @@ export class LoyaltyService {
     });
 
     if (!member) {
-      throw new Error('Member not found');
+      throw new Error('Member was not found');
     }
 
     return {
@@ -543,14 +543,14 @@ export class LoyaltyService {
     });
 
     if (!member) {
-      throw new Error('Member not found');
+      throw new Error('Member was not found');
     }
 
     const pointsToAdjust = payload.type === 'ADJUST_ADD' ? payload.points : -payload.points;
     const newTotalPoints = member.total_points + pointsToAdjust;
 
     if (newTotalPoints < 0) {
-      throw new Error('Cannot adjust points below zero');
+      throw new Error('Points cannot be adjusted below zero');
     }
 
     // Start transaction
@@ -658,7 +658,7 @@ export class LoyaltyService {
     });
 
     if (!rule) {
-      throw new Error('Earn rule not found');
+      throw new Error('Earn rule was not found');
     }
 
     return {
@@ -685,7 +685,7 @@ export class LoyaltyService {
         where: { id: payload.tier_id },
       });
       if (!tier) {
-        throw new Error('Tier not found');
+        throw new Error('Tier was not found');
       }
     }
 
@@ -694,13 +694,13 @@ export class LoyaltyService {
       const from = payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from);
       const until = payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until);
       if (until <= from) {
-        throw new Error('valid_until must be after valid_from');
+        throw new Error('Valid until must be after valid from');
       }
     }
 
     // Validate expiry_days
     if (payload.expiry_days !== null && payload.expiry_days !== undefined && payload.expiry_days < 0) {
-      throw new Error('expiry_days must be a positive number or null');
+      throw new Error('Expiry days must be a positive number or null');
     }
 
     const rule = await prisma.loyalty_earn_rule.create({
@@ -749,7 +749,7 @@ export class LoyaltyService {
     });
 
     if (!existingRule) {
-      throw new Error('Earn rule not found');
+      throw new Error('Earn rule was not found');
     }
 
     // Validate tier if provided
@@ -758,13 +758,13 @@ export class LoyaltyService {
         where: { id: payload.tier_id },
       });
       if (!tier) {
-        throw new Error('Tier not found');
+        throw new Error('Tier was not found');
       }
     }
 
     // Validate expiry_days
     if (payload.expiry_days !== null && payload.expiry_days !== undefined && payload.expiry_days < 0) {
-      throw new Error('expiry_days must be a positive number or null');
+      throw new Error('Expiry days must be a positive number or null');
     }
 
     // Validate date range
@@ -772,7 +772,7 @@ export class LoyaltyService {
       const from = payload.valid_from instanceof Date ? payload.valid_from : new Date(payload.valid_from);
       const until = payload.valid_until instanceof Date ? payload.valid_until : new Date(payload.valid_until);
       if (until <= from) {
-        throw new Error('valid_until must be after valid_from');
+        throw new Error('Valid until must be after valid from');
       }
     }
 
@@ -827,7 +827,7 @@ export class LoyaltyService {
     });
 
     if (!rule) {
-      throw new Error('Earn rule not found');
+      throw new Error('Earn rule was not found');
     }
 
     await prisma.loyalty_earn_rule.delete({
@@ -895,7 +895,7 @@ export class LoyaltyService {
     });
 
     if (!rule) {
-      throw new Error('Redemption rule not found');
+      throw new Error('Redemption rule was not found');
     }
 
     return {
@@ -986,7 +986,7 @@ export class LoyaltyService {
     });
 
     if (!existingRule) {
-      throw new Error('Redemption rule not found');
+      throw new Error('Redemption rule was not found');
     }
 
     const rule = await prisma.loyalty_redemption_rule.update({
@@ -1096,7 +1096,7 @@ export class LoyaltyService {
     });
 
     if (!rule) {
-      throw new Error('Redemption rule not found');
+      throw new Error('Redemption rule was not found');
     }
 
     await prisma.loyalty_redemption_rule.delete({

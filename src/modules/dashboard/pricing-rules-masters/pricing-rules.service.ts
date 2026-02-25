@@ -291,7 +291,7 @@ export class PricingRuleService {
     });
 
     if (!master) {
-      throw new Error('Pricing rule master not found');
+      throw new Error('Pricing rule master was not found');
     }
 
     // Transform the data
@@ -371,7 +371,7 @@ export class PricingRuleService {
     });
 
     if (!existingMaster) {
-      throw new Error('Pricing rule master not found');
+      throw new Error('Pricing rule master was not found');
     }
 
     // Update master record
@@ -444,7 +444,7 @@ export class PricingRuleService {
     });
 
     if (!master) {
-      throw new Error('Pricing rule master not found');
+      throw new Error('Pricing rule master was not found');
     }
 
     // Collect all affected product IDs
@@ -574,7 +574,7 @@ export class PricingRuleService {
     });
 
     if (!existingRule) {
-      throw new Error(`Product pricing rule ${ruleId} not found`);
+      throw new Error('Product pricing rule was not found');
     }
 
     // Build update data with proper relation syntax

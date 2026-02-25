@@ -24,14 +24,14 @@ const scheduleService = new ScheduleService();
 export class ExternalService {
   async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
 
     const hasAccess = settings.some(s => Number(s.business_unit_id) === Number(businessUnitId));
     if (!hasAccess) {
-      throw new Error('Access denied to this business unit');
+      throw new Error('Access to this business unit is denied');
     }
 
     const allowedProductIds = new Set(
@@ -48,14 +48,14 @@ export class ExternalService {
 
   async getCourseByIdForDistributor(req: ExternalRequest, courseId: number): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
     const allowed = settings.some(s => Number(s.product_id) === Number(courseId));
     if (!allowed) {
       // Avoid leaking existence; align with typical "not found" semantics
-      throw new Error('Course not found');
+      throw new Error('Course was not found');
     }
 
     return await courseService.getCourseById(courseId);
@@ -96,7 +96,7 @@ export class ExternalService {
 
   async getProductsForDistributor(req: ExternalRequest): Promise<ExternalProductsResponse> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
@@ -106,7 +106,7 @@ export class ExternalService {
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      throw new Error('No allowed business units or products configured for this distributor');
+      throw new Error('No allowed business units or products are configured for this distributor');
     }
 
     const where: any = {
@@ -206,18 +206,18 @@ export class ExternalService {
     businessUnitId: number | undefined,
   ): Promise<ExternalProductsResponse> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     if (!businessUnitId) {
-      throw new Error('business_unit_id is required');
+      throw new Error('Business unit is required');
     }
 
     const { settings } = req.distributor;
 
     const hasAccess = settings.some(s => s.business_unit_id === businessUnitId);
     if (!hasAccess) {
-      throw new Error('Access denied to this business unit');
+      throw new Error('Access to this business unit is denied');
     }
 
     const allowedProductIds = settings
@@ -225,7 +225,7 @@ export class ExternalService {
       .map(s => s.product_id);
 
     if (!allowedProductIds.length) {
-      throw new Error('No allowed products configured for this business unit for this distributor');
+      throw new Error('No allowed products are configured for this business unit for this distributor');
     }
 
     const where: any = {
@@ -304,7 +304,7 @@ export class ExternalService {
     req: ExternalRequest,
   ): Promise<{ data: ExternalScheduleDetailNoPrice[]; total: number }> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
@@ -320,7 +320,7 @@ export class ExternalService {
       !allowedSaleChannelIds.length
     ) {
       throw new Error(
-        'No allowed business units, products or sale channels configured for this distributor',
+        'No allowed business units, products or sale channels are configured for this distributor',
       );
     }
 
@@ -567,7 +567,7 @@ export class ExternalService {
     req: ExternalRequest,
   ): Promise<ExternalBusinessUnitsResponse> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
@@ -576,7 +576,7 @@ export class ExternalService {
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
 
     if (!allowedBusinessUnitIds.length) {
-      throw new Error('No allowed business units configured for this distributor');
+      throw new Error('No allowed business units are configured for this distributor');
     }
 
     const where: any = {
@@ -634,14 +634,14 @@ export class ExternalService {
     productId: number,
   ): Promise<ExternalScheduleDetail | null> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
 
     const requestedDate = new Date(`${date}T00:00:00.000Z`);
     if (Number.isNaN(requestedDate.getTime())) {
-      throw new Error('Invalid date format, expected YYYY-MM-DD');
+      throw new Error('The date format is invalid; expected YYYY-MM-DD');
     }
 
     // Compute day from requested date (UTC)
@@ -948,7 +948,7 @@ export class ExternalService {
    */
   async reserve(req: ExternalRequest, payload: ExternalReservePayload): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
@@ -963,7 +963,7 @@ export class ExternalService {
       !allowedSaleChannelIds.length
     ) {
       throw new Error(
-        'No allowed business units, products or sale channels configured for this distributor',
+        'No allowed business units, products or sale channels are configured for this distributor',
       );
     }
 
@@ -980,13 +980,13 @@ export class ExternalService {
     });
 
     if (!businessUnit) {
-      throw new Error('No active business unit found for this distributor');
+      throw new Error('No active business unit was found for this distributor');
     }
 
     // Security: ensure all reservation items are within distributor's allowed products / schedules
     for (const item of payload.reservation_items) {
       if (!allowedProductIds.includes(item.product_id)) {
-        throw new Error(`Product ${item.product_id} is not allowed for this distributor`);
+        throw new Error('This product is not allowed for this distributor');
       }
 
       const schedule = await prisma.schedule.findFirst({
@@ -1000,9 +1000,7 @@ export class ExternalService {
       });
 
       if (!schedule) {
-        throw new Error(
-          `Schedule ${item.schedule_id} not found or not allowed for product ${item.product_id}`,
-        );
+        throw new Error('Schedule was not found or is not allowed for this product');
       }
     }
 
@@ -1065,7 +1063,7 @@ export class ExternalService {
    */
   async book(req: ExternalRequest, payload: ExternalBookPayload): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const distributorId = Number(req.distributor.id);
@@ -1087,7 +1085,7 @@ export class ExternalService {
     });
 
     if (!reservation) {
-      throw new Error('Reservation not found or expired');
+      throw new Error('Reservation was not found or has expired');
     }
 
     // Derive organization from distributor's first active setting business unit
@@ -1104,7 +1102,7 @@ export class ExternalService {
 
     const businessUnitId = distributor?.settings?.[0]?.business_unit_id;
     if (!businessUnitId) {
-      throw new Error('Distributor business unit not configured');
+      throw new Error('Distributor business unit is not configured');
     }
 
     const businessUnit = await prisma.business_unit.findFirst({
@@ -1114,7 +1112,7 @@ export class ExternalService {
 
     const organizationId = businessUnit?.organization_id;
     if (!organizationId) {
-      throw new Error('Organization not found for distributor business unit');
+      throw new Error('Organization was not found for this distributor business unit');
     }
 
     // Find currency from organization (fallback to first active currency)
@@ -1134,7 +1132,7 @@ export class ExternalService {
     }
 
     if (!currency_id) {
-      throw new Error('Currency not configured');
+      throw new Error('Currency is not configured');
     }
 
     // Validate / resolve POS user
@@ -1163,8 +1161,8 @@ export class ExternalService {
     if (!posUser) {
       throw new Error(
         payload.pos_user_id
-          ? 'Invalid pos_user_id for this distributor organization'
-          : 'No active POS user found for this distributor organization',
+          ? 'The POS user ID is invalid for this distributor organization'
+          : 'No active POS user was found for this distributor organization',
       );
     }
 
@@ -1201,7 +1199,7 @@ export class ExternalService {
    */
   async getBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const distributorId = Number(req.distributor.id);
@@ -1221,7 +1219,7 @@ export class ExternalService {
     });
 
     if (!tx) {
-      throw new Error('Transaction not found');
+      throw new Error('Transaction was not found');
     }
 
     return await bookingService.getBookingDetails(transactionId);
@@ -1235,7 +1233,7 @@ export class ExternalService {
    */
   async getAddons(req: ExternalRequest, reservationId: number): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const distributorId = Number(req.distributor.id);
@@ -1251,7 +1249,7 @@ export class ExternalService {
     });
 
     if (!reservation) {
-      throw new Error('Reservation not found');
+      throw new Error('Reservation was not found');
     }
 
     return await bookingService.getAddons(reservationId);
@@ -1265,7 +1263,7 @@ export class ExternalService {
    */
   async getAddonsByProductId(req: ExternalRequest, productId: number): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
@@ -1300,7 +1298,7 @@ export class ExternalService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Get active schedules for this product to group addons by schedule
@@ -1389,14 +1387,14 @@ export class ExternalService {
     productType: 'PRODUCT' | 'COURSE' | null = null,
   ): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
 
     const hasAccess = settings.some(s => Number(s.business_unit_id) === Number(businessUnitId));
     if (!hasAccess) {
-      throw new Error('Access denied to this business unit');
+      throw new Error('Access to this business unit is denied');
     }
 
     const allowedProductIds = new Set(
@@ -1437,14 +1435,14 @@ export class ExternalService {
     date: string,
   ): Promise<any> {
     if (!req.distributor) {
-      throw new Error('Distributor not authenticated');
+      throw new Error('The distributor is not authenticated');
     }
 
     const { settings } = req.distributor;
 
     const hasAccess = settings.some(s => Number(s.product_id) === Number(productId));
     if (!hasAccess) {
-      throw new Error('Access denied to this product');
+      throw new Error('Access to this product is denied');
     }
 
     const result = await scheduleService.getProductTimeSlots(

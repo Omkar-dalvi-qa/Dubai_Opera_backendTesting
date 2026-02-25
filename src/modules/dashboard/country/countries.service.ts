@@ -157,7 +157,7 @@ export class CountryService {
     });
 
     if (!countryData) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     country = {
@@ -199,7 +199,7 @@ export class CountryService {
     });
 
     if (existingCountry) {
-      throw new Error('Country already exists');
+      throw new Error('A country with this name or code already exists');
     }
 
     const newCountry = await prisma.country.create({
@@ -234,7 +234,7 @@ export class CountryService {
     });
 
     if (!existingCountry) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     if (code && code !== existingCountry.code) {
@@ -247,7 +247,7 @@ export class CountryService {
       });
 
       if (duplicateCode) {
-        throw new Error('Country with the same code already exists');
+        throw new Error('A country with this code already exists');
       }
     }
 
@@ -261,7 +261,7 @@ export class CountryService {
       });
 
       if (duplicateName) {
-        throw new Error('Country with the same name already exists');
+        throw new Error('A country with this name already exists');
       }
     }
 
@@ -314,7 +314,7 @@ export class CountryService {
     });
 
     if (!existingCountry) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     const deletedCountry = await prisma.country.update({

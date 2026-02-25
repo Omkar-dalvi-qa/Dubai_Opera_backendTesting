@@ -28,8 +28,8 @@ export class CourseController {
       const course = await courseService.getCourseById(id);
       res.success(course, 'Course fetched successfully');
     } catch (error) {
-      if (error instanceof Error && error.message === 'Course not found') {
-        res.fail('Course not found', 404);
+      if (error instanceof Error && error.message === 'Course was not found') {
+        res.fail('Course was not found', 404);
         return;
       }
       next(error);

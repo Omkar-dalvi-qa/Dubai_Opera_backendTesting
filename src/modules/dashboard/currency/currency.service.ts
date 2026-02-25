@@ -144,7 +144,7 @@ export class CurrencyService {
     });
 
     if (!currencyData) {
-      throw new Error('Currency not found');
+      throw new Error('Currency was not found');
     }
 
     return currencyData;
@@ -162,9 +162,9 @@ export class CurrencyService {
 
     if (duplicateCode) {
       if (duplicateCode.is_deleted) {
-        throw new Error('Currency with this code was previously deleted. Please use a different code.');
+        throw new Error('This currency code was previously deleted. Please use a different code.');
       }
-      throw new Error('Currency code already exists');
+      throw new Error('A currency with this code already exists');
     }
 
     // Check for duplicate name (only non-deleted)
@@ -176,7 +176,7 @@ export class CurrencyService {
     });
 
     if (duplicateName) {
-      throw new Error('Currency name already exists');
+      throw new Error('A currency with this name already exists');
     }
 
     const currency = await prisma.currency.create({
@@ -201,7 +201,7 @@ export class CurrencyService {
     });
 
     if (!existingCurrency) {
-      throw new Error('Currency not found');
+      throw new Error('Currency was not found');
     }
 
     // Check for duplicate code if code is being updated
@@ -215,7 +215,7 @@ export class CurrencyService {
       });
 
       if (duplicateCode) {
-        throw new Error('Currency code already exists');
+        throw new Error('A currency with this code already exists');
       }
     }
 
@@ -230,7 +230,7 @@ export class CurrencyService {
       });
 
       if (duplicateName) {
-        throw new Error('Currency name already exists');
+        throw new Error('A currency with this name already exists');
       }
     }
 
@@ -266,7 +266,7 @@ export class CurrencyService {
     });
 
     if (!existingCurrency) {
-      throw new Error('Currency not found');
+      throw new Error('Currency was not found');
     }
 
     // Append timestamp to code to ensure uniqueness when soft-deleting

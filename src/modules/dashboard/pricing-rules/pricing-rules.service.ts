@@ -394,7 +394,7 @@ export class PricingRuleService {
     });
 
     if (!rule) {
-      throw new Error('Pricing rule not found');
+      throw new Error('Pricing rule was not found');
     }
 
     return {
@@ -488,7 +488,7 @@ export class PricingRuleService {
     });
 
     if (!existingRule) {
-      throw new Error('Pricing rule not found');
+      throw new Error('Pricing rule was not found');
     }
 
     // Update the rule
@@ -651,7 +651,7 @@ export class PricingRuleService {
     });
 
     if (!rule) {
-      throw new Error('Pricing rule not found');
+      throw new Error('Pricing rule was not found');
     }
 
     const productIds = rule.products.map(p => p.product_id);

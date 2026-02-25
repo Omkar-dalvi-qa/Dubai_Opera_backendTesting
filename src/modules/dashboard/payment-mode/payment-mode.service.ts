@@ -136,7 +136,7 @@ export class PaymentModeService {
     });
 
     if (!paymentModeData) {
-      throw new Error('Payment mode not found');
+      throw new Error('Payment mode was not found');
     }
 
     return paymentModeData;
@@ -154,7 +154,7 @@ export class PaymentModeService {
     });
 
     if (duplicateName) {
-      throw new Error('Payment mode name already exists');
+      throw new Error('A payment mode with this name already exists');
     }
 
     // Check for duplicate code if provided
@@ -167,7 +167,7 @@ export class PaymentModeService {
       });
 
       if (duplicateCode) {
-        throw new Error('Payment mode code already exists');
+        throw new Error('A payment mode with this code already exists');
       }
     }
 
@@ -193,7 +193,7 @@ export class PaymentModeService {
     });
 
     if (!existingPaymentMode) {
-      throw new Error('Payment mode not found');
+      throw new Error('Payment mode was not found');
     }
 
     const updateData: any = {};
@@ -209,7 +209,7 @@ export class PaymentModeService {
       });
 
       if (duplicateName) {
-        throw new Error('Payment mode name already exists');
+        throw new Error('A payment mode with this name already exists');
       }
       updateData.name = payload.name;
     }
@@ -226,7 +226,7 @@ export class PaymentModeService {
         });
 
         if (duplicateCode) {
-          throw new Error('Payment mode code already exists');
+          throw new Error('A payment mode with this code already exists');
         }
       }
       updateData.code = payload.code ?? null;
@@ -256,7 +256,7 @@ export class PaymentModeService {
     });
 
     if (!existingPaymentMode) {
-      throw new Error('Payment mode not found');
+      throw new Error('Payment mode was not found');
     }
 
     // Check if payment mode is used in any transactions
@@ -267,7 +267,7 @@ export class PaymentModeService {
     });
 
     if (transactionPaymentCount > 0) {
-      throw new Error('Cannot delete payment mode as it is associated with transactions');
+      throw new Error('This payment mode cannot be deleted because it is associated with one or more transactions');
     }
 
     // Soft delete

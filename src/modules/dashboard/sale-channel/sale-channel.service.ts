@@ -134,7 +134,7 @@ export class SaleChannelService {
     });
 
     if (!saleChannelData) {
-      throw new Error('Sale channel type not found');
+      throw new Error('Sale channel was not found');
     }
 
     const saleChannelType = {
@@ -163,7 +163,7 @@ export class SaleChannelService {
       if (existingSaleChannel.is_deleted) {
         throw new Error('Sale channel with this code was previously deleted. Please use a different code.');
       }
-      throw new Error('Sale channel type with the same code already exists');
+      throw new Error('A sale channel with this code already exists');
     }
 
     // Check if sale channel type with same name exists (only non-deleted)
@@ -175,7 +175,7 @@ export class SaleChannelService {
     });
 
     if (existingSaleChannelByName) {
-      throw new Error('Sale channel type with the same name already exists');
+      throw new Error('A sale channel with this name already exists');
     }
 
     const newSaleChannel = await prisma.sale_channel.create({
@@ -201,7 +201,7 @@ export class SaleChannelService {
     });
 
     if (!existingSaleChannel) {
-      throw new Error('Sale channel type not found');
+      throw new Error('Sale channel was not found');
     }
 
     // Check for duplicate code
@@ -215,7 +215,7 @@ export class SaleChannelService {
       });
 
       if (duplicateSaleChannel) {
-        throw new Error('Sale channel type with the same code already exists');
+        throw new Error('A sale channel with this code already exists');
       }
     }
 
@@ -230,7 +230,7 @@ export class SaleChannelService {
       });
 
       if (duplicateSaleChannel) {
-        throw new Error('Sale channel type with the same name already exists');
+        throw new Error('A sale channel with this name already exists');
       }
     }
 
@@ -264,7 +264,7 @@ export class SaleChannelService {
     });
 
     if (!existingSaleChannel) {
-      throw new Error('Sale channel type not found');
+      throw new Error('Sale channel was not found');
     }
 
     const deletedSaleChannel = await prisma.sale_channel.update({

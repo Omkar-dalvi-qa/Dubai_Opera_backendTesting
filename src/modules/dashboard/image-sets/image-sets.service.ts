@@ -178,7 +178,7 @@ export class ImageSetService {
     });
 
     if (!imageSetData) {
-      throw new Error('Image set not found');
+      throw new Error('Image set was not found');
     }
 
     const imageSet = {
@@ -208,7 +208,7 @@ export class ImageSetService {
     });
 
     if (duplicateName) {
-      throw new Error('Image set name already exists');
+      throw new Error('An image set with this name already exists');
     }
 
     const imageSet = await prisma.image_set.create({
@@ -235,7 +235,7 @@ export class ImageSetService {
     });
 
     if (!existingImageSet) {
-      throw new Error('Image set not found');
+      throw new Error('Image set was not found');
     }
 
     // Check for duplicate name if name is being updated
@@ -249,7 +249,7 @@ export class ImageSetService {
       });
 
       if (duplicateName) {
-        throw new Error('Image set name already exists');
+        throw new Error('An image set with this name already exists');
       }
     }
 
@@ -291,7 +291,7 @@ export class ImageSetService {
     });
 
     if (!existingImageSet) {
-      throw new Error('Image set not found');
+      throw new Error('Image set was not found');
     }
 
     const deletedImageSet = await prisma.image_set.update({

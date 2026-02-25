@@ -322,7 +322,7 @@ export class UsersService {
     });
 
     if (!userData) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     // Build data_scope array from hierarchical mappings
@@ -501,7 +501,7 @@ export class UsersService {
 
   async createUser(payload: CreateUserPayload, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const {
@@ -557,7 +557,7 @@ export class UsersService {
     } = payload;
 
     if (password !== password_confirm) {
-      throw new Error('Passwords do not match');
+      throw new Error('Password and confirmation do not match');
     }
 
     const existingUser = await prisma.users.findFirst({
@@ -569,7 +569,7 @@ export class UsersService {
     });
 
     if (existingUser) {
-      throw new Error('User already exists');
+      throw new Error('A user with this username already exists');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -880,7 +880,7 @@ export class UsersService {
 
   async updateUser(id: number, payload: UpdateUserPayload, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const {
@@ -938,7 +938,7 @@ export class UsersService {
     console.log('data_scope333', password, payload);
 
     if (password !== undefined && password !== password_confirm) {
-      throw new Error('Passwords do not match');
+      throw new Error('Password and confirmation do not match');
     }
 
     const existingUser = await prisma.users.findFirst({
@@ -949,7 +949,7 @@ export class UsersService {
     });
 
     if (!existingUser) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     if (username && username !== existingUser.username) {
@@ -962,7 +962,7 @@ export class UsersService {
       });
 
       if (duplicateUsername) {
-        throw new Error('User with the same username already exists');
+        throw new Error('A user with this username already exists');
       }
     }
 
@@ -1516,7 +1516,7 @@ export class UsersService {
 
   async deleteUser(id: number, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const existingUser = await prisma.users.findFirst({
@@ -1524,7 +1524,7 @@ export class UsersService {
     });
 
     if (!existingUser) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     const deletedUser = await prisma.users.update({
@@ -1539,7 +1539,7 @@ export class UsersService {
 
   async deleteUserBulk(ids: number[], organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
     if (!ids.length) {
       return { count: 0 };
@@ -1579,7 +1579,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     // Get all bookmarks for the user, ordered by sort_order
@@ -1619,7 +1619,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     // Use transaction to ensure atomicity
@@ -1661,7 +1661,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new Error('User not found');
+      throw new Error('User was not found');
     }
 
     // Hash the new password

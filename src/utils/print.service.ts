@@ -10,13 +10,13 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
   const { transaction_id, format_type } = options;
 
   if (!transaction_id || !format_type) {
-    throw new Error('transaction_id and format_type are required');
+    throw new Error('Transaction ID and format type are required');
   }
 
   const reservationData = await getReservationPrintData(transaction_id);
 
   if (!reservationData.items?.length) {
-    throw new Error('No reservation items found');
+    throw new Error('No reservation items were found');
   }
 
   const groupedItems = groupItemsByBusinessUnitAndProduct(reservationData.items);
@@ -42,7 +42,7 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
 
     if (!layout) {
       throw new Error(
-        'Receipt layout not found for business unit ID: ' + reservationData.pos_business_unit_id,
+        'Receipt layout was not found for this business unit',
       );
     }
 
@@ -99,7 +99,7 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
         });
 
         if (!layout) {
-          throw new Error('Ticket layout not found for business unit ID: ' + businessUnitId);
+          throw new Error('Ticket layout was not found for this business unit');
         }
 
         // Get or generate template
@@ -145,7 +145,7 @@ export async function generatePrintHTML(options: { transaction_id: number; forma
     return results;
   }
 
-  throw new Error(`Unsupported format_type: ${format_type}`);
+  throw new Error('This format type is not supported');
 }
 
 /* =========================================================
@@ -159,13 +159,13 @@ export async function generatePrintElementsJSON(options: {
   const { transaction_id, format_type } = options;
 
   if (!transaction_id || !format_type) {
-    throw new Error('transaction_id and format_type are required');
+    throw new Error('Transaction ID and format type are required');
   }
 
   const reservationData = await getReservationPrintData(transaction_id);
 
   if (!reservationData.items?.length) {
-    throw new Error('No reservation items found');
+    throw new Error('No reservation items were found');
   }
 
   const groupedItems = groupItemsByBusinessUnitAndProduct(reservationData.items);
@@ -340,7 +340,7 @@ export async function generatePrintElementsJSON(options: {
 
     if (!layout) {
       throw new Error(
-        'Receipt layout not found for business unit ID: ' + reservationData.pos_business_unit_id,
+        'Receipt layout was not found for this business unit',
       );
     }
 
@@ -376,7 +376,7 @@ export async function generatePrintElementsJSON(options: {
         });
 
         if (!layout) {
-          throw new Error('Ticket layout not found for business unit ID: ' + businessUnitId);
+          throw new Error('Ticket layout was not found for this business unit');
         }
 
         const elements =
@@ -399,7 +399,7 @@ export async function generatePrintElementsJSON(options: {
     return results;
   }
 
-  throw new Error(`Unsupported format_type: ${format_type}`);
+  throw new Error('This format type is not supported');
 }
 
 /* =========================================================
@@ -557,7 +557,7 @@ export async function getReservationPrintData(transaction_id: number) {
   });
 
   if (!transaction) {
-    throw new Error('Transaction not found');
+    throw new Error('Transaction was not found');
   }
 
   const businessUnitId = transaction?.terminal?.business_unit_id || null;

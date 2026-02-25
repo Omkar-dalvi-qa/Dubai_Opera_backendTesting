@@ -5,10 +5,10 @@ import Joi from 'joi';
  */
 export const getCoursesQuerySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'business_unit_id is required',
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be a positive number',
+    'any.required': 'Business unit ID is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
 }).options({ abortEarly: false });
 
@@ -17,9 +17,9 @@ export const getCoursesQuerySchema = Joi.object({
  */
 export const courseIdParamsSchema = Joi.object({
   courseId: Joi.number().integer().positive().required().messages({
-    'any.required': 'courseId is required',
-    'number.base': 'courseId must be a number',
-    'number.integer': 'courseId must be an integer',
-    'number.positive': 'courseId must be a positive number',
+    'any.required': 'Course ID is required',
+    'number.base': 'Course ID must be a number',
+    'number.integer': 'Course ID must be an integer',
+    'number.positive': 'Course ID must be a positive number',
   }),
 }).options({ abortEarly: false });

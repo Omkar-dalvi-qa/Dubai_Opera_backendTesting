@@ -13,11 +13,11 @@ export class RolesService {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('The user is not assigned to any organization');
     }
 
     if (business_unit_id && !business_unit.includes(business_unit_id)) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -177,7 +177,7 @@ export class RolesService {
     });
 
     if (!roleData) {
-      throw new Error('Role not found');
+      throw new Error('Role was not found');
     }
 
     // Create an array of objects with business_unit name and permissions
@@ -219,7 +219,7 @@ export class RolesService {
     const { name, description, is_active = true } = payload;
 
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const duplicateRole = await prisma.roles.findFirst({
@@ -231,7 +231,7 @@ export class RolesService {
     });
 
     if (duplicateRole) {
-      throw new Error('Role already exists');
+      throw new Error('A role with this name already exists');
     }
 
     const newRole = await prisma.roles.create({
@@ -249,7 +249,7 @@ export class RolesService {
 
   async updateRole(id: number, payload: UpdateRolePayload, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const existingRole = await prisma.roles.findFirst({
@@ -260,7 +260,7 @@ export class RolesService {
     });
 
     if (!existingRole) {
-      throw new Error('Role not found');
+      throw new Error('Role was not found');
     }
 
     const nextName = payload.name ?? existingRole.name;
@@ -275,7 +275,7 @@ export class RolesService {
     });
 
     if (duplicateRole) {
-      throw new Error('Role with the same name already exists');
+      throw new Error('A role with this name already exists');
     }
 
     const updateData: any = {};
@@ -302,7 +302,7 @@ export class RolesService {
 
   async deleteRole(id: number, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const existingRole = await prisma.roles.findFirst({
@@ -314,7 +314,7 @@ export class RolesService {
     });
 
     if (!existingRole) {
-      throw new Error('Role not found');
+      throw new Error('Role was not found');
     }
 
     const deletedRole = await prisma.roles.update({
@@ -330,7 +330,7 @@ export class RolesService {
 
   async deleteRoleBulk(ids: number[], organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
     if (!ids.length) {
       return { count: 0 };

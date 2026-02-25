@@ -82,7 +82,7 @@ export class CityController {
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => !Number.isNaN(n));
       if (!ids.length) {
-        throw new Error('Valid ids are required');
+        throw new Error('At least one valid city ID is required');
       }
       const result = await cityService.deleteCityBulk(ids);
       res.success(result, `City(s) deleted successfully (${result.count} deleted)`);

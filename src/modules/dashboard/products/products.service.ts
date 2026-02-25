@@ -360,7 +360,7 @@ export class ProductService {
       });
 
       if (!product) {
-        throw new Error(`Product ${productId} not found`);
+        throw new Error('Product was not found');
       }
 
       if (!product.business_unit_id) {
@@ -548,7 +548,7 @@ export class ProductService {
     } catch (error: any) {
       console.error('Error creating course sessions:', error);
       console.error('Error stack:', error.stack);
-      throw new Error(`Failed to create course sessions: ${error.message || error}`);
+      throw new Error(`Failed to create course sessions. ${error.message || error}`);
     }
   }
 
@@ -705,7 +705,7 @@ export class ProductService {
     } catch (error: any) {
       console.error('Error creating course schedules:', error);
       console.error('Error stack:', error.stack);
-      throw new Error(`Failed to create course schedules: ${error.message || error}`);
+      throw new Error(`Failed to create course schedules. ${error.message || error}`);
     }
   }
 
@@ -972,7 +972,7 @@ export class ProductService {
     } catch (error: any) {
       console.error('Error upserting course pricing:', error);
       console.error('Error stack:', error.stack);
-      throw new Error(`Failed to upsert course pricing: ${error.message || error}`);
+      throw new Error(`Failed to upsert course pricing. ${error.message || error}`);
     }
   }
 
@@ -1271,7 +1271,7 @@ export class ProductService {
     });
 
     if (!productData) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     const bundleItems = await prisma.bundle.findMany({
@@ -1536,7 +1536,7 @@ export class ProductService {
 
     // Validate business_unit_id is required for SKU generation
     if (!business_unit_id) {
-      throw new Error('Business unit is required to generate SKU');
+      throw new Error('A business unit is required to generate the SKU');
     }
 
     // Get business unit code
@@ -1551,7 +1551,7 @@ export class ProductService {
     });
 
     if (!businessUnit || !businessUnit.code) {
-      throw new Error('Business unit not found or missing code');
+      throw new Error('Business unit was not found or is missing a code');
     }
 
     // Validate category exist
@@ -1560,7 +1560,7 @@ export class ProductService {
         where: { id: category_id, is_deleted: false, is_active: true },
       });
       if (!category) {
-        throw new Error('Category not found');
+        throw new Error('Category was not found');
       }
     }
 
@@ -1574,7 +1574,7 @@ export class ProductService {
       });
 
       if (addonCount !== addons.length) {
-        throw new Error('One or more addons not found');
+        throw new Error('One or more addons were not found');
       }
     }
 
@@ -1588,7 +1588,7 @@ export class ProductService {
       });
 
       if (attributeCount !== attributes.length) {
-        throw new Error('One or more attributes not found');
+        throw new Error('One or more attributes were not found');
       }
     }
 
@@ -1604,7 +1604,7 @@ export class ProductService {
           });
 
           if (!bundleProduct) {
-            throw new Error(`Bundle product ${item.product_id} not found`);
+            throw new Error('Bundle product was not found');
           }
         }
       }
@@ -1617,7 +1617,7 @@ export class ProductService {
       });
 
       if (timeSlotRangeCount !== product_time_slots.length) {
-        throw new Error('One or more time slot ranges not found');
+        throw new Error('One or more time slot ranges were not found');
       }
     }
 
@@ -1632,7 +1632,7 @@ export class ProductService {
       });
 
       if (instructorCount !== instructors.length) {
-        throw new Error('One or more instructors not found or not valid instructors');
+        throw new Error('One or more instructors were not found or are not valid instructors');
       }
     }
 
@@ -1889,7 +1889,7 @@ export class ProductService {
     }
 
     if (!product) {
-      throw new Error('Failed to create product after retries');
+      throw new Error('The product could not be created after retries');
     }
 
     return await this.getProductById(product.id);
@@ -1915,7 +1915,7 @@ export class ProductService {
     });
 
     if (!existingProduct) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     const updateData: any = {};
@@ -2551,7 +2551,7 @@ export class ProductService {
     });
 
     if (!existingProduct) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Check if product is used in bundles
@@ -2562,7 +2562,7 @@ export class ProductService {
     });
 
     if (bundleCount > 0) {
-      throw new Error('Cannot delete product as it is used in bundles');
+      throw new Error('This product cannot be deleted because it is used in bundles');
     }
 
     const deletedProduct = await prisma.product.update({
@@ -2581,7 +2581,7 @@ export class ProductService {
 
   async deleteProductBulk(ids: number[], organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
     if (!ids.length) {
       return { count: 0, deletedIds: [] };
@@ -2624,7 +2624,7 @@ export class ProductService {
     sub_location_id: number | null,
   ) {
     if (!business_unit_id) {
-      throw new Error('Business unit is required');
+      throw new Error('A business unit is required');
     }
     // if (sub_location_id && !location_id) {
     //   throw new Error('Location is required if sub location is provided');

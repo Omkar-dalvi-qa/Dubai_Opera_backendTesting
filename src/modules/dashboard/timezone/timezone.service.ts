@@ -150,7 +150,7 @@ export class TimezoneService {
     });
 
     if (!timezoneData) {
-      throw new Error('Timezone not found');
+      throw new Error('Timezone was not found');
     }
 
     const timezone = {
@@ -176,7 +176,7 @@ export class TimezoneService {
     });
 
     if (existingTimezone) {
-      throw new Error('Timezone already exists');
+      throw new Error('A timezone with this name already exists');
     }
 
     const newTimezone = await prisma.timezone.create({
@@ -203,7 +203,7 @@ export class TimezoneService {
     });
 
     if (!existingTimezone) {
-      throw new Error('Timezone not found');
+      throw new Error('Timezone was not found');
     }
 
     if (name && name !== existingTimezone.name) {
@@ -216,7 +216,7 @@ export class TimezoneService {
       });
 
       if (duplicateName) {
-        throw new Error('Timezone with the same name already exists');
+        throw new Error('A timezone with this name already exists');
       }
     }
 
@@ -254,7 +254,7 @@ export class TimezoneService {
     });
 
     if (!existingTimezone) {
-      throw new Error('Timezone not found');
+      throw new Error('Timezone was not found');
     }
 
     const deletedTimezone = await prisma.timezone.update({

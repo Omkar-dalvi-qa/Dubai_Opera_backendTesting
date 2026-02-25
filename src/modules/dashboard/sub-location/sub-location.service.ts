@@ -13,7 +13,7 @@ export class SubLocationService {
     const { organization, location, business_unit, sub_location } = user.data_scope;
 
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('The user is not assigned to any organization');
     }
 
     const location_id = query.location_id ?? null;
@@ -189,7 +189,7 @@ export class SubLocationService {
     });
 
     if (!subLocationData) {
-      throw new Error('Sub location not found');
+      throw new Error('Sub location was not found');
     }
 
     const { venueCapacities, ...subLocationDataWithoutRelations } = subLocationData;
@@ -293,7 +293,7 @@ export class SubLocationService {
     });
 
     if (!location) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
 
     const existingSubLocation = await prisma.sub_location.findFirst({
@@ -305,7 +305,7 @@ export class SubLocationService {
     });
 
     if (existingSubLocation) {
-      throw new Error('Sub location already exists');
+      throw new Error('A sub location with this name already exists for this location');
     }
 
     // Validate capacity fields
@@ -337,12 +337,12 @@ export class SubLocationService {
         is_active: boolean;
       }>) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid Ticket Class_id ${classItem.ticket_class_id} provided`);
+          throw new Error('Invalid ticket class ID provided');
         }
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
           throw new Error(
-            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when capacity_type is FIXED`,
+            'Fixed capacity is required for this ticket class when capacity type is FIXED',
           );
         }
 
@@ -351,7 +351,7 @@ export class SubLocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
           throw new Error(
-            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
+            'Fixed capacity for this ticket class must be between 0 and cumulative capacity',
           );
         }
       }
@@ -420,7 +420,7 @@ export class SubLocationService {
     });
 
     if (!existingSubLocation) {
-      throw new Error('Sub location not found');
+      throw new Error('Sub location was not found');
     }
 
     const nextLocationId = location_id ?? existingSubLocation.location_id;
@@ -440,7 +440,7 @@ export class SubLocationService {
     });
 
     if (!location) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
 
     // Validate capacity fields if provided
@@ -475,7 +475,7 @@ export class SubLocationService {
           classItem.ticket_class_id &&
           !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)
         ) {
-          throw new Error(`Invalid Ticket Class Id ${classItem.ticket_class_id} provided`);
+          throw new Error('Invalid ticket class ID provided');
         }
 
         if (
@@ -484,7 +484,7 @@ export class SubLocationService {
           classItem.fixed_capacity === undefined
         ) {
           throw new Error(
-            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity Type is FIXED`,
+            'Fixed capacity is required for this ticket class when capacity type is FIXED',
           );
         }
 
@@ -493,7 +493,7 @@ export class SubLocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
           throw new Error(
-            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
+            'Fixed capacity for this ticket class must be between 0 and cumulative capacity',
           );
         }
       }
@@ -660,7 +660,7 @@ export class SubLocationService {
     });
 
     if (!existingSubLocation) {
-      throw new Error('Sub location not found');
+      throw new Error('Sub location was not found');
     }
 
     const deletedSubLocation = await prisma.sub_location.update({

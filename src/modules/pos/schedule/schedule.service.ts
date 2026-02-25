@@ -117,7 +117,7 @@ export class ScheduleService {
     });
 
     if (!existingProduct) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // PRIVATE_SESSION (legacy): return only configs with price (no time slots)

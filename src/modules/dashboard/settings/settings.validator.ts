@@ -1,9 +1,9 @@
 import Joi from "joi";
 
 const numberSchema = Joi.number().integer().positive().allow(null, "").messages({
-    'number.base': 'must be a number',
-    'number.integer': 'must be an integer',
-    'number.positive': 'must be positive',
+    'number.base': 'Must be a number',
+    'number.integer': 'Must be an integer',
+    'number.positive': 'Must be a positive number',
 });
 
 export const updateSettingsBodySchema = Joi.object({
@@ -15,20 +15,20 @@ export const updateSettingsBodySchema = Joi.object({
     phone_country_code: Joi.string().optional().allow(""),
     email_primary: Joi.string().email().optional().allow(""),
     currency_id: numberSchema.optional().messages({
-        'number.base': 'currency_id must be a number',
+        'number.base': 'Currency ID must be a number',
     }),
     timezone_id: numberSchema.optional().messages({
-        'number.base': 'timezone_id must be a number',
+        'number.base': 'Timezone ID must be a number',
     }),
     country_id: numberSchema.optional().messages({
-        'number.base': 'country_id must be a number',
+        'number.base': 'Country ID must be a number',
     }),
     city_id: numberSchema.optional().messages({
-        'number.base': 'city_id must be a number',
+        'number.base': 'City ID must be a number',
     }),
     tax_type_ids: Joi.array().items(Joi.number().integer().positive()).optional().messages({
-        'array.base': 'tax_type_ids must be an array',
-        'number.base': 'tax_type_ids must contain numbers',
+        'array.base': 'Tax type IDs must be an array',
+        'number.base': 'Tax type IDs must contain numbers',
     }),
     address_line1: Joi.string().optional().allow(""),
     is_active: Joi.boolean().optional(),
@@ -43,4 +43,6 @@ export const updateSettingsBodySchema = Joi.object({
     logo_url_dark: Joi.string().optional().allow(null, ""),
     has_location: Joi.boolean().optional(),
     has_sublocation: Joi.boolean().optional(),
-}).min(1);
+}).min(1).messages({
+    'object.min': 'At least one field must be provided to update settings',
+});

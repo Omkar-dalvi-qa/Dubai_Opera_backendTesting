@@ -180,7 +180,7 @@ export class CityService {
     });
 
     if (!cityData) {
-      throw new Error('City not found');
+      throw new Error('City was not found');
     }
 
     const city = {
@@ -212,7 +212,7 @@ export class CityService {
     });
 
     if (!country) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     // Check if city with same name exists in the same country
@@ -225,7 +225,7 @@ export class CityService {
     });
 
     if (existingCity) {
-      throw new Error('City with the same name already exists in this country');
+      throw new Error('A city with this name already exists in this country');
     }
 
     const newCity = await prisma.city.create({
@@ -260,7 +260,7 @@ export class CityService {
     });
 
     if (!existingCity) {
-      throw new Error('City not found');
+      throw new Error('City was not found');
     }
 
     // Validate country if being updated
@@ -273,7 +273,7 @@ export class CityService {
       });
 
       if (!country) {
-        throw new Error('Country not found');
+        throw new Error('Country was not found');
       }
     }
 
@@ -290,7 +290,7 @@ export class CityService {
       });
 
       if (duplicateCity) {
-        throw new Error('City with the same name already exists in this country');
+        throw new Error('A city with this name already exists in this country');
       }
     }
 
@@ -333,7 +333,7 @@ export class CityService {
     });
 
     if (!existingCity) {
-      throw new Error('City not found');
+      throw new Error('City was not found');
     }
 
     const deletedCity = await prisma.city.update({

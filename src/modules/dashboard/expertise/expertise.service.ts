@@ -144,7 +144,7 @@ export class ExpertiseService {
     });
 
     if (!expertiseData) {
-      throw new Error('Expertise not found');
+      throw new Error('Expertise was not found');
     }
 
     const expertise = {
@@ -177,7 +177,7 @@ export class ExpertiseService {
     });
 
     if (existingExpertiseByName) {
-      throw new Error('Expertise with the same name already exists');
+      throw new Error('An expertise with this name already exists');
     }
 
     const newExpertise = await prisma.expertise.create({
@@ -204,7 +204,7 @@ export class ExpertiseService {
     });
 
     if (!existingExpertise) {
-      throw new Error('Expertise not found');
+      throw new Error('Expertise was not found');
     }
 
     // Handle slug update
@@ -222,7 +222,7 @@ export class ExpertiseService {
       });
 
       if (duplicateExpertise) {
-        throw new Error('Expertise with the same name already exists');
+        throw new Error('An expertise with this name already exists');
       }
     }
 
@@ -256,7 +256,7 @@ export class ExpertiseService {
     });
 
     if (!existingExpertise) {
-      throw new Error('Expertise not found');
+      throw new Error('Expertise was not found');
     }
 
     const deletedExpertise = await prisma.expertise.update({

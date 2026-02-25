@@ -165,7 +165,7 @@ export class AttributeService {
     });
 
     if (!attributeData) {
-      throw new Error('Attribute not found');
+      throw new Error('Attribute was not found');
     }
 
     attribute = attributeData;
@@ -188,7 +188,7 @@ export class AttributeService {
     });
 
     if (duplicateSlug) {
-      throw new Error('Attribute slug already exists');
+      throw new Error('An attribute with this slug already exists');
     }
 
     // Check for duplicate name
@@ -200,7 +200,7 @@ export class AttributeService {
     });
 
     if (duplicateName) {
-      throw new Error('Attribute name already exists');
+      throw new Error('An attribute with this name already exists');
     }
 
     const attribute = await prisma.attribute.create({
@@ -231,7 +231,7 @@ export class AttributeService {
     });
 
     if (!existingAttribute) {
-      throw new Error('Attribute not found');
+      throw new Error('Attribute was not found');
     }
 
     const updateData: any = {};
@@ -247,7 +247,7 @@ export class AttributeService {
       });
 
       if (duplicateName) {
-        throw new Error('Attribute name already exists');
+        throw new Error('An attribute with this name already exists');
       }
       updateData.name = payload.name;
 
@@ -288,7 +288,7 @@ export class AttributeService {
     });
 
     if (!existingAttribute) {
-      throw new Error('Attribute not found');
+      throw new Error('Attribute was not found');
     }
 
     // Check if attribute is used in any products
@@ -299,7 +299,7 @@ export class AttributeService {
     });
 
     if (productAttributeCount > 0) {
-      throw new Error('Cannot delete attribute as it is associated with products');
+      throw new Error('This attribute cannot be deleted because it is associated with products');
     }
 
     // Delete attribute and its associated values in a transaction

@@ -2,12 +2,12 @@ import Joi from 'joi';
 
 export const createPrintFormatBuilderBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required().messages({
-    'any.required': 'Name is required',
-    'string.min': 'Name is required',
-    'string.max': 'Name is too long',
+    'any.required': 'Print format name is required',
+    'string.min': 'Print format name is required',
+    'string.max': 'Print format name must not exceed 255 characters',
   }),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'business_unit_id must be a number',
+    'number.base': 'Business unit ID must be a number',
   }),
   font_family: Joi.string().optional().allow(null),
   paper_size: Joi.string().optional().allow(null),
@@ -21,11 +21,11 @@ export const createPrintFormatBuilderBodySchema = Joi.object({
 
 export const updatePrintFormatBuilderBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional().messages({
-    'string.min': 'Name is required',
-    'string.max': 'Name is too long',
+    'string.min': 'Print format name must be at least 1 character',
+    'string.max': 'Print format name must not exceed 255 characters',
   }),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'business_unit_id must be a number',
+    'number.base': 'Business unit ID must be a number',
   }),
   font_family: Joi.string().optional().allow(null),
   paper_size: Joi.string().optional().allow(null),
@@ -35,52 +35,53 @@ export const updatePrintFormatBuilderBodySchema = Joi.object({
   html_content: Joi.string().optional().allow(null),
   sdk_content: Joi.string().optional().allow(null),
   elements: Joi.any().optional(),
-  is_active: Joi.boolean().optional(),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'Active status must be true or false',
+  }),
 })
   .min(1)
   .messages({
-    'object.min': 'At least one field must be provided for update',
+    'object.min': 'At least one field must be provided to update the print format',
   })
   .options({ abortEarly: false });
 
 export const printFormatBuilderIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
-    'number.base': 'id must be a number',
-    'number.integer': 'id must be an integer',
-    'number.positive': 'id must be positive',
-    'any.required': 'id is required',
+    'number.base': 'Print format builder ID must be a number',
+    'number.integer': 'Print format builder ID must be an integer',
+    'number.positive': 'Print format builder ID must be a positive number',
+    'any.required': 'Print format builder ID is required',
   }),
-
 }).options({ abortEarly: false });
 
 export const getAllPrintFormatBuildersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).optional().messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
   }),
   limit: Joi.number().integer().min(1).max(100).optional().messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
   }),
   search: Joi.string().allow('').optional().messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_all: Joi.boolean().optional().messages({
-    'boolean.base': 'is_all must be a boolean',
+    'boolean.base': 'Show active only must be true or false',
   }),
   sort: Joi.string().optional().messages({
-    'string.base': 'sort must be a string',
+    'string.base': 'Sort must be a string',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'business_unit_id must be a number',
+    'number.base': 'Business unit ID must be a number',
   }),
   format_type: Joi.string().optional().allow(null).messages({
-    'string.base': 'format_type must be a string',
+    'string.base': 'Format type must be a string',
   }),
 }).options({ abortEarly: false });

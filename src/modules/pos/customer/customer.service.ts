@@ -11,7 +11,7 @@ export class CustomerService {
     const limit = Math.min(Number(query.limit ?? 10), 50);
 
     if (!mobile && !email) {
-      throw new Error('mobile or email is required');
+      throw new Error('Mobile or email is required');
     }
 
     // #region agent log

@@ -84,7 +84,7 @@ export class PriceCardService {
           ? business_unit.map((id: any) => Number(id)).filter((id: any) => Number.isFinite(id))
           : [];
         if (!allowed.includes(business_unit_id)) {
-          throw new Error('Unauthorized business unit');
+          throw new Error('You do not have access to this business unit');
         }
       }
       whereClause.business_unit_id = business_unit_id;
@@ -247,7 +247,7 @@ export class PriceCardService {
     });
 
     if (!priceCardData) {
-      throw new Error('Price card not found');
+      throw new Error('Price card was not found');
     }
 
     const bu = priceCardData.business_unit as any;
@@ -304,7 +304,7 @@ export class PriceCardService {
       },
     });
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate ticket classes and ticket types
@@ -318,7 +318,7 @@ export class PriceCardService {
       });
 
       if (!ticketClass) {
-        throw new Error(`Ticket class ${cardClass.ticket_class_id} not found`);
+        throw new Error('Ticket class was not found');
       }
 
       for (const ticketType of cardClass.ticket_types) {
@@ -331,7 +331,7 @@ export class PriceCardService {
         });
 
         if (!ticketTypeRecord) {
-          throw new Error(`Ticket type ${ticketType.ticket_type_id} not found`);
+          throw new Error('Ticket type was not found');
         }
       }
     }
@@ -394,7 +394,7 @@ export class PriceCardService {
     });
 
     if (!existingPriceCard) {
-      throw new Error('Price card not found');
+      throw new Error('Price card was not found');
     }
 
     const updateData: any = {};
@@ -428,7 +428,7 @@ export class PriceCardService {
         });
 
         if (!ticketClass) {
-          throw new Error(`Ticket class ${cardClass.ticket_class_id} not found`);
+          throw new Error('Ticket class was not found');
         }
 
         for (const ticketType of cardClass.ticket_types) {
@@ -441,7 +441,7 @@ export class PriceCardService {
           });
 
           if (!ticketTypeRecord) {
-            throw new Error(`Ticket type ${ticketType.ticket_type_id} not found`);
+            throw new Error('Ticket type was not found');
           }
         }
       }
@@ -501,7 +501,7 @@ export class PriceCardService {
     });
 
     if (!existingPriceCard) {
-      throw new Error('Price card not found');
+      throw new Error('Price card was not found');
     }
 
     // Delete nested relations first

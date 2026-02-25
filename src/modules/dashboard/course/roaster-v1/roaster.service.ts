@@ -6,13 +6,13 @@ import { CreateSchedulePayload, MoveBlockPayload, CopyTemplateToDatePayload } fr
 function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
   const parts = dateStr.trim().split('-');
   if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
-    throw new Error('date must be in dd-mm-yyyy format');
+    throw new Error('Date must be in dd-mm-yyyy format');
   }
   const day = Number.parseInt(parts[0], 10);
   const month = Number.parseInt(parts[1], 10) - 1;
   const year = Number.parseInt(parts[2], 10);
   if (isNaN(day) || isNaN(month) || isNaN(year)) {
-    throw new Error('date must be in dd-mm-yyyy format');
+    throw new Error('Date must be in dd-mm-yyyy format');
   }
   const startOfDay = new Date(year, month, day, 0, 0, 0, 0);
   const endOfDay = new Date(year, month, day, 23, 59, 59, 999);
@@ -22,13 +22,13 @@ function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay
 function parseDdMmYyyy(dateStr: string): { year: number; month: number; day: number } {
   const parts = dateStr.trim().split('-');
   if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
-    throw new Error('date must be in dd-mm-yyyy format');
+    throw new Error('Date must be in dd-mm-yyyy format');
   }
   const day = Number.parseInt(parts[0], 10);
   const month = Number.parseInt(parts[1], 10) - 1;
   const year = Number.parseInt(parts[2], 10);
   if (isNaN(day) || isNaN(month) || isNaN(year)) {
-    throw new Error('date must be in dd-mm-yyyy format');
+    throw new Error('Date must be in dd-mm-yyyy format');
   }
   return { year, month, day };
 }
@@ -39,7 +39,7 @@ function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; 
   const minutes = Number.parseInt(parts[1] ?? '0', 10);
   const seconds = parts[2] !== undefined ? Number.parseInt(parts[2], 10) : 0;
   if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) {
-    throw new Error(`Invalid time format: ${timeStr}. Use HH:mm or HH:mm:ss`);
+    throw new Error('Invalid time format. Use HH:mm or HH:mm:ss');
   }
   return { hours, minutes, seconds };
 }
@@ -110,7 +110,7 @@ export class RoasterService {
       select: { id: true, schedule_type: true },
     });
     if (!schedule) {
-      throw new Error('Schedule not found');
+      throw new Error('Schedule was not found');
     }
     if (schedule.schedule_type !== schedule_type.ROLE && schedule.schedule_type !== schedule_type.BREAK) {
       throw new Error('Only BREAK and ROLE schedules can be deleted');
@@ -145,7 +145,7 @@ export class RoasterService {
       select: { id: true },
     });
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     const instructorIds = [...new Set(slots.map((s) => s.instructor_id))];
@@ -162,12 +162,12 @@ export class RoasterService {
     const foundIds = new Set(instructors.map((i) => i.id));
     const missing = instructorIds.filter((id) => !foundIds.has(id));
     if (missing.length > 0) {
-      throw new Error(`Instructors not found or not active: ${missing.join(', ')}`);
+      throw new Error('One or more instructors were not found or are not active');
     }
 
     if (scheduleType === 'ROLE') {
       if (instructor_role_id == null || instructor_role_id === undefined) {
-        throw new Error('Instructor role id is required for ROLE schedules');
+        throw new Error('Instructor role ID is required for ROLE schedules');
       }
       const role = await prisma.business_unit_instructor_roles.findFirst({
         where: {
@@ -179,13 +179,13 @@ export class RoasterService {
         select: { id: true },
       });
       if (!role) {
-        throw new Error('Instructor role not found or not active');
+        throw new Error('Instructor role was not found or is not active');
       }
     }
 
     if (scheduleType === 'PRIVATE_SESSION') {
       if (!customer_name?.trim()) {
-        throw new Error('Customer name is required for PRIVATE SESSION schedules');
+        throw new Error('Customer name is required for PRIVATE_SESSION schedules');
       }
       if (course_id != null) {
         const course = await prisma.product.findFirst({
@@ -198,7 +198,7 @@ export class RoasterService {
           select: { id: true },
         });
         if (!course) {
-          throw new Error('Course not found for the selected business unit');
+          throw new Error('Course was not found for the selected business unit');
         }
       }
     }
@@ -268,7 +268,7 @@ export class RoasterService {
       select: { id: true, date: true, business_unit_id: true },
     });
     if (!block) {
-      throw new Error('Block not found');
+      throw new Error('Block was not found');
     }
 
     const d = block.date;
@@ -290,7 +290,7 @@ export class RoasterService {
       select: { id: true },
     });
     if (!instructor) {
-      throw new Error('Instructor not found');
+      throw new Error('Instructor was not found or is not active for this business unit');
     }
 
     // const dateStart = new Date(year, month, day, 0, 0, 0, 0);
@@ -337,7 +337,7 @@ export class RoasterService {
       select: { id: true },
     });
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     const templateMonth = month + 1;

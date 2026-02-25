@@ -245,7 +245,7 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
     select: { business_unit_id: true },
   });
   if (!product?.business_unit_id) {
-    throw new Error(`Product ${productId} has no business_unit_id; cannot create private session schedule.`);
+    throw new Error('This product has no business unit; cannot create private session schedule');
   }
 
   let timeSlotRange = await tx.time_slot_range.findFirst({
@@ -384,7 +384,7 @@ export class BookingService {
   //   const organization = user?.data_scope?.organization;
   //   const terminal_id = user?.token_record?.terminal_id;
   //   // if (!terminal_id) {
-  //   //   throw new Error('Terminal not assigned to the user');
+  //   //   throw new Error('No terminal is assigned to the user');
   //   // }
 
   //   const transaction = await prisma.$transaction(async tx => {
@@ -410,7 +410,7 @@ export class BookingService {
   //       });
 
   //       if (!existingReservation) {
-  //         throw new Error('Reservation not found or expired');
+  //         throw new Error('Reservation was not found or has expired');
   //       }
 
   //       final_reservation_id = existingReservation.id;
@@ -432,7 +432,7 @@ export class BookingService {
   //         });
 
   //         if (!orgRecord) {
-  //           throw new Error('Organization not found');
+  //           throw new Error('Organization was not found');
   //         }
   //       } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
   //         // For external distributors, get organization from distributor's business unit
@@ -476,7 +476,7 @@ export class BookingService {
   //       }
 
   //       if (!orgRecord) {
-  //         throw new Error('Organization not found');
+  //         throw new Error('Organization was not found');
   //       }
 
   //       const newReservation = await tx.reservation.create({
@@ -562,7 +562,7 @@ export class BookingService {
   //         // if the product is not tax inclusive, get the taxes for the venue
   //         if (!is_tax_inclusive) {
   //           if (!venue?.id || !venue?.type) {
-  //             throw new Error('Product venue not found');
+  //             throw new Error('Product venue was not found');
   //           }
   //           switch (venue?.type) {
   //             case VenueType.BUSINESS_UNIT: {
@@ -957,7 +957,7 @@ export class BookingService {
         });
 
         if (!existingReservation) {
-          throw new Error('Reservation not found or expired');
+          throw new Error('Reservation was not found or has expired');
         }
 
         final_reservation_id = existingReservation.id;
@@ -1001,7 +1001,7 @@ export class BookingService {
           }
         }
 
-        if (!orgRecord) throw new Error('Organization not found');
+        if (!orgRecord) throw new Error('Organization was not found');
 
         const newReservation = await tx.reservation.create({
           data: {
@@ -1175,7 +1175,7 @@ export class BookingService {
                 }
               }
             } else {
-              throw new Error(`Price not found for product ${item.product_id} with price card ${item.base_price_card_id || 'default'}`);
+              throw new Error('Price was not found for this product with the selected price card');
             }
           }
 
@@ -1297,7 +1297,7 @@ export class BookingService {
           /* ------------------- Taxes ------------------- */
 
           if (!venue?.id || !venue?.type) {
-            throw new Error('Product venue not found');
+            throw new Error('Product venue was not found');
           }
 
           let taxesArr: {
@@ -1549,7 +1549,7 @@ export class BookingService {
                     connect: { id: firstScheduleId },
                   };
                 } else {
-                  throw new Error(`Cannot create reservation_item: schedule_id is required but was ${effectiveScheduleId}. For DATE_BASED courses, ensure course_schedule_ids contains valid schedule IDs.`);
+                  throw new Error('Schedule is required for this reservation item. For date-based courses, ensure course schedule IDs contain valid schedule IDs');
                 }
               }
 
@@ -1790,7 +1790,7 @@ export class BookingService {
     });
 
     if (!existingReservation) {
-      throw new Error('Reservation not found or expired');
+      throw new Error('Reservation was not found or has expired');
     }
 
     const orgRecord = await prisma.organization.findFirst({
@@ -1805,7 +1805,7 @@ export class BookingService {
     });
 
     if (!orgRecord) {
-      throw new Error('Organization not found');
+      throw new Error('Organization was not found');
     }
 
     const updatedReservation = await prisma.reservation.update({
@@ -1849,7 +1849,7 @@ export class BookingService {
     });
 
     if (!existingReservation) {
-      throw new Error('Reservation not found or expired or already cancelled');
+      throw new Error('Reservation was not found, has expired, or was already cancelled');
     }
 
     await prisma.$transaction(async tx => {
@@ -1882,7 +1882,7 @@ export class BookingService {
     const { currency_id, terminal_id } = user.token_record;
     // console.log("manav===>1", terminal_id)
     if (!terminal_id) {
-      throw new Error('Terminal not assigned to the user');
+      throw new Error('No terminal is assigned to the user');
     }
 
     return prisma.$transaction(async (tx) => {
@@ -1901,7 +1901,7 @@ export class BookingService {
       });
 
       if (!existingReservation) {
-        throw new Error('Reservation not found or expired or already cancelled');
+        throw new Error('Reservation was not found, has expired, or was already cancelled');
       }
 
       // Validate capacity for reservation items
@@ -1926,7 +1926,7 @@ export class BookingService {
       });
 
       if (reservationItems.length === 0) {
-        throw new Error('Reservation has no items');
+        throw new Error('This reservation has no items');
       }
 
       // Fetch capacity records for all reservation items
@@ -1970,7 +1970,7 @@ export class BookingService {
 
         if (!capacityRecord) {
           throw new Error(
-            `Capacity record not found for schedule ${item.schedule_id}, product ${item.product_id}, ticket class ${item.ticket_class_id}`,
+            'Capacity record was not found for this schedule and product',
           );
         }
 
@@ -1996,7 +1996,7 @@ export class BookingService {
           // Fixed capacity - check only this ticket class
           if (capacityRecord.remaining_capacity < item.quantity) {
             throw new Error(
-              `Insufficient capacity for ticket class ${item.ticket_class_id}. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+              `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
             );
           }
         }
@@ -2327,7 +2327,7 @@ export class BookingService {
     
     if (!customerId) {
       console.error(`ERROR: customer_id is null for transaction ${transactionId} - cannot create mapper entry`);
-      throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+      throw new Error('Customer ID is missing for this transaction');
     }
     
     console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${customerId}`);
@@ -2852,7 +2852,7 @@ export class BookingService {
 
       if (!transaction.customer_id) {
         console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId}`);
-        throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+        throw new Error('Customer ID is missing for this transaction');
       }
 
       if (isSessionBased && (item as any).course_session_count) {
@@ -3034,7 +3034,7 @@ export class BookingService {
             const to = this.parseTimeToMinutes(s.toTime);
             const slotMinutes = Math.max(0, to - from);
             if (slotMinutes !== expected) {
-              throw new Error(`Private session: each slot must be exactly ${expected} minutes. Slot ${i + 1}: ${slotMinutes} minutes.`);
+              throw new Error(`Private session: each slot must be exactly ${expected} minutes. This slot has ${slotMinutes} minutes`);
             }
           }
         } else {
@@ -3046,10 +3046,10 @@ export class BookingService {
           }
           const duration = pt === 'PER_HOUR' ? totalMinutes / 60 : totalMinutes;
           if (minDur != null && duration < minDur) {
-            throw new Error(`Private session duration ${duration} is below minimum ${minDur}.`);
+            throw new Error('Private session duration is below the minimum allowed');
           }
           if (maxDur != null && duration > maxDur) {
-            throw new Error(`Private session duration ${duration} exceeds maximum ${maxDur}.`);
+            throw new Error('Private session duration exceeds the maximum allowed');
           }
         }
       }
@@ -3496,7 +3496,7 @@ export class BookingService {
           
           if (!transaction.customer_id) {
             console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId} - cannot create mapper entry`);
-            throw new Error(`Customer ID is missing for transaction ${transactionId}`);
+            throw new Error('Customer ID is missing for this transaction');
           }
           
           console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${transaction.customer_id}`);
@@ -3897,7 +3897,7 @@ export class BookingService {
     });
 
     if (!existingTransaction) {
-      throw new Error('Transaction not found');
+      throw new Error('Transaction was not found');
     }
 
     const transformedTransaction = {
@@ -4309,7 +4309,7 @@ export class BookingService {
     });
 
     if (!existingReservation) {
-      throw new Error('Reservation not found or expired');
+      throw new Error('Reservation was not found or has expired');
     }
 
     const transformedReservation = {
@@ -4386,7 +4386,7 @@ export class BookingService {
     });
 
     if (!existingTransaction) {
-      throw new Error('Transaction not found');
+      throw new Error('Transaction was not found');
     }
 
     await prisma.transaction_master.update({
@@ -4420,16 +4420,16 @@ export class BookingService {
       },
     });
     if (!supervisorUser) {
-      throw new Error('Supervisor not found');
+      throw new Error('Supervisor was not found');
     }
     const isPasswordValid = await bcrypt.compare(supervisor.password, supervisorUser.password_hash);
     if (!isPasswordValid) {
-      throw new Error('Invalid supervisor password');
+      throw new Error('The supervisor password is invalid');
     }
 
     const supervisorDataScope: UserDataScope | null = await checkUserDataScope(supervisorUser.id);
     if (!supervisorDataScope) {
-      throw new Error('Supervisor is not assigned to any organization');
+      throw new Error('Supervisor is not assigned to an organization');
     }
 
     const isAllowed =
@@ -4453,7 +4453,7 @@ export class BookingService {
     });
 
     if (!existingTransaction) {
-      throw new Error('Transaction not found');
+      throw new Error('Transaction was not found');
     }
 
     await prisma.transaction_master.update({

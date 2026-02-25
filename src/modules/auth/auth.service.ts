@@ -78,7 +78,7 @@ export class AuthService {
 
     if (user.is_pos_user) {
       if (!terminal_code) {
-        throw new Error('This Terminal is not approved. Contact administrator');
+        throw new Error('This terminal is not approved. Contact administrator');
       }
       const terminal = await prisma.terminal.findFirst({
         where: {
@@ -89,7 +89,7 @@ export class AuthService {
         },
       });
       if (!terminal) {
-        throw new Error('This Terminal is not approved. Contact administrator');
+        throw new Error('This terminal is not approved. Contact administrator');
       }
       terminal_id = terminal.id;
       const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
@@ -182,7 +182,7 @@ export class AuthService {
     // Check if user has an email
     if (!user.email) {
       throw new Error(
-        'No email address associated with this account. Please contact administrator',
+        'No email address is associated with this account. Please contact administrator',
       );
     }
 
@@ -263,7 +263,7 @@ export class AuthService {
 
     // Check if user is deleted
     if (resetTokenRecord.user.is_deleted) {
-      throw new Error('Account not found');
+      throw new Error('Account was not found');
     }
 
     // Hash the new password
@@ -331,7 +331,7 @@ export class AuthService {
     });
 
     if (!tokenRecord) {
-      throw new Error('Token not found');
+      throw new Error('Token was not found');
     }
 
     const existingCountry = await prisma.country.findFirst({
@@ -346,7 +346,7 @@ export class AuthService {
     });
 
     if (!existingCountry) {
-      throw new Error('Country not found');
+      throw new Error('Country was not found');
     }
 
     switch (payload.user_type) {
@@ -378,7 +378,7 @@ export class AuthService {
         });
 
         if (!existingLocation) {
-          throw new Error('Location not found');
+          throw new Error('Location was not found');
         }
 
         await prisma.token.update({
@@ -412,7 +412,7 @@ export class AuthService {
         });
 
         if (!existingSubLocation) {
-          throw new Error('Sub location not found');
+          throw new Error('Sub location was not found');
         }
 
         await prisma.token.update({
@@ -430,7 +430,7 @@ export class AuthService {
         break;
       }
       default:
-        throw new Error('Invalid user type');
+        throw new Error('This user type is not valid');
     }
 
     return {

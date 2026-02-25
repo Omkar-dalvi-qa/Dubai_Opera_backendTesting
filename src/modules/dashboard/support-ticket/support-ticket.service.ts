@@ -179,7 +179,7 @@ export class SupportTicketService {
             }
         });
         if (!supportTicket) {
-            throw new Error('Support ticket not found');
+            throw new Error('Support ticket was not found');
         }
         return supportTicket;
     }
@@ -226,7 +226,7 @@ export class SupportTicketService {
 
     async updateSupportTicket(id: number, userId: number, { title, description, status, priority, type, comments = [], attachments = [] }: support_ticketsUpdateInput) {
         const existing = await prisma.support_tickets.findUnique({ where: { id } });
-        if (!existing) throw new Error('Support ticket not found');
+        if (!existing) throw new Error('Support ticket was not found');
 
         const data: any = {};
 
@@ -267,7 +267,7 @@ export class SupportTicketService {
         const existingSupportTicket = await prisma.support_tickets.findUnique({ where: { id } });
 
         if (!existingSupportTicket) {
-            throw new Error('Support ticket not found');
+            throw new Error('Support ticket was not found');
         }
 
         const supportTicket = await prisma.support_tickets.update({ where: { id }, data: { is_active: false, is_deleted: true } });
@@ -277,7 +277,7 @@ export class SupportTicketService {
     async assignTicket(ticketId: number, assignedUserId: number, assignedBy: number) {
         const ticket = await prisma.support_tickets.findUnique({ where: { id: ticketId } });
 
-        if (!ticket) throw new Error("Support ticket not found");
+        if (!ticket) throw new Error("Support ticket was not found");
 
         // Mark old assignments inactive
         await prisma.support_ticket_assignments.updateMany({

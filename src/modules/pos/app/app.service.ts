@@ -18,7 +18,7 @@ export class AppService {
     });
 
     if (!app) {
-      throw new Error('App not found');
+      throw new Error('App was not found');
     }
 
     // Get the latest active version for this app (highest version_code)
@@ -34,7 +34,7 @@ export class AppService {
     });
 
     if (!latestVersion) {
-      throw new Error('No active version found for this app');
+      throw new Error('No active version was found for this app');
     }
 
     return {

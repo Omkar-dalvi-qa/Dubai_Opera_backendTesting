@@ -209,7 +209,7 @@ export class TerminalService {
     });
 
     if (!terminalData) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     return terminalData;
@@ -226,7 +226,7 @@ export class TerminalService {
     });
 
     if (!existingTerminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     const updatedTerminal = await prisma.$transaction(async (tx) => {
@@ -236,7 +236,7 @@ export class TerminalService {
         const isApproving = restPayload.status === 'APPROVED';
 
         if (isApproving && !restPayload.business_unit_id && !existingTerminal.business_unit_id) {
-          throw new Error('Business unit is required to approve a terminal');
+          throw new Error('A business unit is required to approve a terminal');
         }
 
         updateData.status = restPayload.status as any;
@@ -331,7 +331,7 @@ export class TerminalService {
     });
 
     if (!existingTerminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     // Mark linked devices as INACTIVE
@@ -379,7 +379,7 @@ export class TerminalService {
     });
 
     if (!lastActiveTime) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     return {

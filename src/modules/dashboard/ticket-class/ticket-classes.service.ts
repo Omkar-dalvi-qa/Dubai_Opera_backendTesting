@@ -140,7 +140,7 @@ export class TicketClassService {
     });
 
     if (!ticketClassData) {
-      throw new Error('Ticket class not found');
+      throw new Error('Ticket class was not found');
     }
 
     const ticketClass = {
@@ -164,7 +164,7 @@ export class TicketClassService {
       });
 
       if (!businessUnit) {
-        throw new Error('Business unit not found');
+        throw new Error('Business unit was not found');
       }
     }
 
@@ -203,7 +203,7 @@ export class TicketClassService {
     });
 
     if (!existingTicketClass) {
-      throw new Error('Ticket class not found');
+      throw new Error('Ticket class was not found');
     }
 
     let nextBusinessUnitId =
@@ -220,7 +220,7 @@ export class TicketClassService {
         });
 
         if (!businessUnit) {
-          throw new Error('Business unit not found');
+          throw new Error('Business unit was not found');
         }
       } else {
         nextBusinessUnitId = null;
@@ -275,7 +275,7 @@ export class TicketClassService {
     });
 
     if (!existingTicketClass) {
-      throw new Error('Ticket class not found');
+      throw new Error('Ticket class was not found');
     }
 
     const deletedTicketClass = await prisma.ticket_class.update({

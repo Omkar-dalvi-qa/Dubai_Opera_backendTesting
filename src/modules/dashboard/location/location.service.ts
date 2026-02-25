@@ -23,7 +23,7 @@ export class LocationService {
     const { organization, business_unit ,location} = user.data_scope;
 
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('User is not assigned to an organization');
     }
 
     const business_unit_id = query.business_unit_id ?? null;
@@ -276,7 +276,7 @@ export class LocationService {
       });
 
     if (!existingLocation) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
     console.log("exisitnglocation", existingLocation)
 
@@ -334,7 +334,7 @@ export class LocationService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     const existingLocation = await prisma.location.findFirst({
@@ -346,7 +346,7 @@ export class LocationService {
     });
 
     if (existingLocation) {
-      throw new Error('Location already exists');
+      throw new Error('A location with this name already exists for this business unit');
     }
 
     if (code) {
@@ -359,7 +359,7 @@ export class LocationService {
       });
 
       if (duplicateCode) {
-        throw new Error('Location code already exists for this business unit');
+        throw new Error('A location with this code already exists for this business unit');
       }
     }
 
@@ -388,12 +388,12 @@ export class LocationService {
 
       for (const classItem of classes) {
         if (!ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid ticket_class_id ${classItem.ticket_class_id} provided`);
+          throw new Error(`Invalid ticket class ID provided`);
         }
 
         if (capacity_type === 'FIXED' && classItem.fixed_capacity === undefined) {
           throw new Error(
-            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity type is FIXED`,
+            'Fixed capacity is required for this ticket class when capacity type is FIXED',
           );
         }
 
@@ -402,7 +402,7 @@ export class LocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > cumulative_capacity)
         ) {
           throw new Error(
-            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
+            'Fixed capacity for this ticket class must be between 0 and cumulative capacity',
           );
         }
       }
@@ -495,7 +495,7 @@ export class LocationService {
     });
 
     if (!existingLocation) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
 
     // const nextBusinessUnitId = business_unit_id
@@ -513,7 +513,7 @@ export class LocationService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate capacity fields if provided
@@ -543,7 +543,7 @@ export class LocationService {
 
       for (const classItem of classes) {
         if (classItem.ticket_class_id && !ticketClasses.some(tc => tc.id === classItem.ticket_class_id)) {
-          throw new Error(`Invalid Ticket Class Id ${classItem.ticket_class_id} provided`);
+          throw new Error('Invalid ticket class ID provided');
         }
 
         if (
@@ -552,7 +552,7 @@ export class LocationService {
           classItem.fixed_capacity === undefined
         ) {
           throw new Error(
-            `Fixed Capacity is required for Ticket Class Id ${classItem.ticket_class_id} when Capacity type is FIXED`,
+            'Fixed capacity is required for this ticket class when capacity type is FIXED',
           );
         }
 
@@ -561,7 +561,7 @@ export class LocationService {
           (classItem.fixed_capacity < 0 || classItem.fixed_capacity > finalCumulativeCapacity)
         ) {
           throw new Error(
-            `Fixed Capacity for Ticket Class Id ${classItem.ticket_class_id} must be between 0 and Cumulative Capacity`,
+            'Fixed capacity for this ticket class must be between 0 and cumulative capacity',
           );
         }
       }
@@ -578,7 +578,7 @@ export class LocationService {
       });
 
       if (duplicateName) {
-        throw new Error('Location with the same name already exists for this business unit');
+        throw new Error('A location with this name already exists for this business unit');
       }
     }
 
@@ -593,7 +593,7 @@ export class LocationService {
       });
 
       if (duplicateCode) {
-        throw new Error('Location with the same code already exists for this business unit');
+        throw new Error('A location with this code already exists for this business unit');
       }
     }
 
@@ -790,7 +790,7 @@ export class LocationService {
     });
 
     if (!existingLocation) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
 
     const deletedLocation = await prisma.location.update({

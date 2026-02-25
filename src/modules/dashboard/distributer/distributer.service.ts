@@ -25,7 +25,7 @@ export class DistributerService {
   private getExternalJwtSecret(): string {
     const secret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
     if (!secret) {
-      throw new Error('EXTERNAL_JWT_SECRET is not configured');
+      throw new Error('External JWT secret is not configured');
     }
     return secret;
   }
@@ -154,7 +154,7 @@ export class DistributerService {
     });
 
     if (!distributor) {
-      throw new Error('Distributor not found');
+      throw new Error('Distributor was not found');
     }
 
     // Group settings rows back into integrations keyed by a per-integration group id.
@@ -313,7 +313,7 @@ export class DistributerService {
       const existing = await tx.distributor.findFirst({
         where: { id: id, is_deleted: false },
       });
-      if (!existing) throw new Error('Distributor not found');
+      if (!existing) throw new Error('Distributor was not found');
 
       const shouldRefreshAllTokens = payload.refresh_token === true;
 

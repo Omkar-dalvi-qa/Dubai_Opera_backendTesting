@@ -16,7 +16,7 @@ function toDate(value: string | Date | null | undefined): Date | null {
   }
   const date = new Date(value);
   if (isNaN(date.getTime())) {
-    throw new Error('Invalid date');
+    throw new Error('The date is invalid');
   }
   return date;
 }
@@ -31,7 +31,7 @@ function toJsonValue(value: any) {
 export class TicketTypeService {
   async getAllTicketTypes(params: GetAllTicketTypesParams, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const { page, limit, search, sort, is_all, is_limited, is_active } = params;
@@ -183,7 +183,7 @@ export class TicketTypeService {
 
   async getTicketTypeById(id: number, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const ticketTypeData = await prisma.ticket_type.findFirst({
@@ -191,7 +191,7 @@ export class TicketTypeService {
     });
 
     if (!ticketTypeData) {
-      throw new Error('Ticket type not found');
+      throw new Error('Ticket type was not found');
     }
 
     const ticketType = {
@@ -280,7 +280,7 @@ export class TicketTypeService {
     } = payload;
 
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const duplicateName = await prisma.ticket_type.findFirst({
@@ -292,7 +292,7 @@ export class TicketTypeService {
     });
 
     if (duplicateName) {
-      throw new Error('Ticket type name already exists');
+      throw new Error('A ticket type with this name already exists');
     }
 
     const ticketType = await prisma.ticket_type.create({
@@ -316,7 +316,7 @@ export class TicketTypeService {
 
   async updateTicketType(id: number, payload: UpdateTicketTypePayload, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const existingTicketType = await prisma.ticket_type.findFirst({
@@ -328,7 +328,7 @@ export class TicketTypeService {
     });
 
     if (!existingTicketType) {
-      throw new Error('Ticket type not found');
+      throw new Error('Ticket type was not found');
     }
 
     if (payload.name !== undefined && payload.name !== existingTicketType.name) {
@@ -342,7 +342,7 @@ export class TicketTypeService {
       });
 
       if (duplicateName) {
-        throw new Error('Ticket type name already exists');
+        throw new Error('A ticket type with this name already exists');
       }
     }
 
@@ -386,7 +386,7 @@ export class TicketTypeService {
 
   async deleteTicketType(id: number, organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
 
     const existingTicketType = await prisma.ticket_type.findFirst({
@@ -398,7 +398,7 @@ export class TicketTypeService {
     });
 
     if (!existingTicketType) {
-      throw new Error('Ticket type not found');
+      throw new Error('Ticket type was not found');
     }
 
     const deletedTicketType = await prisma.ticket_type.update({
@@ -414,7 +414,7 @@ export class TicketTypeService {
 
   async deleteTicketTypeBulk(ids: number[], organization_id: number) {
     if (!organization_id) {
-      throw new Error('Organization ID is not assigned to the user');
+      throw new Error('No organization is assigned to the user');
     }
     if (!ids.length) {
       return { count: 0 };

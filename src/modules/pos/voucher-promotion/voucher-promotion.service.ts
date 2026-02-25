@@ -87,11 +87,11 @@ export class VoucherPromotionService {
 
     // 1. Check voucher status
     if (voucher.is_deleted) {
-      throw new Error('Voucher is deleted');
+      throw new Error('This voucher was deleted');
     }
 
     if (voucher.voucher_status !== 'ACTIVE') {
-      throw new Error(`Voucher is not active. Current status: ${voucher.voucher_status}`);
+      throw new Error(`This voucher is not active. Current status: ${voucher.voucher_status}`);
     }
 
     function isSameUTCDate(a: Date, b: Date): boolean {
@@ -112,7 +112,7 @@ export class VoucherPromotionService {
       voucher.valid_from > reservationDateUTC
     ) {
       throw new Error(
-        `Voucher is not valid yet. Valid from: ${voucher.valid_from.toISOString()}`
+        `This voucher is not valid yet. Valid from: ${voucher.valid_from.toISOString()}`
       );
     }
 
@@ -121,7 +121,7 @@ export class VoucherPromotionService {
       voucher.valid_until < reservationDateUTC
     ) {
       throw new Error(
-        `Voucher has expired. Valid until: ${voucher.valid_until.toISOString()}`
+        `This voucher has expired. Valid until: ${voucher.valid_until.toISOString()}`
       );
     }
 
@@ -134,7 +134,7 @@ export class VoucherPromotionService {
     console.log("isblackoutDate: ", isBlackoutDate);
 
     if (isBlackoutDate) {
-      throw new Error('Voucher is not valid on this date (blackout date)');
+      throw new Error('This voucher is not valid on this date (blackout date)');
     }
 
     // 4. Check valid days (day of week)
@@ -162,7 +162,7 @@ export class VoucherPromotionService {
       );
 
       if (orgApplicabilities.length === 0) {
-        throw new Error('Voucher is not applicable for this organization');
+        throw new Error('This voucher is not applicable for this organization');
       }
 
       // Check if any applicability rule matches the reservation details
@@ -236,7 +236,7 @@ export class VoucherPromotionService {
 
       if (!matchingApplicability) {
         throw new Error(
-          'Voucher is not applicable for the selected products, ticket classes, or ticket types',
+          'This voucher is not applicable for the selected products, ticket classes, or ticket types',
         );
       }
     }
@@ -256,7 +256,7 @@ export class VoucherPromotionService {
 
       if (now < todayStart || now > todayEnd) {
         throw new Error(
-          `Voucher is only valid between ${timeStart.toLocaleTimeString()} and ${timeEnd.toLocaleTimeString()}`,
+          `This voucher is only valid between ${timeStart.toLocaleTimeString()} and ${timeEnd.toLocaleTimeString()}`,
         );
       }
     }
@@ -264,7 +264,7 @@ export class VoucherPromotionService {
     // 7. Check value settings
     const valueSettings = voucher.voucherValueSettings?.[0];
     if (!valueSettings) {
-      throw new Error('Voucher value settings not found');
+      throw new Error('Voucher value settings were not found');
     }
 
     // Validate min transaction amount if reservation subtotal is provided
@@ -669,7 +669,7 @@ export class VoucherPromotionService {
     });
 
     if (!reservation) {
-      throw new Error('Reservation not found');
+      throw new Error('Reservation was not found');
     }
 
     // console.log("reservation: ", JSON.stringify(reservation, null, 2));
@@ -686,7 +686,7 @@ export class VoucherPromotionService {
       ...new Set(
         reservation.reservation_items.map(item => {
           if (!item.product?.business_unit_id) {
-            throw new Error('Product is not mapped to any business unit');
+            throw new Error('This product is not mapped to any business unit');
           }
           return item.product.business_unit_id;
         })
@@ -1052,11 +1052,11 @@ export class VoucherPromotionService {
       });
 
       if (!reservation) {
-        throw new Error('Reservation not found');
+        throw new Error('Reservation was not found');
       }
 
       if (!reservation.reservation_items || reservation.reservation_items.length === 0) {
-        throw new Error('Reservation has no items');
+        throw new Error('This reservation has no items');
       }
 
 
@@ -1064,7 +1064,7 @@ export class VoucherPromotionService {
       // Extract reservation details for validation
       const reservationDate = reservation.reservation_items[0]?.schedule?.date;
       if (!reservationDate) {
-        throw new Error('Reservation date not found');
+        throw new Error('Reservation date was not found');
       }
 
       const scheduleDayOfWeek = reservation.reservation_items[0]?.schedule?.days_of_week;
@@ -1145,7 +1145,7 @@ export class VoucherPromotionService {
       });
 
       if (!voucher) {
-        throw new Error('Voucher not found or not active');
+        throw new Error('Voucher was not found or is not active');
       }
 
       // --------------------
@@ -1154,7 +1154,7 @@ export class VoucherPromotionService {
 
       // Voucher must have business_unit_id
       if (!voucher.business_unit_id) {
-        throw new Error('Voucher is not mapped to any business unit');
+        throw new Error('This voucher is not mapped to any business unit');
       }
 
       // Collect unique product business unit IDs
@@ -1173,7 +1173,7 @@ export class VoucherPromotionService {
 
       // Compare voucher BU with product BU
       if (voucher.business_unit_id !== productBusinessUnitIds[0]) {
-        throw new Error('Voucher is not applicable for this product business unit');
+        throw new Error('This voucher is not applicable for this product business unit');
       }
 
       const userMatch: any[] = [];
@@ -1191,7 +1191,7 @@ export class VoucherPromotionService {
         });
 
         if (activeUserLock) {
-          throw new Error('Voucher is already being used by you');
+          throw new Error('This voucher is already being used by you');
         }
       }
 
@@ -1203,7 +1203,7 @@ export class VoucherPromotionService {
 
         // Validate card number format
         if (!/^\d{6}xxxx\d{4}$/.test(card_number)) {
-          throw new Error('Invalid card number format. Expected format: 123456xxxx1234');
+          throw new Error('The card number format is invalid. Expected format: 123456xxxx1234');
         }
 
         // Validate BIN range if bank offers have BIN ranges configured
@@ -1277,7 +1277,7 @@ export class VoucherPromotionService {
       // Calculate discount based on voucher value type
       const valueSettings = voucher.voucherValueSettings[0];
       if (!valueSettings) {
-        throw new Error('Voucher value settings not found');
+        throw new Error('Voucher value settings were not found');
       }
       const taxAmount = Number(reservation.tax_amount);
       let discountAmount = 0;
@@ -1360,7 +1360,7 @@ export class VoucherPromotionService {
           break;
 
         default:
-          throw new Error(`Unsupported voucher value type: ${valueSettings.value_type}`);
+          throw new Error('This voucher value type is not supported');
       }
 
       // Calculate final amounts
@@ -1431,7 +1431,7 @@ export class VoucherPromotionService {
       });
 
       if (!reservation) {
-        throw new Error('Reservation not found');
+        throw new Error('Reservation was not found');
       }
 
       // Find the applied voucher for this reservation

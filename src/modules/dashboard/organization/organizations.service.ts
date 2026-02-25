@@ -172,7 +172,7 @@ export class OrganizationsService {
     });
 
     if (!organizationData) {
-      throw new Error('Organization not found');
+      throw new Error('Organization was not found');
     }
 
     const organization = {
@@ -267,7 +267,7 @@ export class OrganizationsService {
       });
 
       if (existingByCode) {
-        throw new Error('Organization code already exists');
+        throw new Error('An organization with this code already exists');
       }
     }
 
@@ -299,7 +299,7 @@ export class OrganizationsService {
     });
 
     if (!existingOrganization) {
-      throw new Error('Organization not found');
+      throw new Error('Organization was not found');
     }
 
     if (payload.code !== undefined && payload.code !== existingOrganization.code) {
@@ -313,7 +313,7 @@ export class OrganizationsService {
         });
 
         if (duplicateCode) {
-          throw new Error('Organization code already exists');
+          throw new Error('An organization with this code already exists');
         }
       }
     }
@@ -371,7 +371,7 @@ export class OrganizationsService {
     });
 
     if (!existingOrganization) {
-      throw new Error('Organization not found');
+      throw new Error('Organization was not found');
     }
 
     const deletedOrganization = await prisma.organization.update({

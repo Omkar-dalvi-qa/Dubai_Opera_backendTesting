@@ -114,7 +114,7 @@ export class AddonController {
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => !Number.isNaN(n));
       if (!ids.length) {
-        throw new Error('Valid ids are required');
+        throw new Error('At least one valid addon ID is required');
       }
       const result = await addonService.deleteAddonBulk(ids);
       res.success(

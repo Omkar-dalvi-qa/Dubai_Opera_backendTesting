@@ -21,7 +21,7 @@ export class UploadService {
    */
   async processUploadedFile(file: Express.Multer.File): Promise<UploadedFile> {
     if (!file) {
-      throw new Error('No file uploaded');
+      throw new Error('No file was uploaded');
     }
 
     // Validate file type
@@ -67,13 +67,13 @@ export class UploadService {
     ];
     
     if (!allowedMimeTypes.includes(file.mimetype)) {
-      throw new Error(`Invalid file type. Only allowed types: ${allowedMimeTypes.join(', ')}`);
+      throw new Error(`This file type is not allowed. Allowed types: ${allowedMimeTypes.join(', ')}`);
     }
 
     // Validate file size (5MB limit)
     const maxSize = 5 * 1024 * 1024; // 5MB in bytes
     if (file.size > maxSize) {
-      throw new Error('File size exceeds 5MB limit.');
+      throw new Error('The file exceeds the 5 MB size limit');
     }
 
     let file_type = '';
@@ -116,7 +116,7 @@ export class UploadService {
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     } else {
-      throw new Error('File not found');
+      throw new Error('File was not found');
     }
   }
 }

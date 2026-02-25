@@ -5,31 +5,31 @@ const numberSchema = Joi.number()
   .integer()
   .positive()
   .messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be positive',
-});
+    'number.base': 'Must be a number',
+    'number.integer': 'Must be an integer',
+    'number.positive': 'Must be a positive number',
+  });
 
 export const getAllTerminalsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
   }),
   limit: Joi.number().integer().min(1).max(100).default(10).messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
   }),
   search: Joi.string().allow('').default('').messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_all: Joi.string().default('false').messages({
-    'string.base': 'is_all must be a string',
+    'string.base': 'Show active only must be a string',
   }),
   is_limited: Joi.string().default('false').messages({
-    'string.base': 'is_limited must be a string',
+    'string.base': 'Limited view must be a string',
   }),
   sort: Joi.string()
     .valid(
@@ -50,18 +50,24 @@ export const getAllTerminalsQuerySchema = Joi.object({
     )
     .default('created_at:desc')
     .messages({
-      'string.base': 'sort must be a string',
-      'any.only': 'sort must be one of the valid sort options',
+      'string.base': 'Sort must be a string',
+      'any.only': 'Sort must be one of the valid sort options',
     }),
-  business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional().allow(null),
-  sub_location_id: numberSchema.optional().allow(null),
+  business_unit_id: numberSchema.optional().messages({
+    'number.base': 'Business unit ID must be a number',
+  }),
+  location_id: numberSchema.optional().allow(null).messages({
+    'number.base': 'Location ID must be a number',
+  }),
+  sub_location_id: numberSchema.optional().allow(null).messages({
+    'number.base': 'Sub location ID must be a number',
+  }),
   terminal_type: Joi.string().valid('POS', 'KIOSK').optional().messages({
-    'string.base': 'terminal_type must be a string',
-    'any.only': 'terminal_type must be one of: POS, KIOSK',
+    'string.base': 'Terminal type must be a string',
+    'any.only': 'Terminal type must be one of: POS, KIOSK',
   }),
   is_active: Joi.string().optional().messages({
-    'string.base': 'is_active must be a string',
+    'string.base': 'Active status must be a string',
   }),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
@@ -71,25 +77,29 @@ export const terminalIdParamsSchema = Joi.object({
   id: numberSchema
     .required()
     .messages({
-    'any.required': 'terminal id is required',
-    'number.base': 'terminal id must be a number',
-    'number.integer': 'terminal id must be an integer',
-    'number.positive': 'terminal id must be positive',
-  }),
+      'any.required': 'Terminal ID is required',
+      'number.base': 'Terminal ID must be a number',
+      'number.integer': 'Terminal ID must be an integer',
+      'number.positive': 'Terminal ID must be a positive number',
+    }),
 });
 
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkTerminalQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
-    'string.base': 'ids must be a string',
-    'any.required': 'ids query parameter is required',
+    'string.base': 'Terminal IDs must be a comma-separated string',
+    'any.required': 'At least one terminal ID is required',
   }),
 });
 
 const terminalDeviceSchema = Joi.object({
   id: numberSchema.optional(),
-  device_id: numberSchema.required(),
-  device_code: Joi.string().required(),
+  device_id: numberSchema.required().messages({
+    'any.required': 'Device ID is required',
+  }),
+  device_code: Joi.string().required().messages({
+    'any.required': 'Device code is required',
+  }),
   serial_number: Joi.string().optional().allow(null, ''),
   ip_address: Joi.string().ip().optional().allow(null, ''),
   mac_address: Joi.string().optional().allow(null, ''),
@@ -103,59 +113,74 @@ const terminalDeviceSchema = Joi.object({
 });
 
 export const updateTerminalBodySchema = Joi.object({
-  business_unit_id: numberSchema.optional(),
-  location_id: numberSchema.optional().allow(null),
-  sub_location_id: numberSchema.optional().allow(null),
-  user_id: numberSchema.optional(),
+  business_unit_id: numberSchema.optional().messages({
+    'number.base': 'Business unit ID must be a number',
+  }),
+  location_id: numberSchema.optional().allow(null).messages({
+    'number.base': 'Location ID must be a number',
+  }),
+  sub_location_id: numberSchema.optional().allow(null).messages({
+    'number.base': 'Sub location ID must be a number',
+  }),
+  user_id: numberSchema.optional().messages({
+    'number.base': 'User ID must be a number',
+  }),
   name: Joi.string().min(1).max(255).optional().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 1 character long',
-    'string.max': 'name must not exceed 255 characters',
+    'string.base': 'Name must be a string',
+    'string.min': 'Name must be at least 1 character',
+    'string.max': 'Name must not exceed 255 characters',
   }),
   code: Joi.string().min(1).max(100).optional().allow('', null).messages({
-    'string.base': 'code must be a string',
-    'string.min': 'code must be at least 1 character long',
-    'string.max': 'code must not exceed 100 characters',
+    'string.base': 'Code must be a string',
+    'string.min': 'Code must be at least 1 character',
+    'string.max': 'Code must not exceed 100 characters',
   }),
   terminal_type: Joi.string().valid('POS', 'KIOSK').optional().messages({
-    'string.base': 'terminal_type must be a string',
-    'any.only': 'terminal_type must be one of: POS, KIOSK',
+    'string.base': 'Terminal type must be a string',
+    'any.only': 'Terminal type must be one of: POS, KIOSK',
   }),
   device_os: Joi.string()
     .valid('android', 'windows', 'ios', 'linux', 'macos', 'web')
     .empty('')
     .required()
     .messages({
-      'string.base': 'device_os must be a string',
-      'any.required': 'device_os is required',
-      'any.only': 'device_os must be one of: android, windows, ios, linux, macos, web',
+      'string.base': 'Device OS must be a string',
+      'any.required': 'Device OS is required',
+      'any.only': 'Device OS must be one of: android, windows, ios, linux, macos, web',
     }),
   ip_address: Joi.string().ip().optional().allow('', null).messages({
-    'string.base': 'ip_address must be a string',
-    'string.ip': 'ip_address must be a valid IP address',
+    'string.base': 'IP address must be a string',
+    'string.ip': 'IP address must be a valid IP address',
   }),
   mac_address: Joi.string().optional().allow('', null).messages({
-    'string.base': 'mac_address must be a string',
+    'string.base': 'MAC address must be a string',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   status: Joi.string().valid('PENDING', 'APPROVED', 'REJECTED').optional().messages({
-    'string.base': 'status must be a string',
-    'any.only': 'status must be one of: PENDING, APPROVED, REJECTED',
+    'string.base': 'Status must be a string',
+    'any.only': 'Status must be one of: PENDING, APPROVED, REJECTED',
   }),
   terminal_devices: Joi.array().items(terminalDeviceSchema).optional(),
 })
   .min(1)
   .messages({
-    'object.min': 'at least one field must be provided for update',
+    'object.min': 'At least one field must be provided to update the terminal',
   })
   .options({ abortEarly: false });
 
 // Terminal Command Validators
 export const getAllTerminalCommandsQuerySchema = Joi.object({
-  page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(10),
+  page: Joi.number().integer().min(1).default(1).messages({
+    'number.base': 'Page must be a number',
+    'number.min': 'Page must be at least 1',
+  }),
+  limit: Joi.number().integer().min(1).max(100).default(10).messages({
+    'number.base': 'Limit must be a number',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
+  }),
   is_all: Joi.string().default('false'),
   sort: Joi.string()
     .valid(
@@ -167,7 +192,9 @@ export const getAllTerminalCommandsQuerySchema = Joi.object({
       'status:desc',
     )
     .default('created_at:desc'),
-  terminal_id: numberSchema.required(),
+  terminal_id: numberSchema.required().messages({
+    'any.required': 'Terminal ID is required',
+  }),
   command_type: Joi.string()
     .valid(...Object.values(CommandType))
     .optional(),
@@ -177,14 +204,21 @@ export const getAllTerminalCommandsQuerySchema = Joi.object({
 });
 
 export const terminalCommandIdParamsSchema = Joi.object({
-  id: numberSchema.required(),
+  id: numberSchema.required().messages({
+    'any.required': 'Terminal command ID is required',
+  }),
 });
 
 export const createTerminalCommandBodySchema = Joi.object({
-  terminal_id: numberSchema.required(),
+  terminal_id: numberSchema.required().messages({
+    'any.required': 'Terminal ID is required',
+  }),
   command_type: Joi.string()
     .valid(...Object.values(CommandType))
-    .required(),
+    .required()
+    .messages({
+      'any.required': 'Command type is required',
+    }),
   command_payload: Joi.object().optional().allow(null),
   status: Joi.string()
     .valid(...Object.values(CommandStatus))
@@ -202,6 +236,6 @@ export const updateTerminalCommandBodySchema = Joi.object({
 })
   .min(1)
   .messages({
-    'object.min': 'at least one field must be provided for update',
+    'object.min': 'At least one field must be provided to update the terminal command',
   })
   .options({ abortEarly: false });

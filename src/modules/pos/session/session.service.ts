@@ -36,7 +36,7 @@ export class SessionService {
     const token_record = user.token_record;
 
     if (!token_record.business_unit_id ) {
-      throw new Error('Business unit, location or sub location not assigned to the user');
+      throw new Error('No business unit, location or sub location is assigned to the user');
     }
 
     // ------- DO NOT REMOVE THIS COMMENTED CODE -------
@@ -97,7 +97,7 @@ export class SessionService {
       },
     });
     if (!existingSession) {
-      throw new Error('Session not found');
+      throw new Error('Session was not found');
     }
 
     const updatedSession = await prisma.pos_session.update({
@@ -137,7 +137,7 @@ export class SessionService {
   //   });
 
   //   if (!existingSession) {
-  //     throw new Error('Session not found');
+  //     throw new Error('Session was not found');
   //   }
 
   //   const closingBalanceTotal = payload.closing_balance_denominations.reduce(

@@ -37,7 +37,7 @@ export class TerminalCommandsService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     const existingPending = await prisma.terminal_commands.findFirst({
@@ -99,7 +99,7 @@ export class TerminalCommandsService {
     const allowedPrefix = 'screenshots/terminal';
     const pathNormalized = path.normalize(uploadPath).replace(/\\/g, '/');
     if (!pathNormalized.startsWith(allowedPrefix) || pathNormalized.includes('..')) {
-      throw new Error('Invalid upload path');
+      throw new Error('The upload path is invalid');
     }
     const fullPath = path.join(process.cwd(), 'public', 'uploads', pathNormalized);
     const dir = path.dirname(fullPath);
@@ -116,7 +116,7 @@ export class TerminalCommandsService {
     });
 
     if (!existing) {
-      throw new Error('Terminal command not found');
+      throw new Error('Terminal command was not found');
     }
 
     const data: any = {};

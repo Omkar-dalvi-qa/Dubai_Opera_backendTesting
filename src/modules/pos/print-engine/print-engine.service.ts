@@ -15,7 +15,7 @@ export class PrintEngineService {
       where: { id: terminal_id },
       select: { device_os: true },
     });
-    if (!terminal) throw new Error('Terminal not found');
+    if (!terminal) throw new Error('Terminal was not found');
 
     if (
       terminal.device_os === 'android' ||

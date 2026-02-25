@@ -82,7 +82,7 @@ export class CountryController {
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => !Number.isNaN(n));
       if (!ids.length) {
-        throw new Error('Valid ids are required');
+        throw new Error('At least one valid country ID is required');
       }
       const result = await countryService.deleteCountryBulk(ids);
       res.success(result, `Country(s) deleted successfully (${result.count} deleted)`);

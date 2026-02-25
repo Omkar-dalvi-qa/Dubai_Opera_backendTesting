@@ -12,7 +12,7 @@ const stringOrNull = (max?: number) => {
 
   if (max) {
     schema = schema.max(max).messages({
-      'string.max': `must not exceed ${max} characters`,
+      'string.max': `Value must not exceed ${max} characters`,
     });
   }
 
@@ -21,195 +21,189 @@ const stringOrNull = (max?: number) => {
 
 export const pricingRuleTemplateIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
-    'number.base': 'id must be a number',
-    'number.integer': 'id must be an integer',
-    'number.positive': 'id must be positive',
-    'any.required': 'pricing rule template id is required',
+    'number.base': 'Pricing rule template ID must be a number',
+    'number.integer': 'Pricing rule template ID must be an integer',
+    'number.positive': 'Pricing rule template ID must be a positive number',
+    'any.required': 'Pricing rule template ID is required',
   }),
 });
 
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkPricingRuleTemplateQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
-    'string.base': 'ids must be a string',
-    'any.required': 'ids query parameter is required',
+    'string.base': 'Pricing rule template IDs must be a comma-separated string',
+    'any.required': 'At least one pricing rule template ID is required',
   }),
 });
 
 export const getAllPricingRuleTemplatesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
   }),
   limit: Joi.number().integer().min(1).max(100).default(10).messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
   }),
   search: Joi.string().allow('').default('').messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_all: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_all must be a boolean',
+    'boolean.base': 'Show active only must be true or false',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   sort: Joi.string().valid('created_at:asc', 'created_at:desc', 'updated_at:asc', 'updated_at:desc', 'name:asc', 'name:desc', 'is_active:asc', 'is_active:desc', 'business_unit_id:asc', 'business_unit_id:desc', 'id:asc', 'id:desc').optional().default('created_at:desc').messages({
-    'string.base': 'sort must be a string',
+    'string.base': 'Sort must be a string',
   }),
   business_unit_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be positive',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
 }).options({ abortEarly: false });
 
 const templateConfigPayloadSchema = Joi.object({
   day_of_week: Joi.string().required().messages({
-    'string.base': 'day_of_week must be a string',
-    'any.required': 'day_of_week is required',
+    'string.base': 'Day of week must be a string',
+    'any.required': 'Day of week is required',
   }),
   product_time_slot_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'product_time_slot_id must be a number',
-    'number.integer': 'product_time_slot_id must be an integer',
-    'number.positive': 'product_time_slot_id must be positive',
-    'any.required': 'product_time_slot_id is required',
+    'number.base': 'Product time slot ID must be a number',
+    'number.integer': 'Product time slot ID must be an integer',
+    'number.positive': 'Product time slot ID must be a positive number',
+    'any.required': 'Product time slot ID is required',
   }),
   price_card_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'price_card_id must be a number',
-    'number.integer': 'price_card_id must be an integer',
-    'number.positive': 'price_card_id must be positive',
-    'any.required': 'price_card_id is required',
+    'number.base': 'Price card ID must be a number',
+    'number.integer': 'Price card ID must be an integer',
+    'number.positive': 'Price card ID must be a positive number',
+    'any.required': 'Price card ID is required',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
 });
 
 const templateConfigurationPayloadSchema = Joi.object({
   date_from: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required().messages({
-    'any.required': 'date_from is required',
-    'alternatives.match': 'date_from must be a valid date',
+    'any.required': 'Start date is required',
+    'alternatives.match': 'Start date must be a valid date',
   }),
   date_to: Joi.alternatives().try(Joi.date(), Joi.string().isoDate()).required().messages({
-    'any.required': 'date_to is required',
-    'alternatives.match': 'date_to must be a valid date',
+    'any.required': 'End date is required',
+    'alternatives.match': 'End date must be a valid date',
   }),
   priority_order: Joi.number().integer().positive().default(0).messages({
-    'number.base': 'priority_order must be a number',
-    'number.integer': 'priority_order must be an integer',
-    'number.positive': 'priority_order must be positive',
+    'number.base': 'Priority order must be a number',
+    'number.integer': 'Priority order must be an integer',
+    'number.positive': 'Priority order must be a positive number',
   }),
   is_allow_override: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_allow_override must be a boolean',
+    'boolean.base': 'Allow override must be true or false',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   config: Joi.array().items(templateConfigPayloadSchema).optional().messages({
-    'array.base': 'config must be an array',
+    'array.base': 'Config must be an array',
   }),
 });
 
 export const createPricingRuleTemplateBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 1 character long',
-    'string.max': 'name must not exceed 255 characters',
-    'any.required': 'name is required',
-    'string.empty': 'name cannot be empty',
+    'string.base': 'Template name must be a string',
+    'string.min': 'Template name must be at least 1 character long',
+    'string.max': 'Template name must not exceed 255 characters',
+    'any.required': 'Template name is required',
+    'string.empty': 'Template name cannot be empty',
   }),
   description: stringOrNull(1000).optional(),
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be positive',
-    'any.required': 'business_unit_id is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+    'any.required': 'Business unit ID is required',
   }),
   product_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be positive',
-    'any.required': 'product_id is required',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
+    'any.required': 'Product ID is required',
   }),
   sale_channel_ids: Joi.array().items(Joi.number().integer().positive()).required().messages({
-    'number.base': 'sale_channel_ids must be a number',
-    'number.integer': 'sale_channel_ids must be an integer',
-    'number.positive': 'sale_channel_ids must be positive',
-    'any.required': 'sale_channel_ids is required',
+    'array.base': 'Sale channel IDs must be an array of numbers',
+    'any.required': 'At least one sale channel ID is required',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   configurations: Joi.array().items(templateConfigurationPayloadSchema).optional().messages({
-    'array.base': 'configurations must be an array',
+    'array.base': 'Configurations must be an array',
   }),
   update_existing: Joi.boolean().default(false).messages({
-    'boolean.base': 'update_existing must be a boolean',
+    'boolean.base': 'Update existing must be true or false',
   }),
 }).options({ abortEarly: false });
 
 export const updatePricingRuleTemplateBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 1 character long',
-    'string.max': 'name must not exceed 255 characters',
+    'string.base': 'Template name must be a string',
+    'string.min': 'Template name must be at least 1 character long',
+    'string.max': 'Template name must not exceed 255 characters',
   }),
   description: stringOrNull(1000).optional(),
   business_unit_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be positive',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
   product_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be positive',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
   }),
   sale_channel_ids: Joi.array().items(Joi.number().integer().positive()).optional().messages({
-    'number.base': 'sale_channel_ids must be a number',
-    'number.integer': 'sale_channel_ids must be an integer',
-    'number.positive': 'sale_channel_ids must be positive',
+    'array.base': 'Sale channel IDs must be an array of numbers',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
   configurations: Joi.array().items(templateConfigurationPayloadSchema).optional().messages({
-    'array.base': 'configurations must be an array',
+    'array.base': 'Configurations must be an array',
   }),
   update_existing: Joi.boolean().optional().messages({
-    'boolean.base': 'update_existing must be a boolean',
+    'boolean.base': 'Update existing must be true or false',
   }),
 })
   .min(1)
   .messages({
-    'object.min': 'at least one field must be provided for update',
+    'object.min': 'At least one field must be provided to update the pricing rule template',
   })
   .options({ abortEarly: false });
 
 export const checkSchedulesBodySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be positive',
-    'any.required': 'business_unit_id is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+    'any.required': 'Business unit ID is required',
   }),
   product_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be positive',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
   }),
   sale_channel_ids: Joi.array().items(Joi.number().integer().positive()).required().messages({
-    'number.base': 'sale_channel_ids must be a number',
-    'number.integer': 'sale_channel_ids must be an integer',
-    'number.positive': 'sale_channel_ids must be positive',
-    'any.required': 'sale_channel_ids is required',
+    'array.base': 'Sale channel IDs must be an array of numbers',
+    'any.required': 'At least one sale channel ID is required',
   }),
   configurations: Joi.array().items(templateConfigurationPayloadSchema).required().messages({
-    'array.base': 'configurations must be an array',
-    'any.required': 'configurations is required',
+    'array.base': 'Configurations must be an array',
+    'any.required': 'Configurations are required',
   }),
 }).options({ abortEarly: false });

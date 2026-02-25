@@ -211,7 +211,7 @@ export class AddonService {
     });
 
     if (!addonData) {
-      throw new Error('Addon not found');
+      throw new Error('Addon was not found');
     }
 
     return {
@@ -249,7 +249,7 @@ export class AddonService {
     });
 
     if (duplicateName) {
-      throw new Error('Addon name already exists');
+      throw new Error('An addon with this name already exists');
     }
 
     // Validate date range
@@ -317,7 +317,7 @@ export class AddonService {
     });
 
     if (!existingAddon) {
-      throw new Error('Addon not found');
+      throw new Error('Addon was not found');
     }
 
     const updateData: any = {};
@@ -333,7 +333,7 @@ export class AddonService {
       });
 
       if (duplicateName) {
-        throw new Error('Addon name already exists');
+        throw new Error('An addon with this name already exists');
       }
       updateData.name = payload.name;
     }
@@ -452,7 +452,7 @@ export class AddonService {
     });
 
     if (!existingAddon) {
-      throw new Error('Addon not found');
+      throw new Error('Addon was not found');
     }
 
     // Check if addon is used in any products
@@ -463,7 +463,7 @@ export class AddonService {
     });
 
     if (productAddonCount > 0) {
-      throw new Error('Cannot delete addon as it is associated with products');
+      throw new Error('This addon cannot be deleted because it is associated with products');
     }
 
     const deletedAddon = await prisma.addon.update({

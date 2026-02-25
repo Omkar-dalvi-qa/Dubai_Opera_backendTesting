@@ -23,7 +23,7 @@ export class MenusService {
       });
 
       if (!existingBusinessUnit) {
-        throw new Error('Business unit not found');
+        throw new Error('Business unit was not found');
       }
 
       const existingRole = await tx.roles.findUnique({
@@ -35,7 +35,7 @@ export class MenusService {
       });
 
       if (!existingRole) {
-        throw new Error('Role not found');
+        throw new Error('Role was not found');
       }
 
       for (const menu of menus) {
@@ -50,7 +50,7 @@ export class MenusService {
         });
 
         if (!existingMenu) {
-          throw new Error(`Menu not found: ${menu.key}`);
+          throw new Error('Menu was not found');
         }
 
         const businessUnitRole = await tx.business_unit_role_mapper.upsert({
@@ -111,7 +111,7 @@ export class MenusService {
               },
             });
             if (!existingChildMenu) {
-              throw new Error(`Child menu not found: ${childMenu.key}`);
+              throw new Error('Child menu was not found');
             }
 
             await tx.role_menu_access.upsert({
@@ -273,7 +273,7 @@ export class MenusService {
     });
 
     if (!existingBusinessUnitRole) {
-      throw new Error('Business unit role not found');
+      throw new Error('Business unit role was not found');
     }
 
     const menus = await db.menus.findMany({
@@ -391,7 +391,7 @@ export class MenusService {
     });
 
     if (!lang) {
-      throw new Error('Language not found');
+      throw new Error('Language was not found');
     }
 
     const translations = await db.language_translations.findMany({
@@ -513,7 +513,7 @@ export class MenusService {
     });
 
     if (!existingBusinessUnitRole) {
-      throw new Error('Business unit role not found');
+      throw new Error('Business unit role was not found');
     }
 
     const menus = await db.menus.findMany({
@@ -612,7 +612,7 @@ export class MenusService {
     });
 
     if (!lang) {
-      throw new Error('Language not found');
+      throw new Error('Language was not found');
     }
 
     const translations = await db.language_translations.findMany({

@@ -12,7 +12,7 @@ function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; 
   const minutes = Number.parseInt(parts[1] ?? '0', 10);
   const seconds = parts[2] !== undefined ? Number.parseInt(parts[2], 10) : 0;
   if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) {
-    throw new Error(`Invalid time format: ${timeStr}. Use HH:mm or HH:mm:ss`);
+    throw new Error('Invalid time format. Use HH:mm or HH:mm:ss');
   }
   return { hours, minutes, seconds };
 }
@@ -72,7 +72,7 @@ export class ScheduleTemplateService {
       select: { id: true },
     });
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     const instructorIds = [...new Set(slots.map(s => s.instructor_id))];
@@ -89,7 +89,7 @@ export class ScheduleTemplateService {
     const foundIds = new Set(instructors.map(i => i.id));
     const missing = instructorIds.filter(id => !foundIds.has(id));
     if (missing.length > 0) {
-      throw new Error(`Instructors not found or not active: ${missing.join(', ')}`);
+      throw new Error('One or more instructors were not found or are not active');
     }
 
     const roleIds = [
@@ -111,7 +111,7 @@ export class ScheduleTemplateService {
         select: { id: true },
       });
       if (!role) {
-        throw new Error('Instructor role not found or not active');
+        throw new Error('Instructor role was not found or is not active');
       }
     }
 
@@ -161,7 +161,7 @@ export class ScheduleTemplateService {
       select: { id: true },
     });
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     let templates = [];
@@ -404,7 +404,7 @@ export class ScheduleTemplateService {
     });
 
     if (!template) {
-      throw new Error('Template not found');
+      throw new Error('Template was not found');
     }
 
     let oldBlock = template;
@@ -438,7 +438,7 @@ export class ScheduleTemplateService {
       select: { id: true },
     });
     if (!instructor) {
-      throw new Error('Instructor not found or not active for this business unit');
+      throw new Error('Instructor was not found or is not active for this business unit');
     }
 
     const overlapping = await prisma.schedule_template.findMany({
@@ -456,7 +456,7 @@ export class ScheduleTemplateService {
     });
 
     if (overlapping.length > 0) {
-      throw new Error('Move would overlap with an existing block for this instructor');
+      throw new Error('This move would overlap with an existing block for this instructor');
     }
 
     await prisma.schedule_template.update({
@@ -478,7 +478,7 @@ export class ScheduleTemplateService {
       select: { id: true },
     });
     if (!template) {
-      throw new Error('Template not found');
+      throw new Error('Template was not found');
     }
     await prisma.schedule_template.update({
       where: { id },

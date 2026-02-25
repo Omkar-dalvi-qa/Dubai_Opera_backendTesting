@@ -195,7 +195,7 @@ console.log('transformedCourses', transformedCourses);
     })
 
     if (!course) {
-      throw new Error('Course not found');
+      throw new Error('Course was not found');
     }
 
     const transformedCourse = {

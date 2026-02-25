@@ -10,7 +10,7 @@ export class TransactionReportService {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('No organization is assigned to the user');
     }
 
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */

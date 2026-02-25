@@ -286,7 +286,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!template) {
-      throw new Error('Pricing rule template not found');
+      throw new Error('Pricing rule template was not found');
     }
 
     return {
@@ -377,7 +377,7 @@ export class PricingRuleTemplateService {
 
     if (duplicateName) {
       throw new Error(
-        'Pricing rule template name already exists for this business unit, product and sale channels',
+        'A pricing rule template with this name already exists for this business unit, product and sale channels',
       );
     }
 
@@ -390,7 +390,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate product exists
@@ -402,7 +402,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Validate sale channel exists
@@ -415,13 +415,13 @@ export class PricingRuleTemplateService {
     });
 
     if (!saleChannels || saleChannels.length === 0) {
-      throw new Error('Sale channels not found');
+      throw new Error('No sale channels were found');
     }
 
     // Validate configurations if provided
     for (const config of configurations) {
       if (new Date(config.date_from) > new Date(config.date_to)) {
-        throw new Error('date_to must be after date_from for all configurations');
+        throw new Error('End date must be after start date for all configurations');
       }
 
       if (config.config && config.config.length > 0) {
@@ -435,7 +435,7 @@ export class PricingRuleTemplateService {
           });
 
           if (!productTimeSlot) {
-            throw new Error(`Product time slot with id ${cfg.product_time_slot_id} not found`);
+            throw new Error('Product time slot was not found');
           }
 
           // Validate price card exists
@@ -447,7 +447,7 @@ export class PricingRuleTemplateService {
           });
 
           if (!priceCard) {
-            throw new Error(`Price card with id ${cfg.price_card_id} not found`);
+            throw new Error('Price card was not found');
           }
         }
       }
@@ -737,7 +737,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!template) {
-      throw new Error('Pricing rule template not found');
+      throw new Error('Pricing rule template was not found');
     }
 
     // Sort configurations by priority_order (descending)
@@ -817,7 +817,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!existingTemplate) {
-      throw new Error('Pricing rule template not found');
+      throw new Error('Pricing rule template was not found');
     }
 
     // Fetch existing configurations for comparison
@@ -858,7 +858,7 @@ export class PricingRuleTemplateService {
 
       if (duplicateName) {
         throw new Error(
-          'Pricing rule template name already exists for this business unit, product and sale channel',
+          'A pricing rule template with this name already exists for this business unit, product and sale channel',
         );
       }
       updateData.name = payload.name;
@@ -878,7 +878,7 @@ export class PricingRuleTemplateService {
       });
 
       if (!businessUnit) {
-        throw new Error('Business unit not found');
+        throw new Error('Business unit was not found');
       }
       updateData.business_unit_id = payload.business_unit_id;
     }
@@ -898,7 +898,7 @@ export class PricingRuleTemplateService {
       });
 
       if (!product) {
-        throw new Error('Product not found');
+        throw new Error('Product was not found');
       }
 
       updateData.product_id = payload.product_id;
@@ -915,7 +915,7 @@ export class PricingRuleTemplateService {
       });
 
       if (!saleChannels || saleChannels.length === 0) {
-        throw new Error('Sale channel not found');
+        throw new Error('No sale channels were found');
       }
     }
 
@@ -925,7 +925,7 @@ export class PricingRuleTemplateService {
         // Validate configurations
         for (const config of payload.configurations) {
           if (new Date(config.date_from) > new Date(config.date_to)) {
-            throw new Error('date_to must be after date_from for all configurations');
+            throw new Error('End date must be after start date for all configurations');
           }
 
           if (config.config && config.config.length > 0) {
@@ -939,7 +939,7 @@ export class PricingRuleTemplateService {
               });
 
               if (!productTimeSlot) {
-                throw new Error(`Product time slot with id ${cfg.product_time_slot_id} not found`);
+                throw new Error('Product time slot was not found');
               }
 
               // Validate price card exists
@@ -951,7 +951,7 @@ export class PricingRuleTemplateService {
               });
 
               if (!priceCard) {
-                throw new Error(`Price card with id ${cfg.price_card_id} not found`);
+                throw new Error('Price card was not found');
               }
             }
           }
@@ -1138,7 +1138,7 @@ export class PricingRuleTemplateService {
     });
 
     if (!existingTemplate) {
-      throw new Error('Pricing rule template not found');
+      throw new Error('Pricing rule template was not found');
     }
 
     // Soft delete the template and all related records

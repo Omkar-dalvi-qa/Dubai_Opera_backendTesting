@@ -1,9 +1,9 @@
 import Joi from 'joi';
 
 const numberSchema = Joi.number().integer().positive().messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be positive',
+  'number.base': 'Value must be a number',
+  'number.integer': 'Value must be an integer',
+  'number.positive': 'Value must be a positive number',
 });
 
 const stringOrNull = () =>
@@ -27,124 +27,124 @@ const baseCurrencySchema = Joi.string()
     return value;
   })
   .messages({
-    'string.length': 'base_currency must be exactly 3 characters',
+    'string.length': 'Base currency must be exactly 3 characters',
   });
 
 export const organizationIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
-    'number.base': 'id must be a number',
-    'number.integer': 'id must be an integer',
-    'number.positive': 'id must be positive',
-    'any.required': 'id is required',
+    'number.base': 'Organization ID must be a number',
+    'number.integer': 'Organization ID must be an integer',
+    'number.positive': 'Organization ID must be a positive number',
+    'any.required': 'Organization ID is required',
   }),
 });
 
 export const getAllOrganizationsQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
   }),
   limit: Joi.number().integer().min(1).max(100).default(10).messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must not exceed 100',
   }),
   search: Joi.string().allow('').default('').messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_all: Joi.boolean().default(false).messages({
-    'boolean.base': 'is_all must be a boolean',
+    'boolean.base': 'Show active only must be true or false',
   }),
   sortBy: Joi.string()
     .valid('created_at', 'updated_at', 'name', 'code')
     .default('created_at')
     .messages({
-      'string.base': 'sortBy must be a string',
-      'any.only': 'sortBy must be one of: created_at, updated_at, name, code',
+      'string.base': 'Sort field must be a string',
+      'any.only': 'Sort field must be one of: created at, updated at, name, or code',
     }),
   sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'sortOrder must be a string',
-    'any.only': 'sortOrder must be either "asc" or "desc"',
+    'string.base': 'Sort order must be a string',
+    'any.only': 'Sort order must be either ascending or descending',
   }),
 }).options({ abortEarly: false });
 
 export const createOrganizationBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).required().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
-    'any.required': 'name is required',
-    'string.empty': 'name cannot be empty',
+    'string.base': 'Organization name must be a string',
+    'string.min': 'Organization name must be at least 3 characters long',
+    'string.max': 'Organization name must not exceed 255 characters',
+    'any.required': 'Organization name is required',
+    'string.empty': 'Organization name cannot be empty',
   }),
   code: stringOrNull().max(50).optional().messages({
-    'string.max': 'code must not exceed 50 characters',
+    'string.max': 'Code must not exceed 50 characters',
   }),
   registration_number: stringOrNull().max(255).optional().messages({
-    'string.max': 'registration_number must not exceed 255 characters',
+    'string.max': 'Registration number must not exceed 255 characters',
   }),
   description: stringOrNull().optional(),
   logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
   timezone_id: numberSchema.allow(null).optional().messages({
-    'number.base': 'timezone_id must be a number',
+    'number.base': 'Timezone ID must be a number',
   }),
   timezone: stringOrNull().max(100).optional().messages({
-    'string.max': 'timezone must not exceed 100 characters',
+    'string.max': 'Timezone must not exceed 100 characters',
   }),
   address_line1: stringOrNull().max(255).optional().messages({
-    'string.max': 'address_line1 must not exceed 255 characters',
+    'string.max': 'Address line must not exceed 255 characters',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+    'string.max': 'Primary phone must not exceed 50 characters',
   }),
   email_primary: stringOrNull().email().max(255).optional().messages({
-    'string.email': 'email_primary must be a valid email address',
-    'string.max': 'email_primary must not exceed 255 characters',
+    'string.email': 'Primary email must be a valid email address',
+    'string.max': 'Primary email must not exceed 255 characters',
   }),
   is_active: Joi.boolean().default(true).messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
 }).options({ abortEarly: false });
 
 export const updateOrganizationBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).optional().messages({
-    'string.base': 'name must be a string',
-    'string.min': 'name must be at least 3 characters long',
-    'string.max': 'name must not exceed 255 characters',
+    'string.base': 'Organization name must be a string',
+    'string.min': 'Organization name must be at least 3 characters long',
+    'string.max': 'Organization name must not exceed 255 characters',
   }),
   code: stringOrNull().max(50).optional().messages({
-    'string.max': 'code must not exceed 50 characters',
+    'string.max': 'Code must not exceed 50 characters',
   }),
   registration_number: stringOrNull().max(255).optional().messages({
-    'string.max': 'registration_number must not exceed 255 characters',
+    'string.max': 'Registration number must not exceed 255 characters',
   }),
   description: stringOrNull().optional(),
   logo_url: stringOrNull().optional(),
   base_currency: baseCurrencySchema.optional(),
   timezone_id: numberSchema.allow(null).optional().messages({
-    'number.base': 'timezone_id must be a number',
+    'number.base': 'Timezone ID must be a number',
   }),
   timezone: stringOrNull().max(100).optional().messages({
-    'string.max': 'timezone must not exceed 100 characters',
+    'string.max': 'Timezone must not exceed 100 characters',
   }),
   address_line1: stringOrNull().max(255).optional().messages({
-    'string.max': 'address_line1 must not exceed 255 characters',
+    'string.max': 'Address line must not exceed 255 characters',
   }),
   phone_primary: stringOrNull().max(50).optional().messages({
-    'string.max': 'phone_primary must not exceed 50 characters',
+    'string.max': 'Primary phone must not exceed 50 characters',
   }),
   email_primary: stringOrNull().email().max(255).optional().messages({
-    'string.email': 'email_primary must be a valid email address',
-    'string.max': 'email_primary must not exceed 255 characters',
+    'string.email': 'Primary email must be a valid email address',
+    'string.max': 'Primary email must not exceed 255 characters',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
 })
   .min(1)
   .messages({
-    'object.min': 'at least one field must be provided for update',
+    'object.min': 'At least one field must be provided to update the organization',
   })
   .options({ abortEarly: false });

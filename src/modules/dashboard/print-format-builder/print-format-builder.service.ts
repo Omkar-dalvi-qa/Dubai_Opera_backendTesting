@@ -214,7 +214,7 @@ export class PrintFormatBuilderService {
     });
 
     if (!layout) {
-      throw new Error('Print format builder not found');
+      throw new Error('Print format builder was not found');
     }
 
     return layout;
@@ -277,7 +277,7 @@ export class PrintFormatBuilderService {
     });
 
     if (!existing) {
-      throw new Error('Print format builder not found');
+      throw new Error('Print format builder was not found');
     }
 
     const layout = await prisma.print_format_builder.update({
@@ -323,7 +323,7 @@ export class PrintFormatBuilderService {
     });
 
     if (!existing) {
-      throw new Error('Print format builder not found');
+      throw new Error('Print format builder was not found');
     }
 
     await prisma.print_format_builder.update({

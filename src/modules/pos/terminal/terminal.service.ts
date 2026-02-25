@@ -43,7 +43,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     return {
@@ -91,7 +91,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     await prisma.terminal.update({
@@ -167,7 +167,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal not found');
+      throw new Error('Terminal was not found');
     }
 
     const devices = terminal.terminalDevices?.map((terminalDevice) => {

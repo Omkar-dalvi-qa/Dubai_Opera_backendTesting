@@ -10,7 +10,7 @@ export class DeviceService {
 
     const organization = user?.data_scope.organization;
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('User is not assigned to an organization');
     }
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -224,7 +224,7 @@ export class DeviceService {
   async getDeviceById(id: number, user: AuthenticatedRequest['user']) {
     const organization = user?.data_scope.organization;
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('User is not assigned to an organization');
     }
 
     const deviceData = await prisma.device.findFirst({
@@ -244,7 +244,7 @@ export class DeviceService {
     });
 
     if (!deviceData) {
-      throw new Error('Device not found');
+      throw new Error('Device was not found');
     }
 
     // Return device data with all fields (device_code may exist in DB even if not in schema)
@@ -254,7 +254,7 @@ export class DeviceService {
   async createDevice(payload: CreateDevicePayload, user: AuthenticatedRequest['user']) {
     const organization = user?.data_scope.organization;
     if (!organization) {
-      throw new Error('Organization ID is required');
+      throw new Error('Organization is required');
     }
 
     const {
@@ -280,7 +280,7 @@ export class DeviceService {
     });
 
     if (existingByManufacturerModel) {
-      throw new Error('Device with this manufacturer and model combination already exists');
+      throw new Error('A device with this manufacturer and model combination already exists');
     }
 
     const newDevice = await prisma.device.create({
@@ -326,7 +326,7 @@ export class DeviceService {
     });
 
     if (!existingDevice) {
-      throw new Error('Device not found');
+      throw new Error('Device was not found');
     }
 
     // Check for duplicate manufacturer + model combination
@@ -347,7 +347,7 @@ export class DeviceService {
       });
 
       if (duplicateManufacturerModel) {
-        throw new Error('Device with this manufacturer and model combination already exists');
+        throw new Error('A device with this manufacturer and model combination already exists');
       }
     }
 
@@ -375,7 +375,7 @@ export class DeviceService {
   async deleteDevice(id: number, user: AuthenticatedRequest['user']) {
     const organization = user?.data_scope.organization;
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('User is not assigned to an organization');
     }
 
     const existingDevice = await prisma.device.findFirst({
@@ -387,7 +387,7 @@ export class DeviceService {
     });
 
     if (!existingDevice) {
-      throw new Error('Device not found');
+      throw new Error('Device was not found');
     }
 
     // Check if device is being used by any terminals
@@ -398,7 +398,7 @@ export class DeviceService {
     });
 
     if (terminalDevicesCount > 0) {
-      throw new Error('Cannot delete device that is assigned to terminals');
+      throw new Error('This device cannot be deleted because it is assigned to one or more terminals');
     }
 
     const deletedDevice = await prisma.device.update({
@@ -414,7 +414,7 @@ export class DeviceService {
   async deleteDeviceBulk(ids: number[], user: AuthenticatedRequest['user']) {
     const organization = user?.data_scope.organization;
     if (!organization) {
-      throw new Error('User is not assigned to any organization');
+      throw new Error('User is not assigned to an organization');
     }
     if (!ids.length) {
       return { count: 0 };

@@ -73,7 +73,7 @@ export class RoasterController {
       const result = await roasterService.deleteSchedule(id);
       res.success(result, 'Schedule deleted successfully');
     } catch (error: any) {
-      if (error?.message === 'Schedule not found') {
+      if (error?.message === 'Schedule was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
@@ -96,15 +96,15 @@ export class RoasterController {
       const result = await roasterService.moveBlock(payload);
       res.success(result, 'Block moved successfully');
     } catch (error: any) {
-      if (error?.message === 'Schedule not found') {
+      if (error?.message === 'Block was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }
-      if (error?.message === 'Instructor not found or not active for this business unit') {
+      if (error?.message === 'Instructor was not found or is not active for this business unit') {
         res.status(400).json({ success: false, message: error.message });
         return;
       }
-      if (error?.message === 'Move would overlap with an existing block for this instructor') {
+      if (error?.message === 'This move would overlap with an existing block for this instructor') {
         res.status(400).json({ success: false, message: error.message });
         return;
       }
@@ -121,7 +121,7 @@ export class RoasterController {
       const result = await roasterService.copyTemplateToDate(payload);
       res.success(result, 'Schedule template copied to date successfully');
     } catch (error: any) {
-      if (error?.message === 'Business unit not found') {
+      if (error?.message === 'Business unit was not found') {
         res.status(404).json({ success: false, message: error.message });
         return;
       }

@@ -98,7 +98,7 @@ export class GenderService {
     });
 
     if (!genderData) {
-      throw new Error('Gender not found');
+      throw new Error('Gender was not found');
     }
 
     const gender = { ...genderData };
@@ -111,7 +111,7 @@ export class GenderService {
 
     const organization_id = user.data_scope.organization;
     if (!organization_id) {
-      throw new Error('Organization is not assigned to the user');
+      throw new Error('User is not assigned to an organization');
     }
 
     const duplicateName = await prisma.genders.findFirst({
@@ -121,7 +121,7 @@ export class GenderService {
       },
     });
     if (duplicateName) {
-      throw new Error('Gender name already exists');
+      throw new Error('A gender with this name already exists');
     }
 
     if (code) {
@@ -132,7 +132,7 @@ export class GenderService {
         },
       });
       if (duplicateCode) {
-        throw new Error('Gender code already exists');
+        throw new Error('A gender with this code already exists');
       }
     }
 
@@ -155,7 +155,7 @@ export class GenderService {
     });
 
     if (!existingGender) {
-      throw new Error('Gender not found');
+      throw new Error('Gender was not found');
     }
 
     if (payload.name && payload.name !== existingGender.name) {
@@ -167,7 +167,7 @@ export class GenderService {
         },
       });
       if (duplicateName) {
-        throw new Error('Gender name already exists');
+        throw new Error('A gender with this name already exists');
       }
     }
 
@@ -180,7 +180,7 @@ export class GenderService {
         },
       });
       if (duplicateCode) {
-        throw new Error('Gender code already exists');
+        throw new Error('A gender with this code already exists');
       }
     }
 
@@ -209,7 +209,7 @@ export class GenderService {
     });
 
     if (!existingGender) {
-      throw new Error('Gender not found');
+      throw new Error('Gender was not found');
     }
 
     const deletedGender = await prisma.genders.update({

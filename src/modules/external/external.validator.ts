@@ -1,16 +1,16 @@
 import Joi from 'joi';
 
 const idSchema = Joi.number().integer().positive().messages({
-  'number.base': 'must be a number',
-  'number.integer': 'must be an integer',
-  'number.positive': 'must be a positive number',
+  'number.base': 'Must be a number',
+  'number.integer': 'Must be an integer',
+  'number.positive': 'Must be a positive number',
 });
 
 // Date format: YYYY-MM-DD
 const dateStringSchema = Joi.string()
   .pattern(/^\d{4}-\d{2}-\d{2}$/)
   .messages({
-    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   });
 
 /**
@@ -18,15 +18,15 @@ const dateStringSchema = Joi.string()
  */
 export const getProductsQuerySchema = Joi.object({
   search: Joi.string().allow('').optional().messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   product_type: Joi.string().valid('SINGLE', 'BUNDLE').optional().messages({
-    'string.base': 'product_type must be a string',
-    'any.only': 'product_type must be either "SINGLE" or "BUNDLE"',
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be either SINGLE or BUNDLE',
   }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional().messages({
-    'string.base': 'status must be a string',
-    'any.only': 'status must be one of: DRAFT, PUBLISHED, ARCHIVED',
+    'string.base': 'Status must be a string',
+    'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED',
   }),
 }).options({ abortEarly: false });
 
@@ -35,10 +35,10 @@ export const getProductsQuerySchema = Joi.object({
  */
 export const businessUnitIdParamsSchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'business_unit_id is required',
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be a positive number',
+    'any.required': 'Business unit is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
 });
 
@@ -47,17 +47,17 @@ export const businessUnitIdParamsSchema = Joi.object({
  */
 export const getAllSchedulesQuerySchema = Joi.object({
   date_from: dateStringSchema.optional().messages({
-    'string.pattern.base': 'date_from must be in YYYY-MM-DD format',
+    'string.pattern.base': 'Date from must be in YYYY-MM-DD format',
   }),
   date_to: dateStringSchema.optional().messages({
-    'string.pattern.base': 'date_to must be in YYYY-MM-DD format',
+    'string.pattern.base': 'Date to must be in YYYY-MM-DD format',
   }),
   product_id: Joi.number().integer().optional().messages({
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
   }),
   date: dateStringSchema.optional().messages({
-    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   }),
 }).options({ abortEarly: false });
 
@@ -66,13 +66,13 @@ export const getAllSchedulesQuerySchema = Joi.object({
  */
 export const scheduleDateProductIdParamsSchema = Joi.object({
   date: dateStringSchema.required().messages({
-    'any.required': 'date is required',
-    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+    'any.required': 'Date is required',
+    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   }),
   product_id: Joi.number().integer().required().messages({
-    'any.required': 'product_id is required',
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
+    'any.required': 'Product ID is required',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
   }),
 });
 
@@ -81,10 +81,10 @@ export const scheduleDateProductIdParamsSchema = Joi.object({
  */
 export const transactionIdParamsSchema = Joi.object({
   transaction_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'transaction_id is required',
-    'number.base': 'transaction_id must be a number',
-    'number.integer': 'transaction_id must be an integer',
-    'number.positive': 'transaction_id must be a positive number',
+    'any.required': 'Transaction ID is required',
+    'number.base': 'Transaction ID must be a number',
+    'number.integer': 'Transaction ID must be an integer',
+    'number.positive': 'Transaction ID must be a positive number',
   }),
 });
 
@@ -93,10 +93,10 @@ export const transactionIdParamsSchema = Joi.object({
  */
 export const reservationIdParamsSchema = Joi.object({
   reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'reservation_id is required',
-    'number.base': 'reservation_id must be a number',
-    'number.integer': 'reservation_id must be an integer',
-    'number.positive': 'reservation_id must be a positive number',
+    'any.required': 'Reservation ID is required',
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
   }),
 });
 
@@ -105,10 +105,10 @@ export const reservationIdParamsSchema = Joi.object({
  */
 export const productIdParamsSchema = Joi.object({
   product_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'product_id is required',
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be a positive number',
+    'any.required': 'Product ID is required',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
   }),
 });
 
@@ -117,10 +117,10 @@ export const productIdParamsSchema = Joi.object({
  */
 export const getBusinessUnitsQuerySchema = Joi.object({
   search: Joi.string().allow('').optional().messages({
-    'string.base': 'search must be a string',
+    'string.base': 'Search must be a string',
   }),
   is_active: Joi.boolean().optional().messages({
-    'boolean.base': 'is_active must be a boolean',
+    'boolean.base': 'Active status must be true or false',
   }),
 }).options({ abortEarly: false });
 
@@ -129,73 +129,73 @@ export const getBusinessUnitsQuerySchema = Joi.object({
  */
 export const externalReserveBodySchema = Joi.object({
   expiry_time: Joi.date().iso().optional().allow(null, '').messages({
-    'date.format': 'expiry_time must be a valid ISO date',
+    'date.format': 'Expiry time must be a valid ISO date',
   }),
   reservation_items: Joi.array()
     .items(
       Joi.object({
         date: dateStringSchema.required().messages({
-          'any.required': 'date is required',
-          'string.pattern.base': 'date must be in YYYY-MM-DD format',
+          'any.required': 'Date is required',
+          'string.pattern.base': 'Date must be in YYYY-MM-DD format',
         }),
         category_id: Joi.string().allow('', null).optional(),
         product_id: Joi.number().integer().required().messages({
-          'any.required': 'product_id is required',
-          'number.base': 'product_id must be a number',
-          'number.integer': 'product_id must be an integer',
+          'any.required': 'Product ID is required',
+          'number.base': 'Product ID must be a number',
+          'number.integer': 'Product ID must be an integer',
         }),
         ticket_class: Joi.object({
           id: idSchema.required().messages({
-            'any.required': 'ticket_class.id is required',
+            'any.required': 'Ticket class ID is required',
           }),
           name: Joi.string().required().messages({
-            'any.required': 'ticket_class.name is required',
+            'any.required': 'Ticket class name is required',
           }),
         }).required(),
         ticket_type: Joi.object({
           id: idSchema.required().messages({
-            'any.required': 'ticket_type.id is required',
+            'any.required': 'Ticket type ID is required',
           }),
           name: Joi.string().required().messages({
-            'any.required': 'ticket_type.name is required',
+            'any.required': 'Ticket type name is required',
           }),
         }).required(),
         price: Joi.number().required().messages({
-          'any.required': 'price is required',
-          'number.base': 'price must be a number',
+          'any.required': 'Price is required',
+          'number.base': 'Price must be a number',
         }),
         selcted_addons: Joi.array()
           .items(
             Joi.object({
               id: Joi.alternatives(Joi.number(), Joi.string()).required().messages({
-                'any.required': 'selcted_addons.id is required',
+                'any.required': 'Selected addon ID is required',
               }),
               quantity: Joi.number().integer().min(1).required().messages({
-                'any.required': 'selcted_addons.quantity is required',
-                'number.base': 'selcted_addons.quantity must be a number',
+                'any.required': 'Selected addon quantity is required',
+                'number.base': 'Selected addon quantity must be a number',
               }),
               price: Joi.number().required().messages({
-                'any.required': 'selcted_addons.price is required',
-                'number.base': 'selcted_addons.price must be a number',
+                'any.required': 'Selected addon price is required',
+                'number.base': 'Selected addon price must be a number',
               }),
             }),
           )
           .default([]),
         quantity: Joi.number().integer().min(1).required().messages({
-          'any.required': 'quantity is required',
-          'number.base': 'quantity must be a number',
-          'number.integer': 'quantity must be an integer',
+          'any.required': 'Quantity is required',
+          'number.base': 'Quantity must be a number',
+          'number.integer': 'Quantity must be an integer',
         }),
         schedule_id: idSchema.required().messages({
-          'any.required': 'schedule_id is required',
+          'any.required': 'Schedule ID is required',
         }),
       }),
     )
     .min(1)
     .required()
     .messages({
-      'any.required': 'reservation_items is required',
-      'array.min': 'reservation_items must contain at least one item',
+      'any.required': 'Reservation items are required',
+      'array.min': 'Reservation items must contain at least one item',
     }),
 }).options({ abortEarly: false });
 
@@ -204,38 +204,38 @@ export const externalReserveBodySchema = Joi.object({
  */
 export const externalBookBodySchema = Joi.object({
   reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'reservation_id is required',
-    'number.base': 'reservation_id must be a number',
-    'number.integer': 'reservation_id must be an integer',
-    'number.positive': 'reservation_id must be a positive number',
+    'any.required': 'Reservation ID is required',
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
   }),
   pos_user_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'pos_user_id must be a number',
-    'number.integer': 'pos_user_id must be an integer',
-    'number.positive': 'pos_user_id must be a positive number',
+    'number.base': 'POS user ID must be a number',
+    'number.integer': 'POS user ID must be an integer',
+    'number.positive': 'POS user ID must be a positive number',
   }),
   customer_name: Joi.string().allow('').required().messages({
-    'any.required': 'customer_name is required',
-    'string.base': 'customer_name must be a string',
+    'any.required': 'Customer name is required',
+    'string.base': 'Customer name must be a string',
   }),
   email: Joi.string().email().allow('').required().messages({
-    'any.required': 'email is required',
-    'string.email': 'email must be a valid email',
+    'any.required': 'Email is required',
+    'string.email': 'Email must be a valid email address',
   }),
   phone: Joi.string().allow('').required().messages({
-    'any.required': 'phone is required',
-    'string.base': 'phone must be a string',
+    'any.required': 'Phone is required',
+    'string.base': 'Phone must be a string',
   }),
   payment_mode_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'payment_mode_id is required',
-    'number.base': 'payment_mode_id must be a number',
-    'number.integer': 'payment_mode_id must be an integer',
-    'number.positive': 'payment_mode_id must be a positive number',
+    'any.required': 'Payment mode is required',
+    'number.base': 'Payment mode ID must be a number',
+    'number.integer': 'Payment mode ID must be an integer',
+    'number.positive': 'Payment mode ID must be a positive number',
   }),
   terminal_id: Joi.number().integer().positive().optional().allow(null).messages({
-    'number.base': 'terminal_id must be a number',
-    'number.integer': 'terminal_id must be an integer',
-    'number.positive': 'terminal_id must be a positive number',
+    'number.base': 'Terminal ID must be a number',
+    'number.integer': 'Terminal ID must be an integer',
+    'number.positive': 'Terminal ID must be a positive number',
   }),
   payment_notes: Joi.string().allow('', null).optional(),
 }).options({ abortEarly: false });
@@ -245,10 +245,10 @@ export const externalBookBodySchema = Joi.object({
  */
 export const externalGetCoursesQuerySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'business_unit_id is required',
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be a positive number',
+    'any.required': 'Business unit is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
 }).options({ abortEarly: false });
 
@@ -257,54 +257,54 @@ export const externalGetCoursesQuerySchema = Joi.object({
  */
 export const externalCourseIdParamsSchema = Joi.object({
   courseId: Joi.number().integer().positive().required().messages({
-    'any.required': 'courseId is required',
-    'number.base': 'courseId must be a number',
-    'number.integer': 'courseId must be an integer',
-    'number.positive': 'courseId must be a positive number',
+    'any.required': 'Course ID is required',
+    'number.base': 'Course ID must be a number',
+    'number.integer': 'Course ID must be an integer',
+    'number.positive': 'Course ID must be a positive number',
   }),
 }).options({ abortEarly: false });
 
 export const getPosProductsQuerySchema = Joi.object({
   date: dateStringSchema.optional().messages({
-    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   }),
   category_id: Joi.number().integer().optional().messages({
-    'number.base': 'category_id must be a number',
-    'number.integer': 'category_id must be an integer',
+    'number.base': 'Category ID must be a number',
+    'number.integer': 'Category ID must be an integer',
   }),
   product_type: Joi.string().valid('PRODUCT', 'COURSE').optional().messages({
-    'string.base': 'product_type must be a string',
-    'any.only': 'product_type must be either "PRODUCT" or "COURSE"',
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be either PRODUCT or COURSE',
   }),
   business_unit_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'business_unit_id is required',
-    'number.base': 'business_unit_id must be a number',
-    'number.integer': 'business_unit_id must be an integer',
-    'number.positive': 'business_unit_id must be a positive number',
+    'any.required': 'Business unit is required',
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
   }),
 }).options({ abortEarly: false });
 
 export const getTimeSlotsQuerySchema = Joi.object({
   product_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'product_id is required',
-    'number.base': 'product_id must be a number',
-    'number.integer': 'product_id must be an integer',
-    'number.positive': 'product_id must be a positive number',
+    'any.required': 'Product ID is required',
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
   }),
   class_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'class_id is required',
-    'number.base': 'class_id must be a number',
-    'number.integer': 'class_id must be an integer',
-    'number.positive': 'class_id must be a positive number',
+    'any.required': 'Class ID is required',
+    'number.base': 'Class ID must be a number',
+    'number.integer': 'Class ID must be an integer',
+    'number.positive': 'Class ID must be a positive number',
   }),
   type_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'type_id is required',
-    'number.base': 'type_id must be a number',
-    'number.integer': 'type_id must be an integer',
-    'number.positive': 'type_id must be a positive number',
+    'any.required': 'Type ID is required',
+    'number.base': 'Type ID must be a number',
+    'number.integer': 'Type ID must be an integer',
+    'number.positive': 'Type ID must be a positive number',
   }),
   date: dateStringSchema.required().messages({
-    'any.required': 'date is required',
-    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+    'any.required': 'Date is required',
+    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   }),
 }).options({ abortEarly: false });

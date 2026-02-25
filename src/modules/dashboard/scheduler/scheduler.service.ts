@@ -429,7 +429,7 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Get all time slots for this product with their time slot ranges
@@ -493,7 +493,7 @@ export class SchedulerService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate sale channel exists if provided
@@ -506,13 +506,13 @@ export class SchedulerService {
       //     },
       //   });
       //   if (!saleChannel) {
-      //     throw new Error('Sale channel not found');
+      //     throw new Error('Sale channel was not found');
       //   }
     }
 
     // Validate date range
     if (!date_from || !date_to) {
-      throw new Error('Date range (date_from and date_to) is required');
+      throw new Error('A date range (date from and date to) is required');
     }
 
     const startDate = new Date(date_from);
@@ -535,7 +535,7 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Determine price card ID based on sale channel and product
@@ -771,7 +771,7 @@ export class SchedulerService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate product exists
@@ -787,12 +787,12 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Validate configurations array is not empty
     if (!configurations || configurations.length === 0) {
-      throw new Error('At least one configuration is required');
+      throw new Error('At least one configuration entry is required');
     }
 
     // Validate all price cards exist
@@ -817,7 +817,7 @@ export class SchedulerService {
     const foundPriceCardIds = new Set(priceCards.map(pc => pc.id));
     const missingPriceCardIds = Array.from(priceCardIds).filter(id => !foundPriceCardIds.has(id));
     if (missingPriceCardIds.length > 0) {
-      throw new Error(`Price cards not found: ${missingPriceCardIds.join(', ')}`);
+      throw new Error(`The following price cards were not found: ${missingPriceCardIds.join(', ')}`);
     }
 
     // Validate all time slots exist
@@ -844,7 +844,7 @@ export class SchedulerService {
     const missingTimeSlotIds = Array.from(timeSlotIds).filter(id => !foundTimeSlotIds.has(id));
     if (missingTimeSlotIds.length > 0) {
       throw new Error(
-        `Time slots not found or not associated with product: ${missingTimeSlotIds.join(', ')}`,
+        `The following time slots were not found or are not associated with the product: ${missingTimeSlotIds.join(', ')}`,
       );
     }
 
@@ -862,7 +862,7 @@ export class SchedulerService {
 
       // Validate date range
       if (!date_from || !date_to) {
-        throw new Error('Date range (date_from and date_to) is required for each configuration');
+        throw new Error('A date range (date from and date to) is required for each configuration');
       }
 
       const startDate = new Date(date_from);
@@ -1043,7 +1043,7 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Validate sale channel exists
@@ -1056,7 +1056,7 @@ export class SchedulerService {
     });
 
     if (!saleChannel) {
-      throw new Error('Sale channel not found');
+      throw new Error('Sale channel was not found');
     }
 
     // Validate price card exists
@@ -1069,7 +1069,7 @@ export class SchedulerService {
     });
 
     if (!priceCard) {
-      throw new Error('Price card not found');
+      throw new Error('Price card was not found');
     }
 
     // Find existing product_price entry
@@ -1210,7 +1210,7 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // If date is provided, check the actual schedule's price_card_id for that date
@@ -1657,7 +1657,7 @@ export class SchedulerService {
     });
 
     if (!schedule) {
-      throw new Error('Schedule not found');
+      throw new Error('Schedule was not found');
     }
 
     // If schedule has a price card, return it
@@ -1728,7 +1728,7 @@ export class SchedulerService {
     });
 
     if (!priceCard) {
-      throw new Error('Price card not found');
+      throw new Error('Price card was not found');
     }
 
     // If updateAllForCombination is true, update all matching schedules
@@ -1751,7 +1751,7 @@ export class SchedulerService {
       });
 
       if (!clickedSchedule) {
-        throw new Error('Schedule not found');
+        throw new Error('Schedule was not found');
       }
 
       const combinationWhere: any = {
@@ -1927,7 +1927,7 @@ export class SchedulerService {
     });
 
     if (!schedule) {
-      throw new Error('Schedule not found');
+      throw new Error('Schedule was not found');
     }
 
     // Update the schedule's price card
@@ -2226,7 +2226,7 @@ export class SchedulerService {
       });
 
       if (!businessUnit) {
-        throw new Error('Business unit not found');
+        throw new Error('Business unit was not found');
       }
 
       const capacityRecords: any[] = [];
@@ -2307,7 +2307,7 @@ export class SchedulerService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new Error('Product was not found');
     }
 
     // Determine capacity source based on hierarchy

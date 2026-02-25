@@ -139,7 +139,7 @@ export class DesignationService {
     });
 
     if (!designationData) {
-      throw new Error('Designation not found');
+      throw new Error('Designation was not found');
     }
 
     const designation = {
@@ -167,7 +167,7 @@ export class DesignationService {
     });
 
     if (existingDesignation) {
-      throw new Error('Designation with the same name already exists in this organization');
+      throw new Error('A designation with this name already exists in this organization');
     }
 
     const newDesignation = await prisma.designation.create({
@@ -195,7 +195,7 @@ export class DesignationService {
     });
 
     if (!existingDesignation) {
-      throw new Error('Designation not found');
+      throw new Error('Designation was not found');
     }
 
     // Check for duplicate name in the same organization
@@ -210,7 +210,7 @@ export class DesignationService {
       });
 
       if (duplicateDesignation) {
-        throw new Error('Designation with the same name already exists in this organization');
+        throw new Error('A designation with this name already exists in this organization');
       }
     }
 
@@ -244,7 +244,7 @@ export class DesignationService {
     });
 
     if (!existingDesignation) {
-      throw new Error('Designation not found');
+      throw new Error('Designation was not found');
     }
 
     const deletedDesignation = await prisma.designation.update({

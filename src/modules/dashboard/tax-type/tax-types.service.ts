@@ -7,7 +7,7 @@ import { $Enums } from '@prisma/client';
 
 function toDecimal(value: string | number | undefined) {
   if (value === undefined) {
-    throw new Error('Value is required');
+    throw new Error('Tax value is required');
   }
   return new Decimal(typeof value === 'string' ? value : value.toString());
 }
@@ -172,7 +172,7 @@ export class TaxTypeService {
     });
 
     if (!taxTypeData) {
-      throw new Error('Tax type not found');
+      throw new Error('Tax type was not found');
     }
 
     const taxType = {
@@ -254,7 +254,7 @@ export class TaxTypeService {
       });
 
       if (duplicateCode) {
-        throw new Error('Tax type code already exists');
+        throw new Error('A tax type with this code already exists');
       }
     }
 
@@ -266,7 +266,7 @@ export class TaxTypeService {
     });
 
     if (duplicateName) {
-      throw new Error('Tax type name already exists');
+      throw new Error('A tax type with this name already exists');
     }
 
     const taxType = await prisma.tax_type.create({
@@ -293,7 +293,7 @@ export class TaxTypeService {
     });
 
     if (!existingTaxType) {
-      throw new Error('Tax type not found');
+      throw new Error('Tax type was not found');
     }
 
     if (payload.code !== undefined && payload.code !== existingTaxType.code) {
@@ -307,7 +307,7 @@ export class TaxTypeService {
         });
 
         if (duplicateCode) {
-          throw new Error('Tax type code already exists');
+          throw new Error('A tax type with this code already exists');
         }
       }
     }
@@ -322,7 +322,7 @@ export class TaxTypeService {
       });
 
       if (duplicateName) {
-        throw new Error('Tax type name already exists');
+        throw new Error('A tax type with this name already exists');
       }
     }
 
@@ -364,7 +364,7 @@ export class TaxTypeService {
     });
 
     if (!existingTaxType) {
-      throw new Error('Tax type not found');
+      throw new Error('Tax type was not found');
     }
 
     // Make name and code unique by appending timestamp to avoid unique constraint violation

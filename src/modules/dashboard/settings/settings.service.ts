@@ -26,7 +26,7 @@ export class SettingsService {
         });
 
         if (!existing) {
-            throw new Error("Organization not found");
+            throw new Error("Organization was not found");
         }
 
         const data: Record<string, any> = {};

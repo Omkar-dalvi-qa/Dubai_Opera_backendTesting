@@ -15,13 +15,13 @@ export class ProductService {
     const { business_unit, location, sub_location } = user.data_scope;
 
     if (!business_unit.includes(business_unit_id)) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
     if (location_id && !location.includes(location_id)) {
-      throw new Error('Location not found');
+      throw new Error('Location was not found');
     }
     if (sub_location_id && !sub_location.includes(sub_location_id)) {
-      throw new Error('Sub location not found');
+      throw new Error('Sub location was not found');
     }
 
     const formattedDate = moment(date).format('YYYY-MM-DD');

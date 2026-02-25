@@ -187,7 +187,7 @@ export class AppService {
     });
 
     if (!app) {
-      throw new Error('App not found');
+      throw new Error('App was not found');
     }
 
     // Transform to match CreateAppPayload structure
@@ -228,7 +228,7 @@ export class AppService {
     });
 
     if (existingApp) {
-      throw new Error('App with this name already exists');
+      throw new Error('An app with this name already exists');
     }
 
     // Check if app with same platform already exists
@@ -239,7 +239,7 @@ export class AppService {
       },
     });
     if (existingAppWithSamePlatform) {
-      throw new Error('App with this platform already exists');
+      throw new Error('An app with this platform already exists');
     }
 
     // Validate version codes if versions are provided
@@ -247,7 +247,7 @@ export class AppService {
       const versionCodes = versions.map(v => v.version_code);
       const duplicates = versionCodes.filter((code, index) => versionCodes.indexOf(code) !== index);
       if (duplicates.length > 0) {
-        throw new Error(`Duplicate version codes found: ${duplicates.join(', ')}`);
+        throw new Error('Duplicate version codes were found');
       }
     }
 
@@ -319,7 +319,7 @@ export class AppService {
     });
 
     if (!existingApp) {
-      throw new Error('App not found');
+      throw new Error('App was not found');
     }
 
     const { name, description, platform, is_active, versions } = payload;
@@ -336,7 +336,7 @@ export class AppService {
       });
 
       if (duplicateApp) {
-        throw new Error('App with this name or platform already exists');
+        throw new Error('An app with this name or platform already exists');
       }
     }
 
@@ -350,7 +350,7 @@ export class AppService {
         },
       });
       if (duplicateApp) {
-        throw new Error('App with this platform already exists');
+        throw new Error('An app with this platform already exists');
       }
     }
 
@@ -386,7 +386,7 @@ export class AppService {
         const versionCodes = versions.map(v => v.version_code);
         const duplicates = versionCodes.filter((code, index) => versionCodes.indexOf(code) !== index);
         if (duplicates.length > 0) {
-          throw new Error(`Duplicate version codes found: ${duplicates.join(', ')}`);
+          throw new Error('Duplicate version codes were found');
         }
 
         const existingVersionIds = existingApp.versions.map(v => v.id);
@@ -425,7 +425,7 @@ export class AppService {
                 });
 
                 if (duplicateVersion) {
-                  throw new Error(`Version with code ${version.version_code} already exists for this app`);
+                  throw new Error('A version with this code already exists for this app');
                 }
               }
 
@@ -458,7 +458,7 @@ export class AppService {
             });
 
             if (duplicateVersion) {
-              throw new Error(`Version with code ${version.version_code} already exists for this app`);
+              throw new Error('A version with this code already exists for this app');
             }
 
             await tx.app_version.create({
@@ -510,7 +510,7 @@ export class AppService {
     });
 
     if (!existingApp) {
-      throw new Error('App not found');
+      throw new Error('App was not found');
     }
 
     // Soft delete app and all its versions in a transaction

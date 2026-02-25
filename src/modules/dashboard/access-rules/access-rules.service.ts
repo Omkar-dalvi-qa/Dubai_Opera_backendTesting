@@ -275,7 +275,7 @@ export class AccessRuleService {
     });
 
     if (!rule) {
-      throw new Error('Access rule not found');
+      throw new Error('Access rule was not found');
     }
 
     return {
@@ -355,7 +355,7 @@ export class AccessRuleService {
     });
 
     if (!existingRule) {
-      throw new Error('Access rule not found');
+      throw new Error('Access rule was not found');
     }
 
     // Update the rule
@@ -442,12 +442,12 @@ export class AccessRuleService {
     });
 
     if (!rule) {
-      throw new Error('Access rule not found');
+      throw new Error('Access rule was not found');
     }
 
     // Check if rule has any redemptions
     if (rule.redemptions.length > 0) {
-      throw new Error('Cannot delete access rule that has redemptions. Please remove redemptions first.');
+      throw new Error('This access rule cannot be deleted because it has redemptions. Please remove redemptions first.');
     }
 
     // Soft delete the rule

@@ -330,7 +330,7 @@ export class TimeSlotRangeService {
     });
 
     if (!timeSlotRangeData) {
-      throw new Error('Time slot range not found');
+      throw new Error('Time slot range was not found');
     }
 
     const timeSlotRange = {
@@ -366,7 +366,7 @@ export class TimeSlotRangeService {
 
     for (const mapper of distribution) {
       if (!mapper.business_unit_id) {
-        throw new Error('Business unit is required');
+        throw new Error('A business unit is required');
       }
 
       // if (!mapper.location_id) {
@@ -396,7 +396,7 @@ export class TimeSlotRangeService {
     });
 
     if (existingTimeSlotRange) {
-      throw new Error('Time slot range already exists');
+      throw new Error('A time slot range with this start and end time already exists');
     }
 
     console.log('distribution ====>', distribution);
@@ -448,12 +448,12 @@ export class TimeSlotRangeService {
     });
 
     if (!existingTimeSlotRange) {
-      throw new Error('Time slot range not found');
+      throw new Error('Time slot range was not found');
     }
 
     for (const mapper of distribution || []) {
       if (!mapper.business_unit_id) {
-        throw new Error('Business unit is required');
+        throw new Error('A business unit is required');
       }
       // if (!mapper.location_id) {
       //   throw new Error('Location is required');
@@ -530,7 +530,7 @@ export class TimeSlotRangeService {
     });
 
     if (!existingTimeSlotRange) {
-      throw new Error('Time slot range not found');
+      throw new Error('Time slot range was not found');
     }
 
     // Soft delete all associated mappers

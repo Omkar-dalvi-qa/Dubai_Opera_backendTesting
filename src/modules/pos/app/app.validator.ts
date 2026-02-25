@@ -5,9 +5,9 @@ export const getLatestVersionQuerySchema = Joi.object({
     .valid('ANDROID', 'WINDOWS')
     .required()
     .messages({
-      'string.base': 'platform must be a string',
-      'any.only': 'platform must be either ANDROID or WINDOWS',
-      'any.required': 'platform is required',
+      'string.base': 'Platform must be a string',
+      'any.only': 'Platform must be either ANDROID or WINDOWS',
+      'any.required': 'Platform is required',
     }),
 });
 

@@ -41,17 +41,17 @@ export class SchedulerService {
       endDate = moment().startOf('day'); // Placeholder, will be replaced
     } else {
       if (!(block as any).start_date || !(block as any).end_date) {
-        throw new Error('start_date and end_date are required');
+        throw new Error('Start Date and End Date are required');
       }
       startDate = moment((block as any).start_date, 'YYYY-MM-DD', true).startOf('day');
       endDate = moment((block as any).end_date, 'YYYY-MM-DD', true).startOf('day');
 
       if (!startDate.isValid() || !endDate.isValid()) {
-        throw new Error('start_date and end_date must be valid dates (YYYY-MM-DD)');
+        throw new Error('Start Date and End Date must be valid dates (YYYY-MM-DD)');
       }
 
       if (startDate.isAfter(endDate)) {
-        throw new Error('start_date cannot be after end_date');
+        throw new Error('Start Date cannot be after End Date');
       }
     }
 
@@ -64,7 +64,7 @@ export class SchedulerService {
     } else if (scheduleType === 'ROLE') {
       daysOfWeek = (block as any).days_of_week || [];
       if (!Array.isArray(daysOfWeek) || daysOfWeek.length === 0) {
-        throw new Error('days_of_week is required');
+        throw new Error('Days of Week are required');
       }
     }
     // For COURSE, daysOfWeek is not needed as we'll generate all dates
@@ -96,11 +96,11 @@ export class SchedulerService {
     });
 
     if (!course) {
-      throw new Error('Course not found for the selected business unit');
+      throw new Error('Course not found for the selected Business Unit');
     }
 
     if (scheduleType === 'COURSE' && (block as any).course_id !== course_id) {
-      throw new Error('course_id does not match selected course');
+      throw new Error('Course ID does not match selected course');
     }
 
     // For COURSE schedules, use course's start_date and end_date
@@ -108,17 +108,17 @@ export class SchedulerService {
     let actualEndDate = endDate;
     if (scheduleType === 'COURSE') {
       if (!course.start_date || !course.end_date) {
-        throw new Error('Course must have start_date and end_date configured');
+        throw new Error('Course must have Start Date and End Date configured');
       }
       actualStartDate = moment(course.start_date).startOf('day');
       actualEndDate = moment(course.end_date).startOf('day');
 
       if (!actualStartDate.isValid() || !actualEndDate.isValid()) {
-        throw new Error('Course start_date and end_date must be valid dates');
+        throw new Error('Course Start Date and End Date must be valid dates');
       }
 
       if (actualStartDate.isAfter(actualEndDate)) {
-        throw new Error('Course start_date cannot be after end_date');
+        throw new Error('Course Start Date cannot be after End Date');
       }
     }
 
@@ -135,13 +135,13 @@ export class SchedulerService {
     });
 
     if (instructors.length !== uniqueInstructorIds.length) {
-      throw new Error('One or more instructors are invalid for the selected business unit');
+      throw new Error('One or more instructors are invalid for the selected Business Unit');
     }
 
     if (scheduleType === 'ROLE') {
       const roleId = (block as any).role_id;
       if (!roleId) {
-        throw new Error('role_id is required for ROLE schedules');
+        throw new Error('Role ID is required for ROLE schedules');
       }
 
       const instructorRole = await prisma.business_unit_instructor_roles.findFirst({
@@ -155,12 +155,12 @@ export class SchedulerService {
       });
 
       if (!instructorRole) {
-        throw new Error('Instructor role not found for the selected business unit');
+        throw new Error('Instructor role not found for the selected Business Unit');
       }
     }
 
     if (scheduleType === 'PRIVATE_SESSION' && !(block as any).customer_name) {
-      throw new Error('customer_name is required for private sessions');
+      throw new Error('Customer Name is required for Private Sessions');
     }
 
     // For COURSE schedules, generate dates for all days of the week
@@ -186,7 +186,7 @@ export class SchedulerService {
     }
 
     if (dates.length === 0) {
-      throw new Error('No dates match the selected days_of_week in the given range');
+      throw new Error('No dates match the selected Days of Week in the given range');
     }
 
     const scheduleRows = cells.flatMap(cell => {
@@ -223,7 +223,7 @@ export class SchedulerService {
     const { business_unit_id, course_id } = payload;
 
     if (!business_unit_id) {
-      throw new Error('business_unit_id is required');
+      throw new Error('Business Unit ID is required');
     }
 
     const schedules = await prisma.course_schedule.findMany({
@@ -470,14 +470,14 @@ export class SchedulerService {
     const { business_unit_id, course_id, block_ids, cells } = payload;
 
     if (!business_unit_id || !course_id) {
-      throw new Error('business_unit_id and course_id are required');
+          throw new Error('Business Unit ID and Course ID are required');
     }
 
     const hasBlockIds = Array.isArray(block_ids) && block_ids.length > 0;
     const hasCells = Array.isArray(cells) && cells.length > 0;
 
     if (!hasBlockIds && !hasCells) {
-      throw new Error('block_ids or cells are required');
+      throw new Error('Block IDs or Cells are required');
     }
 
     const orConditions: any[] = [];
@@ -526,11 +526,11 @@ export class SchedulerService {
     } = payload;
 
     if (!business_unit_id || !course_id || !block_id) {
-      throw new Error('business_unit_id, course_id and block_id are required');
+      throw new Error('Business Unit ID, Course ID and Block ID are required');
     }
 
     if (!target_time_slot_id || !target_instructor_id) {
-      throw new Error('target_time_slot_id and target_instructor_id are required');
+      throw new Error('Target Time Slot ID and Target Instructor ID are required');
     }
 
     const rowIdMatch = block_id.startsWith('row-')
@@ -595,7 +595,7 @@ export class SchedulerService {
     });
 
     if (!targetInstructor) {
-      throw new Error('Target instructor is invalid for the selected business unit');
+      throw new Error('Target instructor is invalid for the selected Business Unit');
     }
 
     const datesToMove = schedulesToMove.map(row => row.date);
@@ -639,7 +639,7 @@ export class SchedulerService {
     const { business_unit_id, course_id, block_id, block } = payload;
 
     if (!business_unit_id || !block_id) {
-      throw new Error('business_unit_id, course_id and block_id are required');
+      throw new Error('Business Unit ID, Course ID and Block ID are required');
     }
 
     if (!block) {
@@ -702,7 +702,7 @@ export class SchedulerService {
 
     if (scheduleType === 'COURSE') {
       if (!course_id) {
-        throw new Error('course_id is required for COURSE schedules');
+        throw new Error('Course ID is required for COURSE schedules');
       }
 
       const course = await prisma.product.findFirst({
@@ -720,22 +720,22 @@ export class SchedulerService {
       });
 
       if (!course) {
-        throw new Error('Course not found for the selected business unit');
+            throw new Error('Course not found for the selected Business Unit');
       }
 
       if (!course.start_date || !course.end_date) {
-        throw new Error('Course must have start_date and end_date configured');
+        throw new Error('Course must have Start Date and End Date configured');
       }
 
       actualStartDate = moment(course.start_date).startOf('day');
       actualEndDate = moment(course.end_date).startOf('day');
 
       if (!actualStartDate.isValid() || !actualEndDate.isValid()) {
-        throw new Error('Course start_date and end_date must be valid dates');
+        throw new Error('Course Start Date and End Date must be valid dates');
       }
 
       if (actualStartDate.isAfter(actualEndDate)) {
-        throw new Error('Course start_date cannot be after end_date');
+        throw new Error('Course Start Date cannot be after End Date');
       }
 
       // Generate all dates between start_date and end_date (all days)
@@ -747,18 +747,18 @@ export class SchedulerService {
     } else {
       // For ROLE and PRIVATE_SESSION, use dates from the block
       if (!(block as any).start_date || !(block as any).end_date) {
-        throw new Error('start_date and end_date are required');
+        throw new Error('Start Date and End Date are required');
       }
 
       actualStartDate = moment((block as any).start_date, 'YYYY-MM-DD', true).startOf('day');
       actualEndDate = moment((block as any).end_date, 'YYYY-MM-DD', true).startOf('day');
 
       if (!actualStartDate.isValid() || !actualEndDate.isValid()) {
-        throw new Error('start_date and end_date must be valid dates (YYYY-MM-DD)');
+        throw new Error('Start Date and End Date must be valid dates (YYYY-MM-DD)');
       }
 
       if (actualStartDate.isAfter(actualEndDate)) {
-        throw new Error('start_date cannot be after end_date');
+        throw new Error('Start Date cannot be after End Date');
       }
 
       let daysOfWeek: number[] = [];
@@ -770,7 +770,7 @@ export class SchedulerService {
       } else {
         daysOfWeek = (block as any).days_of_week || [];
         if (!Array.isArray(daysOfWeek) || daysOfWeek.length === 0) {
-          throw new Error('days_of_week is required');
+          throw new Error('Days of Week are required');
         }
       }
 
@@ -785,17 +785,17 @@ export class SchedulerService {
     }
 
     if (dates.length === 0) {
-      throw new Error('No dates match the selected days_of_week in the given range');
+      throw new Error('No dates match the selected Days of Week in the given range');
     }
 
     if (scheduleType === 'COURSE' && (block as any).course_id !== course_id) {
-      throw new Error('course_id does not match selected course');
+        throw new Error('Course ID does not match selected Course');
     }
 
     if (scheduleType === 'ROLE') {
       const roleId = (block as any).role_id;
       if (!roleId) {
-        throw new Error('role_id is required for ROLE schedules');
+        throw new Error('Role ID is required for Role Schedule');
       }
 
       const instructorRole = await prisma.business_unit_instructor_roles.findFirst({
@@ -809,22 +809,22 @@ export class SchedulerService {
       });
 
       if (!instructorRole) {
-        throw new Error('Instructor role not found for the selected business unit');
+        throw new Error('Instructor Role not found for the selected Business Unit and Role ID: ' + roleId);
       }
     }
 
     if (scheduleType === 'PRIVATE_SESSION' && !(block as any).customer_name) {
-      throw new Error('customer_name is required for private sessions');
+          throw new Error('Customer Name is required for Private Schedule');
     }
 
     const baseSchedule = schedulesToUpdate[0];
     if (!baseSchedule || timeSlotId === undefined || instructorId === undefined) {
-      throw new Error('Schedule block data is invalid');
+      throw new Error('Schedule Block Data is Invalid for Block ID: ' + block_id);
     }
 
     const groupIdentifierKey =
       baseSchedule.group_identifier_key ?? `row-${baseSchedule.id}`;
-
+    
     const scheduleIds = schedulesToUpdate.map(row => row.id);
 
     await prisma.$transaction([

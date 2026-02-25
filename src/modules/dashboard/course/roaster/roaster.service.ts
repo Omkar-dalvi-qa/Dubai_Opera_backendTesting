@@ -13,7 +13,7 @@ export class RoasterService {
   ): Promise<CellData[]> {
     // console.log('businessUnitId ====>', businessUnitId);  
     if (!businessUnitId) {
-      throw new Error('business_unit_id is required');
+      throw new Error('Business unit ID is required');
     }
 
     // console.log('user ====>', user)
@@ -275,7 +275,7 @@ export class RoasterService {
       select: { id: true, schedule_type: true },
     });
     if (!schedule) {
-      throw new Error('Schedule not found');
+      throw new Error('Schedule was not found');
     }
     if (schedule.schedule_type !== schedule_type.ROLE) {
       throw new Error('Only ROLE schedules can be deleted');
@@ -292,7 +292,7 @@ export class RoasterService {
 
     // Common validation
     if (!business_unit_id || !instructor_id || !scheduleType) {
-      throw new Error('Business unit id, Instructor id, and Schedule Type are required');
+      throw new Error('Business unit ID, instructor ID, and schedule type are required');
     }
 
     if (!cells || cells.length === 0) {
@@ -309,7 +309,7 @@ export class RoasterService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate instructor
@@ -325,7 +325,7 @@ export class RoasterService {
     });
 
     if (!instructor) {
-      throw new Error('Instructor not found or not active');
+      throw new Error('Instructor was not found or is not active');
     }
 
     // Validate time slots exist
@@ -339,8 +339,7 @@ export class RoasterService {
     });
 
     if (timeSlots.length !== timeSlotIds.length) {
-      const missingIds = timeSlotIds.filter(id => !timeSlots.some(ts => ts.id === id));
-      throw new Error(`Time slots not found: ${missingIds.join(', ')}`);
+      throw new Error('One or more time slots were not found');
     }
 
     // Type-specific validation and data preparation
@@ -350,7 +349,7 @@ export class RoasterService {
     if (scheduleType === 'ROLE') {
       // Validate ROLE specific fields
       if (!payload.role_id) {
-        throw new Error('Role id is required for ROLE schedules');
+        throw new Error('Role ID is required for ROLE schedules');
       }
 
       // Validate role
@@ -365,7 +364,7 @@ export class RoasterService {
       });
 
       if (!role) {
-        throw new Error('Instructor role not found or not active');
+        throw new Error('Instructor role was not found or is not active');
       }
 
       groupIdentifierKey = `ROLE-${instructor_id}-${payload.role_id}-${crypto.randomUUID()}`;
@@ -374,7 +373,7 @@ export class RoasterService {
       scheduleRows = cells.map(cell => {
         const date = moment(cell.date, 'YYYY-MM-DD', true).toDate();
         if (!moment(date).isValid()) {
-          throw new Error(`Invalid date format: ${cell.date}. Expected YYYY-MM-DD`);
+          throw new Error('Invalid date format. Expected YYYY-MM-DD');
         }
 
         return {
@@ -398,7 +397,7 @@ export class RoasterService {
     } else if (scheduleType === 'PRIVATE_SESSION') {
       // Validate PRIVATE_SESSION specific fields
       if (!payload.course_id || !payload.customer_name) {
-        throw new Error('Course id and Customer name are required for PRIVATE SESSION schedules');
+        throw new Error('Course ID and customer name are required for PRIVATE_SESSION schedules');
       }
 
       // Validate course
@@ -413,7 +412,7 @@ export class RoasterService {
       });
 
       if (!course) {
-        throw new Error('Course not found for the selected business unit');
+        throw new Error('Course was not found for the selected business unit');
       }
 
       groupIdentifierKey = `PRIVATE-${instructor_id}-${payload.course_id}-${crypto.randomUUID()}`;
@@ -421,7 +420,7 @@ export class RoasterService {
       scheduleRows = cells.map(cell => {
         const date = moment(cell.date, 'YYYY-MM-DD', true).toDate();
         if (!moment(date).isValid()) {
-          throw new Error(`Invalid date format: ${cell.date}. Expected YYYY-MM-DD`);
+          throw new Error('Invalid date format. Expected YYYY-MM-DD');
         }
 
         return {
@@ -443,7 +442,7 @@ export class RoasterService {
         };
       });
     } else {
-      throw new Error(`Unsupported schedule type: ${scheduleType}. Only ROLE and PRIVATE SESSION are supported`);
+      throw new Error('This schedule type is not supported. Only ROLE and PRIVATE_SESSION are supported');
     }
 
     const result = await prisma.course_schedule.createMany({
@@ -467,11 +466,11 @@ export class RoasterService {
 
     // Validation (old_instructor_id can be 0 for unassigned)
     if (!business_unit_id || !old_date || !old_time_slot_id || old_instructor_id == null || old_instructor_id === undefined || !scheduleType) {
-      throw new Error('Business unit id, Old date, Old time slot id, Old Instructor id, and Schedule type are required');
+      throw new Error('Business unit ID, old date, old time slot ID, old instructor ID, and schedule type are required');
     }
 
     if (!new_time_slot_id || !new_instructor_id || !new_date) {
-      throw new Error('New time slot id, New Instructor id, and New Date are required');
+      throw new Error('New time slot ID, new instructor ID, and new date are required');
     }
 
     // Validate business unit
@@ -484,7 +483,7 @@ export class RoasterService {
     });
 
     if (!businessUnit) {
-      throw new Error('Business unit not found');
+      throw new Error('Business unit was not found');
     }
 
     // Validate old instructor (skip when 0 = unassigned)
@@ -501,7 +500,7 @@ export class RoasterService {
       });
 
       if (!oldInstructor) {
-        throw new Error('Old instructor not found or not active');
+        throw new Error('Old instructor was not found or is not active');
       }
     }
 
@@ -518,7 +517,7 @@ export class RoasterService {
     });
 
     if (!newInstructor) {
-      throw new Error('New instructor not found or not active');
+      throw new Error('New instructor was not found or is not active');
     }
 
     // Parse dates
@@ -576,7 +575,7 @@ export class RoasterService {
     });
 
     if (oldSchedules.length === 0 || !oldSchedules[0]) {
-      throw new Error('Schedule record not found');
+      throw new Error('Schedule record was not found');
     }
 
     // Get the first schedule to copy its properties

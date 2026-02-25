@@ -12,10 +12,10 @@ export const getAllAccessRulesQuerySchema = Joi.object({
 
 export const accessRuleIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
-    'number.base': 'id must be a number',
-    'number.integer': 'id must be an integer',
-    'number.positive': 'id must be positive',
-    'any.required': 'id is required',
+    'number.base': 'Access rule ID must be a number',
+    'number.integer': 'Access rule ID must be an integer',
+    'number.positive': 'Access rule ID must be positive',
+    'any.required': 'Access rule ID is required',
   }),
 });
 
@@ -32,19 +32,19 @@ export const createAccessRuleBodySchema = Joi.object({
   validFrom: Joi.string().isoDate().allow(null).optional(),
   validTo: Joi.string().isoDate().allow(null).optional(),
   validDaysFromIssue: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'validDaysFromIssue must be a number',
+    'number.base': 'Valid days from issue must be a number',
   }),
   time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'time_slot_range_id must be a number',
+    'number.base': 'Time slot range ID must be a number',
   }),
   maxDailyUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxDailyUses must be a number',
+    'number.base': 'Max daily uses must be a number',
   }),
   maxTotalUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxTotalUses must be a number',
+    'number.base': 'Max total uses must be a number',
   }),
   maxHourlyUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxHourlyUses must be a number',
+    'number.base': 'Max hourly uses must be a number',
   }),
   priority: Joi.number().integer().min(0).optional(),
   isBlockingRule: Joi.boolean().optional(),
@@ -59,19 +59,19 @@ export const updateAccessRuleBodySchema = Joi.object({
   validFrom: Joi.string().isoDate().allow(null).optional(),
   validTo: Joi.string().isoDate().allow(null).optional(),
   validDaysFromIssue: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'validDaysFromIssue must be a number',
+    'number.base': 'Valid days from issue must be a number',
   }),
   time_slot_range_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'time_slot_range_id must be a number',
+    'number.base': 'Time slot range ID must be a number',
   }),
   maxDailyUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxDailyUses must be a number',
+    'number.base': 'Max daily uses must be a number',
   }),
   maxTotalUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxTotalUses must be a number',
+    'number.base': 'Max total uses must be a number',
   }),
   maxHourlyUses: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'maxHourlyUses must be a number',
+    'number.base': 'Max hourly uses must be a number',
   }),
   priority: Joi.number().integer().min(0).optional(),
   isBlockingRule: Joi.boolean().optional(),
