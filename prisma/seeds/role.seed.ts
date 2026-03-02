@@ -3,25 +3,32 @@ import { prisma } from '../../src/config/prisma';
 export async function seedSuperAdminRole(organization_id: number): Promise<number> {
   console.log('👑 Seeding Super Admin role...');
 
-  const role = await prisma.roles.upsert({
+  const existingRole = await prisma.roles.findFirst({
     where: {
-      name_organization_id_is_deleted: {
-        name: 'superadmin',
-        organization_id,
-        is_deleted: false,
-      },
-    },
-    update: {
-      description: 'Super Admin role with full access',
-      is_active: true,
-    },
-    create: {
       name: 'superadmin',
-      description: 'Super Admin role with full access',
-      is_active: true,
       organization_id,
+      is_deleted: false,
+      is_active: true,
     },
   });
+
+  const role = existingRole
+    ? await prisma.roles.update({
+        where: { id: existingRole.id },
+        data: {
+          description: 'Super Admin role with full access',
+          is_active: true,
+          is_deleted: false,
+        },
+      })
+    : await prisma.roles.create({
+        data: {
+          name: 'superadmin',
+          description: 'Super Admin role with full access',
+          is_active: true,
+          organization_id,
+        },
+      });
 
   console.log('✅ Super Admin role seeded.');
   return role.id;
@@ -83,25 +90,32 @@ export async function seedRoles(organization_id: number) {
   console.log('👑 Seeding Roles...');
   const createdRoles: number[] = [];
   for (const role of roles) {
-    const roleData = await prisma.roles.upsert({
+    const existingRole = await prisma.roles.findFirst({
       where: {
-        name_organization_id_is_deleted: {
-          name: role.name,
-          organization_id: organization_id,
-          is_deleted: false,
-        },
-      },
-      update: {
-        description: role.description,
-        is_active: role.is_active,
-      },
-      create: {
         name: role.name,
-        description: role.description,
-        is_active: role.is_active,
-        organization_id: organization_id,
+        organization_id,
+        is_deleted: false,
+        is_active: true,
       },
     });
+
+    const roleData = existingRole
+      ? await prisma.roles.update({
+          where: { id: existingRole.id },
+          data: {
+            description: role.description,
+            is_active: role.is_active,
+            is_deleted: false,
+          },
+        })
+      : await prisma.roles.create({
+          data: {
+            name: role.name,
+            description: role.description,
+            is_active: role.is_active,
+            organization_id,
+          },
+        });
 
     createdRoles.push(roleData.id);
   }

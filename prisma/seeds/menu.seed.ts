@@ -709,56 +709,74 @@ async function upsertMenus(
     const { permissions } = menu;
 
     // Create or update menu
-    const persisted = await prisma.menus.upsert({
+    const existingMenu = await prisma.menus.findFirst({
       where: {
-        path_is_deleted: {
-          path: menu.key ?? '',
-          is_deleted: false,
-        },
-      },
-      update: {
-        label: menu.label,
-        icon: menu.icon,
-        sort_order: menu.sort_order,
-        parent_id: null, // No parent since it's a flat structure
-        menu_group_id: menuGroupId,
-      },
-      create: {
         path: menu.key ?? '',
-        label: menu.label,
-        icon: menu.icon,
-        sort_order: menu.sort_order,
-        parent_id: null, // No parent since it's a flat structure
-        menu_group_id: menuGroupId,
+        is_deleted: false,
+        is_active: true,
       },
     });
 
+    const persisted = existingMenu
+      ? await prisma.menus.update({
+          where: { id: existingMenu.id },
+          data: {
+            label: menu.label,
+            icon: menu.icon,
+            sort_order: menu.sort_order,
+            parent_id: null,
+            menu_group_id: menuGroupId,
+            is_active: true,
+            is_deleted: false,
+          },
+        })
+      : await prisma.menus.create({
+          data: {
+            path: menu.key ?? '',
+            label: menu.label,
+            icon: menu.icon,
+            sort_order: menu.sort_order,
+            parent_id: null,
+            menu_group_id: menuGroupId,
+          },
+        });
+
     // Attach permissions → business unit role
-    await prisma.role_menu_access.upsert({
+    const existingRoleAccess = await prisma.role_menu_access.findFirst({
       where: {
-        bussiness_unit_role_id_menu_id_is_deleted: {
-          bussiness_unit_role_id: businessUnitRoleId,
-          menu_id: persisted.id,
-          is_deleted: false,
-        },
-      },
-      update: {
-        is_allowed: permissions.is_allowed,
-        can_read: permissions.read,
-        can_create: permissions.create,
-        can_update: permissions.update,
-        can_delete: permissions.delete,
-      },
-      create: {
         bussiness_unit_role_id: businessUnitRoleId,
         menu_id: persisted.id,
-        is_allowed: permissions.is_allowed,
-        can_read: permissions.read,
-        can_create: permissions.create,
-        can_update: permissions.update,
-        can_delete: permissions.delete,
+        is_deleted: false,
+        is_active: true,
       },
     });
+
+    if (existingRoleAccess) {
+      await prisma.role_menu_access.update({
+        where: { id: existingRoleAccess.id },
+        data: {
+          is_allowed: permissions.is_allowed,
+          can_read: permissions.read,
+          can_create: permissions.create,
+          can_update: permissions.update,
+          can_delete: permissions.delete,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+    } else {
+      await prisma.role_menu_access.create({
+        data: {
+          bussiness_unit_role_id: businessUnitRoleId,
+          menu_id: persisted.id,
+          is_allowed: permissions.is_allowed,
+          can_read: permissions.read,
+          can_create: permissions.create,
+          can_update: permissions.update,
+          can_delete: permissions.delete,
+        },
+      });
+    }
   }
 }
 
