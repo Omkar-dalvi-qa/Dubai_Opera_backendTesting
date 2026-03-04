@@ -95,7 +95,6 @@ model country {
   countryDenominations country_denomination[]
   tokens               token[]
 
-  @@unique([code, is_deleted])
 }
 
 model country_denomination {
@@ -134,7 +133,6 @@ model languages {
   updated_at           DateTime                @updatedAt
   languageTranslations language_translations[]
 
-  @@unique([code, is_deleted])
 }
 
 model image_set {
@@ -164,7 +162,6 @@ model genders {
   updated_at      DateTime     @updatedAt
   users           users[]
 
-  @@unique([organization_id, name, is_deleted])
 }
 
 model language_translations {
@@ -178,7 +175,6 @@ model language_translations {
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 
-  @@unique([language_id, key, is_deleted])
 }
 
 model support_tickets {
@@ -392,7 +388,7 @@ enum LoyaltyPointType {
 model expertise {
   id                   Int                     @id @default(autoincrement())
   name                 String
-  slug                 String                  @unique
+  slug                 String
   description          String?                 @db.Text
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
@@ -414,7 +410,6 @@ model user_expertise_mapper {
   user      users     @relation(fields: [user_id], references: [id])
   expertise expertise @relation(fields: [expertise_id], references: [id])
 
-  @@unique([user_id, expertise_id, is_deleted])
 }
 
 // =======================================================
@@ -506,7 +501,6 @@ model designation {
   updated_at      DateTime     @updatedAt
   users           users[]
 
-  @@unique([organization_id, name, is_deleted])
 }
 
 model employment_type {
@@ -521,7 +515,6 @@ model employment_type {
   updated_at      DateTime     @updatedAt
   users           users[]
 
-  @@unique([organization_id, name, is_deleted])
 }
 
 model token {
@@ -643,7 +636,6 @@ model users {
   scheduleTemplates         schedule_template[]
   privateSessionConfigsAsInstructor private_session_config[] @relation("PrivateSessionConfigInstructor")
 
-  @@unique([username, organization_id, is_deleted], name: "username_organization_id_is_deleted")
 }
 
 model instructor_skills {
@@ -781,7 +773,6 @@ model roles {
   users                     users[]
   business_unit_role_mapper business_unit_role_mapper[]
 
-  @@unique([name, organization_id, is_deleted])
 }
 
 model business_unit {
@@ -902,7 +893,6 @@ model venue_capacity {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  @@unique([venue_type, business_unit_id, location_id, sub_location_id, ticket_class_id, is_deleted], name: "unique_venue_capacity")
 }
 
 model business_unit_role_mapper {
@@ -951,7 +941,6 @@ model menus {
   updated_at       DateTime           @updatedAt
   roleMenuAccesses role_menu_access[]
 
-  @@unique([path, is_deleted])
 }
 
 model user_menu_bookmark {
@@ -985,7 +974,6 @@ model role_menu_access {
   created_at             DateTime                   @default(now())
   updated_at             DateTime                   @updatedAt
 
-  @@unique([bussiness_unit_role_id, menu_id, is_deleted])
 }
 
 model location {
@@ -1086,7 +1074,6 @@ model tax_type {
   business_unit_tax_types business_unit_tax_type[]
   reservationItemTaxes    reservation_item_tax[]
 
-  @@unique([name, code, is_deleted])
 }
 
 model organization_tax_type {
@@ -1242,7 +1229,6 @@ model ticket_type {
   reservationItems           reservation_item[]
   voucherValueSettings       voucher_value_settings[]
 
-  @@unique([name, organization_id, is_deleted])
 }
 
 model price_card {
@@ -1329,7 +1315,6 @@ model product_time_slot {
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
 
-  @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
 
 model pricing_rule_template {
@@ -1450,7 +1435,6 @@ model schedule_capacity_record {
   created_at         DateTime      @default(now())
   updated_at         DateTime      @updatedAt
 
-  @@unique([business_unit_id, product_id, schedule_id, ticket_class_id, is_deleted], name: "unique_schedule_capacity_record_key")
 }
 
 // =======================================================
@@ -1486,7 +1470,6 @@ model category {
   updated_at  DateTime  @updatedAt
   products    product[]
 
-  @@unique([slug, is_deleted])
 }
 
 // ---------- CORE PRODUCT MODELS ----------
@@ -1826,7 +1809,6 @@ model product_price {
   updated_at DateTime @updatedAt
 
   // @@unique([product_id, channel])
-  @@unique([product_id, sale_channel_id, is_deleted])
 }
 
 // ---------- BUNDLE STRUCTURE ----------
@@ -2104,7 +2086,6 @@ model course_pricing {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  @@unique([product_id, days_per_week, session_count, is_deleted])
   @@index([product_id])
   @@index([price_card_id])
 }
@@ -3050,7 +3031,6 @@ model device {
   updated_at      DateTime          @updatedAt
   terminalDevices terminal_device[]
 
-  @@unique([manufacturer, model, is_deleted])
 }
 
 model print_template {
@@ -3210,7 +3190,6 @@ model distributor_setting {
   updated_at DateTime @updatedAt
 
   // Unique per distributor on BU + product + sales channel, soft-delete aware
-  @@unique([distributor_id, business_unit_id, product_id, sale_channel_id, is_deleted], name: "uniq_distributor_bu_product_channel")
   @@index([business_unit_id])
   @@index([product_id])
   @@index([sale_channel_id])
@@ -3752,7 +3731,6 @@ model app {
 
   versions app_version[]
 
-  @@unique([platform, is_deleted])
 }
 
 model app_version {

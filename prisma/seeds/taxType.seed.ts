@@ -39,29 +39,36 @@ export async function seedTaxTypes(): Promise<void> {
   ];
 
   for (const taxType of taxTypes) {
-    const created = await prisma.tax_type.upsert({
+    const existing = await prisma.tax_type.findFirst({
       where: {
-        name_code_is_deleted: {
-          name: taxType.name,
-          code: taxType.code || '',
-          is_deleted: false,
-        },
-      },
-      update: {
-        description: taxType.description,
-        value: taxType.value,
-        type: taxType.type as any,
-        is_active: taxType.is_active,
-      },
-      create: {
         name: taxType.name,
-        code: taxType.code,
-        description: taxType.description,
-        value: taxType.value,
-        type: taxType.type as any,
-        is_active: taxType.is_active,
+        code: taxType.code || null,
+        is_deleted: false,
+        is_active: true,
       },
     });
+
+    const created = existing
+      ? await prisma.tax_type.update({
+          where: { id: existing.id },
+          data: {
+            description: taxType.description,
+            value: taxType.value,
+            type: taxType.type as any,
+            is_active: taxType.is_active,
+            is_deleted: false,
+          },
+        })
+      : await prisma.tax_type.create({
+          data: {
+            name: taxType.name,
+            code: taxType.code,
+            description: taxType.description,
+            value: taxType.value,
+            type: taxType.type as any,
+            is_active: taxType.is_active,
+          },
+        });
 
     console.log(`  ✅ Tax type seeded: ${created.name} (${created.code})`);
   }

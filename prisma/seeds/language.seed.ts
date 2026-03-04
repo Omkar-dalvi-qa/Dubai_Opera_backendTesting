@@ -102,24 +102,34 @@ export const seedLanguages = async () => {
 
                 for (const [key, value] of Object.entries(translations)) {
                     try {
-                        await prisma.language_translations.upsert({
+                        const existingTranslation = await prisma.language_translations.findFirst({
                             where: {
-                                language_id_key_is_deleted: {
-                                    language_id: languageId,
-                                    key: key,
-                                    is_deleted: false,
-                                },
-                            },
-                            update: {
-                                value: value as string,
-                            },
-                            create: {
                                 language_id: languageId,
                                 key: key,
-                                value: value as string,
+                                is_deleted: false,
                                 is_active: true,
                             },
                         });
+
+                        if (existingTranslation) {
+                            await prisma.language_translations.update({
+                                where: { id: existingTranslation.id },
+                                data: {
+                                    value: value as string,
+                                    is_active: true,
+                                    is_deleted: false,
+                                },
+                            });
+                        } else {
+                            await prisma.language_translations.create({
+                                data: {
+                                    language_id: languageId,
+                                    key: key,
+                                    value: value as string,
+                                    is_active: true,
+                                },
+                            });
+                        }
                         translationCount++;
                     } catch (error) {
                         console.error(`   ❌ Error seeding translation ${key} for ${langCode}:`, error);

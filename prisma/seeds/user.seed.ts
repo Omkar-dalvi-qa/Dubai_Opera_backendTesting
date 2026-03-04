@@ -74,60 +74,81 @@ export async function seedUser(organization_id: number, role_id: number,superAdm
 
   const hashedPassword = await bcrypt.hash('Super@123', 10);
 
-  await prisma.users.upsert({
+  const existingSuperAdmin = await prisma.users.findFirst({
     where: {
-      username_organization_id_is_deleted: {
-        username: 'superadmin',
-        organization_id,
-        is_deleted: false,
-      },
-    },
-    update: {
-      first_name: 'Super',
-      last_name: 'Admin',
-      password_hash: hashedPassword,
-      is_active: true,
-      organization_id,
-      role_id,
-      email: 'superadmin@gmail.com',
-    },
-    create: {
       username: 'superadmin',
-      first_name: 'Super',
-      last_name: 'Admin',
-      email: 'superadmin@gmail.com',
-      password_hash: hashedPassword,
-      is_verified: true,
-      is_active: true,
       organization_id,
-      role_id,
+      is_deleted: false,
+      is_active: true,
     },
   });
 
-  console.log('✅ Super Admin user seeded successfully.');
-  if (!superAdminOnly) {
-    for (const user of other_users) {
-      await prisma.users.upsert({
-        where: {
-          username_organization_id_is_deleted: {
-            username: user.username,
-          organization_id,
-          is_deleted: false,
-        },
-      },
-      update: {
-        ...user,
-        password_hash: await bcrypt.hash('Super@123', 10),
+  if (existingSuperAdmin) {
+    await prisma.users.update({
+      where: { id: existingSuperAdmin.id },
+      data: {
+        first_name: 'Super',
+        last_name: 'Admin',
+        password_hash: hashedPassword,
+        is_active: true,
+        is_deleted: false,
         organization_id,
         role_id,
+        email: 'superadmin@gmail.com',
       },
-      create: {
-        ...user,
-        password_hash: await bcrypt.hash('Super@123', 10),
+    });
+  } else {
+    await prisma.users.create({
+      data: {
+        username: 'superadmin',
+        first_name: 'Super',
+        last_name: 'Admin',
+        email: 'superadmin@gmail.com',
+        password_hash: hashedPassword,
+        is_verified: true,
+        is_active: true,
         organization_id,
         role_id,
       },
     });
+  }
+
+  console.log('✅ Super Admin user seeded successfully.');
+  if (!superAdminOnly) {
+    for (const user of other_users) {
+      const existingUser = await prisma.users.findFirst({
+        where: {
+          username: user.username,
+          organization_id,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+
+      const userPasswordHash = await bcrypt.hash('Super@123', 10);
+
+      if (existingUser) {
+        await prisma.users.update({
+          where: { id: existingUser.id },
+          data: {
+            ...user,
+            password_hash: userPasswordHash,
+            organization_id,
+            role_id,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await prisma.users.create({
+          data: {
+            ...user,
+            password_hash: userPasswordHash,
+            organization_id,
+            role_id,
+          },
+        });
+      }
+    }
   }
 }
 
@@ -146,7 +167,6 @@ if (require.main === module) {
       process.exit(1);
     })
     .finally(async () => await prisma.$disconnect());
-  };
 }
 
 export async function seedInstructors(
@@ -160,32 +180,41 @@ export async function seedInstructors(
   if (!businessUnit) return;
   const hashedPassword = await bcrypt.hash('Super@123', 10);
   for (const user of dubai_ice_rink_instructors) {
-    await prisma.users.upsert({
+    const existingInstructor = await prisma.users.findFirst({
       where: {
-        username_organization_id_is_deleted: {
-          username: user.username,
-          organization_id,
-          is_deleted: false,
-        },
-      },
-      update: {
-        ...user,
-        password_hash: hashedPassword,
+        username: user.username,
         organization_id,
-        role_id,
+        is_deleted: false,
         is_active: true,
-        is_instructor: true,
-        business_unit_id: businessUnit.id,
-      },
-      create: {
-        ...user,
-        password_hash: hashedPassword,
-        organization_id,
-        role_id,
-        is_active: true,
-        is_instructor: true,
-        business_unit_id: businessUnit.id,
       },
     });
+
+    if (existingInstructor) {
+      await prisma.users.update({
+        where: { id: existingInstructor.id },
+        data: {
+          ...user,
+          password_hash: hashedPassword,
+          organization_id,
+          role_id,
+          is_active: true,
+          is_deleted: false,
+          is_instructor: true,
+          business_unit_id: businessUnit.id,
+        },
+      });
+    } else {
+      await prisma.users.create({
+        data: {
+          ...user,
+          password_hash: hashedPassword,
+          organization_id,
+          role_id,
+          is_active: true,
+          is_instructor: true,
+          business_unit_id: businessUnit.id,
+        },
+      });
+    }
   }
 }

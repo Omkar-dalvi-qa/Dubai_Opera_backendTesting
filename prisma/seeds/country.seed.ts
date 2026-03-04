@@ -859,21 +859,36 @@ export const seedCountries = async () => {
     const currencyCode = countryCurrencyMap[c.code];
     const currencyId = currencyCode ? currencyMap.get(currencyCode) : undefined;
 
-    await prisma.country.upsert({
-      where: { code_is_deleted: { code: c.code, is_deleted: false } },
-      update: {
-        is_active: true,
-        is_deleted: false,
-        updated_at: new Date(),
-        currency_id: currencyId,
-      },
-      create: {
-        name: c.name,
+    const existingCountry = await prisma.country.findFirst({
+      where: {
         code: c.code,
-        iso_code: c.iso_code,
-        currency_id: currencyId,
+        is_deleted: false,
+        is_active: true,
       },
     });
+
+    if (existingCountry) {
+      await prisma.country.update({
+        where: { id: existingCountry.id },
+        data: {
+          name: c.name,
+          iso_code: c.iso_code,
+          is_active: true,
+          is_deleted: false,
+          updated_at: new Date(),
+          currency_id: currencyId,
+        },
+      });
+    } else {
+      await prisma.country.create({
+        data: {
+          name: c.name,
+          code: c.code,
+          iso_code: c.iso_code,
+          currency_id: currencyId,
+        },
+      });
+    }
   }
 };
 
