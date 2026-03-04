@@ -49,8 +49,8 @@ export class OrganizationsService {
         id: true,
         name: true,
         code: true,
-        base_currency: true,
-        timezone: true,
+        currency: { select: { id: true, name: true, code: true } },
+        timezone: { select: { id: true, name: true } },
         address_line1: true,
         phone_primary: true,
         is_active: true,
@@ -58,7 +58,7 @@ export class OrganizationsService {
         updated_at: true,
       };
 
-    const [organizations, total] = await Promise.all([
+    const [organizationsRaw, total] = await Promise.all([
       prisma.organization.findMany({
         skip,
         take,
@@ -68,6 +68,15 @@ export class OrganizationsService {
       }),
       prisma.organization.count({ where: whereClause }),
     ]);
+
+    const organizations = organizationsRaw.map((org) => {
+      const { currency, timezone: tz, ...rest } = org as any;
+      return {
+        ...rest,
+        base_currency: currency?.name ?? currency?.code ?? null,
+        timezone: tz?.name ?? null,
+      };
+    });
 
     const dataToSend = {
       pageHeader: {
@@ -169,14 +178,21 @@ export class OrganizationsService {
   async getOrganizationById(id: number) {
     const organizationData = await prisma.organization.findFirst({
       where: { id, is_deleted: false },
+      include: {
+        currency: { select: { id: true, name: true, code: true } },
+        timezone: { select: { id: true, name: true } },
+      },
     });
 
     if (!organizationData) {
       throw new Error('Organization was not found');
     }
 
+    const { currency, timezone: tz, ...rest } = organizationData as any;
     const organization = {
-      ...organizationData,
+      ...rest,
+      base_currency: currency?.name ?? currency?.code ?? null,
+      timezone: tz?.name ?? null,
     };
 
     const dataToSend = {
@@ -336,7 +352,20 @@ export class OrganizationsService {
       updateData.logo_url = payload.logo_url ?? null;
     }
     if (payload.base_currency !== undefined) {
-      updateData.base_currency = payload.base_currency ?? null;
+      if (payload.base_currency == null || payload.base_currency === '') {
+        updateData.currency_id = null;
+      } else {
+        const currency = await prisma.currency.findFirst({
+          where: {
+            OR: [
+              { code: payload.base_currency },
+              { name: payload.base_currency },
+            ],
+            is_deleted: false,
+          },
+        });
+        updateData.currency_id = currency?.id ?? null;
+      }
     }
     if (payload.timezone_id !== undefined) {
       updateData.timezone_id = payload.timezone_id ?? null;
