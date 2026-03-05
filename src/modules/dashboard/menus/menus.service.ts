@@ -40,12 +40,11 @@ export class MenusService {
 
       for (const menu of menus) {
         // console.log('menu ====>', menu);
-        const existingMenu = await tx.menus.findUnique({
+        const existingMenu = await tx.menus.findFirst({
           where: {
-            path_is_deleted: {
-              path: menu.key ?? '',
-              is_deleted: false,
-            },
+            path: menu.key ?? '',
+            is_deleted: false,
+            is_active: true,
           },
         });
 
@@ -73,72 +72,91 @@ export class MenusService {
 
         // console.log('businessUnitRole ====>', businessUnitRole);
 
-        await tx.role_menu_access.upsert({
+        const existingRoleMenuAccess = await tx.role_menu_access.findFirst({
           where: {
-            bussiness_unit_role_id_menu_id_is_deleted: {
-              bussiness_unit_role_id: businessUnitRole.id,
-              menu_id: existingMenu.id,
-              is_deleted: false,
-            },
-          },
-          create: {
             bussiness_unit_role_id: businessUnitRole.id,
             menu_id: existingMenu.id,
-            is_allowed: menu.permissions.is_allowed,
-            can_read: menu.permissions.read,
-            can_create: menu.permissions.create,
-            can_update: menu.permissions.update,
-            can_delete: menu.permissions.delete,
-          },
-          update: {
-            is_allowed: menu.permissions.is_allowed,
-            can_read: menu.permissions.read,
-            can_create: menu.permissions.create,
-            can_update: menu.permissions.update,
-            can_delete: menu.permissions.delete,
+            is_deleted: false,
+            is_active: true,
           },
         });
+
+        if (existingRoleMenuAccess) {
+          await tx.role_menu_access.update({
+            where: { id: existingRoleMenuAccess.id },
+            data: {
+              is_allowed: menu.permissions.is_allowed,
+              can_read: menu.permissions.read,
+              can_create: menu.permissions.create,
+              can_update: menu.permissions.update,
+              can_delete: menu.permissions.delete,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        } else {
+          await tx.role_menu_access.create({
+            data: {
+              bussiness_unit_role_id: businessUnitRole.id,
+              menu_id: existingMenu.id,
+              is_allowed: menu.permissions.is_allowed,
+              can_read: menu.permissions.read,
+              can_create: menu.permissions.create,
+              can_update: menu.permissions.update,
+              can_delete: menu.permissions.delete,
+            },
+          });
+        }
 
         // Process children menus if they exist
         if (menu.children && menu.children.length > 0) {
           for (const childMenu of menu.children) {
-            const existingChildMenu = await tx.menus.findUnique({
+            const existingChildMenu = await tx.menus.findFirst({
               where: {
-                path_is_deleted: {
-                  path: childMenu.key ?? '',
-                  is_deleted: false,
-                },
+                path: childMenu.key ?? '',
+                is_deleted: false,
+                is_active: true,
               },
             });
             if (!existingChildMenu) {
               throw new Error('Child menu was not found');
             }
 
-            await tx.role_menu_access.upsert({
+            const existingChildRoleMenuAccess = await tx.role_menu_access.findFirst({
               where: {
-                bussiness_unit_role_id_menu_id_is_deleted: {
-                  bussiness_unit_role_id: businessUnitRole.id,
-                  menu_id: existingChildMenu.id,
-                  is_deleted: false,
-                },
-              },
-              create: {
                 bussiness_unit_role_id: businessUnitRole.id,
                 menu_id: existingChildMenu.id,
-                is_allowed: childMenu.permissions.is_allowed,
-                can_read: childMenu.permissions.read,
-                can_create: childMenu.permissions.create,
-                can_update: childMenu.permissions.update,
-                can_delete: childMenu.permissions.delete,
-              },
-              update: {
-                is_allowed: childMenu.permissions.is_allowed,
-                can_read: childMenu.permissions.read,
-                can_create: childMenu.permissions.create,
-                can_update: childMenu.permissions.update,
-                can_delete: childMenu.permissions.delete,
+                is_deleted: false,
+                is_active: true,
               },
             });
+
+            if (existingChildRoleMenuAccess) {
+              await tx.role_menu_access.update({
+                where: { id: existingChildRoleMenuAccess.id },
+                data: {
+                  is_allowed: childMenu.permissions.is_allowed,
+                  can_read: childMenu.permissions.read,
+                  can_create: childMenu.permissions.create,
+                  can_update: childMenu.permissions.update,
+                  can_delete: childMenu.permissions.delete,
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            } else {
+              await tx.role_menu_access.create({
+                data: {
+                  bussiness_unit_role_id: businessUnitRole.id,
+                  menu_id: existingChildMenu.id,
+                  is_allowed: childMenu.permissions.is_allowed,
+                  can_read: childMenu.permissions.read,
+                  can_create: childMenu.permissions.create,
+                  can_update: childMenu.permissions.update,
+                  can_delete: childMenu.permissions.delete,
+                },
+              });
+            }
           }
         }
       }
