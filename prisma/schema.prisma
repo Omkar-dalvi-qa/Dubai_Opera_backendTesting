@@ -388,7 +388,7 @@ enum LoyaltyPointType {
 model expertise {
   id                   Int                     @id @default(autoincrement())
   name                 String
-  slug                 String
+  slug                 String                  @unique
   description          String?                 @db.Text
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
@@ -409,6 +409,8 @@ model user_expertise_mapper {
 
   user      users     @relation(fields: [user_id], references: [id])
   expertise expertise @relation(fields: [expertise_id], references: [id])
+
+  @@unique([user_id, expertise_id, is_deleted])
 
 }
 
@@ -1314,6 +1316,7 @@ model product_time_slot {
   created_at                    DateTime                         @default(now())
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
+  @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot") 
 
 }
 
