@@ -1,6 +1,3 @@
-// import { Decimal } from '@prisma/client/runtime/client';
-// import { schedule_Status, schedule_type } from '@prisma/client';
-// import crypto from 'crypto';
 import { prisma } from '../../../config/prisma';
 import {
   formatTimeToString,
@@ -20,35 +17,7 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-// import moment from 'moment';
 
-/** Returns all dates between start and end (inclusive), as start-of-day Date objects. */
-// function getDatesBetween(start: Date, end: Date): Date[] {
-//   const dates: Date[] = [];
-//   const current = moment(start).startOf('day');
-//   const endM = moment(end).startOf('day');
-//   if (current.isAfter(endM)) return dates;
-//   while (!current.isAfter(endM)) {
-//     dates.push(current.toDate());
-//     current.add(1, 'day');
-//   }
-//   return dates;
-// }
-
-/** Returns true if the time slot falls outside the instructor's shift hours (skip creating entry). */
-// function isTimeSlotOutsideShift(
-//   slotStart: Date,
-//   slotEnd: Date,
-//   shiftStart: Date | null,
-//   shiftEnd: Date | null
-// ): boolean {
-//   if (!shiftStart || !shiftEnd) return false;
-//   const sStart = moment(slotStart).format('HH:mm');
-//   const sEnd = moment(slotEnd).format('HH:mm');
-//   const shStart = moment(shiftStart).format('HH:mm');
-//   const shEnd = moment(shiftEnd).format('HH:mm');
-//   return sStart < shStart || sEnd > shEnd;
-// }
 
 export class ProductService {
   private normalizeEventConfigDate(input: Date | string): Date {
@@ -115,20 +84,25 @@ export class ProductService {
       }
 
       if (isSeatBooking && layout_id != null) {
-        const layout = await tx.seat_layout.findFirst({
+        const layout = await tx.screen_layout.findFirst({
           where: { id: layout_id, is_deleted: false },
+          include: {
+            screen: {
+              select: { id: true, business_unit_id: true, is_deleted: true },
+            },
+          },
         });
-        if (!layout) {
+        if (!layout || layout.screen?.is_deleted) {
           throw new Error(
-            `Seat layout ${layout_id} does not exist. Create the layout in Seat Layout or enter a valid layout ID.`,
+            `Screen layout ${layout_id} does not exist. Create the layout under Screens or pick a valid layout.`,
           );
         }
         if (
           productBusinessUnitId != null &&
-          layout.business_unit_id !== productBusinessUnitId
+          layout.screen.business_unit_id !== productBusinessUnitId
         ) {
           throw new Error(
-            `Seat layout ${layout_id} belongs to a different business unit than this product.`,
+            `Screen layout ${layout_id} belongs to a different business unit than this product.`,
           );
         }
       }

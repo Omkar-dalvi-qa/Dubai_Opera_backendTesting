@@ -832,7 +832,7 @@ model business_unit {
   scheduleTemplates            schedule_template[]
   printFormatBuilders          print_format_builder[]
   screens                      screen[]
-  seatLayouts                  seat_layout[]
+  // seatLayouts                  seat_layout[]
 }
 
 model business_unit_instructor_roles {
@@ -1008,7 +1008,7 @@ model location {
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
   screens                     screen[]
-  seatLayouts                 seat_layout[]
+  // seatLayouts                 seat_layout[]
 }
 
 model sub_location {
@@ -1041,7 +1041,7 @@ model sub_location {
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
   screens                     screen[]
-  seatLayouts                 seat_layout[]
+  // seatLayouts                 seat_layout[]
 }
 
 // =======================================================
@@ -1110,6 +1110,7 @@ model screen_layout {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+  eventConfigs event_config[]
 
   screen_using_as_active screen? @relation("ScreenActiveLayout")
 
@@ -3917,30 +3918,30 @@ model pos_session_balance {
 // EVENT SCHEMA
 //------------------------------------------------------
 
-model seat_layout {
-  id Int @id @default(autoincrement())
+// model seat_layout {
+//   id Int @id @default(autoincrement())
 
-  name             String
-  description      String?
-  business_unit_id Int
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-  location_id      Int
-  location         location      @relation(fields: [location_id], references: [id])
-  sub_location_id  Int?
-  sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
+//   name             String
+//   description      String?
+//   business_unit_id Int
+//   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+//   location_id      Int
+//   location         location      @relation(fields: [location_id], references: [id])
+//   sub_location_id  Int?
+//   sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  layout_seats     Json?
-  screen_meta_data Json?
+//   layout_seats     Json?
+//   screen_meta_data Json?
 
-  is_active    Boolean        @default(true)
-  is_deleted   Boolean        @default(false)
-  created_at   DateTime       @default(now())
-  updated_at   DateTime       @updatedAt
-  eventConfigs event_config[]
+//   is_active    Boolean        @default(true)
+//   is_deleted   Boolean        @default(false)
+//   created_at   DateTime       @default(now())
+//   updated_at   DateTime       @updatedAt
+//   eventConfigs event_config[]
 
-  @@unique([name, is_deleted], name: "unique_seat_layout")
-  @@index([name])
-}
+//   @@unique([name, is_deleted], name: "unique_seat_layout")
+//   @@index([name])
+// }
 
 model event_config {
   id Int @id @default(autoincrement())
@@ -3956,7 +3957,7 @@ model event_config {
   price_card    price_card @relation(fields: [price_card_id], references: [id])
 
   layout_id Int?
-  layout    seat_layout? @relation(fields: [layout_id], references: [id])
+  layout    screen_layout? @relation(fields: [layout_id], references: [id])
 
   schedule_id Int?
   schedule    schedule? @relation(fields: [schedule_id], references: [id])

@@ -79,6 +79,42 @@ function editorPayloadFromLayout(
 }
 
 export class SeatLayoutService {
+  async listLayoutsByBusinessUnit(businessUnitId: number) {
+    const layouts = await prisma.screen_layout.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        screen: {
+          is_deleted: false,
+          business_unit_id: businessUnitId,
+        },
+      },
+      orderBy: [
+        { screen: { sort_order: 'asc' } },
+        { screen: { name: 'asc' } },
+        { sort_order: 'asc' },
+        { id: 'asc' },
+      ],
+      select: {
+        id: true,
+        label: true,
+        sort_order: true,
+        is_draft: true,
+        screen_id: true,
+        screen: { select: { id: true, name: true } },
+      },
+    });
+
+    return layouts.map((l) => ({
+      id: l.id,
+      label: l.label,
+      sort_order: l.sort_order,
+      is_draft: l.is_draft,
+      screen_id: l.screen_id,
+      screen_name: l.screen.name,
+    }));
+  }
+
   async listLayoutsByScreen(screenId: number) {
     const screen = await prisma.screen.findFirst({
       where: { id: screenId, is_deleted: false },
