@@ -269,4 +269,46 @@ export class SeatLayoutService {
       data: layoutPayload,
     });
   }
+
+  /**
+   * Seat layout editor "categories" are driven by ticket classes for the screen's organization.
+   * Response shape matches legacy POS / editor expectations (`sst_id`, `sst_seat_type`, etc.).
+   */
+  async getSeatTypesForScreen(screenId: number) {
+    const screen = await prisma.screen.findFirst({
+      where: { id: screenId, is_deleted: false },
+      include: {
+        business_unit: { select: { organization_id: true } },
+      },
+    });
+    if (!screen) {
+      throw new AppError('Screen not found', 404);
+    }
+
+    const organizationId = screen.business_unit.organization_id;
+
+    const ticketClasses = await prisma.ticket_class.findMany({
+      where: {
+        organization_id: organizationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: [{ name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        description: true,
+      },
+    });
+
+    return ticketClasses.map((tc) => ({
+      sst_id: tc.id,
+      sst_seat_type: tc.name,
+      sst_seat_color_code: null as string | null,
+      is_open_seating_area: 'N' as const,
+      sst_no_of_seats: null as number | null,
+      ticket_class_id: tc.id,
+      description: tc.description,
+    }));
+  }
 }

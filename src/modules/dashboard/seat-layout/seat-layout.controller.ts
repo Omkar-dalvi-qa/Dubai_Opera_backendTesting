@@ -100,9 +100,11 @@ export class SeatLayoutController {
     }
   }
 
-  async getSeatTypes(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getSeatTypes(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      res.success({ Records: [] }, 'Seat types fetched successfully');
+      const screenId = Number(req.params['screenId']);
+      const Records = await seatLayoutService.getSeatTypesForScreen(screenId);
+      res.success({ Records }, 'Seat types fetched successfully');
     } catch (error) {
       next(error);
     }
