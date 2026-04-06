@@ -1624,6 +1624,14 @@ model product {
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
 
+  // EVENT-specific fields
+  event_terms_and_conditions      String? @db.Text
+  event_dress_code_description    String? @db.Text
+  event_dress_code_image_url      String?
+  event_timeline_heading          String?
+  event_timeline_subheading       String?
+  event_cast_and_crew_description String? @db.Text
+
   // Relations
   images                  product_image[]
   product_attribute_value product_attribute_value[]
@@ -1665,6 +1673,9 @@ model product {
   linkedProductConfigs            private_session_config[]   @relation("LinkedProduct")
   reservationItemsAsLinkedProduct reservation_item[]         @relation("ReservationItemLinkedProduct")
   eventConfigs                    event_config[]
+  eventCastAndCrews               event_cast_and_crew[]
+  eventTimelines                  event_timeline[]
+  eventGalleries                  event_gallery[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
@@ -3961,4 +3972,81 @@ model event_config {
   @@index([product_id])
   @@index([time_slot_id])
   @@index([price_card_id])
+}
+
+enum CastAndCrewType {
+  SPONSORS
+  ORGANIZERS
+  PARTNERS
+  CAST
+  CREW
+}
+
+model cast_and_crew {
+  id Int @id @default(autoincrement())
+
+  name              String
+  stage_name        String?
+  description       String?
+  image_url         String?
+  type              CastAndCrewType
+  is_active         Boolean               @default(true)
+  is_deleted        Boolean               @default(false)
+  created_at        DateTime              @default(now())
+  updated_at        DateTime              @updatedAt
+  eventCastAndCrews event_cast_and_crew[]
+
+  @@index([type])
+}
+
+model event_cast_and_crew {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  cast_and_crew_id Int
+  cast_and_crew    cast_and_crew @relation(fields: [cast_and_crew_id], references: [id])
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([product_id])
+  @@index([cast_and_crew_id])
+}
+
+model event_timeline {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  title       String
+  description String?
+  duration    Int
+  sort_order  Int
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@index([product_id])
+}
+
+model event_gallery {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  image_url  String
+  sort_order Int
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([product_id])
 }
