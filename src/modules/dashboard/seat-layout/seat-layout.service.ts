@@ -52,6 +52,7 @@ function editorPayloadFromLayout(
   screenId: number,
   layout: {
     id: number;
+    label?: string | null;
     screen_meta_data: Prisma.JsonValue | null;
     sl_row_num_tot: number;
     sl_col_num_tot: number;
@@ -70,6 +71,7 @@ function editorPayloadFromLayout(
           sl_row_num_tot: layout?.sl_row_num_tot ?? 0,
           sl_col_num_tot: layout?.sl_col_num_tot ?? 0,
           screen_layout_id: layout?.id ?? null,
+          label: layout?.label ?? null,
         },
       ],
     },
@@ -228,6 +230,20 @@ export class SeatLayoutService {
       ],
       screen_seat_type: [] as unknown[],
     };
+  }
+
+  async updateLayoutLabel(layoutId: number, label: string | null | undefined) {
+    await this.getLayoutRow(layoutId);
+    const trimmed = label?.trim();
+    return prisma.screen_layout.update({
+      where: { id: layoutId },
+      data: {
+        label:
+          trimmed && trimmed.length > 0
+            ? trimmed
+            : null,
+      },
+    });
   }
 
   async saveLayoutByLayoutId(layoutId: number, body: SaveSeatLayoutBody) {

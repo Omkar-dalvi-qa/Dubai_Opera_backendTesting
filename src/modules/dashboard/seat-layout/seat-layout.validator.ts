@@ -29,3 +29,7 @@ export const createScreenLayoutBodySchema = Joi.object({
 export const setActiveScreenLayoutBodySchema = Joi.object({
   layout_id: Joi.number().integer().positive().required(),
 }).options({ abortEarly: false, stripUnknown: true });
+
+export const patchScreenLayoutBodySchema = Joi.object({
+  label: Joi.string().max(255).allow('', null).required(),
+}).options({ abortEarly: false, stripUnknown: true });

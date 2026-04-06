@@ -2,6 +2,7 @@ import express from 'express';
 import { SeatLayoutController } from './seat-layout.controller';
 import {
   createScreenLayoutBodySchema,
+  patchScreenLayoutBodySchema,
   saveSeatLayoutBodySchema,
   seatLayoutLayoutIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
@@ -65,6 +66,16 @@ router.get(
 );
 
 // --- Single layout by id (primary for editor) ---
+router.patch(
+  '/layouts/:layoutId',
+  verifyUserToken,
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    body: patchScreenLayoutBodySchema,
+  }),
+  controller.patchLayout.bind(controller),
+);
+
 router.get(
   '/layouts/:layoutId',
   verifyUserToken,

@@ -78,6 +78,17 @@ export class SeatLayoutController {
     }
   }
 
+  async patchLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const label = (req.body as { label?: string | null })?.label;
+      const layout = await seatLayoutService.updateLayoutLabel(layoutId, label);
+      res.success(layout, 'Seat layout updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async saveLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
