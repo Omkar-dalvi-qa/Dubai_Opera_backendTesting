@@ -176,6 +176,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/cast-and-crew',
+        label: 'Cast & Crew',
+        icon: 'Users',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   {

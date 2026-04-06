@@ -52,6 +52,7 @@ function editorPayloadFromLayout(
   screenId: number,
   layout: {
     id: number;
+    label?: string | null;
     screen_meta_data: Prisma.JsonValue | null;
     sl_row_num_tot: number;
     sl_col_num_tot: number;
@@ -70,6 +71,7 @@ function editorPayloadFromLayout(
           sl_row_num_tot: layout?.sl_row_num_tot ?? 0,
           sl_col_num_tot: layout?.sl_col_num_tot ?? 0,
           screen_layout_id: layout?.id ?? null,
+          label: layout?.label ?? null,
         },
       ],
     },
@@ -77,6 +79,42 @@ function editorPayloadFromLayout(
 }
 
 export class SeatLayoutService {
+  async listLayoutsByBusinessUnit(businessUnitId: number) {
+    const layouts = await prisma.screen_layout.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        screen: {
+          is_deleted: false,
+          business_unit_id: businessUnitId,
+        },
+      },
+      orderBy: [
+        { screen: { sort_order: 'asc' } },
+        { screen: { name: 'asc' } },
+        { sort_order: 'asc' },
+        { id: 'asc' },
+      ],
+      select: {
+        id: true,
+        label: true,
+        sort_order: true,
+        is_draft: true,
+        screen_id: true,
+        screen: { select: { id: true, name: true } },
+      },
+    });
+
+    return layouts.map((l) => ({
+      id: l.id,
+      label: l.label,
+      sort_order: l.sort_order,
+      is_draft: l.is_draft,
+      screen_id: l.screen_id,
+      screen_name: l.screen.name,
+    }));
+  }
+
   async listLayoutsByScreen(screenId: number) {
     const screen = await prisma.screen.findFirst({
       where: { id: screenId, is_deleted: false },
@@ -230,6 +268,20 @@ export class SeatLayoutService {
     };
   }
 
+  async updateLayoutLabel(layoutId: number, label: string | null | undefined) {
+    await this.getLayoutRow(layoutId);
+    const trimmed = label?.trim();
+    return prisma.screen_layout.update({
+      where: { id: layoutId },
+      data: {
+        label:
+          trimmed && trimmed.length > 0
+            ? trimmed
+            : null,
+      },
+    });
+  }
+
   async saveLayoutByLayoutId(layoutId: number, body: SaveSeatLayoutBody) {
     const layout = await this.getLayoutRow(layoutId);
     if (body.screen_id !== layout.screen_id) {
@@ -252,5 +304,47 @@ export class SeatLayoutService {
       where: { id: layoutId },
       data: layoutPayload,
     });
+  }
+
+  /**
+   * Seat layout editor "categories" are driven by ticket classes for the screen's organization.
+   * Response shape matches legacy POS / editor expectations (`sst_id`, `sst_seat_type`, etc.).
+   */
+  async getSeatTypesForScreen(screenId: number) {
+    const screen = await prisma.screen.findFirst({
+      where: { id: screenId, is_deleted: false },
+      include: {
+        business_unit: { select: { organization_id: true } },
+      },
+    });
+    if (!screen) {
+      throw new AppError('Screen not found', 404);
+    }
+
+    const organizationId = screen.business_unit.organization_id;
+
+    const ticketClasses = await prisma.ticket_class.findMany({
+      where: {
+        organization_id: organizationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: [{ name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        description: true,
+      },
+    });
+
+    return ticketClasses.map((tc) => ({
+      sst_id: tc.id,
+      sst_seat_type: tc.name,
+      sst_seat_color_code: null as string | null,
+      is_open_seating_area: 'N' as const,
+      sst_no_of_seats: null as number | null,
+      ticket_class_id: tc.id,
+      description: tc.description,
+    }));
   }
 }

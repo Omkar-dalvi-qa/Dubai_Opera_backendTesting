@@ -94,7 +94,6 @@ model country {
   locations            location[]
   countryDenominations country_denomination[]
   tokens               token[]
-
 }
 
 model country_denomination {
@@ -132,7 +131,6 @@ model languages {
   created_at           DateTime                @default(now())
   updated_at           DateTime                @updatedAt
   languageTranslations language_translations[]
-
 }
 
 model image_set {
@@ -161,7 +159,6 @@ model genders {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
   users           users[]
-
 }
 
 model language_translations {
@@ -174,7 +171,6 @@ model language_translations {
   is_deleted  Boolean   @default(false)
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
-
 }
 
 model support_tickets {
@@ -411,7 +407,6 @@ model user_expertise_mapper {
   expertise expertise @relation(fields: [expertise_id], references: [id])
 
   @@unique([user_id, expertise_id, is_deleted])
-
 }
 
 // =======================================================
@@ -505,7 +500,6 @@ model designation {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
   users           users[]
-
 }
 
 model employment_type {
@@ -519,7 +513,6 @@ model employment_type {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
   users           users[]
-
 }
 
 model token {
@@ -610,37 +603,36 @@ model users {
   shift_end_time             DateTime?
 
   // relations
-  auditLogs                 audit_log[]
-  userBusinessUnitMaps      user_business_unit_map[]
-  userLocationMaps          user_location_map[]
-  userSubLocationMaps       user_sub_location_map[]
-  userExpertiseMappers      user_expertise_mapper[]
-  supportTicketComments     support_ticket_comments[]
-  supportTickets            support_tickets[]
-  supportTicketAssignments  support_ticket_assignments[]
-  assigned_by_user          support_ticket_assignments[] @relation("AssignedByUser")
-  assigned_user             support_ticket_assignments[] @relation("AssignedUser")
-  passwordResetTokens       password_reset_token[]
-  menuBookmarks             user_menu_bookmark[]
-  employmentType            employment_type?             @relation(fields: [employment_typeId], references: [id])
-  employment_typeId         Int?
-  posSessions               pos_session[]
-  tokens                    token[]
-  reservations              reservation[]
-  transactionMasters        transaction_master[]
-  loyaltyManualAdjustments  loyalty_manual_adjustment[]
-  offersLogs                offers_log[]
-  terminals                 terminal[]
-  instructorSkills          instructor_skills[]
-  instructorEducations      instructor_education[]
-  instructorCertifications  instructor_certifications[]
-  instructorWorkExperiences instructor_work_experience[]
-  courseSchedules           course_schedule[]
-  courseInstructors         course_instructor[]
-  courseSessions            course_session[]
-  scheduleTemplates         schedule_template[]
-  privateSessionConfigsAsInstructor private_session_config[] @relation("PrivateSessionConfigInstructor")
-
+  auditLogs                         audit_log[]
+  userBusinessUnitMaps              user_business_unit_map[]
+  userLocationMaps                  user_location_map[]
+  userSubLocationMaps               user_sub_location_map[]
+  userExpertiseMappers              user_expertise_mapper[]
+  supportTicketComments             support_ticket_comments[]
+  supportTickets                    support_tickets[]
+  supportTicketAssignments          support_ticket_assignments[]
+  assigned_by_user                  support_ticket_assignments[] @relation("AssignedByUser")
+  assigned_user                     support_ticket_assignments[] @relation("AssignedUser")
+  passwordResetTokens               password_reset_token[]
+  menuBookmarks                     user_menu_bookmark[]
+  employmentType                    employment_type?             @relation(fields: [employment_typeId], references: [id])
+  employment_typeId                 Int?
+  posSessions                       pos_session[]
+  tokens                            token[]
+  reservations                      reservation[]
+  transactionMasters                transaction_master[]
+  loyaltyManualAdjustments          loyalty_manual_adjustment[]
+  offersLogs                        offers_log[]
+  terminals                         terminal[]
+  instructorSkills                  instructor_skills[]
+  instructorEducations              instructor_education[]
+  instructorCertifications          instructor_certifications[]
+  instructorWorkExperiences         instructor_work_experience[]
+  courseSchedules                   course_schedule[]
+  courseInstructors                 course_instructor[]
+  courseSessions                    course_session[]
+  scheduleTemplates                 schedule_template[]
+  privateSessionConfigsAsInstructor private_session_config[]     @relation("PrivateSessionConfigInstructor")
 }
 
 model instructor_skills {
@@ -777,7 +769,6 @@ model roles {
   updated_at                DateTime                    @updatedAt
   users                     users[]
   business_unit_role_mapper business_unit_role_mapper[]
-
 }
 
 model business_unit {
@@ -844,6 +835,7 @@ model business_unit {
   scheduleTemplates            schedule_template[]
   printFormatBuilders          print_format_builder[]
   screens                      screen[]
+  // seatLayouts                  seat_layout[]
 }
 
 model business_unit_instructor_roles {
@@ -898,7 +890,6 @@ model venue_capacity {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
-
 }
 
 model business_unit_role_mapper {
@@ -946,7 +937,6 @@ model menus {
   created_at       DateTime           @default(now())
   updated_at       DateTime           @updatedAt
   roleMenuAccesses role_menu_access[]
-
 }
 
 model user_menu_bookmark {
@@ -979,7 +969,6 @@ model role_menu_access {
   is_deleted             Boolean                    @default(false)
   created_at             DateTime                   @default(now())
   updated_at             DateTime                   @updatedAt
-
 }
 
 model location {
@@ -1022,6 +1011,7 @@ model location {
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
   screens                     screen[]
+  // seatLayouts                 seat_layout[]
 }
 
 model sub_location {
@@ -1054,6 +1044,7 @@ model sub_location {
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
   screens                     screen[]
+  // seatLayouts                 seat_layout[]
 }
 
 // =======================================================
@@ -1063,24 +1054,24 @@ model sub_location {
 /// Auditorium / screen hall. Always belongs to a `location` (business unit site).
 /// When `sub_location_id` is set, the screen is scoped to that sub-location; keep `location_id` in sync with `sub_location.location_id`.
 model screen {
-  id              Int           @id @default(autoincrement())
-  name            String
-  code            String?
-  description     String?       @db.Text
+  id          Int     @id @default(autoincrement())
+  name        String
+  code        String?
+  description String? @db.Text
 
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  location_id     Int
-  location        location      @relation(fields: [location_id], references: [id])
+  location_id Int
+  location    location @relation(fields: [location_id], references: [id])
 
   sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
 
-  is_active       Boolean       @default(true)
-  is_deleted      Boolean       @default(false)
-  created_at      DateTime      @default(now())
-  updated_at      DateTime      @updatedAt
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   /// Ordering when listing screens for a location / sub-location.
   sort_order Int @default(0)
@@ -1109,7 +1100,7 @@ model screen_layout {
 
   sort_order Int @default(0)
 
-  is_draft   Boolean   @default(true)
+  is_draft     Boolean   @default(true)
   published_at DateTime?
 
   sl_row_num_tot Int @default(0)
@@ -1122,6 +1113,7 @@ model screen_layout {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+  eventConfigs event_config[]
 
   screen_using_as_active screen? @relation("ScreenActiveLayout")
 
@@ -1155,7 +1147,6 @@ model tax_type {
   organization_tax_types  organization_tax_type[]
   business_unit_tax_types business_unit_tax_type[]
   reservationItemTaxes    reservation_item_tax[]
-
 }
 
 model organization_tax_type {
@@ -1223,6 +1214,7 @@ model time_slot_range {
   productPricingRules         product_pricing_rule[]
   courseSchedules             course_schedule[]
   courseSessions              course_session[]
+  eventConfigs                event_config[]
 }
 
 model time_slot_distribution_mapper {
@@ -1310,7 +1302,6 @@ model ticket_type {
   voucherApplicabilityScopes voucher_applicability_scope[]
   reservationItems           reservation_item[]
   voucherValueSettings       voucher_value_settings[]
-
 }
 
 model price_card {
@@ -1336,6 +1327,7 @@ model price_card {
   coursePricings                course_pricing[]
   templateConfigurationsConfigs template_configurations_config[]
   privateSessionConfigs         private_session_config[]
+  eventConfigs                  event_config[]
 }
 
 model price_card_class {
@@ -1396,8 +1388,8 @@ model product_time_slot {
   created_at                    DateTime                         @default(now())
   updated_at                    DateTime                         @updatedAt
   templateConfigurationsConfigs template_configurations_config[]
-  @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot") 
 
+  @@unique([product_id, time_slot_range_id, is_deleted], name: "unique_product_time_slot")
 }
 
 model pricing_rule_template {
@@ -1484,6 +1476,7 @@ model schedule {
   tickets                 ticket[]
   reservationItems        reservation_item[]
   scheduleCapacityRecords schedule_capacity_record[]
+  eventConfigs            event_config[]
 }
 
 model schedule_price_override {
@@ -1517,7 +1510,6 @@ model schedule_capacity_record {
   is_deleted         Boolean       @default(false)
   created_at         DateTime      @default(now())
   updated_at         DateTime      @updatedAt
-
 }
 
 // =======================================================
@@ -1528,6 +1520,7 @@ enum product_type {
   BUNDLE
   COURSE
   PRIVATE_SESSION
+  EVENT
 }
 
 enum product_status {
@@ -1552,7 +1545,6 @@ model category {
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
   products    product[]
-
 }
 
 // ---------- CORE PRODUCT MODELS ----------
@@ -1592,7 +1584,7 @@ model product {
   is_tax_inclusive   Boolean        @default(true)
   status             product_status
   is_deleted         Boolean        @default(false)
-  private_sessions Boolean      @default(false) // When true, product/course also has private session configs (no separate PRIVATE_SESSION type needed)
+  private_sessions   Boolean        @default(false) // When true, product/course also has private session configs (no separate PRIVATE_SESSION type needed)
   business_unit_id   Int?
   business_unit      business_unit? @relation(fields: [business_unit_id], references: [id])
   location_id        Int?
@@ -1627,11 +1619,22 @@ model product {
   total_days          Int?
   days_of_week        String[]     @default([])
 
+  is_seat_booking_enabled Boolean @default(false)
+  is_grouping             Boolean @default(false)
+
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
   organization_id Int
   organization    organization @relation(fields: [organization_id], references: [id])
+
+  // EVENT-specific fields
+  event_terms_and_conditions      String? @db.Text
+  event_dress_code_description    String? @db.Text
+  event_dress_code_image_url      String?
+  event_timeline_heading          String?
+  event_timeline_subheading       String?
+  event_cast_and_crew_description String? @db.Text
 
   // Relations
   images                  product_image[]
@@ -1659,46 +1662,50 @@ model product {
   schedules schedule[]
 
   // saleChannelPricings sale_channel_pricing[]
-  reservationItems        reservation_item[]
-  distributorSettings     distributor_setting[]
-  reservationItemAddons   reservation_item_addons[]
-  scheduleCapacityRecords schedule_capacity_record[]
-  accessRuleProducts      access_rule_product[]
-  pricingRuleTemplates    pricing_rule_template[]
-  courseModules           course_module[]
-  courseSchedules         course_schedule[]
-  courseInstructors       course_instructor[]
-  courseSessions          course_session[]
-  coursePricings          course_pricing[]           @relation("CoursePricing")
-  privateSessionConfigs   private_session_config[]
-  linkedProductConfigs    private_session_config[]   @relation("LinkedProduct")
-  reservationItemsAsLinkedProduct reservation_item[] @relation("ReservationItemLinkedProduct")
+  reservationItems                reservation_item[]
+  distributorSettings             distributor_setting[]
+  reservationItemAddons           reservation_item_addons[]
+  scheduleCapacityRecords         schedule_capacity_record[]
+  accessRuleProducts              access_rule_product[]
+  pricingRuleTemplates            pricing_rule_template[]
+  courseModules                   course_module[]
+  courseSchedules                 course_schedule[]
+  courseInstructors               course_instructor[]
+  courseSessions                  course_session[]
+  coursePricings                  course_pricing[]           @relation("CoursePricing")
+  privateSessionConfigs           private_session_config[]
+  linkedProductConfigs            private_session_config[]   @relation("LinkedProduct")
+  reservationItemsAsLinkedProduct reservation_item[]         @relation("ReservationItemLinkedProduct")
+  eventConfigs                    event_config[]
+  eventCastAndCrews               event_cast_and_crew[]
+  eventTimelines                  event_timeline[]
+  eventGalleries                  event_gallery[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
 }
 
 model private_session_config {
-  id                Int           @id @default(autoincrement())
+  id                Int              @id @default(autoincrement())
   parent_product_id Int
-  parent_product    product       @relation(fields: [parent_product_id], references: [id])
+  parent_product    product          @relation(fields: [parent_product_id], references: [id])
   linked_product_id Int?
-  linked_product    product?      @relation("LinkedProduct", fields: [linked_product_id], references: [id])
+  linked_product    product?         @relation("LinkedProduct", fields: [linked_product_id], references: [id])
   price_card_id     Int
-  price_card        price_card    @relation(fields: [price_card_id], references: [id])
+  price_card        price_card       @relation(fields: [price_card_id], references: [id])
   pricing_type      pricing_type
-  min_duration      Int?          // Min time: hours (PER_HOUR), minutes (PER_MINUTE/FIXED)
-  max_duration      Int?          // Max time: same unit; for FIXED same as min_duration
-  min_enrollment    Int           @default(1)
-  max_enrollment    Int           @default(1)
-  is_active         Boolean       @default(true)
-  is_deleted        Boolean       @default(false)
+  min_duration      Int? // Min time: hours (PER_HOUR), minutes (PER_MINUTE/FIXED)
+  max_duration      Int? // Max time: same unit; for FIXED same as min_duration
+  min_enrollment    Int              @default(1)
+  max_enrollment    Int              @default(1)
+  is_active         Boolean          @default(true)
+  is_deleted        Boolean          @default(false)
   instructor_id     Int?
-  instructor        users?        @relation("PrivateSessionConfigInstructor", fields: [instructor_id], references: [id])
+  instructor        users?           @relation("PrivateSessionConfigInstructor", fields: [instructor_id], references: [id])
   attribute_id      Int?
   attribute         attribute_value? @relation("PrivateSessionConfigAttribute", fields: [attribute_id], references: [id])
-  created_at        DateTime      @default(now())
-  updated_at        DateTime      @updatedAt
+  created_at        DateTime         @default(now())
+  updated_at        DateTime         @updatedAt
 
   reservation_items reservation_item[]
 }
@@ -2446,15 +2453,15 @@ model reservation_item {
   private_session_display_name String?
 
   /// For private session: the linked product/course that was actually booked (reports can join for details)
-  linked_product_id            Int?
-  linked_product               product?                 @relation("ReservationItemLinkedProduct", fields: [linked_product_id], references: [id])
+  linked_product_id Int?
+  linked_product    product? @relation("ReservationItemLinkedProduct", fields: [linked_product_id], references: [id])
 
   /// For private session: config used (reports can join for pricing_type, min/max enrollment, etc.)
-  private_session_config_id    Int?
-  private_session_config       private_session_config?   @relation(fields: [private_session_config_id], references: [id])
+  private_session_config_id Int?
+  private_session_config    private_session_config? @relation(fields: [private_session_config_id], references: [id])
 
   /// For private session: array of { date, fromTime, toTime } for each selected slot (one course_schedule per slot on book)
-  private_session_slots       Json?
+  private_session_slots Json?
 
   // product     product     @relation(fields: [product_id], references: [id])
   reservationItemTaxes  reservation_item_tax[]
@@ -3113,7 +3120,6 @@ model device {
   created_at      DateTime          @default(now())
   updated_at      DateTime          @updatedAt
   terminalDevices terminal_device[]
-
 }
 
 model print_template {
@@ -3813,7 +3819,6 @@ model app {
   updated_at DateTime @updatedAt
 
   versions app_version[]
-
 }
 
 model app_version {
@@ -3910,4 +3915,147 @@ model pos_session_balance {
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+}
+
+//------------------------------------------------------
+// EVENT SCHEMA
+//------------------------------------------------------
+
+// model seat_layout {
+//   id Int @id @default(autoincrement())
+
+//   name             String
+//   description      String?
+//   business_unit_id Int
+//   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+//   location_id      Int
+//   location         location      @relation(fields: [location_id], references: [id])
+//   sub_location_id  Int?
+//   sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
+
+//   layout_seats     Json?
+//   screen_meta_data Json?
+
+//   is_active    Boolean        @default(true)
+//   is_deleted   Boolean        @default(false)
+//   created_at   DateTime       @default(now())
+//   updated_at   DateTime       @updatedAt
+//   eventConfigs event_config[]
+
+//   @@unique([name, is_deleted], name: "unique_seat_layout")
+//   @@index([name])
+// }
+
+model event_config {
+  id Int @id @default(autoincrement())
+
+  name String?
+  description String?
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  date         DateTime
+  time_slot_id Int
+  time_slot    time_slot_range @relation(fields: [time_slot_id], references: [id])
+
+  price_card_id Int
+  price_card    price_card @relation(fields: [price_card_id], references: [id])
+
+  layout_id Int?
+  layout    screen_layout? @relation(fields: [layout_id], references: [id])
+
+  schedule_id Int?
+  schedule    schedule? @relation(fields: [schedule_id], references: [id])
+
+  capacity Int?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([product_id, date, time_slot_id, is_deleted], name: "unique_event_config")
+  @@index([product_id])
+  @@index([time_slot_id])
+  @@index([price_card_id])
+}
+
+enum CastAndCrewType {
+  SPONSORS
+  ORGANIZERS
+  PARTNERS
+  CAST
+  CREW
+}
+
+model cast_and_crew {
+  id Int @id @default(autoincrement())
+
+  name              String
+  description       String?
+  image_url         String?
+  type              CastAndCrewType
+  is_active         Boolean               @default(true)
+  is_deleted        Boolean               @default(false)
+  created_at        DateTime              @default(now())
+  updated_at        DateTime              @updatedAt
+  eventCastAndCrews event_cast_and_crew[]
+
+  @@index([type])
+}
+
+model event_cast_and_crew {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  cast_and_crew_id Int
+  cast_and_crew    cast_and_crew @relation(fields: [cast_and_crew_id], references: [id])
+
+  stage_name String?
+  sort_order Int
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([product_id])
+  @@index([cast_and_crew_id])
+}
+
+model event_timeline {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  title       String
+  description String?
+  duration    Int
+  sort_order  Int
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@index([product_id])
+}
+
+model event_gallery {
+  id Int @id @default(autoincrement())
+
+  product_id Int
+  product    product @relation(fields: [product_id], references: [id])
+
+  image_url  String
+  sort_order Int
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([product_id])
 }

@@ -53,6 +53,20 @@ export async function seedBusinessUnits(
       capacity_type: 'FIXED',
       cumulative_capacity: 100,
     },
+    {
+      name: 'Dubai Opera',
+      code: 'DXB-OPERA',
+      city_id: city_ids[0],
+      registration_number: 'REG-BU-092',
+      description: 'Dubai Opera is a performing arts centre in Downtown Dubai',
+      is_franchise: false,
+      logo_url: '/uploads/bu/dubaiopera.png',
+      address_line1: 'Opera District, Downtown Dubai',
+      phone_primary: '971500000115',
+      email_primary: 'info@dubaiopera.com',
+      capacity_type: 'FIXED',
+      cumulative_capacity: 500,
+    },
   ];
 
   const taxType = await prisma.tax_type.findFirst({

@@ -1,5 +1,12 @@
 import Joi from 'joi';
 
+export const screenLayoutsByBusinessUnitQuerySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Business unit ID must be a number',
+    'any.required': 'Business unit ID is required',
+  }),
+}).options({ abortEarly: false });
+
 export const seatLayoutScreenIdParamsSchema = Joi.object({
   screenId: Joi.number().integer().positive().required().messages({
     'number.base': 'Screen ID must be a number',
@@ -28,4 +35,8 @@ export const createScreenLayoutBodySchema = Joi.object({
 
 export const setActiveScreenLayoutBodySchema = Joi.object({
   layout_id: Joi.number().integer().positive().required(),
+}).options({ abortEarly: false, stripUnknown: true });
+
+export const patchScreenLayoutBodySchema = Joi.object({
+  label: Joi.string().max(255).allow('', null).required(),
 }).options({ abortEarly: false, stripUnknown: true });

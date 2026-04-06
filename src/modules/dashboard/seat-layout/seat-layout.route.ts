@@ -2,7 +2,9 @@ import express from 'express';
 import { SeatLayoutController } from './seat-layout.controller';
 import {
   createScreenLayoutBodySchema,
+  patchScreenLayoutBodySchema,
   saveSeatLayoutBodySchema,
+  screenLayoutsByBusinessUnitQuerySchema,
   seatLayoutLayoutIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
@@ -14,7 +16,13 @@ const controller = new SeatLayoutController();
 
 const router: express.Router = express.Router();
 
-// --- Per-screen listing & create (register before bare `/screens/:screenId`) ---
+router.get(
+  '/options/by-business-unit',
+  verifyUserToken,
+  validateRequest({ query: screenLayoutsByBusinessUnitQuerySchema }),
+  controller.listLayoutsByBusinessUnit.bind(controller),
+);
+
 router.get(
   '/screens/:screenId/layouts',
   verifyUserToken,
@@ -65,6 +73,16 @@ router.get(
 );
 
 // --- Single layout by id (primary for editor) ---
+router.patch(
+  '/layouts/:layoutId',
+  verifyUserToken,
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    body: patchScreenLayoutBodySchema,
+  }),
+  controller.patchLayout.bind(controller),
+);
+
 router.get(
   '/layouts/:layoutId',
   verifyUserToken,

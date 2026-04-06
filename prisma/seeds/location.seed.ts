@@ -58,6 +58,30 @@ export async function seedLocations(
       capacity_type: 'FIXED',
       cumulative_capacity: 100,
     },
+    {
+      business_unit_index: 3,
+      name: 'Dubai Opera - Main Auditorium',
+      code: 'DXB-OPERA-MAIN-AUD',
+      description: 'Dubai Opera main auditorium',
+      registration_number: 'REG-LOC-006',
+      phone_primary: '971500000115',
+      email_primary: 'info@dubaiopera.com',
+      city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 500,
+    },
+    {
+      business_unit_index: 3,
+      name: 'Dubai Opera - Studio Theatre',
+      code: 'DXB-OPERA-STUDIO-THEATRE',
+      description: 'Dubai Opera studio theatre',
+      registration_number: 'REG-LOC-007',
+      phone_primary: '971500000115',
+      email_primary: 'info@dubaiopera.com',
+      city_index: 0,
+      capacity_type: 'FIXED',
+      cumulative_capacity: 100,
+    },
   ];
 
   const locationIds: number[] = [];

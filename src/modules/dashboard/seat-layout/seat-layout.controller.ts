@@ -5,6 +5,16 @@ import type { SaveSeatLayoutBody } from './seat-layout.types';
 const seatLayoutService = new SeatLayoutService();
 
 export class SeatLayoutController {
+  async listLayoutsByBusinessUnit(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const businessUnitId = Number((req.query as { business_unit_id?: string }).business_unit_id);
+      const data = await seatLayoutService.listLayoutsByBusinessUnit(businessUnitId);
+      res.success(data, 'Screen layouts listed successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listLayoutsByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const screenId = Number(req.params['screenId']);
@@ -78,6 +88,17 @@ export class SeatLayoutController {
     }
   }
 
+  async patchLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const label = (req.body as { label?: string | null })?.label;
+      const layout = await seatLayoutService.updateLayoutLabel(layoutId, label);
+      res.success(layout, 'Seat layout updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async saveLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
@@ -89,9 +110,11 @@ export class SeatLayoutController {
     }
   }
 
-  async getSeatTypes(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getSeatTypes(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      res.success({ Records: [] }, 'Seat types fetched successfully');
+      const screenId = Number(req.params['screenId']);
+      const Records = await seatLayoutService.getSeatTypesForScreen(screenId);
+      res.success({ Records }, 'Seat types fetched successfully');
     } catch (error) {
       next(error);
     }
