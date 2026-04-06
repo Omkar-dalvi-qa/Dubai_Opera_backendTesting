@@ -11,7 +11,10 @@ import {
 } from '@/utils/commonFunctions';
 import {
   CreateProductPayload,
+  EventCastAndCrewPayload,
   EventConfigPayload,
+  EventGalleryPayload,
+  EventTimelinePayload,
   UpdateProductPayload,
 } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -153,6 +156,252 @@ export class ProductService {
             layout_id,
             capacity,
             is_active: ec.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
+  private async syncEventCastAndCrew(
+    tx: any,
+    productId: number,
+    items: EventCastAndCrewPayload[] | undefined | null,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const existingRecords = await tx.event_cast_and_crew.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = items
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_cast_and_crew.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_cast_and_crew.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (let index = 0; index < items.length; index++) {
+      const row = items[index];
+      if (!row || !row.cast_and_crew_id) {
+        continue;
+      }
+      const member = await tx.cast_and_crew.findFirst({
+        where: { id: row.cast_and_crew_id, is_deleted: false },
+      });
+      if (!member) {
+        throw new Error(`Cast and crew ${row.cast_and_crew_id} was not found`);
+      }
+      const sort_order = row.sort_order ?? index;
+      if (row.id) {
+        const existing = await tx.event_cast_and_crew.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event cast row ${row.id} was not found for this product`);
+        }
+        await tx.event_cast_and_crew.update({
+          where: { id: row.id },
+          data: {
+            cast_and_crew_id: row.cast_and_crew_id,
+            stage_name: row.stage_name ?? null,
+            sort_order,
+            is_active: row.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_cast_and_crew.create({
+          data: {
+            product_id: productId,
+            cast_and_crew_id: row.cast_and_crew_id,
+            stage_name: row.stage_name ?? null,
+            sort_order,
+            is_active: row.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
+  private async syncEventTimelines(
+    tx: any,
+    productId: number,
+    items: EventTimelinePayload[] | undefined | null,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const existingRecords = await tx.event_timeline.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = items
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_timeline.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_timeline.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (let index = 0; index < items.length; index++) {
+      const row = items[index];
+      if (!row) {
+        continue;
+      }
+      const title = (row.title || '').trim();
+      if (!title) {
+        continue;
+      }
+      const sort_order = row.sort_order ?? index;
+      const duration = row.duration ?? 0;
+      if (row.id) {
+        const existing = await tx.event_timeline.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event timeline row ${row.id} was not found for this product`);
+        }
+        await tx.event_timeline.update({
+          where: { id: row.id },
+          data: {
+            title,
+            description: row.description ?? null,
+            duration,
+            sort_order,
+            is_active: row.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_timeline.create({
+          data: {
+            product_id: productId,
+            title,
+            description: row.description ?? null,
+            duration,
+            sort_order,
+            is_active: row.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
+  private async syncEventGalleries(
+    tx: any,
+    productId: number,
+    items: EventGalleryPayload[] | undefined | null,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const existingRecords = await tx.event_gallery.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = items
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_gallery.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_gallery.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (let index = 0; index < items.length; index++) {
+      const row = items[index];
+      if (!row) {
+        continue;
+      }
+      const image_url = (row.image_url || '').trim();
+      if (!image_url) {
+        continue;
+      }
+      const sort_order = row.sort_order ?? index;
+      if (row.id) {
+        const existing = await tx.event_gallery.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event gallery row ${row.id} was not found for this product`);
+        }
+        await tx.event_gallery.update({
+          where: { id: row.id },
+          data: {
+            image_url,
+            sort_order,
+            is_active: row.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_gallery.create({
+          data: {
+            product_id: productId,
+            image_url,
+            sort_order,
+            is_active: row.is_active ?? true,
             is_deleted: false,
           },
         });
@@ -1395,6 +1644,39 @@ export class ProductService {
             is_active: true,
           },
         },
+        eventCastAndCrews: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
+          select: {
+            id: true,
+            cast_and_crew_id: true,
+            stage_name: true,
+            sort_order: true,
+            is_active: true,
+          },
+        },
+        eventTimelines: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            duration: true,
+            sort_order: true,
+            is_active: true,
+          },
+        },
+        eventGalleries: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
+          select: {
+            id: true,
+            image_url: true,
+            sort_order: true,
+            is_active: true,
+          },
+        },
       } as any,
     });
 
@@ -1601,6 +1883,13 @@ export class ProductService {
     if ((productDataAny.product_type as string) === 'EVENT') {
       product.is_seat_booking_enabled = productDataAny.is_seat_booking_enabled ?? false;
       product.is_grouping = productDataAny.is_grouping ?? false;
+      product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
+      product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
+      product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
+      product.event_timeline_heading = productDataAny.event_timeline_heading ?? null;
+      product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
+      product.event_cast_and_crew_description =
+        productDataAny.event_cast_and_crew_description ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
@@ -1610,6 +1899,33 @@ export class ProductService {
             layout_id: ec.layout_id ?? null,
             capacity: ec.capacity ?? null,
             is_active: ec.is_active ?? true,
+          }))
+        : [];
+      product.event_cast_and_crew = productDataAny.eventCastAndCrews
+        ? productDataAny.eventCastAndCrews.map((r: any) => ({
+            id: r.id,
+            cast_and_crew_id: r.cast_and_crew_id,
+            stage_name: r.stage_name ?? null,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
+          }))
+        : [];
+      product.event_timeline = productDataAny.eventTimelines
+        ? productDataAny.eventTimelines.map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            description: r.description ?? null,
+            duration: r.duration,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
+          }))
+        : [];
+      product.event_gallery = productDataAny.eventGalleries
+        ? productDataAny.eventGalleries.map((r: any) => ({
+            id: r.id,
+            image_url: r.image_url,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
           }))
         : [];
     }
@@ -1843,6 +2159,17 @@ export class ProductService {
     if (product_type === 'EVENT') {
       baseProductData.is_seat_booking_enabled = payload.is_seat_booking_enabled ?? false;
       baseProductData.is_grouping = payload.is_grouping ?? false;
+      baseProductData.event_terms_and_conditions =
+        payload.event_terms_and_conditions ?? null;
+      baseProductData.event_dress_code_description =
+        payload.event_dress_code_description ?? null;
+      baseProductData.event_dress_code_image_url =
+        payload.event_dress_code_image_url ?? null;
+      baseProductData.event_timeline_heading = payload.event_timeline_heading ?? null;
+      baseProductData.event_timeline_subheading =
+        payload.event_timeline_subheading ?? null;
+      baseProductData.event_cast_and_crew_description =
+        payload.event_cast_and_crew_description ?? null;
     }
 
     // Retry loop for handling SKU conflicts
@@ -2027,6 +2354,16 @@ export class ProductService {
             );
           }
 
+          if (product_type === 'EVENT' && payload.event_cast_and_crew !== undefined) {
+            await this.syncEventCastAndCrew(tx, newProduct.id, payload.event_cast_and_crew);
+          }
+          if (product_type === 'EVENT' && payload.event_timeline !== undefined) {
+            await this.syncEventTimelines(tx, newProduct.id, payload.event_timeline);
+          }
+          if (product_type === 'EVENT' && payload.event_gallery !== undefined) {
+            await this.syncEventGalleries(tx, newProduct.id, payload.event_gallery);
+          }
+
           // Sync schedules from course sessions (only for COURSE products)
           // This should be called after course_sessions are created
           if (product_type === 'COURSE' && business_unit_id) {
@@ -2206,11 +2543,35 @@ export class ProductService {
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
+      if (payload.event_terms_and_conditions !== undefined) {
+        updateData.event_terms_and_conditions = payload.event_terms_and_conditions;
+      }
+      if (payload.event_dress_code_description !== undefined) {
+        updateData.event_dress_code_description = payload.event_dress_code_description;
+      }
+      if (payload.event_dress_code_image_url !== undefined) {
+        updateData.event_dress_code_image_url = payload.event_dress_code_image_url;
+      }
+      if (payload.event_timeline_heading !== undefined) {
+        updateData.event_timeline_heading = payload.event_timeline_heading;
+      }
+      if (payload.event_timeline_subheading !== undefined) {
+        updateData.event_timeline_subheading = payload.event_timeline_subheading;
+      }
+      if (payload.event_cast_and_crew_description !== undefined) {
+        updateData.event_cast_and_crew_description = payload.event_cast_and_crew_description;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
       updateData.is_seat_booking_enabled = false;
       updateData.is_grouping = false;
+      updateData.event_terms_and_conditions = null;
+      updateData.event_dress_code_description = null;
+      updateData.event_dress_code_image_url = null;
+      updateData.event_timeline_heading = null;
+      updateData.event_timeline_subheading = null;
+      updateData.event_cast_and_crew_description = null;
     }
 
     // Update product basic fields
@@ -2696,6 +3057,18 @@ export class ProductService {
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },
         });
+        await tx.event_cast_and_crew.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
+        await tx.event_timeline.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
+        await tx.event_gallery.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
       }
 
       if (targetProductType === 'EVENT' && payload.event_configs !== undefined) {
@@ -2704,6 +3077,16 @@ export class ProductService {
             ? payload.is_seat_booking_enabled
             : existingProduct.is_seat_booking_enabled;
         await this.syncEventConfigs(tx, productId, payload.event_configs, seatBooking === true);
+      }
+
+      if (targetProductType === 'EVENT' && payload.event_cast_and_crew !== undefined) {
+        await this.syncEventCastAndCrew(tx, productId, payload.event_cast_and_crew);
+      }
+      if (targetProductType === 'EVENT' && payload.event_timeline !== undefined) {
+        await this.syncEventTimelines(tx, productId, payload.event_timeline);
+      }
+      if (targetProductType === 'EVENT' && payload.event_gallery !== undefined) {
+        await this.syncEventGalleries(tx, productId, payload.event_gallery);
       }
 
       // Sync schedules from course sessions (only for COURSE products)

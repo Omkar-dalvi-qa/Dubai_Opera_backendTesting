@@ -295,6 +295,39 @@ const eventConfigSchema = Joi.object({
   }),
 }).options({ allowUnknown: false });
 
+const eventCastAndCrewItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  cast_and_crew_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Cast and crew ID must be a number',
+    'any.required': 'Cast and crew ID is required',
+  }),
+  stage_name: stringOrNull(500).optional(),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
+const eventTimelineItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  title: Joi.string().min(1).max(500).required().messages({
+    'string.min': 'Timeline title is required',
+    'any.required': 'Timeline title is required',
+  }),
+  description: stringOrNull(2000).optional(),
+  duration: Joi.number().integer().min(0).optional(),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
+const eventGalleryItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  image_url: Joi.string().min(1).max(2000).required().messages({
+    'string.min': 'Gallery image URL is required',
+    'any.required': 'Gallery image URL is required',
+  }),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -610,6 +643,30 @@ export const createProductBodySchema = Joi.object({
     .messages({
       'array.base': 'Event configs must be an array',
     }),
+  event_terms_and_conditions: stringOrNull(50000).optional(),
+  event_dress_code_description: stringOrNull(50000).optional(),
+  event_dress_code_image_url: stringOrNull(2000).optional(),
+  event_timeline_heading: stringOrNull(500).optional(),
+  event_timeline_subheading: stringOrNull(500).optional(),
+  event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_cast_and_crew: Joi.array()
+    .items(eventCastAndCrewItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event cast and crew must be an array' }),
+  event_timeline: Joi.array()
+    .items(eventTimelineItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event timeline must be an array' }),
+  event_gallery: Joi.array()
+    .items(eventGalleryItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event gallery must be an array' }),
   isCopyMode: Joi.boolean().optional(),
 })
   .custom((value, helpers) => {
@@ -970,6 +1027,30 @@ export const updateProductBodySchema = Joi.object({
     .messages({
       'array.base': 'Event configs must be an array',
     }),
+  event_terms_and_conditions: stringOrNull(50000).optional(),
+  event_dress_code_description: stringOrNull(50000).optional(),
+  event_dress_code_image_url: stringOrNull(2000).optional(),
+  event_timeline_heading: stringOrNull(500).optional(),
+  event_timeline_subheading: stringOrNull(500).optional(),
+  event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_cast_and_crew: Joi.array()
+    .items(eventCastAndCrewItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event cast and crew must be an array' }),
+  event_timeline: Joi.array()
+    .items(eventTimelineItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event timeline must be an array' }),
+  event_gallery: Joi.array()
+    .items(eventGalleryItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event gallery must be an array' }),
   isCopyMode: Joi.boolean().optional(),
 })
   .min(1)

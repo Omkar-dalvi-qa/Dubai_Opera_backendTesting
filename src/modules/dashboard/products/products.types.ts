@@ -123,6 +123,15 @@ export interface CreateProductPayload {
   is_seat_booking_enabled?: boolean;
   is_grouping?: boolean;
   event_configs?: EventConfigPayload[];
+  event_terms_and_conditions?: string | null;
+  event_dress_code_description?: string | null;
+  event_dress_code_image_url?: string | null;
+  event_timeline_heading?: string | null;
+  event_timeline_subheading?: string | null;
+  event_cast_and_crew_description?: string | null;
+  event_cast_and_crew?: EventCastAndCrewPayload[];
+  event_timeline?: EventTimelinePayload[];
+  event_gallery?: EventGalleryPayload[];
   isCopyMode?: boolean;
 }
 
@@ -185,6 +194,15 @@ export interface UpdateProductPayload {
   is_seat_booking_enabled?: boolean;
   is_grouping?: boolean;
   event_configs?: (EventConfigPayload & { id?: number })[];
+  event_terms_and_conditions?: string | null;
+  event_dress_code_description?: string | null;
+  event_dress_code_image_url?: string | null;
+  event_timeline_heading?: string | null;
+  event_timeline_subheading?: string | null;
+  event_cast_and_crew_description?: string | null;
+  event_cast_and_crew?: EventCastAndCrewPayload[];
+  event_timeline?: EventTimelinePayload[];
+  event_gallery?: EventGalleryPayload[];
   isCopyMode?: boolean;
 }
 
@@ -240,6 +258,30 @@ export interface EventConfigPayload {
   price_card_id?: number;
   layout_id?: number | null;
   capacity?: number | null;
+  is_active?: boolean;
+}
+
+export interface EventCastAndCrewPayload {
+  id?: number;
+  cast_and_crew_id: number;
+  stage_name?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface EventTimelinePayload {
+  id?: number;
+  title: string;
+  description?: string | null;
+  duration?: number;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface EventGalleryPayload {
+  id?: number;
+  image_url: string;
+  sort_order?: number;
   is_active?: boolean;
 }
 

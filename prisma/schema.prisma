@@ -4008,6 +4008,7 @@ model event_cast_and_crew {
   cast_and_crew    cast_and_crew @relation(fields: [cast_and_crew_id], references: [id])
 
   stage_name String?
+  sort_order Int
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
