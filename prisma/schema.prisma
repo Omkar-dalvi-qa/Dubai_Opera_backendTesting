@@ -1123,6 +1123,38 @@ model screen_layout {
   @@index([screen_id, is_draft])
 }
 
+/// Per-event seat grid for high-volume layouts (viewport API; avoids large JSON blobs).
+/// `event_id` is your booking/show-instance identifier (maps to product session, show, etc.).
+enum event_seat_status {
+  AVAILABLE
+  BOOKED
+  RESERVED
+}
+
+model event_seat {
+  id       Int               @id @default(autoincrement())
+  event_id Int
+  row      Int
+  col      Int
+  status   event_seat_status @default(AVAILABLE)
+  category String            @db.VarChar(128)
+  /// Display label from layout (`sl_seat_name`), e.g. seat number
+  seat_label String?         @db.VarChar(64)
+  /// True when editor saved seat as circular (see `sl_meta_data.is_round`)
+  is_round   Boolean          @default(false)
+  /// Editor world position (`sl_meta_data.Xposition` / `Yposition`) for real layout viewport
+  world_x    Float?
+  world_y    Float?
+
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([event_id, row, col])
+  @@index([event_id, row, col])
+  @@index([event_id, world_x, world_y])
+}
+
 // =======================================================
 // TAX & TIME SLOTS
 // =======================================================

@@ -57,6 +57,16 @@ export class SeatLayoutController {
     }
   }
 
+  async getWorldBoundsForLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const data = await seatLayoutService.getWorldBoundsForLayout(layoutId);
+      res.success(data, 'Layout world bounds computed');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** Legacy: editor payload for active/latest layout on a screen. */
   async getEditorLayoutByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {

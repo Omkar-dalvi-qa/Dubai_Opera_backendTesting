@@ -84,6 +84,13 @@ router.patch(
 );
 
 router.get(
+  '/layouts/:layoutId/world-bounds',
+  verifyUserToken,
+  validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
+  controller.getWorldBoundsForLayout.bind(controller),
+);
+
+router.get(
   '/layouts/:layoutId',
   verifyUserToken,
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
