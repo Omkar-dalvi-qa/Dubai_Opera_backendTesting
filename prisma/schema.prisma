@@ -3986,7 +3986,6 @@ model cast_and_crew {
   id Int @id @default(autoincrement())
 
   name              String
-  stage_name        String?
   description       String?
   image_url         String?
   type              CastAndCrewType
@@ -4007,6 +4006,8 @@ model event_cast_and_crew {
 
   cast_and_crew_id Int
   cast_and_crew    cast_and_crew @relation(fields: [cast_and_crew_id], references: [id])
+
+  stage_name String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
