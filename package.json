@@ -4,6 +4,7 @@
   "description": "Node.js and typeScript Backend for the Galaxy API",
   "main": "dist/server.js",
   "scripts": {
+    "postinstall": "prisma generate",
     "build": "node scripts/safeBuild.mjs",
     "build:direct": "tsc",
     "start": "node dist/server.js",

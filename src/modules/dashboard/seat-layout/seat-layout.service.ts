@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
+import { computeWorldBoundsFromScreenMeta } from './layout-geometry-bounds';
 
 function stringifyMeta(value: unknown): string {
   if (value == null) return '';
@@ -172,6 +173,22 @@ export class SeatLayoutService {
   async getEditorLayoutByLayoutId(layoutId: number) {
     const layout = await this.getLayoutRow(layoutId);
     return editorPayloadFromLayout(layout.screen_id, layout);
+  }
+
+  /** Padded world bounds from saved `screen_meta_data` (for viewport webview camera). */
+  async getWorldBoundsForLayout(layoutId: number) {
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { id: true, screen_meta_data: true },
+    });
+    if (!layout) {
+      throw new AppError('Seat layout not found', 404);
+    }
+    const bounds = computeWorldBoundsFromScreenMeta(layout.screen_meta_data);
+    if (!bounds) {
+      throw new AppError('Layout has no drawable seats or elements in screen_meta_data', 400);
+    }
+    return { layout_id: layoutId, ...bounds };
   }
 
   /**
