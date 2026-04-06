@@ -25,6 +25,12 @@ router.get(
 );
 
 router.get(
+  '/event',
+  verifyUserToken,
+  businessUnitController.getEventBusinessUnits,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({

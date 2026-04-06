@@ -37,6 +37,15 @@ export class BusinessUnitController {
     }
   }
 
+  async getEventBusinessUnits(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        const business_units = await businessUnitService.getEventBusinessUnits();
+        res.success(business_units, 'Business units fetched successfully');
+    } catch (error) {
+        next(error);
+    }
+}
+
   async getBusinessUnitById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
