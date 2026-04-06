@@ -28,6 +28,11 @@ export class ProductService {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
   }
 
+  private scheduleDayCodeFromUtcDate(date: Date): string {
+    const codes = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+    return codes[date.getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6];
+  }
+
   private async syncEventConfigs(
     tx: any,
     productId: number,
@@ -43,6 +48,13 @@ export class ProductService {
       select: { business_unit_id: true },
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
+
+    const firstProductPrice = await tx.product_price.findFirst({
+      where: { product_id: productId, is_deleted: false },
+      orderBy: { id: 'asc' },
+      select: { sale_channel_id: true },
+    });
+    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
 
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
@@ -107,7 +119,57 @@ export class ProductService {
         }
       }
 
+      if (!productBusinessUnitId) {
+        throw new Error(
+          'Business unit is required on the product to create schedules for event occurrences',
+        );
+      }
+
+      const productTimeSlotLink = await tx.product_time_slot.findFirst({
+        where: {
+          product_id: productId,
+          time_slot_range_id: ec.time_slot_id,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+      if (!productTimeSlotLink) {
+        throw new Error(
+          `Add time slot range ${ec.time_slot_id} to this product (product time slots) before saving this event occurrence.`,
+        );
+      }
+
+      const scheduleData = {
+        business_unit_id: productBusinessUnitId,
+        sale_channel_id: scheduleSaleChannelId,
+        product_id: productId,
+        date,
+        days_of_week: this.scheduleDayCodeFromUtcDate(date),
+        time_slots: productTimeSlotLink.id,
+        price_card_id: ec.price_card_id,
+        is_active: ec.is_active ?? true,
+      };
+
       if (ec.id) {
+        const existingEc = await tx.event_config.findFirst({
+          where: { id: ec.id, product_id: productId, is_deleted: false },
+          select: { schedule_id: true },
+        });
+        if (!existingEc) {
+          throw new Error(`Event occurrence ${ec.id} was not found for this product`);
+        }
+        let scheduleId = existingEc.schedule_id;
+        if (scheduleId) {
+          await tx.schedule.update({
+            where: { id: scheduleId },
+            data: scheduleData,
+          });
+        } else {
+          const createdSchedule = await tx.schedule.create({
+            data: scheduleData,
+          });
+          scheduleId = createdSchedule.id;
+        }
         await tx.event_config.update({
           where: { id: ec.id },
           data: {
@@ -118,11 +180,15 @@ export class ProductService {
             price_card_id: ec.price_card_id,
             layout_id,
             capacity,
+            schedule_id: scheduleId,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
         });
       } else {
+        const createdSchedule = await tx.schedule.create({
+          data: scheduleData,
+        });
         await tx.event_config.create({
           data: {
             product_id: productId,
@@ -133,6 +199,7 @@ export class ProductService {
             price_card_id: ec.price_card_id,
             layout_id,
             capacity,
+            schedule_id: createdSchedule.id,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
