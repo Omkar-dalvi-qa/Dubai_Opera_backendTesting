@@ -11,6 +11,7 @@ export interface BusinessUnit {
   phone_primary: string | null;
   has_course: boolean;
   has_cashcard: boolean;
+  has_event: boolean;
   interval?: number;
   opening_hours?: Date | string | null;
   closing_hours?: Date | string | null;
@@ -40,6 +41,7 @@ export interface CreateBusinessUnitPayload {
   phone_country_code?: string | null;
   has_course?: boolean;
   has_cashcard?: boolean;
+  has_event?: boolean;
   interval?: number;
   opening_hours?: string | null;
   closing_hours?: string | null;
@@ -77,6 +79,7 @@ export interface UpdateBusinessUnitPayload {
   phone_country_code?: string | null;
   has_course?: boolean;
   has_cashcard?: boolean;
+  has_event?: boolean;
   interval?: number;
   opening_hours?: string | null;
   closing_hours?: string | null;

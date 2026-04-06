@@ -326,8 +326,8 @@ export class BusinessUnitService {
       phone_primary,
       phone_country_code,
       has_course,
-     
       has_cashcard,
+      has_event,
       interval,
       opening_hours,
       closing_hours,
@@ -458,6 +458,7 @@ export class BusinessUnitService {
       phone_country_code: phone_country_code ?? null,
       has_course: has_course ?? false,
       has_cashcard: has_cashcard ?? false,
+      has_event: has_event ?? false,
       interval: interval ?? 15,
       opening_hours: toTimeDateTime(opening_hours ?? undefined),
       closing_hours: toTimeDateTime(closing_hours ?? undefined),
@@ -539,6 +540,7 @@ export class BusinessUnitService {
       phone_country_code,
       has_course,
       has_cashcard,
+      has_event,
       interval,
       opening_hours,
       closing_hours,
@@ -726,6 +728,10 @@ export class BusinessUnitService {
 
     if (has_cashcard !== undefined) {
       updateData.has_cashcard = has_cashcard;
+    }
+
+    if (has_event !== undefined) {
+      updateData.has_event = has_event;
     }
 
     if (interval !== undefined) {

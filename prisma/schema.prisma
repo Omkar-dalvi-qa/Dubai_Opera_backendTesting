@@ -802,6 +802,7 @@ model business_unit {
   closing_hours DateTime?
 
   has_cashcard Boolean @default(false)
+  has_event Boolean @default(false)
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
