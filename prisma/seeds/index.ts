@@ -23,7 +23,7 @@ import { seedSubLocations } from './subLocation.seed';
 import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
-import { seedProducts } from './product.seed';
+// import { seedProducts } from './product.seed';
 import { seedCourses } from './course.seed';
 import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
@@ -173,7 +173,7 @@ async function runAllSeeds() {
     await seedTimeSlots(organization_id);
     // console.log('done===>time slots');
     // 6.6. Seed products
-    await seedProducts(organization_id, business_unit_ids);
+    // await seedProducts(organization_id, business_unit_ids);
     // console.log('done===>products');
     // 6.7. Seed pricing rules (depends on products, price cards, time slots, sale channels)
     //  await seedPricingRules();
