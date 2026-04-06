@@ -9,7 +9,11 @@ import {
   isOrganizationUser,
   isSubLocationUser,
 } from '@/utils/commonFunctions';
-import { CreateProductPayload, UpdateProductPayload } from './products.types';
+import {
+  CreateProductPayload,
+  EventConfigPayload,
+  UpdateProductPayload,
+} from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -44,6 +48,118 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 // }
 
 export class ProductService {
+  private normalizeEventConfigDate(input: Date | string): Date {
+    const d = new Date(input);
+    if (Number.isNaN(d.getTime())) {
+      throw new Error('Invalid event config date');
+    }
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+  }
+
+  private async syncEventConfigs(
+    tx: any,
+    productId: number,
+    payloadEventConfigs: EventConfigPayload[] | undefined | null,
+    isSeatBooking: boolean,
+  ) {
+    if (payloadEventConfigs === undefined || payloadEventConfigs === null) {
+      return;
+    }
+
+    const productForLayout = await tx.product.findFirst({
+      where: { id: productId },
+      select: { business_unit_id: true },
+    });
+    const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
+
+    const existingRecords = await tx.event_config.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = payloadEventConfigs
+      .map(ec => ec.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_config.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_config.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (const ec of payloadEventConfigs) {
+      const date = this.normalizeEventConfigDate(ec.date as Date | string);
+      const layout_id = isSeatBooking ? ec.layout_id ?? null : null;
+      const capacity = isSeatBooking ? null : ec.capacity ?? null;
+
+      if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
+        continue;
+      }
+
+      if (isSeatBooking && layout_id != null) {
+        const layout = await tx.seat_layout.findFirst({
+          where: { id: layout_id, is_deleted: false },
+        });
+        if (!layout) {
+          throw new Error(
+            `Seat layout ${layout_id} does not exist. Create the layout in Seat Layout or enter a valid layout ID.`,
+          );
+        }
+        if (
+          productBusinessUnitId != null &&
+          layout.business_unit_id !== productBusinessUnitId
+        ) {
+          throw new Error(
+            `Seat layout ${layout_id} belongs to a different business unit than this product.`,
+          );
+        }
+      }
+
+      if (ec.id) {
+        await tx.event_config.update({
+          where: { id: ec.id },
+          data: {
+            date,
+            time_slot_id: ec.time_slot_id,
+            price_card_id: ec.price_card_id,
+            layout_id,
+            capacity,
+            is_active: ec.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_config.create({
+          data: {
+            product_id: productId,
+            date,
+            time_slot_id: ec.time_slot_id,
+            price_card_id: ec.price_card_id,
+            layout_id,
+            capacity,
+            is_active: ec.is_active ?? true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
   private async syncSchedulesFromCourseSessions(
     productId: number,
     businessUnitId: number | null,
@@ -1267,6 +1383,18 @@ export class ProductService {
             attribute_id: true,
           },
         },
+        eventConfigs: {
+          where: { is_deleted: false },
+          select: {
+            id: true,
+            date: true,
+            time_slot_id: true,
+            price_card_id: true,
+            layout_id: true,
+            capacity: true,
+            is_active: true,
+          },
+        },
       } as any,
     });
 
@@ -1470,8 +1598,25 @@ export class ProductService {
         : [];
     }
 
+    if ((productDataAny.product_type as string) === 'EVENT') {
+      product.is_seat_booking_enabled = productDataAny.is_seat_booking_enabled ?? false;
+      product.is_grouping = productDataAny.is_grouping ?? false;
+      product.event_configs = productDataAny.eventConfigs
+        ? productDataAny.eventConfigs.map((ec: any) => ({
+            id: ec.id,
+            date: ec.date,
+            time_slot_id: ec.time_slot_id,
+            price_card_id: ec.price_card_id,
+            layout_id: ec.layout_id ?? null,
+            capacity: ec.capacity ?? null,
+            is_active: ec.is_active ?? true,
+          }))
+        : [];
+    }
+
     return product;
   }
+
 
   async createProduct(organization_id: number, payload: CreateProductPayload) {
     console.log('createProduct - course_pricing in payload:', {
@@ -1695,6 +1840,11 @@ export class ProductService {
       if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
     }
 
+    if (product_type === 'EVENT') {
+      baseProductData.is_seat_booking_enabled = payload.is_seat_booking_enabled ?? false;
+      baseProductData.is_grouping = payload.is_grouping ?? false;
+    }
+
     // Retry loop for handling SKU conflicts
     let product;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1868,6 +2018,15 @@ export class ProductService {
             });
           }
 
+          if (product_type === 'EVENT' && payload.event_configs !== undefined) {
+            await this.syncEventConfigs(
+              tx,
+              newProduct.id,
+              payload.event_configs,
+              payload.is_seat_booking_enabled === true,
+            );
+          }
+
           // Sync schedules from course sessions (only for COURSE products)
           // This should be called after course_sessions are created
           if (product_type === 'COURSE' && business_unit_id) {
@@ -2038,6 +2197,20 @@ export class ProductService {
       if (payload.days_of_week !== undefined) {
         updateData.days_of_week = payload.days_of_week || [];
       }
+    }
+
+    if (targetProductType === 'EVENT') {
+      if (payload.is_seat_booking_enabled !== undefined) {
+        updateData.is_seat_booking_enabled = payload.is_seat_booking_enabled;
+      }
+      if (payload.is_grouping !== undefined) {
+        updateData.is_grouping = payload.is_grouping;
+      }
+    }
+
+    if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
+      updateData.is_seat_booking_enabled = false;
+      updateData.is_grouping = false;
     }
 
     // Update product basic fields
@@ -2516,6 +2689,21 @@ export class ProductService {
             });
           }
         }
+      }
+
+      if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
+        await tx.event_config.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
+      }
+
+      if (targetProductType === 'EVENT' && payload.event_configs !== undefined) {
+        const seatBooking =
+          payload.is_seat_booking_enabled !== undefined
+            ? payload.is_seat_booking_enabled
+            : existingProduct.is_seat_booking_enabled;
+        await this.syncEventConfigs(tx, productId, payload.event_configs, seatBooking === true);
       }
 
       // Sync schedules from course sessions (only for COURSE products)

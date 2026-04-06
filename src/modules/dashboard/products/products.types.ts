@@ -1,4 +1,4 @@
-export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION';
+export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
@@ -120,6 +120,9 @@ export interface CreateProductPayload {
   private_sessions?: boolean;
   // Private session configs (when private_sessions is true)
   private_session_configs?: PrivateSessionConfig[];
+  is_seat_booking_enabled?: boolean;
+  is_grouping?: boolean;
+  event_configs?: EventConfigPayload[];
   isCopyMode?: boolean;
 }
 
@@ -179,6 +182,9 @@ export interface UpdateProductPayload {
   course_pricing?: (CoursePricing & { id?: number })[];
   private_sessions?: boolean;
   private_session_configs?: (PrivateSessionConfig & { id?: number })[];
+  is_seat_booking_enabled?: boolean;
+  is_grouping?: boolean;
+  event_configs?: (EventConfigPayload & { id?: number })[];
   isCopyMode?: boolean;
 }
 
@@ -225,6 +231,16 @@ export interface PrivateSessionConfig {
   instructor_id?: number | null;
   attribute_id?: number | null;
   min_duration_unit?: 'HOURS' | 'MINUTES' | null;
+}
+
+export interface EventConfigPayload {
+  id?: number;
+  date?: Date | string | null;
+  time_slot_id?: number;
+  price_card_id?: number;
+  layout_id?: number | null;
+  capacity?: number | null;
+  is_active?: boolean;
 }
 
 export interface GetAllTimeSlotRangesParams {
