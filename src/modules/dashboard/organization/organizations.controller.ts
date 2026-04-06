@@ -1,10 +1,29 @@
 import { Request, Response, NextFunction } from 'express';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { OrganizationsService } from './organizations.service';
 import { OrganizationPayload, UpdateOrganizationPayload } from './organizations.types';
 
 const organizationsService = new OrganizationsService();
 
 export class OrganizationsController {
+  /**
+   * Current user's organization scheduler mode: calendar view vs movie timeline vs default grid.
+   * See `organization.has_calender_scheduler` and `has_movie_scheduler` (mutually exclusive when set via settings).
+   */
+  async getSchedulerMode(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const organizationId = req.user?.data_scope?.organization;
+      if (organizationId == null) {
+        res.unauthorized('Organization context is missing');
+        return;
+      }
+      const mode = await organizationsService.getSchedulerMode(Number(organizationId));
+      res.success(mode, 'Scheduler mode fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getAllOrganizations(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited } = req.query;

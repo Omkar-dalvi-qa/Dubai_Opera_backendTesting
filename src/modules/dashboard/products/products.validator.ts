@@ -269,6 +269,8 @@ const eventConfigSchema = Joi.object({
     'number.integer': 'Event config ID must be an integer',
     'number.positive': 'Event config ID must be a positive number',
   }),
+  name: stringOrNull(500).optional(),
+  description: stringOrNull(5000).optional(),
   date: Joi.alternatives()
     .try(Joi.date(), Joi.string().isoDate(), Joi.string())
     .required()

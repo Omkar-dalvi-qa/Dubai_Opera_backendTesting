@@ -316,6 +316,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/event-scheduler',
+        label: 'Event Scheduler',
+        icon: 'Calendar',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Vouchers & Promotions

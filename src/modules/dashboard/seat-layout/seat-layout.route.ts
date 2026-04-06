@@ -4,6 +4,7 @@ import {
   createScreenLayoutBodySchema,
   patchScreenLayoutBodySchema,
   saveSeatLayoutBodySchema,
+  screenLayoutsByBusinessUnitQuerySchema,
   seatLayoutLayoutIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
@@ -15,7 +16,13 @@ const controller = new SeatLayoutController();
 
 const router: express.Router = express.Router();
 
-// --- Per-screen listing & create (register before bare `/screens/:screenId`) ---
+router.get(
+  '/options/by-business-unit',
+  verifyUserToken,
+  validateRequest({ query: screenLayoutsByBusinessUnitQuerySchema }),
+  controller.listLayoutsByBusinessUnit.bind(controller),
+);
+
 router.get(
   '/screens/:screenId/layouts',
   verifyUserToken,

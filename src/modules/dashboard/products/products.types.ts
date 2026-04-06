@@ -253,6 +253,8 @@ export interface PrivateSessionConfig {
 
 export interface EventConfigPayload {
   id?: number;
+  name?: string | null;
+  description?: string | null;
   date?: Date | string | null;
   time_slot_id?: number;
   price_card_id?: number;

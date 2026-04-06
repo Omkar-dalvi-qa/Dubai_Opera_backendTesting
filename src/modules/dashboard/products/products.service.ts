@@ -1,6 +1,3 @@
-// import { Decimal } from '@prisma/client/runtime/client';
-// import { schedule_Status, schedule_type } from '@prisma/client';
-// import crypto from 'crypto';
 import { prisma } from '../../../config/prisma';
 import {
   formatTimeToString,
@@ -20,35 +17,7 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-// import moment from 'moment';
 
-/** Returns all dates between start and end (inclusive), as start-of-day Date objects. */
-// function getDatesBetween(start: Date, end: Date): Date[] {
-//   const dates: Date[] = [];
-//   const current = moment(start).startOf('day');
-//   const endM = moment(end).startOf('day');
-//   if (current.isAfter(endM)) return dates;
-//   while (!current.isAfter(endM)) {
-//     dates.push(current.toDate());
-//     current.add(1, 'day');
-//   }
-//   return dates;
-// }
-
-/** Returns true if the time slot falls outside the instructor's shift hours (skip creating entry). */
-// function isTimeSlotOutsideShift(
-//   slotStart: Date,
-//   slotEnd: Date,
-//   shiftStart: Date | null,
-//   shiftEnd: Date | null
-// ): boolean {
-//   if (!shiftStart || !shiftEnd) return false;
-//   const sStart = moment(slotStart).format('HH:mm');
-//   const sEnd = moment(slotEnd).format('HH:mm');
-//   const shStart = moment(shiftStart).format('HH:mm');
-//   const shEnd = moment(shiftEnd).format('HH:mm');
-//   return sStart < shStart || sEnd > shEnd;
-// }
 
 export class ProductService {
   private normalizeEventConfigDate(input: Date | string): Date {
@@ -57,6 +26,11 @@ export class ProductService {
       throw new Error('Invalid event config date');
     }
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+  }
+
+  private scheduleDayCodeFromUtcDate(date: Date): string {
+    const codes = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+    return codes[date.getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6];
   }
 
   private async syncEventConfigs(
@@ -75,6 +49,13 @@ export class ProductService {
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
 
+    const firstProductPrice = await tx.product_price.findFirst({
+      where: { product_id: productId, is_deleted: false },
+      orderBy: { id: 'asc' },
+      select: { sale_channel_id: true },
+    });
+    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
+
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
       select: { id: true },
@@ -84,23 +65,42 @@ export class ProductService {
       .map(ec => ec.id)
       .filter((id): id is number => id !== undefined && id !== null && id > 0);
 
+    let eventConfigIdsToRemove: number[] = [];
     if (existingIds.length > 0) {
-      const idsToDelete = existingRecords
+      eventConfigIdsToRemove = existingRecords
         .map((r: { id: number }) => r.id)
         .filter((id: number) => !existingIds.includes(id));
-      if (idsToDelete.length > 0) {
-        await tx.event_config.updateMany({
-          where: {
-            product_id: productId,
-            id: { in: idsToDelete },
-            is_deleted: false,
-          },
+    } else if (existingRecords.length > 0) {
+      eventConfigIdsToRemove = existingRecords.map((r: { id: number }) => r.id);
+    }
+
+    if (eventConfigIdsToRemove.length > 0) {
+      const removedConfigs = await tx.event_config.findMany({
+        where: {
+          product_id: productId,
+          id: { in: eventConfigIdsToRemove },
+          is_deleted: false,
+        },
+        select: { schedule_id: true },
+      });
+      const scheduleIdsToRemove = removedConfigs
+        .map((c: { schedule_id: number | null }) => c.schedule_id)
+        .filter(
+          (sid: number | null | undefined): sid is number =>
+            sid != null && sid > 0,
+        );
+      if (scheduleIdsToRemove.length > 0) {
+        await tx.schedule.updateMany({
+          where: { id: { in: scheduleIdsToRemove } },
           data: { is_deleted: true },
         });
       }
-    } else if (existingRecords.length > 0) {
       await tx.event_config.updateMany({
-        where: { product_id: productId, is_deleted: false },
+        where: {
+          product_id: productId,
+          id: { in: eventConfigIdsToRemove },
+          is_deleted: false,
+        },
         data: { is_deleted: true },
       });
     }
@@ -115,46 +115,111 @@ export class ProductService {
       }
 
       if (isSeatBooking && layout_id != null) {
-        const layout = await tx.seat_layout.findFirst({
+        const layout = await tx.screen_layout.findFirst({
           where: { id: layout_id, is_deleted: false },
+          include: {
+            screen: {
+              select: { id: true, business_unit_id: true, is_deleted: true },
+            },
+          },
         });
-        if (!layout) {
+        if (!layout || layout.screen?.is_deleted) {
           throw new Error(
-            `Seat layout ${layout_id} does not exist. Create the layout in Seat Layout or enter a valid layout ID.`,
+            `Screen layout ${layout_id} does not exist. Create the layout under Screens or pick a valid layout.`,
           );
         }
         if (
           productBusinessUnitId != null &&
-          layout.business_unit_id !== productBusinessUnitId
+          layout.screen.business_unit_id !== productBusinessUnitId
         ) {
           throw new Error(
-            `Seat layout ${layout_id} belongs to a different business unit than this product.`,
+            `Screen layout ${layout_id} belongs to a different business unit than this product.`,
           );
         }
       }
 
+      if (!productBusinessUnitId) {
+        throw new Error(
+          'Business unit is required on the product to create schedules for event occurrences',
+        );
+      }
+
+      const productTimeSlotLink = await tx.product_time_slot.findFirst({
+        where: {
+          product_id: productId,
+          time_slot_range_id: ec.time_slot_id,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+      if (!productTimeSlotLink) {
+        throw new Error(
+          `Add time slot range ${ec.time_slot_id} to this product (product time slots) before saving this event occurrence.`,
+        );
+      }
+
+      const scheduleData = {
+        business_unit_id: productBusinessUnitId,
+        sale_channel_id: scheduleSaleChannelId,
+        product_id: productId,
+        date,
+        days_of_week: this.scheduleDayCodeFromUtcDate(date),
+        time_slots: productTimeSlotLink.id,
+        price_card_id: ec.price_card_id,
+        is_active: ec.is_active ?? true,
+        is_deleted: false,
+      };
+
       if (ec.id) {
+        const existingEc = await tx.event_config.findFirst({
+          where: { id: ec.id, product_id: productId, is_deleted: false },
+          select: { schedule_id: true },
+        });
+        if (!existingEc) {
+          throw new Error(`Event occurrence ${ec.id} was not found for this product`);
+        }
+        let scheduleId = existingEc.schedule_id;
+        if (scheduleId) {
+          await tx.schedule.update({
+            where: { id: scheduleId },
+            data: scheduleData,
+          });
+        } else {
+          const createdSchedule = await tx.schedule.create({
+            data: scheduleData,
+          });
+          scheduleId = createdSchedule.id;
+        }
         await tx.event_config.update({
           where: { id: ec.id },
           data: {
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             layout_id,
             capacity,
+            schedule_id: scheduleId,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
         });
       } else {
+        const createdSchedule = await tx.schedule.create({
+          data: scheduleData,
+        });
         await tx.event_config.create({
           data: {
             product_id: productId,
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             layout_id,
             capacity,
+            schedule_id: createdSchedule.id,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
@@ -1636,6 +1701,8 @@ export class ProductService {
           where: { is_deleted: false },
           select: {
             id: true,
+            name: true,
+            description: true,
             date: true,
             time_slot_id: true,
             price_card_id: true,
@@ -1893,6 +1960,8 @@ export class ProductService {
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date: ec.date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
@@ -3053,6 +3122,19 @@ export class ProductService {
       }
 
       if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
+        const eventSchedules = await tx.event_config.findMany({
+          where: { product_id: productId, is_deleted: false },
+          select: { schedule_id: true },
+        });
+        const scheduleIdsFromEvents = eventSchedules
+          .map((c: { schedule_id: number | null }) => c.schedule_id)
+          .filter((id): id is number => id != null && id > 0);
+        if (scheduleIdsFromEvents.length > 0) {
+          await tx.schedule.updateMany({
+            where: { id: { in: scheduleIdsFromEvents } },
+            data: { is_deleted: true },
+          });
+        }
         await tx.event_config.updateMany({
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },

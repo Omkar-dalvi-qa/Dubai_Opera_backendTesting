@@ -33,7 +33,20 @@ export interface OrganizationPayload {
   phone_primary?: string | null;
   email_primary?: string | null;
   is_active?: boolean;
+  has_movie_scheduler?: boolean;
+  has_calender_scheduler?: boolean;
+  has_location?: boolean;
+  has_sublocation?: boolean;
 }
 
 export type UpdateOrganizationPayload = Partial<OrganizationPayload>;
 
+/** Response for GET /organizations/scheduler-mode */
+export interface OrganizationSchedulerMode {
+  has_movie_scheduler: boolean;
+  has_calender_scheduler: boolean;
+  /** Cinema timeline UI — only when movie mode is on and calendar mode is off. */
+  use_timeline_scheduler: boolean;
+  /** Calendar-style scheduler UI — takes precedence over movie timeline when true. */
+  use_calendar_view: boolean;
+}

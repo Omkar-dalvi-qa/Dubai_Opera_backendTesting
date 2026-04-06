@@ -23,6 +23,13 @@ router.get(
   organizationsController.getAllOrganizations,
 );
 
+/** Must be registered before `/:id` so "scheduler-mode" is not parsed as an id. */
+router.get(
+  '/scheduler-mode',
+  verifyUserToken,
+  organizationsController.getSchedulerMode,
+);
+
 router.get(
   '/:id',
   verifyUserToken,

@@ -52,6 +52,15 @@ export class SchedulerController {
         }
     }
 
+    async getEventBusinessUnits(_req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const business_units = await schedulerService.getEventBusinessUnits();
+            res.success(business_units, 'Business units fetched successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
     async getAllCourses(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const { business_unit_id } = req.params;

@@ -148,6 +148,9 @@ export const createBusinessUnitBodySchema = Joi.object({
   has_cashcard: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Cashcard must be a boolean',
   }),
+  has_event: Joi.boolean().default(false).messages({
+    'boolean.base': 'Has Event must be a boolean',
+  }),
   interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
     'number.base': 'interval must be a number',
     'number.integer': 'interval must be an integer (minutes)',
@@ -288,6 +291,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   has_cashcard: Joi.boolean().optional().messages({
     'boolean.base': 'Has Cashcard must be a boolean',
+  }),
+  has_event: Joi.boolean().optional().messages({
+    'boolean.base': 'Has Event must be a boolean',
   }),
   interval: Joi.number().integer().min(1).max(1440).optional().messages({
     'number.base': 'interval must be a number',

@@ -43,6 +43,8 @@ export const updateSettingsBodySchema = Joi.object({
     logo_url_dark: Joi.string().optional().allow(null, ""),
     has_location: Joi.boolean().optional(),
     has_sublocation: Joi.boolean().optional(),
+    has_movie_scheduler: Joi.boolean().optional(),
+    has_calender_scheduler: Joi.boolean().optional(),
 }).min(1).messages({
     'object.min': 'At least one field must be provided to update settings',
 });
