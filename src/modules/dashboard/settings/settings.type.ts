@@ -23,6 +23,10 @@ export interface UpdateSettingsPayload {
     smtp_from_name?: string | null;
     has_location?: boolean;
     has_sublocation?: boolean;
+    /** Movie-type / cinema timeline scheduler */
+    has_movie_scheduler?: boolean;
+    /** Calendar-style scheduler (mutually exclusive with movie scheduler in API) */
+    has_calender_scheduler?: boolean;
 }
 
 export interface responseGetSettings {

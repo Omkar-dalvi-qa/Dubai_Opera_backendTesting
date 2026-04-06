@@ -2,6 +2,7 @@ import { prisma } from '../../../config/prisma';
 import {
   GetAllOrganizationsParams,
   OrganizationPayload,
+  OrganizationSchedulerMode,
   UpdateOrganizationPayload,
 } from './organizations.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -272,7 +273,16 @@ export class OrganizationsService {
       phone_primary,
       email_primary,
       is_active = true,
+      has_movie_scheduler = false,
+      has_calender_scheduler = false,
+      has_location = false,
+      has_sublocation = false,
     } = payload;
+
+    let movie = has_movie_scheduler ?? false;
+    let calendar = has_calender_scheduler ?? false;
+    if (calendar) movie = false;
+    if (movie) calendar = false;
 
     if (code) {
       const existingByCode = await prisma.organization.findFirst({
@@ -298,6 +308,10 @@ export class OrganizationsService {
         address_line1: address_line1 ?? null,
         phone_primary: phone_primary ?? null,
         email_primary: email_primary ?? null,
+        has_movie_scheduler: movie,
+        has_calender_scheduler: calendar,
+        has_location: has_location ?? false,
+        has_sublocation: has_sublocation ?? false,
         is_active: is_active,
         is_deleted: false,
       },
@@ -382,6 +396,25 @@ export class OrganizationsService {
     if (payload.email_primary !== undefined) {
       updateData.email_primary = payload.email_primary ?? null;
     }
+    if (payload.has_location !== undefined) {
+      updateData.has_location = payload.has_location;
+    }
+    if (payload.has_sublocation !== undefined) {
+      updateData.has_sublocation = payload.has_sublocation;
+    }
+    if (payload.has_movie_scheduler !== undefined) {
+      updateData.has_movie_scheduler = payload.has_movie_scheduler;
+    }
+    if (payload.has_calender_scheduler !== undefined) {
+      updateData.has_calender_scheduler = payload.has_calender_scheduler;
+    }
+
+    if (updateData.has_calender_scheduler === true) {
+      updateData.has_movie_scheduler = false;
+    }
+    if (updateData.has_movie_scheduler === true) {
+      updateData.has_calender_scheduler = false;
+    }
 
     const updatedOrganization = await prisma.organization.update({
       where: { id },
@@ -389,6 +422,26 @@ export class OrganizationsService {
     });
 
     return updatedOrganization;
+  }
+
+  async getSchedulerMode(organizationId: number): Promise<OrganizationSchedulerMode> {
+    const org = await prisma.organization.findFirst({
+      where: { id: organizationId, is_deleted: false },
+      select: { has_movie_scheduler: true, has_calender_scheduler: true },
+    });
+
+    if (!org) {
+      throw new Error('Organization was not found');
+    }
+
+    const calendar = Boolean(org.has_calender_scheduler);
+    const movie = Boolean(org.has_movie_scheduler);
+    return {
+      has_movie_scheduler: movie,
+      has_calender_scheduler: calendar,
+      use_calendar_view: calendar,
+      use_timeline_scheduler: movie && !calendar,
+    };
   }
 
   async deleteOrganization(id: number) {
