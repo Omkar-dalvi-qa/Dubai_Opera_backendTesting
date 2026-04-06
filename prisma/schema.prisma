@@ -3946,6 +3946,9 @@ model pos_session_balance {
 model event_config {
   id Int @id @default(autoincrement())
 
+  name String?
+  description String?
+
   product_id Int
   product    product @relation(fields: [product_id], references: [id])
 

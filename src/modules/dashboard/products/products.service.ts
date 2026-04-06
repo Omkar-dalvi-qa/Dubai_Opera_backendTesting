@@ -111,6 +111,8 @@ export class ProductService {
         await tx.event_config.update({
           where: { id: ec.id },
           data: {
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
@@ -124,6 +126,8 @@ export class ProductService {
         await tx.event_config.create({
           data: {
             product_id: productId,
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
@@ -1610,6 +1614,8 @@ export class ProductService {
           where: { is_deleted: false },
           select: {
             id: true,
+            name: true,
+            description: true,
             date: true,
             time_slot_id: true,
             price_card_id: true,
@@ -1867,6 +1873,8 @@ export class ProductService {
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
+            name: ec.name ?? null,
+            description: ec.description ?? null,
             date: ec.date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
