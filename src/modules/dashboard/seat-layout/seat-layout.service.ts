@@ -1,0 +1,256 @@
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/config/prisma';
+import { AppError } from '@/middleware/errorHandler';
+import type { SaveSeatLayoutBody } from './seat-layout.types';
+
+function stringifyMeta(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value);
+}
+
+/**
+ * View hook expects each seat's `sl_meta_data` as a JSON string (legacy POS shape).
+ */
+function normalizeSeatsForPreview(layoutSeats: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(layoutSeats)) return [];
+  return layoutSeats.map((seat: Record<string, unknown>) => {
+    const meta = seat['sl_meta_data'];
+    return {
+      ...seat,
+      sl_meta_data:
+        typeof meta === 'string' ? meta : stringifyMeta(meta && Object.keys(meta as object).length ? meta : {}),
+    };
+  });
+}
+
+async function resolveLayoutForScreen(screenId: number) {
+  const screen = await prisma.screen.findFirst({
+    where: { id: screenId, is_deleted: false },
+    include: {
+      active_screen_layout: true,
+    },
+  });
+
+  if (!screen) {
+    throw new AppError('Screen not found', 404);
+  }
+
+  let layout = screen.active_screen_layout;
+  if (!layout || layout.is_deleted) {
+    layout =
+      (await prisma.screen_layout.findFirst({
+        where: { screen_id: screenId, is_deleted: false },
+        orderBy: [{ updated_at: 'desc' }],
+      })) ?? null;
+  }
+
+  return { screen, layout };
+}
+
+function editorPayloadFromLayout(
+  screenId: number,
+  layout: {
+    id: number;
+    screen_meta_data: Prisma.JsonValue | null;
+    sl_row_num_tot: number;
+    sl_col_num_tot: number;
+  } | null,
+) {
+  const metaRaw = layout?.screen_meta_data;
+  const screen_meta_data =
+    metaRaw == null ? null : typeof metaRaw === 'string' ? metaRaw : JSON.stringify(metaRaw);
+
+  return {
+    Records: {
+      screenDetails: [
+        {
+          screen_id: screenId,
+          screen_meta_data,
+          sl_row_num_tot: layout?.sl_row_num_tot ?? 0,
+          sl_col_num_tot: layout?.sl_col_num_tot ?? 0,
+          screen_layout_id: layout?.id ?? null,
+        },
+      ],
+    },
+  };
+}
+
+export class SeatLayoutService {
+  async listLayoutsByScreen(screenId: number) {
+    const screen = await prisma.screen.findFirst({
+      where: { id: screenId, is_deleted: false },
+    });
+    if (!screen) {
+      throw new AppError('Screen not found', 404);
+    }
+
+    const layouts = await prisma.screen_layout.findMany({
+      where: { screen_id: screenId, is_deleted: false },
+      orderBy: [{ sort_order: 'asc' }, { updated_at: 'desc' }],
+      select: {
+        id: true,
+        label: true,
+        sort_order: true,
+        is_draft: true,
+        published_at: true,
+        sl_row_num_tot: true,
+        sl_col_num_tot: true,
+        updated_at: true,
+        created_at: true,
+      },
+    });
+
+    const activeId = screen.active_screen_layout_id;
+    return layouts.map((l) => ({
+      ...l,
+      is_active_for_screen: l.id === activeId,
+    }));
+  }
+
+  async createLayout(screenId: number, label?: string | null) {
+    const screen = await prisma.screen.findFirst({
+      where: { id: screenId, is_deleted: false },
+    });
+    if (!screen) {
+      throw new AppError('Screen not found', 404);
+    }
+
+    const trimmed = label?.trim();
+    const created = await prisma.screen_layout.create({
+      data: {
+        screen_id: screenId,
+        label: trimmed && trimmed.length > 0 ? trimmed : `Layout ${new Date().toISOString().slice(0, 10)}`,
+        is_draft: true,
+        layout_seats: [] as unknown as Prisma.InputJsonValue,
+        screen_meta_data: {} as Prisma.InputJsonValue,
+        sl_row_num_tot: 0,
+        sl_col_num_tot: 0,
+      },
+    });
+
+    await prisma.screen.update({
+      where: { id: screenId },
+      data: { active_screen_layout_id: created.id },
+    });
+
+    return created;
+  }
+
+  async setActiveLayout(screenId: number, layoutId: number) {
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, screen_id: screenId, is_deleted: false },
+    });
+    if (!layout) {
+      throw new AppError('Seat layout not found for this screen', 404);
+    }
+
+    await prisma.screen.update({
+      where: { id: screenId },
+      data: { active_screen_layout_id: layoutId },
+    });
+
+    return layout;
+  }
+
+  private async getLayoutRow(layoutId: number) {
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      include: { screen: true },
+    });
+    if (!layout) {
+      throw new AppError('Seat layout not found', 404);
+    }
+    return layout;
+  }
+
+  /**
+   * Editor payload for a specific layout row.
+   */
+  async getEditorLayoutByLayoutId(layoutId: number) {
+    const layout = await this.getLayoutRow(layoutId);
+    return editorPayloadFromLayout(layout.screen_id, layout);
+  }
+
+  /**
+   * Legacy: active or latest layout for a screen (e.g. screen-level preview).
+   */
+  async getEditorLayout(screenId: number) {
+    const { layout } = await resolveLayoutForScreen(screenId);
+    return editorPayloadFromLayout(screenId, layout);
+  }
+
+  /**
+   * Preview payload for a specific layout.
+   */
+  async getPreviewLayoutByLayoutId(layoutId: number) {
+    const layout = await this.getLayoutRow(layoutId);
+    const screenId = layout.screen_id;
+
+    const metaRaw = layout.screen_meta_data;
+    const screen_meta_data =
+      metaRaw == null ? null : typeof metaRaw === 'string' ? metaRaw : JSON.stringify(metaRaw);
+
+    const Records = normalizeSeatsForPreview(layout.layout_seats);
+
+    return {
+      status: true,
+      Records,
+      screenDetails: [
+        {
+          screen_id: screenId,
+          screen_meta_data,
+          screen_layout_id: layout.id,
+        },
+      ],
+      screen_seat_type: [] as unknown[],
+    };
+  }
+
+  async getPreviewLayout(screenId: number) {
+    const { layout } = await resolveLayoutForScreen(screenId);
+
+    const metaRaw = layout?.screen_meta_data;
+    const screen_meta_data =
+      metaRaw == null ? null : typeof metaRaw === 'string' ? metaRaw : JSON.stringify(metaRaw);
+
+    const Records = normalizeSeatsForPreview(layout?.layout_seats);
+
+    return {
+      status: true,
+      Records,
+      screenDetails: [
+        {
+          screen_id: screenId,
+          screen_meta_data,
+          screen_layout_id: layout?.id ?? null,
+        },
+      ],
+      screen_seat_type: [] as unknown[],
+    };
+  }
+
+  async saveLayoutByLayoutId(layoutId: number, body: SaveSeatLayoutBody) {
+    const layout = await this.getLayoutRow(layoutId);
+    if (body.screen_id !== layout.screen_id) {
+      throw new AppError('screen_id must match this layout’s screen', 400);
+    }
+
+    const layoutPayload: {
+      layout_seats: Prisma.InputJsonValue;
+      screen_meta_data: Prisma.InputJsonValue;
+      sl_row_num_tot: number;
+      sl_col_num_tot: number;
+    } = {
+      layout_seats: body.screen_layout as Prisma.InputJsonValue,
+      screen_meta_data: body.screen_meta_data as Prisma.InputJsonValue,
+      sl_row_num_tot: body.sl_row_num_tot,
+      sl_col_num_tot: body.sl_col_num_tot,
+    };
+
+    return prisma.screen_layout.update({
+      where: { id: layoutId },
+      data: layoutPayload,
+    });
+  }
+}

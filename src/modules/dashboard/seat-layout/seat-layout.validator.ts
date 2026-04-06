@@ -1,0 +1,31 @@
+import Joi from 'joi';
+
+export const seatLayoutScreenIdParamsSchema = Joi.object({
+  screenId: Joi.number().integer().positive().required().messages({
+    'number.base': 'Screen ID must be a number',
+    'any.required': 'Screen ID is required',
+  }),
+});
+
+export const seatLayoutLayoutIdParamsSchema = Joi.object({
+  layoutId: Joi.number().integer().positive().required().messages({
+    'number.base': 'Layout ID must be a number',
+    'any.required': 'Layout ID is required',
+  }),
+});
+
+export const saveSeatLayoutBodySchema = Joi.object({
+  screen_id: Joi.number().integer().positive().required(),
+  screen_layout: Joi.alternatives().try(Joi.array(), Joi.object()).required(),
+  screen_meta_data: Joi.alternatives().try(Joi.object(), Joi.array(), Joi.string()).required(),
+  sl_row_num_tot: Joi.number().integer().min(0).required(),
+  sl_col_num_tot: Joi.number().integer().min(0).required(),
+}).options({ abortEarly: false, stripUnknown: true });
+
+export const createScreenLayoutBodySchema = Joi.object({
+  label: Joi.string().max(255).allow('', null).optional(),
+}).options({ abortEarly: false, stripUnknown: true });
+
+export const setActiveScreenLayoutBodySchema = Joi.object({
+  layout_id: Joi.number().integer().positive().required(),
+}).options({ abortEarly: false, stripUnknown: true });

@@ -1,0 +1,99 @@
+import { Request, Response, NextFunction } from 'express';
+import { SeatLayoutService } from './seat-layout.service';
+import type { SaveSeatLayoutBody } from './seat-layout.types';
+
+const seatLayoutService = new SeatLayoutService();
+
+export class SeatLayoutController {
+  async listLayoutsByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const screenId = Number(req.params['screenId']);
+      const data = await seatLayoutService.listLayoutsByScreen(screenId);
+      res.success(data, 'Seat layouts listed successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async createLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const screenId = Number(req.params['screenId']);
+      const label = (req.body as { label?: string | null })?.label;
+      const layout = await seatLayoutService.createLayout(screenId, label);
+      res.created(layout, 'Seat layout created successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setActiveLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const screenId = Number(req.params['screenId']);
+      const layoutId = Number((req.body as { layout_id: number }).layout_id);
+      const layout = await seatLayoutService.setActiveLayout(screenId, layoutId);
+      res.success(layout, 'Active seat layout updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getEditorLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const data = await seatLayoutService.getEditorLayoutByLayoutId(layoutId);
+      res.success(data, 'Seat layout loaded successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Legacy: editor payload for active/latest layout on a screen. */
+  async getEditorLayoutByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const screenId = Number(req.params['screenId']);
+      const data = await seatLayoutService.getEditorLayout(screenId);
+      res.success(data, 'Seat layout loaded successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPreviewLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const data = await seatLayoutService.getPreviewLayoutByLayoutId(layoutId);
+      res.success(data, 'Seat layout preview loaded successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPreviewLayoutByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const screenId = Number(req.params['screenId']);
+      const data = await seatLayoutService.getPreviewLayout(screenId);
+      res.success(data, 'Seat layout preview loaded successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async saveLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const body = req.body as SaveSeatLayoutBody;
+      const layout = await seatLayoutService.saveLayoutByLayoutId(layoutId, body);
+      res.success(layout, 'Seat layout saved successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatTypes(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      res.success({ Records: [] }, 'Seat types fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+}

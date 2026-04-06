@@ -91,10 +91,23 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/screens',
+        label: 'Screens',
+        icon: 'Monitor',
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/tax-types',
         label: 'Tax Types',
         icon: 'Receipt',
-        sort_order: 4,
+        sort_order: 5,
         permissions: {
           is_allowed: true,
           read: true,

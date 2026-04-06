@@ -840,6 +840,7 @@ model business_unit {
   businessUnitInstructorRoles  business_unit_instructor_roles[]
   scheduleTemplates            schedule_template[]
   printFormatBuilders          print_format_builder[]
+  screens                      screen[]
 }
 
 model business_unit_instructor_roles {
@@ -1017,6 +1018,7 @@ model location {
   tokens                      token[]
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
+  screens                     screen[]
 }
 
 model sub_location {
@@ -1048,6 +1050,81 @@ model sub_location {
   tokens                      token[]
   venueCapacities             venue_capacity[]
   terminals                   terminal[]
+  screens                     screen[]
+}
+
+// =======================================================
+// SCREENS & SEAT LAYOUT (dashboard seat-layout editor)
+// =======================================================
+
+/// Auditorium / screen hall. Always belongs to a `location` (business unit site).
+/// When `sub_location_id` is set, the screen is scoped to that sub-location; keep `location_id` in sync with `sub_location.location_id`.
+model screen {
+  id              Int           @id @default(autoincrement())
+  name            String
+  code            String?
+  description     String?       @db.Text
+
+  business_unit_id Int
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+
+  location_id     Int
+  location        location      @relation(fields: [location_id], references: [id])
+
+  sub_location_id Int?
+  sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
+
+  is_active       Boolean       @default(true)
+  is_deleted      Boolean       @default(false)
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+
+  /// Ordering when listing screens for a location / sub-location.
+  sort_order Int @default(0)
+
+  /// Layout row currently used for editor/POS (optional; set after first save).
+  active_screen_layout_id Int?           @unique
+  active_screen_layout    screen_layout? @relation("ScreenActiveLayout", fields: [active_screen_layout_id], references: [id], onDelete: SetNull)
+
+  screen_layouts screen_layout[] @relation("ScreenLayouts")
+
+  @@index([location_id])
+  @@index([sub_location_id])
+  @@index([business_unit_id])
+}
+
+/// Multiple layout revisions per screen. Payload matches dashboard `ApiService` body:
+/// `layout_seats` = API seat array; `screen_meta_data` = full editor scene (`sceneWithSettings`).
+model screen_layout {
+  id Int @id @default(autoincrement())
+
+  screen_id Int
+  screen    screen @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
+
+  /// Draft name / version label (e.g. "v2", "Published 2026-04-01").
+  label String?
+
+  sort_order Int @default(0)
+
+  is_draft   Boolean   @default(true)
+  published_at DateTime?
+
+  sl_row_num_tot Int @default(0)
+  sl_col_num_tot Int @default(0)
+
+  layout_seats     Json?
+  screen_meta_data Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  screen_using_as_active screen? @relation("ScreenActiveLayout")
+
+  @@index([screen_id])
+  @@index([screen_id, sort_order])
+  @@index([screen_id, is_draft])
 }
 
 // =======================================================
