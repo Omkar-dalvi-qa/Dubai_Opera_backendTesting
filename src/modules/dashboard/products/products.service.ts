@@ -65,23 +65,42 @@ export class ProductService {
       .map(ec => ec.id)
       .filter((id): id is number => id !== undefined && id !== null && id > 0);
 
+    let eventConfigIdsToRemove: number[] = [];
     if (existingIds.length > 0) {
-      const idsToDelete = existingRecords
+      eventConfigIdsToRemove = existingRecords
         .map((r: { id: number }) => r.id)
         .filter((id: number) => !existingIds.includes(id));
-      if (idsToDelete.length > 0) {
-        await tx.event_config.updateMany({
-          where: {
-            product_id: productId,
-            id: { in: idsToDelete },
-            is_deleted: false,
-          },
+    } else if (existingRecords.length > 0) {
+      eventConfigIdsToRemove = existingRecords.map((r: { id: number }) => r.id);
+    }
+
+    if (eventConfigIdsToRemove.length > 0) {
+      const removedConfigs = await tx.event_config.findMany({
+        where: {
+          product_id: productId,
+          id: { in: eventConfigIdsToRemove },
+          is_deleted: false,
+        },
+        select: { schedule_id: true },
+      });
+      const scheduleIdsToRemove = removedConfigs
+        .map((c: { schedule_id: number | null }) => c.schedule_id)
+        .filter(
+          (sid: number | null | undefined): sid is number =>
+            sid != null && sid > 0,
+        );
+      if (scheduleIdsToRemove.length > 0) {
+        await tx.schedule.updateMany({
+          where: { id: { in: scheduleIdsToRemove } },
           data: { is_deleted: true },
         });
       }
-    } else if (existingRecords.length > 0) {
       await tx.event_config.updateMany({
-        where: { product_id: productId, is_deleted: false },
+        where: {
+          product_id: productId,
+          id: { in: eventConfigIdsToRemove },
+          is_deleted: false,
+        },
         data: { is_deleted: true },
       });
     }
@@ -148,6 +167,7 @@ export class ProductService {
         time_slots: productTimeSlotLink.id,
         price_card_id: ec.price_card_id,
         is_active: ec.is_active ?? true,
+        is_deleted: false,
       };
 
       if (ec.id) {
@@ -3102,6 +3122,19 @@ export class ProductService {
       }
 
       if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
+        const eventSchedules = await tx.event_config.findMany({
+          where: { product_id: productId, is_deleted: false },
+          select: { schedule_id: true },
+        });
+        const scheduleIdsFromEvents = eventSchedules
+          .map((c: { schedule_id: number | null }) => c.schedule_id)
+          .filter((id): id is number => id != null && id > 0);
+        if (scheduleIdsFromEvents.length > 0) {
+          await tx.schedule.updateMany({
+            where: { id: { in: scheduleIdsFromEvents } },
+            data: { is_deleted: true },
+          });
+        }
         await tx.event_config.updateMany({
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },

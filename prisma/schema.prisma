@@ -1463,6 +1463,7 @@ model schedule {
   // pricing_rule_id  Int?
   price_card_id    Int?
   is_active        Boolean  @default(true)
+  is_deleted       Boolean  @default(false)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
