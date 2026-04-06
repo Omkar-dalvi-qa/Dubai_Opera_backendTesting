@@ -209,6 +209,33 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
         },
       ],
     },
+    {
+      start_time: createTimeSlotDate(14, 0, 0, 0),
+      end_time: createTimeSlotDate(17, 0, 0, 0),
+      distribution: [
+        {
+          business_unit: 'Dubai Opera',
+          location: 'Dubai Opera',
+          sub_location: 'Main Auditorium',
+        },
+        {
+          business_unit: 'Dubai Opera',
+          location: 'Dubai Opera',
+          sub_location: 'Studio Theatre',
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(19, 0, 0, 0),
+      end_time: createTimeSlotDate(22, 30, 0, 0),
+      distribution: [
+        {
+          business_unit: 'Dubai Opera',
+          location: 'Dubai Opera',
+          sub_location: 'Main Auditorium',
+        },
+      ],
+    },
   ];
 
   // Get all existing time slot ranges to compare by time portion

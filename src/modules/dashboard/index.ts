@@ -12,6 +12,7 @@ import timeSlotRangeRoutes from '@/modules/dashboard/time-slot-range/time-slot-r
 import usersRoutes from '@/modules/dashboard/users/users.route';
 import menusRoutes from '@/modules/dashboard/menus/menus.route';
 import countryRoutes from '@/modules/dashboard/country/countries.route';
+import castAndCrewRoutes from '@/modules/dashboard/cast-and-crew/cast-and-crew.route';
 import cityRoutes from '@/modules/dashboard/city/cities.route';
 import translationRoutes from '@/modules/dashboard/translation/translation.route';
 import uploadRoutes from '@/modules/dashboard/upload/upload.route';
@@ -72,6 +73,7 @@ router.use('/time-slots', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
+router.use('/cast-and-crew', castAndCrewRoutes);
 router.use('/cities', cityRoutes);
 router.use('/translations', translationRoutes);
 router.use('/languages', languageRoutes);

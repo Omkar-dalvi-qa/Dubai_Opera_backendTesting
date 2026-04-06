@@ -1,7 +1,7 @@
 import { prisma } from '../../src/config/prisma';
 import { seedOrganization } from './organization.seed';
 import { seedRoles, seedSuperAdminRole } from './role.seed';
-import { seedUser, seedInstructors } from './user.seed';
+import { seedUser } from './user.seed';
 import { seedMenus } from './menu.seed';
 import { seedBusinessUnits } from './businessUnit.seed';
 import {
@@ -24,7 +24,7 @@ import { seedPriceCards } from './priceCard.seed';
 import { seedAddons } from './addon.seed';
 import { seedAttributes } from './attribute.seed';
 // import { seedProducts } from './product.seed';
-import { seedCourses } from './course.seed';
+// import { seedCourses } from './course.seed';
 import { seedExpertises } from './expertise.seed';
 import { seedDesignations } from './designation.seed';
 import { seedEmploymentTypes } from './employmentType.seed';
@@ -148,8 +148,8 @@ async function runAllSeeds() {
     // console.log('done===>roles');
     // 4. Create user
     await seedUser(organization_id, superadmin_role_id);
-    await seedInstructors(organization_id, superadmin_role_id);
-    await seedCourses(organization_id);
+    // await seedInstructors(organization_id, superadmin_role_id);
+    // await seedCourses(organization_id);
     // console.log('done===>user');
     // 4.5. Seed designations and employment types
     await seedDesignations(organization_id);

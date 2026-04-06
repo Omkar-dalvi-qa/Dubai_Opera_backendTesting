@@ -67,10 +67,14 @@ export const getAllProductsQuerySchema = Joi.object({
       'string.base': 'Sort must be a string',
       'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at',
     }),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION').allow(null, '').optional().messages({
-    'string.base': 'Product type must be a string',
-    'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION',
-  }),
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+    }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').allow(null, '').optional().messages({
     'string.base': 'Status must be a string',
     'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED',
@@ -259,6 +263,71 @@ const privateSessionConfigSchema = Joi.object({
   }),
 }).options({ allowUnknown: false });
 
+const eventConfigSchema = Joi.object({
+  id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Event config ID must be a number',
+    'number.integer': 'Event config ID must be an integer',
+    'number.positive': 'Event config ID must be a positive number',
+  }),
+  date: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .required()
+    .messages({
+      'any.required': 'Event date is required',
+      'date.base': 'Event date must be a valid date',
+    }),
+  time_slot_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Time slot ID must be a number',
+    'any.required': 'Time slot ID is required',
+  }),
+  price_card_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Price card ID must be a number',
+    'any.required': 'Price card ID is required',
+  }),
+  layout_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Layout ID must be a number',
+  }),
+  capacity: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'Capacity must be a number',
+  }),
+  is_active: Joi.boolean().optional().messages({
+    'boolean.base': 'Active status must be true or false',
+  }),
+}).options({ allowUnknown: false });
+
+const eventCastAndCrewItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  cast_and_crew_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Cast and crew ID must be a number',
+    'any.required': 'Cast and crew ID is required',
+  }),
+  stage_name: stringOrNull(500).optional(),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
+const eventTimelineItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  title: Joi.string().min(1).max(500).required().messages({
+    'string.min': 'Timeline title is required',
+    'any.required': 'Timeline title is required',
+  }),
+  description: stringOrNull(2000).optional(),
+  duration: Joi.number().integer().min(0).optional(),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
+const eventGalleryItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  image_url: Joi.string().min(1).max(2000).required().messages({
+    'string.min': 'Gallery image URL is required',
+    'any.required': 'Gallery image URL is required',
+  }),
+  sort_order: Joi.number().integer().min(0).optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -305,7 +374,9 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Base price card ID must be a number',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
-  product_type: Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION').optional(),
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .optional(),
 
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
   // Backward compatible: previously accepted string URLs; now supports structured product images
@@ -558,6 +629,45 @@ export const createProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
+  is_seat_booking_enabled: Joi.boolean().optional().messages({
+    'boolean.base': 'Seat booking enabled must be true or false',
+  }),
+  is_grouping: Joi.boolean().optional().messages({
+    'boolean.base': 'Grouping must be true or false',
+  }),
+  event_configs: Joi.array()
+    .items(eventConfigSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event configs must be an array',
+    }),
+  event_terms_and_conditions: stringOrNull(50000).optional(),
+  event_dress_code_description: stringOrNull(50000).optional(),
+  event_dress_code_image_url: stringOrNull(2000).optional(),
+  event_timeline_heading: stringOrNull(500).optional(),
+  event_timeline_subheading: stringOrNull(500).optional(),
+  event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_cast_and_crew: Joi.array()
+    .items(eventCastAndCrewItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event cast and crew must be an array' }),
+  event_timeline: Joi.array()
+    .items(eventTimelineItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event timeline must be an array' }),
+  event_gallery: Joi.array()
+    .items(eventGalleryItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event gallery must be an array' }),
+  isCopyMode: Joi.boolean().optional(),
 })
   .custom((value, helpers) => {
     if (value.product_type === 'COURSE') {
@@ -644,9 +754,12 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Base price card ID must be a number',
   }),
   is_tax_inclusive: Joi.boolean().optional(),
-  // product_type: Joi.any().forbidden().messages({
-  //   'any.unknown': 'the product type can\'t be change once the product is created',
-  // }),
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .optional()
+    .messages({
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+    }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',
@@ -900,6 +1013,45 @@ export const updateProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
+  is_seat_booking_enabled: Joi.boolean().optional().messages({
+    'boolean.base': 'Seat booking enabled must be true or false',
+  }),
+  is_grouping: Joi.boolean().optional().messages({
+    'boolean.base': 'Grouping must be true or false',
+  }),
+  event_configs: Joi.array()
+    .items(eventConfigSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event configs must be an array',
+    }),
+  event_terms_and_conditions: stringOrNull(50000).optional(),
+  event_dress_code_description: stringOrNull(50000).optional(),
+  event_dress_code_image_url: stringOrNull(2000).optional(),
+  event_timeline_heading: stringOrNull(500).optional(),
+  event_timeline_subheading: stringOrNull(500).optional(),
+  event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_cast_and_crew: Joi.array()
+    .items(eventCastAndCrewItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event cast and crew must be an array' }),
+  event_timeline: Joi.array()
+    .items(eventTimelineItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event timeline must be an array' }),
+  event_gallery: Joi.array()
+    .items(eventGalleryItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'Event gallery must be an array' }),
+  isCopyMode: Joi.boolean().optional(),
 })
   .min(1)
   .messages({

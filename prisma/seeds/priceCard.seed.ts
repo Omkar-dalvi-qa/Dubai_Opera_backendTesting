@@ -256,6 +256,91 @@ const priceCards = [
       },
     ],
   },
+  {
+    name: 'Matinee - Dubai Opera',
+    description: 'Afternoon performance pricing',
+    bu_code: 'DXB-OPERA',
+    color: '#c0392b',
+    classes: [
+      {
+        name: 'Silver',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 250,
+          },
+          {
+            name: 'Child',
+            price: 150,
+          },
+        ],
+      },
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 350,
+          },
+          {
+            name: 'Child',
+            price: 200,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Evening - Dubai Opera',
+    description: 'Evening performance pricing',
+    bu_code: 'DXB-OPERA',
+    color: '#922b21',
+    classes: [
+      {
+        name: 'Gold',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 450,
+          },
+          {
+            name: 'Child',
+            price: 275,
+          },
+        ],
+      },
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'Adult',
+            price: 650,
+          },
+          {
+            name: 'Child',
+            price: 400,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'VIP Boxes - Dubai Opera',
+    description: null,
+    bu_code: 'DXB-OPERA',
+    color: '#d4af37',
+    classes: [
+      {
+        name: 'Platinum',
+        ticket_types: [
+          {
+            name: 'General',
+            price: 1200,
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 export async function seedPriceCards(organization_id: number) {
