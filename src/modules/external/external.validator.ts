@@ -359,3 +359,5 @@ export const eventSlugParamsSchema = Joi.object({
     'string.empty': 'slug is required',
   }),
 }).options({ abortEarly: false });
+
+export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });

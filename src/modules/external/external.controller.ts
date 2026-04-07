@@ -374,4 +374,14 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getEventSeasonList(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventSeasonList(req);
+      res.success(data, 'Event seasons fetched successfully');
+    } catch (error) {
+      console.log('getEventSeasonList error:', error);
+      next(error);
+    }
+  }
 }

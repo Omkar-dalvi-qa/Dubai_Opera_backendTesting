@@ -21,6 +21,7 @@ import {
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
   eventSlugParamsSchema,
+  getEventSeasonListQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -165,6 +166,14 @@ router.get(
     query: getEventsQuerySchema,
   }),
   externalController.getEvents.bind(externalController),
+);
+
+router.get(
+  '/event-seasons',
+  validateRequest({
+    query: getEventSeasonListQuerySchema,
+  }),
+  externalController.getEventSeasonList.bind(externalController),
 );
 
 router.get(

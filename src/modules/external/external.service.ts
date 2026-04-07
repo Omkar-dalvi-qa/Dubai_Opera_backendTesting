@@ -1927,4 +1927,47 @@ export class ExternalService {
 
     return transformedProduct;
   }
+
+  async getEventSeasonList(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const schedule = await prisma.schedule.findMany({
+      where: {
+        product_id: { in: allowedProductIds },
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+        product: {
+          is_deleted: false,
+          business_unit_id: { in: allowedBusinessUnitIds },
+          product_type: product_type.EVENT,
+        },
+      },
+      select: {
+        id: true,
+        date: true,
+      },
+    });
+
+    const seasonsSet = new Set<string>();
+
+    for (const s of schedule) {
+      const date = new Date(s.date);
+      const year = date.getFullYear();
+
+      // Dubai financial year = calendar year
+      const startYear = year;
+      const endYearShort = (year + 1).toString().slice(-2);
+
+      seasonsSet.add(`${startYear}-${endYearShort}`);
+    }
+
+    return Array.from(seasonsSet).sort();
+  }
 }
