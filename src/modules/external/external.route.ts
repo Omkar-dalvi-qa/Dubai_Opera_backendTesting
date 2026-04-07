@@ -152,4 +152,17 @@ router.get(
   externalController.getTimeSlots.bind(externalController),
 );
 
+
+//----------------------------------
+// Event Routes
+//----------------------------------
+
+router.get(
+  '/events',
+  // validateRequest({
+  //   query: getEventsQuerySchema,
+  // }),
+  externalController.getEvents.bind(externalController),
+);
+
 export default router;

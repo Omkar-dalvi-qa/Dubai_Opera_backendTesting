@@ -225,7 +225,9 @@ export class ExternalService {
       .map(s => s.product_id);
 
     if (!allowedProductIds.length) {
-      throw new Error('No allowed products are configured for this business unit for this distributor');
+      throw new Error(
+        'No allowed products are configured for this business unit for this distributor',
+      );
     }
 
     const where: any = {
@@ -659,10 +661,8 @@ export class ExternalService {
       return t >= s && t <= e;
     };
 
-    const parseYmdStart = (ymd?: string | null) =>
-      ymd ? new Date(`${ymd}T00:00:00.000Z`) : null;
-    const parseYmdEnd = (ymd?: string | null) =>
-      ymd ? new Date(`${ymd}T23:59:59.999Z`) : null;
+    const parseYmdStart = (ymd?: string | null) => (ymd ? new Date(`${ymd}T00:00:00.000Z`) : null);
+    const parseYmdEnd = (ymd?: string | null) => (ymd ? new Date(`${ymd}T23:59:59.999Z`) : null);
 
     const addDaysUtc = (d: Date, days: number) => {
       const out = new Date(d);
@@ -690,7 +690,9 @@ export class ExternalService {
       const salesEndRaw = parseYmdEnd(s?.settings?.sales_end_date ?? null);
       const grace = Number(s?.settings?.grace_period_after_end_date ?? 0);
       const salesEnd =
-        salesEndRaw && Number.isFinite(grace) && grace > 0 ? addDaysUtc(salesEndRaw, grace) : salesEndRaw;
+        salesEndRaw && Number.isFinite(grace) && grace > 0
+          ? addDaysUtc(salesEndRaw, grace)
+          : salesEndRaw;
 
       if (salesStart && requestedDate.getTime() < salesStart.getTime()) return false;
       if (salesEnd && requestedDate.getTime() > salesEnd.getTime()) return false;
@@ -788,7 +790,8 @@ export class ExternalService {
       if (!m) return null;
       const hh = Number(m[1]);
       const mm = Number(m[2]);
-      if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59)
+        return null;
       return hh * 60 + mm;
     };
     const dateToMinutesUtc = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
@@ -1422,7 +1425,9 @@ export class ExternalService {
       syntheticUser,
     );
 
-    const filteredProducts = allProducts.filter((p: any) => allowedProductIds.has(Number(p.product_id)));
+    const filteredProducts = allProducts.filter((p: any) =>
+      allowedProductIds.has(Number(p.product_id)),
+    );
 
     return filteredProducts;
   }
@@ -1453,5 +1458,253 @@ export class ExternalService {
     );
 
     return result;
+  }
+
+  //----------------------------------
+  // Event Routes
+  //----------------------------------
+
+  async getEventsForDistributor(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const { page, limit, category_ids, screen_id, season, date, tags } = req.query as {
+      page: string;
+      limit: string;
+      category_ids: string;
+      screen_id: string;
+      season: string;
+      date: string;
+      tags: string;
+    };
+
+    const parsedPage = Number(page);
+    const parsedLimit = Number(limit);
+    const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limitNum =
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 8;
+    const skip = (pageNum - 1) * limitNum;
+
+    const categoryIds = category_ids
+      ? category_ids
+          .split(',')
+          .map(id => Number(id))
+          .filter(id => Number.isFinite(id) && id > 0)
+      : [];
+    const screenId =
+      screen_id && Number.isFinite(Number(screen_id)) && Number(screen_id) > 0
+        ? Number(screen_id)
+        : null;
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const eventConfigWhere: any = {
+      is_deleted: false,
+    };
+
+    if (screenId) {
+      eventConfigWhere.screen_id = screenId;
+    }
+
+    let seasonStart: Date | null = null;
+    let seasonEnd: Date | null = null;
+
+    if (season) {
+      const match = String(season)
+        .trim()
+        .match(/^(\d{4})-(\d{2}|\d{4})$/);
+      if (!match) {
+        throw new Error('Season must be in YYYY-YY or YYYY-YYYY format');
+      }
+      const startYear = Number(match[1]);
+      const endYearRaw = match[2] ?? '';
+      const endYear =
+        endYearRaw.length === 2
+          ? Number(`${String(startYear).slice(0, 2)}${endYearRaw}`)
+          : Number(endYearRaw);
+      if (!Number.isFinite(startYear) || !Number.isFinite(endYear) || endYear < startYear) {
+        throw new Error('Invalid season value');
+      }
+
+      seasonStart = new Date(Date.UTC(startYear, 0, 1, 0, 0, 0, 0));
+      seasonEnd = new Date(Date.UTC(endYear, 11, 31, 23, 59, 59, 999));
+      eventConfigWhere.date = {
+        gte: seasonStart,
+        lte: seasonEnd,
+      };
+    }
+
+    if (date) {
+      const dateMatch = String(date)
+        .trim()
+        .match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (!dateMatch) {
+        throw new Error('Date must be in dd-mm-yyyy format');
+      }
+      const day = Number(dateMatch[1]);
+      const month = Number(dateMatch[2]);
+      const year = Number(dateMatch[3]);
+      const parsedDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+      if (
+        Number.isNaN(parsedDate.getTime()) ||
+        parsedDate.getUTCFullYear() !== year ||
+        parsedDate.getUTCMonth() !== month - 1 ||
+        parsedDate.getUTCDate() !== day
+      ) {
+        throw new Error('Date is invalid');
+      }
+      if (seasonStart && seasonEnd && (parsedDate < seasonStart || parsedDate > seasonEnd)) {
+        throw new Error('Date must be within provided season');
+      }
+
+      eventConfigWhere.date = {
+        gte: parsedDate,
+        lte: new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999)),
+      };
+    }
+
+    if (tags) {
+      const tagValues = String(tags)
+        .split(',')
+        .map(t => t.trim().toLowerCase())
+        .filter(Boolean);
+      const invalidTag = tagValues.find(t => t !== 'upcoming' && t !== 'past');
+      if (invalidTag) {
+        throw new Error('tags can only contain upcoming,past');
+      }
+      const uniqueTags = [...new Set(tagValues)];
+      const todayUtcStart = new Date();
+      todayUtcStart.setUTCHours(0, 0, 0, 0);
+
+      if (uniqueTags.length === 1) {
+        if (uniqueTags[0] === 'upcoming') {
+          eventConfigWhere.date = {
+            ...(eventConfigWhere.date || {}),
+            gte:
+              eventConfigWhere.date?.gte && eventConfigWhere.date.gte > todayUtcStart
+                ? eventConfigWhere.date.gte
+                : todayUtcStart,
+          };
+        } else {
+          eventConfigWhere.date = {
+            ...(eventConfigWhere.date || {}),
+            lt: todayUtcStart,
+          };
+          if (eventConfigWhere.date?.lte && eventConfigWhere.date.lte >= todayUtcStart) {
+            eventConfigWhere.date.lte = new Date(todayUtcStart.getTime() - 1);
+          }
+        }
+      }
+    }
+
+    const productWhere: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      product_type: 'EVENT',
+      id: { in: allowedProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      eventConfigs: {
+        some: eventConfigWhere,
+      },
+    };
+
+    if (categoryIds.length > 0) {
+      productWhere.category_id = { in: categoryIds };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          short_description: true,
+          status: true,
+          event_thumbnail_url: true,
+          eventConfigs: {
+            where: eventConfigWhere,
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              time_slot_id: true,
+              date: true,
+              screen: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              layout: {
+                select: {
+                  id: true,
+                  label: true,
+                },
+              },
+              capacity: true,
+            },
+          },
+          category: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip,
+        take: limitNum,
+      }),
+      prisma.product.count({ where: productWhere }),
+    ]);
+
+    const transformedRows = rows.map((row: any) => {
+      const eventDates = (row.eventConfigs || [])
+        .map((ec: any) => ec?.date)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+
+      const screens = row.eventConfigs.map((ec: any) => ec?.screen?.name) ?? [];
+      const layouts = row.eventConfigs.map((ec: any) => ec?.layout?.label) ?? [];
+
+      return {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        short_description: row.short_description,
+        status: row.status,
+        category: row.category,
+        thumbnail_url: row.event_thumbnail_url,
+        start_date: startDate,
+        end_date: endDate,
+        screens: screens,
+        layout: layouts,
+      };
+    });
+
+    return {
+      data: transformedRows,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+    };
   }
 }

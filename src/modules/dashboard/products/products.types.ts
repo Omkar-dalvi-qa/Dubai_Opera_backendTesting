@@ -276,6 +276,7 @@ export interface EventConfigPayload {
   date?: Date | string | null;
   time_slot_id?: number;
   price_card_id?: number;
+  screen_id?: number | null;
   layout_id?: number | null;
   capacity?: number | null;
   is_active?: boolean;

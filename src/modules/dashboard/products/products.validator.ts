@@ -286,6 +286,9 @@ const eventConfigSchema = Joi.object({
     'number.base': 'Price card ID must be a number',
     'any.required': 'Price card ID is required',
   }),
+  screen_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Screen ID must be a number',
+  }),
   layout_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Layout ID must be a number',
   }),

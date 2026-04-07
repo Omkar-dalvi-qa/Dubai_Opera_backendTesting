@@ -108,6 +108,7 @@ export class ProductService {
     for (const ec of payloadEventConfigs) {
       const date = this.normalizeEventConfigDate(ec.date as Date | string);
       const layout_id = isSeatBooking ? ec.layout_id ?? null : null;
+      let screen_id = isSeatBooking ? ec.screen_id ?? null : null;
       const capacity = isSeatBooking ? null : ec.capacity ?? null;
 
       if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
@@ -136,6 +137,7 @@ export class ProductService {
             `Screen layout ${layout_id} belongs to a different business unit than this product.`,
           );
         }
+        screen_id = layout.screen.id;
       }
 
       if (!productBusinessUnitId) {
@@ -198,6 +200,7 @@ export class ProductService {
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id,
             layout_id,
             capacity,
             schedule_id: scheduleId,
@@ -217,6 +220,7 @@ export class ProductService {
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id,
             layout_id,
             capacity,
             schedule_id: createdSchedule.id,
@@ -1706,6 +1710,7 @@ export class ProductService {
             date: true,
             time_slot_id: true,
             price_card_id: true,
+            screen_id: true,
             layout_id: true,
             capacity: true,
             is_active: true,
@@ -1976,6 +1981,7 @@ export class ProductService {
             date: ec.date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id: ec.screen_id ?? null,
             layout_id: ec.layout_id ?? null,
             capacity: ec.capacity ?? null,
             is_active: ec.is_active ?? true,
