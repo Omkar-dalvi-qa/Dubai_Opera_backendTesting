@@ -23,7 +23,7 @@ export class ExternalController {
         return;
       }
 
-    console.log('businessUnitIdNum',  businessUnitIdNum);
+      console.log('businessUnitIdNum', businessUnitIdNum);
       const courses = await externalService.getCoursesForDistributor(req, businessUnitIdNum);
       res.success(courses, 'Courses fetched successfully');
     } catch (error) {
@@ -350,6 +350,16 @@ export class ExternalController {
       res.success(result, 'Time slots fetched successfully');
     } catch (error) {
       console.log('getTimeSlots error:', error);
+      next(error);
+    }
+  }
+
+  async getEvents(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventsForDistributor(req);
+      res.success(data, 'Events fetched successfully');
+    } catch (error) {
+      console.log('getEvents error:', error);
       next(error);
     }
   }

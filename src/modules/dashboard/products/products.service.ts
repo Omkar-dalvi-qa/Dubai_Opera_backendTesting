@@ -108,6 +108,7 @@ export class ProductService {
     for (const ec of payloadEventConfigs) {
       const date = this.normalizeEventConfigDate(ec.date as Date | string);
       const layout_id = isSeatBooking ? ec.layout_id ?? null : null;
+      let screen_id = isSeatBooking ? ec.screen_id ?? null : null;
       const capacity = isSeatBooking ? null : ec.capacity ?? null;
 
       if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
@@ -136,6 +137,7 @@ export class ProductService {
             `Screen layout ${layout_id} belongs to a different business unit than this product.`,
           );
         }
+        screen_id = layout.screen.id;
       }
 
       if (!productBusinessUnitId) {
@@ -198,6 +200,7 @@ export class ProductService {
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id,
             layout_id,
             capacity,
             schedule_id: scheduleId,
@@ -217,6 +220,7 @@ export class ProductService {
             date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id,
             layout_id,
             capacity,
             schedule_id: createdSchedule.id,
@@ -1706,6 +1710,7 @@ export class ProductService {
             date: true,
             time_slot_id: true,
             price_card_id: true,
+            screen_id: true,
             layout_id: true,
             capacity: true,
             is_active: true,
@@ -1957,6 +1962,17 @@ export class ProductService {
       product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
       product.event_cast_and_crew_description =
         productDataAny.event_cast_and_crew_description ?? null;
+      product.event_registration_start_date =
+        productDataAny.event_registration_start_date ?? null;
+      product.event_registration_end_date =
+        productDataAny.event_registration_end_date ?? null;
+      product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
+      product.event_media_url = productDataAny.event_media_url ?? null;
+      product.event_seo_title = productDataAny.event_seo_title ?? null;
+      product.event_seo_description = productDataAny.event_seo_description ?? null;
+      product.event_seo_keywords = productDataAny.event_seo_keywords ?? [];
+      product.event_seo_image_url = productDataAny.event_seo_image_url ?? null;
+      product.event_seo_image_alt_text = productDataAny.event_seo_image_alt_text ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
@@ -1965,37 +1981,59 @@ export class ProductService {
             date: ec.date,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
+            screen_id: ec.screen_id ?? null,
             layout_id: ec.layout_id ?? null,
             capacity: ec.capacity ?? null,
             is_active: ec.is_active ?? true,
           }))
         : [];
       product.event_cast_and_crew = productDataAny.eventCastAndCrews
-        ? productDataAny.eventCastAndCrews.map((r: any) => ({
-            id: r.id,
-            cast_and_crew_id: r.cast_and_crew_id,
-            stage_name: r.stage_name ?? null,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventCastAndCrews]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              cast_and_crew_id: r.cast_and_crew_id,
+              stage_name: r.stage_name ?? null,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_timeline = productDataAny.eventTimelines
-        ? productDataAny.eventTimelines.map((r: any) => ({
-            id: r.id,
-            title: r.title,
-            description: r.description ?? null,
-            duration: r.duration,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventTimelines]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              title: r.title,
+              description: r.description ?? null,
+              duration: r.duration,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_gallery = productDataAny.eventGalleries
-        ? productDataAny.eventGalleries.map((r: any) => ({
-            id: r.id,
-            image_url: r.image_url,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventGalleries]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              image_url: r.image_url,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
     }
 
@@ -2239,6 +2277,19 @@ export class ProductService {
         payload.event_timeline_subheading ?? null;
       baseProductData.event_cast_and_crew_description =
         payload.event_cast_and_crew_description ?? null;
+      baseProductData.event_registration_start_date = payload.event_registration_start_date
+        ? new Date(payload.event_registration_start_date as string | Date)
+        : null;
+      baseProductData.event_registration_end_date = payload.event_registration_end_date
+        ? new Date(payload.event_registration_end_date as string | Date)
+        : null;
+      baseProductData.event_thumbnail_url = payload.event_thumbnail_url ?? null;
+      baseProductData.event_media_url = payload.event_media_url ?? null;
+      baseProductData.event_seo_title = payload.event_seo_title ?? null;
+      baseProductData.event_seo_description = payload.event_seo_description ?? null;
+      baseProductData.event_seo_keywords = payload.event_seo_keywords ?? [];
+      baseProductData.event_seo_image_url = payload.event_seo_image_url ?? null;
+      baseProductData.event_seo_image_alt_text = payload.event_seo_image_alt_text ?? null;
     }
 
     // Retry loop for handling SKU conflicts
@@ -2630,6 +2681,37 @@ export class ProductService {
       if (payload.event_cast_and_crew_description !== undefined) {
         updateData.event_cast_and_crew_description = payload.event_cast_and_crew_description;
       }
+      if (payload.event_registration_start_date !== undefined) {
+        updateData.event_registration_start_date = payload.event_registration_start_date
+          ? new Date(payload.event_registration_start_date)
+          : null;
+      }
+      if (payload.event_registration_end_date !== undefined) {
+        updateData.event_registration_end_date = payload.event_registration_end_date
+          ? new Date(payload.event_registration_end_date)
+          : null;
+      }
+      if (payload.event_thumbnail_url !== undefined) {
+        updateData.event_thumbnail_url = payload.event_thumbnail_url;
+      }
+      if (payload.event_media_url !== undefined) {
+        updateData.event_media_url = payload.event_media_url;
+      }
+      if (payload.event_seo_title !== undefined) {
+        updateData.event_seo_title = payload.event_seo_title;
+      }
+      if (payload.event_seo_description !== undefined) {
+        updateData.event_seo_description = payload.event_seo_description;
+      }
+      if (payload.event_seo_keywords !== undefined) {
+        updateData.event_seo_keywords = payload.event_seo_keywords;
+      }
+      if (payload.event_seo_image_url !== undefined) {
+        updateData.event_seo_image_url = payload.event_seo_image_url;
+      }
+      if (payload.event_seo_image_alt_text !== undefined) {
+        updateData.event_seo_image_alt_text = payload.event_seo_image_alt_text;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
@@ -2641,6 +2723,15 @@ export class ProductService {
       updateData.event_timeline_heading = null;
       updateData.event_timeline_subheading = null;
       updateData.event_cast_and_crew_description = null;
+      updateData.event_registration_start_date = null;
+      updateData.event_registration_end_date = null;
+      updateData.event_thumbnail_url = null;
+      updateData.event_media_url = null;
+      updateData.event_seo_title = null;
+      updateData.event_seo_description = null;
+      updateData.event_seo_keywords = [];
+      updateData.event_seo_image_url = null;
+      updateData.event_seo_image_alt_text = null;
     }
 
     // Update product basic fields

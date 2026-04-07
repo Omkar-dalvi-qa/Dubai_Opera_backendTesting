@@ -286,6 +286,9 @@ const eventConfigSchema = Joi.object({
     'number.base': 'Price card ID must be a number',
     'any.required': 'Price card ID is required',
   }),
+  screen_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Screen ID must be a number',
+  }),
   layout_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Layout ID must be a number',
   }),
@@ -651,6 +654,22 @@ export const createProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_registration_start_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration start must be a valid date',
+  }),
+  event_registration_end_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration end must be a valid date',
+  }),
+  event_thumbnail_url: stringOrNull(2000).optional(),
+  event_media_url: stringOrNull(2000).optional(),
+  event_seo_title: stringOrNull(500).optional(),
+  event_seo_description: stringOrNull(50000).optional(),
+  event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
+    'array.base': 'Event SEO keywords must be an array',
+    'string.base': 'Each event SEO keyword must be a string',
+  }),
+  event_seo_image_url: stringOrNull(2000).optional(),
+  event_seo_image_alt_text: stringOrNull(500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
@@ -1035,6 +1054,22 @@ export const updateProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_registration_start_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration start must be a valid date',
+  }),
+  event_registration_end_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration end must be a valid date',
+  }),
+  event_thumbnail_url: stringOrNull(2000).optional(),
+  event_media_url: stringOrNull(2000).optional(),
+  event_seo_title: stringOrNull(500).optional(),
+  event_seo_description: stringOrNull(50000).optional(),
+  event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
+    'array.base': 'Event SEO keywords must be an array',
+    'string.base': 'Each event SEO keyword must be a string',
+  }),
+  event_seo_image_url: stringOrNull(2000).optional(),
+  event_seo_image_alt_text: stringOrNull(500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)

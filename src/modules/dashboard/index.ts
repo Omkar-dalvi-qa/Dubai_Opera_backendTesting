@@ -57,6 +57,7 @@ import appRoute from '@/modules/dashboard/app/app.route';
 import courseRoutes from '@/modules/dashboard/course/index';
 import salesSummaryRoute from './sales-summary/sales-summary.route';
 import transactionReportRoute from './transaction-report/transaction-report.route';
+import eventRoutes from '@/modules/dashboard/event/event.route';
 
 const router = Router();
 
@@ -118,5 +119,6 @@ router.use('/terminal-apps', appRoute);
 router.use('/course', courseRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
+router.use('/event', eventRoutes);
 
 export default router;

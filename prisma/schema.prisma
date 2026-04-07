@@ -444,10 +444,10 @@ model organization {
   reservation_expire_duration_mins Int? @default(10)
   reservation_hold_duration_mins   Int? @default(30)
 
-  has_location              Boolean                       @default(false)
-  has_sublocation           Boolean                       @default(false)
-  has_movie_scheduler        Boolean                       @default(false)
-  has_calender_scheduler     Boolean                       @default(false)
+  has_location           Boolean @default(false)
+  has_sublocation        Boolean @default(false)
+  has_movie_scheduler    Boolean @default(false)
+  has_calender_scheduler Boolean @default(false)
 
   is_active                 Boolean                       @default(true)
   is_deleted                Boolean                       @default(false)
@@ -802,7 +802,7 @@ model business_unit {
   closing_hours DateTime?
 
   has_cashcard Boolean @default(false)
-  has_event Boolean @default(false)
+  has_event    Boolean @default(false)
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
@@ -1082,6 +1082,7 @@ model screen {
   active_screen_layout    screen_layout? @relation("ScreenActiveLayout", fields: [active_screen_layout_id], references: [id], onDelete: SetNull)
 
   screen_layouts screen_layout[] @relation("ScreenLayouts")
+  eventConfigs   event_config[]
 
   @@index([location_id])
   @@index([sub_location_id])
@@ -1110,10 +1111,10 @@ model screen_layout {
   layout_seats     Json?
   screen_meta_data Json?
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active    Boolean        @default(true)
+  is_deleted   Boolean        @default(false)
+  created_at   DateTime       @default(now())
+  updated_at   DateTime       @updatedAt
   eventConfigs event_config[]
 
   screen_using_as_active screen? @relation("ScreenActiveLayout")
@@ -1132,12 +1133,12 @@ enum event_seat_status {
 }
 
 model event_seat {
-  id       Int               @id @default(autoincrement())
-  event_id Int
-  row      Int
-  col      Int
-  status   event_seat_status @default(AVAILABLE)
-  category String            @db.VarChar(128)
+  id         Int               @id @default(autoincrement())
+  event_id   Int
+  row        Int
+  col        Int
+  status     event_seat_status @default(AVAILABLE)
+  category   String            @db.VarChar(128)
   /// Display label from layout (`sl_seat_name`), e.g. seat number
   seat_label String?         @db.VarChar(64)
   /// Logical zone identifier to disambiguate duplicate labels (auto-generated when missing)
@@ -1145,7 +1146,7 @@ model event_seat {
   /// Human-friendly zone name (optional)
   zone_name  String?         @db.VarChar(128)
   /// True when editor saved seat as circular (see `sl_meta_data.is_round`)
-  is_round   Boolean          @default(false)
+  is_round   Boolean           @default(false)
   /// Editor world position (`sl_meta_data.Xposition` / `Yposition`) for real layout viewport
   world_x    Float?
   world_y    Float?
@@ -1668,12 +1669,21 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  event_terms_and_conditions      String? @db.Text
-  event_dress_code_description    String? @db.Text
+  event_terms_and_conditions      String?   @db.Text
+  event_dress_code_description    String?   @db.Text
   event_dress_code_image_url      String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_cast_and_crew_description String? @db.Text
+  event_cast_and_crew_description String?   @db.Text
+  event_registration_start_date   DateTime?
+  event_registration_end_date     DateTime?
+  event_thumbnail_url             String?
+  event_media_url                 String?
+  event_seo_title                 String?
+  event_seo_description           String?   @db.Text
+  event_seo_keywords              String[]  @default([])
+  event_seo_image_url             String?
+  event_seo_image_alt_text        String?
 
   // Relations
   images                  product_image[]
@@ -3988,7 +3998,7 @@ model pos_session_balance {
 model event_config {
   id Int @id @default(autoincrement())
 
-  name String?
+  name        String?
   description String?
 
   product_id Int
@@ -4000,6 +4010,9 @@ model event_config {
 
   price_card_id Int
   price_card    price_card @relation(fields: [price_card_id], references: [id])
+
+  screen_id Int?
+  screen    screen? @relation(fields: [screen_id], references: [id])
 
   layout_id Int?
   layout    screen_layout? @relation(fields: [layout_id], references: [id])

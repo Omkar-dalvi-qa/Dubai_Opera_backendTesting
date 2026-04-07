@@ -208,6 +208,24 @@ export class BusinessUnitService {
     return { businessUnits: dataToSend, total };
   }
 
+  async getEventBusinessUnits() {
+    const businessUnits = await prisma.business_unit.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        has_event: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        opening_hours: true,
+        closing_hours: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+    return businessUnits;
+  }
+
   async getBusinessUnitById(id: number) {
     let businessUnit = {};
     const businessUnitData = await prisma.business_unit.findFirst({

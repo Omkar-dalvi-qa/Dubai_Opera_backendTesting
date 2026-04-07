@@ -900,22 +900,6 @@ export class SchedulerService {
 
   }
 
-  async getEventBusinessUnits() {
-    const businessUnits = await prisma.business_unit.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        has_event: true,
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-      orderBy: { name: 'asc' },
-    });
-    return businessUnits;
-  }
-
   async getAllCourses(business_unit_id: number) {
 
     const courses = await prisma.product.findMany({
