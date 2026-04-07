@@ -66,6 +66,24 @@ function metaIsRoundFromLayout(meta: unknown): boolean {
   return v === true || v === 'Y' || v === 'y';
 }
 
+function metaZoneFromLayout(meta: unknown): { zone_id: string | null; zone_name: string | null } {
+  const m = parseSlMetaData(meta);
+  if (!m) return { zone_id: null, zone_name: null };
+  const znameRaw = m['zoneName'] ?? m['zone_name'] ?? null;
+  const zone_name =
+    znameRaw != null && String(znameRaw).trim() !== '' ? String(znameRaw).trim().slice(0, 128) : null;
+  return { zone_id: null, zone_name };
+}
+
+function slugifyZoneLabel(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
 type ViewportRawRow = {
   id: number;
   event_id: number;
@@ -74,6 +92,7 @@ type ViewportRawRow = {
   status: string;
   category: string;
   seat_label: string | null;
+  zone_name: string | null;
   is_round: boolean | null;
   world_x: number | null;
   world_y: number | null;
@@ -86,6 +105,7 @@ export type EventSeatViewportRow = {
   col: number;
   status: 'available' | 'booked' | 'reserved';
   category: string;
+  zone_name: string | null;
   label: string | null;
   is_round: boolean;
   world_x: number | null;
@@ -112,6 +132,8 @@ export class EventSeatsService {
         !msg.includes('is_round') &&
         !msg.includes('world_x') &&
         !msg.includes('world_y') &&
+        !msg.includes('zone_id') &&
+        !msg.includes('zone_name') &&
         !msg.includes('Unknown argument')
       ) {
         throw err;
@@ -155,6 +177,7 @@ export class EventSeatsService {
           es.status::text AS status,
           es.category,
           es.seat_label,
+          es.zone_name,
           es.is_round,
           es.world_x,
           es.world_y
@@ -174,7 +197,10 @@ export class EventSeatsService {
       const missingOptionalCols =
         code === '42703' ||
         (msg.includes('does not exist') &&
-          (msg.includes('seat_label') || msg.includes('world_x') || msg.includes('is_round')));
+          (msg.includes('seat_label') ||
+            msg.includes('world_x') ||
+            msg.includes('is_round') ||
+            msg.includes('zone_name')));
       if (missingOptionalCols) {
         rows = await prisma.$queryRaw<ViewportRawRow[]>(Prisma.sql`
           SELECT
@@ -185,6 +211,7 @@ export class EventSeatsService {
             es.status::text AS status,
             es.category,
             NULL::text AS seat_label,
+            NULL::text AS zone_name,
             false AS is_round,
             NULL::double precision AS world_x,
             NULL::double precision AS world_y
@@ -209,6 +236,7 @@ export class EventSeatsService {
       col: Number(r.col),
       status: statusDbToApi(r.status),
       category: r.category,
+      zone_name: r.zone_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
       world_x: r.world_x != null && Number.isFinite(Number(r.world_x)) ? Number(r.world_x) : null,
@@ -247,6 +275,7 @@ export class EventSeatsService {
           es.status::text AS status,
           es.category,
           es.seat_label,
+          es.zone_name,
           es.is_round,
           es.world_x,
           es.world_y
@@ -289,6 +318,7 @@ export class EventSeatsService {
       col: Number(r.col),
       status: statusDbToApi(r.status),
       category: r.category,
+      zone_name: r.zone_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
       world_x: Number(r.world_x),
@@ -368,8 +398,25 @@ export class EventSeatsService {
         nameRaw != null && String(nameRaw).trim() !== '' ? String(nameRaw).slice(0, 64) : null;
       const is_round = metaIsRoundFromLayout(sl.sl_meta_data);
       const { world_x, world_y } = metaWorldXYFromLayout(sl.sl_meta_data);
+      const { zone_name } = metaZoneFromLayout(sl.sl_meta_data);
+      // Auto-generate zone_id always from label (zone_name). If missing, fall back to row/col.
+      // Deterministic so repeated syncs keep the same id.
+      const zone_id =
+        zone_name && zone_name.trim() !== ''
+          ? `Z_${eventId}_${slugifyZoneLabel(zone_name)}`
+          : `Z_${eventId}_${row}_${col}`;
 
-      byKey.set(`${row}_${col}`, { row, col, category, seat_label, is_round, world_x, world_y });
+      byKey.set(`${row}_${col}`, {
+        row,
+        col,
+        category,
+        seat_label,
+        is_round,
+        world_x,
+        world_y,
+        zone_id,
+        zone_name,
+      });
     }
 
     const rows: Prisma.event_seatCreateManyInput[] = [...byKey.values()].map((s) => ({
@@ -378,6 +425,8 @@ export class EventSeatsService {
       col: s.col,
       category: s.category,
       seat_label: s.seat_label,
+      zone_id: s.zone_id ?? undefined,
+      zone_name: s.zone_name ?? undefined,
       is_round: s.is_round,
       world_x: s.world_x ?? undefined,
       world_y: s.world_y ?? undefined,
@@ -400,6 +449,8 @@ export class EventSeatsService {
               !msg.includes('is_round') &&
               !msg.includes('world_x') &&
               !msg.includes('world_y') &&
+              !msg.includes('zone_id') &&
+              !msg.includes('zone_name') &&
               !msg.includes('Unknown argument')
             ) {
               throw err;

@@ -1140,7 +1140,11 @@ model event_seat {
   status     event_seat_status @default(AVAILABLE)
   category   String            @db.VarChar(128)
   /// Display label from layout (`sl_seat_name`), e.g. seat number
-  seat_label String?           @db.VarChar(64)
+  seat_label String?         @db.VarChar(64)
+  /// Logical zone identifier to disambiguate duplicate labels (auto-generated when missing)
+  zone_id    String?         @db.VarChar(128)
+  /// Human-friendly zone name (optional)
+  zone_name  String?         @db.VarChar(128)
   /// True when editor saved seat as circular (see `sl_meta_data.is_round`)
   is_round   Boolean           @default(false)
   /// Editor world position (`sl_meta_data.Xposition` / `Yposition`) for real layout viewport
@@ -1154,6 +1158,7 @@ model event_seat {
   @@unique([event_id, row, col])
   @@index([event_id, row, col])
   @@index([event_id, world_x, world_y])
+  @@index([event_id, zone_id])
 }
 
 // =======================================================
