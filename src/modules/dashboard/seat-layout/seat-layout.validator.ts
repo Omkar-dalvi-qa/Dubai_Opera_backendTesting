@@ -21,6 +21,13 @@ export const seatLayoutLayoutIdParamsSchema = Joi.object({
   }),
 });
 
+export const seatLayoutChartIdParamsSchema = Joi.object({
+  chartId: Joi.string().trim().min(8).max(80).required().messages({
+    'string.base': 'Chart ID must be a string',
+    'any.required': 'Chart ID is required',
+  }),
+});
+
 export const saveSeatLayoutBodySchema = Joi.object({
   screen_id: Joi.number().integer().positive().required(),
   screen_layout: Joi.alternatives().try(Joi.array(), Joi.object()).required(),

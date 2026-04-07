@@ -5,6 +5,7 @@ import {
   patchScreenLayoutBodySchema,
   saveSeatLayoutBodySchema,
   screenLayoutsByBusinessUnitQuerySchema,
+  seatLayoutChartIdParamsSchema,
   seatLayoutLayoutIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
@@ -15,6 +16,12 @@ import { verifyUserToken } from '@/middleware/authmiddleware';
 const controller = new SeatLayoutController();
 
 const router: express.Router = express.Router();
+
+router.get(
+  '/charts/:chartId/resolve',
+  validateRequest({ params: seatLayoutChartIdParamsSchema }),
+  controller.resolveByChartId.bind(controller),
+);
 
 router.get(
   '/options/by-business-unit',
@@ -90,9 +97,23 @@ router.get(
   controller.getWorldBoundsForLayout.bind(controller),
 );
 
+// Public embed: allow iframe/webview to load without login.
+router.get(
+  '/public/layouts/:layoutId/world-bounds',
+  validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
+  controller.getWorldBoundsForLayout.bind(controller),
+);
+
 router.get(
   '/layouts/:layoutId',
   verifyUserToken,
+  validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
+  controller.getEditorLayoutByLayoutId.bind(controller),
+);
+
+// Public embed: allow iframe/webview to load without login.
+router.get(
+  '/public/layouts/:layoutId',
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
   controller.getEditorLayoutByLayoutId.bind(controller),
 );
