@@ -308,3 +308,54 @@ export const getTimeSlotsQuerySchema = Joi.object({
     'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   }),
 }).options({ abortEarly: false });
+
+export const getEventsQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
+  }),
+  limit: Joi.number().integer().min(1).max(100).optional().messages({
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must be less than or equal to 100',
+  }),
+  category_ids: Joi.string()
+    .pattern(/^\d+(,\d+)*$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'category_ids must be comma-separated numbers',
+    }),
+  screen_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'screen_id must be a number',
+    'number.integer': 'screen_id must be an integer',
+    'number.positive': 'screen_id must be a positive number',
+  }),
+  season: Joi.string()
+    .pattern(/^\d{4}-(\d{2}|\d{4})$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'season must be in YYYY-YY or YYYY-YYYY format',
+    }),
+  date: Joi.string()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'date must be in dd-mm-yyyy format',
+    }),
+  tags: Joi.string()
+    .pattern(/^(upcoming|past)(,(upcoming|past))*$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'tags can only contain comma-separated upcoming,past',
+    }),
+}).options({ abortEarly: false });
+
+export const eventSlugParamsSchema = Joi.object({
+  slug: Joi.string().trim().min(1).required().messages({
+    'string.base': 'slug must be a string',
+    'any.required': 'slug is required',
+    'string.empty': 'slug is required',
+  }),
+}).options({ abortEarly: false });

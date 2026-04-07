@@ -19,6 +19,8 @@ import {
   externalBookBodySchema,
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
+  getEventsQuerySchema,
+  eventSlugParamsSchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -159,10 +161,18 @@ router.get(
 
 router.get(
   '/events',
-  // validateRequest({
-  //   query: getEventsQuerySchema,
-  // }),
+  validateRequest({
+    query: getEventsQuerySchema,
+  }),
   externalController.getEvents.bind(externalController),
+);
+
+router.get(
+  '/events/:slug',
+  validateRequest({
+    params: eventSlugParamsSchema,
+  }),
+  externalController.getEventBySlug.bind(externalController),
 );
 
 export default router;

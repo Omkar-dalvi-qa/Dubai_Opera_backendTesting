@@ -217,3 +217,17 @@ export interface GetBusinessUnitsQuery {
   search?: string;
   is_active?: boolean;
 }
+
+export interface GetEventsQuery {
+  page?: number;
+  limit?: number;
+  category_ids?: string;
+  screen_id?: number;
+  season?: string;
+  date?: string; // dd-mm-yyyy
+  tags?: string; // comma-separated: upcoming,past
+}
+
+export interface EventSlugParams {
+  slug: string;
+}
