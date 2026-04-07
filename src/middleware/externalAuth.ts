@@ -39,8 +39,8 @@ export const verifyExternalAccessKey = async (
 ): Promise<void> => {
   try {
     const accessKeySecret =
-      // (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJiZjRjMWU0Ny0xNzJmLTQ5YmMtOWMwMi1jOTE0YWM2MzE3YzIiLCJpYXQiOjE3NzA3MDMzMDZ9.KRlv39yq8R-oLdda5ykfAi3EV0Twt9iNplOYqbceX90';
+      (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
+      // 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJiZjRjMWU0Ny0xNzJmLTQ5YmMtOWMwMi1jOTE0YWM2MzE3YzIiLCJpYXQiOjE3NzA3MDMzMDZ9.KRlv39yq8R-oLdda5ykfAi3EV0Twt9iNplOYqbceX90';
 
     if (!accessKeySecret) {
       res.unauthorized('Access key secret is required');

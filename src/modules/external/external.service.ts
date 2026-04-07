@@ -1681,8 +1681,15 @@ export class ExternalService {
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
           : null;
 
-      const screens = row.eventConfigs.map((ec: any) => ec?.screen?.name) ?? [];
-      const layouts = row.eventConfigs.map((ec: any) => ec?.layout?.label) ?? [];
+      const screens = Array.from(
+        new Map(
+          (row.eventConfigs || [])
+            .map((ec: any) => ec?.screen)
+            .filter((s: any) => s?.id != null)
+            .map((s: any) => [s.id, s.name ?? null]),
+        ).values(),
+      );
+      
 
       return {
         id: row.id,
@@ -1695,7 +1702,6 @@ export class ExternalService {
         start_date: startDate,
         end_date: endDate,
         screens: screens,
-        layout: layouts,
       };
     });
 
