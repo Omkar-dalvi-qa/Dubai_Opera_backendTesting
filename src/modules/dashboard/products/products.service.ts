@@ -37,7 +37,6 @@ export class ProductService {
     tx: any,
     productId: number,
     payloadEventConfigs: EventConfigPayload[] | undefined | null,
-    isSeatBooking: boolean,
   ) {
     if (payloadEventConfigs === undefined || payloadEventConfigs === null) {
       return;
@@ -104,15 +103,15 @@ export class ProductService {
 
     for (const ec of payloadEventConfigs) {
       const date = this.normalizeEventConfigDate(ec.date as Date | string);
-      const layout_id = isSeatBooking ? (ec.layout_id ?? null) : null;
-      let screen_id = isSeatBooking ? (ec.screen_id ?? null) : null;
-      const capacity = isSeatBooking ? null : (ec.capacity ?? null);
+      const layout_id = ec.layout_id ?? null;
+      let screen_id = ec.screen_id ?? null;
+      const capacity = ec.capacity ?? null;
 
       if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
         continue;
       }
 
-      if (isSeatBooking && layout_id != null) {
+      if (layout_id != null) {
         const layout = await tx.screen_layout.findFirst({
           where: { id: layout_id, is_deleted: false },
           include: {
@@ -2466,12 +2465,7 @@ export class ProductService {
           }
 
           if (product_type === 'EVENT' && payload.event_configs !== undefined) {
-            await this.syncEventConfigs(
-              tx,
-              newProduct.id,
-              payload.event_configs,
-              payload.is_seat_booking_enabled === true,
-            );
+            await this.syncEventConfigs(tx, newProduct.id, payload.event_configs);
           }
 
           if (product_type === 'EVENT' && payload.event_cast_and_crew !== undefined) {
@@ -3255,11 +3249,7 @@ export class ProductService {
       }
 
       if (targetProductType === 'EVENT' && payload.event_configs !== undefined) {
-        const seatBooking =
-          payload.is_seat_booking_enabled !== undefined
-            ? payload.is_seat_booking_enabled
-            : existingProduct.is_seat_booking_enabled;
-        await this.syncEventConfigs(tx, productId, payload.event_configs, seatBooking === true);
+        await this.syncEventConfigs(tx, productId, payload.event_configs);
       }
 
       if (targetProductType === 'EVENT' && payload.event_cast_and_crew !== undefined) {
