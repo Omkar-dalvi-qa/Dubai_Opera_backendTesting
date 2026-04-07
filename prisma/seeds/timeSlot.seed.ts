@@ -215,13 +215,13 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
       distribution: [
         {
           business_unit: 'Dubai Opera',
-          location: 'Dubai Opera',
-          sub_location: 'Main Auditorium',
+          location: null,
+          sub_location: null,
         },
         {
           business_unit: 'Dubai Opera',
-          location: 'Dubai Opera',
-          sub_location: 'Studio Theatre',
+          location: null,
+          sub_location: null,
         },
       ],
     },
@@ -231,8 +231,8 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
       distribution: [
         {
           business_unit: 'Dubai Opera',
-          location: 'Dubai Opera',
-          sub_location: 'Main Auditorium',
+          location: null,
+          sub_location: null,
         },
       ],
     },
