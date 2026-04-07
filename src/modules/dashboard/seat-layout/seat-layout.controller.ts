@@ -67,6 +67,17 @@ export class SeatLayoutController {
     }
   }
 
+  /** Public: resolve a shareable chart id to layout + screen. */
+  async resolveByChartId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const chartId = String(req.params['chartId'] ?? '').trim();
+      const data = await seatLayoutService.resolveByChartId(chartId);
+      res.success(data, 'Chart resolved');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** Legacy: editor payload for active/latest layout on a screen. */
   async getEditorLayoutByScreen(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {

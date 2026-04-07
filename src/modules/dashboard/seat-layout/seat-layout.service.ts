@@ -1,8 +1,9 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma, type Prisma as PrismaTypes } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
 import { computeWorldBoundsFromScreenMeta } from './layout-geometry-bounds';
+import crypto from 'crypto';
 
 function stringifyMeta(value: unknown): string {
   if (value == null) return '';
@@ -124,24 +125,42 @@ export class SeatLayoutService {
       throw new AppError('Screen not found', 404);
     }
 
-    const layouts = await prisma.screen_layout.findMany({
-      where: { screen_id: screenId, is_deleted: false },
-      orderBy: [{ sort_order: 'asc' }, { updated_at: 'desc' }],
-      select: {
-        id: true,
-        label: true,
-        sort_order: true,
-        is_draft: true,
-        published_at: true,
-        sl_row_num_tot: true,
-        sl_col_num_tot: true,
-        updated_at: true,
-        created_at: true,
-      },
-    });
-
     const activeId = screen.active_screen_layout_id;
-    return layouts.map((l) => ({
+
+    // `chart_id` might not exist in older generated Prisma clients.
+    // Use raw SQL so we can still return it for the dashboard list.
+    const layouts = await prisma.$queryRaw<
+      {
+        id: number;
+        label: string | null;
+        chart_id: string | null;
+        sort_order: number;
+        is_draft: boolean;
+        published_at: Date | null;
+        sl_row_num_tot: number;
+        sl_col_num_tot: number;
+        updated_at: Date;
+        created_at: Date;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        sl.id,
+        sl.label,
+        sl.chart_id,
+        sl.sort_order,
+        sl.is_draft,
+        sl.published_at,
+        sl.sl_row_num_tot,
+        sl.sl_col_num_tot,
+        sl.updated_at,
+        sl.created_at
+      FROM screen_layout sl
+      WHERE sl.screen_id = ${screenId}
+        AND sl.is_deleted = false
+      ORDER BY sl.sort_order ASC, sl.updated_at DESC
+    `);
+
+    return (layouts ?? []).map((l) => ({
       ...l,
       is_active_for_screen: l.id === activeId,
     }));
@@ -156,17 +175,31 @@ export class SeatLayoutService {
     }
 
     const trimmed = label?.trim();
+    const chartId = crypto.randomUUID();
     const created = await prisma.screen_layout.create({
       data: {
         screen_id: screenId,
         label: trimmed && trimmed.length > 0 ? trimmed : `Layout ${new Date().toISOString().slice(0, 10)}`,
         is_draft: true,
-        layout_seats: [] as unknown as Prisma.InputJsonValue,
-        screen_meta_data: {} as Prisma.InputJsonValue,
+        layout_seats: [] as unknown as PrismaTypes.InputJsonValue,
+        screen_meta_data: {} as PrismaTypes.InputJsonValue,
         sl_row_num_tot: 0,
         sl_col_num_tot: 0,
       },
     });
+
+    // `chart_id` might not exist in older generated Prisma clients.
+    // Write it via raw SQL so TypeScript builds keep working until Prisma is regenerated.
+    try {
+      await prisma.$executeRawUnsafe(
+        `UPDATE screen_layout SET chart_id = $1 WHERE id = $2`,
+        chartId,
+        created.id,
+      );
+      // Best-effort: do not fail create if chart_id column is missing.
+    } catch {
+      /* ignore */
+    }
 
     await prisma.screen.update({
       where: { id: screenId },
@@ -225,6 +258,27 @@ export class SeatLayoutService {
       throw new AppError('Layout has no drawable seats or elements in screen_meta_data', 400);
     }
     return { layout_id: layoutId, ...bounds };
+  }
+
+  async resolveByChartId(
+    chartId: string,
+  ): Promise<{ chart_id: string; layout_id: number; screen_id: number; label: string | null }> {
+    // `chart_id` might not exist in older generated Prisma clients.
+    // Use raw SQL so builds work until Prisma is regenerated.
+    const rows = await prisma.$queryRaw<
+      { chart_id: string; id: number; screen_id: number; label: string | null }[]
+    >(Prisma.sql`
+      SELECT sl.chart_id, sl.id, sl.screen_id, sl.label
+      FROM screen_layout sl
+      WHERE sl.is_deleted = false
+        AND sl.chart_id = ${chartId}
+      LIMIT 1
+    `);
+    const row = rows?.[0];
+    if (!row?.chart_id) {
+      throw new AppError('Chart not found', 404);
+    }
+    return { chart_id: row.chart_id, layout_id: row.id, screen_id: row.screen_id, label: row.label };
   }
 
   /**
@@ -306,13 +360,13 @@ export class SeatLayoutService {
     }
 
     const layoutPayload: {
-      layout_seats: Prisma.InputJsonValue;
-      screen_meta_data: Prisma.InputJsonValue;
+      layout_seats: PrismaTypes.InputJsonValue;
+      screen_meta_data: PrismaTypes.InputJsonValue;
       sl_row_num_tot: number;
       sl_col_num_tot: number;
     } = {
-      layout_seats: body.screen_layout as Prisma.InputJsonValue,
-      screen_meta_data: body.screen_meta_data as Prisma.InputJsonValue,
+      layout_seats: body.screen_layout as PrismaTypes.InputJsonValue,
+      screen_meta_data: body.screen_meta_data as PrismaTypes.InputJsonValue,
       sl_row_num_tot: body.sl_row_num_tot,
       sl_col_num_tot: body.sl_col_num_tot,
     };

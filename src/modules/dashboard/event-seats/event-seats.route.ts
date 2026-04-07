@@ -21,9 +21,23 @@ router.post(
   controller.syncFromLayout.bind(controller),
 );
 
+// Public embed: best-effort sync for iframe webview (no auth).
+router.post(
+  '/public/sync-from-layout',
+  validateRequest({ body: syncEventSeatsFromLayoutBodySchema }),
+  controller.syncFromLayout.bind(controller),
+);
+
 router.post(
   '/sync-world-from-layout',
   verifyUserToken,
+  validateRequest({ body: syncWorldPositionsFromLayoutBodySchema }),
+  controller.syncWorldPositionsFromLayout.bind(controller),
+);
+
+// Public embed: best-effort world sync for iframe webview (no auth).
+router.post(
+  '/public/sync-world-from-layout',
   validateRequest({ body: syncWorldPositionsFromLayoutBodySchema }),
   controller.syncWorldPositionsFromLayout.bind(controller),
 );
@@ -36,8 +50,20 @@ router.get(
 );
 
 router.get(
+  '/public/summary',
+  validateRequest({ query: eventSeatSummaryQuerySchema }),
+  controller.summary.bind(controller),
+);
+
+router.get(
   '/world-viewport',
   verifyUserToken,
+  validateRequest({ query: listEventSeatsWorldViewportQuerySchema }),
+  controller.listByWorldViewport.bind(controller),
+);
+
+router.get(
+  '/public/world-viewport',
   validateRequest({ query: listEventSeatsWorldViewportQuerySchema }),
   controller.listByWorldViewport.bind(controller),
 );

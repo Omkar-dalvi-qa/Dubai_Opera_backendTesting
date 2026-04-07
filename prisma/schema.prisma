@@ -1094,6 +1094,9 @@ model screen {
 model screen_layout {
   id Int @id @default(autoincrement())
 
+  /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
+  chart_id String? @unique
+
   screen_id Int
   screen    screen @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
 
