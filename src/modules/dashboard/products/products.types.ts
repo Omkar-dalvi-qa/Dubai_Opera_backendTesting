@@ -131,6 +131,11 @@ export interface CreateProductPayload {
   event_cast_and_crew_description?: string | null;
   event_registration_start_date?: Date | string | null;
   event_registration_end_date?: Date | string | null;
+  event_seo_title?: string | null;
+  event_seo_description?: string | null;
+  event_seo_keywords?: string[];
+  event_seo_image_url?: string | null;
+  event_seo_image_alt_text?: string | null;
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
@@ -204,6 +209,11 @@ export interface UpdateProductPayload {
   event_cast_and_crew_description?: string | null;
   event_registration_start_date?: Date | string | null;
   event_registration_end_date?: Date | string | null;
+  event_seo_title?: string | null;
+  event_seo_description?: string | null;
+  event_seo_keywords?: string[];
+  event_seo_image_url?: string | null;
+  event_seo_image_alt_text?: string | null;
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];

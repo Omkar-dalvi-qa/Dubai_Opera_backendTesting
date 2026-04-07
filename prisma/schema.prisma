@@ -1671,7 +1671,14 @@ model product {
   event_cast_and_crew_description String? @db.Text
   event_registration_start_date   DateTime?
   event_registration_end_date     DateTime?
-
+  event_thumbnail_url             String?
+  event_media_url                 String?
+  event_seo_title                 String?
+  event_seo_description           String? @db.Text
+  event_seo_keywords              String[] @default([])
+  event_seo_image_url             String?
+  event_seo_image_alt_text        String?
+  
   // Relations
   images                  product_image[]
   product_attribute_value product_attribute_value[]

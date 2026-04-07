@@ -1961,6 +1961,11 @@ export class ProductService {
         productDataAny.event_registration_start_date ?? null;
       product.event_registration_end_date =
         productDataAny.event_registration_end_date ?? null;
+      product.event_seo_title = productDataAny.event_seo_title ?? null;
+      product.event_seo_description = productDataAny.event_seo_description ?? null;
+      product.event_seo_keywords = productDataAny.event_seo_keywords ?? [];
+      product.event_seo_image_url = productDataAny.event_seo_image_url ?? null;
+      product.event_seo_image_alt_text = productDataAny.event_seo_image_alt_text ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
@@ -2270,6 +2275,11 @@ export class ProductService {
       baseProductData.event_registration_end_date = payload.event_registration_end_date
         ? new Date(payload.event_registration_end_date as string | Date)
         : null;
+      baseProductData.event_seo_title = payload.event_seo_title ?? null;
+      baseProductData.event_seo_description = payload.event_seo_description ?? null;
+      baseProductData.event_seo_keywords = payload.event_seo_keywords ?? [];
+      baseProductData.event_seo_image_url = payload.event_seo_image_url ?? null;
+      baseProductData.event_seo_image_alt_text = payload.event_seo_image_alt_text ?? null;
     }
 
     // Retry loop for handling SKU conflicts
@@ -2671,6 +2681,21 @@ export class ProductService {
           ? new Date(payload.event_registration_end_date)
           : null;
       }
+      if (payload.event_seo_title !== undefined) {
+        updateData.event_seo_title = payload.event_seo_title;
+      }
+      if (payload.event_seo_description !== undefined) {
+        updateData.event_seo_description = payload.event_seo_description;
+      }
+      if (payload.event_seo_keywords !== undefined) {
+        updateData.event_seo_keywords = payload.event_seo_keywords;
+      }
+      if (payload.event_seo_image_url !== undefined) {
+        updateData.event_seo_image_url = payload.event_seo_image_url;
+      }
+      if (payload.event_seo_image_alt_text !== undefined) {
+        updateData.event_seo_image_alt_text = payload.event_seo_image_alt_text;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
@@ -2684,6 +2709,11 @@ export class ProductService {
       updateData.event_cast_and_crew_description = null;
       updateData.event_registration_start_date = null;
       updateData.event_registration_end_date = null;
+      updateData.event_seo_title = null;
+      updateData.event_seo_description = null;
+      updateData.event_seo_keywords = [];
+      updateData.event_seo_image_url = null;
+      updateData.event_seo_image_alt_text = null;
     }
 
     // Update product basic fields

@@ -657,6 +657,14 @@ export const createProductBodySchema = Joi.object({
   event_registration_end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Event registration end must be a valid date',
   }),
+  event_seo_title: stringOrNull(500).optional(),
+  event_seo_description: stringOrNull(50000).optional(),
+  event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
+    'array.base': 'Event SEO keywords must be an array',
+    'string.base': 'Each event SEO keyword must be a string',
+  }),
+  event_seo_image_url: stringOrNull(2000).optional(),
+  event_seo_image_alt_text: stringOrNull(500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
@@ -1047,6 +1055,14 @@ export const updateProductBodySchema = Joi.object({
   event_registration_end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Event registration end must be a valid date',
   }),
+  event_seo_title: stringOrNull(500).optional(),
+  event_seo_description: stringOrNull(50000).optional(),
+  event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
+    'array.base': 'Event SEO keywords must be an array',
+    'string.base': 'Each event SEO keyword must be a string',
+  }),
+  event_seo_image_url: stringOrNull(2000).optional(),
+  event_seo_image_alt_text: stringOrNull(500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
