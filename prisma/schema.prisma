@@ -1610,6 +1610,7 @@ enum pricing_type {
 model product {
   id                 Int            @id @default(autoincrement())
   product_type       product_type
+  slug               String
   sku                String
   name               String
   description        String?
