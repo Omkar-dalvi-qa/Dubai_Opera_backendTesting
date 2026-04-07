@@ -363,4 +363,15 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getEventBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { slug } = req.params as { slug: string };
+      const event = await externalService.getEventBySlugForDistributor(req, slug);
+      res.success(event, 'Event fetched successfully');
+    } catch (error) {
+      console.log('getEventBySlug error:', error);
+      next(error);
+    }
+  }
 }

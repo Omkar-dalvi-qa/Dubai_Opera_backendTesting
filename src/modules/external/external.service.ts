@@ -1789,6 +1789,8 @@ export class ExternalService {
           },
         },
         event_terms_and_conditions: true,
+        is_seat_booking_enabled: true,
+        is_grouping: true,
         category: {
           select: {
             id: true,
@@ -1801,28 +1803,46 @@ export class ExternalService {
             name: true,
           },
         },
-        eventConfigs: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            date: true,
-            time_slot_id: true,
-            screen: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            capacity: true,
-          },
-        },
       },
     });
 
     if (!product) {
       throw new Error('Event not found');
     }
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: product.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        date: true,
+        product_time_slot: {
+          select: {
+            id: true,
+            time_slot_range: {
+              select: {
+                id: true,
+                start_time: true,
+                end_time: true,
+              },
+            },
+          },
+        },
+        eventConfigs: {
+          select: {
+            screen: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
 
     const transformedProduct = {
       id: product.id,
@@ -1834,38 +1854,46 @@ export class ExternalService {
       category: product.category,
       thumbnail_url: product.event_thumbnail_url,
       business_unit: product.business_unit,
+      is_seat_booking_enabled: product.is_seat_booking_enabled,
+      is_grouping: product.is_grouping,
       timeline: {
         heading: product.event_timeline_heading,
         late_comer_policy: product.event_timeline_subheading,
-        timeline_data: product.eventTimelines.map((timeline: any) => ({
-          id: timeline.id,
-          title: timeline.title,
-          description: timeline.description,
-          duration: timeline.duration,
-          sort_order: timeline.sort_order,
-        })),
+        timeline_data: product.eventTimelines
+          .map((timeline: any) => ({
+            id: timeline.id,
+            title: timeline.title,
+            description: timeline.description,
+            duration: timeline.duration,
+            sort_order: timeline.sort_order,
+          }))
+          .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       cast_and_crew: {
         description: product.event_cast_and_crew_description,
-        cast_and_crew_data: product.eventCastAndCrews.map((cast_and_crew: any) => ({
-          id: cast_and_crew.id,
-          name: cast_and_crew.name,
-          description: cast_and_crew.description,
-          image_url: cast_and_crew.image_url,
-          type: cast_and_crew.type,
-          stage_name: cast_and_crew.stage_name,
-        })),
+        cast_and_crew_data: product.eventCastAndCrews
+          .map((cc: any) => ({
+            id: cc.id,
+            name: cc.cast_and_crew.name,
+            description: cc.cast_and_crew.description,
+            image_url: cc.cast_and_crew.image_url,
+            type: cc.cast_and_crew.type,
+            stage_name: cc.stage_name,
+          }))
+          .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       dress_code: {
         description: product.event_dress_code_description,
         image_url: product.event_dress_code_image_url,
       },
       gallery: {
-        gallery_data: product.eventGalleries.map((gallery: any) => ({
-          id: gallery.id,
-          image_url: gallery.image_url,
-          sort_order: gallery.sort_order,
-        })),
+        gallery_data: product.eventGalleries
+          .map((gallery: any) => ({
+            id: gallery.id,
+            image_url: gallery.image_url,
+            sort_order: gallery.sort_order,
+          }))
+          .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       terms_and_conditions: product.event_terms_and_conditions,
       registration_start_date: product.event_registration_start_date,
@@ -1878,15 +1906,23 @@ export class ExternalService {
         image_alt_text: product.event_seo_image_alt_text,
       },
       media_url: product.event_media_url,
-      event_configs: product.eventConfigs.map((event_config: any) => ({
-        id: event_config.id,
-        name: event_config.name,
-        description: event_config.description,
-        date: event_config.date,
-        time_slot_id: event_config.time_slot_id,
-        screen: event_config.screen,
-        capacity: event_config.capacity,
-      })),
+      schedules: (schedules || [])
+        .map((schedule: any) => {
+          const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+          const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+          return {
+            schedule_id: schedule.id,
+            date: schedule.date ? new Date(schedule.date).toISOString().split('T')[0] || '' : '',
+            time_slot: {
+              product_time_slot_id: schedule.product_time_slot?.id || null,
+              time_slot_id: schedule.product_time_slot?.time_slot_range?.id || null,
+              start_time: startTime ? new Date(startTime).toISOString().slice(11, 16) : null,
+              end_time: endTime ? new Date(endTime).toISOString().slice(11, 16) : null,
+            },
+            screen: schedule.eventConfigs?.[0]?.screen || null,
+          };
+        })
+        .sort((a: any, b: any) => a.date.localeCompare(b.date)),
     };
 
     return transformedProduct;
