@@ -15,6 +15,7 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/course/course.service';
 import { ProductService } from '@/modules/pos/product/product.service';
 import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
+import { product_status, product_type } from '@prisma/client';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -1624,6 +1625,7 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          slug: true,
           description: true,
           short_description: true,
           status: true,
@@ -1689,11 +1691,11 @@ export class ExternalService {
             .map((s: any) => [s.id, s.name ?? null]),
         ).values(),
       );
-      
 
       return {
         id: row.id,
         name: row.name,
+        slug: row.slug,
         description: row.description,
         short_description: row.short_description,
         status: row.status,
@@ -1714,7 +1716,179 @@ export class ExternalService {
     };
   }
 
-  
+  async getEventBySlugForDistributor(req: ExternalRequest, slug: string): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
 
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: product_status.PUBLISHED,
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        short_description: true,
+        status: true,
+        event_cast_and_crew_description: true,
+        event_dress_code_description: true,
+        event_dress_code_image_url: true,
+        event_timeline_heading: true,
+        event_timeline_subheading: true,
+        event_registration_start_date: true,
+        event_registration_end_date: true,
+        event_thumbnail_url: true,
+        event_media_url: true,
+        event_seo_title: true,
+        event_seo_description: true,
+        event_seo_keywords: true,
+        event_seo_image_url: true,
+        event_seo_image_alt_text: true,
+        eventCastAndCrews: {
+          select: {
+            id: true,
+            cast_and_crew_id: true,
+            cast_and_crew: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                image_url: true,
+                type: true,
+              },
+            },
+            stage_name: true,
+            sort_order: true,
+          },
+        },
+        eventTimelines: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            duration: true,
+            sort_order: true,
+          },
+        },
+        eventGalleries: {
+          select: {
+            id: true,
+            image_url: true,
+            sort_order: true,
+          },
+        },
+        event_terms_and_conditions: true,
+        category: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        business_unit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        eventConfigs: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            date: true,
+            time_slot_id: true,
+            screen: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            capacity: true,
+          },
+        },
+      },
+    });
+
+    if (!product) {
+      throw new Error('Event not found');
+    }
+
+    const transformedProduct = {
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      short_description: product.short_description,
+      status: product.status,
+      category: product.category,
+      thumbnail_url: product.event_thumbnail_url,
+      business_unit: product.business_unit,
+      timeline: {
+        heading: product.event_timeline_heading,
+        late_comer_policy: product.event_timeline_subheading,
+        timeline_data: product.eventTimelines.map((timeline: any) => ({
+          id: timeline.id,
+          title: timeline.title,
+          description: timeline.description,
+          duration: timeline.duration,
+          sort_order: timeline.sort_order,
+        })),
+      },
+      cast_and_crew: {
+        description: product.event_cast_and_crew_description,
+        cast_and_crew_data: product.eventCastAndCrews.map((cast_and_crew: any) => ({
+          id: cast_and_crew.id,
+          name: cast_and_crew.name,
+          description: cast_and_crew.description,
+          image_url: cast_and_crew.image_url,
+          type: cast_and_crew.type,
+          stage_name: cast_and_crew.stage_name,
+        })),
+      },
+      dress_code: {
+        description: product.event_dress_code_description,
+        image_url: product.event_dress_code_image_url,
+      },
+      gallery: {
+        gallery_data: product.eventGalleries.map((gallery: any) => ({
+          id: gallery.id,
+          image_url: gallery.image_url,
+          sort_order: gallery.sort_order,
+        })),
+      },
+      terms_and_conditions: product.event_terms_and_conditions,
+      registration_start_date: product.event_registration_start_date,
+      registration_end_date: product.event_registration_end_date,
+      seo: {
+        title: product.event_seo_title,
+        description: product.event_seo_description,
+        keywords: product.event_seo_keywords,
+        image_url: product.event_seo_image_url,
+        image_alt_text: product.event_seo_image_alt_text,
+      },
+      media_url: product.event_media_url,
+      event_configs: product.eventConfigs.map((event_config: any) => ({
+        id: event_config.id,
+        name: event_config.name,
+        description: event_config.description,
+        date: event_config.date,
+        time_slot_id: event_config.time_slot_id,
+        screen: event_config.screen,
+        capacity: event_config.capacity,
+      })),
+    };
+
+    return transformedProduct;
+  }
 }
