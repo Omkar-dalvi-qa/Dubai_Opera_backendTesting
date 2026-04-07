@@ -93,11 +93,11 @@ export class SettingsService {
             }
         });
 
-        if (data.has_calender_scheduler === true) {
-            data.has_movie_scheduler = false;
+        if (data['has_calender_scheduler'] === true) {
+            data['has_movie_scheduler'] = false;
         }
-        if (data.has_movie_scheduler === true) {
-            data.has_calender_scheduler = false;
+        if (data['has_movie_scheduler'] === true) {
+            data['has_calender_scheduler'] = false;
         }
 
         return await prisma.$transaction(async (tx) => {
