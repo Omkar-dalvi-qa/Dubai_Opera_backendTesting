@@ -382,6 +382,8 @@ export class EventSeatsService {
         is_round: boolean;
         world_x: number | null;
         world_y: number | null;
+        zone_id: string;
+        zone_name: string | null;
       }
     >();
     for (const item of raw) {
