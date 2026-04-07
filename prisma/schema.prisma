@@ -1669,6 +1669,8 @@ model product {
   event_timeline_heading          String?
   event_timeline_subheading       String?
   event_cast_and_crew_description String? @db.Text
+  event_registration_start_date   DateTime?
+  event_registration_end_date     DateTime?
 
   // Relations
   images                  product_image[]

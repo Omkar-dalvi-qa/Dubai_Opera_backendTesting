@@ -129,6 +129,8 @@ export interface CreateProductPayload {
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
   event_cast_and_crew_description?: string | null;
+  event_registration_start_date?: Date | string | null;
+  event_registration_end_date?: Date | string | null;
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
@@ -200,6 +202,8 @@ export interface UpdateProductPayload {
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
   event_cast_and_crew_description?: string | null;
+  event_registration_start_date?: Date | string | null;
+  event_registration_end_date?: Date | string | null;
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];

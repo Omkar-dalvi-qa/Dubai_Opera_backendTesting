@@ -1957,6 +1957,10 @@ export class ProductService {
       product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
       product.event_cast_and_crew_description =
         productDataAny.event_cast_and_crew_description ?? null;
+      product.event_registration_start_date =
+        productDataAny.event_registration_start_date ?? null;
+      product.event_registration_end_date =
+        productDataAny.event_registration_end_date ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
             id: ec.id,
@@ -2239,6 +2243,12 @@ export class ProductService {
         payload.event_timeline_subheading ?? null;
       baseProductData.event_cast_and_crew_description =
         payload.event_cast_and_crew_description ?? null;
+      baseProductData.event_registration_start_date = payload.event_registration_start_date
+        ? new Date(payload.event_registration_start_date as string | Date)
+        : null;
+      baseProductData.event_registration_end_date = payload.event_registration_end_date
+        ? new Date(payload.event_registration_end_date as string | Date)
+        : null;
     }
 
     // Retry loop for handling SKU conflicts
@@ -2630,6 +2640,16 @@ export class ProductService {
       if (payload.event_cast_and_crew_description !== undefined) {
         updateData.event_cast_and_crew_description = payload.event_cast_and_crew_description;
       }
+      if (payload.event_registration_start_date !== undefined) {
+        updateData.event_registration_start_date = payload.event_registration_start_date
+          ? new Date(payload.event_registration_start_date)
+          : null;
+      }
+      if (payload.event_registration_end_date !== undefined) {
+        updateData.event_registration_end_date = payload.event_registration_end_date
+          ? new Date(payload.event_registration_end_date)
+          : null;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
@@ -2641,6 +2661,8 @@ export class ProductService {
       updateData.event_timeline_heading = null;
       updateData.event_timeline_subheading = null;
       updateData.event_cast_and_crew_description = null;
+      updateData.event_registration_start_date = null;
+      updateData.event_registration_end_date = null;
     }
 
     // Update product basic fields

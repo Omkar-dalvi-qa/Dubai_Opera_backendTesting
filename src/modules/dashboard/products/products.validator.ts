@@ -651,6 +651,12 @@ export const createProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_registration_start_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration start must be a valid date',
+  }),
+  event_registration_end_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration end must be a valid date',
+  }),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
@@ -1035,6 +1041,12 @@ export const updateProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_registration_start_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration start must be a valid date',
+  }),
+  event_registration_end_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Event registration end must be a valid date',
+  }),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
