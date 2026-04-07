@@ -5,6 +5,7 @@ import {
   isLocationUser,
   isOrganizationUser,
   isSubLocationUser,
+  slugify,
 } from '@/utils/commonFunctions';
 import {
   CreateProductPayload,
@@ -17,7 +18,6 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-
 
 export class ProductService {
   private normalizeEventConfigDate(input: Date | string): Date {
@@ -85,10 +85,7 @@ export class ProductService {
       });
       const scheduleIdsToRemove = removedConfigs
         .map((c: { schedule_id: number | null }) => c.schedule_id)
-        .filter(
-          (sid: number | null | undefined): sid is number =>
-            sid != null && sid > 0,
-        );
+        .filter((sid: number | null | undefined): sid is number => sid != null && sid > 0);
       if (scheduleIdsToRemove.length > 0) {
         await tx.schedule.updateMany({
           where: { id: { in: scheduleIdsToRemove } },
@@ -107,9 +104,9 @@ export class ProductService {
 
     for (const ec of payloadEventConfigs) {
       const date = this.normalizeEventConfigDate(ec.date as Date | string);
-      const layout_id = isSeatBooking ? ec.layout_id ?? null : null;
-      let screen_id = isSeatBooking ? ec.screen_id ?? null : null;
-      const capacity = isSeatBooking ? null : ec.capacity ?? null;
+      const layout_id = isSeatBooking ? (ec.layout_id ?? null) : null;
+      let screen_id = isSeatBooking ? (ec.screen_id ?? null) : null;
+      const capacity = isSeatBooking ? null : (ec.capacity ?? null);
 
       if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
         continue;
@@ -1435,7 +1432,7 @@ export class ProductService {
     });
 
     if (query.is_all === true || query.is_all === 'true') {
-      queryWhere.AND.push({ status: "PUBLISHED" });
+      queryWhere.AND.push({ status: 'PUBLISHED' });
     }
 
     // Handle business_unit_id from query parameter vs data scope
@@ -1962,10 +1959,8 @@ export class ProductService {
       product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
       product.event_cast_and_crew_description =
         productDataAny.event_cast_and_crew_description ?? null;
-      product.event_registration_start_date =
-        productDataAny.event_registration_start_date ?? null;
-      product.event_registration_end_date =
-        productDataAny.event_registration_end_date ?? null;
+      product.event_registration_start_date = productDataAny.event_registration_start_date ?? null;
+      product.event_registration_end_date = productDataAny.event_registration_end_date ?? null;
       product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
       product.event_media_url = productDataAny.event_media_url ?? null;
       product.event_seo_title = productDataAny.event_seo_title ?? null;
@@ -2039,7 +2034,6 @@ export class ProductService {
 
     return product;
   }
-
 
   async createProduct(organization_id: number, payload: CreateProductPayload) {
     console.log('createProduct - course_pricing in payload:', {
@@ -2204,10 +2198,20 @@ export class ProductService {
       }
     }
 
+    const slug = slugify(name);
+    const slugExists = await prisma.product.findFirst({
+      where: { slug, is_deleted: false },
+    });
+
+    if (slugExists) {
+      throw new Error('Slug already exists');
+    }
+
     // Prepare base product data (without SKU - will be added inside transaction)
     const baseProductData: any = {
       organization_id,
       name,
+      slug,
       description: description ?? null,
       short_description: shortDescription ?? null,
       base_price_card_id,
@@ -2266,15 +2270,11 @@ export class ProductService {
     if (product_type === 'EVENT') {
       baseProductData.is_seat_booking_enabled = payload.is_seat_booking_enabled ?? false;
       baseProductData.is_grouping = payload.is_grouping ?? false;
-      baseProductData.event_terms_and_conditions =
-        payload.event_terms_and_conditions ?? null;
-      baseProductData.event_dress_code_description =
-        payload.event_dress_code_description ?? null;
-      baseProductData.event_dress_code_image_url =
-        payload.event_dress_code_image_url ?? null;
+      baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
+      baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
+      baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
       baseProductData.event_timeline_heading = payload.event_timeline_heading ?? null;
-      baseProductData.event_timeline_subheading =
-        payload.event_timeline_subheading ?? null;
+      baseProductData.event_timeline_subheading = payload.event_timeline_subheading ?? null;
       baseProductData.event_cast_and_crew_description =
         payload.event_cast_and_crew_description ?? null;
       baseProductData.event_registration_start_date = payload.event_registration_start_date
@@ -2532,6 +2532,16 @@ export class ProductService {
 
     if (!existingProduct) {
       throw new Error('Product was not found');
+    }
+
+    const slug = slugify(payload.name ?? '');
+    if (slug) {
+      const slugExists = await prisma.product.findFirst({
+        where: { slug, is_deleted: false, id: { not: productId } },
+      });
+      if (slugExists) {
+        throw new Error('Slug already exists');
+      }
     }
 
     const updateData: any = {};

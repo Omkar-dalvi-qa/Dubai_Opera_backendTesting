@@ -232,3 +232,36 @@ export const parseBoolean = (value: any): boolean | undefined => {
   if (value === 'false' || value === false) return false;
   return undefined;
 };
+
+export function slugify(input: string): string {
+  if (!input) return "";
+
+  return input
+    // Convert to string
+    .toString()
+
+    // Decode common HTML entities
+    .replace(/&amp;/g, "and")
+
+    // Normalize unicode (é → e, ñ → n)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+
+    // Replace & with 'and'
+    .replace(/&/g, "and")
+
+    // Remove invalid characters
+    .replace(/[^\w\s-]/g, "")
+
+    // Replace whitespace with dash
+    .replace(/\s+/g, "-")
+
+    // Replace multiple dashes with single dash
+    .replace(/--+/g, "-")
+
+    // Trim dashes from start & end
+    .replace(/^-+|-+$/g, "")
+
+    // Lowercase
+    .toLowerCase();
+}
