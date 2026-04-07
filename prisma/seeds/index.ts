@@ -35,6 +35,7 @@ import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
 import { seedTimeSlots } from './timeSlot.seed';
 import { seedPrintFormatBuilder } from './printFormatBuilder.seed';
+import { seedEvents } from './event.seed';
 // import { seedImageSets } from './image-set.seed';
 // import { seedPricingRules } from './pricing-rules.seed';
 
@@ -175,6 +176,7 @@ async function runAllSeeds() {
     // 6.6. Seed products
     // await seedProducts(organization_id, business_unit_ids);
     // console.log('done===>products');
+    await seedEvents(organization_id);
     // 6.7. Seed pricing rules (depends on products, price cards, time slots, sale channels)
     //  await seedPricingRules();
 
