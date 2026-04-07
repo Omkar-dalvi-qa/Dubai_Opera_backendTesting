@@ -1975,31 +1975,52 @@ export class ProductService {
           }))
         : [];
       product.event_cast_and_crew = productDataAny.eventCastAndCrews
-        ? productDataAny.eventCastAndCrews.map((r: any) => ({
-            id: r.id,
-            cast_and_crew_id: r.cast_and_crew_id,
-            stage_name: r.stage_name ?? null,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventCastAndCrews]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              cast_and_crew_id: r.cast_and_crew_id,
+              stage_name: r.stage_name ?? null,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_timeline = productDataAny.eventTimelines
-        ? productDataAny.eventTimelines.map((r: any) => ({
-            id: r.id,
-            title: r.title,
-            description: r.description ?? null,
-            duration: r.duration,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventTimelines]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              title: r.title,
+              description: r.description ?? null,
+              duration: r.duration,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_gallery = productDataAny.eventGalleries
-        ? productDataAny.eventGalleries.map((r: any) => ({
-            id: r.id,
-            image_url: r.image_url,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+        ? [...productDataAny.eventGalleries]
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              image_url: r.image_url,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
     }
 
