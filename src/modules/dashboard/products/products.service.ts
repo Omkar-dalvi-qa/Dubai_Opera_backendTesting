@@ -1961,6 +1961,8 @@ export class ProductService {
         productDataAny.event_registration_start_date ?? null;
       product.event_registration_end_date =
         productDataAny.event_registration_end_date ?? null;
+      product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
+      product.event_media_url = productDataAny.event_media_url ?? null;
       product.event_seo_title = productDataAny.event_seo_title ?? null;
       product.event_seo_description = productDataAny.event_seo_description ?? null;
       product.event_seo_keywords = productDataAny.event_seo_keywords ?? [];
@@ -2275,6 +2277,8 @@ export class ProductService {
       baseProductData.event_registration_end_date = payload.event_registration_end_date
         ? new Date(payload.event_registration_end_date as string | Date)
         : null;
+      baseProductData.event_thumbnail_url = payload.event_thumbnail_url ?? null;
+      baseProductData.event_media_url = payload.event_media_url ?? null;
       baseProductData.event_seo_title = payload.event_seo_title ?? null;
       baseProductData.event_seo_description = payload.event_seo_description ?? null;
       baseProductData.event_seo_keywords = payload.event_seo_keywords ?? [];
@@ -2681,6 +2685,12 @@ export class ProductService {
           ? new Date(payload.event_registration_end_date)
           : null;
       }
+      if (payload.event_thumbnail_url !== undefined) {
+        updateData.event_thumbnail_url = payload.event_thumbnail_url;
+      }
+      if (payload.event_media_url !== undefined) {
+        updateData.event_media_url = payload.event_media_url;
+      }
       if (payload.event_seo_title !== undefined) {
         updateData.event_seo_title = payload.event_seo_title;
       }
@@ -2709,6 +2719,8 @@ export class ProductService {
       updateData.event_cast_and_crew_description = null;
       updateData.event_registration_start_date = null;
       updateData.event_registration_end_date = null;
+      updateData.event_thumbnail_url = null;
+      updateData.event_media_url = null;
       updateData.event_seo_title = null;
       updateData.event_seo_description = null;
       updateData.event_seo_keywords = [];

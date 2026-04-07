@@ -657,6 +657,8 @@ export const createProductBodySchema = Joi.object({
   event_registration_end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Event registration end must be a valid date',
   }),
+  event_thumbnail_url: stringOrNull(2000).optional(),
+  event_media_url: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),
   event_seo_description: stringOrNull(50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
@@ -1055,6 +1057,8 @@ export const updateProductBodySchema = Joi.object({
   event_registration_end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Event registration end must be a valid date',
   }),
+  event_thumbnail_url: stringOrNull(2000).optional(),
+  event_media_url: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),
   event_seo_description: stringOrNull(50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
