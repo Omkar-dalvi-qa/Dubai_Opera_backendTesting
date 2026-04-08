@@ -59,4 +59,103 @@ export class ScheduleController {
       next(error);
     }
   }
+
+  async getEventOccurrences(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { product_id, date_from, date_to } = req.query;
+
+      const productId = Number(product_id);
+      const from = String(date_from ?? '');
+      const to = String(date_to ?? '');
+
+      if (!Number.isFinite(productId)) {
+        throw new Error('Invalid query params: product_id');
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        throw new Error('Invalid query params: date_from, date_to (expected YYYY-MM-DD)');
+      }
+      if (from > to) {
+        throw new Error('date_from must be before or equal to date_to');
+      }
+
+      const result = await scheduleService.getEventOccurrences(req.user, productId, from, to);
+      res.success(result, 'Event occurrences fetched successfully');
+    } catch (error) {
+      console.log('getEventOccurrences error:', error);
+      next(error);
+    }
+  }
+
+  async getSeatPrices(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const body = (req.body ?? {}) as {
+        price_card_id?: number;
+        ticket_type_id?: number;
+        ticket_class_ids?: number[];
+      };
+
+      const priceCardId = Number(body.price_card_id);
+      const ticketTypeIdRaw = body.ticket_type_id;
+      const ticketTypeId =
+        ticketTypeIdRaw == null ? null : Number(ticketTypeIdRaw);
+      const classIdsRaw = Array.isArray(body.ticket_class_ids)
+        ? body.ticket_class_ids
+        : [];
+      const classIds = Array.from(
+        new Set(classIdsRaw.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0)),
+      );
+
+      if (!Number.isFinite(priceCardId) || priceCardId <= 0) {
+        throw new Error('Invalid body: price_card_id');
+      }
+      if (
+        ticketTypeId != null &&
+        (!Number.isFinite(ticketTypeId) || ticketTypeId <= 0)
+      ) {
+        throw new Error('Invalid body: ticket_type_id');
+      }
+      if (classIds.length === 0) {
+        res.success({ prices: {} }, 'Seat prices fetched successfully');
+        return;
+      }
+
+      const result = await scheduleService.getSeatPricesForPriceCard(
+        req.user,
+        priceCardId,
+        ticketTypeId,
+        classIds,
+      );
+      res.success({ prices: result }, 'Seat prices fetched successfully');
+    } catch (error) {
+      console.log('getSeatPrices error:', error);
+      next(error);
+    }
+  }
+
+  async getPriceCardClasses(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const priceCardId = Number((req.query as any)?.price_card_id);
+      if (!Number.isFinite(priceCardId) || priceCardId <= 0) {
+        throw new Error('Invalid query params: price_card_id');
+      }
+
+      const rows = await scheduleService.getPriceCardClasses(req.user, priceCardId);
+      res.success({ classes: rows }, 'Price card classes fetched successfully');
+    } catch (error) {
+      console.log('getPriceCardClasses error:', error);
+      next(error);
+    }
+  }
 }

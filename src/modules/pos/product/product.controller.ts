@@ -11,7 +11,7 @@ export class ProductController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { date, category_id, product_type } = req.query;
+      const { date, category_id, product_type, tickets_view, event_tickets_view } = req.query;
       const user = req.user;
       const token_record = user.token_record;
       const dateToSend = date ? new Date(date as string) : new Date();
@@ -23,6 +23,10 @@ export class ProductController {
         category_id ? Number(category_id) : null,
         product_type ? (product_type as 'PRODUCT' | 'COURSE') : null,
         user,
+        {
+          tickets_view: tickets_view as any,
+          event_tickets_view: event_tickets_view as any,
+        },
       );
       res.success(products, 'Products fetched successfully');
     } catch (error) {

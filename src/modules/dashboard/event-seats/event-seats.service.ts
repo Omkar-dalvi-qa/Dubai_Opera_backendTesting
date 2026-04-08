@@ -394,7 +394,16 @@ export class EventSeatsService {
       const col = Math.max(0, Number(sl.sl_col_num) - 1);
       if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
 
-      const category = String(sl.screen_seat_type_id ?? 'default');
+      // IMPORTANT: the editor exports `screen_seat_type_id` (sst_id) but we want ticket_class_id for pricing.
+      // If editor includes `ticket_class_id` in sl_meta_data, prefer that; else fall back.
+      const meta = parseSlMetaData(sl.sl_meta_data);
+      const metaTicketClassId =
+        meta && (meta['ticket_class_id'] ?? meta['ticketClassId'] ?? null);
+      const category = String(
+        metaTicketClassId != null && String(metaTicketClassId).trim() !== ''
+          ? metaTicketClassId
+          : (sl.screen_seat_type_id ?? 'default'),
+      );
       const nameRaw = sl.sl_seat_name;
       const seat_label =
         nameRaw != null && String(nameRaw).trim() !== '' ? String(nameRaw).slice(0, 64) : null;

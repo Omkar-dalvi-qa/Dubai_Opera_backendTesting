@@ -157,7 +157,9 @@ const getPriceFromPriceCard = async (
   ticketClassId: number,
   ticketTypeId: number,
 ) => {
-  const priceCard = await prisma.price_card.findFirst({
+  // Prefer exact ticket_type match, but for seat-linked ticket classes we must be able to
+  // fall back to the first/min price inside the class for the given price card.
+  const exact = await prisma.price_card.findFirst({
     where: {
       id: priceCardId,
       is_deleted: false,
@@ -165,26 +167,47 @@ const getPriceFromPriceCard = async (
     },
     select: {
       priceCardClasses: {
-        where: {
-          ticket_class_id: ticketClassId,
-        },
+        where: { ticket_class_id: ticketClassId },
         select: {
           priceCardTicketTypes: {
-            where: {
-              ticket_type_id: ticketTypeId,
-            },
-            select: {
-              price: true,
-            },
+            where: { ticket_type_id: ticketTypeId },
+            select: { price: true },
+            orderBy: [{ price: 'asc' }],
+            take: 1,
           },
         },
       },
     },
   });
 
-  const unitPrice = Number(
-    priceCard?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0,
+  let unitPrice = Number(
+    exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0,
   );
+
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+    const fallback = await prisma.price_card.findFirst({
+      where: {
+        id: priceCardId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        priceCardClasses: {
+          where: { ticket_class_id: ticketClassId },
+          select: {
+            priceCardTicketTypes: {
+              select: { price: true },
+              orderBy: [{ price: 'asc' }],
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+    unitPrice = Number(
+      fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0,
+    );
+  }
 
   const product = await prisma.product.findFirst({
     where: { id: productId, is_deleted: false },
@@ -227,7 +250,8 @@ const getPriceFromPriceCard = async (
  */
 const shouldValidateCapacityForItem = (item: { product?: { product_type?: string } | null }): boolean => {
   const type = item.product?.product_type;
-  if (type === product_type.COURSE || type === product_type.PRIVATE_SESSION) {
+  // EVENT capacity is enforced via seat availability; do not validate schedule_capacity_record for seats.
+  if (type === product_type.COURSE || type === product_type.PRIVATE_SESSION || type === product_type.EVENT) {
     return false;
   }
   return true;
@@ -1129,7 +1153,19 @@ export class BookingService {
               }
             }
           } else {
-            if (productRecord?.product_type === 'PRIVATE_SESSION' && item.base_price_card_id) {
+            if (productRecord?.product_type === 'EVENT' && item.base_price_card_id) {
+              // Seat-based event pricing should come from the occurrence's price card,
+              // not from the generic schedule price. Client sends base_price_card_id.
+              const priceResult = await getPriceFromPriceCard(
+                item.base_price_card_id,
+                item.product_id,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            } else if (productRecord?.product_type === 'PRIVATE_SESSION' && item.base_price_card_id) {
               const priceResult = await getPriceFromPriceCard(
                 item.base_price_card_id,
                 item.product_id,

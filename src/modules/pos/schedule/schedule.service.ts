@@ -648,4 +648,233 @@ WHERE s.product_id = ${product_id}
       privateSessionConfigs: privateSessionConfigsFinal,
     };
   }
+
+  async getEventOccurrences(
+    user: AuthenticatedRequest['user'],
+    product_id: number,
+    date_from: string,
+    date_to: string,
+  ): Promise<
+    Array<{
+      schedule_id: number;
+      event_config_id: number | null;
+      occurrence_name: string | null;
+      date: string; // YYYY-MM-DD
+      start_time: string; // HH:mm
+      end_time: string; // HH:mm
+      price_card: { id: number | null; name: string | null };
+      seat_layout?: {
+        layout_id: number | null;
+        chart_id: string | null;
+      };
+    }>
+  > {
+    const product = await prisma.product.findFirst({
+      where: { id: product_id, is_deleted: false },
+      select: { id: true, product_type: true, business_unit_id: true },
+    });
+
+    if (!product) throw new Error('Product was not found');
+    if (String(product.product_type) !== 'EVENT') throw new Error('Product is not an EVENT');
+    if (!product.business_unit_id) throw new Error('Product business unit is not set');
+
+    const { business_unit } = user.data_scope;
+    if (!business_unit.includes(product.business_unit_id)) {
+      throw new Error('Business unit was not found');
+    }
+
+    const rangeStart = new Date(`${date_from}T00:00:00.000Z`);
+    const rangeEnd = new Date(`${date_to}T23:59:59.999Z`);
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id,
+        is_deleted: false,
+        is_active: true,
+        date: { gte: rangeStart, lte: rangeEnd },
+      },
+      select: {
+        id: true,
+        date: true,
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                start_time: true,
+                end_time: true,
+              },
+            },
+          },
+        },
+        eventConfigs: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            id: true,
+            name: true,
+            schedule_id: true,
+            layout: {
+              select: {
+                id: true,
+                chart_id: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+
+    return schedules
+      .map(s => {
+        const ymd = s.date.toISOString().slice(0, 10);
+        const range = s.product_time_slot?.time_slot_range;
+        const start = range?.start_time ? formatTimeToString(range.start_time) : null;
+        const end = range?.end_time ? formatTimeToString(range.end_time) : null;
+        const ec =
+          s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
+          s.eventConfigs?.[0] ??
+          null;
+        return {
+          schedule_id: s.id,
+          event_config_id: ec?.id ?? null,
+          occurrence_name: ec?.name ?? null,
+          date: ymd,
+          start_time: start ?? '',
+          end_time: end ?? '',
+          price_card: {
+            id: s.price_card?.id ?? null,
+            name: s.price_card?.name ?? null,
+          },
+          seat_layout: {
+            layout_id: ec?.layout?.id ?? null,
+            chart_id: ec?.layout?.chart_id ?? null,
+          },
+        };
+      })
+      .filter(r => r.start_time && r.end_time);
+  }
+
+  async getSeatPricesForPriceCard(
+    user: AuthenticatedRequest['user'],
+    price_card_id: number,
+    ticket_type_id: number | null,
+    ticket_class_ids: number[],
+  ): Promise<Record<string, number>> {
+    // Security: ensure user has access to the business unit owning this price card
+    const priceCard = await prisma.price_card.findFirst({
+      where: { id: price_card_id, is_deleted: false },
+      select: { id: true, business_unit_id: true },
+    });
+    if (!priceCard) throw new Error('Price card not found');
+    if (!priceCard.business_unit_id) throw new Error('Price card business unit not set');
+
+    const { business_unit } = user.data_scope;
+    if (!business_unit.includes(priceCard.business_unit_id)) {
+      throw new Error('Business unit was not found');
+    }
+
+    const where: any = { price_card_id };
+    // If provided, try to narrow; otherwise return full map for the price card.
+    if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0) {
+      where.OR = [
+        { ticket_class_id: { in: ticket_class_ids } },
+        { id: { in: ticket_class_ids } }, // some layouts store price_card_class.id as seat category
+      ];
+    }
+
+    let rows = await prisma.price_card_class.findMany({
+      where,
+      select: {
+        id: true,
+        ticket_class_id: true,
+        ticket_class: { select: { name: true } },
+        priceCardTicketTypes: {
+          select: { price: true, ticket_type_id: true },
+        },
+      },
+    });
+
+    // If no match, fall back to returning the full price card map.
+    if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0 && rows.length === 0) {
+      rows = await prisma.price_card_class.findMany({
+        where: { price_card_id },
+        select: {
+          id: true,
+          ticket_class_id: true,
+          ticket_class: { select: { name: true } },
+          priceCardTicketTypes: {
+            select: { price: true, ticket_type_id: true },
+          },
+        },
+      });
+    }
+
+    const out: Record<string, number> = {};
+    for (const r of rows) {
+      const all = Array.isArray(r.priceCardTicketTypes)
+        ? r.priceCardTicketTypes
+        : [];
+
+      const preferred =
+        ticket_type_id != null
+          ? all.find((x) => Number(x.ticket_type_id) === Number(ticket_type_id))
+          : null;
+
+      const prices = all
+        .map((x) => Number(x.price))
+        .filter((n) => Number.isFinite(n));
+
+      const picked = preferred
+        ? Number(preferred.price)
+        : prices.length
+          ? Math.min(...prices)
+          : NaN;
+      if (!Number.isFinite(picked)) continue;
+
+      // Return both keys so the client can lookup by either seat.category representation.
+      out[String(r.ticket_class_id)] = picked;
+      out[String(r.id)] = picked;
+      if (r.ticket_class?.name) {
+        out[String(r.ticket_class.name).trim().toLowerCase()] = picked;
+      }
+    }
+    return out;
+  }
+
+  async getPriceCardClasses(
+    user: AuthenticatedRequest['user'],
+    price_card_id: number,
+  ): Promise<Array<{ id: number; name: string }>> {
+    const priceCard = await prisma.price_card.findFirst({
+      where: { id: price_card_id, is_deleted: false },
+      select: { id: true, business_unit_id: true },
+    });
+    if (!priceCard) throw new Error('Price card not found');
+    if (!priceCard.business_unit_id) throw new Error('Price card business unit not set');
+
+    const { business_unit } = user.data_scope;
+    if (!business_unit.includes(priceCard.business_unit_id)) {
+      throw new Error('Business unit was not found');
+    }
+
+    const rows = await prisma.price_card_class.findMany({
+      where: {
+        price_card_id,
+      },
+      select: {
+        ticket_class: { select: { id: true, name: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+
+    return rows
+      .map(r => r.ticket_class)
+      .filter((x): x is { id: number; name: string } => !!x && !!x.id);
+  }
 }
