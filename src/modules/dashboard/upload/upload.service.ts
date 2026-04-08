@@ -1,13 +1,37 @@
 import path from 'path';
 import fs from 'fs';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { UploadedFile } from './upload.types';
 
 export class UploadService {
   private readonly uploadsDir = path.join(process.cwd(), 'public', 'uploads', 'images');
+  private readonly bucketName = (process.env['BUCKET_NAME'] || '').trim();
+  private readonly bucketHost = (process.env['BUCKET_HOST'] || '').trim();
+  private readonly bucketAccessKey = (process.env['BUCKET_ACCESS_KEY'] || '').trim();
+  private readonly bucketSecretKey = (process.env['BUCKET_SECRET_KEY'] || '')
+    .trim()
+    .replace(/^"|"$/g, '');
+  private readonly hasBucketConfig =
+    !!this.bucketName &&
+    !!this.bucketHost &&
+    !!this.bucketAccessKey &&
+    !!this.bucketSecretKey;
+  private readonly bucketClient = this.hasBucketConfig
+    ? new S3Client({
+        region: 'us-east-1',
+        endpoint: this.bucketHost,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: this.bucketAccessKey,
+          secretAccessKey: this.bucketSecretKey,
+        },
+      })
+    : null;
 
   constructor() {
-    // Ensure uploads directory exists
-    this.ensureDirectoryExists();
+    if (!this.hasBucketConfig) {
+      this.ensureDirectoryExists();
+    }
   }
 
   private ensureDirectoryExists(): void {
@@ -32,6 +56,12 @@ export class UploadService {
       'image/png',
       'image/gif',
       'image/webp',
+      'video/mp4',
+      'video/webm',
+      'video/ogg',
+      'video/quicktime',
+      'video/x-msvideo',
+      'video/x-matroska',
   
       // 📄 Documents
       'application/pdf',
@@ -79,6 +109,8 @@ export class UploadService {
     let file_type = '';
     if (file.mimetype.startsWith('image/')) {
       file_type = 'images';
+    } else if (file.mimetype.startsWith('video/')) {
+      file_type = 'videos';
     } else if (file.mimetype === 'application/pdf') {
       file_type = 'pdf';
     } else if (
@@ -94,15 +126,40 @@ export class UploadService {
     } else {
       file_type = 'other';
     }
-    // Generate file URL
-    const fileUrl = `/uploads/${file_type}/${file.filename}`;
+    const ext = path.extname(file.originalname || '');
+    const baseName = path
+      .basename(file.originalname || 'file', ext)
+      .replace(/\s+/g, '-')
+      .replace(/[^a-zA-Z0-9-_]/g, '')
+      .toLowerCase();
+    const generatedFilename = `${baseName || 'file'}-${Date.now()}-${Math.round(
+      Math.random() * 1e9,
+    )}${ext}`;
+    const filename = file.filename || generatedFilename;
+    const key = `uploads/${file_type}/${filename}`;
+    let fileUrl = `/uploads/${file_type}/${filename}`;
+    let filePath = file.path || path.join(this.uploadsDir, filename);
+
+    if (this.hasBucketConfig && this.bucketClient) {
+      const body = file.buffer ?? (await fs.promises.readFile(file.path));
+      await this.bucketClient.send(
+        new PutObjectCommand({
+          Bucket: this.bucketName,
+          Key: key,
+          Body: body,
+          ContentType: file.mimetype,
+        }),
+      );
+      fileUrl = `${this.bucketHost.replace(/\/$/, '')}/${this.bucketName}/${key}`;
+      filePath = key;
+    }
 
     return {
-      filename: file.filename,
+      filename,
       originalname: file.originalname,
       mimetype: file.mimetype,
       size: file.size,
-      path: file.path,
+      path: filePath,
       url: fileUrl,
     };
   }
