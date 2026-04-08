@@ -1727,13 +1727,13 @@ export class BookingService {
 
         if (schedule_id && Number.isFinite(schedule_id)) {
           const toStr = (v: unknown) => (v == null ? '' : String(v).trim());
-          const zoneSlug = (input: string) =>
-            input
-              .trim()
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '_')
-              .replace(/^_+|_+$/g, '')
-              .slice(0, 64);
+          // const zoneSlug = (input: string) =>
+          //   input
+          //     .trim()
+          //     .toLowerCase()
+          //     .replace(/[^a-z0-9]+/g, '_')
+          //     .replace(/^_+|_+$/g, '')
+          //     .slice(0, 64);
 
           const rowsToInsert = selectedSeats
             .map((s) => {
