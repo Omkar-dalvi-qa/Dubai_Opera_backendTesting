@@ -853,7 +853,6 @@ WHERE s.product_id = ${product_id}
   async getSeatPriceRowsForPriceCard(
     user: AuthenticatedRequest['user'],
     price_card_id: number,
-    ticket_type_id: number | null,
     ticket_class_ids: number[],
   ): Promise<
     Array<{

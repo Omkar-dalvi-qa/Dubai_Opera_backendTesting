@@ -23,6 +23,7 @@ import {
   eventSlugParamsSchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
+  getEventSeatPriceBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -183,6 +184,14 @@ router.get(
     query: getEventScreensQuerySchema,
   }),
   externalController.getEventScreens.bind(externalController),
+);
+
+router.post(
+  '/events/seat-price',
+  validateRequest({
+    body: getEventSeatPriceBodySchema,
+  }),
+  externalController.getEventSeatPrice.bind(externalController),
 );
 
 router.get(

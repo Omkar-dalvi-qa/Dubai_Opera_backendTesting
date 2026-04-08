@@ -363,3 +363,18 @@ export const eventSlugParamsSchema = Joi.object({
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const getEventSeatPriceBodySchema = Joi.object({
+  price_card_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Price card ID is required',
+    'number.base': 'Price card ID must be a number',
+    'number.integer': 'Price card ID must be an integer',
+    'number.positive': 'Price card ID must be a positive number',
+  }),
+  ticket_class_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Ticket class ID is required',
+    'number.base': 'Ticket class ID must be a number',
+    'number.integer': 'Ticket class ID must be an integer',
+    'number.positive': 'Ticket class ID must be a positive number',
+  }),
+}).options({ abortEarly: false });

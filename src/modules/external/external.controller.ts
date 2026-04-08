@@ -394,4 +394,14 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getEventSeatPrice(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventSeatPrice(req);
+      res.success(data, 'Event seat price fetched successfully');
+    } catch (error) {
+      console.log('getEventSeatPrice error:', error);
+      next(error);
+    }
+  }
 }
