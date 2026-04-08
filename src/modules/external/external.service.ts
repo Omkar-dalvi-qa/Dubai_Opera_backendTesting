@@ -1777,6 +1777,19 @@ export class ExternalService {
         event_seo_keywords: true,
         event_seo_image_url: true,
         event_seo_image_alt_text: true,
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                priceCardTicketTypes: {
+                  select: {
+                    price: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         eventCastAndCrews: {
           select: {
             id: true,
@@ -1880,6 +1893,7 @@ export class ExternalService {
         },
         eventConfigs: {
           select: {
+            id: true,
             is_seat_booking_enabled: true,
             registration_start_date: true,
             registration_end_date: true,
@@ -1898,6 +1912,15 @@ export class ExternalService {
         },
       },
     });
+
+    const ticketPrices =
+      product.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+        (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+      ) ?? [];
+    const numericPrices = ticketPrices
+      .map((p: unknown) => Number(p))
+      .filter((n: number) => !Number.isNaN(n));
+    const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
     const transformedProduct = {
       id: product.id,
@@ -1964,6 +1987,7 @@ export class ExternalService {
           const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
           const ec0 = schedule.eventConfigs?.[0];
           return {
+            event_config_id: ec0?.id || null,
             schedule_id: schedule.id,
             date: schedule.date ? new Date(schedule.date).toISOString().split('T')[0] || '' : '',
             time_slot: {
@@ -1980,6 +2004,7 @@ export class ExternalService {
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
+      min_price: price,
     };
 
     return transformedProduct;
@@ -2115,9 +2140,131 @@ export class ExternalService {
     return rows;
   }
 
-  async createEventReservation(req: ExternalRequest): Promise<any> {
+  async createEventTransaction(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
+
+    const { settings } = req.distributor;
+
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => Number(s.business_unit_id)))];
+
+    const business_unit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        country:{
+          select:{
+            currency_id:true
+          }
+        }
+      },
+    });
+
+    const currency_id = business_unit?.country?.currency_id;
+
+    if (!currency_id) {
+      throw new Error('Currency not found');
+    }
+
+    const data = req.body;
+
+    const reservation_payload = {
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      reservation_items: data.items.map((item: any) => ({
+        product_id: item.product_id,
+        schedule_id: item.schedule_id,
+        ticket_class_id: item.ticket_class_id,
+        ticket_type_id: item.ticket_type_id,
+        quantity: item.quantity,
+        ticket_class: {
+          id: item.ticket_class_id,
+        },
+        ticket_type: {
+          id: item.ticket_type_id,
+        },
+      })),
+      source: 'EXTERNAL',
+      external_distributor_id: req.distributor.id,
+      selected_seats: data.selected_seats,
+    };
+
+    const reservation = await bookingService.upsertReservation(
+      null,
+      reservation_payload as UpsertReservationPayload,
+    );
+
+    const reservation_id = reservation.reservation_id;
+
+    const payment_mode_id = await prisma.payment_mode.findFirst({
+      where: {
+        name: 'Cash',
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!payment_mode_id) {
+      throw new Error('Payment mode not found');
+    }
+
+    const terminal_id = await prisma.terminal.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!terminal_id) {
+      throw new Error('Terminal not found');
+    }
+
+    const transaction_payload = {
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      payment_mode_id: payment_mode_id.id,
+      terminal_id: terminal_id.id,
+      payment_notes: 'External reservation',
+    };
+
+    const syntheticUser = {
+      id: 0,
+      name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      token_record: {
+        terminal_id: terminal_id.id,
+        currency_id: currency_id,
+      },
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      reservation_id,
+      transaction_payload,
+    );
+
+    return transaction;
+  }
+
+  async getEventBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const transaction = await bookingService.getBookingDetails(transactionId);
+    return transaction;
   }
 }

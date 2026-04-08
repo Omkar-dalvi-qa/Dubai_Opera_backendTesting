@@ -381,7 +381,7 @@ export const createProductBodySchema = Joi.object({
     'any.required': 'Product name is required',
     'string.min': 'Product name must be at least 1 character',
   }),
-  description: stringOrNull(1000).optional(),
+  description: stringOrNull().optional(),
   shortDescription: stringOrNull(500).optional(),
 
   base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
@@ -769,7 +769,7 @@ export const createProductBodySchema = Joi.object({
 
 export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
-  description: stringOrNull(1000).optional(),
+  description: stringOrNull().optional(),
   shortDescription: stringOrNull(500).optional(),
   base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Base price card ID must be a number',

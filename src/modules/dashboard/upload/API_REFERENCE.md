@@ -481,7 +481,7 @@ const fileInput = document.getElementById('fileInput');
 const files = fileInput.files;
 
 // 2. Validate on client side
-const maxSize = 5 * 1024 * 1024; // 5MB
+const maxSize = 100 * 1024 * 1024; // 5MB
 const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
 for (let file of files) {

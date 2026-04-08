@@ -239,3 +239,44 @@ export interface ExternalEventScreen {
   description: string | null;
   sort_order: number;
 }
+
+export interface ExternalCreateEventReservationItem {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id: number;
+  ticket_type_id: number;
+  quantity: number;
+}
+
+export interface ExternalCreateEventReservationSeat {
+  seat_id?: number;
+  seatId?: number;
+  sl_row_num?: number | string;
+  row?: number | string;
+  seat_row?: string;
+  sl_col_num?: number | string;
+  col?: number | string;
+  sl_seat_name?: string;
+  seat_number?: string;
+  label?: string;
+  seat_chart_id?: string;
+  chart_id?: string;
+  sl_zone_name?: string;
+  zone_name?: string;
+  seat_zone?: string;
+  zone_id?: string;
+  zoneId?: string;
+  seat_class_id?: number;
+  ticket_class_id?: number;
+  ticket_class?: {
+    id?: number;
+  };
+}
+
+export interface ExternalCreateEventReservationPayload {
+  customer_name: string;
+  email: string;
+  phone: string;
+  items: ExternalCreateEventReservationItem[];
+  selected_seats?: ExternalCreateEventReservationSeat[];
+}
