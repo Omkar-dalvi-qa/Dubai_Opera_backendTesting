@@ -11,7 +11,6 @@ import {
   setActiveScreenLayoutBodySchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import { verifyUserToken } from '@/middleware/authmiddleware';
 
 const controller = new SeatLayoutController();
 
@@ -25,21 +24,18 @@ router.get(
 
 router.get(
   '/options/by-business-unit',
-  verifyUserToken,
   validateRequest({ query: screenLayoutsByBusinessUnitQuerySchema }),
   controller.listLayoutsByBusinessUnit.bind(controller),
 );
 
 router.get(
   '/screens/:screenId/layouts',
-  verifyUserToken,
   validateRequest({ params: seatLayoutScreenIdParamsSchema }),
   controller.listLayoutsByScreen.bind(controller),
 );
 
 router.post(
   '/screens/:screenId/layouts',
-  verifyUserToken,
   validateRequest({
     params: seatLayoutScreenIdParamsSchema,
     body: createScreenLayoutBodySchema,
@@ -49,7 +45,6 @@ router.post(
 
 router.patch(
   '/screens/:screenId/active-layout',
-  verifyUserToken,
   validateRequest({
     params: seatLayoutScreenIdParamsSchema,
     body: setActiveScreenLayoutBodySchema,
@@ -59,14 +54,12 @@ router.patch(
 
 router.get(
   '/screens/:screenId/seat-types',
-  verifyUserToken,
   validateRequest({ params: seatLayoutScreenIdParamsSchema }),
   controller.getSeatTypes.bind(controller),
 );
 
 router.get(
   '/screens/:screenId/preview',
-  verifyUserToken,
   validateRequest({ params: seatLayoutScreenIdParamsSchema }),
   controller.getPreviewLayoutByScreen.bind(controller),
 );
@@ -74,7 +67,6 @@ router.get(
 /** Legacy: active/latest layout as editor payload */
 router.get(
   '/screens/:screenId',
-  verifyUserToken,
   validateRequest({ params: seatLayoutScreenIdParamsSchema }),
   controller.getEditorLayoutByScreen.bind(controller),
 );
@@ -82,7 +74,6 @@ router.get(
 // --- Single layout by id (primary for editor) ---
 router.patch(
   '/layouts/:layoutId',
-  verifyUserToken,
   validateRequest({
     params: seatLayoutLayoutIdParamsSchema,
     body: patchScreenLayoutBodySchema,
@@ -92,12 +83,10 @@ router.patch(
 
 router.get(
   '/layouts/:layoutId/world-bounds',
-  verifyUserToken,
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
   controller.getWorldBoundsForLayout.bind(controller),
 );
 
-// Public embed: allow iframe/webview to load without login.
 router.get(
   '/public/layouts/:layoutId/world-bounds',
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
@@ -106,12 +95,10 @@ router.get(
 
 router.get(
   '/layouts/:layoutId',
-  verifyUserToken,
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
   controller.getEditorLayoutByLayoutId.bind(controller),
 );
 
-// Public embed: allow iframe/webview to load without login.
 router.get(
   '/public/layouts/:layoutId',
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
@@ -120,14 +107,12 @@ router.get(
 
 router.get(
   '/layouts/:layoutId/preview',
-  verifyUserToken,
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
   controller.getPreviewLayoutByLayoutId.bind(controller),
 );
 
 router.put(
   '/layouts/:layoutId',
-  verifyUserToken,
   validateRequest({
     params: seatLayoutLayoutIdParamsSchema,
     body: saveSeatLayoutBodySchema,
@@ -137,7 +122,6 @@ router.put(
 
 router.post(
   '/layouts/:layoutId',
-  verifyUserToken,
   validateRequest({
     params: seatLayoutLayoutIdParamsSchema,
     body: saveSeatLayoutBodySchema,
