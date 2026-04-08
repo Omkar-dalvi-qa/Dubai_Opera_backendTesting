@@ -295,6 +295,15 @@ const eventConfigSchema = Joi.object({
   capacity: Joi.number().integer().min(0).allow(null).optional().messages({
     'number.base': 'Capacity must be a number',
   }),
+  is_seat_booking_enabled: Joi.boolean().optional().messages({
+    'boolean.base': 'Seat booking enabled must be true or false',
+  }),
+  registration_start_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Registration start must be a valid date',
+  }),
+  registration_end_date: Joi.date().allow(null).optional().messages({
+    'date.base': 'Registration end must be a valid date',
+  }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),
@@ -634,9 +643,6 @@ export const createProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
-  is_seat_booking_enabled: Joi.boolean().optional().messages({
-    'boolean.base': 'Seat booking enabled must be true or false',
-  }),
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
   }),
@@ -654,12 +660,6 @@ export const createProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
-  event_registration_start_date: Joi.date().allow(null).optional().messages({
-    'date.base': 'Event registration start must be a valid date',
-  }),
-  event_registration_end_date: Joi.date().allow(null).optional().messages({
-    'date.base': 'Event registration end must be a valid date',
-  }),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),
@@ -1034,9 +1034,6 @@ export const updateProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
-  is_seat_booking_enabled: Joi.boolean().optional().messages({
-    'boolean.base': 'Seat booking enabled must be true or false',
-  }),
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
   }),
@@ -1054,12 +1051,6 @@ export const updateProductBodySchema = Joi.object({
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
-  event_registration_start_date: Joi.date().allow(null).optional().messages({
-    'date.base': 'Event registration start must be a valid date',
-  }),
-  event_registration_end_date: Joi.date().allow(null).optional().messages({
-    'date.base': 'Event registration end must be a valid date',
-  }),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),

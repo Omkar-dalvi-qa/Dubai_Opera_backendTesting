@@ -1770,8 +1770,6 @@ export class ExternalService {
         event_dress_code_image_url: true,
         event_timeline_heading: true,
         event_timeline_subheading: true,
-        event_registration_start_date: true,
-        event_registration_end_date: true,
         event_thumbnail_url: true,
         event_media_url: true,
         event_seo_title: true,
@@ -1813,7 +1811,6 @@ export class ExternalService {
           },
         },
         event_terms_and_conditions: true,
-        is_seat_booking_enabled: true,
         is_grouping: true,
         category: {
           select: {
@@ -1857,6 +1854,9 @@ export class ExternalService {
         },
         eventConfigs: {
           select: {
+            is_seat_booking_enabled: true,
+            registration_start_date: true,
+            registration_end_date: true,
             screen: {
               select: {
                 id: true,
@@ -1878,7 +1878,6 @@ export class ExternalService {
       category: product.category,
       thumbnail_url: product.event_thumbnail_url,
       business_unit: product.business_unit,
-      is_seat_booking_enabled: product.is_seat_booking_enabled,
       is_grouping: product.is_grouping,
       timeline: {
         heading: product.event_timeline_heading,
@@ -1920,8 +1919,6 @@ export class ExternalService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       terms_and_conditions: product.event_terms_and_conditions,
-      registration_start_date: product.event_registration_start_date,
-      registration_end_date: product.event_registration_end_date,
       seo: {
         title: product.event_seo_title,
         description: product.event_seo_description,
@@ -1934,6 +1931,7 @@ export class ExternalService {
         .map((schedule: any) => {
           const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
           const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+          const ec0 = schedule.eventConfigs?.[0];
           return {
             schedule_id: schedule.id,
             date: schedule.date ? new Date(schedule.date).toISOString().split('T')[0] || '' : '',
@@ -1943,7 +1941,10 @@ export class ExternalService {
               start_time: startTime ? new Date(startTime).toISOString().slice(11, 16) : null,
               end_time: endTime ? new Date(endTime).toISOString().slice(11, 16) : null,
             },
-            screen: schedule.eventConfigs?.[0]?.screen || null,
+            screen: ec0?.screen || null,
+            is_seat_booking_enabled: ec0?.is_seat_booking_enabled ?? false,
+            registration_start_date: ec0?.registration_start_date ?? null,
+            registration_end_date: ec0?.registration_end_date ?? null,
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),

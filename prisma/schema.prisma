@@ -1663,7 +1663,7 @@ model product {
   total_days          Int?
   days_of_week        String[]     @default([])
 
-  is_seat_booking_enabled Boolean @default(false)
+  // is_seat_booking_enabled Boolean @default(false)
   is_grouping             Boolean @default(false)
 
   created_at DateTime @default(now())
@@ -1679,8 +1679,8 @@ model product {
   event_timeline_heading          String?
   event_timeline_subheading       String?
   event_cast_and_crew_description String?   @db.Text
-  event_registration_start_date   DateTime?
-  event_registration_end_date     DateTime?
+  // event_registration_start_date   DateTime?
+  // event_registration_end_date     DateTime?
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
@@ -4025,6 +4025,10 @@ model event_config {
   schedule    schedule? @relation(fields: [schedule_id], references: [id])
 
   capacity Int?
+
+  is_seat_booking_enabled Boolean @default(false)
+  registration_start_date DateTime?
+  registration_end_date   DateTime?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

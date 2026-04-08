@@ -199,6 +199,13 @@ export class ProductService {
             screen_id,
             layout_id,
             capacity,
+            is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
+            registration_start_date: ec.registration_start_date
+              ? new Date(ec.registration_start_date as string | Date)
+              : null,
+            registration_end_date: ec.registration_end_date
+              ? new Date(ec.registration_end_date as string | Date)
+              : null,
             schedule_id: scheduleId,
             is_active: ec.is_active ?? true,
             is_deleted: false,
@@ -219,6 +226,13 @@ export class ProductService {
             screen_id,
             layout_id,
             capacity,
+            is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
+            registration_start_date: ec.registration_start_date
+              ? new Date(ec.registration_start_date as string | Date)
+              : null,
+            registration_end_date: ec.registration_end_date
+              ? new Date(ec.registration_end_date as string | Date)
+              : null,
             schedule_id: createdSchedule.id,
             is_active: ec.is_active ?? true,
             is_deleted: false,
@@ -1709,6 +1723,9 @@ export class ProductService {
             screen_id: true,
             layout_id: true,
             capacity: true,
+            is_seat_booking_enabled: true,
+            registration_start_date: true,
+            registration_end_date: true,
             is_active: true,
           },
         },
@@ -1949,7 +1966,6 @@ export class ProductService {
     }
 
     if ((productDataAny.product_type as string) === 'EVENT') {
-      product.is_seat_booking_enabled = productDataAny.is_seat_booking_enabled ?? false;
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
@@ -1958,8 +1974,6 @@ export class ProductService {
       product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
       product.event_cast_and_crew_description =
         productDataAny.event_cast_and_crew_description ?? null;
-      product.event_registration_start_date = productDataAny.event_registration_start_date ?? null;
-      product.event_registration_end_date = productDataAny.event_registration_end_date ?? null;
       product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
       product.event_media_url = productDataAny.event_media_url ?? null;
       product.event_seo_title = productDataAny.event_seo_title ?? null;
@@ -1978,6 +1992,9 @@ export class ProductService {
             screen_id: ec.screen_id ?? null,
             layout_id: ec.layout_id ?? null,
             capacity: ec.capacity ?? null,
+            is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
+            registration_start_date: ec.registration_start_date ?? null,
+            registration_end_date: ec.registration_end_date ?? null,
             is_active: ec.is_active ?? true,
           }))
         : [];
@@ -2267,7 +2284,6 @@ export class ProductService {
     }
 
     if (product_type === 'EVENT') {
-      baseProductData.is_seat_booking_enabled = payload.is_seat_booking_enabled ?? false;
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
@@ -2276,12 +2292,6 @@ export class ProductService {
       baseProductData.event_timeline_subheading = payload.event_timeline_subheading ?? null;
       baseProductData.event_cast_and_crew_description =
         payload.event_cast_and_crew_description ?? null;
-      baseProductData.event_registration_start_date = payload.event_registration_start_date
-        ? new Date(payload.event_registration_start_date as string | Date)
-        : null;
-      baseProductData.event_registration_end_date = payload.event_registration_end_date
-        ? new Date(payload.event_registration_end_date as string | Date)
-        : null;
       baseProductData.event_thumbnail_url = payload.event_thumbnail_url ?? null;
       baseProductData.event_media_url = payload.event_media_url ?? null;
       baseProductData.event_seo_title = payload.event_seo_title ?? null;
@@ -2661,9 +2671,6 @@ export class ProductService {
     }
 
     if (targetProductType === 'EVENT') {
-      if (payload.is_seat_booking_enabled !== undefined) {
-        updateData.is_seat_booking_enabled = payload.is_seat_booking_enabled;
-      }
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
@@ -2684,16 +2691,6 @@ export class ProductService {
       }
       if (payload.event_cast_and_crew_description !== undefined) {
         updateData.event_cast_and_crew_description = payload.event_cast_and_crew_description;
-      }
-      if (payload.event_registration_start_date !== undefined) {
-        updateData.event_registration_start_date = payload.event_registration_start_date
-          ? new Date(payload.event_registration_start_date)
-          : null;
-      }
-      if (payload.event_registration_end_date !== undefined) {
-        updateData.event_registration_end_date = payload.event_registration_end_date
-          ? new Date(payload.event_registration_end_date)
-          : null;
       }
       if (payload.event_thumbnail_url !== undefined) {
         updateData.event_thumbnail_url = payload.event_thumbnail_url;
@@ -2719,7 +2716,6 @@ export class ProductService {
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
-      updateData.is_seat_booking_enabled = false;
       updateData.is_grouping = false;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
@@ -2727,8 +2723,6 @@ export class ProductService {
       updateData.event_timeline_heading = null;
       updateData.event_timeline_subheading = null;
       updateData.event_cast_and_crew_description = null;
-      updateData.event_registration_start_date = null;
-      updateData.event_registration_end_date = null;
       updateData.event_thumbnail_url = null;
       updateData.event_media_url = null;
       updateData.event_seo_title = null;

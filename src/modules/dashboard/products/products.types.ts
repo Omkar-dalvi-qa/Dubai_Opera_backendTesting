@@ -120,7 +120,6 @@ export interface CreateProductPayload {
   private_sessions?: boolean;
   // Private session configs (when private_sessions is true)
   private_session_configs?: PrivateSessionConfig[];
-  is_seat_booking_enabled?: boolean;
   is_grouping?: boolean;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
@@ -129,8 +128,6 @@ export interface CreateProductPayload {
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
   event_cast_and_crew_description?: string | null;
-  event_registration_start_date?: Date | string | null;
-  event_registration_end_date?: Date | string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
   event_seo_title?: string | null;
@@ -200,7 +197,6 @@ export interface UpdateProductPayload {
   course_pricing?: (CoursePricing & { id?: number })[];
   private_sessions?: boolean;
   private_session_configs?: (PrivateSessionConfig & { id?: number })[];
-  is_seat_booking_enabled?: boolean;
   is_grouping?: boolean;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
@@ -209,8 +205,6 @@ export interface UpdateProductPayload {
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
   event_cast_and_crew_description?: string | null;
-  event_registration_start_date?: Date | string | null;
-  event_registration_end_date?: Date | string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
   event_seo_title?: string | null;
@@ -279,6 +273,9 @@ export interface EventConfigPayload {
   screen_id?: number | null;
   layout_id?: number | null;
   capacity?: number | null;
+  is_seat_booking_enabled?: boolean;
+  registration_start_date?: Date | string | null;
+  registration_end_date?: Date | string | null;
   is_active?: boolean;
 }
 
