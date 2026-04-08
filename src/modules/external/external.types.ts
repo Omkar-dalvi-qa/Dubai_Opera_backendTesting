@@ -231,3 +231,11 @@ export interface GetEventsQuery {
 export interface EventSlugParams {
   slug: string;
 }
+
+export interface ExternalEventScreen {
+  id: number;
+  name: string;
+  code: string | null;
+  description: string | null;
+  sort_order: number;
+}

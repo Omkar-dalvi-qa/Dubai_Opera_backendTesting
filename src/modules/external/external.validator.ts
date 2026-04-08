@@ -361,3 +361,5 @@ export const eventSlugParamsSchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });

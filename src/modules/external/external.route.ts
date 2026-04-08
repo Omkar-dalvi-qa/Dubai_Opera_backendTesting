@@ -22,6 +22,7 @@ import {
   getEventsQuerySchema,
   eventSlugParamsSchema,
   getEventSeasonListQuerySchema,
+  getEventScreensQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -169,11 +170,19 @@ router.get(
 );
 
 router.get(
-  '/event-seasons',
+  '/events/seasons',
   validateRequest({
     query: getEventSeasonListQuerySchema,
   }),
   externalController.getEventSeasonList.bind(externalController),
+);
+
+router.get(
+  '/events/screens',
+  validateRequest({
+    query: getEventScreensQuerySchema,
+  }),
+  externalController.getEventScreens.bind(externalController),
 );
 
 router.get(
@@ -183,5 +192,6 @@ router.get(
   }),
   externalController.getEventBySlug.bind(externalController),
 );
+
 
 export default router;

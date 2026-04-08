@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type {
   ExternalBusinessUnitsResponse,
+  ExternalEventScreen,
   ExternalProduct,
   ExternalProductsResponse,
   ExternalScheduleDetail,
@@ -1969,5 +1970,34 @@ export class ExternalService {
     }
 
     return Array.from(seasonsSet).sort();
+  }
+
+  async getEventScreens(req: ExternalRequest): Promise<ExternalEventScreen[]> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+
+    const screens = await prisma.screen.findMany({
+      where: {
+        business_unit_id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        description: true,
+        sort_order: true,
+      },
+      orderBy: {
+        sort_order: 'asc',
+      },
+    });
+
+    return screens;
   }
 }
