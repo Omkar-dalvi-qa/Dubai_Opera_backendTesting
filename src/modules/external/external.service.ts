@@ -1893,6 +1893,7 @@ export class ExternalService {
         },
         eventConfigs: {
           select: {
+            id: true,
             is_seat_booking_enabled: true,
             registration_start_date: true,
             registration_end_date: true,
@@ -1986,6 +1987,7 @@ export class ExternalService {
           const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
           const ec0 = schedule.eventConfigs?.[0];
           return {
+            event_config_id: ec0?.id || null,
             schedule_id: schedule.id,
             date: schedule.date ? new Date(schedule.date).toISOString().split('T')[0] || '' : '',
             time_slot: {
@@ -1999,6 +2001,7 @@ export class ExternalService {
             registration_start_date: ec0?.registration_start_date ?? null,
             registration_end_date: ec0?.registration_end_date ?? null,
             chart_id: ec0?.layout?.chart_id ?? null,
+
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
