@@ -1863,6 +1863,11 @@ export class ExternalService {
                 name: true,
               },
             },
+            layout: {
+              select: {
+                chart_id: true,
+              },
+            },
           },
         },
       },
@@ -1945,6 +1950,7 @@ export class ExternalService {
             is_seat_booking_enabled: ec0?.is_seat_booking_enabled ?? false,
             registration_start_date: ec0?.registration_start_date ?? null,
             registration_end_date: ec0?.registration_end_date ?? null,
+            chart_id: ec0?.layout?.chart_id ?? null,
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
@@ -2023,5 +2029,15 @@ export class ExternalService {
     });
 
     return screens;
+  }
+
+  async getEventSeatPrice(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
   }
 }
