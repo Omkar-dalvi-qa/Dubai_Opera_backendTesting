@@ -142,16 +142,15 @@ export class ScheduleController {
         return;
       }
 
-      const result = await scheduleService.getSeatPricesForPriceCard(
-        req.user,
-        priceCardId,
-        ticketTypeId,
-        classIds,
-      );
+      // const result = await scheduleService.getSeatPricesForPriceCard(
+      //   req.user,
+      //   priceCardId,
+      //   ticketTypeId,
+      //   classIds,
+      // );
       const rows = await scheduleService.getSeatPriceRowsForPriceCard(
         req.user,
         priceCardId,
-        ticketTypeId,
         classIds,
       );
       // For this endpoint, return a compact payload for the POS client.

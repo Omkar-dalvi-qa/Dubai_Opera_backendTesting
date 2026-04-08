@@ -1,6 +1,12 @@
 import multer from 'multer';
 import path from 'path';
 
+const hasBucketConfig =
+  !!(process.env['BUCKET_NAME'] || '').trim() &&
+  !!(process.env['BUCKET_HOST'] || '').trim() &&
+  !!(process.env['BUCKET_ACCESS_KEY'] || '').trim() &&
+  !!(process.env['BUCKET_SECRET_KEY'] || '').trim();
+
 // Configure multer storage
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -15,6 +21,8 @@ const storage = multer.diskStorage({
   },
 });
 
+const bucketStorage = multer.memoryStorage();
+
 // File filter for images only
 const fileFilter: any = (_req: any, file: any, cb: any) => {
   const allowedMimeTypes = [
@@ -24,6 +32,12 @@ const fileFilter: any = (_req: any, file: any, cb: any) => {
     'image/png',
     'image/gif',
     'image/webp',
+    'video/mp4',
+    'video/webm',
+    'video/ogg',
+    'video/quicktime',
+    'video/x-msvideo',
+    'video/x-matroska',
 
     // 📄 Documents
     'application/pdf',
@@ -69,7 +83,7 @@ const fileFilter: any = (_req: any, file: any, cb: any) => {
 
 // Create multer upload instance
 const upload = multer({
-  storage,
+  storage: hasBucketConfig ? bucketStorage : storage,
   fileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
