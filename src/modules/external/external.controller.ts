@@ -3,6 +3,7 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
 import type {
   ExternalBookPayload,
+  ExternalCreateEventReservationPayload,
   ExternalScheduleDetail,
   ExternalReservePayload,
 } from './external.types';
@@ -401,6 +402,21 @@ export class ExternalController {
       res.success(data, 'Event seat price fetched successfully');
     } catch (error) {
       console.log('getEventSeatPrice error:', error);
+      next(error);
+    }
+  }
+
+  async createEventReservation(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      req.body = req.body as ExternalCreateEventReservationPayload;
+      const data = await externalService.createEventReservation(req);
+      res.success(data, 'Event reservation created successfully');
+    } catch (error) {
+      console.log('createEventReservation error:', error);
       next(error);
     }
   }

@@ -24,6 +24,7 @@ import {
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
+  createEventReservationBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -192,6 +193,14 @@ router.post(
     body: getEventSeatPriceBodySchema,
   }),
   externalController.getEventSeatPrice.bind(externalController),
+);
+
+router.post(
+  '/events/reservation',
+  validateRequest({
+    body: createEventReservationBodySchema,
+  }),
+  externalController.createEventReservation.bind(externalController),
 );
 
 router.get(
