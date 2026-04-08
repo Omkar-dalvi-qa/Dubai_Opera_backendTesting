@@ -1654,6 +1654,19 @@ export class ExternalService {
               capacity: true,
             },
           },
+          base_price_card: {
+            select: {
+              priceCardClasses: {
+                select: {
+                  priceCardTicketTypes: {
+                    select: {
+                      price: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
           category: {
             select: {
               id: true,
@@ -1693,6 +1706,15 @@ export class ExternalService {
         ).values(),
       );
 
+      const ticketPrices =
+        row.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+        ) ?? [];
+      const numericPrices = ticketPrices
+        .map((p: unknown) => Number(p))
+        .filter((n: number) => !Number.isNaN(n));
+      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
       return {
         id: row.id,
         name: row.name,
@@ -1705,6 +1727,7 @@ export class ExternalService {
         start_date: startDate,
         end_date: endDate,
         screens: screens,
+        price,
       };
     });
 
