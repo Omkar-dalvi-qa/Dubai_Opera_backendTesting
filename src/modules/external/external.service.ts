@@ -1777,6 +1777,19 @@ export class ExternalService {
         event_seo_keywords: true,
         event_seo_image_url: true,
         event_seo_image_alt_text: true,
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                priceCardTicketTypes: {
+                  select: {
+                    price: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         eventCastAndCrews: {
           select: {
             id: true,
@@ -1899,6 +1912,15 @@ export class ExternalService {
       },
     });
 
+    const ticketPrices =
+      product.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+        (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+      ) ?? [];
+    const numericPrices = ticketPrices
+      .map((p: unknown) => Number(p))
+      .filter((n: number) => !Number.isNaN(n));
+    const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
     const transformedProduct = {
       id: product.id,
       name: product.name,
@@ -1980,6 +2002,8 @@ export class ExternalService {
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
+      min_price: price,
+
     };
 
     return transformedProduct;
