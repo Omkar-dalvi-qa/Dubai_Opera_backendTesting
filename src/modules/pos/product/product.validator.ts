@@ -19,4 +19,24 @@ export const getAllProductsQuerySchema = Joi.object({
     'string.base': 'Product type must be a string',
     'any.only': 'Product type must be either PRODUCT or COURSE',
   }),
+  /**
+   * Controls whether ticket variants are returned as separate cards or combined.
+   * - separate: keep all tickets (current behavior)
+   * - combined: collapse to one ticket with minimum price
+   *
+   * If omitted, defaults to:
+   * - EVENT products: combined
+   * - other products: separate
+   */
+  tickets_view: Joi.string().valid('separate', 'combined').optional().messages({
+    'string.base': 'tickets_view must be a string',
+    'any.only': 'tickets_view must be either separate or combined',
+  }),
+  /**
+   * Optional override specifically for EVENT products.
+   */
+  event_tickets_view: Joi.string().valid('separate', 'combined').optional().messages({
+    'string.base': 'event_tickets_view must be a string',
+    'any.only': 'event_tickets_view must be either separate or combined',
+  }),
 }).options({ abortEarly: false });

@@ -11,6 +11,10 @@ export class ProductService {
     category_id: number | null = null,
     product_type: 'PRODUCT' | 'COURSE' | null = null,
     user: AuthenticatedRequest['user'],
+    options?: {
+      tickets_view?: 'separate' | 'combined';
+      event_tickets_view?: 'separate' | 'combined';
+    },
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
@@ -71,6 +75,13 @@ export class ProductService {
         business_unit_id: true,
         location_id: true,
         sub_location_id: true,
+        event_thumbnail_url: true,
+        eventGalleries: {
+          where: { is_deleted: false, is_active: true },
+          select: { image_url: true, sort_order: true },
+          orderBy: { sort_order: 'asc' },
+          take: 1,
+        },
         productTimeSlots: {
           select: {
             time_slot_range_id: true,
@@ -308,6 +319,18 @@ export class ProductService {
       tickets: any[];
     }> = [];
 
+    const combineTickets = (tickets: any[]) => {
+      if (!Array.isArray(tickets) || tickets.length <= 1) return tickets;
+      const minTicket = tickets.reduce((min, t) => {
+        const tp = Number(t?.price);
+        const mp = Number(min?.price);
+        if (Number.isNaN(tp)) return min;
+        if (Number.isNaN(mp)) return t;
+        return tp < mp ? t : min;
+      }, tickets[0]);
+      return [minTicket];
+    };
+
     for (const product of products) {
       const {
         id,
@@ -329,7 +352,15 @@ export class ProductService {
         businessUnitCurrencyMap.get(business_unit_id) ??
         null;
 
-      const images = product.images?.map(i => i.imageUrl) ?? [];
+      const pt = String(product.product_type || '').toUpperCase();
+      const images =
+        pt === 'EVENT'
+          ? [
+              product.event_thumbnail_url ||
+                product.eventGalleries?.[0]?.image_url ||
+                null,
+            ].filter((u): u is string => typeof u === 'string' && u.length > 0)
+          : product.images?.map(i => i.imageUrl) ?? [];
       const addons =
         product.product_addon?.map(a => ({
           id: a.addon.id,
@@ -395,6 +426,11 @@ export class ProductService {
         return a.ticket_type.id - b.ticket_type.id;
       });
 
+      const baseView = options?.tickets_view ?? 'separate';
+      const eventView = options?.event_tickets_view ?? 'combined';
+      const effectiveView = pt === 'EVENT' ? eventView : baseView;
+      const finalTickets = effectiveView === 'combined' ? combineTickets(tickets) : tickets;
+
       result.push({
         product_id: id,
         name,
@@ -418,7 +454,7 @@ export class ProductService {
           registration_start: product.registration_start,
           registration_end: product.registration_end,
         },
-        tickets,
+        tickets: finalTickets,
       });
     }
 
