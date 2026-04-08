@@ -384,4 +384,14 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getEventScreens(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventScreens(req);
+      res.success(data, 'Event screens fetched successfully');
+    } catch (error) {
+      console.log('getEventScreens error:', error);
+      next(error);
+    }
+  }
 }
