@@ -16,6 +16,11 @@ export interface UpsertReservationPayload {
   selected_date?: string | Date;
   source?: 'DIRECT' | 'EXTERNAL';
   external_distributor_id?: number;
+  /**
+   * Selected seats array coming from frontend seat layout.
+   * Stored as rows in `event_booked_seat` and used to mark `event_seat` rows as RESERVED.
+   */
+  selected_seats?: any[];
 }
 
 export interface Addon {

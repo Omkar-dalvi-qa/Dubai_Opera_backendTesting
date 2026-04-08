@@ -1,9 +1,10 @@
 import { prisma } from '@/config/prisma';
-import { course_schedule_transaction_status, payment_status, product_type, reservation_status, schedule_Status, schedule_type, TaxType, VenueType } from '@prisma/client';
+import { Prisma, course_schedule_transaction_status, payment_status, product_type, reservation_status, schedule_Status, schedule_type, TaxType, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from "moment";
@@ -1708,6 +1709,177 @@ export class BookingService {
           grand_total,
         },
       });
+
+      /* ------------------------------------------------------------------ */
+      /* EVENT BOOKED SEATS (RESERVATION HOLD)                               */
+      /* ------------------------------------------------------------------ */
+
+      const selectedSeats = Array.isArray((data as any).selected_seats)
+        ? ((data as any).selected_seats as any[])
+        : [];
+
+      if (selectedSeats.length > 0) {
+        // Use the first schedule_id from reservation items as the event/schedule identifier.
+        const scheduleIdFromItems =
+          data.reservation_items?.find((it: any) => Number(it?.schedule_id) > 0)?.schedule_id ?? null;
+
+        const schedule_id = scheduleIdFromItems != null ? Number(scheduleIdFromItems) : null;
+
+        if (schedule_id && Number.isFinite(schedule_id)) {
+          const toStr = (v: unknown) => (v == null ? '' : String(v).trim());
+          const zoneSlug = (input: string) =>
+            input
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '_')
+              .replace(/^_+|_+$/g, '')
+              .slice(0, 64);
+
+          const rowsToInsert = selectedSeats
+            .map((s) => {
+              const rowNumRaw = (s as any)?.sl_row_num ?? (s as any)?.row ?? (s as any)?.seat_row;
+              const colNumRaw = (s as any)?.sl_col_num ?? (s as any)?.col;
+              const rowNum = Number(rowNumRaw);
+              const colNum = Number(colNumRaw);
+
+              const rawLabel = toStr((s as any)?.sl_seat_name ?? (s as any)?.seat_number ?? (s as any)?.label);
+              const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+
+              // Prefer alpha row + numeric seat number when label looks like "A1" / "A-1" / "A 1".
+              const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+              const seat_row = m?.[1]
+                ? String(m[1]).toUpperCase()
+                : toStr(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+              const seat_number = m?.[2]
+                ? String(m[2])
+                : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+
+              if (!seat_row || !seat_number) return null;
+
+              const seat_chart_id = toStr((s as any)?.seat_chart_id ?? (s as any)?.chart_id) || null;
+              const seat_zone =
+                toStr((s as any)?.sl_zone_name ?? (s as any)?.zone_name ?? (s as any)?.seat_zone) ||
+                null;
+              const zone_id =
+                toStr((s as any)?.zone_id ?? (s as any)?.zoneId) || null;
+              const seat_id_raw = (s as any)?.seat_id ?? (s as any)?.seatId ?? null;
+              const seat_id =
+                seat_id_raw != null && Number.isFinite(Number(seat_id_raw)) ? Number(seat_id_raw) : null;
+
+              const seat_class_id_raw =
+                (s as any)?.seat_class_id ??
+                (s as any)?.ticket_class_id ??
+                (s as any)?.ticket_class?.id ??
+                null;
+              const seat_class_id =
+                seat_class_id_raw != null && Number.isFinite(Number(seat_class_id_raw))
+                  ? Number(seat_class_id_raw)
+                  : null;
+
+              return {
+                schedule_id,
+                reservation_id: final_reservation_id,
+                seat_id,
+                seat_chart_id,
+                zone_id,
+                seat_zone,
+                seat_row,
+                seat_number,
+                seat_class_id,
+                // defaults: is_reserved=true, is_booked=false
+              };
+            })
+            .filter(Boolean) as any[];
+
+          if (rowsToInsert.length > 0) {
+            // Validation: same seat in a schedule cannot be reserved twice.
+            const seatIdsToReserve = Array.from(
+              new Set(
+                rowsToInsert
+                  .map((r) => Number((r as any).seat_id))
+                  .filter((n) => Number.isFinite(n) && n > 0),
+              ),
+            ) as number[];
+
+            if (seatIdsToReserve.length > 0) {
+              const existing = await tx.event_booked_seat.findMany({
+                where: {
+                  schedule_id,
+                  seat_id: { in: seatIdsToReserve },
+                  // If any record exists for that seat+schedule and it's still reserved/booked, block.
+                  OR: [{ is_reserved: true }, { is_booked: true }],
+                },
+                select: { seat_id: true },
+              });
+
+              if (existing.length > 0) {
+                throw new AppError(
+                  `One or more selected seats are already reserved for this schedule`,
+                  409,
+                );
+              }
+            }
+
+            const model = (tx as any).event_booked_seat;
+            if (model?.createMany) {
+              await model.createMany({
+                data: rowsToInsert,
+                skipDuplicates: true,
+              });
+            } else {
+              // Fallback for stale Prisma Client: insert via raw SQL with ON CONFLICT DO NOTHING.
+              const now = new Date();
+              const values = rowsToInsert.map((r) =>
+                Prisma.sql`(
+                  ${r.schedule_id},
+                  ${r.reservation_id},
+                  ${r.seat_id},
+                  ${r.seat_chart_id},
+                  ${r.zone_id},
+                  ${r.seat_zone},
+                  ${r.seat_row},
+                  ${r.seat_number},
+                  ${r.seat_class_id},
+                  true,
+                  false,
+                  ${now},
+                  ${now}
+                )`,
+              );
+
+              await (tx as any).$executeRaw(
+                Prisma.sql`
+                  INSERT INTO "event_booked_seat"
+                    ("schedule_id","reservation_id","seat_id","seat_chart_id","zone_id","seat_zone","seat_row","seat_number","seat_class_id","is_reserved","is_booked","created_at","updated_at")
+                  VALUES
+                    ${Prisma.join(values)}
+                  ON CONFLICT
+                    ("schedule_id","seat_chart_id","zone_id","seat_row","seat_number")
+                  DO NOTHING
+                `,
+              );
+            }
+          }
+
+          // Also mark the `event_seat` rows as RESERVED so the seat layout disables seats immediately.
+          // Use `seat_id` (primary key) from the seat API to avoid row/col mismatches.
+          const seatIds = selectedSeats
+            .map((s) => Number((s as any)?.seat_id ?? (s as any)?.seatId))
+            .filter((n) => Number.isFinite(n) && n > 0) as number[];
+
+          if (seatIds.length > 0) {
+            await tx.event_seat.updateMany({
+              where: {
+                id: { in: seatIds },
+                is_deleted: false,
+                // Only reserve seats that are currently available.
+                status: 'AVAILABLE',
+              },
+              data: { status: 'RESERVED' },
+            });
+          }
+        }
+      }
 
       return {
         reservation_id: final_reservation_id,
