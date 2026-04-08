@@ -659,6 +659,7 @@ WHERE s.product_id = ${product_id}
       schedule_id: number;
       event_config_id: number | null;
       occurrence_name: string | null;
+      is_seat_booking_enabled: boolean;
       date: string; // YYYY-MM-DD
       start_time: string; // HH:mm
       end_time: string; // HH:mm
@@ -718,6 +719,7 @@ WHERE s.product_id = ${product_id}
             id: true,
             name: true,
             schedule_id: true,
+            is_seat_booking_enabled: true,
             layout: {
               select: {
                 id: true,
@@ -744,6 +746,7 @@ WHERE s.product_id = ${product_id}
           schedule_id: s.id,
           event_config_id: ec?.id ?? null,
           occurrence_name: ec?.name ?? null,
+          is_seat_booking_enabled: Boolean(ec?.is_seat_booking_enabled),
           date: ymd,
           start_time: start ?? '',
           end_time: end ?? '',
@@ -844,6 +847,109 @@ WHERE s.product_id = ${product_id}
         out[String(r.ticket_class.name).trim().toLowerCase()] = picked;
       }
     }
+    return out;
+  }
+
+  async getSeatPriceRowsForPriceCard(
+    user: AuthenticatedRequest['user'],
+    price_card_id: number,
+    ticket_type_id: number | null,
+    ticket_class_ids: number[],
+  ): Promise<
+    Array<{
+      price: number;
+      seat_class: { id: number; name: string | null };
+      seat_type: { id: number; name: string | null };
+    }>
+  > {
+    // Use same auth + selection rules as map method, but return structured rows.
+    const priceCard = await prisma.price_card.findFirst({
+      where: { id: price_card_id, is_deleted: false },
+      select: { id: true, business_unit_id: true },
+    });
+    if (!priceCard) throw new Error('Price card not found');
+    if (!priceCard.business_unit_id) throw new Error('Price card business unit not set');
+
+    const { business_unit } = user.data_scope;
+    if (!business_unit.includes(priceCard.business_unit_id)) {
+      throw new Error('Business unit was not found');
+    }
+
+    const where: any = { price_card_id };
+    if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0) {
+      where.OR = [
+        { ticket_class_id: { in: ticket_class_ids } },
+        { id: { in: ticket_class_ids } },
+      ];
+    }
+
+    let rows = await prisma.price_card_class.findMany({
+      where,
+      select: {
+        id: true,
+        ticket_class_id: true,
+        ticket_class: { select: { id: true, name: true } },
+        priceCardTicketTypes: {
+          select: {
+            price: true,
+            ticket_type: { select: { id: true, name: true } },
+            ticket_type_id: true,
+          },
+        },
+      },
+    });
+
+    if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0 && rows.length === 0) {
+      rows = await prisma.price_card_class.findMany({
+        where: { price_card_id },
+        select: {
+          id: true,
+          ticket_class_id: true,
+          ticket_class: { select: { id: true, name: true } },
+          priceCardTicketTypes: {
+            select: {
+              price: true,
+              ticket_type: { select: { id: true, name: true } },
+              ticket_type_id: true,
+            },
+          },
+        },
+      });
+    }
+
+    const out: Array<{
+      price: number;
+      seat_class: { id: number; name: string | null };
+      seat_type: { id: number; name: string | null };
+    }> = [];
+
+    for (const r of rows) {
+      const all = Array.isArray(r.priceCardTicketTypes) ? r.priceCardTicketTypes : [];
+      // Always return the FIRST ticket type (deterministic) and use that price.
+      // We intentionally ignore ticket_type_id here per POS contract.
+      const picked =
+        all
+          .slice()
+          .sort((a, b) => Number(a.ticket_type_id) - Number(b.ticket_type_id))
+          .find((x) => Number.isFinite(Number(x.price))) ?? null;
+      if (!picked) continue;
+
+      const price = Number(picked.price);
+      if (!Number.isFinite(price)) continue;
+
+      out.push({
+        price,
+        seat_class: {
+          id: Number(r.ticket_class?.id ?? r.ticket_class_id),
+          name: r.ticket_class?.name ?? null,
+        },
+        seat_type: {
+          id: Number(picked.ticket_type?.id ?? picked.ticket_type_id),
+          name: picked.ticket_type?.name ?? null,
+        },
+      });
+    }
+
     return out;
   }
 

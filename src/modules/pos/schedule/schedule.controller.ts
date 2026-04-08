@@ -99,18 +99,33 @@ export class ScheduleController {
       const body = (req.body ?? {}) as {
         price_card_id?: number;
         ticket_type_id?: number;
-        ticket_class_ids?: number[];
+        ticket_class_id?: number;
+        ticket_class_ids?: number[]; // legacy
       };
 
       const priceCardId = Number(body.price_card_id);
       const ticketTypeIdRaw = body.ticket_type_id;
       const ticketTypeId =
         ticketTypeIdRaw == null ? null : Number(ticketTypeIdRaw);
+      const classId =
+        body.ticket_class_id == null ? null : Number(body.ticket_class_id);
       const classIdsRaw = Array.isArray(body.ticket_class_ids)
         ? body.ticket_class_ids
         : [];
+      const legacyIds = Array.from(
+        new Set(
+          classIdsRaw.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0),
+        ),
+      );
       const classIds = Array.from(
-        new Set(classIdsRaw.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0)),
+        new Set(
+          [
+            ...(Number.isFinite(classId ?? NaN) && (classId as number) > 0
+              ? [classId as number]
+              : []),
+            ...legacyIds,
+          ].filter((n) => Number.isFinite(n) && n > 0),
+        ),
       );
 
       if (!Number.isFinite(priceCardId) || priceCardId <= 0) {
@@ -133,7 +148,16 @@ export class ScheduleController {
         ticketTypeId,
         classIds,
       );
-      res.success({ prices: result }, 'Seat prices fetched successfully');
+      const rows = await scheduleService.getSeatPriceRowsForPriceCard(
+        req.user,
+        priceCardId,
+        ticketTypeId,
+        classIds,
+      );
+      // For this endpoint, return a compact payload for the POS client.
+      // Do not wrap with {success,message,data,...} and do not include the legacy `prices` map.
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      res.status(200).json({ row });
     } catch (error) {
       console.log('getSeatPrices error:', error);
       next(error);
