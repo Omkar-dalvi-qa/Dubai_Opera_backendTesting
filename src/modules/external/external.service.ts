@@ -2001,12 +2001,10 @@ export class ExternalService {
             registration_start_date: ec0?.registration_start_date ?? null,
             registration_end_date: ec0?.registration_end_date ?? null,
             chart_id: ec0?.layout?.chart_id ?? null,
-
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
       min_price: price,
-
     };
 
     return transformedProduct;
@@ -2146,5 +2144,36 @@ export class ExternalService {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
+
+    const data = req.body;
+
+    const reservation_payload = {
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      reservation_items: data.items.map((item: any) => ({
+        product_id: item.product_id,
+        schedule_id: item.schedule_id,
+        ticket_class_id: item.ticket_class_id,
+        ticket_type_id: item.ticket_type_id,
+        quantity: item.quantity,
+        ticket_class: {
+          id: item.ticket_class_id,
+        },
+        ticket_type: {
+          id: item.ticket_type_id,
+        },
+      })),
+      source: 'EXTERNAL',
+      external_distributor_id: req.distributor.id,
+      selected_seats: data.selected_seats,
+    };
+
+    const reservation = await bookingService.upsertReservation(
+      null,
+      reservation_payload as UpsertReservationPayload,
+    );
+
+    return reservation;
   }
 }
