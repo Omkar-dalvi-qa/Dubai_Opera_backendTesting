@@ -1162,6 +1162,49 @@ model event_seat {
   @@index([event_id, row, col])
   @@index([event_id, world_x, world_y])
   @@index([event_id, zone_id])
+
+  eventBookedSeats event_booked_seat[]
+}
+
+/// Seat-level holds/bookings tied to a reservation + schedule (used to disable seats on layout load).
+model event_booked_seat {
+  id Int @id @default(autoincrement())
+
+  schedule_id    Int
+  schedule       schedule    @relation(fields: [schedule_id], references: [id], onDelete: Cascade)
+  reservation_id Int
+  reservation    reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+
+  /// FK to `event_seat.id` (when seat comes from the seat API grid).
+  seat_id Int?
+  seat    event_seat? @relation(fields: [seat_id], references: [id], onDelete: SetNull)
+
+  /// Public screen layout identifier (`screen_layout.chart_id`) when available.
+  seat_chart_id String? @db.VarChar(128)
+
+  zone_id   String? @db.VarChar(128)
+  seat_zone String? @db.VarChar(128)
+
+  /// Row identifier from layout/grid. Stored as string to support alphanumeric rows.
+  seat_row String @db.VarChar(32)
+  /// Seat number/label from layout. Stored as string to support labels like "A-10".
+  seat_number String @db.VarChar(64)
+
+  seat_class_id Int?
+
+  is_booked   Boolean @default(false)
+  is_reserved Boolean @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([schedule_id])
+  @@index([reservation_id])
+  @@index([seat_id])
+  @@index([schedule_id, is_reserved])
+  @@index([seat_chart_id])
+  @@unique([schedule_id, seat_id])
+  @@unique([schedule_id, seat_chart_id, zone_id, seat_row, seat_number])
 }
 
 // =======================================================
@@ -1520,6 +1563,7 @@ model schedule {
   reservationItems        reservation_item[]
   scheduleCapacityRecords schedule_capacity_record[]
   eventConfigs            event_config[]
+  eventBookedSeats        event_booked_seat[]
 }
 
 model schedule_price_override {
@@ -2462,6 +2506,7 @@ model reservation {
   offers_logs           offers_log[]
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
+  eventBookedSeats      event_booked_seat[]
 }
 
 model reservation_item {

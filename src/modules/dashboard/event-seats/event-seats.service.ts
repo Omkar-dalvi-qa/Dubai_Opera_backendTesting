@@ -92,6 +92,7 @@ type ViewportRawRow = {
   status: string;
   category: string;
   seat_label: string | null;
+  zone_id: string | null;
   zone_name: string | null;
   is_round: boolean | null;
   world_x: number | null;
@@ -105,6 +106,7 @@ export type EventSeatViewportRow = {
   col: number;
   status: 'available' | 'booked' | 'reserved';
   category: string;
+  zone_id: string | null;
   zone_name: string | null;
   label: string | null;
   is_round: boolean;
@@ -177,6 +179,7 @@ export class EventSeatsService {
           es.status::text AS status,
           es.category,
           es.seat_label,
+          es.zone_id,
           es.zone_name,
           es.is_round,
           es.world_x,
@@ -211,6 +214,7 @@ export class EventSeatsService {
             es.status::text AS status,
             es.category,
             NULL::text AS seat_label,
+            NULL::text AS zone_id,
             NULL::text AS zone_name,
             false AS is_round,
             NULL::double precision AS world_x,
@@ -236,6 +240,7 @@ export class EventSeatsService {
       col: Number(r.col),
       status: statusDbToApi(r.status),
       category: r.category,
+      zone_id: r.zone_id ?? null,
       zone_name: r.zone_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
@@ -275,6 +280,7 @@ export class EventSeatsService {
           es.status::text AS status,
           es.category,
           es.seat_label,
+          es.zone_id,
           es.zone_name,
           es.is_round,
           es.world_x,
@@ -318,6 +324,7 @@ export class EventSeatsService {
       col: Number(r.col),
       status: statusDbToApi(r.status),
       category: r.category,
+      zone_id: r.zone_id ?? null,
       zone_name: r.zone_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
