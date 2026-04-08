@@ -1852,6 +1852,32 @@ export class ExternalService {
             },
           },
         },
+        price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                ticket_class_id: true,
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    price: true,
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         eventConfigs: {
           select: {
             is_seat_booking_enabled: true,
@@ -2074,7 +2100,9 @@ export class ExternalService {
 
     const scheduleUser = {
       data_scope: {
-        business_unit: allowedBusinessUnitIds.map(id => Number(id)).filter(id => Number.isFinite(id)),
+        business_unit: allowedBusinessUnitIds
+          .map(id => Number(id))
+          .filter(id => Number.isFinite(id)),
       },
     } as any;
 
@@ -2085,5 +2113,11 @@ export class ExternalService {
     );
 
     return rows;
+  }
+
+  async createEventReservation(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
   }
 }
