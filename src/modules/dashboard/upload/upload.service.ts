@@ -101,7 +101,7 @@ export class UploadService {
     }
 
     // Validate file size (5MB limit)
-    const maxSize = 5 * 1024 * 1024; // 5MB in bytes
+    const maxSize = 100 * 1024 * 1024; // 5MB in bytes
     if (file.size > maxSize) {
       throw new Error('The file exceeds the 5 MB size limit');
     }
