@@ -1665,7 +1665,7 @@ model product {
   slug               String
   sku                String
   name               String
-  description        String?
+  description        String? @db.Text
   short_description  String?
   base_price_card_id Int?
   base_price_card    price_card?    @relation(fields: [base_price_card_id], references: [id])
