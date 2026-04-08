@@ -196,11 +196,19 @@ router.post(
 );
 
 router.post(
-  '/events/reservation',
+  '/events/transaction',
   validateRequest({
     body: createEventReservationBodySchema,
   }),
-  externalController.createEventReservation.bind(externalController),
+  externalController.createEventTransaction.bind(externalController),
+);
+
+router.get(
+  '/events/booking/:transaction_id',
+  validateRequest({
+    params: transactionIdParamsSchema,
+  }),
+  externalController.getEventBookingDetails.bind(externalController),
 );
 
 router.get(

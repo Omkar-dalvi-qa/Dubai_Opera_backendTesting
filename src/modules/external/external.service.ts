@@ -2140,9 +2140,34 @@ export class ExternalService {
     return rows;
   }
 
-  async createEventReservation(req: ExternalRequest): Promise<any> {
+  async createEventTransaction(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => Number(s.business_unit_id)))];
+
+    const business_unit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        country:{
+          select:{
+            currency_id:true
+          }
+        }
+      },
+    });
+
+    const currency_id = business_unit?.country?.currency_id;
+
+    if (!currency_id) {
+      throw new Error('Currency not found');
     }
 
     const data = req.body;
@@ -2174,6 +2199,72 @@ export class ExternalService {
       reservation_payload as UpsertReservationPayload,
     );
 
-    return reservation;
+    const reservation_id = reservation.reservation_id;
+
+    const payment_mode_id = await prisma.payment_mode.findFirst({
+      where: {
+        name: 'Cash',
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!payment_mode_id) {
+      throw new Error('Payment mode not found');
+    }
+
+    const terminal_id = await prisma.terminal.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!terminal_id) {
+      throw new Error('Terminal not found');
+    }
+
+    const transaction_payload = {
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      payment_mode_id: payment_mode_id.id,
+      terminal_id: terminal_id.id,
+      payment_notes: 'External reservation',
+    };
+
+    const syntheticUser = {
+      id: 0,
+      name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      token_record: {
+        terminal_id: terminal_id.id,
+        currency_id: currency_id,
+      },
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      reservation_id,
+      transaction_payload,
+    );
+
+    return transaction;
+  }
+
+  async getEventBookingDetails(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const transaction = await bookingService.getBookingDetails(transactionId);
+    return transaction;
   }
 }
