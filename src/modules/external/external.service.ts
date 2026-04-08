@@ -2001,6 +2001,16 @@ export class ExternalService {
             registration_start_date: ec0?.registration_start_date ?? null,
             registration_end_date: ec0?.registration_end_date ?? null,
             chart_id: ec0?.layout?.chart_id ?? null,
+            prices:
+              schedule.price_card?.priceCardClasses?.map((pc: any) => ({
+                class_id: pc?.ticket_class?.id ?? null,
+                class_name: pc?.ticket_class?.name ?? null,
+                types: (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ({
+                  type_id: ptt?.ticket_type?.id ?? null,
+                  type_name: ptt?.ticket_type?.name ?? null,
+                  price: ptt?.price ?? null,
+                })),
+              })) ?? [],
           };
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
