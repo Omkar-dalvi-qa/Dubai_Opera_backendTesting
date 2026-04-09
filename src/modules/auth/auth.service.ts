@@ -73,8 +73,6 @@ export class AuthService {
     }
 
     let terminal_id: number | null = null;
-    
-    // ------- DO NOT REMOVE THIS COMMENTED CODE -------
 
     if (user.is_pos_user) {
       if (!terminal_code) {

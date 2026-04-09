@@ -44,6 +44,9 @@ export const checkUserDataScope = async (userId: number) => {
             select: {
               name: true,
               country_id: true,
+              has_course: true,
+              has_cashcard: true,
+              has_event: true,
             },
           },
           userLocationMaps: {
@@ -84,8 +87,6 @@ export const checkUserDataScope = async (userId: number) => {
     },
   });
 
-  // console.log('user', user);
-
   if (!user) return null;
 
   const business_unit_ids = user.userBusinessUnitMaps?.map(bu => bu.business_unit_id) ?? [];
@@ -109,6 +110,9 @@ export const checkUserDataScope = async (userId: number) => {
     label: string;
     user_type: 'business_unit' | 'location' | 'sub_location';
     country_id: number;
+    has_course: boolean;
+    has_cashcard: boolean;
+    has_event: boolean;
   }[] = [];
 
   for (const bu of user.userBusinessUnitMaps) {
@@ -119,6 +123,9 @@ export const checkUserDataScope = async (userId: number) => {
         label: bu.business_unit.name,
         user_type: 'business_unit',
         country_id: bu.business_unit.country_id ?? user.organization.country_id ?? 0,
+        has_course: bu.business_unit.has_course,
+        has_cashcard: bu.business_unit.has_cashcard,
+        has_event: bu.business_unit.has_event,
       });
       continue;
     }
@@ -131,6 +138,9 @@ export const checkUserDataScope = async (userId: number) => {
           label: bu.business_unit.name,
           user_type: 'location',
           country_id: loc.location.country_id ?? user.organization.country_id ?? 0,
+          has_course: bu.business_unit.has_course,
+          has_cashcard: bu.business_unit.has_cashcard,
+          has_event: bu.business_unit.has_event,
         });
         continue;
       }
@@ -142,6 +152,9 @@ export const checkUserDataScope = async (userId: number) => {
           label: bu.business_unit.name,
           user_type: 'sub_location',
           country_id: loc.location.country_id ?? user.organization.country_id ?? 0,
+          has_course: bu.business_unit.has_course,
+          has_cashcard: bu.business_unit.has_cashcard,
+          has_event: bu.business_unit.has_event,
         });
       }
     }
@@ -234,34 +247,36 @@ export const parseBoolean = (value: any): boolean | undefined => {
 };
 
 export function slugify(input: string): string {
-  if (!input) return "";
+  if (!input) return '';
 
-  return input
-    // Convert to string
-    .toString()
+  return (
+    input
+      // Convert to string
+      .toString()
 
-    // Decode common HTML entities
-    .replace(/&amp;/g, "and")
+      // Decode common HTML entities
+      .replace(/&amp;/g, 'and')
 
-    // Normalize unicode (é → e, ñ → n)
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+      // Normalize unicode (é → e, ñ → n)
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
 
-    // Replace & with 'and'
-    .replace(/&/g, "and")
+      // Replace & with 'and'
+      .replace(/&/g, 'and')
 
-    // Remove invalid characters
-    .replace(/[^\w\s-]/g, "")
+      // Remove invalid characters
+      .replace(/[^\w\s-]/g, '')
 
-    // Replace whitespace with dash
-    .replace(/\s+/g, "-")
+      // Replace whitespace with dash
+      .replace(/\s+/g, '-')
 
-    // Replace multiple dashes with single dash
-    .replace(/--+/g, "-")
+      // Replace multiple dashes with single dash
+      .replace(/--+/g, '-')
 
-    // Trim dashes from start & end
-    .replace(/^-+|-+$/g, "")
+      // Trim dashes from start & end
+      .replace(/^-+|-+$/g, '')
 
-    // Lowercase
-    .toLowerCase();
+      // Lowercase
+      .toLowerCase()
+  );
 }
