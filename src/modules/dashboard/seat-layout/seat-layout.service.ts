@@ -576,13 +576,49 @@ export class SeatLayoutService {
       throw new AppError('screen_id must match this layout’s screen', 400);
     }
 
+    const ensureStandingZoneIds = (
+      raw: unknown,
+    ): PrismaTypes.InputJsonValue => {
+      if (!Array.isArray(raw)) return raw as PrismaTypes.InputJsonValue;
+
+      const zoneIdByStandingSectionId = new Map<string, string>();
+      const getOrCreateZoneId = (standingSectionId: string) => {
+        const key = String(standingSectionId);
+        const existing = zoneIdByStandingSectionId.get(key);
+        if (existing) return existing;
+        const created = crypto.randomUUID();
+        zoneIdByStandingSectionId.set(key, created);
+        return created;
+      };
+
+      return raw.map((seat: any) => {
+        const meta = seat?.sl_meta_data;
+        const metaObj =
+          meta && typeof meta === 'object'
+            ? { ...(meta as Record<string, unknown>) }
+            : {};
+
+        const standingSectionId = metaObj?.['standingSectionId'];
+        if (standingSectionId != null && !metaObj?.['standing_zone_id']) {
+          metaObj['standing_zone_id'] = getOrCreateZoneId(String(standingSectionId));
+        }
+
+        return {
+          ...seat,
+          sl_meta_data: metaObj,
+        };
+      }) as unknown as PrismaTypes.InputJsonValue;
+    };
+
     const layoutPayload: {
       layout_seats: PrismaTypes.InputJsonValue;
       screen_meta_data: PrismaTypes.InputJsonValue;
       sl_row_num_tot: number;
       sl_col_num_tot: number;
     } = {
-      layout_seats: body.screen_layout as PrismaTypes.InputJsonValue,
+      layout_seats: ensureStandingZoneIds(
+        body.screen_layout,
+      ) as PrismaTypes.InputJsonValue,
       screen_meta_data: body.screen_meta_data as PrismaTypes.InputJsonValue,
       sl_row_num_tot: body.sl_row_num_tot,
       sl_col_num_tot: body.sl_col_num_tot,
