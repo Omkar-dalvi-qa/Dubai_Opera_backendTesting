@@ -7,14 +7,14 @@ const bookingController = new BookingController();
 
 const router = Router();
 
-router.get('/reservations', verifyUserToken, bookingController.getAllReservationDetails);
+router.get('/reservations/:selected_tab?', verifyUserToken, bookingController.getAllReservationDetails);
 router.get('/reservation/:reservation_id', verifyUserToken, bookingController.getReservationById);
 router.get('/reservation/:reservation_id/addons', verifyUserToken, bookingController.getAddons);
 router.post('/reservation', verifyUserToken, bookingController.upsertReservation);
 router.post('/reservation/:id/hold', verifyUserToken, bookingController.holdReservation);
 router.delete('/reservation/:id', verifyUserToken, bookingController.cancelReservation);
 
-router.get('/transactions', verifyUserToken, bookingController.getAllTransactionDetails);
+router.get('/transactions/:selected_tab?', verifyUserToken, bookingController.getAllTransactionDetails);
 router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
 router.get('/transaction/:transaction_id', verifyUserToken, bookingController.getBookingDetails);
 // router.delete('/transaction/:transaction_id', verifyUserToken, bookingController.voidTransaction);

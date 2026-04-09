@@ -4228,13 +4228,14 @@ export class BookingService {
   async getAllReservationDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
     const user_id = user.id;
 
-    const { search, status } = query;
+    const { search, status, selected_tab, selectedTab } = query;
+    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
     const allowedStatuses = ['ON_HOLD', 'EXPIRED'] as const;
 
-    const whereClause = {
+    const whereClause: any = {
       user_id: user_id,
       is_deleted: false,
       is_active: true,
@@ -4253,6 +4254,26 @@ export class BookingService {
       whereClause.status = status;
     } else {
       whereClause.status = { in: allowedStatuses };
+    }
+
+    const productTypeByTab: Record<string, product_type[]> = {
+      PRODUCT: [product_type.SINGLE],
+      COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+      EVENT: [product_type.EVENT],
+    };
+    const selectedProductTypes = productTypeByTab[tab];
+    if (selectedProductTypes?.length) {
+      whereClause.reservation_items = {
+        some: {
+          is_deleted: false,
+          is_active: true,
+          product: {
+            product_type: {
+              in: selectedProductTypes,
+            },
+          },
+        },
+      };
     }
 
     const [reservations, total] = await Promise.all([
@@ -4313,13 +4334,14 @@ export class BookingService {
   async getAllTransactionsDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
     const user_id = user.id;
 
-    const { search, status } = query;
+    const { search, status, selected_tab, selectedTab } = query;
+    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
     const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
 
-    const whereClause = {
+    const whereClause: any = {
       user_id: user_id,
       is_deleted: false,
       is_active: true,
@@ -4338,6 +4360,30 @@ export class BookingService {
       whereClause.payment_status = status;
     } else {
       whereClause.payment_status = { in: allowedStatuses };
+    }
+
+    const productTypeByTab: Record<string, product_type[]> = {
+      PRODUCT: [product_type.SINGLE],
+      COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+      EVENT: [product_type.EVENT],
+    };
+    const selectedProductTypes = productTypeByTab[tab];
+    if (selectedProductTypes?.length) {
+      whereClause.reservation = {
+        is: {
+          reservation_items: {
+            some: {
+              is_deleted: false,
+              is_active: true,
+              product: {
+                product_type: {
+                  in: selectedProductTypes,
+                },
+              },
+            },
+          },
+        },
+      };
     }
 
     const [transactions, total] = await Promise.all([
