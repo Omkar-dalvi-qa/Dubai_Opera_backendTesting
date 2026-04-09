@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { prisma } from '../../../config/prisma';
 import {
   CreateTerminalCommandPayload,
@@ -8,6 +9,29 @@ import {
 } from './terminal-commands.types';
 
 export class TerminalCommandsService {
+  private readonly bucketName = (process.env['BUCKET_NAME'] || '').trim();
+  private readonly bucketHost = (process.env['BUCKET_HOST'] || '').trim();
+  private readonly bucketAccessKey = (process.env['BUCKET_ACCESS_KEY'] || '').trim();
+  private readonly bucketSecretKey = (process.env['BUCKET_SECRET_KEY'] || '')
+    .trim()
+    .replace(/^"|"$/g, '');
+  private readonly hasBucketConfig =
+    !!this.bucketName &&
+    !!this.bucketHost &&
+    !!this.bucketAccessKey &&
+    !!this.bucketSecretKey;
+  private readonly bucketClient = this.hasBucketConfig
+    ? new S3Client({
+        region: 'us-east-1',
+        endpoint: this.bucketHost,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: this.bucketAccessKey,
+          secretAccessKey: this.bucketSecretKey,
+        },
+      })
+    : null;
+
   async getById(id: number) {
     const items = await prisma.terminal_commands.findMany({
       where: { terminal_id: id },
@@ -101,6 +125,20 @@ export class TerminalCommandsService {
     if (!pathNormalized.startsWith(allowedPrefix) || pathNormalized.includes('..')) {
       throw new Error('The upload path is invalid');
     }
+    const key = `uploads/${pathNormalized}`;
+
+    if (this.hasBucketConfig && this.bucketClient) {
+      await this.bucketClient.send(
+        new PutObjectCommand({
+          Bucket: this.bucketName,
+          Key: key,
+          Body: buffer,
+          ContentType: 'image/png',
+        }),
+      );
+      return { url: `${this.bucketHost.replace(/\/$/, '')}/${this.bucketName}/${key}` };
+    }
+
     const fullPath = path.join(process.cwd(), 'public', 'uploads', pathNormalized);
     const dir = path.dirname(fullPath);
     if (!fs.existsSync(dir)) {
