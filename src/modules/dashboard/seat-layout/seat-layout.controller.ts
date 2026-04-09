@@ -5,6 +5,18 @@ import type { SaveSeatLayoutBody } from './seat-layout.types';
 const seatLayoutService = new SeatLayoutService();
 
 export class SeatLayoutController {
+  async getSeatLayoutPublic(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const p = req.params as { layout_chart_id?: string; event_config_id?: string };
+      const layoutChartId = String(p.layout_chart_id ?? '').trim();
+      const eventConfigId = Number(p.event_config_id);
+      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listLayoutsByBusinessUnit(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const businessUnitId = Number((req.query as { business_unit_id?: string }).business_unit_id);

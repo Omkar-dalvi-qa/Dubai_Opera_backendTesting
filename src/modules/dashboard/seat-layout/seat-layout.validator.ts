@@ -28,6 +28,28 @@ export const seatLayoutChartIdParamsSchema = Joi.object({
   }),
 });
 
+export const getSeatLayoutPublicQuerySchema = Joi.object({
+  layout_chart_id: Joi.string().trim().min(8).max(80).required().messages({
+    'string.base': 'layout_chart_id must be a string',
+    'any.required': 'layout_chart_id is required',
+  }),
+  event_config_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'event_config_id must be a number',
+    'any.required': 'event_config_id is required',
+  }),
+}).options({ abortEarly: false });
+
+export const getSeatLayoutPublicParamsSchema = Joi.object({
+  layout_chart_id: Joi.string().trim().min(8).max(80).required().messages({
+    'string.base': 'layout_chart_id must be a string',
+    'any.required': 'layout_chart_id is required',
+  }),
+  event_config_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'event_config_id must be a number',
+    'any.required': 'event_config_id is required',
+  }),
+}).options({ abortEarly: false });
+
 export const saveSeatLayoutBodySchema = Joi.object({
   screen_id: Joi.number().integer().positive().required(),
   screen_layout: Joi.alternatives().try(Joi.array(), Joi.object()).required(),

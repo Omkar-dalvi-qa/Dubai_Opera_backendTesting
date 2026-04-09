@@ -81,6 +81,194 @@ function editorPayloadFromLayout(
 }
 
 export class SeatLayoutService {
+  /**
+   * Public (no auth): Return a seat-layout payload for a given layout chart id and event occurrence (event_config).
+   * Response is shaped like the legacy POS layout payload (see editor sample JSON).
+   *
+   * - `layout_chart_id` resolves to a `screen_layout` row via `chart_id`
+   * - `event_config_id` is used to pick the `price_card_id` for seat pricing
+   * - `seat_price` is the FIRST/MIN price from the price card for that ticket class
+   */
+  async getSeatLayoutPublic(
+    layoutChartId: string,
+    eventConfigId: number,
+  ): Promise<{
+    screen_layout: any[];
+    screenDetails: any[];
+    screen_seat_type: any[];
+    screen_id: string;
+  }> {
+    const chartId = String(layoutChartId ?? '').trim();
+    if (!chartId) {
+      throw new AppError('layout_chart_id is required', 400);
+    }
+    if (!Number.isFinite(eventConfigId) || eventConfigId <= 0) {
+      throw new AppError('event_config_id is required', 400);
+    }
+
+    // Resolve chart -> layout_id (raw SQL to avoid Prisma client drift)
+    const rows = await prisma.$queryRaw<
+      { id: number; screen_id: number }[]
+    >(Prisma.sql`
+      SELECT sl.id, sl.screen_id
+      FROM screen_layout sl
+      WHERE sl.is_deleted = false
+        AND sl.chart_id = ${chartId}
+      LIMIT 1
+    `);
+    const layoutId = rows?.[0]?.id ?? null;
+    if (!layoutId) {
+      throw new AppError('Layout not found for layout_chart_id', 404);
+    }
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { id: true, screen_id: true, layout_seats: true, screen_meta_data: true },
+    });
+
+    const eventConfig = await prisma.event_config.findFirst({
+      where: { id: eventConfigId, is_deleted: false },
+      select: { id: true, price_card_id: true },
+    });
+
+    if (!layout) {
+      throw new AppError('Seat layout not found', 404);
+    }
+
+    if (!eventConfig) {
+      throw new AppError('Event config not found', 404);
+    }
+
+    const priceCardId = Number(eventConfig.price_card_id);
+    if (!Number.isFinite(priceCardId) || priceCardId <= 0) {
+      throw new AppError('Price card not found for event config', 404);
+    }
+
+    const screenId = Number((layout as any).screen_id);
+    const screen = await prisma.screen.findFirst({
+      where: { id: screenId, is_deleted: false },
+      select: { id: true, name: true },
+    });
+
+    const rawSeats = Array.isArray(layout.layout_seats) ? layout.layout_seats : [];
+
+    // Collect ticket class ids from seats
+    const seatTypeIds = Array.from(
+      new Set(
+        rawSeats
+          .map((s: any) => Number(s?.screen_seat_type_id))
+          .filter((n: any) => Number.isFinite(n) && n > 0),
+      ),
+    );
+
+    const [ticketClasses, priceCard] = await Promise.all([
+      seatTypeIds.length
+        ? prisma.ticket_class.findMany({
+            where: { id: { in: seatTypeIds }, is_deleted: false, is_active: true },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      priceCardId > 0
+        ? prisma.price_card.findFirst({
+            where: { id: priceCardId, is_deleted: false, is_active: true },
+            select: {
+              priceCardClasses: {
+                select: {
+                  ticket_class_id: true,
+                  priceCardTicketTypes: {
+                    select: { price: true },
+                    orderBy: [{ price: 'asc' }],
+                    take: 1,
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const ticketClassNameById = new Map<number, string>();
+    for (const tc of ticketClasses) {
+      if (tc?.id != null && tc?.name) ticketClassNameById.set(tc.id, tc.name);
+    }
+
+    const minPriceByClassId = new Map<number, number>();
+    const pcc = (priceCard as any)?.priceCardClasses ?? [];
+    for (const cls of pcc) {
+      const classId = Number(cls?.ticket_class_id);
+      const price = Number(cls?.priceCardTicketTypes?.[0]?.price ?? 0);
+      if (Number.isFinite(classId) && classId > 0 && Number.isFinite(price)) {
+        minPriceByClassId.set(classId, price);
+      }
+    }
+
+    const parseScreenMeta = (meta: any) => {
+      if (meta == null) return {};
+      if (typeof meta === 'string') {
+        const t = meta.trim();
+        if (!t) return {};
+        try {
+          const parsed = JSON.parse(t);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+          return {};
+        }
+      }
+      if (typeof meta === 'object') return meta;
+      return {};
+    };
+
+    const normalizeMeta = (meta: any) => {
+      if (meta == null) return {};
+      if (typeof meta === 'string') {
+        try {
+          const parsed = JSON.parse(meta);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+          return {};
+        }
+      }
+      if (typeof meta === 'object') return meta;
+      return {};
+    };
+
+    const screen_layout = rawSeats.map((seat: any) => {
+      const screenSeatTypeId = Number(seat?.screen_seat_type_id);
+      const sstSeatType = ticketClassNameById.get(screenSeatTypeId) ?? seat?.sst_seat_type ?? null;
+      const seatPrice =
+        Number.isFinite(screenSeatTypeId) && screenSeatTypeId > 0
+          ? (minPriceByClassId.get(screenSeatTypeId) ?? 0)
+          : 0;
+
+      return {
+        ...seat,
+        sst_seat_type: sstSeatType,
+        seat_price: seatPrice,
+        sl_meta_data: normalizeMeta(seat?.sl_meta_data),
+      };
+    });
+
+    const screen_seat_type = seatTypeIds.map((id) => ({
+      sst_id: id,
+      screen_id: screenId,
+      sst_seat_type: ticketClassNameById.get(id) ?? null,
+      sst_seat_color_code: null,
+      is_open_seating_area: 'N',
+      seat_price: minPriceByClassId.get(id) ?? 0,
+    }));
+
+    const screenDetails = [
+      {
+        screen_id: screenId,
+        screen_name: screen?.name ?? null,
+        screen_meta_data: parseScreenMeta((layout as any).screen_meta_data),
+        screen_layout_id: layoutId,
+      },
+    ];
+
+    return { screen_layout, screenDetails, screen_seat_type, screen_id: String(screenId) };
+  }
+
   async listLayoutsByBusinessUnit(businessUnitId: number) {
     const layouts = await prisma.screen_layout.findMany({
       where: {

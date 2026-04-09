@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { validateRequest } from '@/middleware/validateRequest';
+import { getSeatLayoutPublicParamsSchema } from '@/modules/dashboard/seat-layout/seat-layout.validator';
 import {
   getCoursesQuerySchema as externalGetCoursesQuerySchema,
   courseIdParamsSchema as externalCourseIdParamsSchema,
@@ -30,6 +31,13 @@ import {
 const externalController = new ExternalController();
 
 const router = Router();
+
+// Seat Layout Routes
+router.get(
+  '/seat-layout/get-seat-layout/:layout_chart_id/:event_config_id',
+  validateRequest({ params: getSeatLayoutPublicParamsSchema }),
+  (externalController as any).getSeatLayoutPublic.bind(externalController),
+);
 
 // All external API routes require external access key authentication
 router.use(verifyExternalAccessKey);
@@ -124,7 +132,6 @@ router.get(
   externalController.getAddonsByProductId.bind(externalController),
 );
 
-
 // Course Routes
 router.get(
   '/courses',
@@ -157,7 +164,6 @@ router.get(
   }),
   externalController.getTimeSlots.bind(externalController),
 );
-
 
 //----------------------------------
 // Event Routes
@@ -218,6 +224,5 @@ router.get(
   }),
   externalController.getEventBySlug.bind(externalController),
 );
-
 
 export default router;
