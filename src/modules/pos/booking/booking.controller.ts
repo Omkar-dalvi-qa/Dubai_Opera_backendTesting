@@ -115,13 +115,34 @@ export class BookingController {
     }
   }
 
+  async refundTransaction(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const transaction = await bookingService.refundTransaction(
+        Number(transaction_id),
+        req.user,
+      );
+      res.success(transaction, 'Transaction refunded successfully');
+    } catch (error) {
+      console.log('refundTransaction error:', error);
+      next(error);
+    }
+  }
+
   async getAllTransactionDetails(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      const query = req.query;
+      const query = {
+        ...req.query,
+        selected_tab: req.params['selected_tab'] ?? req.query['selected_tab'],
+      };
       const transaction = await bookingService.getAllTransactionsDetails(req.user, query);
       res.success(transaction, 'Transaction details fetched successfully');
     } catch (error) {
@@ -136,7 +157,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const query = req.query;
+      const query = {
+        ...req.query,
+        selected_tab: req.params['selected_tab'] ?? req.query['selected_tab'],
+      };
       const reservation = await bookingService.getAllReservationDetails(req.user, query);
       res.success(reservation, 'Reservation details fetched successfully');
     } catch (error) {
