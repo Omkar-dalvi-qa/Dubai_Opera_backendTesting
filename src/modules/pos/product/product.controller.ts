@@ -21,7 +21,7 @@ export class ProductController {
         token_record.sub_location_id,
         dateToSend,
         category_id ? Number(category_id) : null,
-        product_type ? (product_type as 'PRODUCT' | 'COURSE') : null,
+        product_type ? (product_type as 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD') : null,
         user,
         {
           tickets_view: tickets_view as any,

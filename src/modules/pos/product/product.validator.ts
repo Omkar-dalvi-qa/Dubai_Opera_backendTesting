@@ -15,9 +15,9 @@ export const getAllProductsQuerySchema = Joi.object({
     'number.integer': 'Category ID must be an integer',
     'number.positive': 'Category ID must be a positive number',
   }),
-  product_type: Joi.string().valid('PRODUCT', 'COURSE').optional().messages({
+  product_type: Joi.string().valid('PRODUCT', 'COURSE', 'EVENT', 'CASH_CARD').optional().messages({
     'string.base': 'Product type must be a string',
-    'any.only': 'Product type must be either PRODUCT or COURSE',
+    'any.only': 'Product type must be one of PRODUCT, COURSE, EVENT, CASH_CARD',
   }),
   /**
    * Controls whether ticket variants are returned as separate cards or combined.

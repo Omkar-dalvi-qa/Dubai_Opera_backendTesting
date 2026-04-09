@@ -9,7 +9,7 @@ export class ProductService {
     sub_location_id: number | null,
     date: Date,
     category_id: number | null = null,
-    product_type: 'PRODUCT' | 'COURSE' | null = null,
+    product_type: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | null = null,
     user: AuthenticatedRequest['user'],
     options?: {
       tickets_view?: 'separate' | 'combined';
@@ -43,7 +43,7 @@ export class ProductService {
       WHERE
         p.is_deleted = false
         AND (
-          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+          p.product_type IN ('COURSE', 'PRIVATE_SESSION', 'EVENT')
           OR (s.id IS NOT NULL AND s.date >= ${formattedDate}::date)
         )
     `;
@@ -61,10 +61,13 @@ export class ProductService {
           category_id: category_id,
         }),
         ...(product_type === 'PRODUCT' && {
-          product_type: { in: ['SINGLE', 'BUNDLE'] },
+          product_type: { in: ['SINGLE'] },
         }),
         ...(product_type === 'COURSE' && {
           product_type: { in: ['COURSE', 'PRIVATE_SESSION'] },
+        }),
+        ...(product_type === 'EVENT' && {
+          product_type: 'EVENT',
         }),
       },
       select: {
