@@ -79,136 +79,136 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
   };
 
   const timeSlotRanges = [
-    {
-      start_time: createTimeSlotDate(11, 45, 0, 0), // 11:45 AM
-      end_time: createTimeSlotDate(12, 30, 0, 0), // 12:30 PM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
-      end_time: createTimeSlotDate(10, 45, 0, 0), // 10:45 AM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(15, 0, 0, 0), // 3:00 PM
-      end_time: createTimeSlotDate(16, 0, 0, 0), // 4:00 PM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(13, 0, 0, 0), // 1:00 PM
-      end_time: createTimeSlotDate(14, 0, 0, 0), // 2:00 PM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(11, 0, 0, 0), // 11:00 AM
-      end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
-      end_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
-      distribution: [
-        {
-          business_unit: 'Dubai Ice Rink',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
-      end_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
-      distribution: [
-        {
-          business_unit: 'SkyViews Attraction',
-          location: null,
-          sub_location: null,
-        },
-        {
-          business_unit: 'At The Top',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
-      end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
-      distribution: [
-        {
-          business_unit: 'SkyViews Attraction',
-          location: null,
-          sub_location: null,
-        },
-        {
-          business_unit: 'At The Top',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
-      end_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
-      distribution: [
-        {
-          business_unit: 'SkyViews Attraction',
-          location: null,
-          sub_location: null,
-        },
-        {
-          business_unit: 'At The Top',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
-    {
-      start_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
-      end_time: createTimeSlotDate(23, 59, 59, 999), // 11:59 PM
-      distribution: [
-        {
-          business_unit: 'SkyViews Attraction',
-          location: null,
-          sub_location: null,
-        },
-        {
-          business_unit: 'At The Top',
-          location: null,
-          sub_location: null,
-        },
-      ],
-    },
+    // {
+    //   start_time: createTimeSlotDate(11, 45, 0, 0), // 11:45 AM
+    //   end_time: createTimeSlotDate(12, 30, 0, 0), // 12:30 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
+    //   end_time: createTimeSlotDate(10, 45, 0, 0), // 10:45 AM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(15, 0, 0, 0), // 3:00 PM
+    //   end_time: createTimeSlotDate(16, 0, 0, 0), // 4:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(13, 0, 0, 0), // 1:00 PM
+    //   end_time: createTimeSlotDate(14, 0, 0, 0), // 2:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(11, 0, 0, 0), // 11:00 AM
+    //   end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
+    //   end_time: createTimeSlotDate(10, 0, 0, 0), // 10:00 AM
+    //   distribution: [
+    //     {
+    //       business_unit: 'Dubai Ice Rink',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
+    //   end_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'SkyViews Attraction',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //     {
+    //       business_unit: 'At The Top',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(9, 0, 0, 0), // 9:00 AM
+    //   end_time: createTimeSlotDate(12, 0, 0, 0), // 12:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'SkyViews Attraction',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //     {
+    //       business_unit: 'At The Top',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(17, 0, 0, 0), // 5:00 PM
+    //   end_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'SkyViews Attraction',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //     {
+    //       business_unit: 'At The Top',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
+    // {
+    //   start_time: createTimeSlotDate(21, 0, 0, 0), // 9:00 PM
+    //   end_time: createTimeSlotDate(23, 59, 59, 999), // 11:59 PM
+    //   distribution: [
+    //     {
+    //       business_unit: 'SkyViews Attraction',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //     {
+    //       business_unit: 'At The Top',
+    //       location: null,
+    //       sub_location: null,
+    //     },
+    //   ],
+    // },
     {
       start_time: createTimeSlotDate(14, 0, 0, 0),
       end_time: createTimeSlotDate(17, 0, 0, 0),
@@ -218,6 +218,12 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
           location: null,
           sub_location: null,
         },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(19, 0, 0, 0),
+      end_time: createTimeSlotDate(22, 0, 0, 0),
+      distribution: [
         {
           business_unit: 'Dubai Opera',
           location: null,
@@ -226,8 +232,19 @@ export async function seedTimeSlots(organization_id: number): Promise<void> {
       ],
     },
     {
-      start_time: createTimeSlotDate(19, 0, 0, 0),
-      end_time: createTimeSlotDate(22, 30, 0, 0),
+      start_time: createTimeSlotDate(11, 0, 0, 0),
+      end_time: createTimeSlotDate(14, 0, 0, 0),
+      distribution: [
+        {
+          business_unit: 'Dubai Opera',
+          location: null,
+          sub_location: null,
+        },
+      ],
+    },
+    {
+      start_time: createTimeSlotDate(17, 0, 0, 0),
+      end_time: createTimeSlotDate(19, 0, 0, 0),
       distribution: [
         {
           business_unit: 'Dubai Opera',
