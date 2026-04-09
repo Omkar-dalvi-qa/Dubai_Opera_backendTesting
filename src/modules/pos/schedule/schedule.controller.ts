@@ -66,23 +66,23 @@ export class ScheduleController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { product_id, date_from, date_to } = req.query;
+      const { product_id } = req.query;
 
       const productId = Number(product_id);
-      const from = String(date_from ?? '');
-      const to = String(date_to ?? '');
+      // const from = String(date_from ?? '');
+      // const to = String(date_to ?? '');
 
       if (!Number.isFinite(productId)) {
         throw new Error('Invalid query params: product_id');
       }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-        throw new Error('Invalid query params: date_from, date_to (expected YYYY-MM-DD)');
-      }
-      if (from > to) {
-        throw new Error('date_from must be before or equal to date_to');
-      }
+      // if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      //   throw new Error('Invalid query params: date_from, date_to (expected YYYY-MM-DD)');
+      // }
+      // if (from > to) {
+      //   throw new Error('date_from must be before or equal to date_to');
+      // }
 
-      const result = await scheduleService.getEventOccurrences(req.user, productId, from, to);
+      const result = await scheduleService.getEventOccurrences(req.user, productId);
       res.success(result, 'Event occurrences fetched successfully');
     } catch (error) {
       console.log('getEventOccurrences error:', error);
