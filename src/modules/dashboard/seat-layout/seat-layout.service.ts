@@ -178,19 +178,30 @@ export class SeatLayoutService {
 
     // Overlay reserved/blocked seats for this event config (schedule/occurrence).
     // We use `event_booked_seat` holds created during add-to-cart to disable seats in the seat map.
-    const booked = await prisma.event_booked_seat.findMany({
-      where: {
-        schedule_id: eventConfigId,
-        OR: [{ is_reserved: true }, { is_booked: true }],
-      },
-      select: {
-        seat_id: true,
-        seat_chart_id: true,
-        zone_id: true,
-        seat_row: true,
-        seat_number: true,
-      },
-    });
+    // IMPORTANT: `eventConfigId` is `event_config.id` (not `schedule.id`).
+    // Holds/bookings are stored against `event_booked_seat.schedule_id`, so resolve schedule_id first.
+    const scheduleIdForEventConfig =
+      (await prisma.event_config.findFirst({
+        where: { id: eventConfigId, is_deleted: false },
+        select: { schedule_id: true },
+      }))?.schedule_id ?? null;
+
+    const booked =
+      scheduleIdForEventConfig && Number.isFinite(Number(scheduleIdForEventConfig))
+        ? await prisma.event_booked_seat.findMany({
+            where: {
+              schedule_id: Number(scheduleIdForEventConfig),
+              OR: [{ is_reserved: true }, { is_booked: true }],
+            },
+            select: {
+              seat_id: true,
+              seat_chart_id: true,
+              zone_id: true,
+              seat_row: true,
+              seat_number: true,
+            },
+          })
+        : [];
 
     const reservedSeatIds = new Set<number>(
       booked
