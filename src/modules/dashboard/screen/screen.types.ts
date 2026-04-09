@@ -3,7 +3,7 @@ export interface ScreenPayload {
   code?: string | null;
   description?: string | null;
   business_unit_id: number;
-  location_id: number;
+  location_id?: number | null;
   sub_location_id?: number | null;
   sort_order?: number;
   is_active?: boolean;

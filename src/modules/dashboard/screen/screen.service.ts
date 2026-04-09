@@ -16,9 +16,15 @@ const screenDetailInclude = screenListInclude;
 
 async function assertScreenHierarchy(
   business_unit_id: number,
-  location_id: number,
+  location_id: number | null | undefined,
   sub_location_id: number | null | undefined,
 ): Promise<void> {
+  if (location_id == null) {
+    if (sub_location_id != null) {
+      throw new Error('Sub-location requires a location');
+    }
+    return;
+  }
   const location = await prisma.location.findFirst({
     where: { id: location_id, is_deleted: false },
   });
@@ -210,7 +216,10 @@ export class ScreenService {
       is_active = true,
     } = payload;
 
-    await assertScreenHierarchy(business_unit_id, location_id, sub_location_id ?? null);
+    const locId = location_id ?? null;
+    const subId = sub_location_id != null ? sub_location_id : null;
+
+    await assertScreenHierarchy(business_unit_id, locId, subId);
 
     const bu = await prisma.business_unit.findFirst({
       where: { id: business_unit_id, is_deleted: false },
@@ -225,8 +234,8 @@ export class ScreenService {
         code: code ?? null,
         description: description ?? null,
         business_unit_id,
-        location_id,
-        sub_location_id: sub_location_id ?? null,
+        location_id: locId,
+        sub_location_id: locId != null ? subId : null,
         sort_order,
         is_active,
         is_deleted: false,
@@ -243,8 +252,10 @@ export class ScreenService {
       throw new Error('Screen was not found');
     }
 
-    const business_unit_id = payload.business_unit_id ?? existing.business_unit_id;
-    const location_id = payload.location_id ?? existing.location_id;
+    const business_unit_id =
+      payload.business_unit_id !== undefined ? payload.business_unit_id : existing.business_unit_id;
+    const location_id =
+      payload.location_id !== undefined ? payload.location_id : existing.location_id;
     const sub_location_id =
       payload.sub_location_id !== undefined ? payload.sub_location_id : existing.sub_location_id;
 
@@ -253,7 +264,10 @@ export class ScreenService {
       payload.location_id !== undefined ||
       payload.sub_location_id !== undefined
     ) {
-      await assertScreenHierarchy(business_unit_id, location_id, sub_location_id);
+      const effectiveLocationId = location_id ?? null;
+      const effectiveSubId =
+        effectiveLocationId == null ? null : sub_location_id ?? null;
+      await assertScreenHierarchy(business_unit_id, effectiveLocationId, effectiveSubId);
     }
 
     if (payload.business_unit_id !== undefined && payload.business_unit_id !== existing.business_unit_id) {
@@ -278,8 +292,18 @@ export class ScreenService {
     if (payload.code !== undefined) data['code'] = payload.code;
     if (payload.description !== undefined) data['description'] = payload.description;
     if (payload.business_unit_id !== undefined) data['business_unit_id'] = payload.business_unit_id;
-    if (payload.location_id !== undefined) data['location_id'] = payload.location_id;
-    if (payload.sub_location_id !== undefined) data['sub_location_id'] = payload.sub_location_id;
+    if (payload.location_id !== undefined) {
+      data['location_id'] = payload.location_id;
+      if (payload.location_id === null) {
+        data['sub_location_id'] = null;
+      }
+    }
+    if (
+      payload.sub_location_id !== undefined &&
+      !(payload.location_id !== undefined && payload.location_id === null)
+    ) {
+      data['sub_location_id'] = payload.sub_location_id;
+    }
     if (payload.sort_order !== undefined) data['sort_order'] = payload.sort_order;
     if (payload.is_active !== undefined) data['is_active'] = payload.is_active;
     if (payload.active_screen_layout_id !== undefined) {

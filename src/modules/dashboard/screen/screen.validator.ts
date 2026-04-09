@@ -72,9 +72,8 @@ export const createScreenBodySchema = Joi.object({
     'number.base': 'Business unit ID must be a number',
     'any.required': 'Business unit ID is required',
   }),
-  location_id: Joi.number().integer().positive().required().messages({
+  location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Location ID must be a number',
-    'any.required': 'Location ID is required',
   }),
   sub_location_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Sub-location ID must be a number',
@@ -95,7 +94,7 @@ export const updateScreenBodySchema = Joi.object({
   code: Joi.string().max(64).allow('', null).optional(),
   description: Joi.string().allow('', null).optional(),
   business_unit_id: Joi.number().integer().positive().optional(),
-  location_id: Joi.number().integer().positive().optional(),
+  location_id: Joi.number().integer().positive().allow(null).optional(),
   sub_location_id: Joi.number().integer().positive().allow(null).optional(),
   sort_order: Joi.number().integer().min(0).optional(),
   is_active: Joi.boolean().optional(),

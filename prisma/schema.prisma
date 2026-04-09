@@ -1063,8 +1063,8 @@ model screen {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  location_id Int
-  location    location @relation(fields: [location_id], references: [id])
+  location_id Int?
+  location    location? @relation(fields: [location_id], references: [id])
 
   sub_location_id Int?
   sub_location    sub_location? @relation(fields: [sub_location_id], references: [id])
