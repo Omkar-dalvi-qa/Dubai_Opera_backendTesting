@@ -81,6 +81,30 @@ function editorPayloadFromLayout(
 }
 
 export class SeatLayoutService {
+  private fallbackSeatTypeColor(seatTypeId: number): string {
+    // Keep in sync with editor fallback palette (see seat-layout editor).
+    const colors = [
+      '#4A90E2', // Blue
+      '#7ED321', // Green
+      '#F5A623', // Orange
+      '#E94B3C', // Red
+      '#9013FE', // Purple
+      '#50E3C2', // Teal
+      '#B8E986', // Light green
+      '#F8E71C', // Yellow
+      '#F0932B', // Orange
+      '#EB4D4B', // Red
+      '#6C5CE7', // Purple
+      '#A29BFE', // Light purple
+      '#FD79A8', // Pink
+      '#00B894', // Dark teal
+      '#00CEC9', // Cyan
+    ];
+    const n = Number(seatTypeId);
+    const idx = Number.isFinite(n) ? Math.abs(n) % colors.length : 0;
+    return colors[idx] ?? '#CCCCCC';
+  }
+
   /**
    * Public (no auth): Return a seat-layout payload for a given layout chart id and event occurrence (event_config).
    * Response is shaped like the legacy POS layout payload (see editor sample JSON).
@@ -248,14 +272,19 @@ export class SeatLayoutService {
       };
     });
 
-    const screen_seat_type = seatTypeIds.map((id) => ({
-      sst_id: id,
-      screen_id: screenId,
-      sst_seat_type: ticketClassNameById.get(id) ?? null,
-      sst_seat_color_code: null,
-      is_open_seating_area: 'N',
-      seat_price: minPriceByClassId.get(id) ?? 0,
-    }));
+    const screen_seat_type = seatTypeIds
+      .slice()
+      .sort((a, b) => a - b)
+      .map((id, idx) => ({
+        sst_id: id,
+        sst_seat_type: ticketClassNameById.get(id) ?? null,
+        // Keys requested by client sample payload
+        sstg_id: 5, // Not available in current mapping; keeping a stable default
+        sst_seat_color_code: this.fallbackSeatTypeColor(id),
+        sst_order: idx + 1,
+        sst_is_active: 'Y',
+        seat_price: minPriceByClassId.get(id) ?? 0,
+      }));
 
     const screenDetails = [
       {
