@@ -1185,6 +1185,10 @@ model event_booked_seat {
   zone_id   String? @db.VarChar(128)
   seat_zone String? @db.VarChar(128)
 
+  /// Optional entry gate info coming from editor metadata (`sl_meta_data.entry_gate_*`).
+  gate_zone_id String? @db.VarChar(64)
+  gate_name    String? @db.VarChar(128)
+
   /// Row identifier from layout/grid. Stored as string to support alphanumeric rows.
   seat_row String @db.VarChar(32)
   /// Seat number/label from layout. Stored as string to support labels like "A-10".

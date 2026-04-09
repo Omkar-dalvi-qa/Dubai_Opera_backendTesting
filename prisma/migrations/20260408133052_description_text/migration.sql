@@ -1,2 +1,3 @@
 -- RenameIndex
-ALTER INDEX "event_booked_seat_schedule_id_seat_chart_id_zone_id_seat_row_se" RENAME TO "event_booked_seat_schedule_id_seat_chart_id_zone_id_seat_ro_key";
+ALTER INDEX IF EXISTS "event_booked_seat_schedule_id_seat_chart_id_zone_id_seat_row_se"
+RENAME TO "event_booked_seat_schedule_id_seat_chart_id_zone_id_seat_ro_key";

@@ -1762,6 +1762,16 @@ export class BookingService {
                 null;
               const zone_id =
                 toStr((s as any)?.zone_id ?? (s as any)?.zoneId) || null;
+              const gate_zone_id =
+                toStr((s as any)?.gate_zone_id ??
+                  (s as any)?.entry_gate_zone_id ??
+                  (s as any)?.sl_meta_data?.entry_gate_zone_id ??
+                  (s as any)?.sl_meta_data?.gate_zone_id) || null;
+              const gate_name =
+                toStr((s as any)?.gate_name ??
+                  (s as any)?.entry_gate_name ??
+                  (s as any)?.sl_meta_data?.entry_gate_name ??
+                  (s as any)?.sl_meta_data?.gate_name) || null;
               const seat_id_raw = (s as any)?.seat_id ?? (s as any)?.seatId ?? null;
               const seat_id =
                 seat_id_raw != null && Number.isFinite(Number(seat_id_raw)) ? Number(seat_id_raw) : null;
@@ -1783,6 +1793,8 @@ export class BookingService {
                 seat_chart_id,
                 zone_id,
                 seat_zone,
+                gate_zone_id,
+                gate_name,
                 seat_row,
                 seat_number,
                 seat_class_id,
@@ -1837,6 +1849,8 @@ export class BookingService {
                   ${r.seat_chart_id},
                   ${r.zone_id},
                   ${r.seat_zone},
+                  ${r.gate_zone_id},
+                  ${r.gate_name},
                   ${r.seat_row},
                   ${r.seat_number},
                   ${r.seat_class_id},
@@ -1850,7 +1864,7 @@ export class BookingService {
               await (tx as any).$executeRaw(
                 Prisma.sql`
                   INSERT INTO "event_booked_seat"
-                    ("schedule_id","reservation_id","seat_id","seat_chart_id","zone_id","seat_zone","seat_row","seat_number","seat_class_id","is_reserved","is_booked","created_at","updated_at")
+                    ("schedule_id","reservation_id","seat_id","seat_chart_id","zone_id","seat_zone","gate_zone_id","gate_name","seat_row","seat_number","seat_class_id","is_reserved","is_booked","created_at","updated_at")
                   VALUES
                     ${Prisma.join(values)}
                   ON CONFLICT
