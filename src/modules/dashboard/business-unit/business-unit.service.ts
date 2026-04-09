@@ -112,6 +112,9 @@ export class BusinessUnitService {
             select: {
               id: true,
               name: true,
+              has_course: true,
+              has_cashcard: true,
+              has_event: true,
             },
           })
         : prisma.business_unit.findMany({
