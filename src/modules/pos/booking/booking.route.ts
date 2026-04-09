@@ -19,5 +19,6 @@ router.post('/transaction/:reservation_id', verifyUserToken, bookingController.c
 router.get('/transaction/:transaction_id', verifyUserToken, bookingController.getBookingDetails);
 // router.delete('/transaction/:transaction_id', verifyUserToken, bookingController.voidTransaction);
 router.post('/transaction/:transaction_id/void', verifyUserToken, bookingController.voidTransaction);
+router.post('/transaction/:transaction_id/refund', verifyUserToken, bookingController.refundTransaction);
 
 export default router;
