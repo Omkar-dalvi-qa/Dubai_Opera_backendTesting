@@ -4053,11 +4053,13 @@ export class BookingService {
         },
         reservation: {
           select: {
+            id: true,
             reservation_items: {
               select: {
                 private_session_display_name: true,
                 linked_product_id: true,
                 private_session_config_id: true,
+                schedule_id: true,
                 product: {
                   select: {
                     id: true,
@@ -4085,11 +4087,13 @@ export class BookingService {
                     linked_product_id: true,
                   },
                 },
+                ticket_class_id: true,
                 ticket_class: {
                   select: {
                     name: true,
                   },
                 },
+                ticket_type_id: true,
                 ticket_type: {
                   select: {
                     name: true,
@@ -4130,14 +4134,17 @@ export class BookingService {
       tax_amount: existingTransaction.tax_amount,
       discount_amount: existingTransaction.discount_amount,
       grand_total: existingTransaction.grand_total,
+      reservation_id: existingTransaction.reservation?.id ?? null,
       reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
         product: item.private_session_display_name ?? item.product?.name,
         product_id: item.product_id ?? item.product?.id,
         product_name: item.product?.name ?? null,
+        product_type: item.product?.product_type ?? null,
         linked_product_id: item.linked_product_id ?? null,
         linked_product_name: item.linked_product?.name ?? null,
         private_session_config_id: item.private_session_config_id ?? null,
         private_session_display_name: item.private_session_display_name ?? null,
+        schedule_id: item.schedule_id ?? null,
         private_session_config: item.private_session_config ? {
           id: item.private_session_config.id,
           pricing_type: item.private_session_config.pricing_type,
@@ -4146,7 +4153,9 @@ export class BookingService {
           min_enrollment: item.private_session_config.min_enrollment,
           max_enrollment: item.private_session_config.max_enrollment,
         } : null,
+        ticket_class_id: item.ticket_class_id ?? null,
         ticket_class: item.ticket_class.name,
+        ticket_type_id: item.ticket_type_id ?? null,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,
         unit_price: item.unit_price,
@@ -4159,6 +4168,49 @@ export class BookingService {
         })),
       })),
     };
+
+    const reservationId = existingTransaction.reservation?.id ?? null;
+    if (reservationId) {
+      const bookedSeats = await prisma.event_booked_seat.findMany({
+        where: {
+          reservation_id: reservationId,
+          OR: [{ is_reserved: true }, { is_booked: true }],
+        },
+        select: {
+          schedule_id: true,
+          seat_class_id: true,
+          seat_row: true,
+          seat_number: true,
+          seat_zone: true,
+          gate_name: true,
+          gate_zone_id: true,
+        },
+        orderBy: [{ seat_zone: 'asc' }, { seat_row: 'asc' }, { seat_number: 'asc' }],
+      });
+
+      // Also bifurcate seats per ticket class so UI can show correct seats per line item.
+      const byScheduleAndClass = new Map<string, any[]>();
+      for (const s of bookedSeats) {
+        const key = `${Number(s.schedule_id)}:${s.seat_class_id == null ? '' : Number(s.seat_class_id)}`;
+        const arr = byScheduleAndClass.get(key) ?? [];
+        arr.push(s);
+        byScheduleAndClass.set(key, arr);
+      }
+
+      (transformedTransaction as any).booked_seats = bookedSeats;
+      (transformedTransaction as any).reservation_items = (transformedTransaction as any).reservation_items.map(
+        (it: any) => {
+          if (it?.product_type !== 'EVENT') return it;
+          const k = `${Number(it.schedule_id)}:${it.ticket_class_id == null ? '' : Number(it.ticket_class_id)}`;
+          return {
+            ...it,
+            booked_seats: byScheduleAndClass.get(k) ?? [],
+          };
+        },
+      );
+    } else {
+      (transformedTransaction as any).booked_seats = [];
+    }
 
     return transformedTransaction;
   }
