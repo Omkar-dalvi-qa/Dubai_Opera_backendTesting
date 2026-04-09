@@ -9,6 +9,7 @@ import {
   seatLayoutLayoutIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
+  getSeatLayoutPublicParamsSchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 
@@ -20,6 +21,13 @@ router.get(
   '/charts/:chartId/resolve',
   validateRequest({ params: seatLayoutChartIdParamsSchema }),
   controller.resolveByChartId.bind(controller),
+);
+
+// Public (no auth): return layout seats with seat_price for an event occurrence.
+router.get(
+  '/get-seat-layout/:layout_chart_id/:event_config_id',
+  validateRequest({ params: getSeatLayoutPublicParamsSchema }),
+  controller.getSeatLayoutPublic.bind(controller),
 );
 
 router.get(

@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
+import { SeatLayoutService } from '@/modules/dashboard/seat-layout/seat-layout.service';
 import type {
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
@@ -9,8 +10,25 @@ import type {
 } from './external.types';
 
 const externalService = new ExternalService();
+const seatLayoutService = new SeatLayoutService();
 
 export class ExternalController {
+  async getSeatLayoutPublic(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const p = req.params as { layout_chart_id?: string; event_config_id?: string };
+      const layoutChartId = String(p.layout_chart_id ?? '').trim();
+      const eventConfigId = Number(p.event_config_id);
+      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * GET /external/courses?business_unit_id= — list published courses for a business unit
    * Wrapper around CourseService.getCourses with distributor access checks.
@@ -421,7 +439,11 @@ export class ExternalController {
     }
   }
 
-  async getEventBookingDetails(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getEventBookingDetails(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { transaction_id } = req.params as { transaction_id: string };
       const transactionIdNum = Number(transaction_id);
