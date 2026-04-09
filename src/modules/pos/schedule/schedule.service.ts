@@ -668,6 +668,15 @@ WHERE s.product_id = ${product_id}
         layout_id: number | null;
         chart_id: string | null;
       };
+      prices: {
+        class_id: number;
+        class_name: string;
+        types: {
+          type_id: number;
+          type_name: string;
+          price: number;
+        }[];
+      }[];
     }>
   > {
     const product = await prisma.product.findFirst({
@@ -701,6 +710,27 @@ WHERE s.product_id = ${product_id}
           select: {
             id: true,
             name: true,
+            priceCardClasses: {
+              select: {
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    price: true,
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
         product_time_slot: {
@@ -742,6 +772,21 @@ WHERE s.product_id = ${product_id}
           s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
           s.eventConfigs?.[0] ??
           null;
+
+        const prices = s.price_card?.priceCardClasses?.map(pc => {
+          return {
+            class_id: pc.ticket_class.id,
+            class_name: pc.ticket_class.name,
+            types: pc.priceCardTicketTypes.map(pt => {
+              return {
+                type_id: pt.ticket_type.id,
+                type_name: pt.ticket_type.name,
+                price: Number(pt.price),
+              };
+            }),
+          };
+        }) ?? [];
+
         return {
           schedule_id: s.id,
           event_config_id: ec?.id ?? null,
@@ -758,6 +803,7 @@ WHERE s.product_id = ${product_id}
             layout_id: ec?.layout?.id ?? null,
             chart_id: ec?.layout?.chart_id ?? null,
           },
+          prices: prices ?? [],
         };
       })
       .filter(r => r.start_time && r.end_time);
@@ -820,18 +866,14 @@ WHERE s.product_id = ${product_id}
 
     const out: Record<string, number> = {};
     for (const r of rows) {
-      const all = Array.isArray(r.priceCardTicketTypes)
-        ? r.priceCardTicketTypes
-        : [];
+      const all = Array.isArray(r.priceCardTicketTypes) ? r.priceCardTicketTypes : [];
 
       const preferred =
         ticket_type_id != null
-          ? all.find((x) => Number(x.ticket_type_id) === Number(ticket_type_id))
+          ? all.find(x => Number(x.ticket_type_id) === Number(ticket_type_id))
           : null;
 
-      const prices = all
-        .map((x) => Number(x.price))
-        .filter((n) => Number.isFinite(n));
+      const prices = all.map(x => Number(x.price)).filter(n => Number.isFinite(n));
 
       const picked = preferred
         ? Number(preferred.price)
@@ -876,10 +918,7 @@ WHERE s.product_id = ${product_id}
 
     const where: any = { price_card_id };
     if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0) {
-      where.OR = [
-        { ticket_class_id: { in: ticket_class_ids } },
-        { id: { in: ticket_class_ids } },
-      ];
+      where.OR = [{ ticket_class_id: { in: ticket_class_ids } }, { id: { in: ticket_class_ids } }];
     }
 
     let rows = await prisma.price_card_class.findMany({
@@ -930,7 +969,7 @@ WHERE s.product_id = ${product_id}
         all
           .slice()
           .sort((a, b) => Number(a.ticket_type_id) - Number(b.ticket_type_id))
-          .find((x) => Number.isFinite(Number(x.price))) ?? null;
+          .find(x => Number.isFinite(Number(x.price))) ?? null;
       if (!picked) continue;
 
       const price = Number(picked.price);
