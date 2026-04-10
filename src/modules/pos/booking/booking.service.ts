@@ -4637,17 +4637,53 @@ export class BookingService {
 
     const allowedStatuses = ['INITIATED', 'PAID', 'VOID'] as const;
 
+    const searchRaw =
+      typeof search === 'string'
+        ? search
+        : Array.isArray(search) && typeof search[0] === 'string'
+          ? search[0]
+          : '';
+    const searchTrimmed = searchRaw.trim();
+    const hasSearch = searchTrimmed.length > 0;
+
+    const userRelationTextOr = [
+      { username: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { email: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { mobile: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { first_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { last_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
+    ];
+
+    const searchOr: Record<string, unknown>[] = hasSearch
+      ? [
+          { customer: { name: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { customer: { email: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { customer: { phone: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { user: { OR: userRelationTextOr } },
+          { refund_approved_by_user: { OR: userRelationTextOr } },
+          {
+            payment_mode: {
+              OR: [
+                { name: { contains: searchTrimmed, mode: 'insensitive' } },
+                { code: { contains: searchTrimmed, mode: 'insensitive' } },
+              ],
+            },
+          },
+        ]
+      : [];
+
+    if (hasSearch && /^\d+$/.test(searchTrimmed)) {
+      const idNum = Number.parseInt(searchTrimmed, 10);
+      if (Number.isSafeInteger(idNum)) {
+        searchOr.push({ id: idNum });
+      }
+    }
+
     const whereClause: any = {
-      user_id: user_id,
       is_deleted: false,
       is_active: true,
-      ...(search && {
-        OR: [
-          { customer: { name: { contains: search, mode: 'insensitive' } } },
-          { customer: { email: { contains: search, mode: 'insensitive' } } },
-          { customer: { phone: { contains: search, mode: 'insensitive' } } },
-        ],
-      }),
+      ...(hasSearch ? {} : { user_id: user_id }),
+      ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
     if (status === 'ALL') {
@@ -4711,6 +4747,12 @@ export class BookingService {
           reason: true,
           void_datetime: true,
           refunded_amount: true,
+          payment_mode:{
+            select: {
+              name: true,
+              code: true,
+            },
+          },
           refund_approved_by_user: {
             select: {
               first_name: true,
@@ -4746,6 +4788,7 @@ export class BookingService {
         status: transaction.payment_status,
         payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
         currency: transaction.currency?.code,
+        payment_mode: transaction.payment_mode?.code || transaction.payment_mode?.name,
         grand_total: transaction.grand_total,
         reason: transaction.reason,
         void_datetime: transaction.void_datetime
