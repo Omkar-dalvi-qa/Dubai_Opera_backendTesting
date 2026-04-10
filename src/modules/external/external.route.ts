@@ -26,6 +26,7 @@ import {
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
   createEventReservationBodySchema,
+  bookingDetailsByTransactionIdParamsSchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -223,6 +224,14 @@ router.get(
     params: eventSlugParamsSchema,
   }),
   externalController.getEventBySlug.bind(externalController),
+);
+
+router.get(
+  '/events/booking/:transaction_id/entity/:entity_type/:entity_id',
+  validateRequest({
+    params: bookingDetailsByTransactionIdParamsSchema,
+  }),
+  externalController.getBookingDetailsByTransactionId.bind(externalController),
 );
 
 export default router;

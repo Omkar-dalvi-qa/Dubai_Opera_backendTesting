@@ -2472,6 +2472,11 @@ export class BookingService {
         },
       });
 
+      await tx.reservation_item.updateMany({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        data: { is_booked: true },
+      });
+
       // Create booking record
       await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
@@ -4555,6 +4560,21 @@ export class BookingService {
       })),
     };
 
+    // Group per-seat rows by (product_id, schedule_id, ticket_class_id, ticket_type_id)
+    // so that multiple seat rows for the same ticket class collapse into one line item.
+    const groupedItems = new Map<string, any>();
+    for (const item of (transformedTransaction as any).reservation_items ?? []) {
+      const key = `${item.product_id ?? ''}:${item.schedule_id ?? ''}:${item.ticket_class_id ?? ''}:${item.ticket_type_id ?? ''}`;
+      if (groupedItems.has(key)) {
+        const existing = groupedItems.get(key)!;
+        existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
+        existing.total_price = (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
+      } else {
+        groupedItems.set(key, { ...item });
+      }
+    }
+    (transformedTransaction as any).reservation_items = Array.from(groupedItems.values());
+
     const reservationId = existingTransaction.reservation?.id ?? null;
     if (reservationId) {
       const seatLineRows = await prisma.reservation_item.findMany({
@@ -4864,12 +4884,14 @@ export class BookingService {
       is_deleted: false,
       is_active: true,
       ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
-      ...(hasSearch ? {} : {
-        payment_date: {
-          gte: session.start_time,
-          lte: session.end_time ?? new Date(),
-        },
-      }),
+      ...(hasSearch
+        ? {}
+        : {
+            payment_date: {
+              gte: session.start_time,
+              lte: session.end_time ?? new Date(),
+            },
+          }),
       ...(hasSearch ? {} : { user_id: user_id }),
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };

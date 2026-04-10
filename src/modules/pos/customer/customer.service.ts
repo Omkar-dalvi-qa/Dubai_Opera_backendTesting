@@ -14,22 +14,6 @@ export class CustomerService {
       throw new Error('Mobile or email is required');
     }
 
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/c0d7e484-b94d-4736-a83b-0990c7724119', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'debug-session',
-        runId: 'pre-fix',
-        hypothesisId: 'H1',
-        location: 'customer.service.ts:searchCustomers:entry',
-        message: 'Search customers start',
-        data: { mobile, email, page, limit },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-
     const where: any = {
       is_deleted: false,
       is_active: true,
@@ -37,13 +21,13 @@ export class CustomerService {
 
     if (mobile && email) {
       where.OR = [
-        { phone: { contains: mobile, mode: 'insensitive' } },
-        { email: { contains: email, mode: 'insensitive' } },
+        { phone: { startsWith: mobile, mode: 'insensitive' } },
+        { email: { startsWith: email, mode: 'insensitive' } },
       ];
     } else if (mobile) {
-      where.phone = { contains: mobile, mode: 'insensitive' };
+      where.phone = { startsWith: mobile, mode: 'insensitive' };
     } else if (email) {
-      where.email = { contains: email, mode: 'insensitive' };
+      where.email = { startsWith: email, mode: 'insensitive' };
     }
 
     const customers = await prisma.customer.findMany({

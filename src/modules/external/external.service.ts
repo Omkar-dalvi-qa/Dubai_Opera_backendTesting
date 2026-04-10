@@ -23,7 +23,7 @@ const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
 
-const REDEEMTION_TIME = 60;
+// const REDEEMTION_TIME = 60;
 
 export class ExternalService {
   async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
@@ -2286,7 +2286,7 @@ export class ExternalService {
     entity_id: number,
   ): Promise<any> {
     const keyMap = {
-      bsuiness_unit: 'business_unit_id',
+      business_unit: 'business_unit_id',
       location: 'location_id',
       sub_location: 'sub_location_id',
     };
@@ -2301,6 +2301,8 @@ export class ExternalService {
         transaction_id: transactionId,
         is_deleted: false,
         is_active: true,
+        [key]: entity_id,
+        product_type: product_type.EVENT,
       },
     });
 
@@ -2308,6 +2310,49 @@ export class ExternalService {
       throw new Error('Booking record not found');
     }
 
-    return booking_record;
+    const grouped = booking_record.reduce((acc: any[], item) => {
+      // find existing product group
+      let product = acc.find(
+        (p) => p.product_id === item.product_id
+      );
+    
+      if (!product) {
+        product = {
+          product_id: item.product_id,
+          product_name: item.product_name,
+          quantity: 0,
+          tickets: [],
+        };
+        acc.push(product);
+      }
+    
+      // increment total quantity
+      product.quantity += item.quantity ?? 1;
+    
+      // push ticket
+      product.tickets.push({
+        booking_id: item.id,
+        // schedule
+        schedule_id: item.schedule_id,
+        schedule_date: item.schedule_date,
+        schedule_start: item.schedule_start,
+        schedule_end: item.schedule_end,
+    
+        // ticket info
+        ticket_class_id: item.ticket_class_id,
+        ticket_class_name: item.ticket_class_name,
+        ticket_type_id: item.ticket_type_id,
+        ticket_type_name: item.ticket_type_name,
+    
+        // seat
+        seat_id: item.seat_id,
+        seat_name: item.seat_name,
+        seat_number: item.seat_number,
+      });
+    
+      return acc;
+    }, []);
+
+    return grouped;
   }
 }

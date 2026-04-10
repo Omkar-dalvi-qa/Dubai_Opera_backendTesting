@@ -19,7 +19,7 @@ const app = express();
 
 // Trust proxy - required when behind a reverse proxy (nginx, load balancer, etc.)
 // This allows Express to correctly identify client IPs from X-Forwarded-For headers
-app.set('trust proxy', true);
+app.set('trust proxy', 1);
 
 // Security middleware (order matters)
 app.use(securityMiddleware);
