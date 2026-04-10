@@ -62,4 +62,19 @@ export class CommonController {
       next(error);
     }
   }
+
+  async getLastTransactionId(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const lastTransactionId = await commonService.getLastTransactionId(user);
+      res.success(lastTransactionId, 'Last transaction ID fetched successfully');
+    } catch (error) {
+      console.log('getLastTransactionId error:', error);
+      next(error);
+    }
+  }
 }
