@@ -138,6 +138,19 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/event-series',
+        label: 'Event Series',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/categories',
         label: 'Categories',
         icon: 'Folder',

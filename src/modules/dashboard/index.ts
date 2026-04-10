@@ -58,6 +58,7 @@ import courseRoutes from '@/modules/dashboard/course/index';
 import salesSummaryRoute from './sales-summary/sales-summary.route';
 import transactionReportRoute from './transaction-report/transaction-report.route';
 import eventRoutes from '@/modules/dashboard/event/event.route';
+import eventSeriesRoutes from '@/modules/dashboard/event-series/event-series.route';
 
 const router = Router();
 
@@ -120,5 +121,6 @@ router.use('/course', courseRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 router.use('/event', eventRoutes);
+router.use('/event-series', eventSeriesRoutes);
 
 export default router;
