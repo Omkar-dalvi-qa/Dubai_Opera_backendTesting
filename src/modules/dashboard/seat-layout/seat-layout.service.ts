@@ -79,6 +79,60 @@ function reconcileEntryGateNamesInScreenMeta(meta: Record<string, unknown>): voi
 }
 
 /**
+ * Build a lookup map of gate display name keyed by element id AND zoneId.
+ * Used to correct per-seat `entry_gate_name` that may still hold the legacy default "Gate".
+ */
+function buildGateLookupFromScreenMeta(
+  meta: Record<string, unknown>,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  const elements = meta['elements'];
+  if (!elements || typeof elements !== 'object') return map;
+  for (const el of Object.values(elements as Record<string, unknown>)) {
+    if (!el || typeof el !== 'object') continue;
+    const o = el as Record<string, unknown>;
+    if (o['type'] !== 'entry-gate') continue;
+    // After reconcile, gateName and label are already the correct display name.
+    const display = (typeof o['gateName'] === 'string' ? o['gateName'].trim() : '') ||
+      (typeof o['label'] === 'string' ? o['label'].trim() : '');
+    if (!display || display === 'Gate') continue;
+    // Index by element id
+    if (typeof o['id'] === 'string' && o['id'].trim()) map.set(o['id'].trim(), display);
+    // Index by zoneId
+    if (typeof o['zoneId'] === 'string' && o['zoneId'].trim()) map.set(o['zoneId'].trim(), display);
+  }
+  return map;
+}
+
+/**
+ * Apply the resolved gate display name to a seat's sl_meta_data.
+ * Corrects stale "Gate" default stored when seats were last saved by the editor.
+ */
+function resolveGateNameForSeat(
+  metaObj: Record<string, unknown>,
+  gateLookup: Map<string, string>,
+): string | null {
+  // Prefer already-correct non-default name stored on the seat
+  const stored = typeof metaObj['entry_gate_name'] === 'string'
+    ? metaObj['entry_gate_name'].trim()
+    : null;
+  if (stored && stored !== 'Gate') return stored;
+
+  // Fall back to lookup via entry_gate_zone_id or entry_gate_id
+  const zoneId = typeof metaObj['entry_gate_zone_id'] === 'string'
+    ? metaObj['entry_gate_zone_id'].trim()
+    : null;
+  const gateId = typeof metaObj['entry_gate_id'] === 'string'
+    ? metaObj['entry_gate_id'].trim()
+    : null;
+
+  return (zoneId && gateLookup.get(zoneId)) ||
+    (gateId && gateLookup.get(gateId)) ||
+    stored ||
+    null;
+}
+
+/**
  * View hook expects each seat's `sl_meta_data` as a JSON string (legacy POS shape).
  */
 function normalizeSeatsForPreview(layoutSeats: unknown): Record<string, unknown>[] {
@@ -460,6 +514,23 @@ export class SeatLayoutService {
       unknown
     >;
     reconcileEntryGateNamesInScreenMeta(screenMetaForResponse);
+    const gateLookup = buildGateLookupFromScreenMeta(screenMetaForResponse);
+
+    // Patch each seat's entry_gate_name using the reconciled gate lookup so that
+    // stale "Gate" defaults stored on individual seats get corrected to the real name.
+    if (gateLookup.size > 0) {
+      for (const seat of screen_layout) {
+        if (!seat || typeof seat !== 'object') continue;
+        const meta = seat.sl_meta_data;
+        if (!meta || typeof meta !== 'object') continue;
+        const resolved = resolveGateNameForSeat(meta as Record<string, unknown>, gateLookup);
+        if (resolved) {
+          (meta as Record<string, unknown>)['entry_gate_name'] = resolved;
+          // Also expose as a top-level field so the POS can read it without digging into sl_meta_data
+          (seat as any).entry_gate_name = resolved;
+        }
+      }
+    }
 
     const screenDetails = [
       {

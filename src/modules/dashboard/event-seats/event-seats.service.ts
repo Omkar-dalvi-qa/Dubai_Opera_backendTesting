@@ -75,6 +75,22 @@ function metaZoneFromLayout(meta: unknown): { zone_id: string | null; zone_name:
   return { zone_id: null, zone_name };
 }
 
+function metaGateFromLayout(meta: unknown): { gate_id: string | null; gate_name: string | null } {
+  const m = parseSlMetaData(meta);
+  if (!m) return { gate_id: null, gate_name: null };
+  const gidRaw = m['entry_gate_zone_id'] ?? m['gate_zone_id'] ?? m['gate_id'] ?? null;
+  const gnameRaw = m['entry_gate_name'] ?? m['gate_name'] ?? null;
+  const gate_id =
+    gidRaw != null && String(gidRaw).trim() !== '' ? String(gidRaw).trim().slice(0, 128) : null;
+  const gate_name =
+    gnameRaw != null && String(gnameRaw).trim() !== '' && String(gnameRaw).trim() !== 'Gate'
+      ? String(gnameRaw).trim().slice(0, 128)
+      : gnameRaw != null && String(gnameRaw).trim() !== ''
+        ? String(gnameRaw).trim().slice(0, 128)
+        : null;
+  return { gate_id, gate_name };
+}
+
 function slugifyZoneLabel(input: string): string {
   return input
     .trim()
@@ -94,6 +110,8 @@ type ViewportRawRow = {
   seat_label: string | null;
   zone_id: string | null;
   zone_name: string | null;
+  gate_id: string | null;
+  gate_name: string | null;
   is_round: boolean | null;
   world_x: number | null;
   world_y: number | null;
@@ -108,6 +126,8 @@ export type EventSeatViewportRow = {
   category: string;
   zone_id: string | null;
   zone_name: string | null;
+  gate_id: string | null;
+  gate_name: string | null;
   label: string | null;
   is_round: boolean;
   world_x: number | null;
@@ -181,6 +201,8 @@ export class EventSeatsService {
           es.seat_label,
           es.zone_id,
           es.zone_name,
+          es.gate_id,
+          es.gate_name,
           es.is_round,
           es.world_x,
           es.world_y
@@ -203,7 +225,9 @@ export class EventSeatsService {
           (msg.includes('seat_label') ||
             msg.includes('world_x') ||
             msg.includes('is_round') ||
-            msg.includes('zone_name')));
+            msg.includes('zone_name') ||
+            msg.includes('gate_id') ||
+            msg.includes('gate_name')));
       if (missingOptionalCols) {
         rows = await prisma.$queryRaw<ViewportRawRow[]>(Prisma.sql`
           SELECT
@@ -216,6 +240,8 @@ export class EventSeatsService {
             NULL::text AS seat_label,
             NULL::text AS zone_id,
             NULL::text AS zone_name,
+            NULL::text AS gate_id,
+            NULL::text AS gate_name,
             false AS is_round,
             NULL::double precision AS world_x,
             NULL::double precision AS world_y
@@ -242,6 +268,8 @@ export class EventSeatsService {
       category: r.category,
       zone_id: r.zone_id ?? null,
       zone_name: r.zone_name ?? null,
+      gate_id: r.gate_id ?? null,
+      gate_name: r.gate_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
       world_x: r.world_x != null && Number.isFinite(Number(r.world_x)) ? Number(r.world_x) : null,
@@ -391,6 +419,8 @@ export class EventSeatsService {
         world_y: number | null;
         zone_id: string;
         zone_name: string | null;
+        gate_id: string | null;
+        gate_name: string | null;
       }
     >();
     for (const item of raw) {
@@ -417,6 +447,7 @@ export class EventSeatsService {
       const is_round = metaIsRoundFromLayout(sl.sl_meta_data);
       const { world_x, world_y } = metaWorldXYFromLayout(sl.sl_meta_data);
       const { zone_name } = metaZoneFromLayout(sl.sl_meta_data);
+      const { gate_id, gate_name } = metaGateFromLayout(sl.sl_meta_data);
       // Auto-generate zone_id always from label (zone_name). If missing, fall back to row/col.
       // Deterministic so repeated syncs keep the same id.
       const zone_id =
@@ -434,6 +465,8 @@ export class EventSeatsService {
         world_y,
         zone_id,
         zone_name,
+        gate_id,
+        gate_name,
       });
     }
 
@@ -445,6 +478,8 @@ export class EventSeatsService {
       seat_label: s.seat_label,
       zone_id: s.zone_id ?? undefined,
       zone_name: s.zone_name ?? undefined,
+      gate_id: (s as any).gate_id ?? undefined,
+      gate_name: (s as any).gate_name ?? undefined,
       is_round: s.is_round,
       world_x: s.world_x ?? undefined,
       world_y: s.world_y ?? undefined,

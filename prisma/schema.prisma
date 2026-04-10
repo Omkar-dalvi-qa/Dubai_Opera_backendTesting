@@ -1150,6 +1150,10 @@ model event_seat {
   zone_id    String?           @db.VarChar(128)
   /// Human-friendly zone name (optional)
   zone_name  String?           @db.VarChar(128)
+  /// Gate/entry-point identifier from the seat layout (frontend entry_gate_zone_id)
+  gate_id    String?           @db.VarChar(128)
+  /// Human-friendly gate/entry-point name from the seat layout (frontend entry_gate_name)
+  gate_name  String?           @db.VarChar(128)
   /// True when editor saved seat as circular (see `sl_meta_data.is_round`)
   is_round   Boolean           @default(false)
   /// Editor world position (`sl_meta_data.Xposition` / `Yposition`) for real layout viewport
