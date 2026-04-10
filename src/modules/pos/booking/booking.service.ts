@@ -1739,6 +1739,7 @@ export class BookingService {
 
           for (let planIdx = 0; planIdx < seatPlans.length; planIdx++) {
             const plan = seatPlans[planIdx];
+            if (plan == null) continue;
             const isPerUnitEventLine = !!plan.seat || !!plan.oneUnitPriceLine;
             const lineBaseItemPrice = isPerUnitEventLine ? unit_price : baseItemPrice;
             const lineQty = isPerUnitEventLine ? 1 : item.quantity;
