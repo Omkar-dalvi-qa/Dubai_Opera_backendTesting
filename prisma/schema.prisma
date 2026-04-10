@@ -2685,6 +2685,8 @@ model booking_record {
   seat_id     Int?
   seat_name   String?
   seat_number String?
+  zone_name   String?
+  gate_name   String?
 
   // Pricing information
   unit_price      Decimal @db.Decimal(10, 2)

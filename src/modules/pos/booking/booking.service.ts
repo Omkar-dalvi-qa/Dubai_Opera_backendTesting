@@ -4314,14 +4314,26 @@ export class BookingService {
             schedule_id: item.schedule?.id ?? null,
             schedule_date: item.schedule?.date ?? null,
             schedule_day: item.schedule?.days_of_week ?? null,
-            schedule_start: item.date ?? null,
-            schedule_end: item.end_time ?? null,
+            schedule_start:
+              item.start_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.start_time ??
+              null,
+            schedule_end:
+              item.end_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.end_time ??
+              null,
 
             /* TICKETS */
             ticket_class_id: item.ticket_class?.id ?? null,
             ticket_class_name: item.ticket_class?.name ?? null,
             ticket_type_id: item.ticket_type?.id ?? null,
             ticket_type_name: item.ticket_type?.name ?? null,
+
+            /* SEAT */
+            seat_name: item.seat_row_name || null,
+            seat_number: item.seat_number || null,
+            zone_name: item.zone_name ?? null,
+            gate_name: item.gate_name ?? null,
 
             /* ITEM PRICING */
             quantity: item.quantity,
@@ -4568,7 +4580,8 @@ export class BookingService {
       if (groupedItems.has(key)) {
         const existing = groupedItems.get(key)!;
         existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
-        existing.total_price = (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
+        existing.total_price =
+          (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
       } else {
         groupedItems.set(key, { ...item });
       }
