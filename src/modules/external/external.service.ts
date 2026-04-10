@@ -2302,10 +2302,9 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         [key]: entity_id,
+        product_type: product_type.EVENT,
       },
     });
-
-
 
     if (!booking_record) {
       throw new Error('Booking record not found');
@@ -2321,8 +2320,6 @@ export class ExternalService {
         product = {
           product_id: item.product_id,
           product_name: item.product_name,
-          product_sku: item.product_sku,
-          product_type: item.product_type,
           quantity: 0,
           tickets: [],
         };
@@ -2335,8 +2332,6 @@ export class ExternalService {
       // push ticket
       product.tickets.push({
         booking_id: item.id,
-        reservation_id: item.reservation_id,
-    
         // schedule
         schedule_id: item.schedule_id,
         schedule_date: item.schedule_date,
@@ -2353,16 +2348,6 @@ export class ExternalService {
         seat_id: item.seat_id,
         seat_name: item.seat_name,
         seat_number: item.seat_number,
-    
-        // pricing
-        unit_price: item.unit_price,
-        total_price: item.total_price,
-        discount_amount: item.discount_amount,
-        tax_amount: item.tax_amount,
-    
-        // status
-        booking_status: item.booking_status,
-        payment_status: item.payment_status,
       });
     
       return acc;
