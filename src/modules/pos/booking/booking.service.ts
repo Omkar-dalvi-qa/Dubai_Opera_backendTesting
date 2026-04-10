@@ -4863,8 +4863,8 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(!hasSearch ? {} : { terminal_id: session.terminal_id }),
-      ...(!hasSearch ? {} : {
+      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
+      ...(hasSearch ? {} : {
         payment_date: {
           gte: session.start_time,
           lte: session.end_time ?? new Date(),
