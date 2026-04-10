@@ -502,10 +502,12 @@ export const redeemBookingBodySchema = Joi.object({
     'number.integer': 'Product ID must be an integer',
     'number.positive': 'Product ID must be a positive number',
   }),
-  quantity: Joi.number().integer().min(1).required().messages({
-    'any.required': 'Quantity is required',
-    'number.base': 'Quantity must be a number',
-    'number.integer': 'Quantity must be an integer',
-    'number.min': 'Quantity must be at least 1',
-  }), 
+  booking_ids: Joi.array().items(Joi.number().integer().positive()).required().messages({
+    'any.required': 'Booking IDs are required',
+    'array.items': 'Booking IDs must be an array of numbers',
+    'array.min': 'Booking IDs must contain at least one booking ID',
+    'number.base': 'Booking ID must be a number',
+    'number.integer': 'Booking ID must be an integer',
+    'number.positive': 'Booking ID must be a positive number',
+  }),
 }).options({ abortEarly: false });
