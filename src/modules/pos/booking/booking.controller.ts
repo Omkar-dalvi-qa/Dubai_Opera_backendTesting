@@ -115,24 +115,6 @@ export class BookingController {
     }
   }
 
-  async refundTransaction(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { transaction_id } = req.params;
-      const transaction = await bookingService.refundTransaction(
-        Number(transaction_id),
-        req.user,
-      );
-      res.success(transaction, 'Transaction refunded successfully');
-    } catch (error) {
-      console.log('refundTransaction error:', error);
-      next(error);
-    }
-  }
-
   async getAllTransactionDetails(
     req: AuthenticatedRequest,
     res: Response,

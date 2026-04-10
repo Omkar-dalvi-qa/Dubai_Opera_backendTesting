@@ -4787,38 +4787,4 @@ export class BookingService {
       message: 'Transaction voided successfully',
     };
   }
-
-  async refundTransaction(transactionId: number, user: AuthenticatedRequest['user']): Promise<any> {
-    const existingTransaction = await prisma.transaction_master.findFirst({
-      where: {
-        id: transactionId,
-        user_id: user.id,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        id: true,
-        payment_status: true,
-      },
-    });
-
-    if (!existingTransaction) {
-      throw new Error('Transaction was not found');
-    }
-
-    if (existingTransaction.payment_status !== payment_status.PAID) {
-      throw new Error('Only paid transactions can be refunded');
-    }
-
-    await prisma.transaction_master.update({
-      where: { id: transactionId },
-      data: {
-        payment_status: payment_status.REFUNDED,
-      },
-    });
-
-    return {
-      message: 'Transaction refunded successfully',
-    };
-  }
 }
