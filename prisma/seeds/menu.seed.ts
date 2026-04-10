@@ -452,6 +452,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/transaction-report-opera',
+        label: 'Transaction Report - Opera',
+        icon: 'FileText',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Localisation
