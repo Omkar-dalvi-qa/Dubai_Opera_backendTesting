@@ -17,6 +17,7 @@ import { CourseService } from '@/modules/course/course.service';
 import { ProductService } from '@/modules/pos/product/product.service';
 import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
 import { product_status, product_type } from '@prisma/client';
+import { DateTime } from 'luxon';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -2312,10 +2313,8 @@ export class ExternalService {
 
     const grouped = booking_record.reduce((acc: any[], item) => {
       // find existing product group
-      let product = acc.find(
-        (p) => p.product_id === item.product_id
-      );
-    
+      let product = acc.find(p => p.product_id === item.product_id);
+
       if (!product) {
         product = {
           product_id: item.product_id,
@@ -2325,31 +2324,41 @@ export class ExternalService {
         };
         acc.push(product);
       }
-    
+
       // increment total quantity
       product.quantity += item.quantity ?? 1;
-    
+
       // push ticket
       product.tickets.push({
         booking_id: item.id,
         // schedule
         schedule_id: item.schedule_id,
-        schedule_date: item.schedule_date,
-        schedule_start: item.schedule_start,
-        schedule_end: item.schedule_end,
-    
+        schedule_date: item.schedule_date
+          ? DateTime.fromJSDate(item.schedule_date).toFormat('dd-MM-yyyy')
+          : null,
+
+        schedule_start: item.schedule_start
+          ? DateTime.fromJSDate(item.schedule_start).toFormat('HH:mm')
+          : null,
+
+        schedule_end: item.schedule_end
+          ? DateTime.fromJSDate(item.schedule_end).toFormat('HH:mm')
+          : null,
+
         // ticket info
         ticket_class_id: item.ticket_class_id,
         ticket_class_name: item.ticket_class_name,
         ticket_type_id: item.ticket_type_id,
         ticket_type_name: item.ticket_type_name,
-    
+
         // seat
         seat_id: item.seat_id,
         seat_name: item.seat_name,
         seat_number: item.seat_number,
+        zone_name: item.zone_name,
+        gate_name: item.gate_name,
       });
-    
+
       return acc;
     }, []);
 
