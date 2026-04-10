@@ -354,6 +354,8 @@ export class EventSeatsService {
       category: r.category,
       zone_id: r.zone_id ?? null,
       zone_name: r.zone_name ?? null,
+      gate_id: (r as any).gate_id ?? null,
+      gate_name: (r as any).gate_name ?? null,
       label: r.seat_label ?? null,
       is_round: Boolean(r.is_round),
       world_x: Number(r.world_x),
