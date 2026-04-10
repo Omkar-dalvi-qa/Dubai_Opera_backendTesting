@@ -38,6 +38,7 @@ export class CommonService {
     });
     return categories;
   }
+
   async getCashRegisterDetails(user: AuthenticatedRequest['user']): Promise<any> {
     const token_record = user.token_record;
     const currentTerminalId = token_record.terminal_id;
