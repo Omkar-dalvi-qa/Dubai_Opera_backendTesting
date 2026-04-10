@@ -23,6 +23,8 @@ const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
 
+const REDEEMTION_TIME = 60;
+
 export class ExternalService {
   async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
     if (!req.distributor) {
@@ -2166,11 +2168,11 @@ export class ExternalService {
         is_active: true,
       },
       select: {
-        country:{
-          select:{
-            currency_id:true
-          }
-        }
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
       },
     });
 
@@ -2276,5 +2278,36 @@ export class ExternalService {
 
     const transaction = await bookingService.getBookingDetails(transactionId);
     return transaction;
+  }
+
+  async getBookingDetailsByTransactionId(
+    transactionId: number,
+    entity_type: string,
+    entity_id: number,
+  ): Promise<any> {
+    const keyMap = {
+      bsuiness_unit: 'business_unit_id',
+      location: 'location_id',
+      sub_location: 'sub_location_id',
+    };
+    const key = keyMap[entity_type as keyof typeof keyMap];
+
+    if (!key) {
+      throw new Error('Invalid entity type');
+    }
+
+    const booking_record = await prisma.booking_record.findMany({
+      where: {
+        transaction_id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!booking_record) {
+      throw new Error('Booking record not found');
+    }
+
+    return booking_record;
   }
 }
