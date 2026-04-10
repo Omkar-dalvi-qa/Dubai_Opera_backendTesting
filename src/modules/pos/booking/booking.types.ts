@@ -18,7 +18,7 @@ export interface UpsertReservationPayload {
   external_distributor_id?: number;
   /**
    * Selected seats array coming from frontend seat layout.
-   * Stored as rows in `event_booked_seat` and used to mark `event_seat` rows as RESERVED.
+   * Per-seat EVENT lines on `reservation_item` (with `seat_slot_key`); also used to mark `event_seat` rows RESERVED.
    */
   selected_seats?: any[];
 }
