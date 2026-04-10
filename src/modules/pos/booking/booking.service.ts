@@ -59,6 +59,10 @@ function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
 }
 
 function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
+  // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
+  if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
+    return reservation_seat_zone_type.OPEN;
+  }
   const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
   if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
   if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
