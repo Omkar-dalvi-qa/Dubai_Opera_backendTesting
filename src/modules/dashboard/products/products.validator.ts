@@ -649,6 +649,7 @@ export const createProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
+  det_performance_code: stringOrNull(255).optional(),
   event_configs: Joi.array()
     .items(eventConfigSchema)
     .min(0)
@@ -1043,6 +1044,7 @@ export const updateProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
+  det_performance_code: stringOrNull(255).optional(),
   event_configs: Joi.array()
     .items(eventConfigSchema)
     .min(0)

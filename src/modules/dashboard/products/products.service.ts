@@ -1975,6 +1975,7 @@ export class ProductService {
     if ((productDataAny.product_type as string) === 'EVENT') {
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
+      product.det_performance_code = productDataAny.det_performance_code ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
@@ -2307,6 +2308,7 @@ export class ProductService {
       }
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
+      baseProductData.det_performance_code = payload.det_performance_code ?? null;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
@@ -2699,6 +2701,9 @@ export class ProductService {
       if (payload.event_series_id !== undefined) {
         updateData.event_series_id = payload.event_series_id;
       }
+      if (payload.det_performance_code !== undefined) {
+        updateData.det_performance_code = payload.det_performance_code;
+      }
       if (payload.event_terms_and_conditions !== undefined) {
         updateData.event_terms_and_conditions = payload.event_terms_and_conditions;
       }
@@ -2743,6 +2748,7 @@ export class ProductService {
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
       updateData.is_grouping = false;
       updateData.event_series_id = null;
+      updateData.det_performance_code = null;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
       updateData.event_dress_code_image_url = null;

@@ -122,6 +122,7 @@ export interface CreateProductPayload {
   private_session_configs?: PrivateSessionConfig[];
   is_grouping?: boolean;
   event_series_id?: number | null;
+  det_performance_code?: string | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
@@ -200,6 +201,7 @@ export interface UpdateProductPayload {
   private_session_configs?: (PrivateSessionConfig & { id?: number })[];
   is_grouping?: boolean;
   event_series_id?: number | null;
+  det_performance_code?: string | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;

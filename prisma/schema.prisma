@@ -1723,6 +1723,7 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
+  det_performance_code            String?
   event_series_id                 Int?
   event_series                    event_series? @relation(fields: [event_series_id], references: [id])
   event_terms_and_conditions      String?       @db.Text
