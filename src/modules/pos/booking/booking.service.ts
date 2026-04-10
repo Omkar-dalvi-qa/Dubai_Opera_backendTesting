@@ -4709,9 +4709,18 @@ export class BookingService {
           payment_date: true,
           grand_total: true,
           reason: true,
+          void_datetime: true,
+          refunded_amount: true,
+          refund_approved_by_user: {
+            select: {
+              first_name: true,
+              last_name: true,
+              username: true,
+            },
+          },
           currency: {
             select: {
-              name: true,
+              code: true,
             },
           },
         },
@@ -4721,18 +4730,32 @@ export class BookingService {
       }),
     ]);
 
-    const transformedTransactions = transactions.map(transaction => ({
-      id: transaction.id,
-      user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
-      customer_name: transaction.customer?.name,
-      customer_email: transaction.customer?.email,
-      customer_phone: transaction.customer?.phone,
-      status: transaction.payment_status,
-      payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
-      currency: transaction.currency?.name,
-      grand_total: transaction.grand_total,
-      reason: transaction.reason,
-    }));
+    const transformedTransactions = transactions.map(transaction => {
+      const approver = transaction.refund_approved_by_user;
+      const approverName = approver
+        ? `${approver.first_name ?? ''} ${approver.last_name ?? ''}`.trim() ||
+          approver.username ||
+          null
+        : null;
+      return {
+        id: transaction.id,
+        user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
+        customer_name: transaction.customer?.name,
+        customer_email: transaction.customer?.email,
+        customer_phone: transaction.customer?.phone,
+        status: transaction.payment_status,
+        payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
+        currency: transaction.currency?.code,
+        grand_total: transaction.grand_total,
+        reason: transaction.reason,
+        void_datetime: transaction.void_datetime
+          ? formatDate(transaction.void_datetime, 'dd-MM-yyyy hh:mm a')
+          : null,
+        refunded_amount:
+          transaction.refunded_amount != null ? Number(transaction.refunded_amount) : null,
+        refund_approved_by_name: approverName,
+      };
+    });
 
     return {
       transactions: transformedTransactions,
@@ -5029,6 +5052,9 @@ export class BookingService {
       data: {
         payment_status: payment_status.VOID,
         reason: reasonTrimmed,
+        void_datetime: new Date(),
+        refunded_amount: existingTransaction.grand_total,
+        refund_approved_by_user_id: supervisorUser.id,
       },
     });
 

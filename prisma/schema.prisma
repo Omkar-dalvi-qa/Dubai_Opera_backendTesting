@@ -620,7 +620,8 @@ model users {
   posSessions                       pos_session[]
   tokens                            token[]
   reservations                      reservation[]
-  transactionMasters                transaction_master[]
+  transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
+  transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
   loyaltyManualAdjustments          loyalty_manual_adjustment[]
   offersLogs                        offers_log[]
   terminals                         terminal[]
@@ -2849,7 +2850,7 @@ model transaction_master {
   reservation    reservation? @relation(fields: [reservation_id], references: [id])
 
   user_id Int
-  user    users @relation(fields: [user_id], references: [id])
+  user    users @relation("TransactionMasterUser", fields: [user_id], references: [id])
 
   customer_id Int?
   customer    customer? @relation(fields: [customer_id], references: [id])
@@ -2873,7 +2874,11 @@ model transaction_master {
   payment_date  DateTime
   payment_notes String?
 
-  reason String?
+  reason                     String?
+  void_datetime              DateTime?
+  refunded_amount            Decimal?  @db.Decimal(10, 2)
+  refund_approved_by_user_id Int?
+  refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
   meta Json?
 
