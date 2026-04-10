@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import bwipjs from 'bwip-js';
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
 
 /* =========================================================
    BACKEND PRINT HTML GENERATOR
@@ -755,9 +756,34 @@ export async function generateHTMLTemplate({
         `;
       }
 
-      case 'qrcode':
-        return `<div style="${baseStyle} width: ${el.width}mm; height: ${el.height}mm; max-width: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed #ccc;">[QR CODE: ${el.content || ''}]</div>`;
+      case 'qrcode': {
+        const qrWidthMm = el.width || 40;
+        const qrHeightMm = el.height || 40;
 
+        const qrKey = el.properties?.dataToEncode || 'reservation_id';
+
+        return `
+          <div
+            style="
+              width: ${qrWidthMm}mm;
+              height: ${qrHeightMm}mm;
+              margin: 0 auto;
+              border: 1px dashed #000;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 10pt;
+              font-weight: bold;
+              color: #000;
+              box-sizing: border-box;
+            "
+            data-qrcode-placeholder="${qrKey}"
+          >
+            QR CODE
+          </div>
+        `;
+      }
+      
       case 'table': {
         if (el.properties?.source === 'reservation_items') {
           const dashedLine = `<div style="border-top: 1px dashed #000;"></div>`;
@@ -1092,6 +1118,45 @@ export async function fillHTMLTemplate({
     `;
 
     filledHTML = filledHTML.replace(fullMatch, barcodeHTML);
+  }
+
+  /* ---------------- REPLACE QR CODE ---------------- */
+  const qrRegex = /<div[^>]*data-qrcode-placeholder="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g;
+  const qrMatches = [...filledHTML.matchAll(qrRegex)];
+
+  for (const match of qrMatches) {
+    const fullMatch = match[0];
+    const key = match[1] || '';
+
+    const value = replacePlaceholders(key);
+    if (!value) continue;
+
+    const qrBase64 = await QRCode.toDataURL(value, {
+      width: 200,
+      margin: 1,
+    });
+
+    const qrHTML = `
+      <div style="
+        width: 40mm;
+        height: 40mm;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      " data-qrcode-value="${value}">
+        <img
+          src="${qrBase64}"
+          style="width: 100%; display: block;"
+        />
+        <div style="margin-top: 4px; font-size: 10pt; font-weight: bold;">
+          ${value}
+        </div>
+      </div>
+    `;
+
+    filledHTML = filledHTML.replace(fullMatch, qrHTML);
   }
 
   /* ---------------- REPLACE TEXT PLACEHOLDERS ---------------- */
