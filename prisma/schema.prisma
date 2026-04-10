@@ -620,7 +620,8 @@ model users {
   posSessions                       pos_session[]
   tokens                            token[]
   reservations                      reservation[]
-  transactionMasters                transaction_master[]
+  transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
+  transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
   loyaltyManualAdjustments          loyalty_manual_adjustment[]
   offersLogs                        offers_log[]
   terminals                         terminal[]
@@ -1683,19 +1684,22 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  event_terms_and_conditions      String?  @db.Text
-  event_dress_code_description    String?  @db.Text
+  det_performance_code            String?
+  event_series_id                 Int?
+  event_series                    event_series? @relation(fields: [event_series_id], references: [id])
+  event_terms_and_conditions      String?       @db.Text
+  event_dress_code_description    String?       @db.Text
   event_dress_code_image_url      String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_cast_and_crew_description String?  @db.Text
+  event_cast_and_crew_description String?       @db.Text
   // event_registration_start_date   DateTime?
   // event_registration_end_date     DateTime?
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String?  @db.Text
-  event_seo_keywords              String[] @default([])
+  event_seo_description           String?       @db.Text
+  event_seo_keywords              String[]      @default([])
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
 
@@ -2836,7 +2840,7 @@ model transaction_master {
   reservation    reservation? @relation(fields: [reservation_id], references: [id])
 
   user_id Int
-  user    users @relation(fields: [user_id], references: [id])
+  user    users @relation("TransactionMasterUser", fields: [user_id], references: [id])
 
   customer_id Int?
   customer    customer? @relation(fields: [customer_id], references: [id])
@@ -2859,6 +2863,12 @@ model transaction_master {
 
   payment_date  DateTime
   payment_notes String?
+
+  reason                     String?
+  void_datetime              DateTime?
+  refunded_amount            Decimal?  @db.Decimal(10, 2)
+  refund_approved_by_user_id Int?
+  refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
   meta Json?
 
@@ -4016,9 +4026,9 @@ model pos_session_balance {
 model event_series {
   id Int @id @default(autoincrement())
 
-  name        String
+  name              String
   short_description String? @db.Text
-  description String? @db.Text
+  description       String? @db.Text
 
   slug          String
   thumbnail_url String?
@@ -4026,10 +4036,11 @@ model event_series {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active  Boolean   @default(true)
+  is_deleted Boolean   @default(false)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  products   product[]
 }
 
 model event_config {
