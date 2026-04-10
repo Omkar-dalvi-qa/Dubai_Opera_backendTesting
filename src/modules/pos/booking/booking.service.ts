@@ -4629,6 +4629,19 @@ export class BookingService {
   // to get all transactions
   async getAllTransactionsDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
     const user_id = user.id;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
+
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        user_id: user_id,
+        terminal_id: currentTerminalId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!session) throw new Error('Session not found');
 
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
@@ -4682,6 +4695,13 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
+      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
+      ...(hasSearch ? {} : {
+        payment_date: {
+          gte: session.start_time,
+          lte: session.end_time ?? new Date(),
+        },
+      }),
       ...(hasSearch ? {} : { user_id: user_id }),
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
