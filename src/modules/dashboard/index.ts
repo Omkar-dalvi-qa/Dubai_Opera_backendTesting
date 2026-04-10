@@ -59,6 +59,7 @@ import salesSummaryRoute from './sales-summary/sales-summary.route';
 import transactionReportRoute from './transaction-report/transaction-report.route';
 import transactionReportOperaRoute from './transaction-report-opera/transaction-report-opera.route';
 import eventRoutes from '@/modules/dashboard/event/event.route';
+import eventSeriesRoutes from '@/modules/dashboard/event-series/event-series.route';
 
 const router = Router();
 
@@ -122,5 +123,6 @@ router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 router.use('/transaction-report-opera', transactionReportOperaRoute);
 router.use('/event', eventRoutes);
+router.use('/event-series', eventSeriesRoutes);
 
 export default router;

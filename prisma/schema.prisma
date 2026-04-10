@@ -620,7 +620,8 @@ model users {
   posSessions                       pos_session[]
   tokens                            token[]
   reservations                      reservation[]
-  transactionMasters                transaction_master[]
+  transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
+  transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
   loyaltyManualAdjustments          loyalty_manual_adjustment[]
   offersLogs                        offers_log[]
   terminals                         terminal[]
@@ -837,6 +838,7 @@ model business_unit {
   printFormatBuilders          print_format_builder[]
   screens                      screen[]
   // seatLayouts                  seat_layout[]
+  eventSeries                  event_series[]
 }
 
 model business_unit_instructor_roles {
@@ -1143,11 +1145,11 @@ model event_seat {
   status     event_seat_status @default(AVAILABLE)
   category   String            @db.VarChar(128)
   /// Display label from layout (`sl_seat_name`), e.g. seat number
-  seat_label String?         @db.VarChar(64)
+  seat_label String?           @db.VarChar(64)
   /// Logical zone identifier to disambiguate duplicate labels (auto-generated when missing)
-  zone_id    String?         @db.VarChar(128)
+  zone_id    String?           @db.VarChar(128)
   /// Human-friendly zone name (optional)
-  zone_name  String?         @db.VarChar(128)
+  zone_name  String?           @db.VarChar(128)
   /// True when editor saved seat as circular (see `sl_meta_data.is_round`)
   is_round   Boolean           @default(false)
   /// Editor world position (`sl_meta_data.Xposition` / `Yposition`) for real layout viewport
@@ -1158,12 +1160,12 @@ model event_seat {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
+  eventBookedSeats event_booked_seat[]
+
   @@unique([event_id, row, col])
   @@index([event_id, row, col])
   @@index([event_id, world_x, world_y])
   @@index([event_id, zone_id])
-
-  eventBookedSeats event_booked_seat[]
 }
 
 /// Seat-level holds/bookings tied to a reservation + schedule (used to disable seats on layout load).
@@ -1190,7 +1192,7 @@ model event_booked_seat {
   gate_name    String? @db.VarChar(128)
 
   /// Row identifier from layout/grid. Stored as string to support alphanumeric rows.
-  seat_row String @db.VarChar(32)
+  seat_row    String @db.VarChar(32)
   /// Seat number/label from layout. Stored as string to support labels like "A-10".
   seat_number String @db.VarChar(64)
 
@@ -1202,13 +1204,13 @@ model event_booked_seat {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
+  @@unique([schedule_id, seat_id])
+  @@unique([schedule_id, seat_chart_id, zone_id, seat_row, seat_number])
   @@index([schedule_id])
   @@index([reservation_id])
   @@index([seat_id])
   @@index([schedule_id, is_reserved])
   @@index([seat_chart_id])
-  @@unique([schedule_id, seat_id])
-  @@unique([schedule_id, seat_chart_id, zone_id, seat_row, seat_number])
 }
 
 // =======================================================
@@ -1669,7 +1671,7 @@ model product {
   slug               String
   sku                String
   name               String
-  description        String? @db.Text
+  description        String?        @db.Text
   short_description  String?
   base_price_card_id Int?
   base_price_card    price_card?    @relation(fields: [base_price_card_id], references: [id])
@@ -1712,7 +1714,7 @@ model product {
   days_of_week        String[]     @default([])
 
   // is_seat_booking_enabled Boolean @default(false)
-  is_grouping             Boolean @default(false)
+  is_grouping Boolean @default(false)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -1721,19 +1723,22 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  event_terms_and_conditions      String?   @db.Text
-  event_dress_code_description    String?   @db.Text
+  det_performance_code            String?
+  event_series_id                 Int?
+  event_series                    event_series? @relation(fields: [event_series_id], references: [id])
+  event_terms_and_conditions      String?       @db.Text
+  event_dress_code_description    String?       @db.Text
   event_dress_code_image_url      String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_cast_and_crew_description String?   @db.Text
+  event_cast_and_crew_description String?       @db.Text
   // event_registration_start_date   DateTime?
   // event_registration_end_date     DateTime?
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String?   @db.Text
-  event_seo_keywords              String[]  @default([])
+  event_seo_description           String?       @db.Text
+  event_seo_keywords              String[]      @default([])
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
 
@@ -2846,7 +2851,7 @@ model transaction_master {
   reservation    reservation? @relation(fields: [reservation_id], references: [id])
 
   user_id Int
-  user    users @relation(fields: [user_id], references: [id])
+  user    users @relation("TransactionMasterUser", fields: [user_id], references: [id])
 
   customer_id Int?
   customer    customer? @relation(fields: [customer_id], references: [id])
@@ -2869,6 +2874,12 @@ model transaction_master {
 
   payment_date  DateTime
   payment_notes String?
+
+  reason                     String?
+  void_datetime              DateTime?
+  refunded_amount            Decimal?  @db.Decimal(10, 2)
+  refund_approved_by_user_id Int?
+  refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
   meta Json?
 
@@ -4023,30 +4034,25 @@ model pos_session_balance {
 // EVENT SCHEMA
 //------------------------------------------------------
 
-// model seat_layout {
-//   id Int @id @default(autoincrement())
+model event_series {
+  id Int @id @default(autoincrement())
 
-//   name             String
-//   description      String?
-//   business_unit_id Int
-//   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
-//   location_id      Int
-//   location         location      @relation(fields: [location_id], references: [id])
-//   sub_location_id  Int?
-//   sub_location     sub_location? @relation(fields: [sub_location_id], references: [id])
+  name              String
+  short_description String? @db.Text
+  description       String? @db.Text
 
-//   layout_seats     Json?
-//   screen_meta_data Json?
+  slug          String
+  thumbnail_url String?
 
-//   is_active    Boolean        @default(true)
-//   is_deleted   Boolean        @default(false)
-//   created_at   DateTime       @default(now())
-//   updated_at   DateTime       @updatedAt
-//   eventConfigs event_config[]
+  business_unit_id Int
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-//   @@unique([name, is_deleted], name: "unique_seat_layout")
-//   @@index([name])
-// }
+  is_active  Boolean   @default(true)
+  is_deleted Boolean   @default(false)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  products   product[]
+}
 
 model event_config {
   id Int @id @default(autoincrement())
@@ -4075,7 +4081,7 @@ model event_config {
 
   capacity Int?
 
-  is_seat_booking_enabled Boolean @default(false)
+  is_seat_booking_enabled Boolean   @default(false)
   registration_start_date DateTime?
   registration_end_date   DateTime?
 
