@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { Prisma, course_schedule_transaction_status, payment_status, product_type, reservation_status, schedule_Status, schedule_type, TaxType, VenueType } from '@prisma/client';
+import { Prisma, course_schedule_transaction_status, payment_status, product_type, reservation_seat_zone_type, reservation_status, schedule_Status, schedule_type, TaxType, VenueType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -8,6 +8,124 @@ import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from "moment";
+
+const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
+  const raw =
+    seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
+  if (raw == null || raw === '') return false;
+  return Number(raw) === Number(ticketClassId);
+}
+
+function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
+  const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
+  const colNumRaw = seat?.sl_col_num ?? seat?.col;
+  const rowNum = Number(rowNumRaw);
+  const colNum = Number(colNumRaw);
+  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+  const seat_row = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const seat_chart_id =
+    strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
+  const zone_id = strSeat(seat?.zone_id ?? seat?.zoneId);
+  const layout_seat_id = strSeat(
+    seat?.sl_meta_data?.id ??
+      seat?.sl_meta_data?.seatId ??
+      seat?.meta?.id ??
+      seat?.id ??
+      seat?.seat_uid ??
+      seat?.seatUid,
+  );
+  // Prefer layout seat id when available (most stable across editor edits).
+  return layout_seat_id
+    ? `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}|${layout_seat_id}`
+    : `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}`;
+}
+
+function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
+  const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
+  if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
+  if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
+  if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
+  return reservation_seat_zone_type.SEAT;
+}
+
+function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
+  const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
+  const colNumRaw = seat?.sl_col_num ?? seat?.col;
+  const rowNum = Number(rowNumRaw);
+  const colNum = Number(colNumRaw);
+  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+  const seat_row_name = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const layout_seat_id = strSeat(
+    seat?.sl_meta_data?.id ??
+      seat?.sl_meta_data?.seatId ??
+      seat?.meta?.id ??
+      seat?.id ??
+      seat?.seat_uid ??
+      seat?.seatUid,
+  );
+  const zone_id = strSeat(
+    seat?.zone_id ??
+      seat?.zoneId ??
+      seat?.sl_meta_data?.zone_id ??
+      seat?.sl_meta_data?.zoneId ??
+      seat?.sl_meta_data?.zoneID ??
+      seat?.meta?.zone_id ??
+      seat?.meta?.zoneId,
+  );
+
+  const zone_name = strSeat(
+    seat?.sl_zone_name ??
+      seat?.zone_name ??
+      seat?.zoneName ??
+      seat?.zone_name ??
+      seat?.seat_zone ??
+      seat?.sl_meta_data?.zoneName ??
+      seat?.sl_meta_data?.zone_name ??
+      seat?.meta?.zoneName,
+  );
+
+  return {
+    seat_chart_id:
+      strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
+    zone_type: parseReservationSeatZoneType(seat),
+    zone_id: zone_id || null,
+    zone_name: zone_name || null,
+    gate_id:
+      strSeat(
+        seat?.gate_id ??
+          seat?.gate_zone_id ??
+          seat?.entry_gate_zone_id ??
+          seat?.sl_meta_data?.entry_gate_zone_id ??
+          seat?.sl_meta_data?.gate_zone_id,
+      ) || null,
+    gate_name:
+      strSeat(
+        seat?.gate_name ??
+          seat?.entry_gate_name ??
+          seat?.sl_meta_data?.entry_gate_name ??
+          seat?.sl_meta_data?.gate_name,
+      ) || null,
+    seat_row_name,
+    seat_number,
+    layout_seat_id: layout_seat_id || null,
+  };
+}
 
 // const DAY_MAP: Record<string, number> = {
 //   MON: 1,
@@ -1058,6 +1176,10 @@ export class BookingService {
       }[] = [];
 
       if (data.reservation_items?.length) {
+        const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
+          ? ((data as any).selected_seats as any[])
+          : [];
+
         for (const item of data.reservation_items) {
           let unit_price: number | null = null;
           let venue: any = null;
@@ -1337,12 +1459,11 @@ export class BookingService {
             throw new Error('Product venue was not found');
           }
 
-          let taxesArr: {
+          let taxDefs: {
             tax_type_id: number;
             tax_type: TaxType;
             tax_value: number;
             tax_name: string;
-            tax_amount?: number;
           }[] = [];
 
           switch (venue?.type) {
@@ -1372,7 +1493,7 @@ export class BookingService {
                 tax_name: tax.tax_type.name,
               }));
 
-              taxesArr = taxes;
+              taxDefs = taxes;
 
               break;
             }
@@ -1404,7 +1525,7 @@ export class BookingService {
 
               console.log('locationTaxes', taxes);
 
-              taxesArr = taxes;
+              taxDefs = taxes;
 
               break;
             }
@@ -1436,7 +1557,7 @@ export class BookingService {
 
               console.log('subLocationTaxes', taxes);
 
-              taxesArr = taxes;
+              taxDefs = taxes;
 
               break;
             }
@@ -1457,218 +1578,410 @@ export class BookingService {
             }, 0);
           }
 
-          /* ------------------- TAX CALCULATION ------------------- */
-
-          let taxableAmount = baseItemPrice + addonAmount;
-          let totalTaxAmount = 0;
-          let totalPrice = 0;
-
-          if (is_tax_inclusive) {
-            const percentageTaxes = taxesArr.filter(t => t.tax_type === TaxType.PERCENTAGE);
-            const fixedTaxes = taxesArr.filter(t => t.tax_type === TaxType.FIXED);
-
-            const totalPercent = percentageTaxes.reduce((a, t) => a + t.tax_value, 0);
-            const totalFixed = fixedTaxes.reduce((a, t) => a + t.tax_value, 0);
-
-            const baseAmount =
-              totalPercent > 0
-                ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
-                : taxableAmount - totalFixed;
-
-            taxableAmount = baseAmount;
-
-            for (const tax of taxesArr) {
-              tax.tax_amount =
-                tax.tax_type === TaxType.PERCENTAGE
-                  ? (tax.tax_value / 100) * baseAmount
-                  : tax.tax_value;
-            }
-
-            totalTaxAmount = taxesArr.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
-            totalPrice = baseAmount + totalTaxAmount;
-          } else {
-            for (const tax of taxesArr) {
-              tax.tax_amount =
-                tax.tax_type === TaxType.PERCENTAGE
-                  ? (tax.tax_value / 100) * taxableAmount
-                  : tax.tax_value;
-            }
-
-            totalTaxAmount = taxesArr.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
-            totalPrice = taxableAmount + totalTaxAmount;
-          }
-
-          /* ------------------- UPSERT ITEM ------------------- */
-
           let effectiveScheduleId = item.schedule_id ?? 0;
           if (effectiveScheduleId === 0 && (productRecord?.product_type === 'PRIVATE_SESSION' || (item as any).private_session_config_id)) {
             effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
           }
 
-          const reservationItem = await tx.reservation_item.upsert({
-            where: {
-              reservation_item_unique: {
-                reservation_id: final_reservation_id,
-                schedule_id: effectiveScheduleId,
-                product_id: item.product_id,
-                ticket_class_id: item.ticket_class.id,
-                ticket_type_id: item.ticket_type.id,
-              },
-            },
-            update: {
-              quantity: item.quantity,
-              unit_price: finalUnitPrice ?? 0,
-              total_price: totalPrice,
-              tax_amount: totalTaxAmount,
-              addon_amount: addonAmount,
-              date: scheduleDate,
-              start_time: scheduleStartTime,
-              end_time: scheduleEndTime,
-              course_flexible_start_date: courseFlexibleStartDate,
-              course_days: (item as any).course_days || [],
-              course_session_count: (item as any).course_session_count || null,
-              is_deleted: item.is_deleted,
-              is_tax_exclusive: !is_tax_inclusive,
-              private_session_display_name: (item as any).private_session_display_name ?? undefined,
-              linked_product_id: (item as any).linked_product_id ?? undefined,
-              private_session_config_id: (item as any).private_session_config_id ?? undefined,
-              ...(Array.isArray((item as any).private_session_slots) && { private_session_slots: (item as any).private_session_slots as object }),
-            },
-            create: (() => {
-              const createData: any = {
-                reservation: {
-                  connect: { id: final_reservation_id },
-                },
-                product: {
-                  connect: { id: item.product_id },
-                },
-                ticket_class: {
-                  connect: { id: item.ticket_class.id },
-                },
-                ticket_type: {
-                  connect: { id: item.ticket_type.id },
-                },
-              quantity: item.quantity,
-                unit_price: finalUnitPrice ?? 0,
-              total_price: totalPrice,
-              tax_amount: totalTaxAmount,
-              addon_amount: addonAmount,
-              date: scheduleDate,
-              start_time: scheduleStartTime,
-              end_time: scheduleEndTime,
-              course_flexible_start_date: courseFlexibleStartDate,
-                course_days: (item as any).course_days || [],
-                course_session_count: (item as any).course_session_count || null,
-              is_deleted: item.is_deleted,
-              is_tax_exclusive: !is_tax_inclusive,
-              private_session_display_name: (item as any).private_session_display_name ?? undefined,
-              };
-              // private_session_slots set in a follow-up update (create input may not include it in some Prisma versions)
+          const matchingEventSeats =
+            productRecord?.product_type === 'EVENT' &&
+            effectiveScheduleId > 0
+              ? selectedSeatsGlobal.filter((s) =>
+                  eventSeatMatchesTicketClass(s, item.ticket_class.id),
+                )
+              : [];
 
-              if ((item as any).linked_product_id) {
-                createData.linked_product = { connect: { id: (item as any).linked_product_id } };
+          const chartFallback =
+            matchingEventSeats.length > 0
+              ? strSeat(
+                  matchingEventSeats[0]?.seat_chart_id ?? matchingEventSeats[0]?.chart_id,
+                )
+              : '';
+
+          type SeatPlan = {
+            slotKey: string;
+            seat: any | null;
+            lineAddon: number;
+            /** EVENT GA / no seat map: one DB row per ticket, priced per unit (qty 1 each). */
+            oneUnitPriceLine?: boolean;
+          };
+          const gaLineCount = Math.max(1, Number(item.quantity) || 1);
+          const seatPlans: SeatPlan[] =
+            matchingEventSeats.length > 0
+              ? matchingEventSeats.map((s, i) => ({
+                  slotKey: buildEventSeatSlotKey(s, chartFallback),
+                  seat: s,
+                  lineAddon: i === 0 ? addonAmount : 0,
+                }))
+              : productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0
+                ? Array.from({ length: gaLineCount }, (_, i) => ({
+                    slotKey: `ga:${i}`,
+                    seat: null,
+                    lineAddon: i === 0 ? addonAmount : 0,
+                    oneUnitPriceLine: true,
+                  }))
+                : [{ slotKey: '', seat: null, lineAddon: addonAmount }];
+
+          if (productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0) {
+            if (matchingEventSeats.length > 0) {
+              const compositeOr: Prisma.reservation_itemWhereInput[] = [];
+              for (const s of matchingEventSeats) {
+                const f = mapSelectedSeatToReservationFields(s, chartFallback);
+                if (!f.seat_row_name || !f.seat_number) continue;
+                const andClauses: Prisma.reservation_itemWhereInput[] = [
+                  { schedule_id: effectiveScheduleId },
+                  { is_deleted: false },
+                  { seat_row_name: f.seat_row_name },
+                  { seat_number: f.seat_number },
+                  {
+                    OR: [
+                      { is_booked: true },
+                      { is_reserved: true, seat_release_time: { gt: new Date() } },
+                    ],
+                  },
+                  { reservation_id: { not: final_reservation_id } },
+                ];
+                if (f.seat_chart_id) {
+                  andClauses.push({ seat_chart_id: f.seat_chart_id });
+                }
+                if (f.zone_id) {
+                  andClauses.push({ zone_id: f.zone_id });
+                }
+                if (f.layout_seat_id) {
+                  andClauses.push({ layout_seat_id: f.layout_seat_id });
+                }
+                compositeOr.push({ AND: andClauses });
               }
-              if ((item as any).private_session_config_id) {
-                createData.private_session_config = { connect: { id: (item as any).private_session_config_id } };
-              }
-
-              if (effectiveScheduleId > 0) {
-                createData.schedule = {
-                  connect: { id: effectiveScheduleId },
-                };
-              } else {
-                const firstScheduleId = (item as any).course_schedule_ids && Array.isArray((item as any).course_schedule_ids) && (item as any).course_schedule_ids.length > 0
-                  ? (item as any).course_schedule_ids[0]
-                  : null;
-
-                if (firstScheduleId && firstScheduleId > 0) {
-                  createData.schedule = {
-                    connect: { id: firstScheduleId },
-                  };
-                } else {
-                  throw new Error('Schedule is required for this reservation item. For date-based courses, ensure course schedule IDs contain valid schedule IDs');
+              if (compositeOr.length > 0) {
+                const hit = await tx.reservation_item.findFirst({
+                  where: { OR: compositeOr },
+                  select: { id: true },
+                });
+                if (hit) {
+                  throw new AppError(
+                    `One or more selected seats are already reserved for this schedule`,
+                    409,
+                  );
                 }
               }
 
-              return createData;
-            })(),
-            select: { id: true },
-          });
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: '',
+                },
+                data: { is_deleted: true },
+              });
 
-          if (Array.isArray((item as any).private_session_slots) && (item as any).private_session_slots.length > 0) {
-            await tx.reservation_item.update({
-              where: { id: reservationItem.id },
-              data: { private_session_slots: (item as any).private_session_slots as object },
-            });
+              const keys = seatPlans.map((p) => p.slotKey).filter((k) => k !== '');
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: { not: '' },
+                  NOT: { seat_slot_key: { in: keys } },
+                },
+                data: { is_deleted: true },
+              });
+            } else {
+              const allowedGaKeys = seatPlans.map((p) => p.slotKey);
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  NOT: { seat_slot_key: { in: allowedGaKeys } },
+                },
+                data: { is_deleted: true },
+              });
+            }
           }
 
-          /* ------------------- ITEM TAX UPSERT ------------------- */
+          let primaryReservationItemId: number | null = null;
 
-          for (const tax of taxesArr) {
-            const savedTax = await tx.reservation_item_tax.upsert({
+          for (let planIdx = 0; planIdx < seatPlans.length; planIdx++) {
+            const plan = seatPlans[planIdx];
+            const isPerUnitEventLine = !!plan.seat || !!plan.oneUnitPriceLine;
+            const lineBaseItemPrice = isPerUnitEventLine ? unit_price : baseItemPrice;
+            const lineQty = isPerUnitEventLine ? 1 : item.quantity;
+            const lineAddon = plan.lineAddon;
+
+            const taxesArrLine = taxDefs.map((t) => ({
+              ...t,
+              tax_amount: undefined as number | undefined,
+            }));
+
+            let taxableAmount = lineBaseItemPrice + lineAddon;
+            let totalTaxAmount = 0;
+            let totalPrice = 0;
+
+            if (is_tax_inclusive) {
+              const percentageTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.PERCENTAGE);
+              const fixedTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.FIXED);
+
+              const totalPercent = percentageTaxes.reduce((a, t) => a + t.tax_value, 0);
+              const totalFixed = fixedTaxes.reduce((a, t) => a + t.tax_value, 0);
+
+              const baseAmount =
+                totalPercent > 0
+                  ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+                  : taxableAmount - totalFixed;
+
+              taxableAmount = baseAmount;
+
+              for (const tax of taxesArrLine) {
+                tax.tax_amount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * baseAmount
+                    : tax.tax_value;
+              }
+
+              totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+              totalPrice = baseAmount + totalTaxAmount;
+            } else {
+              for (const tax of taxesArrLine) {
+                tax.tax_amount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * taxableAmount
+                    : tax.tax_value;
+              }
+
+              totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+              totalPrice = taxableAmount + totalTaxAmount;
+            }
+
+            const lineFinalUnitPrice = isPerUnitEventLine ? unit_price : finalUnitPrice;
+
+            const seatReleaseTime =
+              plan.seat ? new Date(Date.now() + 10 * 60 * 1000) : null;
+
+            const seatFieldPayload = plan.seat
+              ? mapSelectedSeatToReservationFields(plan.seat, chartFallback)
+              : {
+                  seat_chart_id: null as string | null,
+                  zone_type: null as reservation_seat_zone_type | null,
+                  zone_id: null as string | null,
+                  zone_name: null as string | null,
+                  gate_id: null as string | null,
+                  gate_name: null as string | null,
+                  seat_row_name: '',
+                  seat_number: '',
+                  layout_seat_id: null as string | null,
+                };
+
+            const reservationItem = await tx.reservation_item.upsert({
               where: {
-                reservation_item_tax_unique: {
-                  reservation_item_id: reservationItem.id,
-                  tax_type_id: tax.tax_type_id,
+                reservation_item_unique: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: plan.slotKey,
                 },
-              },
-              create: {
-                reservation_id: final_reservation_id,
-                reservation_item_id: reservationItem.id,
-                tax_type_id: tax.tax_type_id,
-                tax_nature: tax.tax_type,
-                tax_value: tax.tax_value,
-                tax_amount: tax.tax_amount,
               },
               update: {
-                tax_value: tax.tax_value,
-                tax_amount: tax.tax_amount,
-                is_active: true,
-                is_deleted: false,
+                quantity: lineQty,
+                unit_price: lineFinalUnitPrice ?? 0,
+                total_price: totalPrice,
+                tax_amount: totalTaxAmount,
+                addon_amount: lineAddon,
+                date: scheduleDate,
+                start_time: scheduleStartTime,
+                end_time: scheduleEndTime,
+                course_flexible_start_date: courseFlexibleStartDate,
+                course_days: (item as any).course_days || [],
+                course_session_count: (item as any).course_session_count || null,
+                is_deleted: item.is_deleted,
+                is_tax_exclusive: !is_tax_inclusive,
+                private_session_display_name: (item as any).private_session_display_name ?? undefined,
+                linked_product_id: (item as any).linked_product_id ?? undefined,
+                private_session_config_id: (item as any).private_session_config_id ?? undefined,
+                ...(Array.isArray((item as any).private_session_slots) && {
+                  private_session_slots: (item as any).private_session_slots as object,
+                }),
+                seat_slot_key: plan.slotKey,
+                product_type: productRecord?.product_type ?? null,
+                seat_chart_id: seatFieldPayload.seat_chart_id,
+                zone_type: seatFieldPayload.zone_type,
+                zone_id: seatFieldPayload.zone_id,
+                zone_name: seatFieldPayload.zone_name,
+                gate_id: seatFieldPayload.gate_id,
+                gate_name: seatFieldPayload.gate_name,
+                seat_row_name: seatFieldPayload.seat_row_name,
+                seat_number: seatFieldPayload.seat_number,
+                seat_release_time: seatReleaseTime,
+                layout_seat_id: seatFieldPayload.layout_seat_id,
+                is_reserved: !!plan.seat,
+                is_booked: false,
               },
-            });
-
-            taxesSummary.push({
-              reservation_item_tax_id: savedTax.id,
-              tax_name:
-                tax.tax_name +
-                ' ' +
-                tax.tax_value +
-                (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
-              tax_amount: Number(savedTax.tax_amount ?? 0),
-            });
-          }
-
-          /* ------------------- Addons ------------------- */
-
-          if (item.selected_addons?.length > 0) {
-            for (const addon of item.selected_addons) {
-              await tx.reservation_item_addons.upsert({
-                where: {
-                  reservation_item_addons_unique: {
-                    reservation_item_id: reservationItem.id,
-                    addon_id: addon.id,
+              create: (() => {
+                const createData: any = {
+                  reservation: {
+                    connect: { id: final_reservation_id },
                   },
-                },
-                update: {
-                  reservation_id: final_reservation_id,
-                  reservation_item_id: reservationItem.id,
-                  addon_id: addon.id,
-                  unit_price: addon.price,
-                  quantity: addon.quantity,
-                  total_price: addon.price * addon.quantity,
+                  product: {
+                    connect: { id: item.product_id },
+                  },
+                  ticket_class: {
+                    connect: { id: item.ticket_class.id },
+                  },
+                  ticket_type: {
+                    connect: { id: item.ticket_type.id },
+                  },
+                  quantity: lineQty,
+                  unit_price: lineFinalUnitPrice ?? 0,
+                  total_price: totalPrice,
+                  tax_amount: totalTaxAmount,
+                  addon_amount: lineAddon,
+                  date: scheduleDate,
+                  start_time: scheduleStartTime,
+                  end_time: scheduleEndTime,
+                  course_flexible_start_date: courseFlexibleStartDate,
+                  course_days: (item as any).course_days || [],
+                  course_session_count: (item as any).course_session_count || null,
+                  is_deleted: item.is_deleted,
+                  is_tax_exclusive: !is_tax_inclusive,
+                  private_session_display_name: (item as any).private_session_display_name ?? undefined,
+                  seat_slot_key: plan.slotKey,
+                  product_type: productRecord?.product_type ?? undefined,
+                  seat_chart_id: seatFieldPayload.seat_chart_id ?? undefined,
+                  zone_type: seatFieldPayload.zone_type ?? undefined,
+                  zone_id: seatFieldPayload.zone_id ?? undefined,
+                  zone_name: seatFieldPayload.zone_name ?? undefined,
+                  gate_id: seatFieldPayload.gate_id ?? undefined,
+                  gate_name: seatFieldPayload.gate_name ?? undefined,
+                  seat_row_name: seatFieldPayload.seat_row_name,
+                  seat_number: seatFieldPayload.seat_number,
+                  seat_release_time: seatReleaseTime ?? undefined,
+                  layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
+                  is_reserved: !!plan.seat,
+                  is_booked: false,
+                };
+
+                if ((item as any).linked_product_id) {
+                  createData.linked_product = { connect: { id: (item as any).linked_product_id } };
+                }
+                if ((item as any).private_session_config_id) {
+                  createData.private_session_config = { connect: { id: (item as any).private_session_config_id } };
+                }
+
+                if (effectiveScheduleId > 0) {
+                  createData.schedule = {
+                    connect: { id: effectiveScheduleId },
+                  };
+                } else {
+                  const firstScheduleId =
+                    (item as any).course_schedule_ids &&
+                    Array.isArray((item as any).course_schedule_ids) &&
+                    (item as any).course_schedule_ids.length > 0
+                      ? (item as any).course_schedule_ids[0]
+                      : null;
+
+                  if (firstScheduleId && firstScheduleId > 0) {
+                    createData.schedule = {
+                      connect: { id: firstScheduleId },
+                    };
+                  } else {
+                    throw new Error(
+                      'Schedule is required for this reservation item. For date-based courses, ensure course schedule IDs contain valid schedule IDs',
+                    );
+                  }
+                }
+
+                return createData;
+              })(),
+              select: { id: true },
+            });
+
+            if (!primaryReservationItemId) {
+              primaryReservationItemId = reservationItem.id;
+            }
+
+            for (const tax of taxesArrLine) {
+              const savedTax = await tx.reservation_item_tax.upsert({
+                where: {
+                  reservation_item_tax_unique: {
+                    reservation_item_id: reservationItem.id,
+                    tax_type_id: tax.tax_type_id,
+                  },
                 },
                 create: {
                   reservation_id: final_reservation_id,
                   reservation_item_id: reservationItem.id,
-                  addon_id: addon.id,
-                  unit_price: addon.price,
-                  quantity: addon.quantity,
-                  total_price: addon.price * addon.quantity,
-                  product_id: item.product_id,
+                  tax_type_id: tax.tax_type_id,
+                  tax_nature: tax.tax_type,
+                  tax_value: tax.tax_value,
+                  tax_amount: tax.tax_amount,
+                },
+                update: {
+                  tax_value: tax.tax_value,
+                  tax_amount: tax.tax_amount,
+                  is_active: true,
+                  is_deleted: false,
                 },
               });
+
+              taxesSummary.push({
+                reservation_item_tax_id: savedTax.id,
+                tax_name:
+                  tax.tax_name +
+                  ' ' +
+                  tax.tax_value +
+                  (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
+                tax_amount: Number(savedTax.tax_amount ?? 0),
+              });
             }
+
+            if (item.selected_addons?.length > 0 && planIdx === 0) {
+              for (const addon of item.selected_addons) {
+                await tx.reservation_item_addons.upsert({
+                  where: {
+                    reservation_item_addons_unique: {
+                      reservation_item_id: reservationItem.id,
+                      addon_id: addon.id,
+                    },
+                  },
+                  update: {
+                    reservation_id: final_reservation_id,
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.id,
+                    unit_price: addon.price,
+                    quantity: addon.quantity,
+                    total_price: addon.price * addon.quantity,
+                  },
+                  create: {
+                    reservation_id: final_reservation_id,
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.id,
+                    unit_price: addon.price,
+                    quantity: addon.quantity,
+                    total_price: addon.price * addon.quantity,
+                    product_id: item.product_id,
+                  },
+                });
+              }
+            }
+          }
+
+          if (
+            Array.isArray((item as any).private_session_slots) &&
+            (item as any).private_session_slots.length > 0 &&
+            primaryReservationItemId
+          ) {
+            await tx.reservation_item.update({
+              where: { id: primaryReservationItemId },
+              data: { private_session_slots: (item as any).private_session_slots as object },
+            });
           }
         }
       }
@@ -1711,187 +2024,27 @@ export class BookingService {
       });
 
       /* ------------------------------------------------------------------ */
-      /* EVENT BOOKED SEATS (RESERVATION HOLD)                               */
+      /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
       /* ------------------------------------------------------------------ */
 
-      const selectedSeats = Array.isArray((data as any).selected_seats)
+      const selectedSeatsForGrid = Array.isArray((data as any).selected_seats)
         ? ((data as any).selected_seats as any[])
         : [];
 
-      if (selectedSeats.length > 0) {
-        // Use the first schedule_id from reservation items as the event/schedule identifier.
-        const scheduleIdFromItems =
-          data.reservation_items?.find((it: any) => Number(it?.schedule_id) > 0)?.schedule_id ?? null;
+      if (selectedSeatsForGrid.length > 0) {
+        const seatIds = selectedSeatsForGrid
+          .map((s) => Number((s as any)?.seat_id ?? (s as any)?.seatId))
+          .filter((n) => Number.isFinite(n) && n > 0) as number[];
 
-        const schedule_id = scheduleIdFromItems != null ? Number(scheduleIdFromItems) : null;
-
-        if (schedule_id && Number.isFinite(schedule_id)) {
-          const toStr = (v: unknown) => (v == null ? '' : String(v).trim());
-          // const zoneSlug = (input: string) =>
-          //   input
-          //     .trim()
-          //     .toLowerCase()
-          //     .replace(/[^a-z0-9]+/g, '_')
-          //     .replace(/^_+|_+$/g, '')
-          //     .slice(0, 64);
-
-          const rowsToInsert = selectedSeats
-            .map((s) => {
-              const rowNumRaw = (s as any)?.sl_row_num ?? (s as any)?.row ?? (s as any)?.seat_row;
-              const colNumRaw = (s as any)?.sl_col_num ?? (s as any)?.col;
-              const rowNum = Number(rowNumRaw);
-              const colNum = Number(colNumRaw);
-
-              const rawLabel = toStr((s as any)?.sl_seat_name ?? (s as any)?.seat_number ?? (s as any)?.label);
-              const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-
-              // Prefer alpha row + numeric seat number when label looks like "A1" / "A-1" / "A 1".
-              const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-              const seat_row = m?.[1]
-                ? String(m[1]).toUpperCase()
-                : toStr(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-              const seat_number = m?.[2]
-                ? String(m[2])
-                : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
-
-              if (!seat_row || !seat_number) return null;
-
-              const seat_chart_id = toStr((s as any)?.seat_chart_id ?? (s as any)?.chart_id) || null;
-              const seat_zone =
-                toStr((s as any)?.sl_zone_name ?? (s as any)?.zone_name ?? (s as any)?.seat_zone) ||
-                null;
-              const zone_id =
-                toStr((s as any)?.zone_id ?? (s as any)?.zoneId) || null;
-              const gate_zone_id =
-                toStr((s as any)?.gate_zone_id ??
-                  (s as any)?.entry_gate_zone_id ??
-                  (s as any)?.sl_meta_data?.entry_gate_zone_id ??
-                  (s as any)?.sl_meta_data?.gate_zone_id) || null;
-              const gate_name =
-                toStr((s as any)?.gate_name ??
-                  (s as any)?.entry_gate_name ??
-                  (s as any)?.sl_meta_data?.entry_gate_name ??
-                  (s as any)?.sl_meta_data?.gate_name) || null;
-              const seat_id_raw = (s as any)?.seat_id ?? (s as any)?.seatId ?? null;
-              const seat_id =
-                seat_id_raw != null && Number.isFinite(Number(seat_id_raw)) ? Number(seat_id_raw) : null;
-
-              const seat_class_id_raw =
-                (s as any)?.seat_class_id ??
-                (s as any)?.ticket_class_id ??
-                (s as any)?.ticket_class?.id ??
-                null;
-              const seat_class_id =
-                seat_class_id_raw != null && Number.isFinite(Number(seat_class_id_raw))
-                  ? Number(seat_class_id_raw)
-                  : null;
-
-              return {
-                schedule_id,
-                reservation_id: final_reservation_id,
-                seat_id,
-                seat_chart_id,
-                zone_id,
-                seat_zone,
-                gate_zone_id,
-                gate_name,
-                seat_row,
-                seat_number,
-                seat_class_id,
-                // defaults: is_reserved=true, is_booked=false
-              };
-            })
-            .filter(Boolean) as any[];
-
-          if (rowsToInsert.length > 0) {
-            // Validation: same seat in a schedule cannot be reserved twice.
-            const seatIdsToReserve = Array.from(
-              new Set(
-                rowsToInsert
-                  .map((r) => Number((r as any).seat_id))
-                  .filter((n) => Number.isFinite(n) && n > 0),
-              ),
-            ) as number[];
-
-            if (seatIdsToReserve.length > 0) {
-              const existing = await tx.event_booked_seat.findMany({
-                where: {
-                  schedule_id,
-                  seat_id: { in: seatIdsToReserve },
-                  // If any record exists for that seat+schedule and it's still reserved/booked, block.
-                  OR: [{ is_reserved: true }, { is_booked: true }],
-                },
-                select: { seat_id: true },
-              });
-
-              if (existing.length > 0) {
-                throw new AppError(
-                  `One or more selected seats are already reserved for this schedule`,
-                  409,
-                );
-              }
-            }
-
-            const model = (tx as any).event_booked_seat;
-            if (model?.createMany) {
-              await model.createMany({
-                data: rowsToInsert,
-                skipDuplicates: true,
-              });
-            } else {
-              // Fallback for stale Prisma Client: insert via raw SQL with ON CONFLICT DO NOTHING.
-              const now = new Date();
-              const values = rowsToInsert.map((r) =>
-                Prisma.sql`(
-                  ${r.schedule_id},
-                  ${r.reservation_id},
-                  ${r.seat_id},
-                  ${r.seat_chart_id},
-                  ${r.zone_id},
-                  ${r.seat_zone},
-                  ${r.gate_zone_id},
-                  ${r.gate_name},
-                  ${r.seat_row},
-                  ${r.seat_number},
-                  ${r.seat_class_id},
-                  true,
-                  false,
-                  ${now},
-                  ${now}
-                )`,
-              );
-
-              await (tx as any).$executeRaw(
-                Prisma.sql`
-                  INSERT INTO "event_booked_seat"
-                    ("schedule_id","reservation_id","seat_id","seat_chart_id","zone_id","seat_zone","gate_zone_id","gate_name","seat_row","seat_number","seat_class_id","is_reserved","is_booked","created_at","updated_at")
-                  VALUES
-                    ${Prisma.join(values)}
-                  ON CONFLICT
-                    ("schedule_id","seat_chart_id","zone_id","seat_row","seat_number")
-                  DO NOTHING
-                `,
-              );
-            }
-          }
-
-          // Also mark the `event_seat` rows as RESERVED so the seat layout disables seats immediately.
-          // Use `seat_id` (primary key) from the seat API to avoid row/col mismatches.
-          const seatIds = selectedSeats
-            .map((s) => Number((s as any)?.seat_id ?? (s as any)?.seatId))
-            .filter((n) => Number.isFinite(n) && n > 0) as number[];
-
-          if (seatIds.length > 0) {
-            await tx.event_seat.updateMany({
-              where: {
-                id: { in: seatIds },
-                is_deleted: false,
-                // Only reserve seats that are currently available.
-                status: 'AVAILABLE',
-              },
-              data: { status: 'RESERVED' },
-            });
-          }
+        if (seatIds.length > 0) {
+          await tx.event_seat.updateMany({
+            where: {
+              id: { in: seatIds },
+              is_deleted: false,
+              status: 'AVAILABLE',
+            },
+            data: { status: 'RESERVED' },
+          });
         }
       }
 
@@ -4060,6 +4213,18 @@ export class BookingService {
                 linked_product_id: true,
                 private_session_config_id: true,
                 schedule_id: true,
+                seat_slot_key: true,
+                product_type: true,
+                seat_chart_id: true,
+                zone_type: true,
+                zone_id: true,
+                zone_name: true,
+                gate_id: true,
+                gate_name: true,
+                seat_row_name: true,
+                seat_number: true,
+                is_booked: true,
+                is_reserved: true,
                 product: {
                   select: {
                     id: true,
@@ -4139,7 +4304,7 @@ export class BookingService {
         product: item.private_session_display_name ?? item.product?.name,
         product_id: item.product_id ?? item.product?.id,
         product_name: item.product?.name ?? null,
-        product_type: item.product?.product_type ?? null,
+        product_type: item.product_type ?? item.product?.product_type ?? null,
         linked_product_id: item.linked_product_id ?? null,
         linked_product_name: item.linked_product?.name ?? null,
         private_session_config_id: item.private_session_config_id ?? null,
@@ -4166,50 +4331,73 @@ export class BookingService {
           price: Number(addon.addon.price),
           quantity: Number(addon.quantity),
         })),
+        seat_slot_key: item.seat_slot_key ?? '',
+        seat_chart_id: item.seat_chart_id ?? null,
+        zone_type: item.zone_type ?? null,
+        zone_id: item.zone_id ?? null,
+        zone_name: item.zone_name ?? null,
+        gate_id: item.gate_id ?? null,
+        gate_name: item.gate_name ?? null,
+        seat_row_name: item.seat_row_name ?? '',
+        seat_number: item.seat_number ?? '',
+        is_booked: item.is_booked ?? false,
+        is_reserved: item.is_reserved ?? false,
       })),
     };
 
     const reservationId = existingTransaction.reservation?.id ?? null;
     if (reservationId) {
-      const bookedSeats = await prisma.event_booked_seat.findMany({
+      const seatLineRows = await prisma.reservation_item.findMany({
         where: {
           reservation_id: reservationId,
+          is_deleted: false,
+          seat_slot_key: { not: '' },
           OR: [{ is_reserved: true }, { is_booked: true }],
         },
         select: {
           schedule_id: true,
-          seat_class_id: true,
-          seat_row: true,
+          ticket_class_id: true,
+          seat_row_name: true,
           seat_number: true,
-          seat_zone: true,
+          zone_name: true,
           gate_name: true,
-          gate_zone_id: true,
+          gate_id: true,
         },
-        orderBy: [{ seat_zone: 'asc' }, { seat_row: 'asc' }, { seat_number: 'asc' }],
+        orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
       });
 
-      // Also bifurcate seats per ticket class so UI can show correct seats per line item.
+      const reservationSeats = seatLineRows.map((s) => ({
+        schedule_id: s.schedule_id,
+        seat_class_id: s.ticket_class_id,
+        seat_row: s.seat_row_name,
+        seat_number: s.seat_number,
+        seat_zone: s.zone_name,
+        gate_name: s.gate_name,
+        gate_id: s.gate_id,
+      }));
+
+      // Per ticket class so UI can show correct seats per EVENT line item.
       const byScheduleAndClass = new Map<string, any[]>();
-      for (const s of bookedSeats) {
+      for (const s of reservationSeats) {
         const key = `${Number(s.schedule_id)}:${s.seat_class_id == null ? '' : Number(s.seat_class_id)}`;
         const arr = byScheduleAndClass.get(key) ?? [];
         arr.push(s);
         byScheduleAndClass.set(key, arr);
       }
 
-      (transformedTransaction as any).booked_seats = bookedSeats;
+      (transformedTransaction as any).reservation_seats = reservationSeats;
       (transformedTransaction as any).reservation_items = (transformedTransaction as any).reservation_items.map(
         (it: any) => {
           if (it?.product_type !== 'EVENT') return it;
           const k = `${Number(it.schedule_id)}:${it.ticket_class_id == null ? '' : Number(it.ticket_class_id)}`;
           return {
             ...it,
-            booked_seats: byScheduleAndClass.get(k) ?? [],
+            reservation_seats: byScheduleAndClass.get(k) ?? [],
           };
         },
       );
     } else {
-      (transformedTransaction as any).booked_seats = [];
+      (transformedTransaction as any).reservation_seats = [];
     }
 
     return transformedTransaction;

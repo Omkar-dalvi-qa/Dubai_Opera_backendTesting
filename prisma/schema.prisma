@@ -1159,7 +1159,7 @@ model event_seat {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  eventBookedSeats event_booked_seat[]
+  // reservation_item no longer links to event_seat; keep event_seat independent.
 
   @@unique([event_id, row, col])
   @@index([event_id, row, col])
@@ -1167,49 +1167,11 @@ model event_seat {
   @@index([event_id, zone_id])
 }
 
-/// Seat-level holds/bookings tied to a reservation + schedule (used to disable seats on layout load).
-model event_booked_seat {
-  id Int @id @default(autoincrement())
-
-  schedule_id    Int
-  schedule       schedule    @relation(fields: [schedule_id], references: [id], onDelete: Cascade)
-  reservation_id Int
-  reservation    reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
-
-  /// FK to `event_seat.id` (when seat comes from the seat API grid).
-  seat_id Int?
-  seat    event_seat? @relation(fields: [seat_id], references: [id], onDelete: SetNull)
-
-  /// Public screen layout identifier (`screen_layout.chart_id`) when available.
-  seat_chart_id String? @db.VarChar(128)
-
-  zone_id   String? @db.VarChar(128)
-  seat_zone String? @db.VarChar(128)
-
-  /// Optional entry gate info coming from editor metadata (`sl_meta_data.entry_gate_*`).
-  gate_zone_id String? @db.VarChar(64)
-  gate_name    String? @db.VarChar(128)
-
-  /// Row identifier from layout/grid. Stored as string to support alphanumeric rows.
-  seat_row    String @db.VarChar(32)
-  /// Seat number/label from layout. Stored as string to support labels like "A-10".
-  seat_number String @db.VarChar(64)
-
-  seat_class_id Int?
-
-  is_booked   Boolean @default(false)
-  is_reserved Boolean @default(true)
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  @@unique([schedule_id, seat_id])
-  @@unique([schedule_id, seat_chart_id, zone_id, seat_row, seat_number])
-  @@index([schedule_id])
-  @@index([reservation_id])
-  @@index([seat_id])
-  @@index([schedule_id, is_reserved])
-  @@index([seat_chart_id])
+/// Zone kind for a seated reservation line (EVENT).
+enum reservation_seat_zone_type {
+  SEAT
+  TABLE_SEAT
+  OPEN
 }
 
 // =======================================================
@@ -1568,7 +1530,6 @@ model schedule {
   reservationItems        reservation_item[]
   scheduleCapacityRecords schedule_capacity_record[]
   eventConfigs            event_config[]
-  eventBookedSeats        event_booked_seat[]
 }
 
 model schedule_price_override {
@@ -2511,7 +2472,6 @@ model reservation {
   offers_logs           offers_log[]
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
-  eventBookedSeats      event_booked_seat[]
 }
 
 model reservation_item {
@@ -2566,11 +2526,40 @@ model reservation_item {
   /// For private session: array of { date, fromTime, toTime } for each selected slot (one course_schedule per slot on book)
   private_session_slots Json?
 
+  /// Empty for normal lines; unique per physical seat for EVENT (see `reservation_item_unique`).
+  seat_slot_key String @default("") @db.VarChar(256)
+
+  /// Denormalized product type for this line (e.g. EVENT) for reporting and APIs.
+  product_type product_type?
+
+  seat_chart_id String? @db.VarChar(128)
+  zone_type     reservation_seat_zone_type?
+  /// Opaque zone identifier from the seat layout (frontend).
+  zone_id       String? @db.VarChar(128)
+  zone_name     String? @db.VarChar(128)
+  /// Opaque gate identifier from the seat layout (frontend).
+  gate_id       String? @db.VarChar(128)
+  gate_name     String? @db.VarChar(128)
+  seat_row_name String  @default("") @db.VarChar(32)
+  seat_number   String  @default("") @db.VarChar(64)
+  is_booked     Boolean @default(false)
+  is_reserved   Boolean @default(false)
+
+  /// Editor/layout seat identifier (e.g. `sl_meta_data.id` like "wkywnmnwv"). Not the `event_seat.id`.
+  layout_seat_id String? @db.VarChar(64)
+
+  /// For EVENT seat-holds: when this seat line should be auto-released.
+  seat_release_time DateTime?
+
   // product     product     @relation(fields: [product_id], references: [id])
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
 
-  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id], name: "reservation_item_unique")
+  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key], name: "reservation_item_unique")
+  @@index([schedule_id, is_reserved])
+  @@index([schedule_id, seat_chart_id])
+  @@index([layout_seat_id])
+  @@index([seat_release_time])
 }
 
 model reservation_item_tax {
