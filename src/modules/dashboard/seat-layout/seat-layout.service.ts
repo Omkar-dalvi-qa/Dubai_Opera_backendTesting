@@ -342,6 +342,30 @@ export class SeatLayoutService {
         .filter(Boolean),
     );
 
+    // Separate set for booked-only slot keys so the viewer can distinguish
+    // "reserved/held" (still in cart) from "booked" (payment complete → Sold).
+    const bookedSlotKeys = new Set(
+      heldReservationSeatLines
+        .filter((b) => !!(b as any).is_booked)
+        .map((b) => String((b as any).seat_slot_key ?? '').trim())
+        .filter(Boolean),
+    );
+
+    const bookedComposite = new Set<string>(
+      heldReservationSeatLines
+        .filter((b) => !!(b as any).is_booked)
+        .map((b) => {
+          const c = String(b.seat_chart_id ?? '').trim() || chartId;
+          const z = String(b.zone_id ?? '').trim();
+          const r = String(b.seat_row_name ?? '').trim().toUpperCase();
+          const n = String(b.seat_number ?? '').trim();
+          const lid = String((b as any)?.layout_seat_id ?? '').trim();
+          if (!c || !r || !n) return '';
+          return lid ? `${c}|${z}|${r}|${n}|${lid}` : `${c}|${z}|${r}|${n}`;
+        })
+        .filter(Boolean),
+    );
+
     const blocked_seats = heldReservationSeatLines.map((b) => ({
       seat_chart_id: String(b.seat_chart_id ?? '').trim() || chartId,
       zone_id: String(b.zone_id ?? '').trim() || null,
@@ -485,12 +509,24 @@ export class SeatLayoutService {
                 )
               : false)));
 
+      const isBooked =
+        bookedSlotKeys.has(slotKey) ||
+        (!!compositeKey &&
+          (bookedComposite.has(compositeKey) ||
+            (layoutSeatId
+              ? bookedComposite.has(
+                  `${chartId}|${zoneId}|${parsed?.seat_row}|${parsed?.seat_number}`,
+                )
+              : false)));
+
       return {
         ...seat,
         sst_seat_type: sstSeatType,
         seat_price: seatPrice,
         sl_meta_data: metaObj,
         sl_seat_status: isReserved ? '1' : (seat?.sl_seat_status ?? '0'),
+        is_booked: isBooked,
+        is_reserved: isReserved && !isBooked,
       };
     });
 

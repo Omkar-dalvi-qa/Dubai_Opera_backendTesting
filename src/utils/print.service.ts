@@ -248,17 +248,32 @@ export async function generatePrintElementsJSON(options: {
         }
 
         if (key === 'item_name_with_quantity') {
-          const map = new Map<string, number>();
+          const map = new Map<string, { qty: number; seatLabels: Set<string> }>();
           for (const item of items) {
             const type = item?.ticket_type_name;
             const cls = item?.ticket_class_name;
             const qty = Number(item?.quantity) || 0;
             if (!type || !cls || !qty) continue;
             const pair = `${type} - ${cls}`;
-            map.set(pair, (map.get(pair) ?? 0) + qty);
+            const existing = map.get(pair) ?? { qty: 0, seatLabels: new Set<string>() };
+            existing.qty += qty;
+
+            const row = item?.seat_row_name == null ? '' : String(item.seat_row_name).trim();
+            const seat = item?.seat_number == null ? '' : String(item.seat_number).trim();
+            const gate = item?.gate_name == null ? '' : String(item.gate_name).trim();
+            const seatLabel = [row, seat, gate].filter((v: string) => v.length > 0).join('-');
+
+            if (seatLabel) {
+              existing.seatLabels.add(seatLabel);
+            }
+
+            map.set(pair, existing);
           }
           const result = Array.from(map.entries())
-            .map(([pair, qty]) => `${pair} (${qty})`)
+            .map(([pair, data]) => {
+              const seats = Array.from(data.seatLabels).join(', ');
+              return seats ? `${pair} (${data.qty}) [${seats}]` : `${pair} (${data.qty})`;
+            })
             .join(', ');
           return result || `{{${key}}}`;
         }
@@ -498,6 +513,9 @@ export async function getReservationPrintData(transaction_id: number) {
               unit_price: true,
               total_price: true,
               tax_amount: true,
+              seat_row_name: true,
+              seat_number: true,
+              gate_name: true,
               schedule: {
                 select: {
                   date: true,
@@ -585,6 +603,9 @@ export async function getReservationPrintData(transaction_id: number) {
     schedule_date: item.schedule?.date ?? null,
     schedule_start_time: item.schedule?.product_time_slot?.time_slot_range?.start_time ?? null,
     schedule_end_time: item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
+    seat_row_name: item.seat_row_name ?? null,
+    seat_number: item.seat_number ?? null,
+    gate_name: item.gate_name ?? null,
   }));
 
   return {
@@ -1011,7 +1032,7 @@ export async function fillHTMLTemplate({
       }
 
       if (key === 'item_name_with_quantity') {
-        const map = new Map<string, number>();
+        const map = new Map<string, { qty: number; seatLabels: Set<string> }>();
 
         for (const item of items) {
           const type = item?.ticket_type_name;
@@ -1020,11 +1041,26 @@ export async function fillHTMLTemplate({
           if (!type || !cls || !qty) continue;
 
           const pair = `${type} - ${cls}`;
-          map.set(pair, (map.get(pair) ?? 0) + qty);
+          const existing = map.get(pair) ?? { qty: 0, seatLabels: new Set<string>() };
+          existing.qty += qty;
+
+          const row = item?.seat_row_name == null ? '' : String(item.seat_row_name).trim();
+          const seat = item?.seat_number == null ? '' : String(item.seat_number).trim();
+          const gate = item?.gate_name == null ? '' : String(item.gate_name).trim();
+          const seatLabel = [row, seat, gate].filter(v => v.length > 0).join('-');
+
+          if (seatLabel) {
+            existing.seatLabels.add(seatLabel);
+          }
+
+          map.set(pair, existing);
         }
 
         const result = Array.from(map.entries())
-          .map(([pair, qty]) => `${pair} (${qty})`)
+          .map(([pair, data]) => {
+            const seats = Array.from(data.seatLabels).join(', ');
+            return seats ? `${pair} (${data.qty}) [${seats}]` : `${pair} (${data.qty})`;
+          })
           .join(', ');
 
         return result || `{{${key}}}`;

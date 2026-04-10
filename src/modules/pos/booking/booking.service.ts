@@ -4314,8 +4314,14 @@ export class BookingService {
             schedule_id: item.schedule?.id ?? null,
             schedule_date: item.schedule?.date ?? null,
             schedule_day: item.schedule?.days_of_week ?? null,
-            schedule_start: item.date ?? null,
-            schedule_end: item.end_time ?? null,
+            schedule_start:
+              item.start_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.start_time ??
+              null,
+            schedule_end:
+              item.end_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.end_time ??
+              null,
 
             /* TICKETS */
             ticket_class_id: item.ticket_class?.id ?? null,
