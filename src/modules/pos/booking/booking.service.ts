@@ -59,6 +59,10 @@ function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
 }
 
 function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
+  // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
+  if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
+    return reservation_seat_zone_type.OPEN;
+  }
   const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
   if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
   if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
@@ -4793,6 +4797,19 @@ export class BookingService {
   // to get all transactions
   async getAllTransactionsDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
     const user_id = user.id;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
+
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        user_id: user_id,
+        terminal_id: currentTerminalId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!session) throw new Error('Session not found');
 
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
@@ -4846,6 +4863,13 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
+      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
+      ...(hasSearch ? {} : {
+        payment_date: {
+          gte: session.start_time,
+          lte: session.end_time ?? new Date(),
+        },
+      }),
       ...(hasSearch ? {} : { user_id: user_id }),
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };

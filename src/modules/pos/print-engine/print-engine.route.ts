@@ -17,4 +17,10 @@ router.get(
   printEngineController.generatePrintData,
 );
 
+router.get(
+  '/print-last-receipt',
+  verifyUserToken,
+  printEngineController.generateLastReceipt,
+);
+
 export default router;

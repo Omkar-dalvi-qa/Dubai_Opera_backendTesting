@@ -11,4 +11,8 @@ router.get('/payment-modes', verifyUserToken, commonController.getPaymentModes);
 
 router.get('/categories', verifyUserToken, commonController.getCategories);
 
+router.get('/cash-register-details', verifyUserToken, commonController.getCashRegisterDetails);
+
+router.get('/today-sales', verifyUserToken, commonController.getTodaySales);
+
 export default router;

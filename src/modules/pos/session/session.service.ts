@@ -7,6 +7,8 @@ import { StartSessionPayload } from './session.types';
 export class SessionService {
   async checkSession(user: AuthenticatedRequest['user']): Promise<any> {
     const { organization } = user.data_scope;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -17,6 +19,7 @@ export class SessionService {
       where: {
         organization_id: organization,
         user_id: user.id,
+        terminal_id: currentTerminalId,
         is_deleted: false,
         is_active: true,
         created_at: {
@@ -34,6 +37,7 @@ export class SessionService {
   ): Promise<any> {
     const { organization } = user.data_scope;
     const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
 
     if (!token_record.business_unit_id ) {
       throw new Error('No business unit, location or sub location is assigned to the user');
@@ -58,7 +62,27 @@ export class SessionService {
     );
 
     const transaction = await prisma.$transaction(async tx => {
-      await tx.pos_session.create({
+      await tx.pos_session.updateMany({
+        where: {
+          organization_id: organization,
+          user_id: user.id,
+          is_deleted: false,
+          is_active: true,
+          ...(currentTerminalId !== null && currentTerminalId !== undefined
+            ? {
+                terminal_id: {
+                  not: currentTerminalId,
+                },
+              }
+            : {}),
+        },
+        data: {
+          is_active: false,
+          end_time: new Date(),
+        },
+      });
+
+      return tx.pos_session.create({
         data: {
           terminal_id: token_record.terminal_id,
           organization_id: organization,
