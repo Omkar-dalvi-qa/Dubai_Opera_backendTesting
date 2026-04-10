@@ -460,9 +460,17 @@ export class ExternalController {
     }
   }
 
-  async getBookingDetailsByTransactionId(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getBookingDetailsByTransactionId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
-      const { transaction_id ,entity_type, entity_id} = req.params as { transaction_id: string; entity_type: string; entity_id: string };
+      const { transaction_id, entity_type, entity_id } = req.params as {
+        transaction_id: string;
+        entity_type: string;
+        entity_id: string;
+      };
       const transactionIdNum = Number(transaction_id);
       if (Number.isNaN(transactionIdNum)) {
         res.fail('transaction_id must be a valid number');
@@ -472,13 +480,46 @@ export class ExternalController {
       console.log('transactionIdNum===>', req.params);
       console.log('entity_type===>', entity_type);
       console.log('entity_id===>', entity_id);
-     
-      const details = await externalService.getBookingDetailsByTransactionId(transactionIdNum, entity_type, Number(entity_id));
-      res.success(details, 'Booking details fetched successfully');
-    }
 
-    catch (error) {
+      const details = await externalService.getBookingDetailsByTransactionId(
+        transactionIdNum,
+        entity_type,
+        Number(entity_id),
+      );
+      res.success(details, 'Booking details fetched successfully');
+    } catch (error) {
       console.log('getBookingDetailsByTransactionId error:', error);
+      next(error);
+    }
+  }
+
+  async redeemBooking(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { transaction_id, business_unit_id, product_id, quantity } = req.body as {
+        transaction_id: string;
+        business_unit_id: string;
+        product_id: string;
+        quantity: number;
+      };
+      const transactionIdNum = Number(transaction_id);
+      if (Number.isNaN(transactionIdNum)) {
+        res.fail('transaction_id must be a valid number');
+        return;
+      }
+      if (Number.isNaN(quantity) || quantity <= 0) {
+        res.fail('quantity must be a valid positive number');
+        return;
+      }
+      const details = await externalService.redeemBooking(
+        req,
+        transactionIdNum,
+        Number(business_unit_id),
+        Number(product_id),
+        quantity,
+      );
+      res.success(details, 'Bookings redeemed successfully');
+    } catch (error) {
+      console.log('redeemBooking error:', error);
       next(error);
     }
   }

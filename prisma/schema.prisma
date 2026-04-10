@@ -2762,6 +2762,9 @@ model booking_record {
   booking_status     String? // CONVERTED, CANCELLED, etc.
   is_tax_exclusive   Boolean @default(false)
 
+  is_redeemed Boolean @default(false)
+  redeemed_at DateTime?
+
   // Metadata
   meta Json?
 

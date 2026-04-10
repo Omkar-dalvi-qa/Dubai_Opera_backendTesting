@@ -27,6 +27,7 @@ import {
   getEventSeatPriceBodySchema,
   createEventReservationBodySchema,
   bookingDetailsByTransactionIdParamsSchema,
+  redeemBookingBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -232,6 +233,14 @@ router.get(
     params: bookingDetailsByTransactionIdParamsSchema,
   }),
   externalController.getBookingDetailsByTransactionId.bind(externalController),
+);
+
+router.post(
+  '/events/booking/redeem',
+  validateRequest({
+    body: redeemBookingBodySchema,
+  }),
+  externalController.redeemBooking.bind(externalController),
 );
 
 export default router;

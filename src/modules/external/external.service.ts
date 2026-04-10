@@ -2357,11 +2357,74 @@ export class ExternalService {
         seat_number: item.seat_number,
         zone_name: item.zone_name,
         gate_name: item.gate_name,
+
+        // customer info
+        customer_name: item.customer_name,
+        customer_email: item.customer_email,
+        customer_phone: item.customer_phone,
+
+        // booking info
+        booking_status: item.booking_status,
+        is_redeemed: item.is_redeemed,
+        redeemed_at: item.redeemed_at,
       });
 
       return acc;
     }, []);
 
     return grouped;
+  }
+
+  async redeemBooking(
+    req: ExternalRequest,
+    transactionId: number,
+    businessUnitId: number,
+    productId: number,
+    quantity: number,
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const booking_record = await prisma.booking_record.findMany({
+      where: {
+        transaction_id: transactionId,
+        business_unit_id: businessUnitId,
+        product_id: productId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (booking_record.length === 0) {
+      throw new Error('Booking records not found');
+    }
+
+    const nonRedeemedBookingRecords = booking_record.filter(record => !record.is_redeemed);
+
+    if (nonRedeemedBookingRecords.length === 0) {
+      throw new Error('All bookings are already redeemed');
+    }
+
+    if (nonRedeemedBookingRecords.length < quantity) {
+      throw new Error(
+        `Not enough bookings to redeem. Please try again with a lower quantity. Available: ${nonRedeemedBookingRecords.length}`,
+      );
+    }
+
+    const redeemedBookingRecords = nonRedeemedBookingRecords.slice(0, quantity);
+
+    await prisma.booking_record.updateMany({
+      where: {
+        id: { in: redeemedBookingRecords.map(record => record.id) },
+      },
+      data: { is_redeemed: true, redeemed_at: new Date() },
+    });
+
+    return {
+      success: true,
+      message: 'Bookings redeemed successfully',
+      data: redeemedBookingRecords,
+    };
   }
 }
