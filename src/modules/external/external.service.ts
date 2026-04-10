@@ -23,7 +23,7 @@ const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
 
-const REDEEMTION_TIME = 60;
+// const REDEEMTION_TIME = 60;
 
 export class ExternalService {
   async getCoursesForDistributor(req: ExternalRequest, businessUnitId: number): Promise<any[]> {
@@ -2301,8 +2301,11 @@ export class ExternalService {
         transaction_id: transactionId,
         is_deleted: false,
         is_active: true,
+        [key]: entity_id,
       },
     });
+
+
 
     if (!booking_record) {
       throw new Error('Booking record not found');
