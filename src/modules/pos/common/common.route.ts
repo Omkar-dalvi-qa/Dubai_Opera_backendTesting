@@ -15,4 +15,6 @@ router.get('/cash-register-details', verifyUserToken, commonController.getCashRe
 
 router.get('/today-sales', verifyUserToken, commonController.getTodaySales);
 
+router.get('/last-transaction-id', verifyUserToken, commonController.getLastTransactionId);
+
 export default router;
