@@ -22,4 +22,17 @@ export class PrintEngineController {
       next(error);
     }
   }
+
+  async generateLastReceipt(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await printEngineService.generateLastReceipt(req.user);
+      res.success(data, 'Last receipt fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }
