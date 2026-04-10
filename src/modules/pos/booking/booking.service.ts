@@ -4323,6 +4323,12 @@ export class BookingService {
             ticket_type_id: item.ticket_type?.id ?? null,
             ticket_type_name: item.ticket_type?.name ?? null,
 
+            /* SEAT */
+            seat_name: item.seat_row_name || null,
+            seat_number: item.seat_number || null,
+            zone_name: item.zone_name ?? null,
+            gate_name: item.gate_name ?? null,
+
             /* ITEM PRICING */
             quantity: item.quantity,
             unit_price: item.unit_price,
