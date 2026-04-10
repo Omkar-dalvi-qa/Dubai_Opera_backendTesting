@@ -4568,7 +4568,8 @@ export class BookingService {
       if (groupedItems.has(key)) {
         const existing = groupedItems.get(key)!;
         existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
-        existing.total_price = (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
+        existing.total_price =
+          (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
       } else {
         groupedItems.set(key, { ...item });
       }
