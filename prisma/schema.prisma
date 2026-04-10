@@ -2873,6 +2873,8 @@ model transaction_master {
   payment_date  DateTime
   payment_notes String?
 
+  reason String?
+
   meta Json?
 
   is_active  Boolean  @default(true)

@@ -165,4 +165,14 @@ export class BookingController {
       next(error);
     }
   }
+
+  async getVoidReason(_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reasons = await bookingService.getVoidReason();
+      res.success(reasons, 'Void reasons fetched successfully');
+    } catch (error) {
+      console.log('getVoidReason error:', error);
+      next(error);
+    }
+  }
 }
