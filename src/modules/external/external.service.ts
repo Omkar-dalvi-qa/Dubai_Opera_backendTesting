@@ -2380,7 +2380,7 @@ export class ExternalService {
     transactionId: number,
     businessUnitId: number,
     productId: number,
-    quantity: number,
+    booking_ids: number[],
   ): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -2393,6 +2393,7 @@ export class ExternalService {
         product_id: productId,
         is_deleted: false,
         is_active: true,
+        id: { in: booking_ids },
       },
     });
 
@@ -2400,23 +2401,13 @@ export class ExternalService {
       throw new Error('Booking records not found');
     }
 
-    const nonRedeemedBookingRecords = booking_record.filter(record => !record.is_redeemed);
-
-    if (nonRedeemedBookingRecords.length === 0) {
-      throw new Error('All bookings are already redeemed');
+    if (booking_record.length !== booking_ids.length) {
+      throw new Error('Some booking records not found');
     }
-
-    if (nonRedeemedBookingRecords.length < quantity) {
-      throw new Error(
-        `Not enough bookings to redeem. Please try again with a lower quantity. Available: ${nonRedeemedBookingRecords.length}`,
-      );
-    }
-
-    const redeemedBookingRecords = nonRedeemedBookingRecords.slice(0, quantity);
 
     await prisma.booking_record.updateMany({
       where: {
-        id: { in: redeemedBookingRecords.map(record => record.id) },
+        id: { in: booking_ids },
       },
       data: { is_redeemed: true, redeemed_at: new Date() },
     });
@@ -2424,7 +2415,7 @@ export class ExternalService {
     return {
       success: true,
       message: 'Bookings redeemed successfully',
-      data: redeemedBookingRecords,
+      data: booking_record,
     };
   }
 }

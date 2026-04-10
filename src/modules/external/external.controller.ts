@@ -495,27 +495,24 @@ export class ExternalController {
 
   async redeemBooking(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { transaction_id, business_unit_id, product_id, quantity } = req.body as {
+      const { transaction_id, business_unit_id, product_id, booking_ids } = req.body as {
         transaction_id: string;
         business_unit_id: string;
         product_id: string;
-        quantity: number;
+        booking_ids: number[];
       };
       const transactionIdNum = Number(transaction_id);
       if (Number.isNaN(transactionIdNum)) {
         res.fail('transaction_id must be a valid number');
         return;
       }
-      if (Number.isNaN(quantity) || quantity <= 0) {
-        res.fail('quantity must be a valid positive number');
-        return;
-      }
+      
       const details = await externalService.redeemBooking(
         req,
         transactionIdNum,
         Number(business_unit_id),
         Number(product_id),
-        quantity,
+        booking_ids,
       );
       res.success(details, 'Bookings redeemed successfully');
     } catch (error) {
