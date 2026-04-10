@@ -2286,7 +2286,7 @@ export class ExternalService {
     entity_id: number,
   ): Promise<any> {
     const keyMap = {
-      bsuiness_unit: 'business_unit_id',
+      business_unit: 'business_unit_id',
       location: 'location_id',
       sub_location: 'sub_location_id',
     };
@@ -2311,6 +2311,63 @@ export class ExternalService {
       throw new Error('Booking record not found');
     }
 
-    return booking_record;
+    const grouped = booking_record.reduce((acc: any[], item) => {
+      // find existing product group
+      let product = acc.find(
+        (p) => p.product_id === item.product_id
+      );
+    
+      if (!product) {
+        product = {
+          product_id: item.product_id,
+          product_name: item.product_name,
+          product_sku: item.product_sku,
+          product_type: item.product_type,
+          quantity: 0,
+          tickets: [],
+        };
+        acc.push(product);
+      }
+    
+      // increment total quantity
+      product.quantity += item.quantity ?? 1;
+    
+      // push ticket
+      product.tickets.push({
+        booking_id: item.id,
+        reservation_id: item.reservation_id,
+    
+        // schedule
+        schedule_id: item.schedule_id,
+        schedule_date: item.schedule_date,
+        schedule_start: item.schedule_start,
+        schedule_end: item.schedule_end,
+    
+        // ticket info
+        ticket_class_id: item.ticket_class_id,
+        ticket_class_name: item.ticket_class_name,
+        ticket_type_id: item.ticket_type_id,
+        ticket_type_name: item.ticket_type_name,
+    
+        // seat
+        seat_id: item.seat_id,
+        seat_name: item.seat_name,
+        seat_number: item.seat_number,
+    
+        // pricing
+        unit_price: item.unit_price,
+        total_price: item.total_price,
+        discount_amount: item.discount_amount,
+        tax_amount: item.tax_amount,
+    
+        // status
+        booking_status: item.booking_status,
+        payment_status: item.payment_status,
+      });
+    
+      return acc;
+    }, []);
+
+    return grouped;
   }
 }

@@ -88,6 +88,25 @@ export const transactionIdParamsSchema = Joi.object({
   }),
 });
 
+export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
+  transaction_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Transaction ID is required',
+    'number.base': 'Transaction ID must be a number',
+    'number.integer': 'Transaction ID must be an integer',
+    'number.positive': 'Transaction ID must be a positive number',
+  }),
+  entity_type: Joi.string().valid('business_unit', 'location', 'sub_location').required().messages({
+    'any.required': 'Entity type is required',
+    'string.base': 'Entity type must be a string',
+    'any.only': 'Entity type must be one of: business_unit, location, sub_location',
+  }),
+  entity_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Entity ID is required',
+    'number.base': 'Entity ID must be a number',
+    'number.integer': 'Entity ID must be an integer',
+    'number.positive': 'Entity ID must be a positive number',
+  }),
+});
 /**
  * Params validation for External Addons endpoint
  */
