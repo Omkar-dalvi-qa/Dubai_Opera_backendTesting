@@ -1,0 +1,425 @@
+import { prisma } from '@/config/prisma';
+import { TransactionReportQuery, TransactionReportRow } from './transaction-report-opera.types';
+import ExcelJS from 'exceljs';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
+
+export class TransactionReportService {
+  async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
+    const { organization, business_unit } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('No organization is assigned to the user');
+    }
+
+    /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
+    const { where: queryWhere } = buildPrismaQuery({
+      query,
+      searchFields: [
+        { field: 'product_name' },
+        { field: 'ticket_no' },
+        { field: 'booking_id' },
+        { field: 'customer_name' },
+        { field: 'customer_email' },
+      ],
+      filterFields: [
+        { key: 'user_id', field: 'user_id', type: 'number' },
+        { key: 'created_at_min', field: 'fulfillment_datetime', type: 'date' },
+        { key: 'created_at_max', field: 'fulfillment_datetime', type: 'date' },
+      ],
+      defaultSort: { key: 'fulfillment_datetime', sortOrder: 'desc' },
+      modelWhereType: prisma.booking_record,
+    });
+
+    /* ---------------- DATA SCOPE CONDITIONS ---------------- */
+    const additionalConditions: any[] = [];
+
+    if (isBusinessUnitUser(user.data_scope)) {
+      additionalConditions.push({
+        product_business_unit_id: { in: business_unit },
+      });
+    }
+
+    if (isOrganizationUser(user.data_scope)) {
+      additionalConditions.push({
+        organization_id: organization,
+      });
+    }
+
+    const where: any = {
+      AND: [
+        ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
+        ...additionalConditions,
+        { is_deleted: false },
+        { booking_status: 'CONVERTED' },
+      ],
+    };
+
+    /* ---------------- FETCH BOOKING RECORDS ---------------- */
+    const records = await prisma.booking_record.findMany({
+      where,
+      select: {
+        id: true,
+        transaction_id: true,
+        reservation_id: true,
+        payment_date: true,
+        payment_status: true,
+        payment_mode_name: true,
+        user_name: true,
+        terminal_name: true,
+        source: true,
+        customer_name: true,
+        customer_email: true,
+        business_unit_name: true,
+        location_name: true,
+        sub_location_name: true,
+        product_id: true,
+        product_name: true,
+        product_sku: true,
+        voucher_name: true,
+        voucher_type: true,
+        discount_amount: true,
+        ticket_class_name: true,
+        quantity: true,
+        unit_price: true,
+        total_price: true,
+        tax_amount: true,
+        addon_amount: true,
+        schedule_date: true,
+        schedule_start: true,
+        schedule_end: true,
+        addon_names: true,
+        product_business_unit_name: true,
+        product_location_name: true,
+        product_sub_location_name: true,
+        booking_created_at: true,
+      },
+      orderBy: {
+        payment_date: 'desc',
+      },
+    });
+
+    /* ---------------- TRANSFORM TO ROWS ---------------- */
+    const rows: TransactionReportRow[] = records
+      .filter(record => record.payment_date)
+      .map(record => {
+        const txnDate = record.payment_date!;
+
+        return {
+            ticket_no: record.id,
+            booking_id: record.reservation_id,
+
+            // Ticket Holder Info
+            first_name: "N/A",
+            last_name: "N/A",
+            full_name: record.customer_name,
+            nationality: 'N/A',
+            dob: 'N/A',
+            email: record.customer_email,
+
+            // Address
+            address_1: 'N/A',
+            address_2: 'N/A',
+            city: 'N/A',
+            country: 'N/A',
+            county: 'N/A',
+            postal_code: 'N/A',
+
+            // Product / Ticket Info
+            product_name: record.product_name,
+            product_variant: record.ticket_class_name,
+            visitor_category: 'N/A',
+
+            // Pricing
+            ticket_price_base: Number(record.unit_price ?? 0),
+            final_price: Number(record.total_price ?? 0),
+            total_amount_booking: Number(record.total_price ?? 0),
+            total_payment_base: Number(record.unit_price ?? 0),
+
+            // Dates
+            fulfillment_datetime: txnDate.toISOString(),
+            event_start_datetime: record.schedule_start,
+            event_end_datetime: record.schedule_end,
+
+            // Status & Tracking
+            status_reason: 'N/A',
+            last_printed_on: 'N/A',
+            last_valid_scan: 'N/A',
+
+            // Metadata
+            created_on: record.booking_created_at,
+            ticket_generation_method: 'N/A',
+            partner: 'N/A',
+            sales_channel: 'N/A',
+            external_ticket_no: 'N/A',
+        };
+      });
+
+    /* ---------------- SORTING ---------------- */
+    if (query.sort) {
+      const parts = query.sort.split(':');
+      const sortKey = parts[0];
+      const sortOrder = parts[1];
+      const isDesc = sortOrder === 'desc';
+
+      if (sortKey) {
+        rows.sort((a: any, b: any) => {
+          const valA = a[sortKey];
+          const valB = b[sortKey];
+
+          if (valA == null && valB == null) return 0;
+          if (valA == null) return isDesc ? 1 : -1;
+          if (valB == null) return isDesc ? -1 : 1;
+
+          if (typeof valA === 'string' && typeof valB === 'string') {
+            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
+          }
+
+          return isDesc ? valB - valA : valA - valB;
+        });
+      }
+    }
+
+    /* ---------------- PAGINATION ---------------- */
+    const total = rows.length;
+    const limit = query.limit ? Number(query.limit) : 10;
+    const page = query.page ? Number(query.page) : 1;
+    const offset = (page - 1) * limit;
+    const paginatedRows = rows.slice(offset, offset + limit);
+
+    const posUsers = await prisma.users.findMany({
+      where: {
+        organization_id: organization,
+        is_deleted: false,
+        is_active: true,
+        is_pos_user: true,
+      },
+      select: { id: true, first_name: true, last_name: true },
+    });
+
+    /* ---------------- TABLE HEADERS ---------------- */
+    const tableHeader = [
+      { key: 'ticket_no', title: 'Ticket No', sortable: true },
+      { key: 'booking_id', title: 'Booking ID', sortable: true },
+
+      { key: 'first_name', title: 'First Name (Ticket Holder)', sortable: true },
+      { key: 'last_name', title: 'Last Name (Ticket Holder)', sortable: true },
+      { key: 'nationality', title: 'Nationality (Ticket Holder)', sortable: true },
+      { key: 'dob', title: 'D.O.B (Ticket Holder)', sortable: false },
+
+      { key: 'address_1', title: 'Address 1 (Ticket Holder)', sortable: false },
+      { key: 'address_2', title: 'Address 2 (Ticket Holder)', sortable: false },
+      { key: 'city', title: 'Address 1: City (Ticket Holder)', sortable: true },
+      { key: 'country', title: 'Address 1: Country (Ticket Holder)', sortable: true },
+      { key: 'county', title: 'Address 1: County (Ticket Holder)', sortable: false },
+      { key: 'postal_code', title: 'Address 1: ZIP/Postal Code (Ticket Holder)', sortable: true },
+
+      { key: 'email', title: 'Email (Ticket Holder)', sortable: false },
+
+      { key: 'product_name', title: 'Product', sortable: true },
+      { key: 'product_variant', title: 'Product Variant', sortable: true },
+
+      { key: 'ticket_price_base', title: 'Ticket Price (Base)', sortable: true },
+      { key: 'final_price', title: 'Final Price', sortable: true },
+      { key: 'total_amount_booking', title: 'Total Amount (Booking)', sortable: true },
+      { key: 'total_payment_base', title: 'Total Payment Amount (Base)', sortable: true },
+
+      { key: 'fulfillment_datetime', title: 'Fulfillment Date (Booking)', sortable: true },
+
+      { key: 'full_name', title: 'Ticket Holder', sortable: true },
+
+      { key: 'event_start_datetime', title: 'Start Date', sortable: true },
+      { key: 'event_end_datetime', title: 'End Date', sortable: true },
+
+      { key: 'status_reason', title: 'Status Reason', sortable: true },
+
+      { key: 'last_printed_on', title: 'Last Printed On', sortable: false },
+      { key: 'last_valid_scan', title: 'Last Valid Ticket Scan', sortable: false },
+
+      { key: 'visitor_category', title: 'Visitor Category', sortable: true },
+
+      { key: 'created_on', title: 'Created On', sortable: true },
+
+      { key: 'ticket_generation_method', title: 'Ticket Generation', sortable: true },
+
+      { key: 'partner', title: 'Partner (Booking)', sortable: true },
+
+      { key: 'sales_channel', title: 'Created By Ticket Channel', sortable: true },
+
+      { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
+    ];
+
+    return {
+      rows: {
+        pageHeader: {
+          title: 'Transaction Report Opera',
+          key: 'transaction-report-opera',
+          showSearch: true,
+          showAdd: false,
+          showActionColumn: false,
+          showBulkDelete: false,
+          showDateRangeFilter: true,
+          showExportExcel: true,
+          filterBy: [
+            {
+              key: 'user_id',
+              label: 'Cashier',
+              type: 'select',
+              options: posUsers.map(u => ({
+                label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
+                value: u.id,
+              })),
+            },
+          ],
+        },
+        tableHeader,
+        data: paginatedRows,
+      },
+      total,
+    };
+  }
+
+  async generateTransactionReportExcel(
+    stream: any,
+    rows: TransactionReportRow[],
+    options?: {
+      title?: string;
+      userId?: number;
+      search?: string;
+      fromDate?: string;
+      toDate?: string;
+    },
+  ): Promise<void> {
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+      stream: stream as any,
+      useStyles: true,
+      useSharedStrings: true,
+    });
+
+    const sheet = workbook.addWorksheet('Transaction Report Opera');
+
+    let currentRow = 1;
+
+    /* ---------------- TITLE ---------------- */
+    sheet.mergeCells(`A${currentRow}:AF${currentRow}`);
+    sheet.getCell(`A${currentRow}`).value =
+      options?.title ?? 'Transaction Report Opera';
+    sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
+    currentRow += 2;
+
+    /* ---------------- FILTERS ---------------- */
+    const filters: string[] = [];
+    if (options?.userId) filters.push(`User ID: ${options.userId}`);
+    if (options?.search) filters.push(`Search: ${options.search}`);
+
+    for (const filter of filters) {
+      sheet.getCell(`A${currentRow}`).value = filter;
+      sheet.getCell(`A${currentRow}`).font = { italic: true };
+      currentRow++;
+    }
+
+    if (options?.fromDate || options?.toDate) {
+      sheet.getCell(`A${currentRow}`).value =
+        `Period: ${options.fromDate ?? 'N/A'} → ${options.toDate ?? 'N/A'}`;
+      sheet.getCell(`A${currentRow}`).font = { italic: true };
+      currentRow++;
+    }
+
+    sheet.addRow([]);
+
+    /* ---------------- HEADERS ---------------- */
+    const headers = [
+      'Ticket No',
+      'Booking ID',
+      'First Name (Ticket Holder)',
+      'Last Name (Ticket Holder)',
+      'Nationality (Ticket Holder)',
+      'D.O.B (Ticket Holder)',
+      'Address 1 (Ticket Holder)',
+      'Address 2 (Ticket Holder)',
+      'Address 1: City (Ticket Holder)',
+      'Address 1: Country (Ticket Holder)',
+      'Address 1: County (Ticket Holder)',
+      'Address 1: ZIP/Postal Code (Ticket Holder)',
+      'Email (Ticket Holder)',
+      'Product',
+      'Product Variant',
+      'Ticket Price (Base)',
+      'Final Price',
+      'Total Amount (Booking)',
+      'Total Payment Amount (Base)',
+      'Fulfillment Date (Booking)',
+      'Ticket Holder',
+      'Start Date',
+      'End Date',
+      'Status Reason',
+      'Last Printed On',
+      'Last Valid Ticket Scan',
+      'Visitor Category',
+      'Created On',
+      'Ticket Generation',
+      'Partner (Booking)',
+      'Created By Ticket Channel',
+      'External Ticket No',
+    ];
+
+    sheet.addRow(headers);
+
+    const headerRow = sheet.lastRow!;
+    headerRow.font = { bold: true };
+
+    headerRow.eachCell((cell: any) => {
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFFEB3B' },
+      };
+      cell.alignment = { vertical: 'middle' };
+    });
+
+    /* ---------------- DATA ROWS ---------------- */
+    for (const row of rows) {
+      sheet.addRow([
+        row.ticket_no,
+        row.booking_id,
+        row.first_name,
+        row.last_name,
+        row.nationality,
+        row.dob,
+        row.address_1,
+        row.address_2,
+        row.city,
+        row.country,
+        row.county,
+        row.postal_code,
+        row.email,
+        row.product_name,
+        row.product_variant,
+        row.ticket_price_base,
+        row.final_price,
+        row.total_amount_booking,
+        row.total_payment_base,
+        row.fulfillment_datetime,
+        row.full_name,
+        row.event_start_datetime,
+        row.event_end_datetime,
+        row.status_reason,
+        row.last_printed_on,
+        row.last_valid_scan,
+        row.visitor_category,
+        row.created_on,
+        row.ticket_generation_method,
+        row.partner,
+        row.sales_channel,
+        row.external_ticket_no,
+      ]);
+    }
+
+    /* ---------------- COLUMN WIDTHS ---------------- */
+    sheet.columns = headers.map(() => ({ width: 20 }));
+
+    /* ---------------- FINALIZE ---------------- */
+    await workbook.commit();
+  }
+}
