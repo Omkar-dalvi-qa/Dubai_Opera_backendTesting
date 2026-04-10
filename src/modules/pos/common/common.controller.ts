@@ -32,4 +32,34 @@ export class CommonController {
       next(error);
     }
   }
+
+  async getCashRegisterDetails(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const cashRegisterDetails = await commonService.getCashRegisterDetails(user);
+      res.success(cashRegisterDetails, 'Cash register details fetched successfully');
+    } catch (error) {
+      console.log('getCashRegisterDetails error:', error);
+      next(error);
+    }
+  }
+
+  async getTodaySales(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const todaySales = await commonService.getTodaySales(user);
+      res.success(todaySales, 'Today sales fetched successfully');
+    } catch (error) {
+      console.log('getTodaySales error:', error);
+      next(error);
+    }
+  }
 }
