@@ -1722,19 +1722,21 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  event_terms_and_conditions      String?  @db.Text
-  event_dress_code_description    String?  @db.Text
+  event_series_id                 Int?
+  event_series                    event_series? @relation(fields: [event_series_id], references: [id])
+  event_terms_and_conditions      String?       @db.Text
+  event_dress_code_description    String?       @db.Text
   event_dress_code_image_url      String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_cast_and_crew_description String?  @db.Text
+  event_cast_and_crew_description String?       @db.Text
   // event_registration_start_date   DateTime?
   // event_registration_end_date     DateTime?
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String?  @db.Text
-  event_seo_keywords              String[] @default([])
+  event_seo_description           String?       @db.Text
+  event_seo_keywords              String[]      @default([])
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
 
@@ -4027,9 +4029,9 @@ model pos_session_balance {
 model event_series {
   id Int @id @default(autoincrement())
 
-  name        String
+  name              String
   short_description String? @db.Text
-  description String? @db.Text
+  description       String? @db.Text
 
   slug          String
   thumbnail_url String?
@@ -4037,10 +4039,11 @@ model event_series {
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active  Boolean   @default(true)
+  is_deleted Boolean   @default(false)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  products   product[]
 }
 
 model event_config {

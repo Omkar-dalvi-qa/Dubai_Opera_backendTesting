@@ -1762,6 +1762,13 @@ export class ProductService {
             is_active: true,
           },
         },
+        event_series: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
       } as any,
     });
 
@@ -1967,6 +1974,7 @@ export class ProductService {
 
     if ((productDataAny.product_type as string) === 'EVENT') {
       product.is_grouping = productDataAny.is_grouping ?? false;
+      product.event_series_id = productDataAny.event_series_id ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
@@ -2284,7 +2292,21 @@ export class ProductService {
     }
 
     if (product_type === 'EVENT') {
+      const seriesId = payload.event_series_id;
+      if (seriesId != null) {
+        const series = await prisma.event_series.findFirst({
+          where: {
+            id: seriesId,
+            is_deleted: false,
+            business_unit_id: business_unit_id,
+          },
+        });
+        if (!series) {
+          throw new Error('Event series was not found for this business unit');
+        }
+      }
       baseProductData.is_grouping = payload.is_grouping ?? false;
+      baseProductData.event_series_id = payload.event_series_id ?? null;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
@@ -2674,6 +2696,9 @@ export class ProductService {
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
+      if (payload.event_series_id !== undefined) {
+        updateData.event_series_id = payload.event_series_id;
+      }
       if (payload.event_terms_and_conditions !== undefined) {
         updateData.event_terms_and_conditions = payload.event_terms_and_conditions;
       }
@@ -2717,6 +2742,7 @@ export class ProductService {
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
       updateData.is_grouping = false;
+      updateData.event_series_id = null;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
       updateData.event_dress_code_image_url = null;
@@ -2730,6 +2756,32 @@ export class ProductService {
       updateData.event_seo_keywords = [];
       updateData.event_seo_image_url = null;
       updateData.event_seo_image_alt_text = null;
+    }
+
+    if (targetProductType === 'EVENT') {
+      const finalBusinessUnitId =
+        updateData.business_unit_id !== undefined
+          ? updateData.business_unit_id
+          : existingProduct.business_unit_id;
+      const finalEventSeriesId =
+        updateData.event_series_id !== undefined
+          ? updateData.event_series_id
+          : existingProduct.event_series_id;
+      if (finalEventSeriesId != null && finalBusinessUnitId == null) {
+        throw new Error('A business unit is required when an event series is linked');
+      }
+      if (finalEventSeriesId != null && finalBusinessUnitId != null) {
+        const series = await prisma.event_series.findFirst({
+          where: {
+            id: finalEventSeriesId,
+            is_deleted: false,
+            business_unit_id: finalBusinessUnitId,
+          },
+        });
+        if (!series) {
+          throw new Error('Event series was not found for this business unit');
+        }
+      }
     }
 
     // Update product basic fields

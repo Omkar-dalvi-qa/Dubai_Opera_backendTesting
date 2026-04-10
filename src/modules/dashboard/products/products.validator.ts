@@ -646,6 +646,9 @@ export const createProductBodySchema = Joi.object({
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
   }),
+  event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event series ID must be a number',
+  }),
   event_configs: Joi.array()
     .items(eventConfigSchema)
     .min(0)
@@ -1036,6 +1039,9 @@ export const updateProductBodySchema = Joi.object({
     }),
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
+  }),
+  event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event series ID must be a number',
   }),
   event_configs: Joi.array()
     .items(eventConfigSchema)
