@@ -43,7 +43,7 @@ export class ProductService {
       WHERE
         p.is_deleted = false
         AND (
-          p.product_type IN ('COURSE', 'PRIVATE_SESSION', 'EVENT')
+          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
           OR (s.id IS NOT NULL AND s.date >= ${formattedDate}::date)
         )
     `;
@@ -79,6 +79,11 @@ export class ProductService {
         location_id: true,
         sub_location_id: true,
         event_thumbnail_url: true,
+        event_series: {
+          select: {
+            name: true,
+          },
+        },
         eventGalleries: {
           where: { is_deleted: false, is_active: true },
           select: { image_url: true, sort_order: true },
@@ -300,6 +305,7 @@ export class ProductService {
     }
 
     const result: Array<{
+      event_series: string | null;
       product_id: number;
       name: string;
       description: string | null;
@@ -358,12 +364,10 @@ export class ProductService {
       const pt = String(product.product_type || '').toUpperCase();
       const images =
         pt === 'EVENT'
-          ? [
-              product.event_thumbnail_url ||
-                product.eventGalleries?.[0]?.image_url ||
-                null,
-            ].filter((u): u is string => typeof u === 'string' && u.length > 0)
-          : product.images?.map(i => i.imageUrl) ?? [];
+          ? [product.event_thumbnail_url || product.eventGalleries?.[0]?.image_url || null].filter(
+              (u): u is string => typeof u === 'string' && u.length > 0,
+            )
+          : (product.images?.map(i => i.imageUrl) ?? []);
       const addons =
         product.product_addon?.map(a => ({
           id: a.addon.id,
@@ -446,6 +450,7 @@ export class ProductService {
         images,
         currency,
         product_type: product.product_type,
+        event_series: product.event_series?.name ?? null,
         private_sessions: product.private_sessions ?? false,
         course_data: {
           format: product.format,
