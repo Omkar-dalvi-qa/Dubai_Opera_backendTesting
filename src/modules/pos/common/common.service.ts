@@ -3,6 +3,25 @@ import { product_status } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class CommonService {
+  private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
+    const currencyId = user.token_record.currency_id;
+    if (!currencyId) return null;
+
+    const currency = await prisma.currency.findFirst({
+      where: {
+        id: currencyId,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+    });
+
+    return currency ?? null;
+  }
+
   async getPaymentModes(): Promise<any> {
     const paymentModes = await prisma.payment_mode.findMany({
       where: {
@@ -42,6 +61,7 @@ export class CommonService {
   async getCashRegisterDetails(user: AuthenticatedRequest['user']): Promise<any> {
     const token_record = user.token_record;
     const currentTerminalId = token_record.terminal_id;
+    const currencyDetails = await this.getCurrencyDetails(user);
 
     const session = await prisma.pos_session.findFirst({
       where: {
@@ -124,19 +144,23 @@ export class CommonService {
       totalSaleReturn
 
     return {
-      opening_cash: openingCash,
-      cash_in_hand: openingCash + cashPayment,
-      total_sale_amount: totalSaleAmount,
-      total_payment: totalPayment,
-      cash_payment: cashPayment,
-      total_sale_return: totalSaleReturn,
-      total_cash: totalCash,
+      currency: currencyDetails,
+      details: {
+        opening_cash: openingCash,
+        cash_in_hand: openingCash + cashPayment,
+        total_sale_amount: totalSaleAmount,
+        total_payment: totalPayment,
+        cash_payment: cashPayment,
+        total_sale_return: totalSaleReturn,
+        total_cash: totalCash,
+      },
     };
   }
 
   async getTodaySales(user: AuthenticatedRequest['user']): Promise<any> {
     const token_record = user.token_record;
     const terminalId = token_record.terminal_id;
+    const currencyDetails = await this.getCurrencyDetails(user);
 
     /* ---------------- GET ACTIVE SESSION ---------------- */
     const session = await prisma.pos_session.findFirst({
@@ -247,17 +271,14 @@ export class CommonService {
 
     /* ---------------- FINAL RESPONSE ---------------- */
     return {
-
-      ...paymentFlat,
-
-      cash_payment: cashPayment,
-
-      total_payment: totalPayment,
-
-      total_sale_return: totalSaleReturn,
-
-      total_sale_amount: totalSaleAmount,
-
+      currency: currencyDetails,
+      details: {
+        ...paymentFlat,
+        cash_payment: cashPayment,
+        total_payment: totalPayment,
+        total_sale_return: totalSaleReturn,
+        total_sale_amount: totalSaleAmount,
+      },
     };
   }
 
