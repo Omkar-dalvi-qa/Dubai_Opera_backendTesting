@@ -22,6 +22,13 @@ export class CommonService {
     return currency ?? null;
   }
 
+  async getCurrencyDetail(user: AuthenticatedRequest['user']): Promise<any> {
+    const currencyDetails = await this.getCurrencyDetails(user);
+    return {
+      currency: currencyDetails,
+    };
+  }
+
   async getPaymentModes(): Promise<any> {
     const paymentModes = await prisma.payment_mode.findMany({
       where: {

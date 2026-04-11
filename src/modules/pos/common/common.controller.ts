@@ -19,6 +19,21 @@ export class CommonController {
     }
   }
 
+  async getCurrencyDetail(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const currencyDetail = await commonService.getCurrencyDetail(user);
+      res.success(currencyDetail, 'Currency detail fetched successfully');
+    } catch (error) {
+      console.log('getCurrencyDetail error:', error);
+      next(error);
+    }
+  }
+
   async getCategories(
     _req: AuthenticatedRequest,
     res: Response,
