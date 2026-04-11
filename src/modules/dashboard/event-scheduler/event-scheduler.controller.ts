@@ -18,4 +18,24 @@ export class EventSchedulerController {
       next(error);
     }
   }
+
+  async getConfigs(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const business_unit_id = Number(req.query['business_unit_id']);
+      const start_date = String(req.query['start_date'] ?? '');
+      const end_date = String(req.query['end_date'] ?? '');
+      const screen_id = Number(req.query['screen_id']);
+      const configs = await eventSchedulerService.getEventConfigsForScheduler(
+        business_unit_id,
+        start_date,
+        end_date,
+        screen_id,
+        req.user,
+      );
+      res.success(configs, 'Event scheduler configs fetched successfully');
+    } catch (error) {
+      console.log('getConfigs (event-scheduler) error:', error);
+      next(error);
+    }
+  }
 }

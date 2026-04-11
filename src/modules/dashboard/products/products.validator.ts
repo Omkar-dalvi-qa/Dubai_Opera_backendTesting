@@ -650,6 +650,12 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Event series ID must be a number',
   }),
   det_performance_code: stringOrNull(255).optional(),
+  event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
+    'number.base': 'Event default duration must be a number',
+    'number.integer': 'Event default duration must be an integer',
+    'number.min': 'Event default duration must be at least 0',
+    'number.max': 'Event default duration is too large',
+  }),
   event_configs: Joi.array()
     .items(eventConfigSchema)
     .min(0)
@@ -1045,6 +1051,12 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Event series ID must be a number',
   }),
   det_performance_code: stringOrNull(255).optional(),
+  event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
+    'number.base': 'Event default duration must be a number',
+    'number.integer': 'Event default duration must be an integer',
+    'number.min': 'Event default duration must be at least 0',
+    'number.max': 'Event default duration is too large',
+  }),
   event_configs: Joi.array()
     .items(eventConfigSchema)
     .min(0)
