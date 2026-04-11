@@ -56,4 +56,23 @@ export class EventSchedulerController {
       next(error);
     }
   }
+
+  async updateOccurrence(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const id = Number(req.params['id']);
+      const result = await eventSchedulerService.updateSchedulerOccurrence(
+        id,
+        req.body as CreateSchedulerOccurrenceBody,
+        req.user,
+      );
+      res.success(result, 'Event occurrence updated successfully');
+    } catch (error) {
+      console.log('updateOccurrence (event-scheduler) error:', error);
+      next(error);
+    }
+  }
 }

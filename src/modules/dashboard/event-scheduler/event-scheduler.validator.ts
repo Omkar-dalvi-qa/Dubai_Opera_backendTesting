@@ -91,3 +91,7 @@ export const createSchedulerOccurrenceBodySchema = Joi.object({
     return value;
   })
   .options({ abortEarly: false });
+
+export const updateSchedulerOccurrenceParamsSchema = Joi.object({
+  id: Joi.number().integer().positive().required(),
+}).options({ abortEarly: false });

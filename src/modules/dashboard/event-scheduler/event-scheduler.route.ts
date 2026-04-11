@@ -4,6 +4,7 @@ import {
   createSchedulerOccurrenceBodySchema,
   getEventSchedulerConfigsQuerySchema,
   getEventSchedulerEventsQuerySchema,
+  updateSchedulerOccurrenceParamsSchema,
 } from './event-scheduler.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -37,6 +38,16 @@ router.post(
     body: createSchedulerOccurrenceBodySchema,
   }),
   controller.createOccurrence.bind(controller),
+);
+
+router.patch(
+  '/occurrences/:id',
+  verifyUserToken,
+  validateRequest({
+    params: updateSchedulerOccurrenceParamsSchema,
+    body: createSchedulerOccurrenceBodySchema,
+  }),
+  controller.updateOccurrence.bind(controller),
 );
 
 export default router;

@@ -51,6 +51,13 @@ function utcMidnightFromYmd(ymd: string): Date {
   return new Date(Date.UTC(y, mo - 1, d, 0, 0, 0, 0));
 }
 
+function utcDateToYmd(d: Date): string {
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth() + 1;
+  const da = d.getUTCDate();
+  return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+
 async function findOrCreateTimeSlotRangeForBusinessUnit(
   tx: Prisma.TransactionClient,
   businessUnitId: number,
@@ -279,7 +286,19 @@ export class EventSchedulerService {
         ],
       },
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
-      include: {
+      select: {
+        id: true,
+        product_id: true,
+        name: true,
+        description: true,
+        price_card_id: true,
+        layout_id: true,
+        date: true,
+        capacity: true,
+        is_seat_booking_enabled: true,
+        registration_start_date: true,
+        registration_end_date: true,
+        is_active: true,
         time_slot: {
           select: { start_time: true, end_time: true },
         },
@@ -311,6 +330,15 @@ export class EventSchedulerService {
         end_time: timeDateToHHmmUTC(ts.end_time),
         layout_id: ec.layout_id ?? null,
         date: dateStr,
+        capacity: ec.capacity ?? null,
+        is_seat_booking_enabled: ec.is_seat_booking_enabled,
+        registration_start_date: ec.registration_start_date
+          ? utcDateToYmd(ec.registration_start_date)
+          : null,
+        registration_end_date: ec.registration_end_date
+          ? utcDateToYmd(ec.registration_end_date)
+          : null,
+        is_active: ec.is_active,
       });
     }
 
@@ -515,6 +543,246 @@ export class EventSchedulerService {
         id: ec.id,
         time_slot_range_id: timeSlotRangeId,
         schedule_id: createdSchedule.id,
+      };
+    });
+  }
+
+  /**
+   * Updates an existing `event_config` and its linked `schedule`, reusing the same
+   * time-slot resolution and `product_time_slot` rules as {@link createSchedulerOccurrence}.
+   */
+  async updateSchedulerOccurrence(
+    eventConfigId: number,
+    body: CreateSchedulerOccurrenceBody,
+    user: AuthenticatedRequest['user'],
+  ): Promise<CreateSchedulerOccurrenceResult> {
+    const { business_unit } = user.data_scope;
+    if (isBusinessUnitUser(user.data_scope)) {
+      if (!business_unit.includes(body.business_unit_id)) {
+        throw new Error('You do not have access to this business unit');
+      }
+    }
+
+    const buRow = await prisma.business_unit.findFirst({
+      where: {
+        id: body.business_unit_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    if (!buRow) {
+      throw new Error('Business unit was not found');
+    }
+
+    const screen = await prisma.screen.findFirst({
+      where: {
+        id: body.screen_id,
+        business_unit_id: body.business_unit_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    if (!screen) {
+      throw new Error('Screen was not found for this business unit');
+    }
+
+    const product = await prisma.product.findFirst({
+      where: {
+        id: body.product_id,
+        business_unit_id: body.business_unit_id,
+        is_deleted: false,
+        product_type: product_type.EVENT,
+        status: product_status.PUBLISHED,
+      },
+      select: { id: true, business_unit_id: true },
+    });
+    if (!product) {
+      throw new Error(
+        'Event product was not found, is not published, or belongs to another business unit',
+      );
+    }
+
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: body.price_card_id,
+        business_unit_id: body.business_unit_id,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (!priceCard) {
+      throw new Error('Price card was not found for this business unit');
+    }
+
+    const existingEc = await prisma.event_config.findFirst({
+      where: {
+        id: eventConfigId,
+        is_deleted: false,
+        product_id: body.product_id,
+        product: {
+          business_unit_id: body.business_unit_id,
+          is_deleted: false,
+          product_type: product_type.EVENT,
+        },
+      },
+      include: {
+        schedule: { select: { id: true } },
+        layout: { select: { screen_id: true, is_deleted: true } },
+      },
+    });
+    if (!existingEc) {
+      throw new Error('Event occurrence was not found for this product and business unit');
+    }
+
+    const onSelectedScreen =
+      (existingEc.layout_id != null &&
+        existingEc.layout &&
+        !existingEc.layout.is_deleted &&
+        existingEc.layout.screen_id === body.screen_id) ||
+      existingEc.screen_id === body.screen_id;
+
+    if (!onSelectedScreen) {
+      throw new Error(
+        'This occurrence is not linked to the selected screen. Refresh the schedule and try again.',
+      );
+    }
+
+    const layout_id = body.layout_id ?? null;
+    let screen_id: number | null = body.screen_id;
+
+    if (layout_id != null) {
+      const layout = await prisma.screen_layout.findFirst({
+        where: { id: layout_id, is_deleted: false },
+        include: {
+          screen: {
+            select: { id: true, business_unit_id: true, is_deleted: true },
+          },
+        },
+      });
+      if (!layout || layout.screen?.is_deleted) {
+        throw new Error(
+          `Screen layout ${layout_id} does not exist. Create the layout under Screens or pick a valid layout.`,
+        );
+      }
+      if (
+        product.business_unit_id != null &&
+        layout.screen.business_unit_id !== product.business_unit_id
+      ) {
+        throw new Error(
+          `Screen layout ${layout_id} belongs to a different business unit than this product.`,
+        );
+      }
+      screen_id = layout.screen.id;
+    }
+
+    const eventDate = utcMidnightFromYmd(body.date);
+    const startUtcRef = utcReferenceDateFromHHmm(body.start_time);
+    const endUtcRef = utcReferenceDateFromHHmm(body.end_time);
+
+    const regStartRaw = body.registration_start_date;
+    const regEndRaw = body.registration_end_date;
+    const registration_start_date =
+      regStartRaw && String(regStartRaw).trim().length >= 10
+        ? utcMidnightFromYmd(String(regStartRaw).trim().slice(0, 10))
+        : null;
+    const registration_end_date =
+      regEndRaw && String(regEndRaw).trim().length >= 10
+        ? utcMidnightFromYmd(String(regEndRaw).trim().slice(0, 10))
+        : null;
+
+    const firstProductPrice = await prisma.product_price.findFirst({
+      where: { product_id: body.product_id, is_deleted: false },
+      orderBy: { id: 'asc' },
+      select: { sale_channel_id: true },
+    });
+    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
+
+    const scheduleId = existingEc.schedule_id;
+    if (!scheduleId) {
+      throw new Error('This occurrence has no linked schedule record; fix data or recreate it.');
+    }
+
+    return await prisma.$transaction(async tx => {
+      const timeSlotRangeId = await findOrCreateTimeSlotRangeForBusinessUnit(
+        tx,
+        body.business_unit_id,
+        startUtcRef,
+        endUtcRef,
+      );
+
+      const duplicate = await tx.event_config.findFirst({
+        where: {
+          id: { not: eventConfigId },
+          product_id: body.product_id,
+          date: eventDate,
+          time_slot_id: timeSlotRangeId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new Error(
+          'Another occurrence for this product already uses this date and time window.',
+        );
+      }
+
+      const productTimeSlotId = await getOrCreateProductTimeSlotId(
+        tx,
+        body.product_id,
+        timeSlotRangeId,
+      );
+
+      const scheduleData = {
+        business_unit_id: body.business_unit_id,
+        sale_channel_id: scheduleSaleChannelId,
+        product_id: body.product_id,
+        date: eventDate,
+        days_of_week: scheduleDayCodeFromUtcDate(eventDate),
+        time_slots: productTimeSlotId,
+        price_card_id: body.price_card_id,
+        is_active: body.is_active ?? true,
+        is_deleted: false,
+      };
+
+      await tx.schedule.update({
+        where: { id: scheduleId },
+        data: scheduleData,
+      });
+
+      const name =
+        body.name != null && String(body.name).trim() !== ''
+          ? String(body.name).trim()
+          : null;
+      const description =
+        body.description != null && String(body.description).trim() !== ''
+          ? String(body.description).trim()
+          : null;
+
+      await tx.event_config.update({
+        where: { id: eventConfigId },
+        data: {
+          name,
+          description,
+          date: eventDate,
+          time_slot_id: timeSlotRangeId,
+          price_card_id: body.price_card_id,
+          screen_id,
+          layout_id,
+          capacity: body.capacity ?? null,
+          is_seat_booking_enabled: body.is_seat_booking_enabled ?? false,
+          registration_start_date,
+          registration_end_date,
+          is_active: body.is_active ?? true,
+          is_deleted: false,
+        },
+      });
+
+      return {
+        id: eventConfigId,
+        time_slot_range_id: timeSlotRangeId,
+        schedule_id: scheduleId,
       };
     });
   }

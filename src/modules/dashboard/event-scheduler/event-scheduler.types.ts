@@ -20,6 +20,11 @@ export type EventSchedulerConfigRow = {
   end_time: string;
   layout_id: number | null;
   date: string;
+  capacity: number | null;
+  is_seat_booking_enabled: boolean;
+  registration_start_date: string | null;
+  registration_end_date: string | null;
+  is_active: boolean;
 };
 
 /** Body for `POST /dashboard/event-scheduler/occurrences` (event scheduler v1 dialog). */
