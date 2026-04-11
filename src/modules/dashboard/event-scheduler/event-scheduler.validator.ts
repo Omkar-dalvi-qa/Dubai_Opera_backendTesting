@@ -121,3 +121,28 @@ export const updateSchedulerOccurrenceBodySchema = Joi.object({
 export const updateSchedulerOccurrenceParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required(),
 }).options({ abortEarly: false });
+
+const ymdItem = Joi.string()
+  .pattern(/^\d{4}-\d{2}-\d{2}$/)
+  .required()
+  .messages({
+    'string.pattern.base': 'Each date must be YYYY-MM-DD',
+  });
+
+export const copySchedulerScheduleBodySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required(),
+  screen_id: Joi.number().integer().positive().required(),
+  source_date: ymd,
+  target_dates: Joi.array().items(ymdItem).min(1).max(400).required(),
+})
+  .custom((value, helpers) => {
+    const targets = value.target_dates as string[];
+    const set = new Set(targets);
+    if (set.size !== targets.length) {
+      return helpers.error('any.custom', {
+        message: 'target_dates must not contain duplicates',
+      });
+    }
+    return value;
+  })
+  .options({ abortEarly: false });

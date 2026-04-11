@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { EventSchedulerService } from './event-scheduler.service';
 import type {
+  CopySchedulerScheduleBody,
   CreateSchedulerOccurrenceBody,
   UpdateSchedulerOccurrenceBody,
 } from './event-scheduler.types';
@@ -39,6 +40,23 @@ export class EventSchedulerController {
       res.success(configs, 'Event scheduler configs fetched successfully');
     } catch (error) {
       console.log('getConfigs (event-scheduler) error:', error);
+      next(error);
+    }
+  }
+
+  async copySchedule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await eventSchedulerService.copySchedulerSchedule(
+        req.body as CopySchedulerScheduleBody,
+        req.user,
+      );
+      res.success(result, 'Schedule copy completed');
+    } catch (error) {
+      console.log('copySchedule (event-scheduler) error:', error);
       next(error);
     }
   }

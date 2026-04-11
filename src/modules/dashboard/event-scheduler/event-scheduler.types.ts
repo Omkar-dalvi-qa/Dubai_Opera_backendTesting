@@ -72,3 +72,24 @@ export type UpdateSchedulerOccurrenceBody = {
     'business_unit_id' | 'screen_id' | 'product_id' | 'date' | 'start_time' | 'end_time'
   >
 >;
+
+/** Body for `POST /dashboard/event-scheduler/occurrences/copy`. */
+export type CopySchedulerScheduleBody = {
+  business_unit_id: number;
+  screen_id: number;
+  /** Source calendar day (`YYYY-MM-DD`, UTC grid day). */
+  source_date: string;
+  /** Distinct target days to copy into (same format); clashes are skipped per occurrence. */
+  target_dates: string[];
+};
+
+export type CopySchedulerScheduleResult = {
+  /** New `event_config` rows inserted. */
+  created: number;
+  /** Skipped because an occurrence already exists for product + date + time slot. */
+  skipped_clash: number;
+  /** Skipped pairs where `target_date` equals `source_date`. */
+  skipped_same_source_day: number;
+  /** Occurrences on the source day used as templates. */
+  source_templates: number;
+};

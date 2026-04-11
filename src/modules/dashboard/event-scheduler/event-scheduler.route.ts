@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { EventSchedulerController } from './event-scheduler.controller';
 import {
+  copySchedulerScheduleBodySchema,
   createSchedulerOccurrenceBodySchema,
   getEventSchedulerConfigsQuerySchema,
   getEventSchedulerEventsQuerySchema,
@@ -39,6 +40,15 @@ router.post(
     body: createSchedulerOccurrenceBodySchema,
   }),
   controller.createOccurrence.bind(controller),
+);
+
+router.post(
+  '/occurrences/copy',
+  verifyUserToken,
+  validateRequest({
+    body: copySchedulerScheduleBodySchema,
+  }),
+  controller.copySchedule.bind(controller),
 );
 
 router.patch(
