@@ -7,6 +7,7 @@ import type {
   CreateSchedulerOccurrenceResult,
   EventSchedulerConfigRow,
   EventSchedulerEventProductRow,
+  UpdateSchedulerOccurrenceBody,
 } from './event-scheduler.types';
 
 function utcDayStart(ymd: string): Date {
@@ -56,6 +57,50 @@ function utcDateToYmd(d: Date): string {
   const mo = d.getUTCMonth() + 1;
   const da = d.getUTCDate();
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+
+function mergeUpdateSchedulerOccurrenceBody(
+  existing: {
+    name: string | null;
+    description: string | null;
+    price_card_id: number;
+    layout_id: number | null;
+    capacity: number | null;
+    is_seat_booking_enabled: boolean;
+    registration_start_date: Date | null;
+    registration_end_date: Date | null;
+    is_active: boolean;
+  },
+  body: UpdateSchedulerOccurrenceBody,
+): CreateSchedulerOccurrenceBody {
+  return {
+    business_unit_id: body.business_unit_id,
+    screen_id: body.screen_id,
+    product_id: body.product_id,
+    date: body.date,
+    start_time: body.start_time,
+    end_time: body.end_time,
+    name: body.name !== undefined ? body.name : existing.name,
+    description: body.description !== undefined ? body.description : existing.description,
+    price_card_id: body.price_card_id ?? existing.price_card_id,
+    layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id,
+    capacity: body.capacity !== undefined ? body.capacity : existing.capacity,
+    is_seat_booking_enabled:
+      body.is_seat_booking_enabled ?? existing.is_seat_booking_enabled,
+    registration_start_date:
+      body.registration_start_date !== undefined
+        ? body.registration_start_date
+        : existing.registration_start_date
+          ? utcDateToYmd(existing.registration_start_date)
+          : null,
+    registration_end_date:
+      body.registration_end_date !== undefined
+        ? body.registration_end_date
+        : existing.registration_end_date
+          ? utcDateToYmd(existing.registration_end_date)
+          : null,
+    is_active: body.is_active ?? existing.is_active,
+  };
 }
 
 async function findOrCreateTimeSlotRangeForBusinessUnit(
@@ -553,7 +598,7 @@ export class EventSchedulerService {
    */
   async updateSchedulerOccurrence(
     eventConfigId: number,
-    body: CreateSchedulerOccurrenceBody,
+    body: UpdateSchedulerOccurrenceBody,
     user: AuthenticatedRequest['user'],
   ): Promise<CreateSchedulerOccurrenceResult> {
     const { business_unit } = user.data_scope;
@@ -604,18 +649,6 @@ export class EventSchedulerService {
       );
     }
 
-    const priceCard = await prisma.price_card.findFirst({
-      where: {
-        id: body.price_card_id,
-        business_unit_id: body.business_unit_id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
-    if (!priceCard) {
-      throw new Error('Price card was not found for this business unit');
-    }
-
     const existingEc = await prisma.event_config.findFirst({
       where: {
         id: eventConfigId,
@@ -636,6 +669,33 @@ export class EventSchedulerService {
       throw new Error('Event occurrence was not found for this product and business unit');
     }
 
+    const merged = mergeUpdateSchedulerOccurrenceBody(
+      {
+        name: existingEc.name,
+        description: existingEc.description,
+        price_card_id: existingEc.price_card_id,
+        layout_id: existingEc.layout_id,
+        capacity: existingEc.capacity,
+        is_seat_booking_enabled: existingEc.is_seat_booking_enabled,
+        registration_start_date: existingEc.registration_start_date,
+        registration_end_date: existingEc.registration_end_date,
+        is_active: existingEc.is_active,
+      },
+      body,
+    );
+
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: merged.price_card_id,
+        business_unit_id: merged.business_unit_id,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (!priceCard) {
+      throw new Error('Price card was not found for this business unit');
+    }
+
     const onSelectedScreen =
       (existingEc.layout_id != null &&
         existingEc.layout &&
@@ -649,8 +709,8 @@ export class EventSchedulerService {
       );
     }
 
-    const layout_id = body.layout_id ?? null;
-    let screen_id: number | null = body.screen_id;
+    const layout_id = merged.layout_id ?? null;
+    let screen_id: number | null = merged.screen_id;
 
     if (layout_id != null) {
       const layout = await prisma.screen_layout.findFirst({
@@ -677,12 +737,12 @@ export class EventSchedulerService {
       screen_id = layout.screen.id;
     }
 
-    const eventDate = utcMidnightFromYmd(body.date);
-    const startUtcRef = utcReferenceDateFromHHmm(body.start_time);
-    const endUtcRef = utcReferenceDateFromHHmm(body.end_time);
+    const eventDate = utcMidnightFromYmd(merged.date);
+    const startUtcRef = utcReferenceDateFromHHmm(merged.start_time);
+    const endUtcRef = utcReferenceDateFromHHmm(merged.end_time);
 
-    const regStartRaw = body.registration_start_date;
-    const regEndRaw = body.registration_end_date;
+    const regStartRaw = merged.registration_start_date;
+    const regEndRaw = merged.registration_end_date;
     const registration_start_date =
       regStartRaw && String(regStartRaw).trim().length >= 10
         ? utcMidnightFromYmd(String(regStartRaw).trim().slice(0, 10))
@@ -693,7 +753,7 @@ export class EventSchedulerService {
         : null;
 
     const firstProductPrice = await prisma.product_price.findFirst({
-      where: { product_id: body.product_id, is_deleted: false },
+      where: { product_id: merged.product_id, is_deleted: false },
       orderBy: { id: 'asc' },
       select: { sale_channel_id: true },
     });
@@ -707,7 +767,7 @@ export class EventSchedulerService {
     return await prisma.$transaction(async tx => {
       const timeSlotRangeId = await findOrCreateTimeSlotRangeForBusinessUnit(
         tx,
-        body.business_unit_id,
+        merged.business_unit_id,
         startUtcRef,
         endUtcRef,
       );
@@ -715,7 +775,7 @@ export class EventSchedulerService {
       const duplicate = await tx.event_config.findFirst({
         where: {
           id: { not: eventConfigId },
-          product_id: body.product_id,
+          product_id: merged.product_id,
           date: eventDate,
           time_slot_id: timeSlotRangeId,
           is_deleted: false,
@@ -730,19 +790,19 @@ export class EventSchedulerService {
 
       const productTimeSlotId = await getOrCreateProductTimeSlotId(
         tx,
-        body.product_id,
+        merged.product_id,
         timeSlotRangeId,
       );
 
       const scheduleData = {
-        business_unit_id: body.business_unit_id,
+        business_unit_id: merged.business_unit_id,
         sale_channel_id: scheduleSaleChannelId,
-        product_id: body.product_id,
+        product_id: merged.product_id,
         date: eventDate,
         days_of_week: scheduleDayCodeFromUtcDate(eventDate),
         time_slots: productTimeSlotId,
-        price_card_id: body.price_card_id,
-        is_active: body.is_active ?? true,
+        price_card_id: merged.price_card_id,
+        is_active: merged.is_active ?? true,
         is_deleted: false,
       };
 
@@ -752,12 +812,12 @@ export class EventSchedulerService {
       });
 
       const name =
-        body.name != null && String(body.name).trim() !== ''
-          ? String(body.name).trim()
+        merged.name != null && String(merged.name).trim() !== ''
+          ? String(merged.name).trim()
           : null;
       const description =
-        body.description != null && String(body.description).trim() !== ''
-          ? String(body.description).trim()
+        merged.description != null && String(merged.description).trim() !== ''
+          ? String(merged.description).trim()
           : null;
 
       await tx.event_config.update({
@@ -767,14 +827,14 @@ export class EventSchedulerService {
           description,
           date: eventDate,
           time_slot_id: timeSlotRangeId,
-          price_card_id: body.price_card_id,
+          price_card_id: merged.price_card_id,
           screen_id,
           layout_id,
-          capacity: body.capacity ?? null,
-          is_seat_booking_enabled: body.is_seat_booking_enabled ?? false,
+          capacity: merged.capacity ?? null,
+          is_seat_booking_enabled: merged.is_seat_booking_enabled ?? false,
           registration_start_date,
           registration_end_date,
-          is_active: body.is_active ?? true,
+          is_active: merged.is_active ?? true,
           is_deleted: false,
         },
       });

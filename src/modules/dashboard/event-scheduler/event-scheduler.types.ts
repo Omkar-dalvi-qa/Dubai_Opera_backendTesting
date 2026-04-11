@@ -54,3 +54,21 @@ export type CreateSchedulerOccurrenceResult = {
   time_slot_range_id: number;
   schedule_id: number;
 };
+
+/**
+ * PATCH body: `date` / `start_time` / `end_time` plus scoping ids are always sent;
+ * other fields are optional and default from the existing `event_config` when omitted.
+ */
+export type UpdateSchedulerOccurrenceBody = {
+  business_unit_id: number;
+  screen_id: number;
+  product_id: number;
+  date: string;
+  start_time: string;
+  end_time: string;
+} & Partial<
+  Omit<
+    CreateSchedulerOccurrenceBody,
+    'business_unit_id' | 'screen_id' | 'product_id' | 'date' | 'start_time' | 'end_time'
+  >
+>;

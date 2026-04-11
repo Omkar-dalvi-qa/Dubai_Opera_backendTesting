@@ -1,7 +1,10 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { EventSchedulerService } from './event-scheduler.service';
-import type { CreateSchedulerOccurrenceBody } from './event-scheduler.types';
+import type {
+  CreateSchedulerOccurrenceBody,
+  UpdateSchedulerOccurrenceBody,
+} from './event-scheduler.types';
 
 const eventSchedulerService = new EventSchedulerService();
 
@@ -66,7 +69,7 @@ export class EventSchedulerController {
       const id = Number(req.params['id']);
       const result = await eventSchedulerService.updateSchedulerOccurrence(
         id,
-        req.body as CreateSchedulerOccurrenceBody,
+        req.body as UpdateSchedulerOccurrenceBody,
         req.user,
       );
       res.success(result, 'Event occurrence updated successfully');
