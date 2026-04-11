@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ScreenService } from './screen.service';
 import { ScreenPayload, UpdateScreenPayload } from './screen.types';
 import { parseBoolean } from '@/utils/commonFunctions';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const screenService = new ScreenService();
 
@@ -53,6 +54,21 @@ export class ScreenController {
       }
     } catch (error) {
       console.log('getAllScreens error:', error);
+      next(error);
+    }
+  }
+
+  async getScreensForScheduler(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const business_unit_id = Number(req.query['business_unit_id']);
+      const screens = await screenService.getScreensForScheduler(business_unit_id, req.user);
+      res.success(screens, 'Screens fetched successfully');
+    } catch (error) {
+      console.log('getScreensForScheduler error:', error);
       next(error);
     }
   }

@@ -211,13 +211,30 @@ export class BusinessUnitService {
     return { businessUnits: dataToSend, total };
   }
 
-  async getEventBusinessUnits() {
-    const businessUnits = await prisma.business_unit.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        has_event: true,
-      },
+  /**
+   * Event scheduler: active business units with `has_event`, scoped like list APIs.
+   * Returns `opening_time` / `closing_time` as "HH:mm" for dashboard grids.
+   */
+  async getEventBusinessUnits(user: AuthenticatedRequest['user']) {
+    const { business_unit } = user.data_scope;
+
+    const additionalConditions: Record<string, unknown>[] = [];
+
+    if (isBusinessUnitUser(user.data_scope)) {
+      additionalConditions.push({ id: { in: business_unit } });
+    }
+   
+    const where: Record<string, unknown> = {
+      is_deleted: false,
+      is_active: true,
+      has_event: true,
+    };
+    if (additionalConditions.length > 0) {
+      where['AND'] = additionalConditions;
+    }
+
+    const rows = await prisma.business_unit.findMany({
+      where,
       select: {
         id: true,
         name: true,
@@ -226,7 +243,13 @@ export class BusinessUnitService {
       },
       orderBy: { name: 'asc' },
     });
-    return businessUnits;
+
+    return rows.map((bu) => ({
+      id: bu.id,
+      name: bu.name,
+      opening_time: dateToTimeString(bu.opening_hours) ?? '09:00',
+      closing_time: dateToTimeString(bu.closing_hours) ?? '17:00',
+    }));
   }
 
   async getBusinessUnitById(id: number) {

@@ -123,6 +123,7 @@ export interface CreateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
+  event_default_duration?: number | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
@@ -202,6 +203,7 @@ export interface UpdateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
+  event_default_duration?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
