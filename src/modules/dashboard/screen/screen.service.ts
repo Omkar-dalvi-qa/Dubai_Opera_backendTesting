@@ -8,7 +8,7 @@ import {
   UpdateScreenPayload,
 } from './screen.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
+import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 const screenListInclude = {
   business_unit: { select: { id: true, name: true } },
