@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { EventSchedulerService } from './event-scheduler.service';
+import type { CreateSchedulerOccurrenceBody } from './event-scheduler.types';
 
 const eventSchedulerService = new EventSchedulerService();
 
@@ -35,6 +36,23 @@ export class EventSchedulerController {
       res.success(configs, 'Event scheduler configs fetched successfully');
     } catch (error) {
       console.log('getConfigs (event-scheduler) error:', error);
+      next(error);
+    }
+  }
+
+  async createOccurrence(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await eventSchedulerService.createSchedulerOccurrence(
+        req.body as CreateSchedulerOccurrenceBody,
+        req.user,
+      );
+      res.success(result, 'Event occurrence created successfully');
+    } catch (error) {
+      console.log('createOccurrence (event-scheduler) error:', error);
       next(error);
     }
   }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { EventSchedulerController } from './event-scheduler.controller';
 import {
+  createSchedulerOccurrenceBodySchema,
   getEventSchedulerConfigsQuerySchema,
   getEventSchedulerEventsQuerySchema,
 } from './event-scheduler.validator';
@@ -27,6 +28,15 @@ router.get(
     query: getEventSchedulerEventsQuerySchema,
   }),
   controller.getEvents.bind(controller),
+);
+
+router.post(
+  '/occurrences',
+  verifyUserToken,
+  validateRequest({
+    body: createSchedulerOccurrenceBodySchema,
+  }),
+  controller.createOccurrence.bind(controller),
 );
 
 export default router;
