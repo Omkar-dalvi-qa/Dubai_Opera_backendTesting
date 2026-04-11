@@ -61,6 +61,16 @@ function utcDateToYmd(d: Date): string {
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
 }
 
+/** Half-open overlap on UTC wall times from `time_slot_range` (same convention as the grid). */
+function utcWallTimeRangesOverlap(
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+): boolean {
+  return aStart.getTime() < bEnd.getTime() && bStart.getTime() < aEnd.getTime();
+}
+
 function mergeUpdateSchedulerOccurrenceBody(
   existing: {
     name: string | null;
@@ -394,8 +404,9 @@ export class EventSchedulerService {
 
   /**
    * Copies every `event_config` on `source_date` for this BU + screen into each
-   * `target_date`. Skips when `target_date` is the source day or when a duplicate
-   * (`product_id` + `date` + `time_slot_id`) already exists.
+   * `target_date`. Skips when `target_date` is the source day, or when another
+   * occurrence already uses this screen on that calendar day with an overlapping
+   * `time_slot_range` (any product — same screen cannot double-book wall time).
    */
   async copySchedulerSchedule(
     body: CopySchedulerScheduleBody,
@@ -464,6 +475,9 @@ export class EventSchedulerService {
         ],
       },
       orderBy: [{ id: 'asc' }],
+      include: {
+        time_slot: { select: { start_time: true, end_time: true } },
+      },
     });
 
     const uniqueTargets = [...new Set(body.target_dates)].sort();
@@ -480,17 +494,63 @@ export class EventSchedulerService {
 
         const targetDate = utcMidnightFromYmd(targetYmd);
 
-        for (const ec of templates) {
-          const dup = await tx.event_config.findFirst({
-            where: {
-              product_id: ec.product_id,
-              date: targetDate,
-              time_slot_id: ec.time_slot_id,
+        const existingOnScreenDay = await tx.event_config.findMany({
+          where: {
+            is_deleted: false,
+            is_active: true,
+            date: targetDate,
+            product: {
+              business_unit_id: body.business_unit_id,
               is_deleted: false,
+              product_type: product_type.EVENT,
             },
-            select: { id: true },
-          });
-          if (dup) {
+            OR: [
+              {
+                layout: {
+                  screen_id: body.screen_id,
+                  is_deleted: false,
+                },
+              },
+              {
+                screen_id: body.screen_id,
+                screen: {
+                  id: body.screen_id,
+                  business_unit_id: body.business_unit_id,
+                  is_deleted: false,
+                },
+              },
+            ],
+          },
+          orderBy: [{ id: 'asc' }],
+          include: {
+            time_slot: { select: { start_time: true, end_time: true } },
+          },
+        });
+
+        const occupiedRanges: { start: Date; end: Date }[] = [];
+        for (const row of existingOnScreenDay) {
+          const slot = row.time_slot;
+          if (!slot) continue;
+          occupiedRanges.push({ start: slot.start_time, end: slot.end_time });
+        }
+
+        for (const ec of templates) {
+          const templateSlot = ec.time_slot;
+          if (!templateSlot) {
+            skipped_clash += 1;
+            continue;
+          }
+          const t0 = templateSlot.start_time;
+          const t1 = templateSlot.end_time;
+          if (t1.getTime() <= t0.getTime()) {
+            skipped_clash += 1;
+            continue;
+          }
+
+          const clashes = occupiedRanges.some(({ start, end }) =>
+            utcWallTimeRangesOverlap(t0, t1, start, end),
+          );
+          if (clashes) {
             skipped_clash += 1;
             continue;
           }
@@ -542,6 +602,7 @@ export class EventSchedulerService {
             },
           });
 
+          occupiedRanges.push({ start: t0, end: t1 });
           created += 1;
         }
       }

@@ -86,7 +86,7 @@ export type CopySchedulerScheduleBody = {
 export type CopySchedulerScheduleResult = {
   /** New `event_config` rows inserted. */
   created: number;
-  /** Skipped because an occurrence already exists for product + date + time slot. */
+  /** Skipped because this screen already has an occurrence that day with overlapping wall time (any product). */
   skipped_clash: number;
   /** Skipped pairs where `target_date` equals `source_date`. */
   skipped_same_source_day: number;
