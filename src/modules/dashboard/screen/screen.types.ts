@@ -25,3 +25,10 @@ export interface GetAllScreensParams {
   location_id?: number;
   sub_location_id?: number;
 }
+
+/** Row shape for event scheduler screen + layout pickers (`GET .../screens/for-scheduler`). */
+export type EventSchedulerScreenOption = {
+  id: number;
+  name: string;
+  layouts: { id: number; name: string }[];
+};

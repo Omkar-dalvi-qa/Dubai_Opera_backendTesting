@@ -4,6 +4,7 @@ import {
   createScreenBodySchema,
   deleteBulkScreenQuerySchema,
   getAllScreensQuerySchema,
+  getScreensForSchedulerQuerySchema,
   screenIdParamsSchema,
   updateScreenBodySchema,
 } from './screen.validator';
@@ -39,6 +40,15 @@ router.delete(
     query: deleteBulkScreenQuerySchema,
   }),
   screenController.deleteScreenBulk.bind(screenController),
+);
+
+router.get(
+  '/for-scheduler',
+  verifyUserToken,
+  validateRequest({
+    query: getScreensForSchedulerQuerySchema,
+  }),
+  screenController.getScreensForScheduler.bind(screenController),
 );
 
 router.get(

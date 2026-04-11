@@ -1,5 +1,14 @@
 import Joi from 'joi';
 
+export const getScreensForSchedulerQuerySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+    'any.required': 'Business unit ID is required',
+  }),
+}).options({ abortEarly: false });
+
 export const screenIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
     'number.base': 'Screen ID must be a number',

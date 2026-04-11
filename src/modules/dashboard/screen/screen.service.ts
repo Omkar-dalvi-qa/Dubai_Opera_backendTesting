@@ -1,7 +1,14 @@
 import { prisma } from '@/config/prisma';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
-import { GetAllScreensParams, ScreenPayload, UpdateScreenPayload } from './screen.types';
+import {
+  EventSchedulerScreenOption,
+  GetAllScreensParams,
+  ScreenPayload,
+  UpdateScreenPayload,
+} from './screen.types';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
 
 const screenListInclude = {
   business_unit: { select: { id: true, name: true } },
@@ -149,7 +156,7 @@ export class ScreenService {
 
     const screens = is_limited
       ? rawScreens
-      : (rawScreens as any[]).map((s) => ({
+      : (rawScreens as any[]).map(s => ({
           ...s,
           business_unit_name: s.business_unit?.name ?? '',
           location_name: s.location?.name ?? '',
@@ -179,9 +186,21 @@ export class ScreenService {
       tableHeader: [
         { key: 'name', title: 'Name', type: 'text', width: 180, sortable: true },
         { key: 'code', title: 'Code', type: 'text', width: 120, sortable: true },
-        { key: 'business_unit_name', title: 'Business unit', type: 'text', width: 160, sortable: false },
+        {
+          key: 'business_unit_name',
+          title: 'Business unit',
+          type: 'text',
+          width: 160,
+          sortable: false,
+        },
         { key: 'location_name', title: 'Location', type: 'text', width: 160, sortable: false },
-        { key: 'sub_location_name', title: 'Sub-location', type: 'text', width: 160, sortable: false },
+        {
+          key: 'sub_location_name',
+          title: 'Sub-location',
+          type: 'text',
+          width: 160,
+          sortable: false,
+        },
         { key: 'sort_order', title: 'Order', type: 'number', width: 80, sortable: true },
         { key: 'is_active', title: 'Active', type: 'boolean', width: 100, sortable: true },
         { key: 'created_at', title: 'Created', type: 'date', width: 150, sortable: true },
@@ -191,6 +210,63 @@ export class ScreenService {
     };
 
     return { screens: dataToSend, total };
+  }
+
+  async getScreensForScheduler(
+    business_unit_id: number,
+    user: AuthenticatedRequest['user'],
+  ): Promise<EventSchedulerScreenOption[]> {
+    const { business_unit } = user.data_scope;
+
+    if (isBusinessUnitUser(user.data_scope)) {
+      if (!business_unit.includes(business_unit_id)) {
+        return [];
+      }
+    }
+
+    const buWhere: { id: number; is_deleted: boolean; is_active: boolean } = {
+      id: business_unit_id,
+      is_deleted: false,
+      is_active: true,
+    };
+
+    const buRow = await prisma.business_unit.findFirst({
+      where: buWhere,
+      select: { id: true },
+    });
+    if (!buRow) {
+      return [];
+    }
+
+    const rows = await prisma.screen.findMany({
+      where: {
+        business_unit_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        screen_layouts: {
+          where: { is_deleted: false, is_active: true },
+          orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+          select: { id: true, label: true },
+        },
+      },
+    });
+
+    return rows.map(s => ({
+      id: s.id,
+      name: s.name,
+      layouts: s.screen_layouts.map(l => {
+        const label = l.label?.trim();
+        return {
+          id: l.id,
+          name: label && label.length > 0 ? label : `Layout #${l.id}`,
+        };
+      }),
+    }));
   }
 
   async getScreenById(id: number) {
@@ -265,12 +341,14 @@ export class ScreenService {
       payload.sub_location_id !== undefined
     ) {
       const effectiveLocationId = location_id ?? null;
-      const effectiveSubId =
-        effectiveLocationId == null ? null : sub_location_id ?? null;
+      const effectiveSubId = effectiveLocationId == null ? null : (sub_location_id ?? null);
       await assertScreenHierarchy(business_unit_id, effectiveLocationId, effectiveSubId);
     }
 
-    if (payload.business_unit_id !== undefined && payload.business_unit_id !== existing.business_unit_id) {
+    if (
+      payload.business_unit_id !== undefined &&
+      payload.business_unit_id !== existing.business_unit_id
+    ) {
       const bu = await prisma.business_unit.findFirst({
         where: { id: payload.business_unit_id, is_deleted: false },
       });
@@ -345,7 +423,7 @@ export class ScreenService {
       select: { id: true },
     });
 
-    const existingIds = existing.map((s) => s.id);
+    const existingIds = existing.map(s => s.id);
     let count = 0;
 
     for (const rowId of existingIds) {
