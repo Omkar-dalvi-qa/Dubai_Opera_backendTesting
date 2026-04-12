@@ -2458,6 +2458,9 @@ export class BookingService {
           grand_total: existingReservation.grand_total,
           payment_date: currentDate,
           payment_notes: payload.payment_notes,
+          receiver_notes: payload.receiver_notes,
+          sale_notes: payload.sale_notes,
+          staff_notes: payload.staff_notes,
           payment_status: payment_status.PAID,
         },
       });

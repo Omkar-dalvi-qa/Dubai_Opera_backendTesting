@@ -5,6 +5,9 @@ export interface CreateTransactionPayload {
   payment_mode_id: number;
   terminal_id: number;
   payment_notes: string;
+  receiver_notes: string;
+  sale_notes: string;
+  staff_notes: string;
 }
 
 export interface UpsertReservationPayload {
