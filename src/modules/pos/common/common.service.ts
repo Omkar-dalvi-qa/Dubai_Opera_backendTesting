@@ -244,6 +244,7 @@ export class CommonService {
       // VOID → Sale return only
       if (txn.payment_status === 'VOID') {
         totalSaleReturn += amount;
+        totalSaleAmount -= amount;
       }
     }
 
