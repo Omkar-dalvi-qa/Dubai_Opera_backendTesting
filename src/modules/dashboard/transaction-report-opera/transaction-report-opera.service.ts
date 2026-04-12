@@ -113,7 +113,7 @@ export class TransactionReportService {
       .map(record => {
         const txnDate = record.payment_date!;
         const seatsLabel =
-          [record.zone_name, record.seat_name ?? record.seat_number, record.gate_name]
+          [record.zone_name, `${record.seat_name}${record.seat_number}`, record.gate_name]
             .filter(Boolean)
             .join(' - ') || 'N/A';
 
@@ -165,10 +165,10 @@ export class TransactionReportService {
             sales_channel: 'N/A',
             external_ticket_no: 'N/A',
             payment_mode: record.payment_mode_name ?? 'N/A',
-            wallet_type: record.payment_gateway_names?.join(', ') || 'N/A',
-            card_number: record.payment_reference_numbers?.[0] ?? 'N/A',
+            wallet_type: 'N/A',
+            card_number: 'N/A',
             offer_name: record.voucher_name ?? 'N/A',
-            screen_type: record.terminal_type ?? 'N/A',
+            screen_type: 'N/A',
             seats: seatsLabel,
         };
       });
