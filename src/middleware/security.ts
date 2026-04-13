@@ -44,7 +44,14 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Response-Time'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'X-Response-Time',
+      /** External distributor / website → `POST /external/...` (see `verifyExternalAccessKey`). */
+      'X-Access-Key-Secret',
+    ],
     exposedHeaders: ['X-Response-Time'],
     maxAge: 86400,
   })(req, _res, next);
