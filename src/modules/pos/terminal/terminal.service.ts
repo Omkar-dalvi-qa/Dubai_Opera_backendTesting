@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/prisma';
+import { AppError } from '../../../middleware/errorHandler';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateTerminalPayload } from './terminal.types';
 
@@ -43,7 +44,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal was not found');
+      throw new AppError('Terminal was not found', 404);
     }
 
     return {
@@ -91,7 +92,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal was not found');
+      throw new AppError('Terminal was not found', 404);
     }
 
     await prisma.terminal.update({
@@ -167,7 +168,7 @@ export class TerminalService {
     });
 
     if (!terminal) {
-      throw new Error('Terminal was not found');
+      throw new AppError('Terminal was not found', 404);
     }
 
     const devices = terminal.terminalDevices?.map((terminalDevice) => {
