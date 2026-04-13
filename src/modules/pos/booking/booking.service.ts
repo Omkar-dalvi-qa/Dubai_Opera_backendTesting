@@ -5725,7 +5725,7 @@ export class BookingService {
     });
     const itemsAfter = allItems.filter(i => !cancelSet.has(i.id));
     const discount_amount = Number(txn.discount_amount ?? 0);
-    const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
+    const { grand_total } = this.computeTotalsForActiveReservationItems(
       itemsAfter,
       discount_amount,
     );
