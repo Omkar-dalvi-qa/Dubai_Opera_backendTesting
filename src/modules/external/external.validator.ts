@@ -137,6 +137,12 @@ export const reservationIdParamsSchema = Joi.object({
 });
 
 /**
+ * Params for GET /external/events/reservation/:reservation_id/addons
+ * (alias of reservationIdParamsSchema for event API documentation).
+ */
+export const eventReservationAddonsParamsSchema = reservationIdParamsSchema;
+
+/**
  * Params validation for External Addons by Product endpoint
  */
 export const productIdParamsSchema = Joi.object({

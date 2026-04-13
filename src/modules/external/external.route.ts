@@ -30,6 +30,7 @@ import {
   createEventReservationBodySchema,
   bookingDetailsByTransactionIdParamsSchema,
   redeemBookingBodySchema,
+  eventReservationAddonsParamsSchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -220,6 +221,15 @@ router.post(
     body: createEventReservationBodySchema,
   }),
   externalController.createEventReservation.bind(externalController),
+);
+
+// Add-ons for an event cart reservation (same payload as POS getAddons; must be before /events/:slug)
+router.get(
+  '/events/reservation/:reservation_id/addons',
+  validateRequest({
+    params: eventReservationAddonsParamsSchema,
+  }),
+  externalController.getEventReservationAddons.bind(externalController),
 );
 
 router.get(

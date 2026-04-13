@@ -1252,12 +1252,15 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         external_distributor_id: distributorId,
+        expires_at: { gt: new Date() },
       },
       select: { id: true },
     });
 
     if (!reservation) {
-      throw new Error('Reservation was not found');
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
     }
 
     return await bookingService.getAddons(reservationId);
