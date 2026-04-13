@@ -30,6 +30,41 @@ function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean 
   return Number(raw) === Number(ticketClassId);
 }
 
+function ticketClassIdFromSwapSeat(seat: any): number {
+  const raw =
+    seat?.seat_class_id ??
+    seat?.ticket_class_id ??
+    seat?.screen_seat_type_id ??
+    seat?.category;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new AppError('Selected seat is missing a ticket class', 400);
+  }
+  return n;
+}
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Paid event seat swaps: same or higher unit price only (upgrade / lateral); no downgrade.
+ * Uses cent rounding so API checks match DB trigger on `reservation_item`.
+ */
+function assertEventSeatSwapNotDowngrade(oldUnitPrice: number, newUnitPrice: number): void {
+  const oldR = roundMoney(Number(oldUnitPrice));
+  const newR = roundMoney(Number(newUnitPrice));
+  if (!Number.isFinite(oldR) || !Number.isFinite(newR)) {
+    throw new AppError('Invalid seat prices for swap', 400);
+  }
+  if (newR < oldR) {
+    throw new AppError(
+      'Seat swap not allowed: the new seat is cheaper than your current seat. Upgrades only — choose a same or higher priced seat.',
+      400,
+    );
+  }
+}
+
 function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
@@ -489,6 +524,70 @@ const getPriceFromPriceCard = async (
     is_tax_inclusive: product?.is_tax_inclusive ?? null,
   };
 };
+
+/**
+ * EVENT seat swaps must price like checkout: use `event_config.price_card_id` when present
+ * (`getPriceFromPriceCard` with ticket-type fallback), else schedule `price_card` via `getPrice`.
+ */
+async function resolveEventSwapUnitPrice(
+  tx: Prisma.TransactionClient,
+  scheduleId: number,
+  productId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+): Promise<number> {
+  let priceCardId: number | null = null;
+
+  const ecBySchedule = await tx.event_config.findFirst({
+    where: { schedule_id: scheduleId, is_deleted: false },
+    select: { price_card_id: true },
+  });
+  if (ecBySchedule?.price_card_id) {
+    priceCardId = ecBySchedule.price_card_id;
+  }
+
+  if (priceCardId == null) {
+    const sch = await tx.schedule.findFirst({
+      where: { id: scheduleId, is_deleted: false },
+      select: {
+        product_id: true,
+        date: true,
+        product_time_slot: { select: { time_slot_range_id: true } },
+      },
+    });
+    const rangeId = sch?.product_time_slot?.time_slot_range_id;
+    if (sch?.product_id && rangeId != null) {
+      const ecBySlot = await tx.event_config.findFirst({
+        where: {
+          product_id: sch.product_id,
+          date: sch.date,
+          time_slot_id: rangeId,
+          is_deleted: false,
+        },
+        select: { price_card_id: true },
+      });
+      if (ecBySlot?.price_card_id) {
+        priceCardId = ecBySlot.price_card_id;
+      }
+    }
+  }
+
+  if (priceCardId != null) {
+    const r = await getPriceFromPriceCard(
+      priceCardId,
+      productId,
+      ticketClassId,
+      ticketTypeId,
+    );
+    const n = Number(r.unit_price ?? 0);
+    if (Number.isFinite(n) && n > 0) {
+      return n;
+    }
+  }
+
+  const r2 = await getPrice(scheduleId, ticketClassId, ticketTypeId);
+  return Number(r2.unit_price ?? 0);
+}
 
 /**
  * Get or create a placeholder schedule for PRIVATE_SESSION product (used when schedule_id is 0).
@@ -2576,6 +2675,53 @@ export class BookingService {
     }
   }
 
+  /**
+   * After a swap, release grid cells for seats that are no longer on the reservation.
+   */
+  private async releaseEventSeatsForBookedLines(
+    tx: Prisma.TransactionClient,
+    linesBySchedule: Map<number, SeatLineForBooked[]>,
+  ): Promise<void> {
+    for (const [scheduleId, scheduleLines] of linesBySchedule) {
+      const ec = await tx.event_config.findFirst({
+        where: { schedule_id: scheduleId, is_deleted: false },
+        select: { id: true, layout_id: true },
+      });
+      if (!ec?.layout_id) continue;
+
+      const screenLayout = await tx.screen_layout.findFirst({
+        where: { id: ec.layout_id, is_deleted: false },
+        select: { layout_seats: true },
+      });
+      const layoutSeats = screenLayout?.layout_seats as unknown;
+      if (!Array.isArray(layoutSeats)) continue;
+
+      const coordsToRelease = new Set<string>();
+      for (const line of scheduleLines) {
+        const coords = resolveGridCoordsForBookedLine(line, ec, layoutSeats);
+        if (coords) coordsToRelease.add(`${coords.row}_${coords.col}`);
+      }
+
+      for (const key of coordsToRelease) {
+        const [rs, cs] = key.split('_');
+        const row = Number(rs);
+        const col = Number(cs);
+        if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
+
+        await tx.event_seat.updateMany({
+          where: {
+            event_id: ec.id,
+            row,
+            col,
+            is_deleted: false,
+            status: event_seat_status.BOOKED,
+          },
+          data: { status: event_seat_status.AVAILABLE },
+        });
+      }
+    }
+  }
+
   async createTransaction(
     user: AuthenticatedRequest['user'],
     reservationId: number,
@@ -2592,6 +2738,7 @@ export class BookingService {
       const existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
+          
           is_deleted: false,
           is_active: true,
 
@@ -2751,6 +2898,21 @@ export class BookingService {
           sale_notes: payload.sale_notes,
           staff_notes: payload.staff_notes,
           payment_status: payment_status.PAID,
+        },
+      });
+
+      await tx.transaction_payment.create({
+        data: {
+          transaction_id: transaction.id,
+          payment_mode_id: payload.payment_mode_id,
+          amount: existingReservation.grand_total,
+          currency_id: currency_id ?? undefined,
+          status: 'PAID',
+          meta: {
+            kind: 'CHECKOUT',
+            reservation_id: reservationId,
+            grand_total: Number(existingReservation.grand_total),
+          },
         },
       });
 
@@ -4511,6 +4673,16 @@ export class BookingService {
       const voucher = offerLog?.voucher;
 
       for (const item of items) {
+        const existingBr = await tx.booking_record.findFirst({
+          where: {
+            reservation_item_id: item.id,
+            transaction_id: transactionId,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+        if (existingBr) continue;
+
         /* ---------------- ADDONS (PER PRODUCT) ---------------- */
         const addonIds: number[] = [];
         const addonNames: string[] = [];
@@ -4698,6 +4870,1091 @@ export class BookingService {
     }
   }
 
+  /**
+   * After a seat swap, reuses the same booking_record row: points it at the new reservation_item
+   * and refreshes denormalized seat, ticket class, tax, and price fields. No insert.
+   */
+  private async repointBookingRecordAfterSeatSwap(
+    tx: Prisma.TransactionClient,
+    params: {
+      transactionId: number;
+      reservationId: number;
+      oldReservationItemId: number;
+      newReservationItemId: number;
+      newTicketClassId: number;
+      ticketTypeId: number;
+      seat_row_name: string;
+      seat_number: string;
+      zone_name: string | null;
+      gate_name: string | null;
+      quantity: number;
+      unitPrice: number;
+      taxAmount: number;
+      totalPrice: number;
+      addonAmount: Prisma.Decimal | null | undefined;
+    },
+  ): Promise<void> {
+    const br = await tx.booking_record.findFirst({
+      where: {
+        reservation_item_id: params.oldReservationItemId,
+        transaction_id: params.transactionId,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (!br) return;
+
+    const [newTc, newTt, newTaxes, newAddons, offerLog] = await Promise.all([
+      tx.ticket_class.findFirst({
+        where: { id: params.newTicketClassId },
+        select: { id: true, name: true },
+      }),
+      tx.ticket_type.findFirst({
+        where: { id: params.ticketTypeId },
+        select: { id: true, name: true },
+      }),
+      tx.reservation_item_tax.findMany({
+        where: { reservation_item_id: params.newReservationItemId, is_deleted: false },
+        include: { tax_type: true },
+      }),
+      tx.reservation_item_addons.findMany({
+        where: { reservation_item_id: params.newReservationItemId, is_deleted: false },
+        include: { addon: true },
+      }),
+      tx.offers_log.findFirst({
+        where: { reservation_id: params.reservationId, is_deleted: false },
+        include: { voucher: true },
+      }),
+    ]);
+
+    const addonIds: number[] = [];
+    const addonNames: string[] = [];
+    const addonQuantities: number[] = [];
+    const addonUnitPrices: unknown[] = [];
+    const addonTotalPrices: unknown[] = [];
+    for (const row of newAddons) {
+      if (!row.addon) continue;
+      addonIds.push(row.addon.id);
+      addonNames.push(row.addon.name);
+      addonQuantities.push(row.quantity);
+      addonUnitPrices.push(row.unit_price ?? row.addon.price ?? 0);
+      addonTotalPrices.push(row.total_price ?? 0);
+    }
+
+    const taxTypeIds: number[] = [];
+    const taxTypeNames: string[] = [];
+    const taxNatures: string[] = [];
+    const taxValues: unknown[] = [];
+    const taxAmounts: unknown[] = [];
+    for (const row of newTaxes) {
+      if (!row.tax_type) continue;
+      taxTypeIds.push(row.tax_type.id);
+      taxTypeNames.push(row.tax_type.name);
+      taxNatures.push(row.tax_nature ?? '');
+      taxValues.push(row.tax_value ?? 0);
+      taxAmounts.push(row.tax_amount ?? 0);
+    }
+
+    const offerDisc = Number(offerLog?.discount_amount ?? 0);
+
+    await tx.booking_record.update({
+      where: { id: br.id },
+      data: {
+        reservation_item_id: params.newReservationItemId,
+        ticket_class_id: newTc?.id ?? params.newTicketClassId,
+        ticket_class_name: newTc?.name ?? null,
+        ticket_type_id: newTt?.id ?? params.ticketTypeId,
+        ticket_type_name: newTt?.name ?? null,
+        seat_name: params.seat_row_name || null,
+        seat_number: params.seat_number || null,
+        zone_name: params.zone_name,
+        gate_name: params.gate_name,
+        quantity: params.quantity,
+        unit_price: params.unitPrice,
+        sub_total: params.quantity * params.unitPrice,
+        addon_amount: params.addonAmount ?? 0,
+        tax_amount: params.taxAmount,
+        discount_amount: offerDisc,
+        total_price: Number(params.totalPrice) - offerDisc,
+        addon_ids: addonIds,
+        addon_names: addonNames,
+        addon_quantities: addonQuantities,
+        addon_unit_prices: addonUnitPrices as any,
+        addon_total_prices: addonTotalPrices as any,
+        tax_type_ids: taxTypeIds,
+        tax_type_names: taxTypeNames,
+        tax_natures: taxNatures,
+        tax_values: taxValues as any,
+        tax_amounts: taxAmounts as any,
+        offer_applied: !!offerLog,
+        offer_discount_amount: offerLog?.discount_amount ?? null,
+        voucher_id: offerLog?.voucher?.id ?? null,
+        voucher_code: offerLog?.voucher?.code ?? null,
+        voucher_name: offerLog?.voucher?.name ?? null,
+        voucher_type: offerLog?.voucher?.voucher_type ?? null,
+        booking_status: 'CONVERTED',
+      },
+    });
+  }
+
+  /** Same validation and per-line pricing as swap; no DB writes. */
+  async previewEventSeatSwap(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+  ): Promise<{
+    delta_grand_total: number;
+    current_grand_total: number;
+    projected_grand_total: number;
+    currency_symbol: string | null;
+    currency_code: string | null;
+    lines: Array<{
+      from_reservation_item_id: number;
+      old_unit_price: number;
+      new_unit_price: number;
+      line_total_before: number;
+      line_total_after: number;
+      line_delta: number;
+    }>;
+  }> {
+    void _user;
+    const swaps = body?.swaps;
+    if (!Array.isArray(swaps) || swaps.length === 0) {
+      throw new AppError('swaps must be a non-empty array', 400);
+    }
+
+    const txnMeta = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        id: true,
+        payment_status: true,
+        reservation_id: true,
+        grand_total: true,
+        currency: { select: { symbol: true, code: true } },
+      },
+    });
+    if (!txnMeta?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txnMeta.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions can swap seats', 400);
+    }
+
+    const reservationId = txnMeta.reservation_id;
+
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSeatCount = soldSeatLines.length;
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+
+    if (swaps.length > soldSeatCount) {
+      throw new AppError(
+        `You can swap at most ${soldSeatCount} seat(s) for this booking`,
+        400,
+      );
+    }
+
+    const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
+    if (new Set(fromIds).size !== fromIds.length) {
+      throw new AppError('Duplicate seat line in swap request', 400);
+    }
+    for (const id of fromIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(`Reservation item ${id} is not part of this paid seat booking`, 400);
+      }
+    }
+
+    return prisma.$transaction(async tx => {
+      const pendingSlotKeys = new Set<string>();
+      let deltaGrandTotal = 0;
+      const lines: Array<{
+        from_reservation_item_id: number;
+        old_unit_price: number;
+        new_unit_price: number;
+        line_total_before: number;
+        line_total_after: number;
+        line_delta: number;
+      }> = [];
+
+      for (const sw of swaps) {
+        const fromId = Number(sw.from_reservation_item_id);
+        const seat = sw.selected_seat;
+        if (!seat || typeof seat !== 'object') {
+          throw new AppError('selected_seat is required for each swap', 400);
+        }
+
+        const old = await tx.reservation_item.findFirst({
+          where: {
+            id: fromId,
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            product: { select: { product_type: true } },
+          },
+        });
+
+        if (!old || old.product?.product_type !== product_type.EVENT) {
+          throw new AppError('Invalid seat line for swap', 400);
+        }
+        if (!strSeat(old.seat_slot_key)) {
+          throw new AppError('Seat line has no seat assignment', 400);
+        }
+        if (old.seat_status !== reservation_item_seat_status.SOLD) {
+          throw new AppError('Only sold seats can be swapped', 400);
+        }
+
+        const newClassId = ticketClassIdFromSwapSeat(seat);
+        const newUnit = await resolveEventSwapUnitPrice(
+          tx,
+          old.schedule_id,
+          old.product_id,
+          newClassId,
+          old.ticket_type_id,
+        );
+        if (!Number.isFinite(newUnit) || newUnit <= 0) {
+          throw new AppError('Could not resolve price for the selected seat', 400);
+        }
+        const oldUnit = Number(old.unit_price);
+        assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
+
+        const chartFallback = strSeat(old.seat_chart_id);
+        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const rowName = strSeat(seatFieldPayload.seat_row_name);
+        const seatNum = strSeat(seatFieldPayload.seat_number);
+        if (!rowName || !seatNum) {
+          throw new AppError('Invalid seat selection (row/seat)', 400);
+        }
+        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
+
+        if (pendingSlotKeys.has(slotKey)) {
+          throw new AppError('Duplicate target seat in this swap request', 400);
+        }
+
+        const andClauses: Prisma.reservation_itemWhereInput[] = [
+          { schedule_id: old.schedule_id },
+          { is_deleted: false },
+          { is_active: true },
+          { seat_row_name: rowName },
+          { seat_number: seatNum },
+          {
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          { reservation_id: { not: reservationId } },
+        ];
+        if (seatFieldPayload.seat_chart_id) {
+          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+        }
+        if (seatFieldPayload.zone_id) {
+          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+        }
+        if (seatFieldPayload.layout_seat_id) {
+          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+        }
+
+        const conflict = await tx.reservation_item.findFirst({
+          where: { AND: andClauses },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new AppError('One or more target seats are no longer available', 409);
+        }
+
+        const dupSameRes = await tx.reservation_item.findFirst({
+          where: {
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+            seat_slot_key: slotKey,
+            id: { not: old.id },
+          },
+          select: { id: true },
+        });
+        if (dupSameRes) {
+          throw new AppError('That seat is already on this booking', 400);
+        }
+
+        pendingSlotKeys.add(slotKey);
+
+        const qty = Number(old.quantity) || 1;
+        const addonAmt = Number(old.addon_amount ?? 0);
+        const oldTotal = Number(old.total_price ?? 0);
+        const oldBase = oldUnit * qty + addonAmt;
+        const newBase = newUnit * qty + addonAmt;
+        const ratio = oldBase > 0 ? newBase / oldBase : 1;
+        const newTotal = roundMoney(oldTotal * ratio);
+        const lineDelta = roundMoney(newTotal - oldTotal);
+
+        deltaGrandTotal += newTotal - oldTotal;
+        lines.push({
+          from_reservation_item_id: fromId,
+          old_unit_price: oldUnit,
+          new_unit_price: newUnit,
+          line_total_before: oldTotal,
+          line_total_after: newTotal,
+          line_delta: lineDelta,
+        });
+      }
+
+      const currentGrand = Number(txnMeta.grand_total ?? 0);
+      const deltaRounded = roundMoney(deltaGrandTotal);
+      return {
+        delta_grand_total: deltaRounded,
+        current_grand_total: currentGrand,
+        projected_grand_total: roundMoney(currentGrand + deltaRounded),
+        currency_symbol: txnMeta.currency?.symbol ?? null,
+        currency_code: txnMeta.currency?.code ?? null,
+        lines,
+      };
+    });
+  }
+
+  async swapEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+  ): Promise<any> {
+    void _user;
+    const swaps = body?.swaps;
+    if (!Array.isArray(swaps) || swaps.length === 0) {
+      throw new AppError('swaps must be a non-empty array', 400);
+    }
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        id: true,
+        payment_status: true,
+        reservation_id: true,
+      },
+    });
+    if (!txn?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txn.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions can swap seats', 400);
+    }
+
+    const reservationId = txn.reservation_id;
+
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSeatCount = soldSeatLines.length;
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+
+    if (swaps.length > soldSeatCount) {
+      throw new AppError(
+        `You can swap at most ${soldSeatCount} seat(s) for this booking`,
+        400,
+      );
+    }
+
+    const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
+    if (new Set(fromIds).size !== fromIds.length) {
+      throw new AppError('Duplicate seat line in swap request', 400);
+    }
+    for (const id of fromIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(`Reservation item ${id} is not part of this paid seat booking`, 400);
+      }
+    }
+
+    return prisma.$transaction(async tx => {
+      const txnForPayment = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false, is_active: true },
+        select: { payment_mode_id: true, currency_id: true },
+      });
+
+      const toReleaseBySchedule = new Map<number, SeatLineForBooked[]>();
+      const pendingSlotKeys = new Set<string>();
+      const createdItemIds: number[] = [];
+      let deltaGrandTotal = 0;
+
+      for (const sw of swaps) {
+        const fromId = Number(sw.from_reservation_item_id);
+        const seat = sw.selected_seat;
+        if (!seat || typeof seat !== 'object') {
+          throw new AppError('selected_seat is required for each swap', 400);
+        }
+
+        const old = await tx.reservation_item.findFirst({
+          where: {
+            id: fromId,
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            product: { select: { product_type: true } },
+          },
+        });
+
+        if (!old || old.product?.product_type !== product_type.EVENT) {
+          throw new AppError('Invalid seat line for swap', 400);
+        }
+        if (!strSeat(old.seat_slot_key)) {
+          throw new AppError('Seat line has no seat assignment', 400);
+        }
+        if (old.seat_status !== reservation_item_seat_status.SOLD) {
+          throw new AppError('Only sold seats can be swapped', 400);
+        }
+
+        const newClassId = ticketClassIdFromSwapSeat(seat);
+        const newUnit = await resolveEventSwapUnitPrice(
+          tx,
+          old.schedule_id,
+          old.product_id,
+          newClassId,
+          old.ticket_type_id,
+        );
+        if (!Number.isFinite(newUnit) || newUnit <= 0) {
+          throw new AppError('Could not resolve price for the selected seat', 400);
+        }
+        const oldUnit = Number(old.unit_price);
+        assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
+
+        const chartFallback = strSeat(old.seat_chart_id);
+        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const rowName = strSeat(seatFieldPayload.seat_row_name);
+        const seatNum = strSeat(seatFieldPayload.seat_number);
+        if (!rowName || !seatNum) {
+          throw new AppError('Invalid seat selection (row/seat)', 400);
+        }
+        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
+
+        if (pendingSlotKeys.has(slotKey)) {
+          throw new AppError('Duplicate target seat in this swap request', 400);
+        }
+
+        const andClauses: Prisma.reservation_itemWhereInput[] = [
+          { schedule_id: old.schedule_id },
+          { is_deleted: false },
+          { is_active: true },
+          { seat_row_name: rowName },
+          { seat_number: seatNum },
+          {
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          { reservation_id: { not: reservationId } },
+        ];
+        if (seatFieldPayload.seat_chart_id) {
+          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+        }
+        if (seatFieldPayload.zone_id) {
+          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+        }
+        if (seatFieldPayload.layout_seat_id) {
+          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+        }
+
+        const conflict = await tx.reservation_item.findFirst({
+          where: { AND: andClauses },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new AppError('One or more target seats are no longer available', 409);
+        }
+
+        const dupSameRes = await tx.reservation_item.findFirst({
+          where: {
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+            seat_slot_key: slotKey,
+            id: { not: old.id },
+          },
+          select: { id: true },
+        });
+        if (dupSameRes) {
+          throw new AppError('That seat is already on this booking', 400);
+        }
+
+        pendingSlotKeys.add(slotKey);
+
+        const qty = Number(old.quantity) || 1;
+        const addonAmt = Number(old.addon_amount ?? 0);
+        const oldTax = Number(old.tax_amount ?? 0);
+        const oldTotal = Number(old.total_price ?? 0);
+        const oldBase = oldUnit * qty + addonAmt;
+        const newBase = newUnit * qty + addonAmt;
+        const ratio = oldBase > 0 ? newBase / oldBase : 1;
+        const newTax = roundMoney(oldTax * ratio);
+        const newTotal = roundMoney(oldTotal * ratio);
+
+        deltaGrandTotal += newTotal - oldTotal;
+
+        const oldRow = strSeat(old.seat_row_name);
+        const oldSeatNum = strSeat(old.seat_number);
+        const oldLid = strSeat(old.layout_seat_id);
+        if (oldLid || (oldRow && oldSeatNum)) {
+          const arr = toReleaseBySchedule.get(old.schedule_id) ?? [];
+          arr.push({
+            schedule_id: old.schedule_id,
+            seat_row_name: oldRow,
+            seat_number: oldSeatNum,
+            zone_id: old.zone_id != null ? strSeat(old.zone_id) : null,
+            layout_seat_id: oldLid || null,
+          });
+          toReleaseBySchedule.set(old.schedule_id, arr);
+        }
+
+        const created = await tx.reservation_item.create({
+          data: {
+            reservation_id: reservationId,
+            schedule_id: old.schedule_id,
+            product_id: old.product_id,
+            ticket_class_id: newClassId,
+            ticket_type_id: old.ticket_type_id,
+            quantity: qty,
+            unit_price: newUnit,
+            addon_amount: old.addon_amount,
+            tax_amount: newTax,
+            total_price: newTotal,
+            is_tax_exclusive: old.is_tax_exclusive,
+            date: old.date,
+            start_time: old.start_time,
+            end_time: old.end_time,
+            product_type: product_type.EVENT,
+            seat_slot_key: slotKey,
+            seat_chart_id: seatFieldPayload.seat_chart_id,
+            zone_type: seatFieldPayload.zone_type,
+            zone_id: seatFieldPayload.zone_id,
+            zone_name: seatFieldPayload.zone_name,
+            gate_id: seatFieldPayload.gate_id,
+            gate_name: seatFieldPayload.gate_name,
+            seat_row_name: seatFieldPayload.seat_row_name,
+            seat_number: seatFieldPayload.seat_number,
+            layout_seat_id: seatFieldPayload.layout_seat_id,
+            seat_status: reservation_item_seat_status.SOLD,
+            seat_release_time: null,
+            swap_from_id: old.id,
+          },
+        });
+        createdItemIds.push(created.id);
+
+        await tx.reservation_item.update({
+          where: { id: old.id },
+          data: {
+            seat_status: reservation_item_seat_status.SWAP,
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+
+        const oldTaxes = await tx.reservation_item_tax.findMany({
+          where: { reservation_item_id: old.id, is_deleted: false },
+        });
+        for (const t of oldTaxes) {
+          const nt = roundMoney(Number(t.tax_amount ?? 0) * ratio);
+          await tx.reservation_item_tax.create({
+            data: {
+              reservation_id: reservationId,
+              reservation_item_id: created.id,
+              tax_type_id: t.tax_type_id ?? undefined,
+              tax_nature: t.tax_nature ?? undefined,
+              tax_value: t.tax_value ?? undefined,
+              tax_amount: nt,
+            },
+          });
+        }
+
+        const oldAddons = await tx.reservation_item_addons.findMany({
+          where: { reservation_item_id: old.id, is_deleted: false },
+        });
+        for (const a of oldAddons) {
+          await tx.reservation_item_addons.create({
+            data: {
+              reservation_id: reservationId,
+              reservation_item_id: created.id,
+              addon_id: a.addon_id,
+              product_id: a.product_id,
+              unit_price: a.unit_price,
+              quantity: a.quantity,
+              total_price: a.total_price,
+            },
+          });
+        }
+
+        await this.repointBookingRecordAfterSeatSwap(tx, {
+          transactionId,
+          reservationId,
+          oldReservationItemId: old.id,
+          newReservationItemId: created.id,
+          newTicketClassId: newClassId,
+          ticketTypeId: old.ticket_type_id,
+          seat_row_name: seatFieldPayload.seat_row_name,
+          seat_number: seatFieldPayload.seat_number,
+          zone_name: seatFieldPayload.zone_name,
+          gate_name: seatFieldPayload.gate_name,
+          quantity: qty,
+          unitPrice: newUnit,
+          taxAmount: newTax,
+          totalPrice: newTotal,
+          addonAmount: old.addon_amount,
+        });
+      }
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: reservationId, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+
+      let sub_total = 0;
+      let tax_amount = 0;
+      for (const item of finalItems) {
+        const base =
+          Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+        sub_total += item.is_tax_exclusive
+          ? base
+          : base - Number(item.tax_amount || 0);
+        tax_amount += Number(item.tax_amount || 0);
+      }
+
+      const txDiscountRow = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: { discount_amount: true },
+      });
+      const discount_amount = Number(txDiscountRow?.discount_amount ?? 0);
+      const grand_total = sub_total + tax_amount - discount_amount;
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { sub_total, tax_amount, grand_total },
+      });
+
+      await tx.transaction_master.update({
+        where: { id: transactionId },
+        data: {
+          sub_total,
+          tax_amount,
+          grand_total,
+          is_swapped: true,
+        },
+      });
+
+      await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      const deltaRounded = roundMoney(deltaGrandTotal);
+      let supplementalPaymentId: number | null = null;
+      if (deltaRounded > 0) {
+        const payRow = await tx.transaction_payment.create({
+          data: {
+            transaction_id: transactionId,
+            payment_mode_id: txnForPayment?.payment_mode_id ?? undefined,
+            amount: deltaRounded,
+            currency_id: txnForPayment?.currency_id ?? undefined,
+            status: 'PAID',
+            reference_number: `SWAP-SUPPLEMENT-${transactionId}-${Date.now()}`,
+            meta: {
+              kind: 'SEAT_SWAP_SUPPLEMENT',
+              delta_grand_total: deltaRounded,
+              swap_count: swaps.length,
+              new_reservation_item_ids: createdItemIds,
+            },
+          },
+        });
+        supplementalPaymentId = payRow.id;
+      }
+
+      const updatedTxn = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: {
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+          is_swapped: true,
+        },
+      });
+
+      return {
+        delta_grand_total: deltaRounded,
+        reservation: { sub_total, tax_amount, discount_amount, grand_total },
+        transaction: updatedTxn,
+        new_reservation_item_ids: createdItemIds,
+        supplemental_payment_id: supplementalPaymentId,
+      };
+    });
+  }
+
+  /** Same sub_total / tax / grand rules as after seat swap (non-deleted lines only). */
+  private computeTotalsForActiveReservationItems(
+    items: Array<{
+      quantity: unknown;
+      unit_price: unknown;
+      addon_amount: unknown;
+      tax_amount: unknown;
+      is_tax_exclusive: boolean;
+    }>,
+    discount_amount: number,
+  ): { sub_total: number; tax_amount: number; grand_total: number } {
+    let sub_total = 0;
+    let tax_amount = 0;
+    for (const item of items) {
+      const base =
+        Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+      sub_total += item.is_tax_exclusive
+        ? base
+        : base - Number(item.tax_amount || 0);
+      tax_amount += Number(item.tax_amount || 0);
+    }
+    const grand_total = sub_total + tax_amount - discount_amount;
+    return { sub_total, tax_amount, grand_total };
+  }
+
+  async previewPartialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<{
+    refund_grand_total: number;
+    current_grand_total: number;
+    projected_grand_total: number;
+    currency_symbol: string | null;
+    currency_code: string | null;
+    seats_remaining_after: number;
+    seats_selected_for_cancel: number;
+  }> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        grand_total: true,
+        discount_amount: true,
+        payment_status: true,
+        reservation_id: true,
+        currency: { select: { symbol: true, code: true } },
+      },
+    });
+    if (!txn?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txn.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions support partial cancellation', 400);
+    }
+
+    const reservationId = txn.reservation_id;
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+    const soldCount = soldSeatLines.length;
+
+    if (soldCount <= 1) {
+      throw new AppError(
+        'Partial cancellation is not available when this booking has only one seat. Use full void/refund instead.',
+        400,
+      );
+    }
+    if (uniqueIds.length >= soldCount) {
+      throw new AppError(
+        'At least one seat must remain on the booking. Select fewer seats to cancel.',
+        400,
+      );
+    }
+    for (const id of uniqueIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(
+          `Reservation item ${id} is not a cancellable sold event seat on this booking`,
+          400,
+        );
+      }
+    }
+
+    const cancelSet = new Set(uniqueIds);
+    const allItems = await prisma.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: {
+        id: true,
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        tax_amount: true,
+        is_tax_exclusive: true,
+      },
+    });
+    const itemsAfter = allItems.filter(i => !cancelSet.has(i.id));
+    const discount_amount = Number(txn.discount_amount ?? 0);
+    const { grand_total } = this.computeTotalsForActiveReservationItems(
+      itemsAfter,
+      discount_amount,
+    );
+
+    const currentGrand = Number(txn.grand_total ?? 0);
+    const refundGrand = roundMoney(currentGrand - grand_total);
+
+    return {
+      refund_grand_total: refundGrand,
+      current_grand_total: currentGrand,
+      projected_grand_total: grand_total,
+      currency_symbol: txn.currency?.symbol ?? null,
+      currency_code: txn.currency?.code ?? null,
+      seats_remaining_after: soldCount - uniqueIds.length,
+      seats_selected_for_cancel: uniqueIds.length,
+    };
+  }
+
+  async partialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<any> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    return prisma.$transaction(async tx => {
+      const txnRow = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false, is_active: true },
+        select: {
+          grand_total: true,
+          discount_amount: true,
+          payment_status: true,
+          reservation_id: true,
+          payment_mode_id: true,
+          currency_id: true,
+        },
+      });
+      if (!txnRow?.reservation_id) throw new AppError('Transaction not found', 404);
+      if (txnRow.payment_status !== payment_status.PAID) {
+        throw new AppError('Only paid transactions support partial cancellation', 400);
+      }
+
+      const reservationId = txnRow.reservation_id;
+      const oldGrand = Number(txnRow.grand_total ?? 0);
+
+      const soldSeatLines = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+        },
+        select: { id: true },
+      });
+      const soldSet = new Set(soldSeatLines.map(l => l.id));
+      const soldCount = soldSeatLines.length;
+
+      if (soldCount <= 1) {
+        throw new AppError(
+          'Partial cancellation is not available when this booking has only one seat.',
+          400,
+        );
+      }
+      if (uniqueIds.length >= soldCount) {
+        throw new AppError('At least one seat must remain on the booking.', 400);
+      }
+      for (const id of uniqueIds) {
+        if (!soldSet.has(id)) {
+          throw new AppError(`Reservation item ${id} is not a cancellable sold event seat`, 400);
+        }
+      }
+
+      const toCancelRows = await tx.reservation_item.findMany({
+        where: {
+          id: { in: uniqueIds },
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+          seat_slot_key: { not: '' },
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_id: true,
+          layout_seat_id: true,
+        },
+      });
+      if (toCancelRows.length !== uniqueIds.length) {
+        throw new AppError('One or more seat lines could not be loaded for cancellation', 400);
+      }
+
+      const toReleaseBySchedule = new Map<number, SeatLineForBooked[]>();
+      for (const line of toCancelRows) {
+        const rowName = strSeat(line.seat_row_name);
+        const seatNum = strSeat(line.seat_number);
+        const lid = strSeat(line.layout_seat_id);
+        if (!lid && (!rowName || !seatNum)) continue;
+        const arr = toReleaseBySchedule.get(line.schedule_id) ?? [];
+        arr.push({
+          schedule_id: line.schedule_id,
+          seat_row_name: rowName,
+          seat_number: seatNum,
+          zone_id: line.zone_id != null ? strSeat(line.zone_id) : null,
+          layout_seat_id: lid || null,
+        });
+        toReleaseBySchedule.set(line.schedule_id, arr);
+      }
+
+      for (const lineId of uniqueIds) {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item_addons.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item.update({
+          where: { id: lineId },
+          data: {
+            seat_status: reservation_item_seat_status.REFUND,
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+
+      await tx.booking_record.updateMany({
+        where: {
+          reservation_item_id: { in: uniqueIds },
+          transaction_id: transactionId,
+          is_deleted: false,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          booking_status: 'CANCELLED',
+        },
+      });
+
+      await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: reservationId, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+      const discount_amount = Number(txnRow.discount_amount ?? 0);
+      const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
+        finalItems,
+        discount_amount,
+      );
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { sub_total, tax_amount, grand_total },
+      });
+
+      await tx.transaction_master.update({
+        where: { id: transactionId },
+        data: {
+          sub_total,
+          tax_amount,
+          grand_total,
+        },
+      });
+
+      const refundRounded = roundMoney(oldGrand - grand_total);
+      let partialCancelPaymentId: number | null = null;
+      if (refundRounded > 0) {
+        const payRow = await tx.transaction_payment.create({
+          data: {
+            transaction_id: transactionId,
+            payment_mode_id: txnRow.payment_mode_id ?? undefined,
+            amount: refundRounded,
+            currency_id: txnRow.currency_id ?? undefined,
+            status: 'PAID',
+            reference_number: `PARTIAL-CANCEL-${transactionId}-${Date.now()}`,
+            meta: {
+              kind: 'PARTIAL_CANCEL_REFUND',
+              refund_grand_total: refundRounded,
+              canceled_reservation_item_ids: uniqueIds,
+            },
+          },
+        });
+        partialCancelPaymentId = payRow.id;
+      }
+
+      const updatedTxn = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: {
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+        },
+      });
+
+      return {
+        refund_grand_total: refundRounded,
+        reservation: { sub_total, tax_amount, discount_amount, grand_total },
+        transaction: updatedTxn,
+        canceled_reservation_item_ids: uniqueIds,
+        partial_cancel_payment_id: partialCancelPaymentId,
+      };
+    });
+  }
+
   async getBookingDetails(transaction_id: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
@@ -4711,6 +5968,8 @@ export class BookingService {
         discount_amount: true,
         grand_total: true,
         payment_status: true,
+        is_swapped: true,
+        is_refunded: true,
         customer: {
           select: {
             name: true,
@@ -4727,7 +5986,9 @@ export class BookingService {
           select: {
             id: true,
             reservation_items: {
+              where: { is_deleted: false, is_active: true },
               select: {
+                id: true,
                 private_session_display_name: true,
                 linked_product_id: true,
                 private_session_config_id: true,
@@ -4817,8 +6078,11 @@ export class BookingService {
       tax_amount: existingTransaction.tax_amount,
       discount_amount: existingTransaction.discount_amount,
       grand_total: existingTransaction.grand_total,
+      is_swapped: existingTransaction.is_swapped,
+      is_refunded: existingTransaction.is_refunded,
       reservation_id: existingTransaction.reservation?.id ?? null,
       reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
+        id: item.id,
         product: item.private_session_display_name ?? item.product?.name,
         product_id: item.product_id ?? item.product?.id,
         product_name: item.product?.name ?? null,
@@ -4941,6 +6205,89 @@ export class BookingService {
       });
     } else {
       (transformedTransaction as any).reservation_seats = [];
+    }
+
+    if (reservationId) {
+      const swapLines = await prisma.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+          seat_slot_key: { not: '' },
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          product_id: true,
+          ticket_class_id: true,
+          ticket_type_id: true,
+          unit_price: true,
+          total_price: true,
+          tax_amount: true,
+          seat_slot_key: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_name: true,
+          gate_name: true,
+          ticket_class: { select: { name: true } },
+          ticket_type: { select: { name: true } },
+        },
+        orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
+      });
+
+      (transformedTransaction as any).seat_line_items = swapLines.map((row: any) => ({
+        id: row.id,
+        schedule_id: row.schedule_id,
+        product_id: row.product_id,
+        ticket_class_id: row.ticket_class_id,
+        ticket_type_id: row.ticket_type_id,
+        ticket_class_name: row.ticket_class?.name ?? null,
+        ticket_type_name: row.ticket_type?.name ?? null,
+        unit_price: row.unit_price,
+        total_price: row.total_price,
+        tax_amount: row.tax_amount,
+        seat_slot_key: row.seat_slot_key,
+        seat_row_name: row.seat_row_name,
+        seat_number: row.seat_number,
+        zone_name: row.zone_name,
+        gate_name: row.gate_name,
+      }));
+
+      const firstSched =
+        swapLines.length > 0 ? (swapLines[0]?.schedule_id ?? null) : null;
+      let swap_layout: {
+        schedule_id: number | null;
+        event_config_id: number | null;
+        layout_chart_id: string | null;
+      } = {
+        schedule_id: firstSched,
+        event_config_id: null,
+        layout_chart_id: null,
+      };
+      if (firstSched) {
+        const ec = await prisma.event_config.findFirst({
+          where: { schedule_id: firstSched, is_deleted: false },
+          select: {
+            id: true,
+            layout: { select: { chart_id: true } },
+          },
+        });
+        swap_layout = {
+          schedule_id: firstSched,
+          event_config_id: ec?.id ?? null,
+          layout_chart_id: ec?.layout?.chart_id ?? null,
+        };
+      }
+      (transformedTransaction as any).swap_layout = swap_layout;
+    } else {
+      (transformedTransaction as any).seat_line_items = [];
+      (transformedTransaction as any).swap_layout = {
+        schedule_id: null,
+        event_config_id: null,
+        layout_chart_id: null,
+      };
     }
 
     return transformedTransaction;

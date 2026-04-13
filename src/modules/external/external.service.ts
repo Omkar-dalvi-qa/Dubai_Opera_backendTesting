@@ -2610,7 +2610,22 @@ export class ExternalService {
       staff_notes: '',
     };
 
+    const posUSer = await prisma.users.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        is_pos_user: true
+      },
+      select: { id: true },
+    });
+
+    if (!posUSer) {
+      throw new Error('No active POS user was found for this distributor organization');
+    }
+
     const syntheticUser: any = {
+      id: posUSer.id,
+      data_scope: { organization: businessUnit?.organization_id },
       token_record: {
         currency_id: currency_id,
         terminal_id: terminal_id,
