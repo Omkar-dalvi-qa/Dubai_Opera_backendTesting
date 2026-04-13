@@ -5612,6 +5612,348 @@ export class BookingService {
     });
   }
 
+  /** Same sub_total / tax / grand rules as after seat swap (non-deleted lines only). */
+  private computeTotalsForActiveReservationItems(
+    items: Array<{
+      quantity: unknown;
+      unit_price: unknown;
+      addon_amount: unknown;
+      tax_amount: unknown;
+      is_tax_exclusive: boolean;
+    }>,
+    discount_amount: number,
+  ): { sub_total: number; tax_amount: number; grand_total: number } {
+    let sub_total = 0;
+    let tax_amount = 0;
+    for (const item of items) {
+      const base =
+        Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+      sub_total += item.is_tax_exclusive
+        ? base
+        : base - Number(item.tax_amount || 0);
+      tax_amount += Number(item.tax_amount || 0);
+    }
+    const grand_total = sub_total + tax_amount - discount_amount;
+    return { sub_total, tax_amount, grand_total };
+  }
+
+  async previewPartialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<{
+    refund_grand_total: number;
+    current_grand_total: number;
+    projected_grand_total: number;
+    currency_symbol: string | null;
+    currency_code: string | null;
+    seats_remaining_after: number;
+    seats_selected_for_cancel: number;
+  }> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        grand_total: true,
+        discount_amount: true,
+        payment_status: true,
+        reservation_id: true,
+        currency: { select: { symbol: true, code: true } },
+      },
+    });
+    if (!txn?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txn.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions support partial cancellation', 400);
+    }
+
+    const reservationId = txn.reservation_id;
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+    const soldCount = soldSeatLines.length;
+
+    if (soldCount <= 1) {
+      throw new AppError(
+        'Partial cancellation is not available when this booking has only one seat. Use full void/refund instead.',
+        400,
+      );
+    }
+    if (uniqueIds.length >= soldCount) {
+      throw new AppError(
+        'At least one seat must remain on the booking. Select fewer seats to cancel.',
+        400,
+      );
+    }
+    for (const id of uniqueIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(
+          `Reservation item ${id} is not a cancellable sold event seat on this booking`,
+          400,
+        );
+      }
+    }
+
+    const cancelSet = new Set(uniqueIds);
+    const allItems = await prisma.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: {
+        id: true,
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        tax_amount: true,
+        is_tax_exclusive: true,
+      },
+    });
+    const itemsAfter = allItems.filter(i => !cancelSet.has(i.id));
+    const discount_amount = Number(txn.discount_amount ?? 0);
+    const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
+      itemsAfter,
+      discount_amount,
+    );
+
+    const currentGrand = Number(txn.grand_total ?? 0);
+    const refundGrand = roundMoney(currentGrand - grand_total);
+
+    return {
+      refund_grand_total: refundGrand,
+      current_grand_total: currentGrand,
+      projected_grand_total: grand_total,
+      currency_symbol: txn.currency?.symbol ?? null,
+      currency_code: txn.currency?.code ?? null,
+      seats_remaining_after: soldCount - uniqueIds.length,
+      seats_selected_for_cancel: uniqueIds.length,
+    };
+  }
+
+  async partialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<any> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    return prisma.$transaction(async tx => {
+      const txnRow = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false, is_active: true },
+        select: {
+          grand_total: true,
+          discount_amount: true,
+          payment_status: true,
+          reservation_id: true,
+          payment_mode_id: true,
+          currency_id: true,
+        },
+      });
+      if (!txnRow?.reservation_id) throw new AppError('Transaction not found', 404);
+      if (txnRow.payment_status !== payment_status.PAID) {
+        throw new AppError('Only paid transactions support partial cancellation', 400);
+      }
+
+      const reservationId = txnRow.reservation_id;
+      const oldGrand = Number(txnRow.grand_total ?? 0);
+
+      const soldSeatLines = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+        },
+        select: { id: true },
+      });
+      const soldSet = new Set(soldSeatLines.map(l => l.id));
+      const soldCount = soldSeatLines.length;
+
+      if (soldCount <= 1) {
+        throw new AppError(
+          'Partial cancellation is not available when this booking has only one seat.',
+          400,
+        );
+      }
+      if (uniqueIds.length >= soldCount) {
+        throw new AppError('At least one seat must remain on the booking.', 400);
+      }
+      for (const id of uniqueIds) {
+        if (!soldSet.has(id)) {
+          throw new AppError(`Reservation item ${id} is not a cancellable sold event seat`, 400);
+        }
+      }
+
+      const toCancelRows = await tx.reservation_item.findMany({
+        where: {
+          id: { in: uniqueIds },
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+          seat_slot_key: { not: '' },
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_id: true,
+          layout_seat_id: true,
+        },
+      });
+      if (toCancelRows.length !== uniqueIds.length) {
+        throw new AppError('One or more seat lines could not be loaded for cancellation', 400);
+      }
+
+      const toReleaseBySchedule = new Map<number, SeatLineForBooked[]>();
+      for (const line of toCancelRows) {
+        const rowName = strSeat(line.seat_row_name);
+        const seatNum = strSeat(line.seat_number);
+        const lid = strSeat(line.layout_seat_id);
+        if (!lid && (!rowName || !seatNum)) continue;
+        const arr = toReleaseBySchedule.get(line.schedule_id) ?? [];
+        arr.push({
+          schedule_id: line.schedule_id,
+          seat_row_name: rowName,
+          seat_number: seatNum,
+          zone_id: line.zone_id != null ? strSeat(line.zone_id) : null,
+          layout_seat_id: lid || null,
+        });
+        toReleaseBySchedule.set(line.schedule_id, arr);
+      }
+
+      for (const lineId of uniqueIds) {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item_addons.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item.update({
+          where: { id: lineId },
+          data: {
+            seat_status: reservation_item_seat_status.REFUND,
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+
+      await tx.booking_record.updateMany({
+        where: {
+          reservation_item_id: { in: uniqueIds },
+          transaction_id: transactionId,
+          is_deleted: false,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          booking_status: 'CANCELLED',
+        },
+      });
+
+      await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: reservationId, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+      const discount_amount = Number(txnRow.discount_amount ?? 0);
+      const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
+        finalItems,
+        discount_amount,
+      );
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { sub_total, tax_amount, grand_total },
+      });
+
+      await tx.transaction_master.update({
+        where: { id: transactionId },
+        data: {
+          sub_total,
+          tax_amount,
+          grand_total,
+        },
+      });
+
+      const refundRounded = roundMoney(oldGrand - grand_total);
+      let partialCancelPaymentId: number | null = null;
+      if (refundRounded > 0) {
+        const payRow = await tx.transaction_payment.create({
+          data: {
+            transaction_id: transactionId,
+            payment_mode_id: txnRow.payment_mode_id ?? undefined,
+            amount: refundRounded,
+            currency_id: txnRow.currency_id ?? undefined,
+            status: 'PAID',
+            reference_number: `PARTIAL-CANCEL-${transactionId}-${Date.now()}`,
+            meta: {
+              kind: 'PARTIAL_CANCEL_REFUND',
+              refund_grand_total: refundRounded,
+              canceled_reservation_item_ids: uniqueIds,
+            },
+          },
+        });
+        partialCancelPaymentId = payRow.id;
+      }
+
+      const updatedTxn = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: {
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+        },
+      });
+
+      return {
+        refund_grand_total: refundRounded,
+        reservation: { sub_total, tax_amount, discount_amount, grand_total },
+        transaction: updatedTxn,
+        canceled_reservation_item_ids: uniqueIds,
+        partial_cancel_payment_id: partialCancelPaymentId,
+      };
+    });
+  }
+
   async getBookingDetails(transaction_id: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {

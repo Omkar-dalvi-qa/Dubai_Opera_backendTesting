@@ -23,6 +23,16 @@ router.post(
   bookingController.previewEventSeatSwap,
 );
 router.post('/transaction/:transaction_id/swap-seats', verifyUserToken, bookingController.swapEventSeats);
+router.post(
+  '/transaction/:transaction_id/partial-cancel/preview',
+  verifyUserToken,
+  bookingController.previewPartialCancelEventSeats,
+);
+router.post(
+  '/transaction/:transaction_id/partial-cancel',
+  verifyUserToken,
+  bookingController.partialCancelEventSeats,
+);
 // router.delete('/transaction/:transaction_id', verifyUserToken, bookingController.voidTransaction);
 router.post('/transaction/:transaction_id/void', verifyUserToken, bookingController.voidTransaction);
 router.get('/void-reason', verifyUserToken, bookingController.getVoidReason);
