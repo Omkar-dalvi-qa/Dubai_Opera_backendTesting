@@ -2311,6 +2311,8 @@ export class ExternalService {
       throw new Error('Booking record not found');
     }
 
+    console.log('booking_record===>', booking_record);
+
     const grouped = booking_record.reduce((acc: any[], item) => {
       // find existing product group
       let product = acc.find(p => p.product_id === item.product_id);
@@ -2371,6 +2373,8 @@ export class ExternalService {
 
       return acc;
     }, []);
+
+    console.log('grouped===>', grouped);
 
     return grouped;
   }
