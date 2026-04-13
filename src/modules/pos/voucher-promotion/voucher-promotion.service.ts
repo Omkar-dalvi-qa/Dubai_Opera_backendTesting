@@ -702,7 +702,7 @@ export class VoucherPromotionService {
 
 
     // Extract unique values from reservation items
-    const reservationDate = reservation.reservation_items[0]?.schedule?.date;
+    const reservationDate = reservation.created_at;
     if (!reservationDate) {
       // Return empty grouped offers
       return this.groupOffersByType([]);
@@ -710,7 +710,7 @@ export class VoucherPromotionService {
 
     // Get day of week from schedule table (days_of_week field)
     // The schedule.days_of_week is a string like "MON", "TUE", etc.
-    const scheduleDayOfWeek = reservation.reservation_items[0]?.schedule?.days_of_week;
+    const scheduleDayOfWeek = reservation.created_at;
     if (!scheduleDayOfWeek) {
       // Return empty grouped offers
       return this.groupOffersByType([]);
@@ -1062,12 +1062,12 @@ export class VoucherPromotionService {
 
 
       // Extract reservation details for validation
-      const reservationDate = reservation.reservation_items[0]?.schedule?.date;
+      const reservationDate = reservation.created_at;
       if (!reservationDate) {
         throw new Error('Reservation date was not found');
       }
 
-      const scheduleDayOfWeek = reservation.reservation_items[0]?.schedule?.days_of_week;
+      const scheduleDayOfWeek = reservation.created_at;
       const dayOfWeekMap: Record<string, DayOfWeek> = {
         SUN: DayOfWeek.SUN,
         MON: DayOfWeek.MON,
