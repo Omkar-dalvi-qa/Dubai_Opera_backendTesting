@@ -23,6 +23,7 @@ import { ProductService } from '@/modules/pos/product/product.service';
 import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
 import { product_status, product_type } from '@prisma/client';
 import { DateTime } from 'luxon';
+import { AppError } from '@/middleware/errorHandler';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -2416,8 +2417,8 @@ export class ExternalService {
       },
     });
 
-    if (!booking_record) {
-      throw new Error('Booking record not found');
+    if (!booking_record || booking_record.length === 0) {
+      throw new AppError('Booking record not found', 404);
     }
 
     console.log('booking_record===>', booking_record);
