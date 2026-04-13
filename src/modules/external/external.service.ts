@@ -635,6 +635,30 @@ export class ExternalService {
   }
 
   /**
+   * Active payment modes for external checkout (`payment_mode_id` on POST /external/book).
+   */
+  async getPaymentModes(req: ExternalRequest): Promise<
+    { id: number; name: string; code: string | null }[]
+  > {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    return await prisma.payment_mode.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  /**
    * Detailed schedule for distributor by date and product id
    * (includes ticket types and classes from price card).
    *

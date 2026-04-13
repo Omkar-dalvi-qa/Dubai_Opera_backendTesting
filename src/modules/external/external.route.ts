@@ -66,6 +66,8 @@ router.get(
   externalController.getBusinessUnits.bind(externalController),
 );
 
+router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
+
 // Get all products accessible to the distributor
 router.get(
   '/products',
@@ -232,6 +234,8 @@ router.post(
   }),
   externalController.createEventTransaction.bind(externalController),
 );
+
+
 
 // Add-ons for an event cart reservation (same payload as POS getAddons; must be before /events/:slug)
 router.get(

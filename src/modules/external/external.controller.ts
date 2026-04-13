@@ -198,6 +198,18 @@ export class ExternalController {
   }
 
   /**
+   * GET /external/payment-modes — active payment modes for booking payloads.
+   */
+  async getPaymentModes(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const modes = await externalService.getPaymentModes(req);
+      res.success(modes, 'Payment modes fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Get detailed schedule (with ticket types/classes) by date and product id
    */
   async getScheduleByDateProductId(
