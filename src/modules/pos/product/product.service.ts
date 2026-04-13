@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment';
+import { product_status, product_type } from '@prisma/client';
 
 export class ProductService {
   async getAllProducts(
@@ -43,10 +44,12 @@ export class ProductService {
       WHERE
         p.is_deleted = false
         AND (
-          p.product_type IN ('COURSE', 'PRIVATE_SESSION', 'EVENT')
-          OR (s.id IS NOT NULL AND s.date >= ${formattedDate}::date)
+          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+          OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
         )
     `;
+
+    console.log('schedules====>', schedules);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
@@ -468,5 +471,54 @@ export class ProductService {
 
     result.sort((a, b) => a.product_id - b.product_id);
     return result;
+  }
+
+  async getProductsSearch(
+    posTabType: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD',
+    search: string,
+  ): Promise<any> {
+    const q = String(search ?? '').trim();
+    if (!q) {
+      return [];
+    }
+
+    const productTypeFilter =
+      posTabType === 'EVENT'
+        ? { equals: product_type.EVENT }
+        : posTabType === 'COURSE'
+          ? { in: [product_type.COURSE, product_type.PRIVATE_SESSION] }
+          : { in: [product_type.SINGLE, product_type.BUNDLE] };
+
+    const products = await prisma.product.findMany({
+      where: {
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+          { short_description: { contains: q, mode: 'insensitive' } },
+          { sku: { contains: q, mode: 'insensitive' } },
+        ],
+        product_type: productTypeFilter,
+        status: product_status.PUBLISHED,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        schedules: {
+          select: {
+            date: true,
+          },
+        },
+      },
+    });
+
+    const transformedProducts = products.map(p => {
+      return {
+        ...p,
+        schedules: p.schedules.map(s => s.date.toISOString().split('T')[0]),
+      };
+    });
+
+    return transformedProducts;
   }
 }

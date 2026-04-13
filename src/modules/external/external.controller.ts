@@ -198,6 +198,18 @@ export class ExternalController {
   }
 
   /**
+   * GET /external/payment-modes — active payment modes for booking payloads.
+   */
+  async getPaymentModes(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const modes = await externalService.getPaymentModes(req);
+      res.success(modes, 'Payment modes fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Get detailed schedule (with ticket types/classes) by date and product id
    */
   async getScheduleByDateProductId(
@@ -287,17 +299,30 @@ export class ExternalController {
    */
   async getAddons(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { reservation_id } = req.params as { reservation_id: string };
-      const reservationIdNum = Number(reservation_id);
-      if (Number.isNaN(reservationIdNum)) {
-        res.fail('reservation_id must be a valid number');
-        return;
-      }
-
-      const addons = await externalService.getAddons(req, reservationIdNum);
+      const { reservation_id } = req.params as unknown as { reservation_id: number };
+      const addons = await externalService.getAddons(req, Number(reservation_id));
       res.success(addons, 'Addons fetched successfully');
     } catch (error) {
       console.log('external getAddons error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * GET /external/events/reservation/:reservation_id/addons
+   * Event flow alias for getAddons; same distributor + expiry rules.
+   */
+  async getEventReservationAddons(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params as unknown as { reservation_id: number };
+      const addons = await externalService.getAddons(req, Number(reservation_id));
+      res.success(addons, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('external getEventReservationAddons error:', error);
       next(error);
     }
   }
@@ -551,6 +576,17 @@ export class ExternalController {
       res.success(details, 'Bookings redeemed successfully');
     } catch (error) {
       console.log('redeemBooking error:', error);
+      next(error);
+    }
+  }
+
+  async createEventTransaction(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalBookPayload;
+      const transaction = await externalService.createEventTransaction(req, payload);
+      res.success(transaction, 'Event transaction created successfully');
+    } catch (error) {
+      console.log('createEventTransaction error:', error);
       next(error);
     }
   }

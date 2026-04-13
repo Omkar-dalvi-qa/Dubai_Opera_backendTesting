@@ -26,6 +26,7 @@ export class TerminalService {
       code: terminal.code,
       dashboard_url: `${process.env['FRONTEND_URL']}`,
       terminal_type: terminal.terminal_type,
+      terminal_os: terminal.device_os,
       status: terminal.status,
     };
   }
@@ -51,6 +52,7 @@ export class TerminalService {
       id: terminal.id,
       code: terminal.code,
       terminal_type: terminal.terminal_type,
+      terminal_os: terminal.device_os,
       status: terminal.status,
     };
   }

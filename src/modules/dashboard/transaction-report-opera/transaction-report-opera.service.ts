@@ -115,32 +115,32 @@ export class TransactionReportService {
         const seatsLabel =
           [record.zone_name, `${record.seat_name}${record.seat_number}`, record.gate_name]
             .filter(Boolean)
-            .join(' - ') || 'N/A';
+            .join(' - ') || '—';
 
         return {
             ticket_no: record.id,
             booking_id: record.reservation_id,
 
             // Ticket Holder Info
-            first_name: "N/A",
-            last_name: "N/A",
+            first_name: "—",
+            last_name: "—",
             full_name: record.customer_name,
-            nationality: 'N/A',
-            dob: 'N/A',
+            nationality: '—',
+            dob: '—',
             email: record.customer_email,
 
             // Address
-            address_1: 'N/A',
-            address_2: 'N/A',
-            city: 'N/A',
-            country: 'N/A',
-            county: 'N/A',
-            postal_code: 'N/A',
+            address_1: '—',
+            address_2: '—',
+            city: '—',
+            country: '—',
+            county: '—',
+            postal_code: '—',
 
             // Product / Ticket Info
             product_name: record.product_name,
             product_variant: record.ticket_class_name,
-            visitor_category: 'N/A',
+            visitor_category: '—',
 
             // Pricing
             ticket_price_base: Number(record.unit_price ?? 0),
@@ -154,21 +154,21 @@ export class TransactionReportService {
             event_end_datetime: record.schedule_end,
 
             // Status & Tracking
-            status_reason: 'N/A',
-            last_printed_on: 'N/A',
-            last_valid_scan: 'N/A',
+            status_reason: '—',
+            last_printed_on: '—',
+            last_valid_scan: '—',
 
             // Metadata
             created_on: record.booking_created_at,
-            ticket_generation_method: 'N/A',
-            partner: 'N/A',
-            sales_channel: 'N/A',
-            external_ticket_no: 'N/A',
-            payment_mode: record.payment_mode_name ?? 'N/A',
-            wallet_type: 'N/A',
-            card_number: 'N/A',
-            offer_name: record.voucher_name ?? 'N/A',
-            screen_type: 'N/A',
+            ticket_generation_method: '—',
+            partner: '—',
+            sales_channel: '—',
+            external_ticket_no: '—',
+            payment_mode: record.payment_mode_name ?? '—',
+            wallet_type: '—',
+            card_number: '—',
+            offer_name: record.voucher_name ?? '—',
+            screen_type: '—',
             seats: seatsLabel,
         };
       });

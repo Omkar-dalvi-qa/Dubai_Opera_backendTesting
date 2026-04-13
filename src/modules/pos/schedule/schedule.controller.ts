@@ -11,13 +11,17 @@ export class ScheduleController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page, limit } = req.query;
-      const schedules = await scheduleService.getAllSchedules(
-        req.user,
-        Number(page || 1),
-        Number(limit || 30),
-      );
-      res.success(schedules, 'Schedules fetched successfully');
+      const raw = (req.query as { product_type?: string }).product_type;
+      const tab = String(raw ?? '').trim().toUpperCase();
+      const allowed = new Set(['PRODUCT', 'COURSE', 'EVENT', 'CASH_CARD']);
+      if (!tab || !allowed.has(tab)) {
+        throw new Error(
+          'Invalid or missing query param product_type (expected PRODUCT, COURSE, EVENT, or CASH_CARD)',
+        );
+      }
+
+      const dates = await scheduleService.getAllSchedules(req.user, tab);
+      res.success({ dates }, 'Schedule dates fetched successfully');
     } catch (error) {
       console.log('getAllSchedules error:', error);
       next(error);

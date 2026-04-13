@@ -30,6 +30,8 @@ import {
   createEventReservationBodySchema,
   bookingDetailsByTransactionIdParamsSchema,
   redeemBookingBodySchema,
+  eventReservationAddonsParamsSchema,
+  externalCreateEventTransactionBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -63,6 +65,8 @@ router.get(
   }),
   externalController.getBusinessUnits.bind(externalController),
 );
+
+router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
 
 // Get all products accessible to the distributor
 router.get(
@@ -220,6 +224,26 @@ router.post(
     body: createEventReservationBodySchema,
   }),
   externalController.createEventReservation.bind(externalController),
+);
+
+// Complete checkout for an event cart reservation (wraps POS createTransaction; same body as POST /external/book)
+router.post(
+  '/events/reservation/transaction',
+  validateRequest({
+    body: externalCreateEventTransactionBodySchema,
+  }),
+  externalController.createEventTransaction.bind(externalController),
+);
+
+
+
+// Add-ons for an event cart reservation (same payload as POS getAddons; must be before /events/:slug)
+router.get(
+  '/events/reservation/:reservation_id/addons',
+  validateRequest({
+    params: eventReservationAddonsParamsSchema,
+  }),
+  externalController.getEventReservationAddons.bind(externalController),
 );
 
 router.get(
