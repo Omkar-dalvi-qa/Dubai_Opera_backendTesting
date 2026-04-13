@@ -710,11 +710,10 @@ export class VoucherPromotionService {
 
     // Get day of week from schedule table (days_of_week field)
     // The schedule.days_of_week is a string like "MON", "TUE", etc.
-    const scheduleDayOfWeek = reservation.created_at;
-    if (!scheduleDayOfWeek) {
-      // Return empty grouped offers
-      return this.groupOffersByType([]);
-    }
+    // Get day string like "MON", "TUE"
+    const dayString = reservationDate
+      .toLocaleDateString('en-US', { weekday: 'short' })
+      .toUpperCase(); // e.g. "MON"
 
     // Convert string to DayOfWeek enum
     const dayOfWeekMap: Record<string, DayOfWeek> = {
@@ -727,7 +726,12 @@ export class VoucherPromotionService {
       SAT: DayOfWeek.SAT,
     };
 
-    const dayOfWeek = dayOfWeekMap[scheduleDayOfWeek.toUpperCase()];
+    const dayOfWeek = dayOfWeekMap[dayString];
+    if (!dayOfWeek) {
+      // Return empty grouped offers
+      return this.groupOffersByType([]);
+    }
+
     if (!dayOfWeek) {
       // Return empty grouped offers
       return this.groupOffersByType([]);
@@ -839,7 +843,7 @@ export class VoucherPromotionService {
             voucher,
             reservationDate,
             dayOfWeek,
-            dayOfWeekString: scheduleDayOfWeek.toUpperCase(),
+            dayOfWeekString: dayOfWeek.toUpperCase(),
             productIds,
             ticketClassIds,
             ticketTypeIds,
@@ -900,7 +904,7 @@ export class VoucherPromotionService {
         is_sponsored: voucher.is_sponsored,
         applicability: applicability,
         valid_days: validDays,
-        current_day: scheduleDayOfWeek.toUpperCase(),
+        current_day: dayOfWeek.toUpperCase(),
       };
     });
 
@@ -1067,7 +1071,12 @@ export class VoucherPromotionService {
         throw new Error('Reservation date was not found');
       }
 
-      const scheduleDayOfWeek = reservation.created_at;
+      // Get day string like "MON", "TUE"
+      const dayString = reservationDate
+        .toLocaleDateString('en-US', { weekday: 'short' })
+        .toUpperCase(); // e.g. "MON"
+
+      // Map to enum
       const dayOfWeekMap: Record<string, DayOfWeek> = {
         SUN: DayOfWeek.SUN,
         MON: DayOfWeek.MON,
@@ -1077,9 +1086,12 @@ export class VoucherPromotionService {
         FRI: DayOfWeek.FRI,
         SAT: DayOfWeek.SAT,
       };
-      const dayOfWeek: DayOfWeek | null = scheduleDayOfWeek
-        ? dayOfWeekMap[scheduleDayOfWeek.toUpperCase()] || null
-        : null;
+
+      const dayOfWeek = dayOfWeekMap[dayString];
+
+      if (!dayOfWeek) {
+        throw new Error('Invalid reservation day');
+      }
 
       const productIds = [...new Set(reservation.reservation_items.map(item => item.product_id))];
       const ticketClassIds = [
@@ -1261,7 +1273,7 @@ export class VoucherPromotionService {
         voucher,
         reservationDate,
         dayOfWeek,
-        dayOfWeekString: scheduleDayOfWeek?.toUpperCase() || null,
+        dayOfWeekString: dayOfWeek?.toUpperCase() || null,
         productIds,
         ticketClassIds,
         ticketTypeIds,
