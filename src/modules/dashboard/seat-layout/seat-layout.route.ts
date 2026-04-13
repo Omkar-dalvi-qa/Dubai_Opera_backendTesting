@@ -10,6 +10,7 @@ import {
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
   getSeatLayoutPublicParamsSchema,
+  patchLayoutSeatStatusesBodySchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 
@@ -99,6 +100,21 @@ router.get(
   '/public/layouts/:layoutId/world-bounds',
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
   controller.getWorldBoundsForLayout.bind(controller),
+);
+
+router.get(
+  '/layouts/:layoutId/event-schedules',
+  validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
+  controller.listEventSchedulesForLayout.bind(controller),
+);
+
+router.patch(
+  '/layouts/:layoutId/seat-statuses',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    body: patchLayoutSeatStatusesBodySchema,
+  }),
+  controller.patchLayoutSeatStatuses.bind(controller),
 );
 
 router.get(

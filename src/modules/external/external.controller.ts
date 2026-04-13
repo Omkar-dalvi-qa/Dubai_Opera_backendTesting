@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
 import { SeatLayoutService } from '@/modules/dashboard/seat-layout/seat-layout.service';
+import { BusinessUnitSettingService } from '@/modules/dashboard/business-unit/business-unit-setting.service';
 import type {
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
@@ -11,6 +12,7 @@ import type {
 
 const externalService = new ExternalService();
 const seatLayoutService = new SeatLayoutService();
+const businessUnitSettingService = new BusinessUnitSettingService();
 
 export class ExternalController {
   async getSeatLayoutPublic(
@@ -24,6 +26,33 @@ export class ExternalController {
       const eventConfigId = Number(p.event_config_id);
       const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
       res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /external/business-units/:business_unit_id/seat-layout-socket-policy?sale_channel_id=
+   * No API key (same as get-seat-layout) so embedded seat UI can read policy.
+   */
+  async getSeatLayoutSocketPolicy(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const businessUnitId = Number((req.params as { business_unit_id?: string }).business_unit_id);
+      const q = req.query as { sale_channel_id?: string };
+      const saleChannelId =
+        q.sale_channel_id != null && String(q.sale_channel_id).trim() !== ''
+          ? Number(q.sale_channel_id)
+          : null;
+      const seat_layout_socket_enabled =
+        await businessUnitSettingService.isSeatLayoutSocketEnabledForSaleChannel(
+          businessUnitId,
+          saleChannelId,
+        );
+      res.success({ seat_layout_socket_enabled }, 'Seat layout socket policy loaded');
     } catch (error) {
       next(error);
     }

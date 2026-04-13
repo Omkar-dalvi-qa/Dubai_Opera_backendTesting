@@ -398,3 +398,33 @@ export const updateBusinessUnitBodySchema = Joi.object({
     'any.custom': '{{#message}}',
   })
   .options({ abortEarly: false });
+
+/** Allowed values for `business_unit_setting.setting_key` (matches Prisma enum). */
+export const BUSINESS_UNIT_SETTING_KEY_VALUES = [
+  'SEAT_LAYOUT_SOCKET',
+  'EMAIL_SMTP',
+  'NOTIFICATIONS',
+  'INTEGRATION_WEBHOOK',
+  'PRINTING_DEFAULTS',
+  'REPORTING_EXPORT',
+] as const;
+
+export const businessUnitSettingKeyParamsSchema = Joi.object({
+  id: numberSchema.required().messages({
+    'any.required': 'Business Unit ID is required',
+  }),
+  settingKey: Joi.string()
+    .valid(...BUSINESS_UNIT_SETTING_KEY_VALUES)
+    .required()
+    .messages({
+      'any.only': 'Invalid setting key',
+    }),
+});
+
+export const upsertBusinessUnitSettingBodySchema = Joi.object({
+  setting_metadata: Joi.alternatives()
+    .try(Joi.object(), Joi.array())
+    .allow(null)
+    .optional(),
+  is_active: Joi.boolean().optional(),
+}).options({ abortEarly: false, stripUnknown: true });
