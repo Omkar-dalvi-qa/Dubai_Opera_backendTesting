@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { product_type } from '@prisma/client';
 
 import {
   ProductTimeSlot,
@@ -7,89 +8,54 @@ import {
   CourseSession,
   PrivateSessionConfigItem,
 } from './schedule.types';
-import { formatDate, formatTimeToString } from '@/utils/commonFunctions';
-import { GetSchedulesResponse } from '@/modules/dashboard/scheduler/scheduler.types';
+import { formatTimeToString } from '@/utils/commonFunctions';
 import moment from 'moment';
 
+/** POS tab values → DB `product_type` (aligned with `ProductService.getAllProducts`). */
+function prismaProductTypesForPosTab(tab: string): product_type[] {
+  const t = tab.trim().toUpperCase();
+  if (t === 'PRODUCT') return [product_type.SINGLE];
+  if (t === 'COURSE') return [product_type.COURSE, product_type.PRIVATE_SESSION];
+  if (t === 'EVENT') return [product_type.EVENT];
+  return [];
+}
+
 export class ScheduleService {
+  /**
+   * Distinct calendar dates (YYYY-MM-DD) that have at least one active schedule
+   * for products of the given POS tab type, strictly after today, scoped to the user's business units.
+   */
   async getAllSchedules(
     user: AuthenticatedRequest['user'],
-    page: number,
-    limit: number,
-  ): Promise<GetSchedulesResponse> {
-    const { organization } = user.data_scope;
-    const currentDate = new Date();
+    productTypeTab: string,
+  ): Promise<string[]> {
+    const buIds = user.data_scope.business_unit ?? [];
+    if (!buIds.length) return [];
 
-    const formatted = moment(currentDate).format('YYYY-MM-DD');
+    const prismaTypes = prismaProductTypesForPosTab(productTypeTab);
+    if (!prismaTypes.length) return [];
 
-    const allSchedules = await prisma.$queryRaw<
-      {
-        id: number;
-        date: Date;
-        days_of_week: string | null;
-      }[]
-    >`
-      SELECT
-        id,
-        date,
-        days_of_week
-      FROM schedule
-      WHERE date >= ${formatted}::date
-      ORDER BY date ASC
-    `;
-
-    // Get distinct dates by creating a Map (using date string as key)
-    const distinctDatesMap = new Map<string, { id: number; date: Date; days_of_week: string }>();
-    allSchedules.forEach(schedule => {
-      if (!schedule.id || !schedule.date) return;
-      const dateKey = schedule.date.toISOString().split('T')[0]; // Use date as key (YYYY-MM-DD)
-      if (dateKey && !distinctDatesMap.has(dateKey)) {
-        distinctDatesMap.set(dateKey, {
-          id: schedule.id,
-          date: schedule.date,
-          days_of_week: schedule.days_of_week ?? '',
-        });
-      }
-    });
-
-    // Convert map to array and sort by date
-    const distinctSchedules = Array.from(distinctDatesMap.values()).sort(
-      (a, b) => a.date.getTime() - b.date.getTime(),
-    );
-
-    const totalCount = distinctSchedules.length;
-    let totalPages = Math.ceil(totalCount / limit);
-
-    // Apply pagination
-    const startIndex = (page - 1) * limit;
-    const endIndex = startIndex + limit;
-    const paginatedSchedules = distinctSchedules.slice(startIndex, endIndex);
-
-    const org = await prisma.organization.findFirst({
+    const schedules = await prisma.schedule.findMany({
       where: {
-        id: organization,
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: buIds },
+        product: {
+          is_deleted: false,
+          product_type: { in: prismaTypes },
+        },
       },
-      select: {
-        date_format: true,
-      },
+      select: { date: true },
     });
 
-    const dateFormat = org?.date_format;
+    const todayStr = moment().format('YYYY-MM-DD');
+    const uniqueAfterToday = new Set<string>();
+    for (const row of schedules) {
+      const dayStr = moment(row.date).format('YYYY-MM-DD');
+      if (dayStr > todayStr) uniqueAfterToday.add(dayStr);
+    }
 
-    let formattedSchedules = paginatedSchedules.map(schedule => {
-      return {
-        id: schedule.id,
-        date: formatDate(schedule.date, dateFormat ?? 'dd/MM/yyyy'),
-        day_of_week: schedule.days_of_week,
-      };
-    });
-
-    return {
-      schedules: formattedSchedules,
-      currentPage: page,
-      totalPages: totalPages,
-      pageSize: limit,
-    };
+    return Array.from(uniqueAfterToday).sort();
   }
 
   async getProductTimeSlots(

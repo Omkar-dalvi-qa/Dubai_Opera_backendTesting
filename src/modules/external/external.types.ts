@@ -296,3 +296,15 @@ export interface ExternalCreateEventReservationPayload {
   items: ExternalCreateEventReservationItem[];
   selected_seats?: ExternalCreateEventReservationSeat[];
 }
+
+
+export interface ExternalCreateEventTransactionPayload {
+  reservation_id: number;
+  pos_user_id?: number;
+  customer_name: string;
+  email: string;
+  phone: string;
+  payment_mode_id: number;
+
+  payment_notes?: string;
+}
