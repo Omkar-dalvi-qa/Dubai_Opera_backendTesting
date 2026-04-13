@@ -2592,6 +2592,7 @@ export class BookingService {
       const existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
+          
           is_deleted: false,
           is_active: true,
 
