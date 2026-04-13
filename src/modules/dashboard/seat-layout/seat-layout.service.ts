@@ -1091,7 +1091,10 @@ export class SeatLayoutService {
         metaObj['seat_status'] = String(nextVal).trim().toUpperCase();
       }
 
-      seats[i] = { ...seat, sl_meta_data: metaObj };
+      seats[i] = {
+        ...seat,
+        sl_meta_data: metaObj as PrismaTypes.InputJsonValue,
+      } as PrismaTypes.InputJsonValue;
       touched++;
     }
 
