@@ -1211,6 +1211,8 @@ enum reservation_item_seat_status {
   RESERVED
   HOLD
   SOLD
+  SWAP
+  REFUND
 }
 
 // =======================================================
@@ -2595,6 +2597,11 @@ model reservation_item {
   /// For EVENT seat-holds: when this seat line should be auto-released.
   seat_release_time DateTime?
 
+  /// When this line was created by a seat swap, points at the replaced `reservation_item` row.
+  swap_from_id Int?
+  swap_source  reservation_item?  @relation("ReservationItemSwapFrom", fields: [swap_from_id], references: [id])
+  swap_derived reservation_item[] @relation("ReservationItemSwapFrom")
+
   // product     product     @relation(fields: [product_id], references: [id])
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
@@ -2604,6 +2611,7 @@ model reservation_item {
   @@index([schedule_id, seat_chart_id])
   @@index([layout_seat_id])
   @@index([seat_release_time])
+  @@index([swap_from_id])
 }
 
 model reservation_item_tax {
@@ -2919,6 +2927,9 @@ model transaction_master {
   refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
   meta Json?
+
+  is_swapped  Boolean @default(false)
+  is_refunded Boolean @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
