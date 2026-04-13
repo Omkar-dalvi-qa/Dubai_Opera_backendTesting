@@ -43,10 +43,12 @@ export class ProductService {
       WHERE
         p.is_deleted = false
         AND (
-          p.product_type IN ('COURSE', 'PRIVATE_SESSION', 'EVENT')
-          OR (s.id IS NOT NULL AND s.date >= ${formattedDate}::date)
+          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+          OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
         )
     `;
+
+    console.log('schedules====>', schedules);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
