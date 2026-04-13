@@ -57,4 +57,12 @@ export type TransactionReportRow = {
   partner?: string;
   sales_channel: string;
   external_ticket_no?: string;
+
+  // Payment / Venue
+  payment_mode: string;
+  wallet_type: string;
+  card_number: string;
+  offer_name: string;
+  screen_type: string;
+  seats: string;
 };

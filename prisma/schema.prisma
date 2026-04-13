@@ -2873,6 +2873,9 @@ model transaction_master {
 
   payment_date  DateTime
   payment_notes String?
+  staff_notes  String?
+  receiver_notes String?
+  sale_notes    String?
 
   reason                     String?
   void_datetime              DateTime?
