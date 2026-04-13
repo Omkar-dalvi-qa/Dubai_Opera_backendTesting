@@ -1,10 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 
 import { BusinessUnitService } from './business-unit.service';
+import { BusinessUnitSettingService } from './business-unit-setting.service';
 import { CreateBusinessUnitPayload, UpdateBusinessUnitPayload } from './business-unit.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import type { BusinessUnitSettingKey } from '@prisma/client';
 
 const businessUnitService = new BusinessUnitService();
+const businessUnitSettingService = new BusinessUnitSettingService();
 
 export class BusinessUnitController {
   async getAllBusinessUnits(
@@ -57,6 +60,27 @@ export class BusinessUnitController {
       res.success(businessUnit, 'Business unit found successfully');
     } catch (error) {
       console.log('getBusinessUnitById error:', error);
+      next(error);
+    }
+  }
+
+  async getBusinessUnitSettings(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const rows = await businessUnitSettingService.listForBusinessUnit(Number(id));
+      res.success(rows, 'Business unit settings fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async upsertBusinessUnitSetting(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id, settingKey } = req.params;
+      const key = settingKey as BusinessUnitSettingKey;
+      const row = await businessUnitSettingService.upsert(Number(id), key, req.body ?? {});
+      res.success(row, 'Business unit setting saved successfully');
+    } catch (error) {
       next(error);
     }
   }

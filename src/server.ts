@@ -1,45 +1,43 @@
 import 'tsconfig-paths/register';
+import http from 'http';
 import { app } from './app';
 import { config } from './config/env';
 import { logger } from './config/logger';
 import { connectDatabase } from './config/prisma';
 import { startReleaseSeatsCron } from './cron/releaseSeats';
+import { initSocketGateway } from './socket';
 
 /**
- * Server startup function
- * Connects to all external services and starts the Express server
- * Implements graceful shutdown and comprehensive logging
+ * Server startup function.
+ * Creates a shared http.Server so that Express and Socket.IO both listen on
+ * the same port — required for WebSocket upgrades on the same TCP connection.
  */
 async function startServer(): Promise<void> {
   try {
-    // Connect to database
     await connectDatabase();
-
-    // Start cron jobs
     startReleaseSeatsCron();
 
-    // Start server
-    const server = app.listen(config.PORT, () => {
+    // Wrap Express app in an HTTP server so Socket.IO can share the port
+    const server = http.createServer(app);
+
+    // Attach Socket.IO gateway (must be done before server.listen)
+    await initSocketGateway(server);
+
+    server.listen(config.PORT, () => {
       logger.info(`Server running on port ${config.PORT} in ${config.NODE_ENV} mode`);
-      logger.info('Server running | Prisma OK');
+      logger.info('Server running | Prisma OK | Socket.IO ready');
     });
 
-    // Graceful shutdown handlers
-    process.on('SIGTERM', () => {
-      logger.info('SIGTERM received, shutting down gracefully');
+    const shutdown = (signal: string) => {
+      logger.info(`${signal} received, shutting down gracefully`);
       server.close(() => {
         logger.info('Process terminated');
         process.exit(0);
       });
-    });
+    };
 
-    process.on('SIGINT', () => {
-      logger.info('SIGINT received, shutting down gracefully');
-      server.close(() => {
-        logger.info('Process terminated');
-        process.exit(0);
-      });
-    });
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
   } catch (error) {
     logger.error({ error }, 'Failed to start server');
     process.exit(1);

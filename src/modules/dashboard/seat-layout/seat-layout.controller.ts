@@ -59,10 +59,24 @@ export class SeatLayoutController {
     }
   }
 
+  async listEventSchedulesForLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const data = await seatLayoutService.listEventSchedulesForLayout(layoutId);
+      res.success(data, 'Event schedules for layout listed successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getEditorLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
-      const data = await seatLayoutService.getEditorLayoutByLayoutId(layoutId);
+      const q = (req.query as { event_config_id?: string })['event_config_id'];
+      const parsed = q != null && String(q).trim() !== '' ? Number(String(q).trim()) : NaN;
+      const eventConfigId =
+        Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+      const data = await seatLayoutService.getEditorLayoutByLayoutId(layoutId, eventConfigId);
       res.success(data, 'Seat layout loaded successfully');
     } catch (error) {
       next(error);
@@ -127,6 +141,20 @@ export class SeatLayoutController {
       const label = (req.body as { label?: string | null })?.label;
       const layout = await seatLayoutService.updateLayoutLabel(layoutId, label);
       res.success(layout, 'Seat layout updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async patchLayoutSeatStatuses(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const body = req.body as { seat_status_updates?: Record<string, string | null> };
+      const layout = await seatLayoutService.mergeLayoutSeatStatuses(
+        layoutId,
+        body.seat_status_updates ?? {},
+      );
+      res.success(layout, 'Seat statuses updated');
     } catch (error) {
       next(error);
     }

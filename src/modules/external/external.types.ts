@@ -240,12 +240,26 @@ export interface ExternalEventScreen {
   sort_order: number;
 }
 
+export interface ExternalCreateEventReservationAddon {
+  id: number;
+  quantity: number;
+  /** Omit to use catalog price from `addon` table. */
+  price?: number;
+}
+
 export interface ExternalCreateEventReservationItem {
   product_id: number;
   schedule_id: number;
   ticket_class_id: number;
   ticket_type_id: number;
   quantity: number;
+  /** Event seat pricing path in POS; send when required by your catalog. */
+  base_price_card_id?: number | null;
+  /** Soft-remove this line when upserting an existing reservation. */
+  is_deleted?: boolean;
+  /** Add-ons for this line item (`selected_addons` is accepted as an alias). */
+  addons?: ExternalCreateEventReservationAddon[];
+  selected_addons?: ExternalCreateEventReservationAddon[];
 }
 
 export interface ExternalCreateEventReservationSeat {
@@ -274,6 +288,8 @@ export interface ExternalCreateEventReservationSeat {
 }
 
 export interface ExternalCreateEventReservationPayload {
+  /** When set, updates this open reservation (must belong to the same distributor). */
+  reservation_id?: number;
   customer_name: string;
   email: string;
   phone: string;

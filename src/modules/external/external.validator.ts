@@ -42,6 +42,23 @@ export const businessUnitIdParamsSchema = Joi.object({
   }),
 });
 
+/** Public policy: whether Socket.IO seat locking applies for a BU + sale channel */
+export const seatLayoutSocketPolicyParamsSchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+  }),
+});
+
+export const seatLayoutSocketPolicyQuerySchema = Joi.object({
+  sale_channel_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'sale_channel_id must be a number',
+    'number.integer': 'sale_channel_id must be an integer',
+    'number.positive': 'sale_channel_id must be positive',
+  }),
+}).options({ abortEarly: false });
+
 /**
  * Query validation for Get All Schedules endpoint
  */
@@ -399,6 +416,11 @@ export const getEventSeatPriceBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const createEventReservationBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
+  }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -444,6 +466,26 @@ export const createEventReservationBodySchema = Joi.object({
           'number.integer': 'Quantity must be an integer',
           'number.min': 'Quantity must be at least 1',
         }),
+        base_price_card_id: Joi.number().integer().positive().allow(null).optional(),
+        is_deleted: Joi.boolean().optional(),
+        addons: Joi.array()
+          .items(
+            Joi.object({
+              id: Joi.number().integer().positive().required(),
+              quantity: Joi.number().integer().min(1).required(),
+              price: Joi.number().min(0).optional(),
+            }),
+          )
+          .optional(),
+        selected_addons: Joi.array()
+          .items(
+            Joi.object({
+              id: Joi.number().integer().positive().required(),
+              quantity: Joi.number().integer().min(1).required(),
+              price: Joi.number().min(0).optional(),
+            }),
+          )
+          .optional(),
       }),
     )
     .min(1)

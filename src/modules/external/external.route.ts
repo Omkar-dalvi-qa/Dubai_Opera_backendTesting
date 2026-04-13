@@ -10,6 +10,8 @@ import {
 import {
   getProductsQuerySchema,
   businessUnitIdParamsSchema,
+  seatLayoutSocketPolicyParamsSchema,
+  seatLayoutSocketPolicyQuerySchema,
   getAllSchedulesQuerySchema,
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
@@ -39,6 +41,15 @@ router.get(
   '/seat-layout/get-seat-layout/:layout_chart_id/:event_config_id',
   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
   (externalController as any).getSeatLayoutPublic.bind(externalController),
+);
+
+router.get(
+  '/business-units/:business_unit_id/seat-layout-socket-policy',
+  validateRequest({
+    params: seatLayoutSocketPolicyParamsSchema,
+    query: seatLayoutSocketPolicyQuerySchema,
+  }),
+  (externalController as any).getSeatLayoutSocketPolicy.bind(externalController),
 );
 
 // All external API routes require external access key authentication
@@ -204,11 +215,11 @@ router.post(
 );
 
 router.post(
-  '/events/transaction',
+  '/events/reservation',
   validateRequest({
     body: createEventReservationBodySchema,
   }),
-  externalController.createEventTransaction.bind(externalController),
+  externalController.createEventReservation.bind(externalController),
 );
 
 router.get(
