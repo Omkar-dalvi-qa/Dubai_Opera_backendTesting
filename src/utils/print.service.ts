@@ -1396,26 +1396,42 @@ async function renderElement(
       const value = kv.placeholder || '';
       if (!label && !value) break;
 
-      // Key-value pairs always span the full page width for proper spacing
+      const justify = kv.justifyContent || 'space-between';
+      const gap = Number(kv.gap ?? 0) * MM_TO_PT;
+      const paddingX = Number(kv.paddingX ?? 0) * MM_TO_PT;
       const kvMargin = 8;
       const kvWidth = pageWidthPt - kvMargin * 2;
       const y = doc.y;
 
-      // Label on the left (non-wrapping)
       doc.font(fontWeight === 'bold' ? 'Courier-Bold' : 'Courier');
-      doc.text(label, kvMargin, y, {
-        width: kvWidth,
-        align: 'left',
-        lineBreak: false,
-      });
 
-      // Value on the right (same Y, same full width, right-aligned)
-      doc.text(value, kvMargin, y, {
-        width: kvWidth,
-        align: 'right',
-      });
+      const labelWidth = doc.widthOfString(label);
+      const valueWidth = doc.widthOfString(value);
+      const totalWidth = labelWidth + gap + valueWidth;
 
-      doc.moveDown(0.3);
+      let labelX = kvMargin + paddingX;
+      let valueX = labelX + labelWidth + gap;
+
+      if (justify === 'center') {
+        const startX = kvMargin + Math.max(0, (kvWidth - totalWidth) / 2);
+        labelX = startX;
+        valueX = startX + labelWidth + gap;
+      } else if (justify === 'flex-end' || justify === 'right') {
+        valueX = kvMargin + kvWidth - paddingX - valueWidth;
+        labelX = valueX - gap - labelWidth;
+      } else if (justify === 'flex-start' || justify === 'left') {
+        labelX = kvMargin + paddingX;
+        valueX = labelX + labelWidth + gap;
+      } else {
+        // Preserve the previous full-width layout for space-between behavior.
+        labelX = kvMargin + paddingX;
+        valueX = kvMargin + kvWidth - paddingX - valueWidth;
+      }
+
+      doc.text(label, labelX, y, { lineBreak: false });
+      doc.text(value, valueX, y, { lineBreak: false });
+
+      doc.y = Math.max(doc.y, y + doc.currentLineHeight(true));
       break;
     }
 
