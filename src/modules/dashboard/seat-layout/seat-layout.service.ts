@@ -1072,7 +1072,9 @@ export class SeatLayoutService {
     };
 
     const raw = layout.layout_seats;
-    const seats = Array.isArray(raw) ? [...raw] : [];
+    const seats: PrismaTypes.InputJsonValue[] = Array.isArray(raw)
+      ? ([...raw] as PrismaTypes.InputJsonValue[])
+      : [];
     const updateKeys = new Set(Object.keys(seatStatusUpdates ?? {}));
     let touched = 0;
 
@@ -1091,7 +1093,10 @@ export class SeatLayoutService {
         metaObj['seat_status'] = String(nextVal).trim().toUpperCase();
       }
 
-      seats[i] = { ...seat, sl_meta_data: metaObj };
+      seats[i] = {
+        ...seat,
+        sl_meta_data: metaObj as PrismaTypes.InputJsonValue,
+      } as PrismaTypes.InputJsonValue;
       touched++;
     }
 
@@ -1101,7 +1106,7 @@ export class SeatLayoutService {
 
     return prisma.screen_layout.update({
       where: { id: layoutId },
-      data: { layout_seats: seats as unknown as PrismaTypes.InputJsonValue },
+      data: { layout_seats: seats },
     });
   }
 
