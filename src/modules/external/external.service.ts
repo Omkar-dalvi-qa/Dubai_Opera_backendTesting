@@ -9,9 +9,14 @@ import type {
   ExternalScheduleDetailNoPrice,
   ExternalBookPayload,
   ExternalReservePayload,
+  ExternalCreateEventTransactionPayload,
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
-import type { ReservationItem, UpsertReservationPayload } from '@/modules/pos/booking/booking.types';
+import type {
+  CreateTransactionPayload,
+  ReservationItem,
+  UpsertReservationPayload,
+} from '@/modules/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/course/course.service';
 import { ProductService } from '@/modules/pos/product/product.service';
@@ -2270,9 +2275,7 @@ export class ExternalService {
 
     const tcNameById = new Map(ticketClasses.map(t => [t.id, t.name]));
     const ttNameById = new Map(ticketTypes.map(t => [t.id, t.name]));
-    const addonById = new Map(
-      addonRows.map(a => [a.id, { price: Number(a.price), name: a.name }]),
-    );
+    const addonById = new Map(addonRows.map(a => [a.id, { price: Number(a.price), name: a.name }]));
     const productAddonAllowed = new Set(
       productAddonLinks.map(l => `${l.product_id}:${l.addon_id}`),
     );
@@ -2294,8 +2297,7 @@ export class ExternalService {
         if (!row) {
           throw new Error(`Addon ${aid} was not found or is inactive`);
         }
-        const unit =
-          a.price != null && Number(a.price) >= 0 ? Number(a.price) : row.price;
+        const unit = a.price != null && Number(a.price) >= 0 ? Number(a.price) : row.price;
         return {
           id: aid,
           quantity: Number(a.quantity),
@@ -2504,5 +2506,97 @@ export class ExternalService {
       message: 'Bookings redeemed successfully',
       data: booking_record,
     };
+  }
+
+  async createEventTransaction(
+    req: ExternalRequest,
+    payload: ExternalCreateEventTransactionPayload,
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const allowedBusinessUnitIds = [
+      ...new Set(req.distributor.settings.map(s => Number(s.business_unit_id))),
+    ];
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        organization_id: true,
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
+      },
+    });
+
+    const currency_id = businessUnit?.country?.currency_id;
+    if (!currency_id) {
+      throw new Error('Currency was not found');
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: payload.reservation_id,
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+        expires_at: { gt: new Date() },
+      },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation was not found');
+    }
+
+    const terminal = await prisma.terminal.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal was not found');
+    }
+
+    const terminal_id = terminal.id;
+
+    const createTransactionPayload: CreateTransactionPayload = {
+      customer_name: payload.customer_name,
+      email: payload.email,
+      phone: payload.phone,
+      payment_mode_id: payload.payment_mode_id,
+      terminal_id: terminal_id,
+      payment_notes: payload.payment_notes ?? '',
+      receiver_notes: '',
+      sale_notes: '',
+      staff_notes: '',
+    };
+
+    const syntheticUser: any = {
+      token_record: {
+        currency_id: currency_id,
+        terminal_id: terminal_id,
+      },
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      payload.reservation_id,
+      createTransactionPayload,
+    );
+    return transaction;
   }
 }

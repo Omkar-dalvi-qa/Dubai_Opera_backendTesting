@@ -559,3 +559,32 @@ export const redeemBookingBodySchema = Joi.object({
     'number.positive': 'Booking ID must be a positive number',
   }),
 }).options({ abortEarly: false });
+
+export const externalCreateEventTransactionBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Reservation ID is required',
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
+  }),
+  customer_name: Joi.string().allow('').required().messages({
+    'any.required': 'Customer name is required',
+    'string.base': 'Customer name must be a string',
+  }),
+  email: Joi.string().email().allow('').required().messages({
+    'any.required': 'Email is required',
+    'string.email': 'Email must be a valid email address',
+  }),
+  phone: Joi.string().allow('').required().messages({
+    'any.required': 'Phone is required',
+    'string.base': 'Phone must be a string',
+  }),
+  payment_mode_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Payment mode is required',
+    'number.base': 'Payment mode ID must be a number',
+    'number.integer': 'Payment mode ID must be an integer',
+    'number.positive': 'Payment mode ID must be a positive number',
+  }),
+  
+  payment_notes: Joi.string().allow('', null).optional(),
+}).options({ abortEarly: false });

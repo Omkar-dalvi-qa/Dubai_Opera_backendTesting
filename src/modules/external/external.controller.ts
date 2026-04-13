@@ -567,4 +567,15 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async createEventTransaction(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalBookPayload;
+      const transaction = await externalService.createEventTransaction(req, payload);
+      res.success(transaction, 'Event transaction created successfully');
+    } catch (error) {
+      console.log('createEventTransaction error:', error);
+      next(error);
+    }
+  }
 }
