@@ -69,3 +69,17 @@ export const setActiveScreenLayoutBodySchema = Joi.object({
 export const patchScreenLayoutBodySchema = Joi.object({
   label: Joi.string().max(255).allow('', null).required(),
 }).options({ abortEarly: false, stripUnknown: true });
+
+/** Merge `sl_meta_data.seat_status` per canvas seat id (`sl_meta_data.id`) without replacing the full layout. */
+export const patchLayoutSeatStatusesBodySchema = Joi.object({
+  seat_status_updates: Joi.object()
+    .pattern(
+      Joi.string().trim().min(1).max(200),
+      Joi.alternatives().try(
+        Joi.string().uppercase().valid('SOLD', 'HOLD', 'RESERVED'),
+        Joi.valid(null),
+      ),
+    )
+    .min(1)
+    .required(),
+}).options({ abortEarly: false, stripUnknown: true });

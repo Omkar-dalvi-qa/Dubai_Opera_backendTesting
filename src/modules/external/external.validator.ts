@@ -42,6 +42,23 @@ export const businessUnitIdParamsSchema = Joi.object({
   }),
 });
 
+/** Public policy: whether Socket.IO seat locking applies for a BU + sale channel */
+export const seatLayoutSocketPolicyParamsSchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+  }),
+});
+
+export const seatLayoutSocketPolicyQuerySchema = Joi.object({
+  sale_channel_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'sale_channel_id must be a number',
+    'number.integer': 'sale_channel_id must be an integer',
+    'number.positive': 'sale_channel_id must be positive',
+  }),
+}).options({ abortEarly: false });
+
 /**
  * Query validation for Get All Schedules endpoint
  */

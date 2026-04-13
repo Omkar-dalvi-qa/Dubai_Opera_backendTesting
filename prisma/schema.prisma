@@ -839,6 +839,33 @@ model business_unit {
   screens                      screen[]
   // seatLayouts                  seat_layout[]
   eventSeries                  event_series[]
+  business_unit_settings       business_unit_setting[]
+}
+
+/// Extensible per–business-unit configuration (seat layout socket, SMTP, etc.)
+enum BusinessUnitSettingKey {
+  SEAT_LAYOUT_SOCKET
+  EMAIL_SMTP
+  NOTIFICATIONS
+  INTEGRATION_WEBHOOK
+  PRINTING_DEFAULTS
+  REPORTING_EXPORT
+}
+
+model business_unit_setting {
+  id               Int                   @id @default(autoincrement())
+  business_unit_id Int
+  business_unit    business_unit         @relation(fields: [business_unit_id], references: [id], onDelete: Cascade)
+  setting_key      BusinessUnitSettingKey
+  /// JSON payload; shape depends on setting_key (e.g. SEAT_LAYOUT_SOCKET → { sales_channels: [{ sale_channel_id, socket_enabled }] })
+  setting_metadata Json?
+  is_active        Boolean               @default(true)
+  is_deleted       Boolean               @default(false)
+  created_at       DateTime              @default(now())
+  updated_at       DateTime              @updatedAt
+
+  @@unique([business_unit_id, setting_key])
+  @@index([business_unit_id])
 }
 
 model business_unit_instructor_roles {
@@ -1177,6 +1204,13 @@ enum reservation_seat_zone_type {
   SEAT
   TABLE_SEAT
   OPEN
+}
+
+/// EVENT seat line state when `seat_slot_key` is set (`reservation_item`).
+enum reservation_item_seat_status {
+  RESERVED
+  HOLD
+  SOLD
 }
 
 // =======================================================
@@ -2551,8 +2585,9 @@ model reservation_item {
   gate_name     String? @db.VarChar(128)
   seat_row_name String  @default("") @db.VarChar(32)
   seat_number   String  @default("") @db.VarChar(64)
-  is_booked     Boolean @default(false)
-  is_reserved   Boolean @default(false)
+
+  /// EVENT seated line only: cart hold, reserved, or sold (null for GA / non-seat lines).
+  seat_status reservation_item_seat_status?
 
   /// Editor/layout seat identifier (e.g. `sl_meta_data.id` like "wkywnmnwv"). Not the `event_seat.id`.
   layout_seat_id String? @db.VarChar(64)
@@ -2565,7 +2600,7 @@ model reservation_item {
   reservationItemAddons reservation_item_addons[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key], name: "reservation_item_unique")
-  @@index([schedule_id, is_reserved])
+  @@index([schedule_id, seat_status])
   @@index([schedule_id, seat_chart_id])
   @@index([layout_seat_id])
   @@index([seat_release_time])

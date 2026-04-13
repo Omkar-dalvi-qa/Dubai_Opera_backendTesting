@@ -1,4 +1,8 @@
-import { Prisma, type Prisma as PrismaTypes } from '@prisma/client';
+import {
+  Prisma,
+  type Prisma as PrismaTypes,
+  reservation_item_seat_status,
+} from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
@@ -203,6 +207,12 @@ function editorPayloadFromLayout(
   };
 }
 
+type EditorSeatAvailabilityEntry = {
+  seat_status: reservation_item_seat_status | null;
+  is_booked: boolean;
+  is_reserved: boolean;
+};
+
 export class SeatLayoutService {
   private fallbackSeatTypeColor(seatTypeId: number): string {
     // Keep in sync with editor fallback palette (see seat-layout editor).
@@ -316,10 +326,12 @@ export class SeatLayoutService {
               is_deleted: false,
               seat_slot_key: { not: '' },
               OR: [
-                // Reserved/held seats: block while seat release time is in the future.
-                { is_reserved: true, seat_release_time: { gt: new Date() } },
-                // Booked seats: block regardless of reservation activity/expiry.
-                { is_booked: true },
+                { seat_status: reservation_item_seat_status.SOLD },
+                { seat_status: reservation_item_seat_status.RESERVED },
+                {
+                  seat_status: reservation_item_seat_status.HOLD,
+                  seat_release_time: { gt: new Date() },
+                },
               ],
             },
             select: {
@@ -329,68 +341,81 @@ export class SeatLayoutService {
               seat_row_name: true,
               seat_number: true,
               layout_seat_id: true,
-              is_reserved: true,
-              is_booked: true,
+              seat_status: true,
               seat_release_time: true,
             },
           })
         : [];
 
-    const reservedSlotKeys = new Set(
-      heldReservationSeatLines
-        .map((b) => String((b as any).seat_slot_key ?? '').trim())
-        .filter(Boolean),
-    );
+    const mergeReservationSeatStatus = (
+      a: reservation_item_seat_status | null | undefined,
+      b: reservation_item_seat_status | null | undefined,
+    ): reservation_item_seat_status | null => {
+      if (!a) return b ?? null;
+      if (!b) return a;
+      const rank = (s: reservation_item_seat_status) =>
+        s === reservation_item_seat_status.SOLD
+          ? 3
+          : s === reservation_item_seat_status.RESERVED
+            ? 2
+            : 1;
+      return rank(b) >= rank(a) ? b : a;
+    };
 
-    // Separate set for booked-only slot keys so the viewer can distinguish
-    // "reserved/held" (still in cart) from "booked" (payment complete → Sold).
+    const slotKeyToStatus = new Map<string, reservation_item_seat_status>();
+    const compositeToStatus = new Map<string, reservation_item_seat_status>();
+
+    for (const b of heldReservationSeatLines) {
+      const st = (b as { seat_status: reservation_item_seat_status }).seat_status;
+      if (!st) continue;
+      const sk = String((b as any).seat_slot_key ?? '').trim();
+      if (sk) {
+        const next = mergeReservationSeatStatus(slotKeyToStatus.get(sk), st);
+        if (next) slotKeyToStatus.set(sk, next);
+      }
+      const c = String(b.seat_chart_id ?? '').trim() || chartId;
+      const z = String(b.zone_id ?? '').trim();
+      const r = String(b.seat_row_name ?? '').trim().toUpperCase();
+      const n = String(b.seat_number ?? '').trim();
+      const lid = String((b as any)?.layout_seat_id ?? '').trim();
+      if (!c || !r || !n) continue;
+      const comp = lid ? `${c}|${z}|${r}|${n}|${lid}` : `${c}|${z}|${r}|${n}`;
+      const nextC = mergeReservationSeatStatus(compositeToStatus.get(comp), st);
+      if (nextC) compositeToStatus.set(comp, nextC);
+    }
+
+    const reservedSlotKeys = new Set(slotKeyToStatus.keys());
+
     const bookedSlotKeys = new Set(
-      heldReservationSeatLines
-        .filter((b) => !!(b as any).is_booked)
-        .map((b) => String((b as any).seat_slot_key ?? '').trim())
-        .filter(Boolean),
+      [...slotKeyToStatus.entries()]
+        .filter(([, s]) => s === reservation_item_seat_status.SOLD)
+        .map(([k]) => k),
     );
 
     const bookedComposite = new Set<string>(
-      heldReservationSeatLines
-        .filter((b) => !!(b as any).is_booked)
-        .map((b) => {
-          const c = String(b.seat_chart_id ?? '').trim() || chartId;
-          const z = String(b.zone_id ?? '').trim();
-          const r = String(b.seat_row_name ?? '').trim().toUpperCase();
-          const n = String(b.seat_number ?? '').trim();
-          const lid = String((b as any)?.layout_seat_id ?? '').trim();
-          if (!c || !r || !n) return '';
-          return lid ? `${c}|${z}|${r}|${n}|${lid}` : `${c}|${z}|${r}|${n}`;
-        })
-        .filter(Boolean),
+      [...compositeToStatus.entries()]
+        .filter(([, s]) => s === reservation_item_seat_status.SOLD)
+        .map(([k]) => k),
     );
 
-    const blocked_seats = heldReservationSeatLines.map((b) => ({
-      seat_chart_id: String(b.seat_chart_id ?? '').trim() || chartId,
-      zone_id: String(b.zone_id ?? '').trim() || null,
-      seat_row_name: String(b.seat_row_name ?? '').trim().toUpperCase() || null,
-      seat_number: String(b.seat_number ?? '').trim() || null,
-      layout_seat_id: String((b as any)?.layout_seat_id ?? '').trim() || null,
-      is_reserved: !!(b as any)?.is_reserved,
-      is_booked: !!(b as any)?.is_booked,
-      seat_release_time: (b as any)?.seat_release_time ?? null,
-    }));
+    const blocked_seats = heldReservationSeatLines.map((b) => {
+      const st = (b as { seat_status: reservation_item_seat_status }).seat_status;
+      return {
+        seat_chart_id: String(b.seat_chart_id ?? '').trim() || chartId,
+        zone_id: String(b.zone_id ?? '').trim() || null,
+        seat_row_name: String(b.seat_row_name ?? '').trim().toUpperCase() || null,
+        seat_number: String(b.seat_number ?? '').trim() || null,
+        layout_seat_id: String((b as any)?.layout_seat_id ?? '').trim() || null,
+        seat_status: st,
+        is_reserved:
+          st === reservation_item_seat_status.HOLD ||
+          st === reservation_item_seat_status.RESERVED,
+        is_booked: st === reservation_item_seat_status.SOLD,
+        seat_release_time: (b as any)?.seat_release_time ?? null,
+      };
+    });
 
-    const reservedComposite = new Set<string>(
-      heldReservationSeatLines
-        .map((b) => {
-          const c = String(b.seat_chart_id ?? '').trim() || chartId;
-          const z = String(b.zone_id ?? '').trim();
-          const r = String(b.seat_row_name ?? '').trim().toUpperCase();
-          const n = String(b.seat_number ?? '').trim();
-          const lid = String((b as any)?.layout_seat_id ?? '').trim();
-          if (!c || !r || !n) return '';
-          // Prefer layout seat id when available (most stable across edits).
-          return lid ? `${c}|${z}|${r}|${n}|${lid}` : `${c}|${z}|${r}|${n}`;
-        })
-        .filter(Boolean),
-    );
+    const reservedComposite = new Set<string>(compositeToStatus.keys());
 
     const normalizeRowNumberFromLabel = (rawLabel: string) => {
       const normalizedLabel = String(rawLabel ?? '')
@@ -519,14 +544,51 @@ export class SeatLayoutService {
                 )
               : false)));
 
+      const fromReservation = mergeReservationSeatStatus(
+        mergeReservationSeatStatus(
+          slotKeyToStatus.get(slotKey),
+          compositeKey ? compositeToStatus.get(compositeKey) : null,
+        ),
+        layoutSeatId && parsed
+          ? compositeToStatus.get(
+              `${chartId}|${zoneId}|${parsed.seat_row}|${parsed.seat_number}`,
+            )
+          : null,
+      );
+
+      const editorMetaRaw = String((metaObj as any)?.seat_status ?? '').trim().toUpperCase();
+      const editorSeatStatus =
+        editorMetaRaw === 'SOLD'
+          ? reservation_item_seat_status.SOLD
+          : editorMetaRaw === 'HOLD'
+            ? reservation_item_seat_status.HOLD
+            : editorMetaRaw === 'RESERVED'
+              ? reservation_item_seat_status.RESERVED
+              : null;
+
+      const seat_status: reservation_item_seat_status | null =
+        fromReservation ??
+        editorSeatStatus ??
+        (isBooked
+          ? reservation_item_seat_status.SOLD
+          : isReserved
+            ? reservation_item_seat_status.HOLD
+            : null);
+
+      const isSold = seat_status === reservation_item_seat_status.SOLD;
+      const isHeldOrReserved =
+        seat_status === reservation_item_seat_status.HOLD ||
+        seat_status === reservation_item_seat_status.RESERVED;
+
       return {
         ...seat,
         sst_seat_type: sstSeatType,
         seat_price: seatPrice,
         sl_meta_data: metaObj,
-        sl_seat_status: isReserved ? '1' : (seat?.sl_seat_status ?? '0'),
-        is_booked: isBooked,
-        is_reserved: isReserved && !isBooked,
+        sl_seat_status: isSold || isHeldOrReserved ? '1' : (seat?.sl_seat_status ?? '0'),
+        seat_status,
+        is_booked: isSold,
+        is_reserved: isHeldOrReserved,
       };
     });
 
@@ -746,10 +808,120 @@ export class SeatLayoutService {
 
   /**
    * Editor payload for a specific layout row.
+   *
+   * When `eventConfigId` is set, `Records.editorSeatAvailability` maps canvas seat ids
+   * (from `sl_meta_data.id`) to `{ seat_status, is_booked, is_reserved }` for editor overlays.
    */
-  async getEditorLayoutByLayoutId(layoutId: number) {
+  /**
+   * Event occurrences (`event_config`) that use this seat layout on their schedule.
+   * Used by the dashboard editor to pick an "Event schedule" and show live seat status.
+   */
+  async listEventSchedulesForLayout(layoutId: number) {
+    await this.getLayoutRow(layoutId);
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    const rows = await prisma.event_config.findMany({
+      where: {
+        layout_id: layoutId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        date: true,
+        schedule_id: true,
+        is_seat_booking_enabled: true,
+        time_slot: { select: { start_time: true, end_time: true } },
+      },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+
+    return rows.map(r => {
+      const ymd = r.date.toISOString().slice(0, 10);
+      const start = hhmm(new Date(r.time_slot.start_time));
+      const end = hhmm(new Date(r.time_slot.end_time));
+      const title = (r.name && String(r.name).trim()) || 'Occurrence';
+      return {
+        event_config_id: r.id,
+        schedule_id: r.schedule_id,
+        date: ymd,
+        start_time: start,
+        end_time: end,
+        is_seat_booking_enabled: r.is_seat_booking_enabled,
+        label: `${ymd} ${start}–${end} · ${title}`,
+      };
+    });
+  }
+
+  async getEditorLayoutByLayoutId(layoutId: number, eventConfigId?: number | null) {
     const layout = await this.getLayoutRow(layoutId);
-    return editorPayloadFromLayout(layout.screen_id, layout);
+    const base = editorPayloadFromLayout(layout.screen_id, layout);
+
+    /** Live sold/hold/reserved overlay only when an event schedule is selected (dashboard editor). */
+    let editorSeatAvailability: Record<string, EditorSeatAvailabilityEntry> = {};
+
+    const ec = eventConfigId != null ? Number(eventConfigId) : NaN;
+    if (Number.isFinite(ec) && ec > 0) {
+      try {
+        const chartRows = await prisma.$queryRaw<Array<{ chart_id: string | null }>>(
+          Prisma.sql`
+            SELECT chart_id FROM screen_layout
+            WHERE id = ${layoutId} AND is_deleted = false
+            LIMIT 1
+          `,
+        );
+        const chartId = chartRows?.[0]?.chart_id;
+        if (chartId) {
+          const pub = await this.getSeatLayoutPublic(String(chartId), ec);
+          const normalizeMeta = (m: unknown): Record<string, unknown> => {
+            if (m == null) return {};
+            if (typeof m === 'string') {
+              try {
+                const p = JSON.parse(m) as unknown;
+                return p && typeof p === 'object' && !Array.isArray(p)
+                  ? (p as Record<string, unknown>)
+                  : {};
+              } catch {
+                return {};
+              }
+            }
+            if (typeof m === 'object' && !Array.isArray(m)) {
+              return m as Record<string, unknown>;
+            }
+            return {};
+          };
+          for (const seat of pub.screen_layout ?? []) {
+            const metaObj = normalizeMeta((seat as { sl_meta_data?: unknown })?.sl_meta_data);
+            const sid = String(
+              metaObj['id'] ?? metaObj['seatId'] ?? metaObj['seat_id'] ?? (seat as { sl_id?: unknown }).sl_id ?? '',
+            ).trim();
+            if (!sid) continue;
+            const st = (seat as { seat_status?: reservation_item_seat_status | null })
+              .seat_status;
+            editorSeatAvailability[sid] = {
+              seat_status: st ?? null,
+              is_booked: st === reservation_item_seat_status.SOLD,
+              is_reserved:
+                st === reservation_item_seat_status.HOLD ||
+                st === reservation_item_seat_status.RESERVED,
+            };
+          }
+        }
+      } catch {
+        /* optional overlay — editor still loads without availability */
+      }
+    }
+
+    return {
+      ...base,
+      Records: {
+        ...base.Records,
+        editorSeatAvailability,
+      },
+    };
   }
 
   /** Padded world bounds from saved `screen_meta_data` (for viewport webview camera). */
@@ -860,6 +1032,76 @@ export class SeatLayoutService {
       data: {
         label: trimmed && trimmed.length > 0 ? trimmed : null,
       },
+    });
+  }
+
+  /**
+   * Merge `sl_meta_data.seat_status` for canvas seat ids (`sl_meta_data.id`) without replacing the full layout.
+   * `null` clears editor-held status (seat shows as available unless reservations override).
+   */
+  async mergeLayoutSeatStatuses(
+    layoutId: number,
+    seatStatusUpdates: Record<string, string | null | undefined>,
+  ) {
+    await this.getLayoutRow(layoutId);
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { id: true, layout_seats: true },
+    });
+    if (!layout) {
+      throw new AppError('Seat layout not found', 404);
+    }
+
+    const parseMetaForMerge = (meta: unknown): Record<string, unknown> | null => {
+      if (meta == null) return null;
+      if (typeof meta === 'string') {
+        try {
+          const p = JSON.parse(meta) as unknown;
+          return p && typeof p === 'object' && !Array.isArray(p)
+            ? { ...(p as Record<string, unknown>) }
+            : null;
+        } catch {
+          return null;
+        }
+      }
+      if (typeof meta === 'object' && !Array.isArray(meta)) {
+        return { ...(meta as Record<string, unknown>) };
+      }
+      return null;
+    };
+
+    const raw = layout.layout_seats;
+    const seats = Array.isArray(raw) ? [...raw] : [];
+    const updateKeys = new Set(Object.keys(seatStatusUpdates ?? {}));
+    let touched = 0;
+
+    for (let i = 0; i < seats.length; i++) {
+      const seat = seats[i] as Record<string, unknown>;
+      if (!seat || typeof seat !== 'object') continue;
+      const metaObj = parseMetaForMerge(seat['sl_meta_data']);
+      if (!metaObj) continue;
+      const id = String(metaObj['id'] ?? '').trim();
+      if (!id || !updateKeys.has(id)) continue;
+
+      const nextVal = seatStatusUpdates[id];
+      if (nextVal == null || String(nextVal).trim() === '') {
+        delete metaObj['seat_status'];
+      } else {
+        metaObj['seat_status'] = String(nextVal).trim().toUpperCase();
+      }
+
+      seats[i] = { ...seat, sl_meta_data: metaObj };
+      touched++;
+    }
+
+    if (touched === 0) {
+      throw new AppError('No matching seats found for status update', 400);
+    }
+
+    return prisma.screen_layout.update({
+      where: { id: layoutId },
+      data: { layout_seats: seats as unknown as PrismaTypes.InputJsonValue },
     });
   }
 

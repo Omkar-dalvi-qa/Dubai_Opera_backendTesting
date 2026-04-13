@@ -7,6 +7,8 @@ import {
   getAllBusinessUnitsQuerySchema,
   updateBusinessUnitBodySchema,
   deleteBulkBusinessUnitQuerySchema,
+  businessUnitSettingKeyParamsSchema,
+  upsertBusinessUnitSettingBodySchema,
 } from './business-unit.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -28,6 +30,25 @@ router.get(
   '/event',
   verifyUserToken,
   businessUnitController.getEventBusinessUnits,
+);
+
+router.get(
+  '/:id/settings',
+  verifyUserToken,
+  validateRequest({
+    params: businessUnitIdParamsSchema,
+  }),
+  businessUnitController.getBusinessUnitSettings.bind(businessUnitController),
+);
+
+router.put(
+  '/:id/settings/:settingKey',
+  verifyUserToken,
+  validateRequest({
+    params: businessUnitSettingKeyParamsSchema,
+    body: upsertBusinessUnitSettingBodySchema,
+  }),
+  businessUnitController.upsertBusinessUnitSetting.bind(businessUnitController),
 );
 
 router.get(

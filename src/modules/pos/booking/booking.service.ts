@@ -4,6 +4,7 @@ import {
   course_schedule_transaction_status,
   payment_status,
   product_type,
+  reservation_item_seat_status,
   reservation_seat_zone_type,
   reservation_status,
   schedule_Status,
@@ -1668,8 +1669,12 @@ export class BookingService {
                   { seat_number: f.seat_number },
                   {
                     OR: [
-                      { is_booked: true },
-                      { is_reserved: true, seat_release_time: { gt: new Date() } },
+                      { seat_status: reservation_item_seat_status.SOLD },
+                      { seat_status: reservation_item_seat_status.RESERVED },
+                      {
+                        seat_status: reservation_item_seat_status.HOLD,
+                        seat_release_time: { gt: new Date() },
+                      },
                     ],
                   },
                   { reservation_id: { not: final_reservation_id } },
@@ -1855,8 +1860,7 @@ export class BookingService {
                 seat_number: seatFieldPayload.seat_number,
                 seat_release_time: seatReleaseTime,
                 layout_seat_id: seatFieldPayload.layout_seat_id,
-                is_reserved: !!plan.seat,
-                is_booked: false,
+                seat_status: plan.seat ? reservation_item_seat_status.HOLD : null,
               },
               create: (() => {
                 const createData: any = {
@@ -1899,8 +1903,7 @@ export class BookingService {
                   seat_number: seatFieldPayload.seat_number,
                   seat_release_time: seatReleaseTime ?? undefined,
                   layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
-                  is_reserved: !!plan.seat,
-                  is_booked: false,
+                  seat_status: plan.seat ? reservation_item_seat_status.HOLD : undefined,
                 };
 
                 if ((item as any).linked_product_id) {
@@ -2477,7 +2480,7 @@ export class BookingService {
 
       await tx.reservation_item.updateMany({
         where: { reservation_id: reservationId, is_deleted: false, is_active: true },
-        data: { is_booked: true },
+        data: { seat_status: reservation_item_seat_status.SOLD },
       });
 
       // Create booking record
@@ -4451,8 +4454,7 @@ export class BookingService {
                 gate_name: true,
                 seat_row_name: true,
                 seat_number: true,
-                is_booked: true,
-                is_reserved: true,
+                seat_status: true,
                 product: {
                   select: {
                     id: true,
@@ -4570,8 +4572,11 @@ export class BookingService {
         gate_name: item.gate_name ?? null,
         seat_row_name: item.seat_row_name ?? '',
         seat_number: item.seat_number ?? '',
-        is_booked: item.is_booked ?? false,
-        is_reserved: item.is_reserved ?? false,
+        seat_status: item.seat_status ?? null,
+        is_booked: item.seat_status === reservation_item_seat_status.SOLD,
+        is_reserved:
+          item.seat_status === reservation_item_seat_status.HOLD ||
+          item.seat_status === reservation_item_seat_status.RESERVED,
       })),
     };
 
@@ -4598,7 +4603,11 @@ export class BookingService {
           reservation_id: reservationId,
           is_deleted: false,
           seat_slot_key: { not: '' },
-          OR: [{ is_reserved: true }, { is_booked: true }],
+          OR: [
+            { seat_status: reservation_item_seat_status.SOLD },
+            { seat_status: reservation_item_seat_status.RESERVED },
+            { seat_status: reservation_item_seat_status.HOLD },
+          ],
         },
         select: {
           schedule_id: true,
