@@ -399,6 +399,11 @@ export const getEventSeatPriceBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const createEventReservationBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
+  }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -444,6 +449,26 @@ export const createEventReservationBodySchema = Joi.object({
           'number.integer': 'Quantity must be an integer',
           'number.min': 'Quantity must be at least 1',
         }),
+        base_price_card_id: Joi.number().integer().positive().allow(null).optional(),
+        is_deleted: Joi.boolean().optional(),
+        addons: Joi.array()
+          .items(
+            Joi.object({
+              id: Joi.number().integer().positive().required(),
+              quantity: Joi.number().integer().min(1).required(),
+              price: Joi.number().min(0).optional(),
+            }),
+          )
+          .optional(),
+        selected_addons: Joi.array()
+          .items(
+            Joi.object({
+              id: Joi.number().integer().positive().required(),
+              quantity: Joi.number().integer().min(1).required(),
+              price: Joi.number().min(0).optional(),
+            }),
+          )
+          .optional(),
       }),
     )
     .min(1)
