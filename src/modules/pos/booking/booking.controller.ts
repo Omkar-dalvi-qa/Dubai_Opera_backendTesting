@@ -84,6 +84,44 @@ export class BookingController {
     }
   }
 
+  async previewEventSeatSwap(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const result = await bookingService.previewEventSeatSwap(
+        req.user,
+        Number(transaction_id),
+        req.body,
+      );
+      res.success(result, 'Swap price preview');
+    } catch (error) {
+      console.log('previewEventSeatSwap error:', error);
+      next(error);
+    }
+  }
+
+  async swapEventSeats(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const result = await bookingService.swapEventSeats(
+        req.user,
+        Number(transaction_id),
+        req.body,
+      );
+      res.success(result, 'Seats swapped successfully');
+    } catch (error) {
+      console.log('swapEventSeats error:', error);
+      next(error);
+    }
+  }
+
   async getAddons(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
