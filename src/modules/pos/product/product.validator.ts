@@ -40,3 +40,17 @@ export const getAllProductsQuerySchema = Joi.object({
     'any.only': 'event_tickets_view must be either separate or combined',
   }),
 }).options({ abortEarly: false });
+
+export const getProductsSearchParamsSchema = Joi.object({
+  product_type: Joi.string().valid('PRODUCT', 'COURSE', 'EVENT', 'CASH_CARD').required().messages({
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be one of PRODUCT, COURSE, EVENT, CASH_CARD',
+    'any.required': 'Product type is required',
+  }),
+}).options({ abortEarly: false });
+
+export const getProductsSearchQuerySchema = Joi.object({
+  search: Joi.string().optional().messages({
+    'string.base': 'Search must be a string',
+  }),
+}).options({ abortEarly: false });

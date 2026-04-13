@@ -34,4 +34,23 @@ export class ProductController {
       next(error);
     }
   }
+
+  async getProductsSearch(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { search } = req.query;
+      const { product_type } = req.params;
+      const products = await productService.getProductsSearch(
+        product_type as 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD',
+        typeof search === 'string' ? search : '',
+      );
+      res.success(products, 'Products fetched successfully');
+    } catch (error) {
+      console.log('getProductsSearch error:', error);
+      next(error);
+    }
+  }
 }
