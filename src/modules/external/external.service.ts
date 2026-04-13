@@ -2250,6 +2250,9 @@ export class ExternalService {
       payment_mode_id: payment_mode_id.id,
       terminal_id: terminal_id.id,
       payment_notes: 'External reservation',
+      receiver_notes: 'External reservation',
+      sale_notes: 'External reservation',
+      staff_notes: 'External reservation',
     };
 
     const syntheticUser = {
