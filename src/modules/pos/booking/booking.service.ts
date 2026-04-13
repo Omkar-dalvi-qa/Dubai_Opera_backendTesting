@@ -2461,6 +2461,9 @@ export class BookingService {
           grand_total: existingReservation.grand_total,
           payment_date: currentDate,
           payment_notes: payload.payment_notes,
+          receiver_notes: payload.receiver_notes,
+          sale_notes: payload.sale_notes,
+          staff_notes: payload.staff_notes,
           payment_status: payment_status.PAID,
         },
       });
@@ -4733,6 +4736,16 @@ export class BookingService {
   // to get hold reservations or any other status
   async getAllReservationDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
     const user_id = user.id;
+    const currencyId = user.token_record?.currency_id;
+
+    const currencyCode = currencyId
+      ? (
+          await prisma.currency.findFirst({
+            where: { id: currencyId, is_deleted: false },
+            select: { code: true },
+          })
+        )?.code ?? null
+      : null;
 
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
@@ -4820,6 +4833,7 @@ export class BookingService {
       customer_name: reservation.customer_name,
       customer_email: reservation.email,
       customer_phone: reservation.phone,
+      currency: currencyCode,
       grand_total: reservation.grand_total,
       expires_at: formatDate(reservation.expires_at, 'dd-MM-yyyy hh:mm a'),
       status: reservation.status,

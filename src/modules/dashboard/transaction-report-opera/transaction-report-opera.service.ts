@@ -66,8 +66,11 @@ export class TransactionReportService {
         payment_date: true,
         payment_status: true,
         payment_mode_name: true,
+        payment_reference_numbers: true,
+        payment_gateway_names: true,
         user_name: true,
         terminal_name: true,
+        terminal_type: true,
         source: true,
         customer_name: true,
         customer_email: true,
@@ -89,6 +92,10 @@ export class TransactionReportService {
         schedule_date: true,
         schedule_start: true,
         schedule_end: true,
+        seat_name: true,
+        seat_number: true,
+        zone_name: true,
+        gate_name: true,
         addon_names: true,
         product_business_unit_name: true,
         product_location_name: true,
@@ -105,6 +112,10 @@ export class TransactionReportService {
       .filter(record => record.payment_date)
       .map(record => {
         const txnDate = record.payment_date!;
+        const seatsLabel =
+          [record.zone_name, `${record.seat_name}${record.seat_number}`, record.gate_name]
+            .filter(Boolean)
+            .join(' - ') || 'N/A';
 
         return {
             ticket_no: record.id,
@@ -153,6 +164,12 @@ export class TransactionReportService {
             partner: 'N/A',
             sales_channel: 'N/A',
             external_ticket_no: 'N/A',
+            payment_mode: record.payment_mode_name ?? 'N/A',
+            wallet_type: 'N/A',
+            card_number: 'N/A',
+            offer_name: record.voucher_name ?? 'N/A',
+            screen_type: 'N/A',
+            seats: seatsLabel,
         };
       });
 
@@ -248,6 +265,13 @@ export class TransactionReportService {
       { key: 'sales_channel', title: 'Created By Ticket Channel', sortable: true },
 
       { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
+      
+      { key: 'payment_mode', title: 'Payment mode', sortable: true },
+      { key: 'wallet_type', title: 'Wallet type', sortable: true },
+      { key: 'card_number', title: 'Card Number', sortable: false },
+      { key: 'offer_name', title: 'Offer Name', sortable: true },
+      { key: 'screen_type', title: 'Screen Type', sortable: true },
+      { key: 'seats', title: 'Seats', sortable: false },
     ];
 
     return {
@@ -302,7 +326,7 @@ export class TransactionReportService {
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
-    sheet.mergeCells(`A${currentRow}:AF${currentRow}`);
+    sheet.mergeCells(`A${currentRow}:AL${currentRow}`);
     sheet.getCell(`A${currentRow}`).value =
       options?.title ?? 'Transaction Report Opera';
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
@@ -362,6 +386,12 @@ export class TransactionReportService {
       'Partner (Booking)',
       'Created By Ticket Channel',
       'External Ticket No',
+      'Payment mode',
+      'Wallet type',
+      'Card Number',
+      'Offer Name',
+      'Screen Type',
+      'Seats',
     ];
 
     sheet.addRow(headers);
@@ -413,6 +443,12 @@ export class TransactionReportService {
         row.partner,
         row.sales_channel,
         row.external_ticket_no,
+        row.payment_mode,
+        row.wallet_type,
+        row.card_number,
+        row.offer_name,
+        row.screen_type,
+        row.seats,
       ]);
     }
 

@@ -215,11 +215,11 @@ router.post(
 );
 
 router.post(
-  '/events/transaction',
+  '/events/reservation',
   validateRequest({
     body: createEventReservationBodySchema,
   }),
-  externalController.createEventTransaction.bind(externalController),
+  externalController.createEventReservation.bind(externalController),
 );
 
 router.get(

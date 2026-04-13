@@ -453,15 +453,20 @@ export class ExternalController {
     }
   }
 
-  async createEventTransaction(
+  async createEventReservation(
     req: ExternalRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      req.body = req.body as ExternalCreateEventReservationPayload;
-      const data = await externalService.createEventTransaction(req);
-      res.success(data, 'Event reservation created successfully');
+      const body = req.body as ExternalCreateEventReservationPayload;
+      req.body = body;
+      const data = await externalService.createEventReservation(req);
+      const isUpdate = body.reservation_id != null && body.reservation_id > 0;
+      res.success(
+        data,
+        isUpdate ? 'Event reservation updated successfully' : 'Event reservation created successfully',
+      );
     } catch (error) {
       console.log('createEventReservation error:', error);
       next(error);

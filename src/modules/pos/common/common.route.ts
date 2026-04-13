@@ -9,6 +9,8 @@ const router = Router();
 
 router.get('/payment-modes', verifyUserToken, commonController.getPaymentModes);
 
+router.get('/currency-details', verifyUserToken, commonController.getCurrencyDetail);
+
 router.get('/categories', verifyUserToken, commonController.getCategories);
 
 router.get('/cash-register-details', verifyUserToken, commonController.getCashRegisterDetails);
