@@ -17,7 +17,7 @@ export const verifyUserToken = async (
 ): Promise<void> => {
   try {
     const authHeader = req.headers['authorization'];
-    console.log('authHeader ====>', config.IS_PRODUCTION);
+    // console.log('authHeader ====>', config.IS_PRODUCTION);
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.unauthorized('Authorization header missing or malformed');
