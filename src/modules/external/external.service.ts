@@ -75,6 +75,20 @@ const parseOrganiserAnalyticsDdMmYyyyEnd = (input: string | undefined | null): D
   );
 };
 
+/** Calendar day in UTC as YYYY-MM-DD (for sorting / grouping). */
+const toUtcCalendarDateKey = (value: Date): string => {
+  const y = value.getUTCFullYear();
+  const m = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(value.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+/** YYYY-MM-DD (UTC) → DD-MM-YYYY for organiser analytics responses. */
+const utcCalendarDateKeyToDdMmYyyy = (key: string): string => {
+  const [y, mo, da] = key.split('-');
+  return `${da}-${mo}-${y}`;
+};
+
 // const REDEEMTION_TIME = 60;
 
 export class ExternalService {
@@ -3265,9 +3279,27 @@ export class ExternalService {
       throw new Error('date_from must be on or before date_to');
     }
 
+    const defaultLastTenUtcDays = !fromRaw && !toRaw;
+    let filterFrom = from;
+    let filterTo = to;
+    let responseDateFrom: string | null | undefined = date_from ?? null;
+    let responseDateTo: string | null | undefined = date_to ?? null;
+
+    if (defaultLastTenUtcDays) {
+      const now = new Date();
+      filterTo = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999),
+      );
+      filterFrom = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 9, 0, 0, 0, 0),
+      );
+      responseDateFrom = utcCalendarDateKeyToDdMmYyyy(toUtcCalendarDateKey(filterFrom));
+      responseDateTo = utcCalendarDateKeyToDdMmYyyy(toUtcCalendarDateKey(filterTo));
+    }
+
     const paymentDateFilter: { not: null; gte?: Date; lte?: Date } = { not: null };
-    if (from) paymentDateFilter.gte = from;
-    if (to) paymentDateFilter.lte = to;
+    if (filterFrom) paymentDateFilter.gte = filterFrom;
+    if (filterTo) paymentDateFilter.lte = filterTo;
 
     const recordWhere: Prisma.booking_recordWhereInput = {
       is_deleted: false,
@@ -3308,6 +3340,7 @@ export class ExternalService {
     };
 
     const aggByKey = new Map<string, ZoneClassAgg>();
+    const salesByUtcDay = new Map<string, Map<string, ZoneClassAgg>>();
     let complimentaryTickets = 0;
     let promotionalTickets = 0;
 
@@ -3345,6 +3378,25 @@ export class ExternalService {
           total_value: lineValue,
         });
       }
+
+      const dayKey = toUtcCalendarDateKey(record.payment_date);
+      let dayMap = salesByUtcDay.get(dayKey);
+      if (!dayMap) {
+        dayMap = new Map<string, ZoneClassAgg>();
+        salesByUtcDay.set(dayKey, dayMap);
+      }
+      const dayExisting = dayMap.get(key);
+      if (dayExisting) {
+        dayExisting.total_tickets_sold += lineTickets;
+        dayExisting.total_value += lineValue;
+      } else {
+        dayMap.set(key, {
+          zone_name: zoneName,
+          class_name: className,
+          total_tickets_sold: lineTickets,
+          total_value: lineValue,
+        });
+      }
     }
 
     const data = Array.from(aggByKey.values())
@@ -3362,6 +3414,23 @@ export class ExternalService {
         return a.class_name.localeCompare(b.class_name);
       });
 
+    const sales_by_date = Array.from(salesByUtcDay.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dayKey, dayMap]) => ({
+        date: utcCalendarDateKeyToDdMmYyyy(dayKey),
+        by_zone_class: Array.from(dayMap.values())
+          .map(row => ({
+            zone_name: row.zone_name,
+            class_name: row.class_name,
+            total_tickets_sold: row.total_tickets_sold,
+          }))
+          .sort((a, b) => {
+            const z = a.zone_name.localeCompare(b.zone_name);
+            if (z !== 0) return z;
+            return a.class_name.localeCompare(b.class_name);
+          }),
+      }));
+
     return {
       event: {
         id: event.id,
@@ -3373,10 +3442,11 @@ export class ExternalService {
       max_venue_capacity: maxVenueCapacity,
       complimentary_tickets: complimentaryTickets,
       promotional_tickets: promotionalTickets,
-      date_from,
-      date_to,
+      date_from: responseDateFrom,
+      date_to: responseDateTo,
       total,
       data,
+      sales_by_date,
     };
   }
 }
