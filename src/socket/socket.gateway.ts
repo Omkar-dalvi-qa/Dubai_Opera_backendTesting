@@ -19,16 +19,25 @@ export async function initSocketGateway(httpServer: HttpServer): Promise<Server>
   const redisUrl = process.env['REDIS_URL'];
 
   if (redisUrl) {
+    let warned = false;
     const client = new Redis(redisUrl, {
       // null = queue commands while reconnecting; avoids throwing after N retries
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
       lazyConnect: true,
       connectTimeout: 5_000,
+      // For local/dev: if REDIS_URL is set but Redis is down, don't keep retrying forever.
+      // One connect attempt + ping; on failure we fall back to in-process store.
+      retryStrategy: () => null,
     });
-    client.on('error', (err) =>
-      logger.warn({ err }, '[seat-lock] Redis error'),
-    );
+    client.on('error', err => {
+      if (!warned) {
+        warned = true;
+        logger.warn({ err }, '[seat-lock] Redis error');
+      } else {
+        logger.debug({ err }, '[seat-lock] Redis error');
+      }
+    });
     try {
       await client.connect();
       await client.ping();
@@ -39,7 +48,12 @@ export async function initSocketGateway(httpServer: HttpServer): Promise<Server>
         { err },
         '[seat-lock] Redis unreachable — using in-process lock store (check REDIS_URL or start Redis)',
       );
-      client.disconnect(false);
+      // Ensure no further reconnect attempts + release resources.
+      try {
+        client.disconnect();
+      } catch {
+        /* ignore */
+      }
       redis = undefined;
     }
   } else {
@@ -50,7 +64,7 @@ export async function initSocketGateway(httpServer: HttpServer): Promise<Server>
 
   const allowedOrigins = (process.env['FRONTEND_URL'] ?? '')
     .split(',')
-    .map((s) => s.trim())
+    .map(s => s.trim())
     .filter(Boolean);
 
   _io = new Server(httpServer, {
@@ -70,10 +84,10 @@ export async function initSocketGateway(httpServer: HttpServer): Promise<Server>
 
   const service = new SocketService(_io, store);
 
-  _io.on('connection', (socket) => {
+  _io.on('connection', socket => {
     logger.debug({ socketId: socket.id }, '[socket] client connected');
     service.handleConnection(socket);
-    socket.on('disconnect', (reason) =>
+    socket.on('disconnect', reason =>
       logger.debug({ socketId: socket.id, reason }, '[socket] client disconnected'),
     );
   });
