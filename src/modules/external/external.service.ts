@@ -1547,17 +1547,17 @@ export class ExternalService {
   // Event Routes
   //----------------------------------
 
-  /** Resolves `languages.id` for product translations, or `null` for English / unknown code. */
+  /** Resolves `languages.id` for product translations, or `null` for English / unknown locale. */
   private async resolveTranslationLanguageId(
-    language: string | undefined | null,
+    locale: string | undefined | null,
   ): Promise<number | null> {
-    const languageCodeRaw = language != null ? String(language).trim() : '';
-    if (!languageCodeRaw || languageCodeRaw.toLowerCase() === 'en') {
+    const localeCodeRaw = locale != null ? String(locale).trim() : '';
+    if (!localeCodeRaw || localeCodeRaw.toLowerCase() === 'en') {
       return null;
     }
     const langRow = await prisma.languages.findFirst({
       where: {
-        code: { equals: languageCodeRaw, mode: 'insensitive' },
+        code: { equals: localeCodeRaw, mode: 'insensitive' },
         is_deleted: false,
         is_active: true,
       },
@@ -1570,7 +1570,7 @@ export class ExternalService {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const { page, limit, category_ids, screen_id, season, date, tags, language } = req.query as {
+    const { page, limit, category_ids, screen_id, season, date, tags, locale } = req.query as {
       page: string;
       limit: string;
       category_ids: string;
@@ -1578,10 +1578,10 @@ export class ExternalService {
       season: string;
       date: string;
       tags: string;
-      language?: string;
+      locale?: string;
     };
 
-    const translationLanguageId = await this.resolveTranslationLanguageId(language);
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
 
     const parsedPage = Number(page);
     const parsedLimit = Number(limit);
@@ -1884,8 +1884,8 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { language } = req.query as { language?: string };
-    const translationLanguageId = await this.resolveTranslationLanguageId(language);
+    const { locale } = req.query as { locale?: string };
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
 
     const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];

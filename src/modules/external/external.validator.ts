@@ -392,13 +392,13 @@ export const getEventsQuerySchema = Joi.object({
     .messages({
       'string.pattern.base': 'tags can only contain comma-separated upcoming,past',
     }),
-  language: Joi.string()
+  locale: Joi.string()
     .trim()
     .max(32)
     .optional()
     .allow('')
     .messages({
-      'string.max': 'language code must be at most 32 characters',
+      'string.max': 'locale must be at most 32 characters',
     }),
 }).options({ abortEarly: false });
 
@@ -411,13 +411,13 @@ export const eventSlugParamsSchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const getEventBySlugQuerySchema = Joi.object({
-  language: Joi.string()
+  locale: Joi.string()
     .trim()
     .max(32)
     .optional()
     .allow('')
     .messages({
-      'string.max': 'language code must be at most 32 characters',
+      'string.max': 'locale must be at most 32 characters',
     }),
 }).options({ abortEarly: false });
 
