@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
 import { checkUserDataScope, isOrganizationUser } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
+import { config } from '@/config/env';
 // import { terminal_status } from '@prisma/client';
 
 export interface AuthenticatedRequest extends Request {
@@ -16,6 +17,7 @@ export const verifyUserToken = async (
 ): Promise<void> => {
   try {
     const authHeader = req.headers['authorization'];
+    console.log('authHeader ====>', config.IS_PRODUCTION);
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.unauthorized('Authorization header missing or malformed');
