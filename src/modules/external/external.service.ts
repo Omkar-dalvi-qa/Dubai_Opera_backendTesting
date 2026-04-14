@@ -34,6 +34,17 @@ const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
 
+/** Same display format as transaction-report-opera for booking_record dates. */
+const formatOrganiserBookingDateTime = (value: Date | null | undefined): string => {
+  if (!value) return '—';
+  const day = String(value.getUTCDate()).padStart(2, '0');
+  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const year = value.getUTCFullYear();
+  const hour = String(value.getUTCHours()).padStart(2, '0');
+  const minute = String(value.getUTCMinutes()).padStart(2, '0');
+  return `${day}-${month}-${year} ${hour}:${minute}`;
+};
+
 // const REDEEMTION_TIME = 60;
 
 export class ExternalService {
@@ -2765,5 +2776,184 @@ export class ExternalService {
     if (!req.organiser) {
       throw new Error('The organiser is not authenticated');
     }
+    const organiserId = req.organiser.id;
+    
+
+    const event = await prisma.product.findFirst({
+      where: {
+        id: eventId,
+        is_deleted: false,
+        product_type: 'EVENT',
+        status: 'PUBLISHED',
+        organization_id: req.organiser.organization_id,
+        eventOrganisers: {
+          some: {
+            organiser_id: organiserId,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        slug: true,
+        business_unit_id: true,
+      },
+    });
+
+    if (!event) {
+      throw new Error('Event was not found for this organiser');
+    }
+
+    
+    
+    const from = new Date(`${date_from}T00:00:00.000Z`);
+    const to = new Date(`${date_to}T23:59:59.999Z`);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      throw new Error('Invalid date range');
+    }
+    if (from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) && limit > 0 ? limit : 10));
+    const safePage = Math.max(1, Number.isFinite(page) && page > 0 ? page : 1);
+    const sortOrder: 'asc' | 'desc' = sort === 'desc' ? 'desc' : 'asc';
+
+    const recordWhere = {
+      is_deleted: false,
+      booking_status: 'CONVERTED' as const,
+      product_id: eventId,
+      organization_id: req.organiser.organization_id,
+      payment_date: {
+        not: null,
+        gte: from,
+        lte: to,
+      },
+    };
+
+    const orderBy = { payment_date: sortOrder } as const;
+
+    const [total, records] = await Promise.all([
+      prisma.booking_record.count({ where: recordWhere }),
+      prisma.booking_record.findMany({
+        where: recordWhere,
+        select: {
+          id: true,
+          transaction_id: true,
+          reservation_id: true,
+          payment_date: true,
+          payment_status: true,
+          payment_mode_name: true,
+          payment_reference_numbers: true,
+          payment_gateway_names: true,
+          user_name: true,
+          terminal_name: true,
+          terminal_type: true,
+          source: true,
+          customer_name: true,
+          customer_email: true,
+          business_unit_name: true,
+          location_name: true,
+          sub_location_name: true,
+          product_id: true,
+          product_name: true,
+          product_sku: true,
+          voucher_name: true,
+          voucher_type: true,
+          discount_amount: true,
+          ticket_class_name: true,
+          quantity: true,
+          unit_price: true,
+          total_price: true,
+          tax_amount: true,
+          addon_amount: true,
+          schedule_date: true,
+          schedule_start: true,
+          schedule_end: true,
+          seat_name: true,
+          seat_number: true,
+          zone_name: true,
+          gate_name: true,
+          addon_names: true,
+          product_business_unit_name: true,
+          product_location_name: true,
+          product_sub_location_name: true,
+          booking_created_at: true,
+        },
+        orderBy,
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+      }),
+    ]);
+
+    const data = records
+      .filter(record => record.payment_date)
+      .map(record => {
+        const txnDate = record.payment_date!;
+        const seatsLabel =
+          [record.zone_name, `${record.seat_name ?? ''}${record.seat_number ?? ''}`, record.gate_name]
+            .filter(Boolean)
+            .join(' - ') || '—';
+
+        return {
+          ticket_no: record.id,
+          booking_id: record.reservation_id,
+          first_name: '—',
+          last_name: '—',
+          full_name: record.customer_name,
+          nationality: '—',
+          dob: '—',
+          email: record.customer_email,
+          address_1: '—',
+          address_2: '—',
+          city: '—',
+          country: '—',
+          county: '—',
+          postal_code: '—',
+          product_name: record.product_name,
+          product_variant: record.ticket_class_name,
+          visitor_category: '—',
+          ticket_price_base: Number(record.unit_price ?? 0),
+          final_price: Number(record.total_price ?? 0),
+          total_amount_booking: Number(record.total_price ?? 0),
+          total_payment_base: Number(record.unit_price ?? 0),
+          fulfillment_datetime: formatOrganiserBookingDateTime(txnDate),
+          event_start_datetime: formatOrganiserBookingDateTime(record.schedule_start),
+          event_end_datetime: formatOrganiserBookingDateTime(record.schedule_end),
+          status_reason: '—',
+          last_printed_on: '—',
+          last_valid_scan: '—',
+          created_on: formatOrganiserBookingDateTime(record.booking_created_at),
+          ticket_generation_method: '—',
+          partner: '—',
+          sales_channel: '—',
+          external_ticket_no: '—',
+          payment_mode: record.payment_mode_name ?? '—',
+          wallet_type: '—',
+          card_number: '—',
+          offer_name: record.voucher_name ?? '—',
+          screen_type: '—',
+          seats: seatsLabel,
+        };
+      });
+
+    return {
+      event: {
+        id: event.id,
+        name: event.name,
+        sku: event.sku,
+        slug: event.slug,
+        business_unit_id: event.business_unit_id,
+      },
+      date_from,
+      date_to,
+      page: safePage,
+      limit: safeLimit,
+      sort: sortOrder,
+      total,
+      data,
+    };
   }
 }

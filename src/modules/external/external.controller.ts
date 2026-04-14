@@ -638,14 +638,16 @@ export class ExternalController {
         res.fail('event_id must be a valid number');
         return;
       }
+      const limitNum = limit != null && limit !== '' ? Number(limit) : 10;
+      const pageNum = page != null && page !== '' ? Number(page) : 1;
       const analytics = await externalService.getOrganiserAnalyticsEventById(
         req,
         eventIdNum,
         date_from,
         date_to,
-        Number(limit),
-        Number(page),
-        sort,
+        Number.isFinite(limitNum) ? limitNum : 10,
+        Number.isFinite(pageNum) ? pageNum : 1,
+        sort === 'desc' ? 'desc' : 'asc',
       );
       res.success(analytics, 'Organiser analytics event fetched successfully');
     } catch (error) {
