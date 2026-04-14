@@ -2553,6 +2553,9 @@ model reservation {
   external_distributor_id Int?
   external_distributor    distributor? @relation(fields: [external_distributor_id], references: [id])
 
+  partner_id Int?
+  partner    event_partner? @relation(fields: [partner_id], references: [id])
+
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
@@ -2856,6 +2859,9 @@ model booking_record {
   is_redeemed Boolean   @default(false)
   redeemed_at DateTime?
 
+  partner_id   Int?
+  partner_name String?
+
   // Metadata
   meta Json?
 
@@ -2950,6 +2956,9 @@ model transaction_master {
 
   terminal_id Int?
   terminal    terminal? @relation(fields: [terminal_id], references: [id])
+
+  partner_id Int?
+  partner    event_partner? @relation(fields: [partner_id], references: [id])
 
   payment_status payment_status @default(INITIATED)
 
@@ -4273,12 +4282,14 @@ model event_gallery {
 model event_partner {
   id Int @id @default(autoincrement())
 
-  name        String
-  description String?
-  image_url   String?
-  sort_order  Int      @default(0)
-  is_active   Boolean  @default(true)
-  is_deleted  Boolean  @default(false)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  name               String
+  description        String?
+  image_url          String?
+  sort_order         Int                  @default(0)
+  is_active          Boolean              @default(true)
+  is_deleted         Boolean              @default(false)
+  created_at         DateTime             @default(now())
+  updated_at         DateTime             @updatedAt
+  reservations       reservation[]
+  transactionMasters transaction_master[]
 }

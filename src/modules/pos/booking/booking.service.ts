@@ -1394,7 +1394,11 @@ export class BookingService {
             user_id: user?.id ?? null,
             source: data.source ?? 'DIRECT',
             external_distributor_id: data.external_distributor_id ?? null,
-          },
+            partner_id:
+              data.partner_id != null && Number(data.partner_id) > 0
+                ? Number(data.partner_id)
+                : null,
+          } as Prisma.reservationUncheckedCreateInput,
         });
 
         final_reservation_id = newReservation.id;
@@ -2252,6 +2256,38 @@ export class BookingService {
       /* FINAL TOTALS                                                        */
       /* ------------------------------------------------------------------ */
 
+      if (data.partner_id != null && Number(data.partner_id) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, final_reservation_id);
+        const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+          where: {
+            reservation_id: final_reservation_id,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            tax_type: { select: { name: true, type: true, value: true } },
+          },
+        });
+        taxesSummary.length = 0;
+        for (const row of refreshedTaxRows) {
+          const nature = row.tax_nature ?? row.tax_type?.type;
+          const labelValue =
+            row.tax_type?.value != null && row.tax_type?.value !== undefined
+              ? Number(row.tax_type.value)
+              : Number(row.tax_value ?? 0);
+          const taxNameBase = row.tax_type?.name ?? 'Tax';
+          taxesSummary.push({
+            reservation_item_tax_id: row.id,
+            tax_name:
+              taxNameBase +
+              ' ' +
+              labelValue +
+              (nature === TaxType.PERCENTAGE ? '%' : ''),
+            tax_amount: Number(row.tax_amount ?? 0),
+          });
+        }
+      }
+
       const finalItems = await tx.reservation_item.findMany({
         where: { reservation_id: final_reservation_id, is_deleted: false },
         select: {
@@ -2282,7 +2318,15 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
-        },
+          ...(data.partner_id !== undefined
+            ? {
+                partner_id:
+                  data.partner_id != null && Number(data.partner_id) > 0
+                    ? Number(data.partner_id)
+                    : null,
+              }
+            : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
       });
 
       /* ------------------------------------------------------------------ */
@@ -2310,8 +2354,14 @@ export class BookingService {
         }
       }
 
+      const partnerSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { partner_id: true },
+      });
+
       return {
         reservation_id: final_reservation_id,
+        partner_id: partnerSnap?.partner_id ?? null,
         expiry_time: expire_date,
         reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
@@ -2722,6 +2772,56 @@ export class BookingService {
     }
   }
 
+  /**
+   * Zeroes all reservation line pricing and header totals for complimentary (partner-sponsored) bookings.
+   */
+  private async zeroOutReservationForComplimentary(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<void> {
+    const activeItems = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: { id: true },
+    });
+    const itemIds = activeItems.map(i => i.id);
+
+    if (itemIds.length > 0) {
+      await tx.reservation_item.updateMany({
+        where: { id: { in: itemIds } },
+        data: {
+          unit_price: 0,
+          tax_amount: 0,
+          total_price: 0,
+          addon_amount: 0,
+        },
+      });
+      await tx.reservation_item_addons.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          unit_price: 0,
+          total_price: 0,
+        },
+      });
+      await tx.reservation_item_tax.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          tax_amount: 0,
+          tax_value: 0,
+        },
+      });
+    }
+
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        sub_total: 0,
+        tax_amount: 0,
+        discount_amount: 0,
+        grand_total: 0,
+      },
+    });
+  }
+
   async createTransaction(
     user: AuthenticatedRequest['user'],
     reservationId: number,
@@ -2735,7 +2835,7 @@ export class BookingService {
     }
 
     return prisma.$transaction(async tx => {
-      const existingReservation = await tx.reservation.findFirst({
+      let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
           
@@ -2751,6 +2851,38 @@ export class BookingService {
 
       if (!existingReservation) {
         throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
+      const payloadPartnerId =
+        payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
+          ? Number(payloadPartnerIdRaw)
+          : null;
+
+      if (payloadPartnerId && Number(existingReservation.grand_total) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, reservationId);
+        existingReservation = (await tx.reservation.findFirst({
+          where: { id: reservationId },
+        }))!;
+      }
+
+      const partnerForTransaction = payloadPartnerId
+        ? await tx.event_partner.findFirst({
+            where: { id: payloadPartnerId, is_deleted: false, is_active: true },
+            select: { id: true, name: true },
+          })
+        : null;
+
+      if (payloadPartnerId && !partnerForTransaction) {
+        throw new Error('Event partner was not found or is inactive');
+      }
+
+      const paymentModeRow = await tx.payment_mode.findFirst({
+        where: { id: Number(payload.payment_mode_id), is_deleted: false },
+        select: { code: true },
+      });
+      if (paymentModeRow?.code === 'COMPLIMENTARY' && !payloadPartnerId) {
+        throw new Error('Complimentary checkout requires an event partner');
       }
 
       // Validate capacity for reservation items
@@ -2888,6 +3020,7 @@ export class BookingService {
           payment_mode_id: payload.payment_mode_id,
           terminal_id: terminal_id,
           currency_id: currency_id,
+          partner_id: partnerForTransaction?.id ?? null,
           sub_total: existingReservation.sub_total,
           tax_amount: existingReservation.tax_amount,
           discount_amount: existingReservation.discount_amount,
@@ -2923,7 +3056,10 @@ export class BookingService {
           customer_name: customerData.name,
           email: customerData.email,
           phone: customerData.phone,
-        },
+          ...(partnerForTransaction?.id != null
+            ? { partner_id: partnerForTransaction.id }
+            : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
       });
 
       await tx.reservation_item.updateMany({
@@ -4601,8 +4737,10 @@ export class BookingService {
       const transaction = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false },
         include: {
+          partner: { select: { id: true, name: true } },
           reservation: {
             include: {
+              partner: { select: { id: true, name: true } },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -4853,6 +4991,9 @@ export class BookingService {
             offer_applied: !!offerLog,
             offer_discount_amount: offerLog?.discount_amount ?? null,
             source: reservation.source ?? null,
+
+            partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
+            partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
             booking_status: 'CONVERTED',

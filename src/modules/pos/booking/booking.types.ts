@@ -8,6 +8,8 @@ export interface CreateTransactionPayload {
   receiver_notes: string;
   sale_notes: string;
   staff_notes: string;
+  /** Complimentary checkout: event partner attribution (also stored on reservation from upsert). */
+  partner_id?: number | null;
 }
 
 export interface UpsertReservationPayload {
@@ -19,6 +21,8 @@ export interface UpsertReservationPayload {
   selected_date?: string | Date;
   source?: 'DIRECT' | 'EXTERNAL';
   external_distributor_id?: number;
+  /** When set to a valid event_partner id, line totals and reservation totals are zeroed (complimentary). */
+  partner_id?: number | null;
   /**
    * Selected seats array coming from frontend seat layout.
    * Per-seat EVENT lines on `reservation_item` (with `seat_slot_key`); also used to mark `event_seat` rows RESERVED.
