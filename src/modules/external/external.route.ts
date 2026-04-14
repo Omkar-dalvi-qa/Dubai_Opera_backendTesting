@@ -37,6 +37,7 @@ import {
   loginOrganiserBodySchema,
   organiserAnalyticsEventIdParamsSchema,
   getOrganiserAnalyticsEventByIdQuerySchema,
+  getOrganiserEventsQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -297,6 +298,9 @@ router.post(
 router.get(
   '/organisers/events',
   verifyExternalOrganiserToken,
+  validateRequest({
+    query: getOrganiserEventsQuerySchema,
+  }),
   externalController.getOrganiserEvents.bind(externalController),
 );
 

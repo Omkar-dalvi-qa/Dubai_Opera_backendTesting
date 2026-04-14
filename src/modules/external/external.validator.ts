@@ -623,6 +623,32 @@ export const loginOrganiserBodySchema = Joi.object({
 
 export const getOrganiserEventsBodySchema = Joi.object({}).options({ abortEarly: false });
 
+export const getOrganiserEventsQuerySchema = Joi.object({
+  limit: Joi.number().integer().min(1).max(100).optional().messages({
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must be less than or equal to 100',
+  }),
+  page: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
+  }),
+  sort: Joi.string().valid('asc', 'desc').optional().messages({
+    'string.base': 'Sort must be a string',
+    'any.only': 'Sort must be either asc or desc',
+  }),
+  search: Joi.string()
+    .trim()
+    .max(255)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'search must be at most 255 characters',
+    }),
+}).options({ abortEarly: false });
+
 export const organiserAnalyticsEventIdParamsSchema = Joi.object({
   event_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Event ID is required',
@@ -665,4 +691,12 @@ export const getOrganiserAnalyticsEventByIdQuerySchema = Joi.object({
     'string.base': 'Sort must be a string',
     'any.only': 'Sort must be either asc or desc',
   }),
+  search: Joi.string()
+    .trim()
+    .max(255)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'search must be at most 255 characters',
+    }),
 }).options({ abortEarly: false });

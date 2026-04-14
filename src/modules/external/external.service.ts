@@ -22,7 +22,7 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/course/course.service';
 import { ProductService } from '@/modules/pos/product/product.service';
 import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
-import { product_status, product_type } from '@prisma/client';
+import { Prisma, product_status, product_type } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
@@ -2873,7 +2873,13 @@ export class ExternalService {
     return { token, user: transformedUser };
   }
 
-  async getOrganiserEvents(req: ExternalRequest): Promise<any> {
+  async getOrganiserEvents(
+    req: ExternalRequest,
+    limit: number = 10,
+    page: number = 1,
+    sort: 'asc' | 'desc' = 'asc',
+    search?: string,
+  ): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -2881,43 +2887,56 @@ export class ExternalService {
       throw new Error('The organiser is not authenticated');
     }
 
-    // const { settings } = req.distributor;
-    // const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    // const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) && limit > 0 ? limit : 10));
+    const safePage = Math.max(1, Number.isFinite(page) && page > 0 ? page : 1);
+    const sortOrder: 'asc' | 'desc' = sort === 'desc' ? 'desc' : 'asc';
 
-    // if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-    //   throw new Error('No allowed business units or products are configured for this distributor');
-    // }
-
-    const events = await prisma.product.findMany({
-      where: {
-        is_deleted: false,
-        product_type: 'EVENT',
-        status: 'PUBLISHED',
-        // id: { in: allowedProductIds },
-        // business_unit_id: { in: allowedBusinessUnitIds },
-        organization_id: req.organiser.organization_id,
-        eventOrganisers: {
-          some: {
-            organiser_id: req.organiser.id,
-            is_deleted: false,
-          },
+    const listWhere: any = {
+      is_deleted: false,
+      product_type: 'EVENT' as const,
+      status: 'PUBLISHED' as const,
+      organization_id: req.organiser.organization_id,
+      eventOrganisers: {
+        some: {
+          organiser_id: req.organiser.id,
+          is_deleted: false,
         },
       },
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        status: true,
-        product_type: true,
-        business_unit_id: true,
-        slug: true,
-        updated_at: true,
-      },
-      orderBy: { name: 'asc' },
-    });
+    };
 
-    return events;
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    if (searchTerm) {
+      listWhere.name = { contains: searchTerm, mode: 'insensitive' };
+    }
+
+    const [total, events] = await Promise.all([
+      prisma.product.count({ where: listWhere }),
+      prisma.product.findMany({
+        where: listWhere,
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          status: true,
+          product_type: true,
+          business_unit_id: true,
+          slug: true,
+          updated_at: true,
+        },
+        orderBy: { name: sortOrder },
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+      }),
+    ]);
+
+    return {
+      page: safePage,
+      limit: safeLimit,
+      sort: sortOrder,
+      total,
+      total_pages: Math.ceil(total / safeLimit),
+      data: events,
+    };
   }
 
   async getOrganiserAnalyticsEventById(
@@ -2928,6 +2947,7 @@ export class ExternalService {
     limit: number = 10,
     page: number = 1,
     sort: 'asc' | 'desc' = 'asc',
+    search?: string,
   ): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -2987,12 +3007,75 @@ export class ExternalService {
     if (from) paymentDateFilter.gte = from;
     if (to) paymentDateFilter.lte = to;
 
-    const recordWhere = {
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    const ilikePattern =
+      searchTerm.length > 0
+        ? `%${searchTerm.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')}%`
+        : '';
+
+    let refNumberMatchIds: number[] = [];
+    if (searchTerm.length > 0) {
+      const refRows = await prisma.$queryRaw<{ id: number }[]>`
+        SELECT id FROM booking_record
+        WHERE is_deleted = false
+          AND booking_status = 'CONVERTED'
+          AND product_id = ${eventId}
+          AND organization_id = ${req.organiser.organization_id}
+          AND payment_date IS NOT NULL
+          ${from ? Prisma.sql`AND payment_date >= ${from}` : Prisma.empty}
+          ${to ? Prisma.sql`AND payment_date <= ${to}` : Prisma.empty}
+          AND array_to_string(payment_reference_numbers, ' ') ILIKE ${ilikePattern} ESCAPE '\\'
+      `;
+      refNumberMatchIds = refRows.map(r => r.id);
+    }
+
+    const bookingRecordSearchFields = [
+      'customer_name',
+      'customer_email',
+      'customer_phone',
+      'user_name',
+      'user_email',
+      'user_username',
+      'terminal_name',
+      'terminal_code',
+      'product_name',
+      'product_sku',
+      'product_type',
+      'product_category',
+      'product_business_unit_name',
+      'product_location_name',
+      'product_sub_location_name',
+      'ticket_class_name',
+      'ticket_type_name',
+      'payment_mode_name',
+      'payment_mode_code',
+      'currency_name',
+      'currency_code',
+      'voucher_code',
+      'voucher_name',
+      'external_distributor_name',
+      'sale_channel_name',
+      'sale_channel_code',
+      'price_card_name',
+    ] as const;
+
+    const searchOrBranches: Prisma.booking_recordWhereInput[] =
+      searchTerm.length > 0
+        ? [
+            ...bookingRecordSearchFields.map(field => ({
+              [field]: { contains: searchTerm, mode: 'insensitive' as const },
+            })),
+            ...(refNumberMatchIds.length > 0 ? [{ id: { in: refNumberMatchIds } }] : []),
+          ]
+        : [];
+
+    const recordWhere: Prisma.booking_recordWhereInput = {
       is_deleted: false,
-      booking_status: 'CONVERTED' as const,
+      booking_status: 'CONVERTED',
       product_id: eventId,
       organization_id: req.organiser.organization_id,
       payment_date: paymentDateFilter,
+      ...(searchOrBranches.length > 0 ? { OR: searchOrBranches } : {}),
     };
 
     const orderBy = { payment_date: sortOrder } as const;

@@ -611,7 +611,23 @@ export class ExternalController {
 
   async getOrganiserEvents(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const events = await externalService.getOrganiserEvents(req);
+      const { limit, page, sort, search } = req.query as {
+        limit?: number;
+        page?: number;
+        sort?: 'asc' | 'desc';
+        search?: string;
+      };
+      const limitNum = limit != null ? Number(limit) : 10;
+      const pageNum = page != null ? Number(page) : 1;
+      const searchTrimmed =
+        typeof search === 'string' && search.trim() !== '' ? search.trim() : undefined;
+      const events = await externalService.getOrganiserEvents(
+        req,
+        Number.isFinite(limitNum) && limitNum > 0 ? limitNum : 10,
+        Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1,
+        sort === 'desc' ? 'desc' : 'asc',
+        searchTrimmed,
+      );
       res.success(events, 'Organiser events fetched successfully');
     } catch (error) {
       console.log('getOrganiserEvents error:', error);
@@ -626,12 +642,13 @@ export class ExternalController {
   ): Promise<void> {
     try {
       const { event_id } = req.params as { event_id: string };
-      const { date_from, date_to, limit, page, sort } = req.query as {
+      const { date_from, date_to, limit, page, sort, search } = req.query as {
         date_from?: string;
         date_to?: string;
         limit: string;
         page: string;
         sort: 'asc' | 'desc';
+        search?: string;
       };
       const eventIdNum = Number(event_id);
       if (Number.isNaN(eventIdNum)) {
@@ -640,6 +657,8 @@ export class ExternalController {
       }
       const limitNum = limit != null && limit !== '' ? Number(limit) : 10;
       const pageNum = page != null && page !== '' ? Number(page) : 1;
+      const searchTrimmed =
+        typeof search === 'string' && search.trim() !== '' ? search.trim() : undefined;
       const analytics = await externalService.getOrganiserAnalyticsEventById(
         req,
         eventIdNum,
@@ -648,6 +667,7 @@ export class ExternalController {
         Number.isFinite(limitNum) ? limitNum : 10,
         Number.isFinite(pageNum) ? pageNum : 1,
         sort === 'desc' ? 'desc' : 'asc',
+        searchTrimmed,
       );
       res.success(analytics, 'Organiser analytics event fetched successfully');
     } catch (error) {
