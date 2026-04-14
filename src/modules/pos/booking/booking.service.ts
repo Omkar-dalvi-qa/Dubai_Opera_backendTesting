@@ -5990,6 +5990,9 @@ export class BookingService {
               where: { is_deleted: false, is_active: true },
               select: {
                 id: true,
+                date: true,
+                start_time: true,
+                end_time: true,
                 private_session_display_name: true,
                 linked_product_id: true,
                 private_session_config_id: true,
@@ -6131,6 +6134,9 @@ export class BookingService {
         is_reserved:
           item.seat_status === reservation_item_seat_status.HOLD ||
           item.seat_status === reservation_item_seat_status.RESERVED,
+        date: item.date ?? null,
+        start_time: item.start_time ?? null,
+        end_time: item.end_time ?? null,
       })),
     };
 
