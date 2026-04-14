@@ -296,9 +296,6 @@ router.post(
 router.get(
   '/organisers/events',
   verifyExternalOrganiserToken,
-  validateRequest({
-    body: getOrganiserEventsBodySchema,
-  }),
   externalController.getOrganiserEvents.bind(externalController),
 );
 
