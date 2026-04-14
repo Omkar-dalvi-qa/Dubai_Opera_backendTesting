@@ -392,6 +392,14 @@ export const getEventsQuerySchema = Joi.object({
     .messages({
       'string.pattern.base': 'tags can only contain comma-separated upcoming,past',
     }),
+  locale: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'locale must be at most 32 characters',
+    }),
 }).options({ abortEarly: false });
 
 export const eventSlugParamsSchema = Joi.object({
@@ -400,6 +408,17 @@ export const eventSlugParamsSchema = Joi.object({
     'any.required': 'slug is required',
     'string.empty': 'slug is required',
   }),
+}).options({ abortEarly: false });
+
+export const getEventBySlugQuerySchema = Joi.object({
+  locale: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'locale must be at most 32 characters',
+    }),
 }).options({ abortEarly: false });
 
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
@@ -532,7 +551,6 @@ export const createEventReservationBodySchema = Joi.object({
     .optional(),
 }).options({ abortEarly: false });
 
-
 export const redeemBookingBodySchema = Joi.object({
   transaction_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Transaction ID is required',
@@ -585,6 +603,66 @@ export const externalCreateEventTransactionBodySchema = Joi.object({
     'number.integer': 'Payment mode ID must be an integer',
     'number.positive': 'Payment mode ID must be a positive number',
   }),
-  
+
   payment_notes: Joi.string().allow('', null).optional(),
+}).options({ abortEarly: false });
+
+export const loginOrganiserBodySchema = Joi.object({
+  username: Joi.string().min(3).max(255).allow('').required().messages({
+    'any.required': 'Username is required',
+    'string.base': 'Username must be a string',
+    'string.min': 'Username must be at least 3 characters long',
+    'string.max': 'Username must not exceed 255 characters',
+  }),
+  password: Joi.string().min(8).max(128).required().messages({
+    'any.required': 'Password is required',
+    'string.base': 'Password must be a string',
+    'string.max': 'Password must not exceed 128 characters',
+  }),
+}).options({ abortEarly: false });
+
+export const getOrganiserEventsBodySchema = Joi.object({}).options({ abortEarly: false });
+
+export const organiserAnalyticsEventIdParamsSchema = Joi.object({
+  event_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Event ID is required',
+    'number.base': 'Event ID must be a number',
+    'number.integer': 'Event ID must be an integer',
+    'number.positive': 'Event ID must be a positive number',
+  }),
+}).options({ abortEarly: false });
+
+
+export const getOrganiserAnalyticsEventByIdQuerySchema = Joi.object({
+  date_from: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date from must be in DD-MM-YYYY format when provided',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date to must be in DD-MM-YYYY format when provided',
+    }),
+  limit: Joi.number().integer().min(1).max(100).optional().messages({
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must be less than or equal to 100',
+  }),
+  page: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
+  }),
+  sort: Joi.string().valid('asc', 'desc').optional().messages({
+    'string.base': 'Sort must be a string',
+    'any.only': 'Sort must be either asc or desc',
+  }),
 }).options({ abortEarly: false });

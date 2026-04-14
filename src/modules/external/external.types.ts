@@ -308,3 +308,8 @@ export interface ExternalCreateEventTransactionPayload {
 
   payment_notes?: string;
 }
+
+export interface ExternalLoginOrganiserPayload {
+  username: string;
+  password: string;
+}

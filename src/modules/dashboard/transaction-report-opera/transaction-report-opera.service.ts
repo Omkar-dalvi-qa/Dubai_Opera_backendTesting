@@ -5,6 +5,18 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
 
+const formatDateTime = (value: Date | null | undefined): string => {
+  if (!value) return '—';
+
+  const day = String(value.getUTCDate()).padStart(2, '0');
+  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const year = value.getUTCFullYear();
+  const hour = String(value.getUTCHours()).padStart(2, '0');
+  const minute = String(value.getUTCMinutes()).padStart(2, '0');
+
+  return `${day}-${month}-${year} ${hour}:${minute}`;
+};
+
 export class TransactionReportService {
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
@@ -149,9 +161,9 @@ export class TransactionReportService {
             total_payment_base: Number(record.unit_price ?? 0),
 
             // Dates
-            fulfillment_datetime: txnDate.toISOString(),
-            event_start_datetime: record.schedule_start,
-            event_end_datetime: record.schedule_end,
+            fulfillment_datetime: formatDateTime(txnDate),
+            event_start_datetime: formatDateTime(record.schedule_start),
+            event_end_datetime: formatDateTime(record.schedule_end),
 
             // Status & Tracking
             status_reason: '—',
@@ -159,7 +171,7 @@ export class TransactionReportService {
             last_valid_scan: '—',
 
             // Metadata
-            created_on: record.booking_created_at,
+            created_on: formatDateTime(record.booking_created_at),
             ticket_generation_method: '—',
             partner: '—',
             sales_channel: '—',

@@ -42,9 +42,9 @@ export type TransactionReportRow = {
   total_payment_base: number;
 
   // Dates
-  fulfillment_datetime: String;
-  event_start_datetime: Date | null;
-  event_end_datetime: Date | null;
+  fulfillment_datetime: string;
+  event_start_datetime: string;
+  event_end_datetime: string;
 
   // Status & Tracking
   status_reason: string;
@@ -52,7 +52,7 @@ export type TransactionReportRow = {
   last_valid_scan?: string;
 
   // Metadata
-  created_on: Date;
+  created_on: string;
   ticket_generation_method: string;
   partner?: string;
   sales_channel: string;

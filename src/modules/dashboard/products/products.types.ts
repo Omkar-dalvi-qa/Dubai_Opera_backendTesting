@@ -123,6 +123,7 @@ export interface CreateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
+  event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
@@ -141,6 +142,7 @@ export interface CreateProductPayload {
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
+  product_translations?: ProductTranslationPayload[];
   isCopyMode?: boolean;
 }
 
@@ -203,6 +205,7 @@ export interface UpdateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
+  event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
@@ -221,6 +224,7 @@ export interface UpdateProductPayload {
   event_cast_and_crew?: EventCastAndCrewPayload[];
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
+  product_translations?: ProductTranslationPayload[];
   isCopyMode?: boolean;
 }
 
@@ -293,6 +297,11 @@ export interface EventCastAndCrewPayload {
   is_active?: boolean;
 }
 
+export interface EventOrganiserPayload {
+  id?: number;
+  organiser_id: number;
+}
+
 export interface EventTimelinePayload {
   id?: number;
   title: string;
@@ -307,6 +316,27 @@ export interface EventGalleryPayload {
   image_url: string;
   sort_order?: number;
   is_active?: boolean;
+}
+
+/** Payload row for `product_translation` (non-English `languages` with `is_translated`). */
+export interface ProductTranslationPayload {
+  id?: number;
+  language_id: number;
+  name?: string | null;
+  description?: string | null;
+  short_description?: string | null;
+  event_terms_and_conditions?: string | null;
+  event_dress_code_description?: string | null;
+  event_timeline_heading?: string | null;
+  event_timeline_subheading?: string | null;
+  event_cast_and_crew_description?: string | null;
+  event_thumbnail_url?: string | null;
+  event_media_url?: string | null;
+  event_seo_title?: string | null;
+  event_seo_description?: string | null;
+  event_seo_keywords?: string[];
+  event_seo_image_url?: string | null;
+  event_seo_image_alt_text?: string | null;
 }
 
 export interface GetAllTimeSlotRangesParams {

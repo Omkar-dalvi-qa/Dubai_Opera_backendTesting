@@ -131,6 +131,7 @@ model languages {
   created_at           DateTime                @default(now())
   updated_at           DateTime                @updatedAt
   languageTranslations language_translations[]
+  productTranslations  product_translation[]
 }
 
 model image_set {
@@ -634,6 +635,8 @@ model users {
   courseSessions                    course_session[]
   scheduleTemplates                 schedule_template[]
   privateSessionConfigsAsInstructor private_session_config[]     @relation("PrivateSessionConfigInstructor")
+
+  eventOrganisers event_organiser[]
 }
 
 model instructor_skills {
@@ -853,16 +856,16 @@ enum BusinessUnitSettingKey {
 }
 
 model business_unit_setting {
-  id               Int                   @id @default(autoincrement())
+  id               Int                    @id @default(autoincrement())
   business_unit_id Int
-  business_unit    business_unit         @relation(fields: [business_unit_id], references: [id], onDelete: Cascade)
+  business_unit    business_unit          @relation(fields: [business_unit_id], references: [id], onDelete: Cascade)
   setting_key      BusinessUnitSettingKey
   /// JSON payload; shape depends on setting_key (e.g. SEAT_LAYOUT_SOCKET → { sales_channels: [{ sale_channel_id, socket_enabled }] })
   setting_metadata Json?
-  is_active        Boolean               @default(true)
-  is_deleted       Boolean               @default(false)
-  created_at       DateTime              @default(now())
-  updated_at       DateTime              @updatedAt
+  is_active        Boolean                @default(true)
+  is_deleted       Boolean                @default(false)
+  created_at       DateTime               @default(now())
+  updated_at       DateTime               @updatedAt
 
   @@unique([business_unit_id, setting_key])
   @@index([business_unit_id])
@@ -1724,7 +1727,8 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  event_default_duration            Int?
+
+  event_default_duration          Int?
   det_performance_code            String?
   event_series_id                 Int?
   event_series                    event_series? @relation(fields: [event_series_id], references: [id])
@@ -1788,9 +1792,52 @@ model product {
   eventCastAndCrews               event_cast_and_crew[]
   eventTimelines                  event_timeline[]
   eventGalleries                  event_gallery[]
+  eventOrganisers                 event_organiser[]
+  productTranslations             product_translation[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
+}
+
+model product_translation {
+  id                Int       @id @default(autoincrement())
+  product_id        Int
+  product           product   @relation(fields: [product_id], references: [id])
+  language_id       Int
+  language          languages @relation(fields: [language_id], references: [id])
+  name              String
+  description       String?
+  short_description String?
+
+  event_terms_and_conditions      String?  @db.Text
+  event_dress_code_description    String?  @db.Text
+  event_timeline_heading          String?
+  event_timeline_subheading       String?
+  event_cast_and_crew_description String?  @db.Text
+  event_thumbnail_url             String?
+  event_media_url                 String?
+  event_seo_title                 String?
+  event_seo_description           String?  @db.Text
+  event_seo_keywords              String[] @default([])
+  event_seo_image_url             String?
+  event_seo_image_alt_text        String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([product_id, language_id])
+}
+
+model event_organiser {
+  id           Int     @id @default(autoincrement())
+  product_id   Int
+  product      product @relation(fields: [product_id], references: [id])
+  organiser_id Int
+  organiser    users   @relation(fields: [organiser_id], references: [id])
+
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model private_session_config {
@@ -2577,16 +2624,16 @@ model reservation_item {
   /// Denormalized product type for this line (e.g. EVENT) for reporting and APIs.
   product_type product_type?
 
-  seat_chart_id String? @db.VarChar(128)
+  seat_chart_id String?                     @db.VarChar(128)
   zone_type     reservation_seat_zone_type?
   /// Opaque zone identifier from the seat layout (frontend).
-  zone_id       String? @db.VarChar(128)
-  zone_name     String? @db.VarChar(128)
+  zone_id       String?                     @db.VarChar(128)
+  zone_name     String?                     @db.VarChar(128)
   /// Opaque gate identifier from the seat layout (frontend).
-  gate_id       String? @db.VarChar(128)
-  gate_name     String? @db.VarChar(128)
-  seat_row_name String  @default("") @db.VarChar(32)
-  seat_number   String  @default("") @db.VarChar(64)
+  gate_id       String?                     @db.VarChar(128)
+  gate_name     String?                     @db.VarChar(128)
+  seat_row_name String                      @default("") @db.VarChar(32)
+  seat_number   String                      @default("") @db.VarChar(64)
 
   /// EVENT seated line only: cart hold, reserved, or sold (null for GA / non-seat lines).
   seat_status reservation_item_seat_status?
@@ -2806,7 +2853,7 @@ model booking_record {
   booking_status     String? // CONVERTED, CANCELLED, etc.
   is_tax_exclusive   Boolean @default(false)
 
-  is_redeemed Boolean @default(false)
+  is_redeemed Boolean   @default(false)
   redeemed_at DateTime?
 
   // Metadata
@@ -2914,11 +2961,11 @@ model transaction_master {
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
   grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
-  payment_date  DateTime
-  payment_notes String?
-  staff_notes  String?
+  payment_date   DateTime
+  payment_notes  String?
+  staff_notes    String?
   receiver_notes String?
-  sale_notes    String?
+  sale_notes     String?
 
   reason                     String?
   void_datetime              DateTime?

@@ -10,6 +10,7 @@ import type {
   ExternalBookPayload,
   ExternalReservePayload,
   ExternalCreateEventTransactionPayload,
+  ExternalLoginOrganiserPayload,
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import type {
@@ -24,11 +25,55 @@ import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
 import { product_status, product_type } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { config } from '@/config/env';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
+
+/** Same display format as transaction-report-opera for booking_record dates. */
+const formatOrganiserBookingDateTime = (value: Date | null | undefined): string => {
+  if (!value) return '—';
+  const day = String(value.getUTCDate()).padStart(2, '0');
+  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const year = value.getUTCFullYear();
+  const hour = String(value.getUTCHours()).padStart(2, '0');
+  const minute = String(value.getUTCMinutes()).padStart(2, '0');
+  return `${day}-${month}-${year} ${hour}:${minute}`;
+};
+
+/** Parses DD-MM-YYYY to UTC start of day; returns null if input is empty/undefined. */
+const parseOrganiserAnalyticsDdMmYyyyStart = (input: string | undefined | null): Date | null => {
+  const s = typeof input === 'string' ? input.trim() : '';
+  if (!s) return null;
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return null;
+  const d = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return d;
+};
+
+/** Parses DD-MM-YYYY to UTC end of day; returns null if input is empty/undefined. */
+const parseOrganiserAnalyticsDdMmYyyyEnd = (input: string | undefined | null): Date | null => {
+  const start = parseOrganiserAnalyticsDdMmYyyyStart(input);
+  if (!start) return null;
+  return new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), 23, 59, 59, 999),
+  );
+};
 
 // const REDEEMTION_TIME = 60;
 
@@ -638,9 +683,9 @@ export class ExternalService {
   /**
    * Active payment modes for external checkout (`payment_mode_id` on POST /external/book).
    */
-  async getPaymentModes(req: ExternalRequest): Promise<
-    { id: number; name: string; code: string | null }[]
-  > {
+  async getPaymentModes(
+    req: ExternalRequest,
+  ): Promise<{ id: number; name: string; code: string | null }[]> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1502,11 +1547,30 @@ export class ExternalService {
   // Event Routes
   //----------------------------------
 
+  /** Resolves `languages.id` for product translations, or `null` for English / unknown locale. */
+  private async resolveTranslationLanguageId(
+    locale: string | undefined | null,
+  ): Promise<number | null> {
+    const localeCodeRaw = locale != null ? String(locale).trim() : '';
+    if (!localeCodeRaw || localeCodeRaw.toLowerCase() === 'en') {
+      return null;
+    }
+    const langRow = await prisma.languages.findFirst({
+      where: {
+        code: { equals: localeCodeRaw, mode: 'insensitive' },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    return langRow?.id ?? null;
+  }
+
   async getEventsForDistributor(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const { page, limit, category_ids, screen_id, season, date, tags } = req.query as {
+    const { page, limit, category_ids, screen_id, season, date, tags, locale } = req.query as {
       page: string;
       limit: string;
       category_ids: string;
@@ -1514,7 +1578,10 @@ export class ExternalService {
       season: string;
       date: string;
       tags: string;
+      locale?: string;
     };
+
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
 
     const parsedPage = Number(page);
     const parsedLimit = Number(limit);
@@ -1656,18 +1723,15 @@ export class ExternalService {
       productWhere.category_id = { in: categoryIds };
     }
 
-    const [rows, total] = await Promise.all([
-      prisma.product.findMany({
-        where: productWhere,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          description: true,
-          short_description: true,
-          status: true,
-          event_thumbnail_url: true,
-          eventConfigs: {
+    const productSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      eventConfigs: {
             where: eventConfigWhere,
             select: {
               id: true,
@@ -1709,7 +1773,25 @@ export class ExternalService {
               name: true,
             },
           },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
         },
+      };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: productSelect,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip,
         take: limitNum,
@@ -1751,15 +1833,36 @@ export class ExternalService {
         .filter((n: number) => !Number.isNaN(n));
       const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== ''
+          ? tr.description
+          : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
       return {
         id: row.id,
-        name: row.name,
+        name,
         slug: row.slug,
-        description: row.description,
-        short_description: row.short_description,
+        description,
+        short_description,
         status: row.status,
         category: row.category,
-        thumbnail_url: row.event_thumbnail_url,
+        thumbnail_url,
         start_date: startDate,
         end_date: endDate,
         screens: screens,
@@ -1781,11 +1884,119 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
+    const { locale } = req.query as { locale?: string };
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
+
     const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
-    const product = await prisma.product.findFirst({
+    const eventBySlugSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_cast_and_crew_description: true,
+      event_dress_code_description: true,
+      event_dress_code_image_url: true,
+      event_timeline_heading: true,
+      event_timeline_subheading: true,
+      event_thumbnail_url: true,
+      event_media_url: true,
+      event_seo_title: true,
+      event_seo_description: true,
+      event_seo_keywords: true,
+      event_seo_image_url: true,
+      event_seo_image_alt_text: true,
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      eventCastAndCrews: {
+        select: {
+          id: true,
+          cast_and_crew_id: true,
+          cast_and_crew: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              image_url: true,
+              type: true,
+            },
+          },
+          stage_name: true,
+          sort_order: true,
+        },
+      },
+      eventTimelines: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          duration: true,
+          sort_order: true,
+        },
+      },
+      eventGalleries: {
+        select: {
+          id: true,
+          image_url: true,
+          sort_order: true,
+        },
+      },
+      event_terms_and_conditions: true,
+      is_grouping: true,
+      category: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      business_unit: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      eventBySlugSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+          event_media_url: true,
+          event_terms_and_conditions: true,
+          event_dress_code_description: true,
+          event_timeline_heading: true,
+          event_timeline_subheading: true,
+          event_cast_and_crew_description: true,
+          event_seo_title: true,
+          event_seo_description: true,
+          event_seo_keywords: true,
+          event_seo_image_url: true,
+          event_seo_image_alt_text: true,
+        },
+      };
+    }
+
+    const product = (await prisma.product.findFirst({
       where: {
         slug,
         is_deleted: false,
@@ -1794,87 +2005,8 @@ export class ExternalService {
         product_type: product_type.EVENT,
         business_unit_id: { in: allowedBusinessUnitIds },
       },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        description: true,
-        short_description: true,
-        status: true,
-        event_cast_and_crew_description: true,
-        event_dress_code_description: true,
-        event_dress_code_image_url: true,
-        event_timeline_heading: true,
-        event_timeline_subheading: true,
-        event_thumbnail_url: true,
-        event_media_url: true,
-        event_seo_title: true,
-        event_seo_description: true,
-        event_seo_keywords: true,
-        event_seo_image_url: true,
-        event_seo_image_alt_text: true,
-        base_price_card: {
-          select: {
-            priceCardClasses: {
-              select: {
-                priceCardTicketTypes: {
-                  select: {
-                    price: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-        eventCastAndCrews: {
-          select: {
-            id: true,
-            cast_and_crew_id: true,
-            cast_and_crew: {
-              select: {
-                id: true,
-                name: true,
-                description: true,
-                image_url: true,
-                type: true,
-              },
-            },
-            stage_name: true,
-            sort_order: true,
-          },
-        },
-        eventTimelines: {
-          select: {
-            id: true,
-            title: true,
-            description: true,
-            duration: true,
-            sort_order: true,
-          },
-        },
-        eventGalleries: {
-          select: {
-            id: true,
-            image_url: true,
-            sort_order: true,
-          },
-        },
-        event_terms_and_conditions: true,
-        is_grouping: true,
-        category: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
+      select: eventBySlugSelect,
+    })) as any;
 
     if (!product) {
       throw new Error('Event not found');
@@ -1958,20 +2090,62 @@ export class ExternalService {
       .filter((n: number) => !Number.isNaN(n));
     const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
+    const tr =
+      translationLanguageId != null ? product.productTranslations?.[0] : null;
+    const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
+      localized != null && String(localized).trim() !== '' ? localized : en ?? null;
+    const pickKeywords = (
+      localized: string[] | null | undefined,
+      en: string[] | null | undefined,
+    ) =>
+      Array.isArray(localized) && localized.length > 0
+        ? localized
+        : Array.isArray(en)
+          ? en
+          : [];
+
+    const name = pickStr(tr?.name, product.name);
+    const description = pickStr(tr?.description, product.description);
+    const short_description = pickStr(tr?.short_description, product.short_description);
+    const thumbnail_url = pickStr(tr?.event_thumbnail_url, product.event_thumbnail_url);
+    const media_url = pickStr(tr?.event_media_url, product.event_media_url);
+    const terms_and_conditions = pickStr(
+      tr?.event_terms_and_conditions,
+      product.event_terms_and_conditions,
+    );
+    const dressDescription = pickStr(
+      tr?.event_dress_code_description,
+      product.event_dress_code_description,
+    );
+    const timelineHeading = pickStr(tr?.event_timeline_heading, product.event_timeline_heading);
+    const timelineSubheading = pickStr(
+      tr?.event_timeline_subheading,
+      product.event_timeline_subheading,
+    );
+    const castSectionDescription = pickStr(
+      tr?.event_cast_and_crew_description,
+      product.event_cast_and_crew_description,
+    );
+    const seoTitle = pickStr(tr?.event_seo_title, product.event_seo_title);
+    const seoDescription = pickStr(tr?.event_seo_description, product.event_seo_description);
+    const seoKeywords = pickKeywords(tr?.event_seo_keywords, product.event_seo_keywords);
+    const seoImageUrl = pickStr(tr?.event_seo_image_url, product.event_seo_image_url);
+    const seoImageAlt = pickStr(tr?.event_seo_image_alt_text, product.event_seo_image_alt_text);
+
     const transformedProduct = {
       id: product.id,
-      name: product.name,
+      name,
       slug: product.slug,
-      description: product.description,
-      short_description: product.short_description,
+      description,
+      short_description,
       status: product.status,
       category: product.category,
-      thumbnail_url: product.event_thumbnail_url,
+      thumbnail_url,
       business_unit: product.business_unit,
       is_grouping: product.is_grouping,
       timeline: {
-        heading: product.event_timeline_heading,
-        late_comer_policy: product.event_timeline_subheading,
+        heading: timelineHeading,
+        late_comer_policy: timelineSubheading,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,
@@ -1983,7 +2157,7 @@ export class ExternalService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       cast_and_crew: {
-        description: product.event_cast_and_crew_description,
+        description: castSectionDescription,
         cast_and_crew_data: product.eventCastAndCrews
           .map((cc: any) => ({
             id: cc.id,
@@ -1996,7 +2170,7 @@ export class ExternalService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       dress_code: {
-        description: product.event_dress_code_description,
+        description: dressDescription,
         image_url: product.event_dress_code_image_url,
       },
       gallery: {
@@ -2008,15 +2182,15 @@ export class ExternalService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
-      terms_and_conditions: product.event_terms_and_conditions,
+      terms_and_conditions,
       seo: {
-        title: product.event_seo_title,
-        description: product.event_seo_description,
-        keywords: product.event_seo_keywords,
-        image_url: product.event_seo_image_url,
-        image_alt_text: product.event_seo_image_alt_text,
+        title: seoTitle,
+        description: seoDescription,
+        keywords: seoKeywords,
+        image_url: seoImageUrl,
+        image_alt_text: seoImageAlt,
       },
-      media_url: product.event_media_url,
+      media_url,
       schedules: (schedules || [])
         .map((schedule: any) => {
           const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
@@ -2614,7 +2788,7 @@ export class ExternalService {
       where: {
         is_deleted: false,
         is_active: true,
-        is_pos_user: true
+        is_pos_user: true,
       },
       select: { id: true },
     });
@@ -2638,5 +2812,310 @@ export class ExternalService {
       createTransactionPayload,
     );
     return transaction;
+  }
+
+  async loginOrganiser(req: ExternalRequest, payload: ExternalLoginOrganiserPayload): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const user = await prisma.users.findFirst({
+      where: {
+        username: payload.username,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        mobile: true,
+        first_name: true,
+        last_name: true,
+        password_hash: true,
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new Error('User was not found');
+    }
+
+    const isPasswordValid = await bcrypt.compare(payload.password, user.password_hash);
+    if (!isPasswordValid) {
+      throw new Error('Invalid password');
+    }
+
+    const roleName = user.role?.name?.trim().toLowerCase() ?? '';
+    if (roleName !== 'organiser') {
+      throw new Error('This account is not authorised for organiser login');
+    }
+
+    const token = jwt.sign({ id: user.id }, config.JWT.SECRET, {
+      expiresIn: config.JWT.EXPIRES_IN + 'd',
+    } as jwt.SignOptions);
+
+    const transformedUser = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      mobile: user.mobile,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      role: user.role,
+    };
+
+    return { token, user: transformedUser };
+  }
+
+  async getOrganiserEvents(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    // const { settings } = req.distributor;
+    // const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    // const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    // if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+    //   throw new Error('No allowed business units or products are configured for this distributor');
+    // }
+
+    const events = await prisma.product.findMany({
+      where: {
+        is_deleted: false,
+        product_type: 'EVENT',
+        status: 'PUBLISHED',
+        // id: { in: allowedProductIds },
+        // business_unit_id: { in: allowedBusinessUnitIds },
+        organization_id: req.organiser.organization_id,
+        eventOrganisers: {
+          some: {
+            organiser_id: req.organiser.id,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        status: true,
+        product_type: true,
+        business_unit_id: true,
+        slug: true,
+        updated_at: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    return events;
+  }
+
+  async getOrganiserAnalyticsEventById(
+    req: ExternalRequest,
+    eventId: number,
+    date_from?: string | null,
+    date_to?: string | null,
+    limit: number = 10,
+    page: number = 1,
+    sort: 'asc' | 'desc' = 'asc',
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+    const organiserId = req.organiser.id;
+    
+
+    const event = await prisma.product.findFirst({
+      where: {
+        id: eventId,
+        is_deleted: false,
+        product_type: 'EVENT',
+        status: 'PUBLISHED',
+        organization_id: req.organiser.organization_id,
+        eventOrganisers: {
+          some: {
+            organiser_id: organiserId,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        slug: true,
+        business_unit_id: true,
+      },
+    });
+
+    if (!event) {
+      throw new Error('Event was not found for this organiser');
+    }
+
+    const fromRaw = date_from?.trim() ? String(date_from).trim() : '';
+    const toRaw = date_to?.trim() ? String(date_to).trim() : '';
+    if (fromRaw && !parseOrganiserAnalyticsDdMmYyyyStart(fromRaw)) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (toRaw && !parseOrganiserAnalyticsDdMmYyyyEnd(toRaw)) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    const from = fromRaw ? parseOrganiserAnalyticsDdMmYyyyStart(fromRaw) : null;
+    const to = toRaw ? parseOrganiserAnalyticsDdMmYyyyEnd(toRaw) : null;
+    if (from && to && from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) && limit > 0 ? limit : 10));
+    const safePage = Math.max(1, Number.isFinite(page) && page > 0 ? page : 1);
+    const sortOrder: 'asc' | 'desc' = sort === 'desc' ? 'desc' : 'asc';
+
+    const paymentDateFilter: { not: null; gte?: Date; lte?: Date } = { not: null };
+    if (from) paymentDateFilter.gte = from;
+    if (to) paymentDateFilter.lte = to;
+
+    const recordWhere = {
+      is_deleted: false,
+      booking_status: 'CONVERTED' as const,
+      product_id: eventId,
+      organization_id: req.organiser.organization_id,
+      payment_date: paymentDateFilter,
+    };
+
+    const orderBy = { payment_date: sortOrder } as const;
+
+    const [total, records] = await Promise.all([
+      prisma.booking_record.count({ where: recordWhere }),
+      prisma.booking_record.findMany({
+        where: recordWhere,
+        select: {
+          id: true,
+          transaction_id: true,
+          reservation_id: true,
+          payment_date: true,
+          payment_status: true,
+          payment_mode_name: true,
+          payment_reference_numbers: true,
+          payment_gateway_names: true,
+          user_name: true,
+          terminal_name: true,
+          terminal_type: true,
+          source: true,
+          customer_name: true,
+          customer_email: true,
+          business_unit_name: true,
+          location_name: true,
+          sub_location_name: true,
+          product_id: true,
+          product_name: true,
+          product_sku: true,
+          voucher_name: true,
+          voucher_type: true,
+          discount_amount: true,
+          ticket_class_name: true,
+          quantity: true,
+          unit_price: true,
+          total_price: true,
+          tax_amount: true,
+          addon_amount: true,
+          schedule_date: true,
+          schedule_start: true,
+          schedule_end: true,
+          seat_name: true,
+          seat_number: true,
+          zone_name: true,
+          gate_name: true,
+          addon_names: true,
+          product_business_unit_name: true,
+          product_location_name: true,
+          product_sub_location_name: true,
+          booking_created_at: true,
+        },
+        orderBy,
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+      }),
+    ]);
+
+    const data = records
+      .filter(record => record.payment_date)
+      .map(record => {
+        const txnDate = record.payment_date!;
+        const seatsLabel =
+          [record.zone_name, `${record.seat_name ?? ''}${record.seat_number ?? ''}`, record.gate_name]
+            .filter(Boolean)
+            .join(' - ') || '—';
+
+        return {
+          ticket_no: record.id,
+          booking_id: record.reservation_id,
+          first_name: '—',
+          last_name: '—',
+          full_name: record.customer_name,
+          nationality: '—',
+          dob: '—',
+          email: record.customer_email,
+          address_1: '—',
+          address_2: '—',
+          city: '—',
+          country: '—',
+          county: '—',
+          postal_code: '—',
+          product_name: record.product_name,
+          product_variant: record.ticket_class_name,
+          visitor_category: '—',
+          ticket_price_base: Number(record.unit_price ?? 0),
+          final_price: Number(record.total_price ?? 0),
+          total_amount_booking: Number(record.total_price ?? 0),
+          total_payment_base: Number(record.unit_price ?? 0),
+          fulfillment_datetime: formatOrganiserBookingDateTime(txnDate),
+          event_start_datetime: formatOrganiserBookingDateTime(record.schedule_start),
+          event_end_datetime: formatOrganiserBookingDateTime(record.schedule_end),
+          status_reason: '—',
+          last_printed_on: '—',
+          last_valid_scan: '—',
+          created_on: formatOrganiserBookingDateTime(record.booking_created_at),
+          ticket_generation_method: '—',
+          partner: '—',
+          sales_channel: '—',
+          external_ticket_no: '—',
+          payment_mode: record.payment_mode_name ?? '—',
+          wallet_type: '—',
+          card_number: '—',
+          offer_name: record.voucher_name ?? '—',
+          screen_type: '—',
+          seats: seatsLabel,
+        };
+      });
+
+    return {
+      event: {
+        id: event.id,
+        name: event.name,
+        sku: event.sku,
+        slug: event.slug,
+        business_unit_id: event.business_unit_id,
+      },
+      date_from,
+      date_to,
+      page: safePage,
+      limit: safeLimit,
+      sort: sortOrder,
+      total,
+      data,
+    };
   }
 }

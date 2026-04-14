@@ -12,7 +12,9 @@ import {
   EventCastAndCrewPayload,
   EventConfigPayload,
   EventGalleryPayload,
+  EventOrganiserPayload,
   EventTimelinePayload,
+  ProductTranslationPayload,
   UpdateProductPayload,
 } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -31,6 +33,135 @@ export class ProductService {
   private scheduleDayCodeFromUtcDate(date: Date): string {
     const codes = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
     return codes[date.getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6];
+  }
+
+  private formatUserDisplayName(u: {
+    id?: number;
+    first_name?: string | null;
+    last_name?: string | null;
+    username?: string | null;
+  }): string {
+    const parts = [u.first_name, u.last_name].filter(Boolean) as string[];
+    const joined = parts.join(' ').trim();
+    if (joined) return joined;
+    const un = (u.username ?? '').trim();
+    if (un) return un;
+    return u.id != null ? `User #${u.id}` : '';
+  }
+
+  private async ensureEventOrganiserUsers(
+    organiserIds: number[],
+    organizationId: number,
+  ): Promise<void> {
+    const unique = [...new Set(organiserIds)].filter(
+      id => Number.isInteger(id) && id > 0,
+    );
+    if (unique.length === 0) {
+      return;
+    }
+    const count = await prisma.users.count({
+      where: {
+        id: { in: unique },
+        organization_id: organizationId,
+        is_deleted: false,
+        is_active: true,
+        role: {
+          is: {
+            name: { equals: 'organiser', mode: 'insensitive' },
+            is_deleted: false,
+            is_active: true,
+            organization_id: organizationId,
+          },
+        },
+      },
+    });
+    if (count !== unique.length) {
+      throw new Error(
+        'Every event organiser must be an active user in your organization whose role name is Organiser',
+      );
+    }
+  }
+
+  private async syncEventOrganisers(
+    tx: any,
+    productId: number,
+    items: EventOrganiserPayload[] | undefined | null,
+    organizationId: number,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const seen = new Set<number>();
+    const deduped: EventOrganiserPayload[] = [];
+    for (const row of items) {
+      if (!row?.organiser_id || seen.has(row.organiser_id)) {
+        continue;
+      }
+      seen.add(row.organiser_id);
+      deduped.push(row);
+    }
+
+    await this.ensureEventOrganiserUsers(
+      deduped.map(r => r.organiser_id),
+      organizationId,
+    );
+
+    const existingRecords = await tx.event_organiser.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = deduped
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_organiser.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_organiser.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (const row of deduped) {
+      if (row.id) {
+        const existing = await tx.event_organiser.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event organiser row ${row.id} was not found for this product`);
+        }
+        await tx.event_organiser.update({
+          where: { id: row.id },
+          data: {
+            organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_organiser.create({
+          data: {
+            product_id: productId,
+            organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      }
+    }
   }
 
   private async syncEventConfigs(
@@ -486,6 +617,121 @@ export class ProductService {
         });
       }
     }
+  }
+
+  private async assertEligibleProductTranslationLanguages(tx: any, languageIds: number[]) {
+    if (languageIds.length === 0) {
+      return;
+    }
+    const langs = await tx.languages.findMany({
+      where: {
+        id: { in: languageIds },
+        is_deleted: false,
+        is_active: true,
+        is_translated: true,
+        NOT: {
+          code: { equals: 'en', mode: 'insensitive' },
+        },
+      },
+      select: { id: true },
+    });
+    if (langs.length !== languageIds.length) {
+      throw new Error(
+        'Each product translation must use an active, non-English language that is marked for translation',
+      );
+    }
+  }
+
+  private async syncProductTranslations(
+    tx: any,
+    productId: number,
+    items: ProductTranslationPayload[] | undefined | null,
+    fallbackName: string,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const dedupedMap = new Map<number, ProductTranslationPayload>();
+    for (const row of items) {
+      if (!row || typeof row.language_id !== 'number' || row.language_id <= 0) {
+        continue;
+      }
+      dedupedMap.set(row.language_id, row);
+    }
+    const deduped = Array.from(dedupedMap.values());
+
+    if (deduped.length === 0) {
+      await tx.product_translation.deleteMany({
+        where: { product_id: productId },
+      });
+      return;
+    }
+
+    const langIds = deduped.map(r => r.language_id);
+    await this.assertEligibleProductTranslationLanguages(tx, langIds);
+
+    const safeFallback = (fallbackName || 'Product').trim() || 'Product';
+
+    for (const row of deduped) {
+      const nameRaw = row.name != null ? String(row.name).trim() : '';
+      const name = nameRaw || safeFallback;
+      const kw = Array.isArray(row.event_seo_keywords)
+        ? row.event_seo_keywords.map(k => String(k || '').trim()).filter(Boolean)
+        : [];
+
+      await tx.product_translation.upsert({
+        where: {
+          product_id_language_id: {
+            product_id: productId,
+            language_id: row.language_id,
+          },
+        },
+        create: {
+          product_id: productId,
+          language_id: row.language_id,
+          name,
+          description: row.description ?? null,
+          short_description: row.short_description ?? null,
+          event_terms_and_conditions: row.event_terms_and_conditions ?? null,
+          event_dress_code_description: row.event_dress_code_description ?? null,
+          event_timeline_heading: row.event_timeline_heading ?? null,
+          event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
+          event_thumbnail_url: row.event_thumbnail_url ?? null,
+          event_media_url: row.event_media_url ?? null,
+          event_seo_title: row.event_seo_title ?? null,
+          event_seo_description: row.event_seo_description ?? null,
+          event_seo_keywords: kw,
+          event_seo_image_url: row.event_seo_image_url ?? null,
+          event_seo_image_alt_text: row.event_seo_image_alt_text ?? null,
+        },
+        update: {
+          name,
+          description: row.description ?? null,
+          short_description: row.short_description ?? null,
+          event_terms_and_conditions: row.event_terms_and_conditions ?? null,
+          event_dress_code_description: row.event_dress_code_description ?? null,
+          event_timeline_heading: row.event_timeline_heading ?? null,
+          event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
+          event_thumbnail_url: row.event_thumbnail_url ?? null,
+          event_media_url: row.event_media_url ?? null,
+          event_seo_title: row.event_seo_title ?? null,
+          event_seo_description: row.event_seo_description ?? null,
+          event_seo_keywords: kw,
+          event_seo_image_url: row.event_seo_image_url ?? null,
+          event_seo_image_alt_text: row.event_seo_image_alt_text ?? null,
+        },
+      });
+    }
+
+    await tx.product_translation.deleteMany({
+      where: {
+        product_id: productId,
+        language_id: { notIn: langIds },
+      },
+    });
   }
 
   private async syncSchedulesFromCourseSessions(
@@ -1769,6 +2015,34 @@ export class ProductService {
             slug: true,
           },
         },
+        eventOrganisers: {
+          where: { is_deleted: false },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            organiser_id: true,
+            organiser: {
+              select: {
+                id: true,
+                username: true,
+                first_name: true,
+                last_name: true,
+                email: true,
+              },
+            },
+          },
+        },
+        productTranslations: {
+          include: {
+            language: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        },
       } as any,
     });
 
@@ -1846,6 +2120,27 @@ export class ProductService {
         })) || [],
       product_time_slots:
         productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
+      product_translations: (productDataAny.productTranslations || []).map((t: any) => ({
+        id: t.id,
+        language_id: t.language_id,
+        language_code: t.language?.code ?? undefined,
+        language_name: t.language?.name ?? undefined,
+        name: t.name,
+        description: t.description ?? null,
+        short_description: t.short_description ?? null,
+        event_terms_and_conditions: t.event_terms_and_conditions ?? null,
+        event_dress_code_description: t.event_dress_code_description ?? null,
+        event_timeline_heading: t.event_timeline_heading ?? null,
+        event_timeline_subheading: t.event_timeline_subheading ?? null,
+        event_cast_and_crew_description: t.event_cast_and_crew_description ?? null,
+        event_thumbnail_url: t.event_thumbnail_url ?? null,
+        event_media_url: t.event_media_url ?? null,
+        event_seo_title: t.event_seo_title ?? null,
+        event_seo_description: t.event_seo_description ?? null,
+        event_seo_keywords: t.event_seo_keywords ?? [],
+        event_seo_image_url: t.event_seo_image_url ?? null,
+        event_seo_image_alt_text: t.event_seo_image_alt_text ?? null,
+      })),
     };
 
     // Add COURSE-specific fields if product_type is COURSE
@@ -1976,6 +2271,17 @@ export class ProductService {
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
       product.det_performance_code = productDataAny.det_performance_code ?? null;
+      product.event_organisers = productDataAny.eventOrganisers?.length
+        ? productDataAny.eventOrganisers.map((eo: any) => ({
+            id: eo.id,
+            organiser_id: eo.organiser_id,
+            name: eo.organiser
+              ? this.formatUserDisplayName(eo.organiser)
+              : `User #${eo.organiser_id}`,
+            username: eo.organiser?.username ?? null,
+            email: eo.organiser?.email ?? null,
+          }))
+        : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
@@ -2507,11 +2813,28 @@ export class ProductService {
           if (product_type === 'EVENT' && payload.event_cast_and_crew !== undefined) {
             await this.syncEventCastAndCrew(tx, newProduct.id, payload.event_cast_and_crew);
           }
+          if (product_type === 'EVENT' && payload.event_organisers !== undefined) {
+            await this.syncEventOrganisers(
+              tx,
+              newProduct.id,
+              payload.event_organisers,
+              organization_id,
+            );
+          }
           if (product_type === 'EVENT' && payload.event_timeline !== undefined) {
             await this.syncEventTimelines(tx, newProduct.id, payload.event_timeline);
           }
           if (product_type === 'EVENT' && payload.event_gallery !== undefined) {
             await this.syncEventGalleries(tx, newProduct.id, payload.event_gallery);
+          }
+
+          if (payload.product_translations !== undefined) {
+            await this.syncProductTranslations(
+              tx,
+              newProduct.id,
+              payload.product_translations,
+              name || '',
+            );
           }
 
           // Sync schedules from course sessions (only for COURSE products)
@@ -3304,6 +3627,10 @@ export class ProductService {
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },
         });
+        await tx.event_organiser.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
       }
 
       if (targetProductType === 'EVENT' && payload.event_configs !== undefined) {
@@ -3313,11 +3640,28 @@ export class ProductService {
       if (targetProductType === 'EVENT' && payload.event_cast_and_crew !== undefined) {
         await this.syncEventCastAndCrew(tx, productId, payload.event_cast_and_crew);
       }
+      if (targetProductType === 'EVENT' && payload.event_organisers !== undefined) {
+        await this.syncEventOrganisers(
+          tx,
+          productId,
+          payload.event_organisers,
+          existingProduct.organization_id,
+        );
+      }
       if (targetProductType === 'EVENT' && payload.event_timeline !== undefined) {
         await this.syncEventTimelines(tx, productId, payload.event_timeline);
       }
       if (targetProductType === 'EVENT' && payload.event_gallery !== undefined) {
         await this.syncEventGalleries(tx, productId, payload.event_gallery);
+      }
+
+      if (payload.product_translations !== undefined) {
+        await this.syncProductTranslations(
+          tx,
+          productId,
+          payload.product_translations,
+          (payload.name ?? existingProduct.name) || '',
+        );
       }
 
       // Sync schedules from course sessions (only for COURSE products)

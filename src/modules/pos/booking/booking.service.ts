@@ -5963,6 +5963,7 @@ export class BookingService {
         is_active: true,
       },
       select: {
+        id: true,
         sub_total: true,
         tax_amount: true,
         discount_amount: true,
@@ -6071,6 +6072,7 @@ export class BookingService {
     }
 
     const transformedTransaction = {
+      transaction_id: existingTransaction.id,
       customer: existingTransaction.customer,
       payment_mode: existingTransaction.payment_mode?.name,
       payment_status: existingTransaction.payment_status,

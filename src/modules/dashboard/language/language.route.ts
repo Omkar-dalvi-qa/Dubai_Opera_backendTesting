@@ -26,6 +26,12 @@ router.get(
 );
 
 router.get(
+  '/product-form',
+  verifyUserToken,
+  languageController.getLanguagesForProductForm.bind(languageController),
+);
+
+router.get(
   '/translated',
   languageController.getLanguageTranslations.bind(languageController),
 );

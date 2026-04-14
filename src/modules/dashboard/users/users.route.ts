@@ -25,6 +25,8 @@ router.get(
   usersController.getAllUsers,
 );
 
+router.get('/organisers', verifyUserToken, usersController.getOrganisersForSelect);
+
 router.post(
   '/',
   verifyUserToken,

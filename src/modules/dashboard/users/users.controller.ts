@@ -30,6 +30,20 @@ export class UsersController {
     }
   }
 
+  async getOrganisersForSelect(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organisers = await usersService.getOrganisersForSelect(req.user);
+      res.success(organisers, 'Organisers fetched successfully');
+    } catch (error) {
+      console.log('getOrganisersForSelect error:', error);
+      next(error);
+    }
+  }
+
   async getUserById(req: Request, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
