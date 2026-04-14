@@ -202,6 +202,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/event-partners',
+        label: 'Event Partners',
+        icon: 'Users',
+        sort_order: 6,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      }
     ],
   },
   {

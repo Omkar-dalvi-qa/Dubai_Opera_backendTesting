@@ -61,6 +61,7 @@ import transactionReportOperaRoute from './transaction-report-opera/transaction-
 import eventRoutes from '@/modules/dashboard/event/event.route';
 import eventSchedulerRoutes from '@/modules/dashboard/event-scheduler/event-scheduler.route';
 import eventSeriesRoutes from '@/modules/dashboard/event-series/event-series.route';
+import eventPartnersRoutes from '@/modules/dashboard/event-partners/event-partners.route';
 
 const router = Router();
 
@@ -126,5 +127,6 @@ router.use('/transaction-report-opera', transactionReportOperaRoute);
 router.use('/event', eventRoutes);
 router.use('/event-scheduler', eventSchedulerRoutes);
 router.use('/event-series', eventSeriesRoutes);
+router.use('/event-partners', eventPartnersRoutes);
 
 export default router;
