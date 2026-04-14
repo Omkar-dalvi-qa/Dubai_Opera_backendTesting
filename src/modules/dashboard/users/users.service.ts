@@ -296,6 +296,73 @@ export class UsersService {
     return { users: dataToSend, total };
   }
 
+  /** Active users whose role name is Organiser (case-insensitive), for event product dropdowns. */
+  async getOrganisersForSelect(user: AuthenticatedRequest['user']) {
+    const organizationId = user.organization.id;
+    const { business_unit, location, sub_location } = user.data_scope;
+
+    const whereClause: Prisma.usersWhereInput = {
+      organization_id: organizationId,
+      is_deleted: false,
+      is_active: true,
+      role: {
+        is: {
+          name: { equals: 'organiser', mode: 'insensitive' },
+          organization_id: organizationId,
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      ...(isBusinessUnitUser(user.data_scope)
+        ? {
+            userBusinessUnitMaps: {
+              some: {
+                business_unit_id: { in: business_unit },
+              },
+            },
+          }
+        : {}),
+      ...(isLocationUser(user.data_scope)
+        ? {
+            userLocationMaps: {
+              some: {
+                location_id: { in: location },
+              },
+            },
+          }
+        : {}),
+      ...(isSubLocationUser(user.data_scope)
+        ? {
+            userSubLocationMaps: {
+              some: {
+                sub_location_id: { in: sub_location },
+              },
+            },
+          }
+        : {}),
+    };
+
+    const rows = await prisma.users.findMany({
+      where: whereClause,
+      select: {
+        id: true,
+        username: true,
+        first_name: true,
+        last_name: true,
+        email: true,
+      },
+      orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }, { username: 'asc' }],
+    });
+
+    return rows.map(r => {
+      const name =
+        [r.first_name, r.last_name].filter(Boolean).join(' ').trim() ||
+        r.username.trim() ||
+        `User #${r.id}`;
+      return { id: r.id, name, username: r.username, email: r.email };
+    });
+  }
+
   async getUserById(id: number) {
     const userData = await prisma.users.findFirst({
       where: { id, is_deleted: false },

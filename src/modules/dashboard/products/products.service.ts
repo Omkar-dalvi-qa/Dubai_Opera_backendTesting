@@ -33,6 +33,47 @@ export class ProductService {
     return codes[date.getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6];
   }
 
+  private formatUserDisplayName(u: {
+    id?: number;
+    first_name?: string | null;
+    last_name?: string | null;
+    username?: string | null;
+  }): string {
+    const parts = [u.first_name, u.last_name].filter(Boolean) as string[];
+    const joined = parts.join(' ').trim();
+    if (joined) return joined;
+    const un = (u.username ?? '').trim();
+    if (un) return un;
+    return u.id != null ? `User #${u.id}` : '';
+  }
+
+  private async ensureEventOrganiserUser(
+    organiserId: number,
+    organizationId: number,
+  ): Promise<void> {
+    const count = await prisma.users.count({
+      where: {
+        id: organiserId,
+        organization_id: organizationId,
+        is_deleted: false,
+        is_active: true,
+        role: {
+          is: {
+            name: { equals: 'organiser', mode: 'insensitive' },
+            is_deleted: false,
+            is_active: true,
+            organization_id: organizationId,
+          },
+        },
+      },
+    });
+    if (count === 0) {
+      throw new Error(
+        'Event organiser must be an active user in your organization whose role name is Organiser',
+      );
+    }
+  }
+
   private async syncEventConfigs(
     tx: any,
     productId: number,
@@ -1769,6 +1810,15 @@ export class ProductService {
             slug: true,
           },
         },
+        organiser: {
+          select: {
+            id: true,
+            username: true,
+            first_name: true,
+            last_name: true,
+            email: true,
+          },
+        },
       } as any,
     });
 
@@ -1976,6 +2026,15 @@ export class ProductService {
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
       product.det_performance_code = productDataAny.det_performance_code ?? null;
+      product.organiser_id = productDataAny.organiser_id ?? null;
+      product.organiser = productDataAny.organiser
+        ? {
+            id: productDataAny.organiser.id,
+            name: this.formatUserDisplayName(productDataAny.organiser),
+            username: productDataAny.organiser.username ?? null,
+            email: productDataAny.organiser.email ?? null,
+          }
+        : null;
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
@@ -2307,9 +2366,14 @@ export class ProductService {
           throw new Error('Event series was not found for this business unit');
         }
       }
+      const organiserId = payload.organiser_id;
+      if (organiserId != null) {
+        await this.ensureEventOrganiserUser(organiserId, organization_id);
+      }
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
       baseProductData.det_performance_code = payload.det_performance_code ?? null;
+      baseProductData.organiser_id = organiserId ?? null;
       baseProductData.event_default_duration = payload.event_default_duration ?? null;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
@@ -2706,6 +2770,15 @@ export class ProductService {
       if (payload.det_performance_code !== undefined) {
         updateData.det_performance_code = payload.det_performance_code;
       }
+      if (payload.organiser_id !== undefined) {
+        if (payload.organiser_id != null) {
+          await this.ensureEventOrganiserUser(
+            payload.organiser_id,
+            existingProduct.organization_id,
+          );
+        }
+        updateData.organiser_id = payload.organiser_id;
+      }
       if (payload.event_default_duration !== undefined) {
         updateData.event_default_duration = payload.event_default_duration;
       }
@@ -2754,6 +2827,7 @@ export class ProductService {
       updateData.is_grouping = false;
       updateData.event_series_id = null;
       updateData.det_performance_code = null;
+      updateData.organiser_id = null;
       updateData.event_default_duration = null;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
