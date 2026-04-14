@@ -123,7 +123,7 @@ export interface CreateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
-  organiser_id?: number | null;
+  event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
@@ -204,7 +204,7 @@ export interface UpdateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   det_performance_code?: string | null;
-  organiser_id?: number | null;
+  event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
@@ -293,6 +293,11 @@ export interface EventCastAndCrewPayload {
   stage_name?: string | null;
   sort_order?: number;
   is_active?: boolean;
+}
+
+export interface EventOrganiserPayload {
+  id?: number;
+  organiser_id: number;
 }
 
 export interface EventTimelinePayload {

@@ -12,6 +12,7 @@ import {
   EventCastAndCrewPayload,
   EventConfigPayload,
   EventGalleryPayload,
+  EventOrganiserPayload,
   EventTimelinePayload,
   UpdateProductPayload,
 } from './products.types';
@@ -47,13 +48,19 @@ export class ProductService {
     return u.id != null ? `User #${u.id}` : '';
   }
 
-  private async ensureEventOrganiserUser(
-    organiserId: number,
+  private async ensureEventOrganiserUsers(
+    organiserIds: number[],
     organizationId: number,
   ): Promise<void> {
+    const unique = [...new Set(organiserIds)].filter(
+      id => Number.isInteger(id) && id > 0,
+    );
+    if (unique.length === 0) {
+      return;
+    }
     const count = await prisma.users.count({
       where: {
-        id: organiserId,
+        id: { in: unique },
         organization_id: organizationId,
         is_deleted: false,
         is_active: true,
@@ -67,10 +74,92 @@ export class ProductService {
         },
       },
     });
-    if (count === 0) {
+    if (count !== unique.length) {
       throw new Error(
-        'Event organiser must be an active user in your organization whose role name is Organiser',
+        'Every event organiser must be an active user in your organization whose role name is Organiser',
       );
+    }
+  }
+
+  private async syncEventOrganisers(
+    tx: any,
+    productId: number,
+    items: EventOrganiserPayload[] | undefined | null,
+    organizationId: number,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const seen = new Set<number>();
+    const deduped: EventOrganiserPayload[] = [];
+    for (const row of items) {
+      if (!row?.organiser_id || seen.has(row.organiser_id)) {
+        continue;
+      }
+      seen.add(row.organiser_id);
+      deduped.push(row);
+    }
+
+    await this.ensureEventOrganiserUsers(
+      deduped.map(r => r.organiser_id),
+      organizationId,
+    );
+
+    const existingRecords = await tx.event_organiser.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = deduped
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.event_organiser.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.event_organiser.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (const row of deduped) {
+      if (row.id) {
+        const existing = await tx.event_organiser.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event organiser row ${row.id} was not found for this product`);
+        }
+        await tx.event_organiser.update({
+          where: { id: row.id },
+          data: {
+            organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.event_organiser.create({
+          data: {
+            product_id: productId,
+            organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      }
     }
   }
 
@@ -1810,13 +1899,21 @@ export class ProductService {
             slug: true,
           },
         },
-        organiser: {
+        eventOrganisers: {
+          where: { is_deleted: false },
+          orderBy: { id: 'asc' },
           select: {
             id: true,
-            username: true,
-            first_name: true,
-            last_name: true,
-            email: true,
+            organiser_id: true,
+            organiser: {
+              select: {
+                id: true,
+                username: true,
+                first_name: true,
+                last_name: true,
+                email: true,
+              },
+            },
           },
         },
       } as any,
@@ -2026,15 +2123,17 @@ export class ProductService {
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
       product.det_performance_code = productDataAny.det_performance_code ?? null;
-      product.organiser_id = productDataAny.organiser_id ?? null;
-      product.organiser = productDataAny.organiser
-        ? {
-            id: productDataAny.organiser.id,
-            name: this.formatUserDisplayName(productDataAny.organiser),
-            username: productDataAny.organiser.username ?? null,
-            email: productDataAny.organiser.email ?? null,
-          }
-        : null;
+      product.event_organisers = productDataAny.eventOrganisers?.length
+        ? productDataAny.eventOrganisers.map((eo: any) => ({
+            id: eo.id,
+            organiser_id: eo.organiser_id,
+            name: eo.organiser
+              ? this.formatUserDisplayName(eo.organiser)
+              : `User #${eo.organiser_id}`,
+            username: eo.organiser?.username ?? null,
+            email: eo.organiser?.email ?? null,
+          }))
+        : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
@@ -2366,14 +2465,9 @@ export class ProductService {
           throw new Error('Event series was not found for this business unit');
         }
       }
-      const organiserId = payload.organiser_id;
-      if (organiserId != null) {
-        await this.ensureEventOrganiserUser(organiserId, organization_id);
-      }
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
       baseProductData.det_performance_code = payload.det_performance_code ?? null;
-      baseProductData.organiser_id = organiserId ?? null;
       baseProductData.event_default_duration = payload.event_default_duration ?? null;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
@@ -2570,6 +2664,14 @@ export class ProductService {
 
           if (product_type === 'EVENT' && payload.event_cast_and_crew !== undefined) {
             await this.syncEventCastAndCrew(tx, newProduct.id, payload.event_cast_and_crew);
+          }
+          if (product_type === 'EVENT' && payload.event_organisers !== undefined) {
+            await this.syncEventOrganisers(
+              tx,
+              newProduct.id,
+              payload.event_organisers,
+              organization_id,
+            );
           }
           if (product_type === 'EVENT' && payload.event_timeline !== undefined) {
             await this.syncEventTimelines(tx, newProduct.id, payload.event_timeline);
@@ -2770,15 +2872,6 @@ export class ProductService {
       if (payload.det_performance_code !== undefined) {
         updateData.det_performance_code = payload.det_performance_code;
       }
-      if (payload.organiser_id !== undefined) {
-        if (payload.organiser_id != null) {
-          await this.ensureEventOrganiserUser(
-            payload.organiser_id,
-            existingProduct.organization_id,
-          );
-        }
-        updateData.organiser_id = payload.organiser_id;
-      }
       if (payload.event_default_duration !== undefined) {
         updateData.event_default_duration = payload.event_default_duration;
       }
@@ -2827,7 +2920,6 @@ export class ProductService {
       updateData.is_grouping = false;
       updateData.event_series_id = null;
       updateData.det_performance_code = null;
-      updateData.organiser_id = null;
       updateData.event_default_duration = null;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
@@ -3378,6 +3470,10 @@ export class ProductService {
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },
         });
+        await tx.event_organiser.updateMany({
+          where: { product_id: productId, is_deleted: false },
+          data: { is_deleted: true },
+        });
       }
 
       if (targetProductType === 'EVENT' && payload.event_configs !== undefined) {
@@ -3386,6 +3482,14 @@ export class ProductService {
 
       if (targetProductType === 'EVENT' && payload.event_cast_and_crew !== undefined) {
         await this.syncEventCastAndCrew(tx, productId, payload.event_cast_and_crew);
+      }
+      if (targetProductType === 'EVENT' && payload.event_organisers !== undefined) {
+        await this.syncEventOrganisers(
+          tx,
+          productId,
+          payload.event_organisers,
+          existingProduct.organization_id,
+        );
       }
       if (targetProductType === 'EVENT' && payload.event_timeline !== undefined) {
         await this.syncEventTimelines(tx, productId, payload.event_timeline);

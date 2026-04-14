@@ -650,11 +650,19 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Event series ID must be a number',
   }),
   det_performance_code: stringOrNull(255).optional(),
-  organiser_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'Organiser ID must be a number',
-    'number.integer': 'Organiser ID must be an integer',
-    'number.positive': 'Organiser ID must be positive',
-  }),
+  event_organisers: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional(),
+        organiser_id: Joi.number().integer().positive().required(),
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event organisers must be an array',
+    }),
   event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
     'number.base': 'Event default duration must be a number',
     'number.integer': 'Event default duration must be an integer',
@@ -1056,11 +1064,19 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Event series ID must be a number',
   }),
   det_performance_code: stringOrNull(255).optional(),
-  organiser_id: Joi.number().integer().positive().allow(null).optional().messages({
-    'number.base': 'Organiser ID must be a number',
-    'number.integer': 'Organiser ID must be an integer',
-    'number.positive': 'Organiser ID must be positive',
-  }),
+  event_organisers: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional(),
+        organiser_id: Joi.number().integer().positive().required(),
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event organisers must be an array',
+    }),
   event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
     'number.base': 'Event default duration must be a number',
     'number.integer': 'Event default duration must be an integer',

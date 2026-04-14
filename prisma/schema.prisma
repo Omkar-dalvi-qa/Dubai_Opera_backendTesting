@@ -634,7 +634,8 @@ model users {
   courseSessions                    course_session[]
   scheduleTemplates                 schedule_template[]
   privateSessionConfigsAsInstructor private_session_config[]     @relation("PrivateSessionConfigInstructor")
-  eventOrganisers                   product[]                    @relation("EventOrganiser")
+
+  eventOrganisers event_organiser[]
 }
 
 model instructor_skills {
@@ -1725,8 +1726,7 @@ model product {
   organization    organization @relation(fields: [organization_id], references: [id])
 
   // EVENT-specific fields
-  organiser_id                    Int?
-  organiser                       users?        @relation("EventOrganiser", fields: [organiser_id], references: [id])
+
   event_default_duration          Int?
   det_performance_code            String?
   event_series_id                 Int?
@@ -1791,9 +1791,22 @@ model product {
   eventCastAndCrews               event_cast_and_crew[]
   eventTimelines                  event_timeline[]
   eventGalleries                  event_gallery[]
+  eventOrganisers                 event_organiser[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
+}
+
+model event_organiser {
+  id           Int     @id @default(autoincrement())
+  product_id   Int
+  product      product @relation(fields: [product_id], references: [id])
+  organiser_id Int
+  organiser    users   @relation(fields: [organiser_id], references: [id])
+
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
 
 model private_session_config {
