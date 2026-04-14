@@ -8,6 +8,7 @@ import type {
   ExternalCreateEventReservationPayload,
   ExternalScheduleDetail,
   ExternalReservePayload,
+  ExternalLoginOrganiserPayload,
 } from './external.types';
 
 const externalService = new ExternalService();
@@ -490,7 +491,9 @@ export class ExternalController {
       const isUpdate = body.reservation_id != null && body.reservation_id > 0;
       res.success(
         data,
-        isUpdate ? 'Event reservation updated successfully' : 'Event reservation created successfully',
+        isUpdate
+          ? 'Event reservation updated successfully'
+          : 'Event reservation created successfully',
       );
     } catch (error) {
       console.log('createEventReservation error:', error);
@@ -565,7 +568,7 @@ export class ExternalController {
         res.fail('transaction_id must be a valid number');
         return;
       }
-      
+
       const details = await externalService.redeemBooking(
         req,
         transactionIdNum,
@@ -580,13 +583,73 @@ export class ExternalController {
     }
   }
 
-  async createEventTransaction(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async createEventTransaction(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const payload = req.body as ExternalBookPayload;
       const transaction = await externalService.createEventTransaction(req, payload);
       res.success(transaction, 'Event transaction created successfully');
     } catch (error) {
       console.log('createEventTransaction error:', error);
+      next(error);
+    }
+  }
+
+  async loginOrganiser(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as ExternalLoginOrganiserPayload;
+      const organiser = await externalService.loginOrganiser(req, payload);
+      res.success(organiser, 'Organiser logged in successfully');
+    } catch (error) {
+      console.log('loginOrganiser error:', error);
+      next(error);
+    }
+  }
+
+  async getOrganiserEvents(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const events = await externalService.getOrganiserEvents(req);
+      res.success(events, 'Organiser events fetched successfully');
+    } catch (error) {
+      console.log('getOrganiserEvents error:', error);
+      next(error);
+    }
+  }
+
+  async getOrganiserAnalyticsEventById(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { event_id } = req.params as { event_id: string };
+      const { date_from, date_to, limit, page, sort } = req.query as {
+        date_from: string;
+        date_to: string;
+        limit: string;
+        page: string;
+        sort: 'asc' | 'desc';
+      };
+      const eventIdNum = Number(event_id);
+      if (Number.isNaN(eventIdNum)) {
+        res.fail('event_id must be a valid number');
+        return;
+      }
+      const analytics = await externalService.getOrganiserAnalyticsEventById(
+        req,
+        eventIdNum,
+        date_from,
+        date_to,
+        Number(limit),
+        Number(page),
+        sort,
+      );
+      res.success(analytics, 'Organiser analytics event fetched successfully');
+    } catch (error) {
+      console.log('getOrganiserAnalyticsEventById error:', error);
       next(error);
     }
   }

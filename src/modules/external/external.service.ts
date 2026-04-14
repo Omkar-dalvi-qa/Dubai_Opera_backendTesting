@@ -10,6 +10,7 @@ import type {
   ExternalBookPayload,
   ExternalReservePayload,
   ExternalCreateEventTransactionPayload,
+  ExternalLoginOrganiserPayload,
 } from './external.types';
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import type {
@@ -24,6 +25,9 @@ import { ScheduleService } from '@/modules/pos/schedule/schedule.service';
 import { product_status, product_type } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { config } from '@/config/env';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -638,9 +642,9 @@ export class ExternalService {
   /**
    * Active payment modes for external checkout (`payment_mode_id` on POST /external/book).
    */
-  async getPaymentModes(req: ExternalRequest): Promise<
-    { id: number; name: string; code: string | null }[]
-  > {
+  async getPaymentModes(
+    req: ExternalRequest,
+  ): Promise<{ id: number; name: string; code: string | null }[]> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -2614,7 +2618,7 @@ export class ExternalService {
       where: {
         is_deleted: false,
         is_active: true,
-        is_pos_user: true
+        is_pos_user: true,
       },
       select: { id: true },
     });
@@ -2638,5 +2642,128 @@ export class ExternalService {
       createTransactionPayload,
     );
     return transaction;
+  }
+
+  async loginOrganiser(req: ExternalRequest, payload: ExternalLoginOrganiserPayload): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const user = await prisma.users.findFirst({
+      where: {
+        username: payload.username,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        mobile: true,
+        first_name: true,
+        last_name: true,
+        password_hash: true,
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new Error('User was not found');
+    }
+
+    const isPasswordValid = await bcrypt.compare(payload.password, user.password_hash);
+    if (!isPasswordValid) {
+      throw new Error('Invalid password');
+    }
+
+    const roleName = user.role?.name?.trim().toLowerCase() ?? '';
+    if (roleName !== 'organiser') {
+      throw new Error('This account is not authorised for organiser login');
+    }
+
+    const token = jwt.sign({ id: user.id }, config.JWT.SECRET, {
+      expiresIn: config.JWT.EXPIRES_IN + 'd',
+    } as jwt.SignOptions);
+
+    const transformedUser = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      mobile: user.mobile,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      role: user.role,
+    };
+
+    return { token, user: transformedUser };
+  }
+
+  async getOrganiserEvents(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    // const { settings } = req.distributor;
+    // const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    // const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    // if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+    //   throw new Error('No allowed business units or products are configured for this distributor');
+    // }
+
+    const events = await prisma.product.findMany({
+      where: {
+        is_deleted: false,
+        product_type: 'EVENT',
+        status: 'PUBLISHED',
+        // id: { in: allowedProductIds },
+        // business_unit_id: { in: allowedBusinessUnitIds },
+        organization_id: req.organiser.organization_id,
+        eventOrganisers: {
+          some: {
+            organiser_id: req.organiser.id,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        status: true,
+        product_type: true,
+        business_unit_id: true,
+        slug: true,
+        updated_at: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    return events;
+  }
+
+  async getOrganiserAnalyticsEventById(
+    req: ExternalRequest,
+    eventId: number,
+    date_from: string,
+    date_to: string,
+    limit: number = 10,
+    page: number = 1,
+    sort: 'asc' | 'desc' = 'asc',
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
   }
 }

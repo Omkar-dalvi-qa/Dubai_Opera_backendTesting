@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
+import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
 import { getSeatLayoutPublicParamsSchema } from '@/modules/dashboard/seat-layout/seat-layout.validator';
 import {
@@ -32,6 +33,10 @@ import {
   redeemBookingBodySchema,
   eventReservationAddonsParamsSchema,
   externalCreateEventTransactionBodySchema,
+  loginOrganiserBodySchema,
+  getOrganiserEventsBodySchema,
+  organiserAnalyticsEventIdParamsSchema,
+  getOrganiserAnalyticsEventByIdQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -280,6 +285,36 @@ router.post(
 
 
 // Organiser Routes
+router.post(
+  '/organisers/login',
+  validateRequest({
+    body: loginOrganiserBodySchema,
+  }),
+  externalController.loginOrganiser.bind(externalController),
+);
+
+router.get(
+  '/organisers/events',
+  verifyExternalOrganiserToken,
+  validateRequest({
+    body: getOrganiserEventsBodySchema,
+  }),
+  externalController.getOrganiserEvents.bind(externalController),
+);
+
+router.get(
+  '/organisers/analytics/:event_id',
+  verifyExternalOrganiserToken,
+  validateRequest({
+    params: organiserAnalyticsEventIdParamsSchema,
+    query: getOrganiserAnalyticsEventByIdQuerySchema,
+  }),
+  externalController.getOrganiserAnalyticsEventById.bind(externalController),
+);
+
+
+
+
 
 
 export default router;

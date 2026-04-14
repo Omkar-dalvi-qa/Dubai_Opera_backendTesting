@@ -16,6 +16,14 @@ export interface ExternalRequest extends Request {
       api_key: string;
     }[];
   };
+  /** Set by `verifyExternalOrganiserToken` on organiser-only external routes. */
+  organiser?: {
+    id: number;
+    username: string;
+    organization_id: number;
+    first_name: string | null;
+    last_name: string | null;
+  };
 }
 
 /**
