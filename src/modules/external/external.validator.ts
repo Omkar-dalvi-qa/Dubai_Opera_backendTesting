@@ -410,6 +410,17 @@ export const eventSlugParamsSchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
+export const getEventBySlugQuerySchema = Joi.object({
+  language: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'language code must be at most 32 characters',
+    }),
+}).options({ abortEarly: false });
+
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });

@@ -25,6 +25,7 @@ import {
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
   eventSlugParamsSchema,
+  getEventBySlugQuerySchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -262,6 +263,7 @@ router.get(
   '/events/:slug',
   validateRequest({
     params: eventSlugParamsSchema,
+    query: getEventBySlugQuerySchema,
   }),
   externalController.getEventBySlug.bind(externalController),
 );

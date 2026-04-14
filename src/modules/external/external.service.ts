@@ -1547,6 +1547,25 @@ export class ExternalService {
   // Event Routes
   //----------------------------------
 
+  /** Resolves `languages.id` for product translations, or `null` for English / unknown code. */
+  private async resolveTranslationLanguageId(
+    language: string | undefined | null,
+  ): Promise<number | null> {
+    const languageCodeRaw = language != null ? String(language).trim() : '';
+    if (!languageCodeRaw || languageCodeRaw.toLowerCase() === 'en') {
+      return null;
+    }
+    const langRow = await prisma.languages.findFirst({
+      where: {
+        code: { equals: languageCodeRaw, mode: 'insensitive' },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    return langRow?.id ?? null;
+  }
+
   async getEventsForDistributor(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -1562,21 +1581,7 @@ export class ExternalService {
       language?: string;
     };
 
-    const languageCodeRaw = language != null ? String(language).trim() : '';
-    let translationLanguageId: number | null = null;
-    if (languageCodeRaw && languageCodeRaw.toLowerCase() !== 'en') {
-      const langRow = await prisma.languages.findFirst({
-        where: {
-          code: { equals: languageCodeRaw, mode: 'insensitive' },
-          is_deleted: false,
-          is_active: true,
-        },
-        select: { id: true },
-      });
-      if (langRow) {
-        translationLanguageId = langRow.id;
-      }
-    }
+    const translationLanguageId = await this.resolveTranslationLanguageId(language);
 
     const parsedPage = Number(page);
     const parsedLimit = Number(limit);
@@ -1879,11 +1884,119 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
+    const { language } = req.query as { language?: string };
+    const translationLanguageId = await this.resolveTranslationLanguageId(language);
+
     const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
-    const product = await prisma.product.findFirst({
+    const eventBySlugSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_cast_and_crew_description: true,
+      event_dress_code_description: true,
+      event_dress_code_image_url: true,
+      event_timeline_heading: true,
+      event_timeline_subheading: true,
+      event_thumbnail_url: true,
+      event_media_url: true,
+      event_seo_title: true,
+      event_seo_description: true,
+      event_seo_keywords: true,
+      event_seo_image_url: true,
+      event_seo_image_alt_text: true,
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      eventCastAndCrews: {
+        select: {
+          id: true,
+          cast_and_crew_id: true,
+          cast_and_crew: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              image_url: true,
+              type: true,
+            },
+          },
+          stage_name: true,
+          sort_order: true,
+        },
+      },
+      eventTimelines: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          duration: true,
+          sort_order: true,
+        },
+      },
+      eventGalleries: {
+        select: {
+          id: true,
+          image_url: true,
+          sort_order: true,
+        },
+      },
+      event_terms_and_conditions: true,
+      is_grouping: true,
+      category: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      business_unit: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      eventBySlugSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+          event_media_url: true,
+          event_terms_and_conditions: true,
+          event_dress_code_description: true,
+          event_timeline_heading: true,
+          event_timeline_subheading: true,
+          event_cast_and_crew_description: true,
+          event_seo_title: true,
+          event_seo_description: true,
+          event_seo_keywords: true,
+          event_seo_image_url: true,
+          event_seo_image_alt_text: true,
+        },
+      };
+    }
+
+    const product = (await prisma.product.findFirst({
       where: {
         slug,
         is_deleted: false,
@@ -1892,87 +2005,8 @@ export class ExternalService {
         product_type: product_type.EVENT,
         business_unit_id: { in: allowedBusinessUnitIds },
       },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        description: true,
-        short_description: true,
-        status: true,
-        event_cast_and_crew_description: true,
-        event_dress_code_description: true,
-        event_dress_code_image_url: true,
-        event_timeline_heading: true,
-        event_timeline_subheading: true,
-        event_thumbnail_url: true,
-        event_media_url: true,
-        event_seo_title: true,
-        event_seo_description: true,
-        event_seo_keywords: true,
-        event_seo_image_url: true,
-        event_seo_image_alt_text: true,
-        base_price_card: {
-          select: {
-            priceCardClasses: {
-              select: {
-                priceCardTicketTypes: {
-                  select: {
-                    price: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-        eventCastAndCrews: {
-          select: {
-            id: true,
-            cast_and_crew_id: true,
-            cast_and_crew: {
-              select: {
-                id: true,
-                name: true,
-                description: true,
-                image_url: true,
-                type: true,
-              },
-            },
-            stage_name: true,
-            sort_order: true,
-          },
-        },
-        eventTimelines: {
-          select: {
-            id: true,
-            title: true,
-            description: true,
-            duration: true,
-            sort_order: true,
-          },
-        },
-        eventGalleries: {
-          select: {
-            id: true,
-            image_url: true,
-            sort_order: true,
-          },
-        },
-        event_terms_and_conditions: true,
-        is_grouping: true,
-        category: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
+      select: eventBySlugSelect,
+    })) as any;
 
     if (!product) {
       throw new Error('Event not found');
@@ -2056,20 +2090,62 @@ export class ExternalService {
       .filter((n: number) => !Number.isNaN(n));
     const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
+    const tr =
+      translationLanguageId != null ? product.productTranslations?.[0] : null;
+    const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
+      localized != null && String(localized).trim() !== '' ? localized : en ?? null;
+    const pickKeywords = (
+      localized: string[] | null | undefined,
+      en: string[] | null | undefined,
+    ) =>
+      Array.isArray(localized) && localized.length > 0
+        ? localized
+        : Array.isArray(en)
+          ? en
+          : [];
+
+    const name = pickStr(tr?.name, product.name);
+    const description = pickStr(tr?.description, product.description);
+    const short_description = pickStr(tr?.short_description, product.short_description);
+    const thumbnail_url = pickStr(tr?.event_thumbnail_url, product.event_thumbnail_url);
+    const media_url = pickStr(tr?.event_media_url, product.event_media_url);
+    const terms_and_conditions = pickStr(
+      tr?.event_terms_and_conditions,
+      product.event_terms_and_conditions,
+    );
+    const dressDescription = pickStr(
+      tr?.event_dress_code_description,
+      product.event_dress_code_description,
+    );
+    const timelineHeading = pickStr(tr?.event_timeline_heading, product.event_timeline_heading);
+    const timelineSubheading = pickStr(
+      tr?.event_timeline_subheading,
+      product.event_timeline_subheading,
+    );
+    const castSectionDescription = pickStr(
+      tr?.event_cast_and_crew_description,
+      product.event_cast_and_crew_description,
+    );
+    const seoTitle = pickStr(tr?.event_seo_title, product.event_seo_title);
+    const seoDescription = pickStr(tr?.event_seo_description, product.event_seo_description);
+    const seoKeywords = pickKeywords(tr?.event_seo_keywords, product.event_seo_keywords);
+    const seoImageUrl = pickStr(tr?.event_seo_image_url, product.event_seo_image_url);
+    const seoImageAlt = pickStr(tr?.event_seo_image_alt_text, product.event_seo_image_alt_text);
+
     const transformedProduct = {
       id: product.id,
-      name: product.name,
+      name,
       slug: product.slug,
-      description: product.description,
-      short_description: product.short_description,
+      description,
+      short_description,
       status: product.status,
       category: product.category,
-      thumbnail_url: product.event_thumbnail_url,
+      thumbnail_url,
       business_unit: product.business_unit,
       is_grouping: product.is_grouping,
       timeline: {
-        heading: product.event_timeline_heading,
-        late_comer_policy: product.event_timeline_subheading,
+        heading: timelineHeading,
+        late_comer_policy: timelineSubheading,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,
@@ -2081,7 +2157,7 @@ export class ExternalService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       cast_and_crew: {
-        description: product.event_cast_and_crew_description,
+        description: castSectionDescription,
         cast_and_crew_data: product.eventCastAndCrews
           .map((cc: any) => ({
             id: cc.id,
@@ -2094,7 +2170,7 @@ export class ExternalService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
       dress_code: {
-        description: product.event_dress_code_description,
+        description: dressDescription,
         image_url: product.event_dress_code_image_url,
       },
       gallery: {
@@ -2106,15 +2182,15 @@ export class ExternalService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
-      terms_and_conditions: product.event_terms_and_conditions,
+      terms_and_conditions,
       seo: {
-        title: product.event_seo_title,
-        description: product.event_seo_description,
-        keywords: product.event_seo_keywords,
-        image_url: product.event_seo_image_url,
-        image_alt_text: product.event_seo_image_alt_text,
+        title: seoTitle,
+        description: seoDescription,
+        keywords: seoKeywords,
+        image_url: seoImageUrl,
+        image_alt_text: seoImageAlt,
       },
-      media_url: product.event_media_url,
+      media_url,
       schedules: (schedules || [])
         .map((schedule: any) => {
           const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
