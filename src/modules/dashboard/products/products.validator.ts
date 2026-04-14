@@ -342,6 +342,32 @@ const eventGalleryItemSchema = Joi.object({
   is_active: Joi.boolean().optional(),
 }).options({ allowUnknown: false });
 
+const productTranslationItemSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  language_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'language_id must be a number',
+    'any.required': 'language_id is required for each product translation',
+  }),
+  name: Joi.string().max(255).allow('', null).optional(),
+  description: stringOrNull().optional(),
+  short_description: stringOrNull(500).optional(),
+  event_terms_and_conditions: stringOrNull(50000).optional(),
+  event_dress_code_description: stringOrNull(50000).optional(),
+  event_timeline_heading: stringOrNull(500).optional(),
+  event_timeline_subheading: stringOrNull(500).optional(),
+  event_cast_and_crew_description: stringOrNull(50000).optional(),
+  event_thumbnail_url: stringOrNull(2000).optional(),
+  event_media_url: stringOrNull(2000).optional(),
+  event_seo_title: stringOrNull(500).optional(),
+  event_seo_description: stringOrNull(50000).optional(),
+  event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
+    'array.base': 'Translation SEO keywords must be an array',
+    'string.base': 'Each translation SEO keyword must be a string',
+  }),
+  event_seo_image_url: stringOrNull(2000).optional(),
+  event_seo_image_alt_text: stringOrNull(500).optional(),
+}).options({ allowUnknown: false });
+
 // const accessRuleSchema = Joi.object({
 //   rule_type: Joi.string()
 //     .valid('FIXED_DATE', 'DATE_RANGE', 'RELATIVE_DAYS', 'TIME_RANGE', 'USAGE_LIMIT')
@@ -711,6 +737,12 @@ export const createProductBodySchema = Joi.object({
     .optional()
     .allow(null)
     .messages({ 'array.base': 'Event gallery must be an array' }),
+  product_translations: Joi.array()
+    .items(productTranslationItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'product_translations must be an array' }),
   isCopyMode: Joi.boolean().optional(),
 })
   .custom((value, helpers) => {
@@ -1125,6 +1157,12 @@ export const updateProductBodySchema = Joi.object({
     .optional()
     .allow(null)
     .messages({ 'array.base': 'Event gallery must be an array' }),
+  product_translations: Joi.array()
+    .items(productTranslationItemSchema)
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({ 'array.base': 'product_translations must be an array' }),
   isCopyMode: Joi.boolean().optional(),
 })
   .min(1)

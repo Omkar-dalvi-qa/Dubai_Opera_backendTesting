@@ -131,6 +131,7 @@ model languages {
   created_at           DateTime                @default(now())
   updated_at           DateTime                @updatedAt
   languageTranslations language_translations[]
+  productTranslations  product_translation[]
 }
 
 model image_set {
@@ -1792,9 +1793,39 @@ model product {
   eventTimelines                  event_timeline[]
   eventGalleries                  event_gallery[]
   eventOrganisers                 event_organiser[]
+  productTranslations             product_translation[]
 
   // unique sku for each organization
   @@unique([organization_id, sku])
+}
+
+model product_translation {
+  id                Int       @id @default(autoincrement())
+  product_id        Int
+  product           product   @relation(fields: [product_id], references: [id])
+  language_id       Int
+  language          languages @relation(fields: [language_id], references: [id])
+  name              String
+  description       String?
+  short_description String?
+
+  event_terms_and_conditions      String?  @db.Text
+  event_dress_code_description    String?  @db.Text
+  event_timeline_heading          String?
+  event_timeline_subheading       String?
+  event_cast_and_crew_description String?  @db.Text
+  event_thumbnail_url             String?
+  event_media_url                 String?
+  event_seo_title                 String?
+  event_seo_description           String?  @db.Text
+  event_seo_keywords              String[] @default([])
+  event_seo_image_url             String?
+  event_seo_image_alt_text        String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([product_id, language_id])
 }
 
 model event_organiser {

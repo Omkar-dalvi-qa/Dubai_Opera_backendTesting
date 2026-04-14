@@ -4,6 +4,28 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { GetAllLanguagesParams, LanguagePayload, UpdateLanguagePayload } from './language.types';
 
 export class LanguageService {
+  /**
+   * Active non-English languages flagged for translation (product form / product_translation).
+   */
+  async getLanguagesForProductForm() {
+    return prisma.languages.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        is_translated: true,
+        NOT: {
+          code: { equals: 'en', mode: 'insensitive' },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+      orderBy: [{ name: 'asc' }],
+    });
+  }
+
   async getAllLanguages(params: GetAllLanguagesParams) {
     const { page, limit, search, sort, is_all, is_limited, is_active, is_translated } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);

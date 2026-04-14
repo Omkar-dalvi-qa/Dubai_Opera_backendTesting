@@ -14,6 +14,7 @@ import {
   EventGalleryPayload,
   EventOrganiserPayload,
   EventTimelinePayload,
+  ProductTranslationPayload,
   UpdateProductPayload,
 } from './products.types';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -616,6 +617,121 @@ export class ProductService {
         });
       }
     }
+  }
+
+  private async assertEligibleProductTranslationLanguages(tx: any, languageIds: number[]) {
+    if (languageIds.length === 0) {
+      return;
+    }
+    const langs = await tx.languages.findMany({
+      where: {
+        id: { in: languageIds },
+        is_deleted: false,
+        is_active: true,
+        is_translated: true,
+        NOT: {
+          code: { equals: 'en', mode: 'insensitive' },
+        },
+      },
+      select: { id: true },
+    });
+    if (langs.length !== languageIds.length) {
+      throw new Error(
+        'Each product translation must use an active, non-English language that is marked for translation',
+      );
+    }
+  }
+
+  private async syncProductTranslations(
+    tx: any,
+    productId: number,
+    items: ProductTranslationPayload[] | undefined | null,
+    fallbackName: string,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const dedupedMap = new Map<number, ProductTranslationPayload>();
+    for (const row of items) {
+      if (!row || typeof row.language_id !== 'number' || row.language_id <= 0) {
+        continue;
+      }
+      dedupedMap.set(row.language_id, row);
+    }
+    const deduped = Array.from(dedupedMap.values());
+
+    if (deduped.length === 0) {
+      await tx.product_translation.deleteMany({
+        where: { product_id: productId },
+      });
+      return;
+    }
+
+    const langIds = deduped.map(r => r.language_id);
+    await this.assertEligibleProductTranslationLanguages(tx, langIds);
+
+    const safeFallback = (fallbackName || 'Product').trim() || 'Product';
+
+    for (const row of deduped) {
+      const nameRaw = row.name != null ? String(row.name).trim() : '';
+      const name = nameRaw || safeFallback;
+      const kw = Array.isArray(row.event_seo_keywords)
+        ? row.event_seo_keywords.map(k => String(k || '').trim()).filter(Boolean)
+        : [];
+
+      await tx.product_translation.upsert({
+        where: {
+          product_id_language_id: {
+            product_id: productId,
+            language_id: row.language_id,
+          },
+        },
+        create: {
+          product_id: productId,
+          language_id: row.language_id,
+          name,
+          description: row.description ?? null,
+          short_description: row.short_description ?? null,
+          event_terms_and_conditions: row.event_terms_and_conditions ?? null,
+          event_dress_code_description: row.event_dress_code_description ?? null,
+          event_timeline_heading: row.event_timeline_heading ?? null,
+          event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
+          event_thumbnail_url: row.event_thumbnail_url ?? null,
+          event_media_url: row.event_media_url ?? null,
+          event_seo_title: row.event_seo_title ?? null,
+          event_seo_description: row.event_seo_description ?? null,
+          event_seo_keywords: kw,
+          event_seo_image_url: row.event_seo_image_url ?? null,
+          event_seo_image_alt_text: row.event_seo_image_alt_text ?? null,
+        },
+        update: {
+          name,
+          description: row.description ?? null,
+          short_description: row.short_description ?? null,
+          event_terms_and_conditions: row.event_terms_and_conditions ?? null,
+          event_dress_code_description: row.event_dress_code_description ?? null,
+          event_timeline_heading: row.event_timeline_heading ?? null,
+          event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
+          event_thumbnail_url: row.event_thumbnail_url ?? null,
+          event_media_url: row.event_media_url ?? null,
+          event_seo_title: row.event_seo_title ?? null,
+          event_seo_description: row.event_seo_description ?? null,
+          event_seo_keywords: kw,
+          event_seo_image_url: row.event_seo_image_url ?? null,
+          event_seo_image_alt_text: row.event_seo_image_alt_text ?? null,
+        },
+      });
+    }
+
+    await tx.product_translation.deleteMany({
+      where: {
+        product_id: productId,
+        language_id: { notIn: langIds },
+      },
+    });
   }
 
   private async syncSchedulesFromCourseSessions(
@@ -1916,6 +2032,17 @@ export class ProductService {
             },
           },
         },
+        productTranslations: {
+          include: {
+            language: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        },
       } as any,
     });
 
@@ -1993,6 +2120,27 @@ export class ProductService {
         })) || [],
       product_time_slots:
         productDataAny.productTimeSlots?.map((ts: any) => ts.time_slot_range_id) || [],
+      product_translations: (productDataAny.productTranslations || []).map((t: any) => ({
+        id: t.id,
+        language_id: t.language_id,
+        language_code: t.language?.code ?? undefined,
+        language_name: t.language?.name ?? undefined,
+        name: t.name,
+        description: t.description ?? null,
+        short_description: t.short_description ?? null,
+        event_terms_and_conditions: t.event_terms_and_conditions ?? null,
+        event_dress_code_description: t.event_dress_code_description ?? null,
+        event_timeline_heading: t.event_timeline_heading ?? null,
+        event_timeline_subheading: t.event_timeline_subheading ?? null,
+        event_cast_and_crew_description: t.event_cast_and_crew_description ?? null,
+        event_thumbnail_url: t.event_thumbnail_url ?? null,
+        event_media_url: t.event_media_url ?? null,
+        event_seo_title: t.event_seo_title ?? null,
+        event_seo_description: t.event_seo_description ?? null,
+        event_seo_keywords: t.event_seo_keywords ?? [],
+        event_seo_image_url: t.event_seo_image_url ?? null,
+        event_seo_image_alt_text: t.event_seo_image_alt_text ?? null,
+      })),
     };
 
     // Add COURSE-specific fields if product_type is COURSE
@@ -2678,6 +2826,15 @@ export class ProductService {
           }
           if (product_type === 'EVENT' && payload.event_gallery !== undefined) {
             await this.syncEventGalleries(tx, newProduct.id, payload.event_gallery);
+          }
+
+          if (payload.product_translations !== undefined) {
+            await this.syncProductTranslations(
+              tx,
+              newProduct.id,
+              payload.product_translations,
+              name || '',
+            );
           }
 
           // Sync schedules from course sessions (only for COURSE products)
@@ -3496,6 +3653,15 @@ export class ProductService {
       }
       if (targetProductType === 'EVENT' && payload.event_gallery !== undefined) {
         await this.syncEventGalleries(tx, productId, payload.event_gallery);
+      }
+
+      if (payload.product_translations !== undefined) {
+        await this.syncProductTranslations(
+          tx,
+          productId,
+          payload.product_translations,
+          (payload.name ?? existingProduct.name) || '',
+        );
       }
 
       // Sync schedules from course sessions (only for COURSE products)

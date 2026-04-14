@@ -11,6 +11,20 @@ import { parseBoolean } from '@/utils/commonFunctions';
 const languageService = new LanguageService();
 
 export class LanguageController {
+  async getLanguagesForProductForm(
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const languages = await languageService.getLanguagesForProductForm();
+      res.success(languages, 'Languages fetched successfully');
+    } catch (error) {
+      console.log('getLanguagesForProductForm error:', error);
+      next(error);
+    }
+  }
+
   async getAllLanguages(
     req: Request,
     res: Response,
