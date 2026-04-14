@@ -1551,7 +1551,7 @@ export class ExternalService {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const { page, limit, category_ids, screen_id, season, date, tags } = req.query as {
+    const { page, limit, category_ids, screen_id, season, date, tags, language } = req.query as {
       page: string;
       limit: string;
       category_ids: string;
@@ -1559,7 +1559,24 @@ export class ExternalService {
       season: string;
       date: string;
       tags: string;
+      language?: string;
     };
+
+    const languageCodeRaw = language != null ? String(language).trim() : '';
+    let translationLanguageId: number | null = null;
+    if (languageCodeRaw && languageCodeRaw.toLowerCase() !== 'en') {
+      const langRow = await prisma.languages.findFirst({
+        where: {
+          code: { equals: languageCodeRaw, mode: 'insensitive' },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (langRow) {
+        translationLanguageId = langRow.id;
+      }
+    }
 
     const parsedPage = Number(page);
     const parsedLimit = Number(limit);
@@ -1701,18 +1718,15 @@ export class ExternalService {
       productWhere.category_id = { in: categoryIds };
     }
 
-    const [rows, total] = await Promise.all([
-      prisma.product.findMany({
-        where: productWhere,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          description: true,
-          short_description: true,
-          status: true,
-          event_thumbnail_url: true,
-          eventConfigs: {
+    const productSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      eventConfigs: {
             where: eventConfigWhere,
             select: {
               id: true,
@@ -1754,7 +1768,25 @@ export class ExternalService {
               name: true,
             },
           },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
         },
+      };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: productSelect,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip,
         take: limitNum,
@@ -1796,15 +1828,36 @@ export class ExternalService {
         .filter((n: number) => !Number.isNaN(n));
       const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== ''
+          ? tr.description
+          : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
       return {
         id: row.id,
-        name: row.name,
+        name,
         slug: row.slug,
-        description: row.description,
-        short_description: row.short_description,
+        description,
+        short_description,
         status: row.status,
         category: row.category,
-        thumbnail_url: row.event_thumbnail_url,
+        thumbnail_url,
         start_date: startDate,
         end_date: endDate,
         screens: screens,
