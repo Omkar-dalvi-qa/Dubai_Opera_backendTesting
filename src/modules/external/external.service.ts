@@ -3201,4 +3201,153 @@ export class ExternalService {
       data,
     };
   }
+
+  async getOrganiserEventDetailById(
+    req: ExternalRequest,
+    eventId: number,
+    date_from?: string | null,
+    date_to?: string | null,
+    
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+    const organiserId = req.organiser.id;
+    
+
+    const event = await prisma.product.findFirst({
+      where: {
+        id: eventId,
+        is_deleted: false,
+        product_type: 'EVENT',
+        status: 'PUBLISHED',
+        organization_id: req.organiser.organization_id,
+        eventOrganisers: {
+          some: {
+            organiser_id: organiserId,
+            is_deleted: false,
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        slug: true,
+        business_unit_id: true,
+      },
+    });
+
+    if (!event) {
+      throw new Error('Event was not found for this organiser');
+    }
+
+    const fromRaw = date_from?.trim() ? String(date_from).trim() : '';
+    const toRaw = date_to?.trim() ? String(date_to).trim() : '';
+    if (fromRaw && !parseOrganiserAnalyticsDdMmYyyyStart(fromRaw)) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (toRaw && !parseOrganiserAnalyticsDdMmYyyyEnd(toRaw)) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    const from = fromRaw ? parseOrganiserAnalyticsDdMmYyyyStart(fromRaw) : null;
+    const to = toRaw ? parseOrganiserAnalyticsDdMmYyyyEnd(toRaw) : null;
+    if (from && to && from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    const paymentDateFilter: { not: null; gte?: Date; lte?: Date } = { not: null };
+    if (from) paymentDateFilter.gte = from;
+    if (to) paymentDateFilter.lte = to;
+
+    const recordWhere: Prisma.booking_recordWhereInput = {
+      is_deleted: false,
+      booking_status: 'CONVERTED',
+      product_id: eventId,
+      organization_id: req.organiser.organization_id,
+      payment_date: paymentDateFilter,
+      
+    };
+
+    const [total, records] = await Promise.all([
+      prisma.booking_record.count({ where: recordWhere }),
+      prisma.booking_record.findMany({
+        where: recordWhere,
+        select: {
+          payment_date: true,
+          ticket_class_name: true,
+          zone_name: true,
+          quantity: true,
+          total_price: true,
+        },
+      }),
+    ]);
+
+    type ZoneClassAgg = {
+      zone_name: string;
+      class_name: string;
+      total_tickets_sold: number;
+      total_value: number;
+    };
+
+    const aggByKey = new Map<string, ZoneClassAgg>();
+
+    for (const record of records) {
+      if (!record.payment_date) continue;
+
+      const zoneName = record.zone_name?.trim() ? record.zone_name.trim() : '—';
+      const className = record.ticket_class_name?.trim() ? record.ticket_class_name.trim() : '—';
+      const key = `${zoneName}\0${className}`;
+
+      const qtyRaw = Number(record.quantity);
+      const lineTickets =
+        Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
+      const lineValue = Number(record.total_price ?? 0);
+
+      const existing = aggByKey.get(key);
+      if (existing) {
+        existing.total_tickets_sold += lineTickets;
+        existing.total_value += lineValue;
+      } else {
+        aggByKey.set(key, {
+          zone_name: zoneName,
+          class_name: className,
+          total_tickets_sold: lineTickets,
+          total_value: lineValue,
+        });
+      }
+    }
+
+    const data = Array.from(aggByKey.values())
+      .map(row => ({
+        zone_name: row.zone_name,
+        class_name: row.class_name,
+        total_tickets_sold: row.total_tickets_sold,
+        price_per_ticket:
+          row.total_tickets_sold > 0 ? row.total_value / row.total_tickets_sold : 0,
+        total_value: row.total_value,
+      }))
+      .sort((a, b) => {
+        const z = a.zone_name.localeCompare(b.zone_name);
+        if (z !== 0) return z;
+        return a.class_name.localeCompare(b.class_name);
+      });
+
+    return {
+      event: {
+        id: event.id,
+        name: event.name,
+        sku: event.sku,
+        slug: event.slug,
+        business_unit_id: event.business_unit_id,
+      },
+      date_from,
+      date_to,
+      total,
+      data,
+    };
+  }
 }

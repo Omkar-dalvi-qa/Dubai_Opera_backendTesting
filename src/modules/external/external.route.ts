@@ -38,6 +38,8 @@ import {
   organiserAnalyticsEventIdParamsSchema,
   getOrganiserAnalyticsEventByIdQuerySchema,
   getOrganiserEventsQuerySchema,
+  getOrganiserEventDetailByIdQuerySchema,
+  organiserEventDetailIdParamsSchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -312,6 +314,16 @@ router.get(
     query: getOrganiserAnalyticsEventByIdQuerySchema,
   }),
   externalController.getOrganiserAnalyticsEventById.bind(externalController),
+);
+
+router.get(
+  '/organisers/event-detail/:event_id',
+  verifyExternalOrganiserToken,
+  validateRequest({
+    params: organiserEventDetailIdParamsSchema,
+    query: getOrganiserEventDetailByIdQuerySchema,
+  }),
+  externalController.getOrganiserEventDetailById.bind(externalController),
 );
 
 

@@ -700,3 +700,33 @@ export const getOrganiserAnalyticsEventByIdQuerySchema = Joi.object({
       'string.max': 'search must be at most 255 characters',
     }),
 }).options({ abortEarly: false });
+
+export const organiserEventDetailIdParamsSchema = Joi.object({
+  event_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'Event ID is required',
+    'number.base': 'Event ID must be a number',
+    'number.integer': 'Event ID must be an integer',
+    'number.positive': 'Event ID must be a positive number',
+  }),
+}).options({ abortEarly: false });
+
+
+export const getOrganiserEventDetailByIdQuerySchema = Joi.object({
+  date_from: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date from must be in DD-MM-YYYY format when provided',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date to must be in DD-MM-YYYY format when provided',
+    }),
+  
+}).options({ abortEarly: false });

@@ -675,4 +675,36 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getOrganiserEventDetailById(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { event_id } = req.params as { event_id: string };
+      const { date_from, date_to } = req.query as {
+        date_from?: string;
+        date_to?: string;
+        
+      };
+      const eventIdNum = Number(event_id);
+      if (Number.isNaN(eventIdNum)) {
+        res.fail('event_id must be a valid number');
+        return;
+      }
+      
+      const eventDetail = await externalService.getOrganiserEventDetailById(
+        req,
+        eventIdNum,
+        date_from,
+        date_to,
+        
+      );
+      res.success(eventDetail, 'Organiser event detail fetched successfully');
+    } catch (error) {
+      console.log('getOrganiserEventDetailById error:', error);
+      next(error);
+    }
+  }
 }
