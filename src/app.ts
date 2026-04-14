@@ -5,7 +5,6 @@ import { securityMiddleware, corsMiddleware, sanitizationMiddleware } from './mi
 import { errorHandler } from '@/middleware/errorHandler';
 import { notFoundHandler } from '@/middleware/notFoundHandler';
 import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
-import { apiRateLimiter } from '@/middleware/security';
 // import { healthRoutes } from '@/modules/common/routes/health';
 
 import routes from './routes/index';
@@ -24,7 +23,6 @@ app.set('trust proxy', 1);
 // Security middleware (order matters)
 app.use(securityMiddleware);
 app.use(corsMiddleware);
-app.use(apiRateLimiter);
 
 // Compression middleware
 app.use(compression() as any);

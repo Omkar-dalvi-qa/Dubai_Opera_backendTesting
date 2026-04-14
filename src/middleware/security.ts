@@ -57,36 +57,42 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
   })(req, _res, next);
 }
 
-/**
- * Create rate limiter instance once at initialization
- */
-export const apiRateLimiter = rateLimit({
-  windowMs: config.RATE_LIMIT.WINDOW_MS,
-  max: config.RATE_LIMIT.MAX_REQUESTS,
-  message: {
-    success: false,
-    message: 'Too many requests from this IP, please try again later.',
-    retryAfter: Math.ceil(config.RATE_LIMIT.WINDOW_MS / 1000),
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: (req, res) => {
-    logger.warn(
-      {
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
-        path: req.path,
-      },
-      'Rate limit exceeded',
-    );
+const RATE_LIMIT_WINDOW_MS = 60_000;
 
-    res.status(429).json({
+/**
+ * Per-minute rate limiter (separate instance per route = independent bucket per IP per mount).
+ */
+export function createPerMinuteRateLimiter(maxRequests: number) {
+  return rateLimit({
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    max: maxRequests,
+    message: {
       success: false,
       message: 'Too many requests from this IP, please try again later.',
-      retryAfter: Math.ceil(config.RATE_LIMIT.WINDOW_MS / 1000),
-    });
-  },
-});
+      retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      logger.warn(
+        {
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          path: req.path,
+          max: maxRequests,
+          windowMs: RATE_LIMIT_WINDOW_MS,
+        },
+        'Rate limit exceeded',
+      );
+
+      res.status(429).json({
+        success: false,
+        message: 'Too many requests from this IP, please try again later.',
+        retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
+      });
+    },
+  });
+}
 
 /**
  * Input sanitization middleware
