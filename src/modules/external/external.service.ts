@@ -3415,7 +3415,7 @@ export class ExternalService {
       });
 
     const sales_by_date = Array.from(salesByUtcDay.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => b.localeCompare(a))
       .map(([dayKey, dayMap]) => ({
         date: utcCalendarDateKeyToDdMmYyyy(dayKey),
         by_zone_class: Array.from(dayMap.values())
