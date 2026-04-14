@@ -3,70 +3,53 @@ import fs from 'fs';
 import path from 'path';
 import { config } from './env';
 
+const MONTH_NAMES = [
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+] as const;
+
 /**
- * Generate dynamic log directory and file path
- * e.g. logs/jan2025/2025-11-10.log
+ * Month folder under logs/, e.g. logs/apr2026/
  */
-function getLogFilePath(): string {
+function getMonthLogDir(): string {
   const baseDir = path.join(process.cwd(), 'logs');
-
-  // Create month folder (e.g., jan2025)
   const now = new Date();
-  const monthNames = [
-    'jan',
-    'feb',
-    'mar',
-    'apr',
-    'may',
-    'jun',
-    'jul',
-    'aug',
-    'sep',
-    'oct',
-    'nov',
-    'dec',
-  ];
-  const monthFolder = `${monthNames[now.getMonth()]}${now.getFullYear()}`;
+  const monthName = MONTH_NAMES[now.getMonth()] ?? 'jan';
+  const monthFolder = `${monthName}${now.getFullYear()}`;
   const monthDir = path.join(baseDir, monthFolder);
-
-  // Ensure directories exist
   if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir);
   if (!fs.existsSync(monthDir)) fs.mkdirSync(monthDir);
-
-  // Daily log file (e.g., 2025-11-10.log)
-  const date = now.toISOString().split('T')[0];
-  return path.join(monthDir, `${date}.log`);
+  return monthDir;
 }
 
-/**
- * Create logger with dynamic daily log rotation inside month folder
- */
-const logger = pino({
+function getISODate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getAppLogPath(): string {
+  return path.join(getMonthLogDir(), `app-${getISODate()}.log`);
+}
+
+function getErrorLogPath(): string {
+  return path.join(getMonthLogDir(), `error-${getISODate()}.log`);
+}
+
+function getAccessLogPath(): string {
+  return path.join(getMonthLogDir(), `access-${getISODate()}.log`);
+}
+
+const sharedLoggerOptions: pino.LoggerOptions = {
   level: config.LOG.LEVEL,
-  transport:
-    config.LOG.PRETTY && config.IS_DEVELOPMENT
-      ? {
-          target: 'pino-pretty',
-          options: {
-            // destination: getLogFilePath(),
-            // mkdir: true,
-            // append: true,
-            colorize: true,
-            translateTime: 'SYS:standard',
-            ignore: 'pid,hostname',
-            singleLine: false,
-          },
-        }
-      : config.IS_PRODUCTION
-        ? {
-            target: 'pino/file',
-            options: {
-              destination: getLogFilePath(),
-              mkdir: true,
-              append: true,
-            },
-          }
-        : undefined,
   formatters: {
     level: label => ({ level: label }),
   },
@@ -93,7 +76,68 @@ const logger = pino({
       stack: err.stack,
     }),
   },
-} as pino.LoggerOptions);
+};
+
+const prettyTransport = {
+  target: 'pino-pretty',
+  options: {
+    colorize: true,
+    translateTime: 'SYS:standard',
+    ignore: 'pid,hostname',
+    singleLine: false,
+  },
+} as const;
+
+/**
+ * Application logger.
+ * Production: JSON lines to logs/{monYYYY}/app-{date}.log; errors also go to error-{date}.log in the same folder.
+ * Development: pretty console when LOG_PRETTY is true.
+ */
+const logger = config.IS_PRODUCTION
+  ? pino(
+      sharedLoggerOptions,
+      pino.multistream([
+        { level: 'info', stream: pino.destination({ dest: getAppLogPath(), append: true, sync: false }) },
+        { level: 'error', stream: pino.destination({ dest: getErrorLogPath(), append: true, sync: false }) },
+      ]),
+    )
+  : pino({
+      ...sharedLoggerOptions,
+      transport:
+        config.LOG.PRETTY && config.IS_DEVELOPMENT
+          ? prettyTransport
+          : undefined,
+    });
+
+/**
+ * HTTP access only — logs/{monYYYY}/access-{date}.log in production; pretty console in development.
+ */
+const accessLogger = config.IS_PRODUCTION
+  ? pino(
+      {
+        level: 'info',
+        formatters: { level: label => ({ level: label }) },
+        timestamp: pino.stdTimeFunctions.isoTime,
+      },
+      pino.destination({ dest: getAccessLogPath(), append: true, sync: false }),
+    )
+  : config.IS_DEVELOPMENT && config.LOG.PRETTY
+    ? pino({
+        level: 'info',
+        formatters: { level: label => ({ level: label }) },
+        timestamp: pino.stdTimeFunctions.isoTime,
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:standard',
+            ignore: 'pid,hostname',
+            singleLine: true,
+            messageFormat: '[access] {method} {path} {statusCode} {durationMs}ms — {msg}',
+          },
+        },
+      })
+    : pino({ level: 'silent' });
 
 /**
  * Security-aware logger that masks sensitive data
@@ -135,4 +179,4 @@ function maskSensitiveData(obj: Record<string, unknown>): Record<string, unknown
   return masked;
 }
 
-export { logger };
+export { logger, accessLogger };

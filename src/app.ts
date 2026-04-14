@@ -2,6 +2,7 @@ import express from 'express';
 import compression from 'compression';
 import path from 'path';
 import { securityMiddleware, corsMiddleware, sanitizationMiddleware } from './middleware/security';
+import { accessLogMiddleware } from '@/middleware/accessLog';
 import { errorHandler } from '@/middleware/errorHandler';
 import { notFoundHandler } from '@/middleware/notFoundHandler';
 import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
@@ -23,6 +24,7 @@ app.set('trust proxy', 1);
 // Security middleware (order matters)
 app.use(securityMiddleware);
 app.use(corsMiddleware);
+app.use(accessLogMiddleware);
 
 // Compression middleware
 app.use(compression() as any);
