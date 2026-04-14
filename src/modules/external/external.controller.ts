@@ -627,8 +627,8 @@ export class ExternalController {
     try {
       const { event_id } = req.params as { event_id: string };
       const { date_from, date_to, limit, page, sort } = req.query as {
-        date_from: string;
-        date_to: string;
+        date_from?: string;
+        date_to?: string;
         limit: string;
         page: string;
         sort: 'asc' | 'desc';

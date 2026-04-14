@@ -615,14 +615,22 @@ export const organiserAnalyticsEventIdParamsSchema = Joi.object({
 
 
 export const getOrganiserAnalyticsEventByIdQuerySchema = Joi.object({
-  date_from: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required().messages({
-    'any.required': 'Date from is required',
-    'string.pattern.base': 'Date from must be in YYYY-MM-DD format',
-  }),
-  date_to: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required().messages({
-    'any.required': 'Date to is required',
-    'string.pattern.base': 'Date to must be in YYYY-MM-DD format',
-  }),
+  date_from: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date from must be in DD-MM-YYYY format when provided',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .empty('')
+    .optional()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'string.pattern.base': 'Date to must be in DD-MM-YYYY format when provided',
+    }),
   limit: Joi.number().integer().min(1).max(100).optional().messages({
     'number.base': 'Limit must be a number',
     'number.integer': 'Limit must be an integer',

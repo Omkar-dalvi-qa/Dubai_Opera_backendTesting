@@ -45,6 +45,36 @@ const formatOrganiserBookingDateTime = (value: Date | null | undefined): string 
   return `${day}-${month}-${year} ${hour}:${minute}`;
 };
 
+/** Parses DD-MM-YYYY to UTC start of day; returns null if input is empty/undefined. */
+const parseOrganiserAnalyticsDdMmYyyyStart = (input: string | undefined | null): Date | null => {
+  const s = typeof input === 'string' ? input.trim() : '';
+  if (!s) return null;
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return null;
+  const d = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return d;
+};
+
+/** Parses DD-MM-YYYY to UTC end of day; returns null if input is empty/undefined. */
+const parseOrganiserAnalyticsDdMmYyyyEnd = (input: string | undefined | null): Date | null => {
+  const start = parseOrganiserAnalyticsDdMmYyyyStart(input);
+  if (!start) return null;
+  return new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), 23, 59, 59, 999),
+  );
+};
+
 // const REDEEMTION_TIME = 60;
 
 export class ExternalService {
@@ -2764,8 +2794,8 @@ export class ExternalService {
   async getOrganiserAnalyticsEventById(
     req: ExternalRequest,
     eventId: number,
-    date_from: string,
-    date_to: string,
+    date_from?: string | null,
+    date_to?: string | null,
     limit: number = 10,
     page: number = 1,
     sort: 'asc' | 'desc' = 'asc',
@@ -2806,14 +2836,17 @@ export class ExternalService {
       throw new Error('Event was not found for this organiser');
     }
 
-    
-    
-    const from = new Date(`${date_from}T00:00:00.000Z`);
-    const to = new Date(`${date_to}T23:59:59.999Z`);
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
-      throw new Error('Invalid date range');
+    const fromRaw = date_from?.trim() ? String(date_from).trim() : '';
+    const toRaw = date_to?.trim() ? String(date_to).trim() : '';
+    if (fromRaw && !parseOrganiserAnalyticsDdMmYyyyStart(fromRaw)) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
     }
-    if (from > to) {
+    if (toRaw && !parseOrganiserAnalyticsDdMmYyyyEnd(toRaw)) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    const from = fromRaw ? parseOrganiserAnalyticsDdMmYyyyStart(fromRaw) : null;
+    const to = toRaw ? parseOrganiserAnalyticsDdMmYyyyEnd(toRaw) : null;
+    if (from && to && from > to) {
       throw new Error('date_from must be on or before date_to');
     }
 
@@ -2821,16 +2854,16 @@ export class ExternalService {
     const safePage = Math.max(1, Number.isFinite(page) && page > 0 ? page : 1);
     const sortOrder: 'asc' | 'desc' = sort === 'desc' ? 'desc' : 'asc';
 
+    const paymentDateFilter: { not: null; gte?: Date; lte?: Date } = { not: null };
+    if (from) paymentDateFilter.gte = from;
+    if (to) paymentDateFilter.lte = to;
+
     const recordWhere = {
       is_deleted: false,
       booking_status: 'CONVERTED' as const,
       product_id: eventId,
       organization_id: req.organiser.organization_id,
-      payment_date: {
-        not: null,
-        gte: from,
-        lte: to,
-      },
+      payment_date: paymentDateFilter,
     };
 
     const orderBy = { payment_date: sortOrder } as const;
