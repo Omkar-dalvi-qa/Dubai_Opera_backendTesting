@@ -3238,6 +3238,12 @@ export class ExternalService {
         sku: true,
         slug: true,
         business_unit_id: true,
+        eventConfigs: {
+          where: { is_deleted: false },
+          select: {
+            capacity: true,
+          },
+        },
       },
     });
 
@@ -3281,10 +3287,18 @@ export class ExternalService {
           ticket_class_name: true,
           zone_name: true,
           quantity: true,
+          unit_price: true,
+          discount_amount: true,
           total_price: true,
         },
       }),
     ]);
+
+    const maxVenueCapacity = event.eventConfigs.reduce((max, cfg) => {
+      const c = cfg.capacity;
+      if (c == null) return max;
+      return Math.max(max, c);
+    }, 0);
 
     type ZoneClassAgg = {
       zone_name: string;
@@ -3294,17 +3308,29 @@ export class ExternalService {
     };
 
     const aggByKey = new Map<string, ZoneClassAgg>();
+    let complimentaryTickets = 0;
+    let promotionalTickets = 0;
 
     for (const record of records) {
       if (!record.payment_date) continue;
+
+      const qtyRaw = Number(record.quantity);
+      const lineTickets =
+        Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
+      const unitPrice = Number(record.unit_price);
+      const discountAmount = Number(record.discount_amount);
+
+      if (unitPrice === 0) {
+        complimentaryTickets += lineTickets;
+      }
+      if (discountAmount > 0) {
+        promotionalTickets += lineTickets;
+      }
 
       const zoneName = record.zone_name?.trim() ? record.zone_name.trim() : '—';
       const className = record.ticket_class_name?.trim() ? record.ticket_class_name.trim() : '—';
       const key = `${zoneName}\0${className}`;
 
-      const qtyRaw = Number(record.quantity);
-      const lineTickets =
-        Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
       const lineValue = Number(record.total_price ?? 0);
 
       const existing = aggByKey.get(key);
@@ -3344,6 +3370,9 @@ export class ExternalService {
         slug: event.slug,
         business_unit_id: event.business_unit_id,
       },
+      max_venue_capacity: maxVenueCapacity,
+      complimentary_tickets: complimentaryTickets,
+      promotional_tickets: promotionalTickets,
       date_from,
       date_to,
       total,
