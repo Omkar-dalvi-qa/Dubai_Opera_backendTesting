@@ -34,7 +34,6 @@ import {
   eventReservationAddonsParamsSchema,
   externalCreateEventTransactionBodySchema,
   loginOrganiserBodySchema,
-  getOrganiserEventsBodySchema,
   organiserAnalyticsEventIdParamsSchema,
   getOrganiserAnalyticsEventByIdQuerySchema,
 } from './external.validator';
