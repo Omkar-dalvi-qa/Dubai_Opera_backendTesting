@@ -18,6 +18,9 @@ interface EnvVars {
   LOG_PRETTY: boolean;
   BCRYPT_ROUNDS: number;
   CACHE_TTL: number;
+  REDIS_URL: string;
+  REDIS_PASSWORD: string;
+  REDIS_DB: number;
   SMTP_HOST: string;
   SMTP_PORT: number;
   SMTP_SECURE: boolean;
@@ -42,14 +45,17 @@ const envSchema = Joi.object<EnvVars>({
   LOG_PRETTY: Joi.boolean().truthy('true').falsy('false').default(true),
   BCRYPT_ROUNDS: Joi.number().integer().min(10).max(15).default(12),
   CACHE_TTL: Joi.number().integer().min(0).default(0),
-  SMTP_HOST: Joi.string().min(1).required(),
+  REDIS_URL: Joi.string().allow('').default(''),
+  REDIS_PASSWORD: Joi.string().allow('').default(''),
+  REDIS_DB: Joi.number().integer().min(0).default(0),
+  SMTP_HOST: Joi.string().min(1).optional(),
   SMTP_PORT: Joi.number().integer().min(1).max(65535).default(587),
   SMTP_SECURE: Joi.boolean().truthy('true').falsy('false').default(false),
-  SMTP_USER: Joi.string().min(1).required(),
-  SMTP_PASS: Joi.string().min(1).required(),
-  SMTP_FROM_EMAIL: Joi.string().email().required(),
+  SMTP_USER: Joi.string().min(1).optional(),
+  SMTP_PASS: Joi.string().min(1).optional(),
+  SMTP_FROM_EMAIL: Joi.string().email().optional(),
   SMTP_FROM_NAME: Joi.string().min(1).default('Nuvio Events'),
-  FRONTEND_URL: Joi.string().uri().required(),
+  FRONTEND_URL: Joi.string().uri().optional(),
 })
   .prefs({ abortEarly: false, convert: true })
   .unknown(true);
@@ -102,6 +108,12 @@ export const config = {
 
   // Cache
   CACHE_TTL: env.CACHE_TTL,
+  REDIS: {
+    URL: env.REDIS_URL,
+    PASSWORD: env.REDIS_PASSWORD,
+    DB: env.REDIS_DB,
+    ENABLED: Boolean(env.REDIS_URL),
+  },
 
   // SMTP
   SMTP: {

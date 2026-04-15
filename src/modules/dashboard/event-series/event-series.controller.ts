@@ -4,8 +4,17 @@ import { EventSeriesService } from './event-series.service';
 import { CreateEventSeriesPayload, UpdateEventSeriesPayload } from './event-series.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const eventSeriesService = new EventSeriesService();
+const EVENT_SERIES_LIST_CACHE_PREFIX = 'event-series:list:';
+const EVENT_SERIES_DETAILS_CACHE_PREFIX = 'event-series:detail:';
 
 export class EventSeriesController {
   async getAllEventSeries(
@@ -25,8 +34,7 @@ export class EventSeriesController {
         is_active,
       } = req.query;
 
-      const { eventSeries, total } = await eventSeriesService.getAllEventSeries(
-        {
+      const queryPayload = {
           page: Number(page),
           limit: Number(limit),
           search: String(search),
@@ -35,18 +43,21 @@ export class EventSeriesController {
           is_limited: Boolean(is_limited),
           is_active: parseBoolean(is_active),
           business_unit_id: business_unit_id ? Number(business_unit_id) : null,
-        },
-        req.user,
+      };
+      const { data: result } = await getOrSetListCache<{ eventSeries: any; total: number }>(
+        EVENT_SERIES_LIST_CACHE_PREFIX,
+        { ...queryPayload, user_id: req.user?.id },
+        () => eventSeriesService.getAllEventSeries(queryPayload, req.user),
       );
 
       if (is_all) {
-        res.success(eventSeries.data, 'Event series fetched successfully');
+        res.success(result.eventSeries.data, 'Event series fetched successfully');
       } else {
         res.paginated(
-          eventSeries,
+          result.eventSeries,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Event series fetched successfully',
         );
       }
@@ -62,7 +73,11 @@ export class EventSeriesController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const row = await eventSeriesService.getEventSeriesById(Number(id), req.user);
+      const { data: row } = await getOrSetDetailCache<Record<string, unknown>>(
+        EVENT_SERIES_DETAILS_CACHE_PREFIX,
+        { id, user_id: req.user?.id },
+        () => eventSeriesService.getEventSeriesById(Number(id), req.user),
+      );
       res.success(row, 'Event series found successfully');
     } catch (error) {
       next(error);
@@ -77,6 +92,12 @@ export class EventSeriesController {
     try {
       const payload: CreateEventSeriesPayload = req.body;
       const row = await eventSeriesService.createEventSeries(payload, req.user);
+      await setDetailAndInvalidateList(
+        EVENT_SERIES_DETAILS_CACHE_PREFIX,
+        EVENT_SERIES_LIST_CACHE_PREFIX,
+        { id: row.id, user_id: req.user?.id },
+        row,
+      );
       res.created(row, 'Event series created successfully');
     } catch (error) {
       next(error);
@@ -92,6 +113,12 @@ export class EventSeriesController {
       const { id } = req.params;
       const payload: UpdateEventSeriesPayload = req.body;
       const row = await eventSeriesService.updateEventSeries(Number(id), payload, req.user);
+      await setDetailAndInvalidateList(
+        EVENT_SERIES_DETAILS_CACHE_PREFIX,
+        EVENT_SERIES_LIST_CACHE_PREFIX,
+        { id, user_id: req.user?.id },
+        row,
+      );
       res.success(row, 'Event series updated successfully');
     } catch (error) {
       next(error);
@@ -106,6 +133,11 @@ export class EventSeriesController {
     try {
       const { id } = req.params;
       const result = await eventSeriesService.deleteEventSeries(Number(id), req.user);
+      await deleteDetailAndInvalidateList(
+        EVENT_SERIES_DETAILS_CACHE_PREFIX,
+        EVENT_SERIES_LIST_CACHE_PREFIX,
+        { id, user_id: req.user?.id },
+      );
       res.success(result, 'Event series deleted successfully');
     } catch (error) {
       next(error);
@@ -120,6 +152,11 @@ export class EventSeriesController {
     try {
       const { ids } = req.query;
       const result = await eventSeriesService.deleteEventSeriesBulk(String(ids), req.user);
+      await deleteManyDetailsAndInvalidateList(
+        EVENT_SERIES_DETAILS_CACHE_PREFIX,
+        EVENT_SERIES_LIST_CACHE_PREFIX,
+        [],
+      );
       res.success(result, 'Event series deleted successfully');
     } catch (error) {
       next(error);
