@@ -77,6 +77,8 @@ export class EmaarPaasAuthController {
   async exchangeCode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as EmaarPassTokenExchangeBody;
+
+      console.log('body', body);
       const result = await service.exchangeAuthorizationCode(body);
       res.success(result, 'Authorization code exchanged');
     } catch (error) {
@@ -154,7 +156,7 @@ export class EmaarPaasAuthController {
    * Backend OAuth callback: exchanges code, creates local session, stores EmaarPASS tokens,
    * then redirects to return_to with token + user in URL fragment.
    */
-  async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async callback(req: Request, res: Response): Promise<void> {
     try {
       const code = String(req.query['code'] ?? '');
       const state = String(req.query['state'] ?? '');
@@ -167,6 +169,8 @@ export class EmaarPaasAuthController {
         : { return_to: process.env['FRONTEND_URL'] || '/', nonce: '', ts: 0 };
       const redirect_uri = getCallbackUrl(req);
 
+      console.log('redirect_uri_callback', redirect_uri);
+
       const result = await service.exchangeCodeAndLogin({ code, redirect_uri, state });
 
       // Send data back to frontend via fragment (not sent to servers by browsers)
@@ -178,7 +182,25 @@ export class EmaarPaasAuthController {
       const target = `${statePayload.return_to}#token=${token}&user=${user}&mode=${mode}`;
       res.redirect(302, target);
     } catch (error) {
-      next(error);
+      // Always redirect back to the frontend with an error, since this endpoint is browser-facing.
+      // Avoid leaking sensitive details; keep it short and URL-safe.
+      let returnTo = process.env['FRONTEND_URL'] || '/';
+      try {
+        const state = String(req.query['state'] ?? '');
+        if (state) {
+          returnTo = verifyState(state).return_to || returnTo;
+        }
+      } catch {
+        // ignore state parse errors; fall back to FRONTEND_URL
+      }
+      const msg =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'string'
+            ? error
+            : 'SSO login failed';
+      const safeMsg = encodeURIComponent(msg.slice(0, 180));
+      res.redirect(302, `${returnTo}?sso_error=${safeMsg}`);
     }
   }
 }

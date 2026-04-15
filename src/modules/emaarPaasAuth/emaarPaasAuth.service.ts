@@ -76,9 +76,12 @@ function buildAuthorizeUrl(
         }
       })()
     : '';
-  console.log('EmaarPASS login URL', url.toString());
+  // console.log('EmaarPASS login URL', url.toString());
   if (nextDecoded) {
-    console.log('EmaarPASS login URL (decoded next)', `${url.origin}${url.pathname}?next=${nextDecoded}`);
+    // console.log(
+    //   'EmaarPASS login URL (decoded next)',
+    //   `${url.origin}${url.pathname}?next=${nextDecoded}`,
+    // );
   }
   return url.toString();
 }
@@ -121,7 +124,6 @@ export class EmaarPaasAuthService {
   private readonly authService = new AuthService();
 
   getSignInUrl(query: EmaarPassAuthorizeUrlQuery): { url: string } {
-    console.log('getSignInUrl', query);
     const cfg = getOAuthConfig();
     return { url: buildAuthorizeUrl(cfg, 'login', query) };
   }
