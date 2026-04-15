@@ -4383,6 +4383,8 @@ model det_event {
   detEventSections det_event_section[]
 
   detEventPriceTypes det_event_price_type[]
+
+  detEventTicketPrices det_event_ticket_price[]
 }
 
 model det_event_price_category {
