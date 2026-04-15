@@ -1548,15 +1548,15 @@ export class VoucherPromotionService {
         // Validate BIN range if bank offers have BIN ranges configured
         if (voucher.voucherBankOffers && voucher.voucherBankOffers.length > 0) {
           // Filter out inactive/deleted BIN ranges and their bin_range relations
-          const activeBankOffers = voucher.voucherBankOffers.map((offer: any) => ({
-            ...offer,
-            bin_ranges: offer.bin_ranges
-              .filter((br: any) => br.is_active && !br.is_deleted && br.bin_range && br.bin_range.is_active && !br.bin_range.is_deleted)
-              .map((br: any) => ({
-                ...br,
-                bin_range: br.bin_range,
-              })),
-          }));
+          // const activeBankOffers = voucher.voucherBankOffers.map((offer: any) => ({
+          //   ...offer,
+          //   bin_ranges: offer.bin_ranges
+          //     .filter((br: any) => br.is_active && !br.is_deleted && br.bin_range && br.bin_range.is_active && !br.bin_range.is_deleted)
+          //     .map((br: any) => ({
+          //       ...br,
+          //       bin_range: br.bin_range,
+          //     })),
+          // }));
 
           // const hasMatchingBIN = this.validateCardBIN(card_first6, card_last4, activeBankOffers);
 
