@@ -27,6 +27,12 @@ export interface UpdateSettingsPayload {
     has_movie_scheduler?: boolean;
     /** Calendar-style scheduler (mutually exclusive with movie scheduler in API) */
     has_calender_scheduler?: boolean;
+    integrations?: Array<{
+        id?: number;
+        title: string;
+        settings?: Record<string, unknown> | null;
+        is_active?: boolean;
+    }>;
 }
 
 export interface responseGetSettings {
