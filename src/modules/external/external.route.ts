@@ -40,6 +40,7 @@ import {
   getOrganiserEventsQuerySchema,
   getOrganiserEventDetailByIdQuerySchema,
   organiserEventDetailIdParamsSchema,
+  getEventListForBlogCMSQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -324,6 +325,15 @@ router.get(
     query: getOrganiserEventDetailByIdQuerySchema,
   }),
   externalController.getOrganiserEventDetailById.bind(externalController),
+);
+
+// Blog CMS Routes
+router.get(
+  '/blog-cms/events',
+  validateRequest({
+    query: getEventListForBlogCMSQuerySchema,
+  }),
+  externalController.getEventListForBlogCMS.bind(externalController),
 );
 
 

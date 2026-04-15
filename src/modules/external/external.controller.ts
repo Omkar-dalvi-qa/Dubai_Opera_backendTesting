@@ -707,4 +707,14 @@ export class ExternalController {
       next(error);
     }
   }
+
+  async getEventListForBlogCMS(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventListForBlogCMS(req);
+      res.success(data, 'Event list fetched successfully');
+    } catch (error) {
+      console.log('getEventListForBlogCMS error:', error);
+      next(error);
+    }
+  }
 }

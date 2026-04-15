@@ -35,27 +35,27 @@ export async function seedSuperAdminRole(organization_id: number): Promise<numbe
 }
 
 const roles = [
-  {
-    name: 'Client Admin',
-    description:
-      'Emaar client administrator responsible for managing venues, events, users, and configurations within assigned properties',
-    is_active: true,
-    is_deleted: false,
-  },
-  {
-    name: 'Event Manager',
-    description:
-      'Responsible for creating, managing, and overseeing end-to-end event execution on the Nuvio platform',
-    is_active: true,
-    is_deleted: false,
-  },
-  {
-    name: 'Operations Manager',
-    description:
-      'Manages on-ground operations including staff coordination, schedules, and operational readiness during events',
-    is_active: true,
-    is_deleted: false,
-  },
+  // {
+  //   name: 'Client Admin',
+  //   description:
+  //     'Emaar client administrator responsible for managing venues, events, users, and configurations within assigned properties',
+  //   is_active: true,
+  //   is_deleted: false,
+  // },
+  // {
+  //   name: 'Event Manager',
+  //   description:
+  //     'Responsible for creating, managing, and overseeing end-to-end event execution on the Nuvio platform',
+  //   is_active: true,
+  //   is_deleted: false,
+  // },
+  // {
+  //   name: 'Operations Manager',
+  //   description:
+  //     'Manages on-ground operations including staff coordination, schedules, and operational readiness during events',
+  //   is_active: true,
+  //   is_deleted: false,
+  // },
   {
     name: 'POS Supervisor',
     description:
@@ -70,20 +70,20 @@ const roles = [
     is_active: true,
     is_deleted: false,
   },
-  {
-    name: 'Finance & Reporting',
-    description:
-      'Access to financial reports, settlements, revenue summaries, and audit-related data',
-    is_active: true,
-    is_deleted: false,
-  },
-  {
-    name: 'Support & Helpdesk',
-    description:
-      'Provides operational support, issue resolution, and system assistance during live events',
-    is_active: true,
-    is_deleted: false,
-  },
+  // {
+  //   name: 'Finance & Reporting',
+  //   description:
+  //     'Access to financial reports, settlements, revenue summaries, and audit-related data',
+  //   is_active: true,
+  //   is_deleted: false,
+  // },
+  // {
+  //   name: 'Support & Helpdesk',
+  //   description:
+  //     'Provides operational support, issue resolution, and system assistance during live events',
+  //   is_active: true,
+  //   is_deleted: false,
+  // },
 ];
 
 export async function seedRoles(organization_id: number) {

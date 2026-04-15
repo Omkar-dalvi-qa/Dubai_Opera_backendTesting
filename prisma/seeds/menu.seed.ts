@@ -64,32 +64,32 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/locations',
-        label: 'Locations',
-        icon: 'Building2',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-      {
-        key: '/sub-locations',
-        label: 'Sub Locations',
-        icon: 'Building2',
-        sort_order: 3,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/locations',
+      //   label: 'Locations',
+      //   icon: 'Building2',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
+      // {
+      //   key: '/sub-locations',
+      //   label: 'Sub Locations',
+      //   icon: 'Building2',
+      //   sort_order: 3,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/screens',
         label: 'Screens',
@@ -176,19 +176,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/attributes',
-        label: 'Attributes',
-        icon: 'Tag',
-        sort_order: 4,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/attributes',
+      //   label: 'Attributes',
+      //   icon: 'Tag',
+      //   sort_order: 4,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/cast-and-crew',
         label: 'Cast & Crew',
@@ -202,18 +202,11 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-    ],
-  },
-  {
-    name: 'Courses',
-    description: '',
-    sort_order: 4,
-    menus: [
       {
-        key: '/schedule-template',
-        label: 'Schedule Template',
-        icon: 'Building2',
-        sort_order: 1,
+        key: '/event-partners',
+        label: 'Event Partners',
+        icon: 'Users',
+        sort_order: 6,
         permissions: {
           is_allowed: true,
           read: true,
@@ -221,22 +214,42 @@ const menuSeed: MenuGroup[] = [
           update: true,
           delete: true,
         },
-      },
-      {
-        key: '/roaster-v1',
-        label: 'Roaster',
-        icon: 'Building2',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      }
     ],
   },
+  // {
+  //   name: 'Courses',
+  //   description: '',
+  //   sort_order: 4,
+  //   menus: [
+  //     {
+  //       key: '/schedule-template',
+  //       label: 'Schedule Template',
+  //       icon: 'Building2',
+  //       sort_order: 1,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //     {
+  //       key: '/roaster-v1',
+  //       label: 'Roaster',
+  //       icon: 'Building2',
+  //       sort_order: 2,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //   ],
+  // },
   // Ticketing
   {
     name: 'Ticketing',
@@ -329,19 +342,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/event-scheduler',
-        label: 'Event Scheduler',
-        icon: 'Calendar',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/event-scheduler',
+      //   label: 'Event Scheduler',
+      //   icon: 'Calendar',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/event-scheduler-v1',
         label: 'Event Scheduler',
@@ -367,6 +380,19 @@ const menuSeed: MenuGroup[] = [
         key: '/vouchers',
         label: 'Voucher',
         icon: 'Ticket',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/banks',
+        label: 'Banks',
+        icon: 'Banknote',
         sort_order: 1,
         permissions: {
           is_allowed: true,
@@ -614,26 +640,26 @@ const menuSeed: MenuGroup[] = [
     ],
   },
   // Support & Tickets
-  {
-    name: 'Support & Tickets',
-    description: '',
-    sort_order: 13,
-    menus: [
-      {
-        key: '/tickets',
-        label: 'Tickets',
-        icon: 'Ticket',
-        sort_order: 1,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
-    ],
-  },
+  // {
+  //   name: 'Support & Tickets',
+  //   description: '',
+  //   sort_order: 13,
+  //   menus: [
+  //     {
+  //       key: '/tickets',
+  //       label: 'Tickets',
+  //       icon: 'Ticket',
+  //       sort_order: 1,
+  //       permissions: {
+  //         is_allowed: true,
+  //         read: true,
+  //         create: true,
+  //         update: true,
+  //         delete: true,
+  //       },
+  //     },
+  //   ],
+  // },
   // System Administration
   {
     name: 'System Administration',

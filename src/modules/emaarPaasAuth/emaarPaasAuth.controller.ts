@@ -1,0 +1,173 @@
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+
+import { EmaarPaasAuthService } from './emaarPaasAuth.service';
+import type {
+  EmaarPassAuthorizeUrlQuery,
+  EmaarPassLang,
+  EmaarPassProfileBody,
+  EmaarPassRefreshBody,
+  EmaarPassTokenExchangeBody,
+} from './emaarPaasAuth.types';
+
+const service = new EmaarPaasAuthService();
+
+type StatePayload = { return_to: string; nonce: string; ts: number };
+
+function signState(returnTo: string): string {
+  const secret = process.env['JWT_SECRET'];
+  if (!secret) throw new Error('JWT_SECRET not configured');
+  const payload: StatePayload = {
+    return_to: returnTo,
+    nonce: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    ts: Date.now(),
+  };
+  return jwt.sign(payload, secret, { expiresIn: '10m' });
+}
+
+function verifyState(state: string): StatePayload {
+  const secret = process.env['JWT_SECRET'];
+  if (!secret) throw new Error('JWT_SECRET not configured');
+  const decoded = jwt.verify(state, secret) as unknown;
+  if (!decoded || typeof decoded !== 'object') throw new Error('Invalid state');
+  const obj = decoded as Partial<StatePayload>;
+  if (!obj.return_to || typeof obj.return_to !== 'string') throw new Error('Invalid state');
+  return { return_to: obj.return_to, nonce: String(obj.nonce ?? ''), ts: Number(obj.ts ?? 0) };
+}
+
+export class EmaarPaasAuthController {
+  async getSignInUrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q: EmaarPassAuthorizeUrlQuery = {
+        redirect_uri: String(req.query['redirect_uri'] ?? ''),
+        state: req.query['state'] !== undefined ? String(req.query['state']) : undefined,
+        lang: req.query['lang'] ? (String(req.query['lang']) as EmaarPassLang) : undefined,
+      };
+      const result = service.getSignInUrl(q);
+      res.success(result, 'Sign-in URL generated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSignUpUrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q: EmaarPassAuthorizeUrlQuery = {
+        redirect_uri: String(req.query['redirect_uri'] ?? ''),
+        state: req.query['state'] !== undefined ? String(req.query['state']) : undefined,
+        lang: req.query['lang'] ? (String(req.query['lang']) as EmaarPassLang) : undefined,
+      };
+      const result = service.getSignUpUrl(q);
+      res.success(result, 'Sign-up URL generated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async exchangeCode(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as EmaarPassTokenExchangeBody;
+      const result = await service.exchangeAuthorizationCode(body);
+      res.success(result, 'Authorization code exchanged');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async exchangeCodeAndLogin(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as EmaarPassTokenExchangeBody;
+      const result = await service.exchangeCodeAndLogin(body);
+      res.success(result, 'Login successful');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async refreshToken(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as EmaarPassRefreshBody;
+      const result = await service.refreshAccessToken(body);
+      res.success(result, 'Token refreshed');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as EmaarPassProfileBody;
+      const result = await service.getEmaarUserProfile(body);
+      res.success(result, 'Profile retrieved');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Backend-driven start: redirects browser to EmaarPASS login.
+   * Frontend should only navigate to this endpoint.
+   */
+  async startSignIn(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const lang = (req.query['lang'] ? String(req.query['lang']) : 'en') as EmaarPassLang;
+      const returnTo = String(req.query['return_to'] ?? '');
+      const safeReturnTo = returnTo || process.env['FRONTEND_URL'] || '/';
+      const state = signState(safeReturnTo);
+      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+      const url = service.getSignInUrl({ redirect_uri, state, lang }).url;
+      res.redirect(302, url);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Backend-driven start: redirects browser to EmaarPASS register.
+   */
+  async startSignUp(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const lang = (req.query['lang'] ? String(req.query['lang']) : 'en') as EmaarPassLang;
+      const returnTo = String(req.query['return_to'] ?? '');
+      const safeReturnTo = returnTo || process.env['FRONTEND_URL'] || '/';
+      const state = signState(safeReturnTo);
+      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+      const url = service.getSignUpUrl({ redirect_uri, state, lang }).url;
+      res.redirect(302, url);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Backend OAuth callback: exchanges code, creates local session, stores EmaarPASS tokens,
+   * then redirects to return_to with token + user in URL fragment.
+   */
+  async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const code = String(req.query['code'] ?? '');
+      const state = String(req.query['state'] ?? '');
+      if (!code) {
+        res.redirect(302, `${process.env['FRONTEND_URL'] || '/'}?sso_error=missing_code`);
+        return;
+      }
+      const statePayload = state
+        ? verifyState(state)
+        : { return_to: process.env['FRONTEND_URL'] || '/', nonce: '', ts: 0 };
+      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+
+      const result = await service.exchangeCodeAndLogin({ code, redirect_uri, state });
+
+      // Send data back to frontend via fragment (not sent to servers by browsers)
+      const token = encodeURIComponent(result.token);
+      const user = encodeURIComponent(
+        Buffer.from(JSON.stringify(result.user), 'utf8').toString('base64url'),
+      );
+      const mode = encodeURIComponent(result.mode || '');
+      const target = `${statePayload.return_to}#token=${token}&user=${user}&mode=${mode}`;
+      res.redirect(302, target);
+    } catch (error) {
+      next(error);
+    }
+  }
+}

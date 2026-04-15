@@ -47,6 +47,13 @@ export async function seedPaymentModes(): Promise<void> {
         'Payment using loyalty points or rewards balance redeemed fully or partially during transactions',
       is_active: true,
     },
+    {
+      name: 'Complimentary',
+      code: 'COMPLIMENTARY',
+      description:
+        'Complimentary tickets attributed to an event partner; totals are zeroed at reservation and checkout',
+      is_active: true,
+    },
   ];
 
   for (const paymentMode of paymentModes) {

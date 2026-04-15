@@ -107,6 +107,41 @@ function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
   return reservation_seat_zone_type.SEAT;
 }
 
+/** Rehydrate client `selected_seats` shape from DB when payload omits seats (e.g. complimentary upsert). */
+function syntheticSeatFromDbReservationLine(
+  row: {
+    seat_slot_key: string;
+    seat_chart_id: string | null;
+    zone_type: reservation_seat_zone_type | null;
+    zone_id: string | null;
+    zone_name: string | null;
+    gate_id: string | null;
+    gate_name: string | null;
+    seat_row_name: string;
+    seat_number: string;
+    layout_seat_id: string | null;
+  },
+  chartFallback: string,
+): any {
+  const chart = strSeat(row.seat_chart_id) || chartFallback || '';
+  return {
+    seat_chart_id: chart || undefined,
+    chart_id: chart || undefined,
+    zone_id: strSeat(row.zone_id),
+    zone_name: strSeat(row.zone_name),
+    sl_zone_type: row.zone_type,
+    zone_type: row.zone_type,
+    gate_id: strSeat(row.gate_id),
+    gate_name: strSeat(row.gate_name),
+    sl_row_num: strSeat(row.seat_row_name),
+    seat_row: strSeat(row.seat_row_name),
+    sl_seat_name: `${strSeat(row.seat_row_name)}${strSeat(row.seat_number)}`,
+    seat_number: strSeat(row.seat_number),
+    sl_meta_data: row.layout_seat_id ? { id: row.layout_seat_id } : undefined,
+    __seat_slot_key: row.seat_slot_key,
+  };
+}
+
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
@@ -1394,7 +1429,11 @@ export class BookingService {
             user_id: user?.id ?? null,
             source: data.source ?? 'DIRECT',
             external_distributor_id: data.external_distributor_id ?? null,
-          },
+            partner_id:
+              data.partner_id != null && Number(data.partner_id) > 0
+                ? Number(data.partner_id)
+                : null,
+          } as Prisma.reservationUncheckedCreateInput,
         });
 
         final_reservation_id = newReservation.id;
@@ -1849,9 +1888,51 @@ export class BookingService {
                 )
               : [];
 
+          let effectiveMatchingEventSeats: any[] = matchingEventSeats;
+          if (
+            matchingEventSeats.length === 0 &&
+            data.reservation_id &&
+            productRecord?.product_type === 'EVENT' &&
+            effectiveScheduleId > 0
+          ) {
+            const existingSeatLines = await tx.reservation_item.findMany({
+              where: {
+                reservation_id: final_reservation_id,
+                schedule_id: effectiveScheduleId,
+                product_id: item.product_id,
+                ticket_class_id: item.ticket_class.id,
+                ticket_type_id: item.ticket_type.id,
+                is_deleted: false,
+                is_active: true,
+                NOT: { seat_slot_key: '' },
+              },
+              select: {
+                seat_slot_key: true,
+                seat_chart_id: true,
+                zone_type: true,
+                zone_id: true,
+                zone_name: true,
+                gate_id: true,
+                gate_name: true,
+                seat_row_name: true,
+                seat_number: true,
+                layout_seat_id: true,
+              },
+            });
+            if (existingSeatLines.length > 0) {
+              const cf = strSeat(existingSeatLines[0]?.seat_chart_id) || '';
+              effectiveMatchingEventSeats = existingSeatLines.map(r =>
+                syntheticSeatFromDbReservationLine(r, cf),
+              );
+            }
+          }
+
           const chartFallback =
-            matchingEventSeats.length > 0
-              ? strSeat(matchingEventSeats[0]?.seat_chart_id ?? matchingEventSeats[0]?.chart_id)
+            effectiveMatchingEventSeats.length > 0
+              ? strSeat(
+                  effectiveMatchingEventSeats[0]?.seat_chart_id ??
+                    effectiveMatchingEventSeats[0]?.chart_id,
+                )
               : '';
 
           type SeatPlan = {
@@ -1863,9 +1944,12 @@ export class BookingService {
           };
           const gaLineCount = Math.max(1, Number(item.quantity) || 1);
           const seatPlans: SeatPlan[] =
-            matchingEventSeats.length > 0
-              ? matchingEventSeats.map((s, i) => ({
-                  slotKey: buildEventSeatSlotKey(s, chartFallback),
+            effectiveMatchingEventSeats.length > 0
+              ? effectiveMatchingEventSeats.map((s, i) => ({
+                  slotKey:
+                    strSeat((s as any).__seat_slot_key) !== ''
+                      ? strSeat((s as any).__seat_slot_key)
+                      : buildEventSeatSlotKey(s, chartFallback),
                   seat: s,
                   lineAddon: i === 0 ? addonAmount : 0,
                 }))
@@ -1879,9 +1963,9 @@ export class BookingService {
                 : [{ slotKey: '', seat: null, lineAddon: addonAmount }];
 
           if (productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0) {
-            if (matchingEventSeats.length > 0) {
+            if (effectiveMatchingEventSeats.length > 0) {
               const compositeOr: Prisma.reservation_itemWhereInput[] = [];
-              for (const s of matchingEventSeats) {
+              for (const s of effectiveMatchingEventSeats) {
                 const f = mapSelectedSeatToReservationFields(s, chartFallback);
                 if (!f.seat_row_name || !f.seat_number) continue;
                 const andClauses: Prisma.reservation_itemWhereInput[] = [
@@ -2252,6 +2336,38 @@ export class BookingService {
       /* FINAL TOTALS                                                        */
       /* ------------------------------------------------------------------ */
 
+      if (data.partner_id != null && Number(data.partner_id) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, final_reservation_id);
+        const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+          where: {
+            reservation_id: final_reservation_id,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            tax_type: { select: { name: true, type: true, value: true } },
+          },
+        });
+        taxesSummary.length = 0;
+        for (const row of refreshedTaxRows) {
+          const nature = row.tax_nature ?? row.tax_type?.type;
+          const labelValue =
+            row.tax_type?.value != null && row.tax_type?.value !== undefined
+              ? Number(row.tax_type.value)
+              : Number(row.tax_value ?? 0);
+          const taxNameBase = row.tax_type?.name ?? 'Tax';
+          taxesSummary.push({
+            reservation_item_tax_id: row.id,
+            tax_name:
+              taxNameBase +
+              ' ' +
+              labelValue +
+              (nature === TaxType.PERCENTAGE ? '%' : ''),
+            tax_amount: Number(row.tax_amount ?? 0),
+          });
+        }
+      }
+
       const finalItems = await tx.reservation_item.findMany({
         where: { reservation_id: final_reservation_id, is_deleted: false },
         select: {
@@ -2282,7 +2398,15 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
-        },
+          ...(data.partner_id !== undefined
+            ? {
+                partner_id:
+                  data.partner_id != null && Number(data.partner_id) > 0
+                    ? Number(data.partner_id)
+                    : null,
+              }
+            : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
       });
 
       /* ------------------------------------------------------------------ */
@@ -2310,8 +2434,14 @@ export class BookingService {
         }
       }
 
+      const partnerSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { partner_id: true },
+      });
+
       return {
         reservation_id: final_reservation_id,
+        partner_id: partnerSnap?.partner_id ?? null,
         expiry_time: expire_date,
         reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
@@ -2722,6 +2852,56 @@ export class BookingService {
     }
   }
 
+  /**
+   * Zeroes all reservation line pricing and header totals for complimentary (partner-sponsored) bookings.
+   */
+  private async zeroOutReservationForComplimentary(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<void> {
+    const activeItems = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: { id: true },
+    });
+    const itemIds = activeItems.map(i => i.id);
+
+    if (itemIds.length > 0) {
+      await tx.reservation_item.updateMany({
+        where: { id: { in: itemIds } },
+        data: {
+          unit_price: 0,
+          tax_amount: 0,
+          total_price: 0,
+          addon_amount: 0,
+        },
+      });
+      await tx.reservation_item_addons.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          unit_price: 0,
+          total_price: 0,
+        },
+      });
+      await tx.reservation_item_tax.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          tax_amount: 0,
+          tax_value: 0,
+        },
+      });
+    }
+
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        sub_total: 0,
+        tax_amount: 0,
+        discount_amount: 0,
+        grand_total: 0,
+      },
+    });
+  }
+
   async createTransaction(
     user: AuthenticatedRequest['user'],
     reservationId: number,
@@ -2735,7 +2915,7 @@ export class BookingService {
     }
 
     return prisma.$transaction(async tx => {
-      const existingReservation = await tx.reservation.findFirst({
+      let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
           
@@ -2751,6 +2931,38 @@ export class BookingService {
 
       if (!existingReservation) {
         throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
+      const payloadPartnerId =
+        payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
+          ? Number(payloadPartnerIdRaw)
+          : null;
+
+      if (payloadPartnerId && Number(existingReservation.grand_total) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, reservationId);
+        existingReservation = (await tx.reservation.findFirst({
+          where: { id: reservationId },
+        }))!;
+      }
+
+      const partnerForTransaction = payloadPartnerId
+        ? await tx.event_partner.findFirst({
+            where: { id: payloadPartnerId, is_deleted: false, is_active: true },
+            select: { id: true, name: true },
+          })
+        : null;
+
+      if (payloadPartnerId && !partnerForTransaction) {
+        throw new Error('Event partner was not found or is inactive');
+      }
+
+      const paymentModeRow = await tx.payment_mode.findFirst({
+        where: { id: Number(payload.payment_mode_id), is_deleted: false },
+        select: { code: true },
+      });
+      if (paymentModeRow?.code === 'COMPLIMENTARY' && !payloadPartnerId) {
+        throw new Error('Complimentary checkout requires an event partner');
       }
 
       // Validate capacity for reservation items
@@ -2888,6 +3100,7 @@ export class BookingService {
           payment_mode_id: payload.payment_mode_id,
           terminal_id: terminal_id,
           currency_id: currency_id,
+          partner_id: partnerForTransaction?.id ?? null,
           sub_total: existingReservation.sub_total,
           tax_amount: existingReservation.tax_amount,
           discount_amount: existingReservation.discount_amount,
@@ -2923,7 +3136,10 @@ export class BookingService {
           customer_name: customerData.name,
           email: customerData.email,
           phone: customerData.phone,
-        },
+          ...(partnerForTransaction?.id != null
+            ? { partner_id: partnerForTransaction.id }
+            : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
       });
 
       await tx.reservation_item.updateMany({
@@ -4601,8 +4817,10 @@ export class BookingService {
       const transaction = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false },
         include: {
+          partner: { select: { id: true, name: true } },
           reservation: {
             include: {
+              partner: { select: { id: true, name: true } },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -4853,6 +5071,9 @@ export class BookingService {
             offer_applied: !!offerLog,
             offer_discount_amount: offerLog?.discount_amount ?? null,
             source: reservation.source ?? null,
+
+            partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
+            partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
             booking_status: 'CONVERTED',

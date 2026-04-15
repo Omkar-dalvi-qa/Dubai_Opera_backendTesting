@@ -111,6 +111,98 @@ npm start
 - `POST /api/v1/auth/refresh` - Refresh access token
 - `POST /api/v1/auth/logout` - Logout user
 
+### EmaarPASS SSO (Authorization Code Flow)
+
+Backend routes are mounted under `POST/GET /endpoint/v1/emaar-paas-auth/*`.
+
+#### Required environment variables (backend only)
+
+- `EMAAR_PASS_DOMAIN` (example: `https://dev-accounts-emaar-com.azurewebsites.net`)
+- `EMAAR_PASS_CLIENT_ID`
+- `EMAAR_PASS_CLIENT_SECRET` (never expose to frontend)
+
+#### Curl examples
+
+Set a base URL first (adjust host/port as needed):
+
+```bash
+BASE_URL="http://localhost:3000/endpoint/v1"
+REDIRECT_URI="https://dev-jitu/redirect" # must be whitelisted in EmaarPASS
+STATE="some-csrf-or-return-state"
+```
+
+##### 1) Get EmaarPASS Sign-In URL (redirect user to this)
+
+```bash
+curl -G "${BASE_URL}/emaar-paas-auth/sign-in-url" \
+  --data-urlencode "redirect_uri=${REDIRECT_URI}" \
+  --data-urlencode "state=${STATE}" \
+  --data-urlencode "lang=en"
+```
+
+##### 2) Get EmaarPASS Sign-Up URL (redirect user to this)
+
+```bash
+curl -G "${BASE_URL}/emaar-paas-auth/sign-up-url" \
+  --data-urlencode "redirect_uri=${REDIRECT_URI}" \
+  --data-urlencode "state=${STATE}" \
+  --data-urlencode "lang=en"
+```
+
+##### 3) Exchange `code` for EmaarPASS tokens (server-side)
+
+Use this when you only want Emaar tokens.
+
+```bash
+CODE="paste-code-from-callback"
+
+curl -X POST "${BASE_URL}/emaar-paas-auth/token" \
+  -H "Content-Type: application/json" \
+  -d "{ \"code\": \"${CODE}\", \"redirect_uri\": \"${REDIRECT_URI}\", \"state\": \"${STATE}\" }"
+```
+
+##### 4) Exchange `code` and create an app session (recommended for login)
+
+This maps EmaarPASS → local user by **email** (from `id_token` or `/api/v1/user/me`) and returns the same app JWT/session shape as password login, plus `emaar.*` tokens.
+
+```bash
+CODE="paste-code-from-callback"
+
+curl -X POST "${BASE_URL}/emaar-paas-auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{ \"code\": \"${CODE}\", \"redirect_uri\": \"${REDIRECT_URI}\", \"state\": \"${STATE}\" }"
+```
+
+If the local user is a POS user, include `terminal_code` (same as normal login):
+
+```bash
+TERMINAL_CODE="T123"
+
+curl -X POST "${BASE_URL}/emaar-paas-auth/login" \
+  -H "Content-Type: application/json" \
+  -d \"{ \\\"code\\\": \\\"${CODE}\\\", \\\"redirect_uri\\\": \\\"${REDIRECT_URI}\\\", \\\"state\\\": \\\"${STATE}\\\", \\\"terminal_code\\\": \\\"${TERMINAL_CODE}\\\" }\"
+```
+
+##### 5) Refresh EmaarPASS access token (server-side)
+
+```bash
+REFRESH_TOKEN="paste-refresh-token"
+
+curl -X POST "${BASE_URL}/emaar-paas-auth/refresh" \
+  -H "Content-Type: application/json" \
+  -d "{ \"refresh_token\": \"${REFRESH_TOKEN}\" }"
+```
+
+##### 6) Retrieve EmaarPASS profile via backend proxy
+
+```bash
+ACCESS_TOKEN="paste-access-token"
+
+curl -X POST "${BASE_URL}/emaar-paas-auth/profile" \
+  -H "Content-Type: application/json" \
+  -d "{ \"access_token\": \"${ACCESS_TOKEN}\" }"
+```
+
 ### User Management Endpoints
 
 - `GET /api/v1/users` - Get users (with pagination and search)
