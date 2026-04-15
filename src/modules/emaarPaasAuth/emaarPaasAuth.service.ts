@@ -48,18 +48,15 @@ function buildAuthorizeUrl(
 ): string {
   const lang = query.lang ?? 'en';
   const url = new URL(`${cfg.domain}/${lang}/user/${path}`);
-  // Doc example for sign-in uses: next=/en/oauth/authorize
-  // However, during sign-up verification EmaarPASS appends OAuth params to `next` using '&'.
-  // If `next` doesn't already contain '?', it becomes an invalid URL like:
+  // EmaarPASS appends OAuth params to `next` using '&'. If `next` doesn't already contain '?',
+  // it becomes an invalid URL like:
   //   /en/oauth/authorize&response_type=code&...
-  // So we include '?' only for the register flow to keep sign-in URL identical to the doc.
-  // Additionally, we include client_id and scope in the register `next` so that EmaarPASS verify flow
+  // To prevent "Not Found", ensure `next` includes '?' for both sign-in and sign-up flows.
+  // Additionally, include client_id + scope in the register `next` so that verify flow
   // (which appends only a subset of params) still lands on a fully-formed authorize URL.
   url.searchParams.set(
     'next',
-    path === 'register'
-      ? `/${lang}/oauth/authorize?client_id=${encodeURIComponent(cfg.clientId)}&scope=openid`
-      : `/${lang}/oauth/authorize`,
+    `/${lang}/oauth/authorize?client_id=${encodeURIComponent(cfg.clientId)}&scope=openid`,
   );
   url.searchParams.set('client_id', cfg.clientId);
   url.searchParams.set('response_type', 'code');
@@ -67,6 +64,21 @@ function buildAuthorizeUrl(
   url.searchParams.set('redirect_uri', query.redirect_uri);
   if (query.state !== undefined && query.state !== '') {
     url.searchParams.set('state', query.state);
+  }
+
+  const nextRaw = url.searchParams.get('next');
+  const nextDecoded = nextRaw
+    ? (() => {
+        try {
+          return decodeURIComponent(nextRaw);
+        } catch {
+          return nextRaw;
+        }
+      })()
+    : '';
+  console.log('EmaarPASS login URL', url.toString());
+  if (nextDecoded) {
+    console.log('EmaarPASS login URL (decoded next)', `${url.origin}${url.pathname}?next=${nextDecoded}`);
   }
   return url.toString();
 }

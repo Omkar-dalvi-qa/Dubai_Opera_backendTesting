@@ -14,6 +14,16 @@ const service = new EmaarPaasAuthService();
 
 type StatePayload = { return_to: string; nonce: string; ts: number };
 
+function getCallbackUrl(req: Request): string {
+  const forced = process.env['EMAAR_PASS_REDIRECT_URI']?.trim();
+  if (forced) return forced;
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
+  const host = req.get('host');
+  if (!host) throw new Error('Missing Host header');
+
+  return `${proto}://${host}/endpoint/v1/emaar-paas-auth/callback`;
+}
+
 function signState(returnTo: string): string {
   const secret = process.env['JWT_SECRET'];
   if (!secret) throw new Error('JWT_SECRET not configured');
@@ -114,7 +124,8 @@ export class EmaarPaasAuthController {
       const returnTo = String(req.query['return_to'] ?? '');
       const safeReturnTo = returnTo || process.env['FRONTEND_URL'] || '/';
       const state = signState(safeReturnTo);
-      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+      const redirect_uri = getCallbackUrl(req);
+      console.log('redirect_uri', redirect_uri);
       const url = service.getSignInUrl({ redirect_uri, state, lang }).url;
       res.redirect(302, url);
     } catch (error) {
@@ -131,7 +142,7 @@ export class EmaarPaasAuthController {
       const returnTo = String(req.query['return_to'] ?? '');
       const safeReturnTo = returnTo || process.env['FRONTEND_URL'] || '/';
       const state = signState(safeReturnTo);
-      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+      const redirect_uri = getCallbackUrl(req);
       const url = service.getSignUpUrl({ redirect_uri, state, lang }).url;
       res.redirect(302, url);
     } catch (error) {
@@ -154,7 +165,7 @@ export class EmaarPaasAuthController {
       const statePayload = state
         ? verifyState(state)
         : { return_to: process.env['FRONTEND_URL'] || '/', nonce: '', ts: 0 };
-      const redirect_uri = process.env['NEXT_PUBLIC_EMAAR_PASS_REDIRECT_URI'] || '/';
+      const redirect_uri = getCallbackUrl(req);
 
       const result = await service.exchangeCodeAndLogin({ code, redirect_uri, state });
 
