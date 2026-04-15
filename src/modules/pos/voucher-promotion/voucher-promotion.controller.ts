@@ -61,6 +61,11 @@ export class VoucherPromotionController {
           voucher_id: req.body.voucher_id,
           voucher_code: req.body.voucher_code,
           card_number: req.body.card_number,
+          bank_id: req.body.bank_id != null ? Number(req.body.bank_id) : undefined,
+          card_first6:
+            req.body.card_first6 != null ? String(req.body.card_first6).trim() : undefined,
+          card_last4:
+            req.body.card_last4 != null ? String(req.body.card_last4).trim() : undefined,
         },
         req.user,
       );

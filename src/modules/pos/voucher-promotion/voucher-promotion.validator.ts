@@ -67,6 +67,27 @@ export const applyVoucherSchema = Joi.object({
     'string.base': 'Card number must be a string',
     'string.pattern.base': 'Card number must be in format 123456xxxx1234',
   }),
+  bank_id: Joi.number().integer().positive().optional().allow(null).messages({
+    'number.base': 'Bank ID must be a number',
+    'number.integer': 'Bank ID must be an integer',
+    'number.positive': 'Bank ID must be a positive number',
+  }),
+  card_first6: Joi.string()
+    .optional()
+    .empty('')
+    .allow(null)
+    .pattern(/^\d{6}$/)
+    .messages({
+      'string.pattern.base': 'card_first6 must be exactly 6 digits',
+    }),
+  card_last4: Joi.string()
+    .optional()
+    .empty('')
+    .allow(null)
+    .pattern(/^\d{4}$/)
+    .messages({
+      'string.pattern.base': 'card_last4 must be exactly 4 digits',
+    }),
 })
   .or('voucher_id', 'voucher_code')
   .messages({
