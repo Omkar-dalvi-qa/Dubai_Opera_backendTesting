@@ -7,8 +7,17 @@ import {
   BulkTranslationPayload,
 } from './language.types';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const languageService = new LanguageService();
+const LANGUAGE_LIST_CACHE_PREFIX = 'languages:list:';
+const LANGUAGE_DETAILS_CACHE_PREFIX = 'languages:detail:';
 
 export class LanguageController {
   async getLanguagesForProductForm(
@@ -32,8 +41,10 @@ export class LanguageController {
   ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active, is_translated } = req.query;
-
-      const { languages, total } = await languageService.getAllLanguages({
+      const { data: result } = await getOrSetListCache<{ languages: any; total: number }>(
+        LANGUAGE_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => languageService.getAllLanguages({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
@@ -42,16 +53,17 @@ export class LanguageController {
         is_limited: Boolean(is_limited),
         is_active: parseBoolean(is_active),
         is_translated: parseBoolean(is_translated),
-      });
+      }),
+      );
 
       if (is_all) {
-        res.success(languages.data, 'Languages fetched successfully');
+        res.success(result.languages.data, 'Languages fetched successfully');
       } else {
         res.paginated(
-          languages,
+          result.languages,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Languages fetched successfully',
         );
       }
@@ -64,7 +76,11 @@ export class LanguageController {
   async getLanguageById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const language = await languageService.getLanguageById(Number(id));
+      const { data: language } = await getOrSetDetailCache<Record<string, unknown>>(
+        LANGUAGE_DETAILS_CACHE_PREFIX,
+        { id },
+        () => languageService.getLanguageById(Number(id)),
+      );
       res.success(language, 'Language found successfully');
     } catch (error) {
       console.log('getLanguageById error:', error);
@@ -76,6 +92,12 @@ export class LanguageController {
     try {
       const payload: LanguagePayload = req.body;
       const language = await languageService.createLanguage(payload);
+      await setDetailAndInvalidateList(
+        LANGUAGE_DETAILS_CACHE_PREFIX,
+        LANGUAGE_LIST_CACHE_PREFIX,
+        { id: language.id },
+        language,
+      );
       res.created(language, 'Language created successfully');
     } catch (error) {
       console.log('createLanguage error:', error);
@@ -88,6 +110,7 @@ export class LanguageController {
       const { id } = req.params;
       const payload: UpdateLanguagePayload = req.body;
       const language = await languageService.updateLanguage(Number(id), payload);
+      await setDetailAndInvalidateList(LANGUAGE_DETAILS_CACHE_PREFIX, LANGUAGE_LIST_CACHE_PREFIX, { id }, language);
       res.success(language, 'Language updated successfully');
     } catch (error) {
       console.log('updateLanguage error:', error);
@@ -99,6 +122,7 @@ export class LanguageController {
     try {
       const { id } = req.params;
       const language = await languageService.deleteLanguage(Number(id));
+      await deleteDetailAndInvalidateList(LANGUAGE_DETAILS_CACHE_PREFIX, LANGUAGE_LIST_CACHE_PREFIX, { id });
       res.success(language, 'Language deleted successfully');
     } catch (error) {
       console.log('deleteLanguage error:', error);
@@ -117,6 +141,11 @@ export class LanguageController {
         throw new Error('Valid ids are required');
       }
       const result = await languageService.deleteLanguageBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        LANGUAGE_DETAILS_CACHE_PREFIX,
+        LANGUAGE_LIST_CACHE_PREFIX,
+        ids.map((languageId) => ({ id: languageId })),
+      );
       res.success(result, `Language(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       console.log('deleteLanguageBulk error:', error);

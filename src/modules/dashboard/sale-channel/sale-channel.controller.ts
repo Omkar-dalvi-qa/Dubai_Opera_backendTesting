@@ -2,24 +2,37 @@ import { Request, Response, NextFunction } from 'express';
 
 import { SaleChannelService } from './sale-channel.service';
 import { CreateSaleChannelPayload, UpdateSaleChannelPayload } from './sale-channel.types';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const saleChannelService = new SaleChannelService();
+const SALE_CHANNEL_LIST_CACHE_PREFIX = 'sale-channels:list:';
+const SALE_CHANNEL_DETAILS_CACHE_PREFIX = 'sale-channels:detail:';
 
 export class SaleChannelController {
   async getAllSaleChannels(req: Request, res: Response, next: NextFunction): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
-      const { saleChannels, total } = await saleChannelService.getAllSaleChannels(req.query);
+      const { data: result } = await getOrSetListCache<{ saleChannels: any; total: number }>(
+        SALE_CHANNEL_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => saleChannelService.getAllSaleChannels(req.query),
+      );
 
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(saleChannels.data, 'Sale channels fetched successfully');
+        res.success(result.saleChannels.data, 'Sale channels fetched successfully');
       } else {
         res.paginated(
-          saleChannels,
+          result.saleChannels,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Sale channels fetched successfully',
         );
       }
@@ -32,7 +45,11 @@ export class SaleChannelController {
   async getSaleChannelById(req: Request, res: Response, next: NextFunction) {
     const { id } = req.params;
     try {
-      const saleChannel = await saleChannelService.getSaleChannelById(Number(id));
+      const { data: saleChannel } = await getOrSetDetailCache<Record<string, unknown>>(
+        SALE_CHANNEL_DETAILS_CACHE_PREFIX,
+        { id },
+        () => saleChannelService.getSaleChannelById(Number(id)),
+      );
       res.success(saleChannel, 'Sale channel found successfully');
     } catch (error) {
       console.log('getSaleChannelById error:', error);
@@ -44,6 +61,12 @@ export class SaleChannelController {
     try {
       const saleChannelData: CreateSaleChannelPayload = req.body;
       const saleChannel = await saleChannelService.createSaleChannel(saleChannelData);
+      await setDetailAndInvalidateList(
+        SALE_CHANNEL_DETAILS_CACHE_PREFIX,
+        SALE_CHANNEL_LIST_CACHE_PREFIX,
+        { id: saleChannel.id },
+        saleChannel,
+      );
       res.created(saleChannel, 'Sale channel created successfully');
     } catch (error) {
       console.log('createSaleChannel error:', error);
@@ -56,6 +79,12 @@ export class SaleChannelController {
       const { id } = req.params;
       const saleChannelData: UpdateSaleChannelPayload = req.body;
       const saleChannel = await saleChannelService.updateSaleChannel(Number(id), saleChannelData);
+      await setDetailAndInvalidateList(
+        SALE_CHANNEL_DETAILS_CACHE_PREFIX,
+        SALE_CHANNEL_LIST_CACHE_PREFIX,
+        { id },
+        saleChannel,
+      );
       res.success(saleChannel, 'Sale channel updated successfully');
     } catch (error) {
       console.log('updateSaleChannel error:', error);
@@ -67,6 +96,7 @@ export class SaleChannelController {
     try {
       const { id } = req.params;
       const saleChannel = await saleChannelService.deleteSaleChannel(Number(id));
+      await deleteDetailAndInvalidateList(SALE_CHANNEL_DETAILS_CACHE_PREFIX, SALE_CHANNEL_LIST_CACHE_PREFIX, { id });
       res.success(saleChannel, 'Sale channel deleted successfully');
     } catch (error) {
       console.log('deleteSaleChannelType error:', error);
@@ -85,6 +115,11 @@ export class SaleChannelController {
         throw new Error('Valid ids are required');
       }
       const result = await saleChannelService.deleteSaleChannelBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        SALE_CHANNEL_DETAILS_CACHE_PREFIX,
+        SALE_CHANNEL_LIST_CACHE_PREFIX,
+        ids.map((saleChannelId) => ({ id: saleChannelId })),
+      );
       res.success(result, `Sale channel(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       console.log('deleteSaleChannelBulk error:', error);

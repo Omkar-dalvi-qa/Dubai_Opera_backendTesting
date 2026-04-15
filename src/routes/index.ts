@@ -4,6 +4,7 @@ import dashboardRoutes from '@/modules/dashboard/index';
 // import languageRoutes from '@/modules/dashboard/language/language.route';
 import posRoutes from '@/modules/pos/index';
 import authRoutes from '@/modules/auth/auth.route';
+import emaarPaasAuthRoutes from '@/modules/emaarPaasAuth/emaarPaasAuth.route';
 import loyaltyRoutes from '@/modules/loyalty/index';
 import externalRoutes from '@/modules/external/external.route';
 import courseRoutes from '@/modules/course/course.route';
@@ -19,6 +20,7 @@ const externalRateLimit = createPerMinuteRateLimiter(800);
 const paymentRateLimit = createPerMinuteRateLimiter(800);
 
 router.use('/auth', authRateLimit, authRoutes);
+router.use('/emaar-paas-auth', authRateLimit, emaarPaasAuthRoutes);
 router.use('/dashboard', dashboardRateLimit, dashboardRoutes);
 router.use('/pos', posRoutes);
 router.use('/external', externalRateLimit, externalRoutes);

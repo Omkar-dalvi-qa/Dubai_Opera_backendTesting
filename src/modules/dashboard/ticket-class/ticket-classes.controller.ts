@@ -4,8 +4,17 @@ import { TicketClassService } from './ticket-classes.service';
 import { TicketClassPayload, UpdateTicketClassPayload } from './ticket-classes.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const ticketClassService = new TicketClassService();
+const TICKET_CLASS_LIST_CACHE_PREFIX = 'ticket-classes:list:';
+const TICKET_CLASS_DETAILS_CACHE_PREFIX = 'ticket-classes:detail:';
 
 export class TicketClassController {
   async getAllTicketClasses(
@@ -26,9 +35,7 @@ export class TicketClassController {
       } = req.query;
 
       const organization_id = req.user.data_scope.organization;
-
-      const { ticketClasses, total } = await ticketClassService.getAllTicketClasses(
-        {
+      const queryPayload = {
           page: Number(page),
           limit: Number(limit),
           search: String(search),
@@ -37,18 +44,21 @@ export class TicketClassController {
           is_limited: Boolean(is_limited),
           business_unit_id: business_unit_id ? Number(business_unit_id) : null,
           is_active: parseBoolean(is_active),
-        },
-        organization_id,
+      };
+      const { data: result } = await getOrSetListCache<{ ticketClasses: any; total: number }>(
+        TICKET_CLASS_LIST_CACHE_PREFIX,
+        { ...queryPayload, organization_id },
+        () => ticketClassService.getAllTicketClasses(queryPayload, organization_id),
       );
 
       if (is_all) {
-        res.success(ticketClasses.data, 'Ticket classes fetched successfully');
+        res.success(result.ticketClasses.data, 'Ticket classes fetched successfully');
       } else {
         res.paginated(
-          ticketClasses,
+          result.ticketClasses,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Ticket classes fetched successfully',
         );
       }
@@ -66,7 +76,11 @@ export class TicketClassController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketClass = await ticketClassService.getTicketClassById(Number(id), organization_id);
+      const { data: ticketClass } = await getOrSetDetailCache<Record<string, unknown>>(
+        TICKET_CLASS_DETAILS_CACHE_PREFIX,
+        { id, organization_id },
+        () => ticketClassService.getTicketClassById(Number(id), organization_id),
+      );
       res.success(ticketClass, 'Ticket class found successfully');
     } catch (error) {
       next(error);
@@ -82,6 +96,12 @@ export class TicketClassController {
       const payload: TicketClassPayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.createTicketClass(payload, organization_id);
+      await setDetailAndInvalidateList(
+        TICKET_CLASS_DETAILS_CACHE_PREFIX,
+        TICKET_CLASS_LIST_CACHE_PREFIX,
+        { id: ticketClass.id, organization_id },
+        ticketClass,
+      );
       res.created(ticketClass, 'Ticket class created successfully');
     } catch (error) {
       next(error);
@@ -102,6 +122,12 @@ export class TicketClassController {
         payload,
         organization_id,
       );
+      await setDetailAndInvalidateList(
+        TICKET_CLASS_DETAILS_CACHE_PREFIX,
+        TICKET_CLASS_LIST_CACHE_PREFIX,
+        { id, organization_id },
+        ticketClass,
+      );
       res.success(ticketClass, 'Ticket class updated successfully');
     } catch (error) {
       next(error);
@@ -117,6 +143,11 @@ export class TicketClassController {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
       const ticketClass = await ticketClassService.deleteTicketClass(Number(id), organization_id);
+      await deleteDetailAndInvalidateList(
+        TICKET_CLASS_DETAILS_CACHE_PREFIX,
+        TICKET_CLASS_LIST_CACHE_PREFIX,
+        { id, organization_id },
+      );
       res.success(ticketClass, 'Ticket class deleted successfully');
     } catch (error) {
       next(error);
@@ -139,6 +170,11 @@ export class TicketClassController {
         throw new Error('Valid ids are required');
       }
       const result = await ticketClassService.deleteTicketClassBulk(ids, organization_id);
+      await deleteManyDetailsAndInvalidateList(
+        TICKET_CLASS_DETAILS_CACHE_PREFIX,
+        TICKET_CLASS_LIST_CACHE_PREFIX,
+        ids.map((ticketClassId) => ({ id: ticketClassId, organization_id })),
+      );
       res.success(result, `Ticket class(es) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       next(error);

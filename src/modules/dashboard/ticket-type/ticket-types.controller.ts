@@ -4,8 +4,17 @@ import { TicketTypeService } from './ticket-types.service';
 import { TicketTypePayload, UpdateTicketTypePayload } from './ticket-types.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const ticketTypeService = new TicketTypeService();
+const TICKET_TYPE_LIST_CACHE_PREFIX = 'ticket-types:list:';
+const TICKET_TYPE_DETAILS_CACHE_PREFIX = 'ticket-types:detail:';
 
 export class TicketTypeController {
   async getAllTicketTypes(
@@ -17,9 +26,7 @@ export class TicketTypeController {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
 
       const organization_id = req.user.data_scope.organization;
-
-      const { ticketTypes, total } = await ticketTypeService.getAllTicketTypes(
-        {
+      const queryPayload = {
           page: Number(page),
           limit: Number(limit),
           search: String(search),
@@ -27,18 +34,21 @@ export class TicketTypeController {
           sort: String(sort),
           is_limited: Boolean(is_limited),
           is_active: parseBoolean(is_active),
-        },
-        organization_id,
+      };
+      const { data: result } = await getOrSetListCache<{ ticketTypes: any; total: number }>(
+        TICKET_TYPE_LIST_CACHE_PREFIX,
+        { ...queryPayload, organization_id },
+        () => ticketTypeService.getAllTicketTypes(queryPayload, organization_id),
       );
 
       if (is_all) {
-        res.success(ticketTypes.data, 'Ticket types fetched successfully');
+        res.success(result.ticketTypes.data, 'Ticket types fetched successfully');
       } else {
         res.paginated(
-          ticketTypes,
+          result.ticketTypes,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Ticket types fetched successfully',
         );
       }
@@ -56,7 +66,11 @@ export class TicketTypeController {
     try {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
-      const ticketType = await ticketTypeService.getTicketTypeById(Number(id), organization_id);
+      const { data: ticketType } = await getOrSetDetailCache<Record<string, unknown>>(
+        TICKET_TYPE_DETAILS_CACHE_PREFIX,
+        { id, organization_id },
+        () => ticketTypeService.getTicketTypeById(Number(id), organization_id),
+      );
       res.success(ticketType, 'Ticket type found successfully');
     } catch (error) {
       next(error);
@@ -72,6 +86,12 @@ export class TicketTypeController {
       const payload: TicketTypePayload = req.body;
       const organization_id = req.user.data_scope.organization;
       const ticketType = await ticketTypeService.createTicketType(payload, organization_id);
+      await setDetailAndInvalidateList(
+        TICKET_TYPE_DETAILS_CACHE_PREFIX,
+        TICKET_TYPE_LIST_CACHE_PREFIX,
+        { id: ticketType.id, organization_id },
+        ticketType,
+      );
       res.created(ticketType, 'Ticket type created successfully');
     } catch (error) {
       next(error);
@@ -92,6 +112,12 @@ export class TicketTypeController {
         payload,
         organization_id,
       );
+      await setDetailAndInvalidateList(
+        TICKET_TYPE_DETAILS_CACHE_PREFIX,
+        TICKET_TYPE_LIST_CACHE_PREFIX,
+        { id, organization_id },
+        ticketType,
+      );
       res.success(ticketType, 'Ticket type updated successfully');
     } catch (error) {
       next(error);
@@ -107,6 +133,11 @@ export class TicketTypeController {
       const { id } = req.params;
       const organization_id = req.user.data_scope.organization;
       const ticketType = await ticketTypeService.deleteTicketType(Number(id), organization_id);
+      await deleteDetailAndInvalidateList(
+        TICKET_TYPE_DETAILS_CACHE_PREFIX,
+        TICKET_TYPE_LIST_CACHE_PREFIX,
+        { id, organization_id },
+      );
       res.success(ticketType, 'Ticket type deleted successfully');
     } catch (error) {
       next(error);
@@ -129,6 +160,11 @@ export class TicketTypeController {
         throw new Error('Valid ids are required');
       }
       const result = await ticketTypeService.deleteTicketTypeBulk(ids, organization_id);
+      await deleteManyDetailsAndInvalidateList(
+        TICKET_TYPE_DETAILS_CACHE_PREFIX,
+        TICKET_TYPE_LIST_CACHE_PREFIX,
+        ids.map((ticketTypeId) => ({ id: ticketTypeId, organization_id })),
+      );
       res.success(result, `Ticket type(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       next(error);

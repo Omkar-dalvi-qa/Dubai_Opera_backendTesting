@@ -553,6 +553,41 @@ model token {
   @@index([user_id])
 }
 
+model emaar_pass_auth {
+  id Int @id @default(autoincrement())
+
+  user_id Int
+  user    users @relation(fields: [user_id], references: [id])
+
+  // From OIDC id_token claims (doc: `sub` is global user id)
+  emaar_pass_global_id String? @db.VarChar(128)
+  email                String?
+  phone_number         String?
+  first_name           String?
+  last_name            String?
+
+  // OAuth tokens (stored server-side only)
+  access_token  String   @db.Text
+  refresh_token String?  @db.Text
+  id_token      String?  @db.Text
+  token_type    String?  @db.VarChar(32)
+  expires_in    Int?
+  expires_at    DateTime?
+
+  // Optional raw snapshots for troubleshooting/auditing
+  id_token_claims Json?
+  profile         Json?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id])
+  @@unique([user_id])
+  @@index([emaar_pass_global_id])
+}
+
 model users {
   id              Int          @id @default(autoincrement())
   username        String
@@ -620,6 +655,7 @@ model users {
   employment_typeId                 Int?
   posSessions                       pos_session[]
   tokens                            token[]
+  emaarPassAuth                      emaar_pass_auth?
   reservations                      reservation[]
   transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
   transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")

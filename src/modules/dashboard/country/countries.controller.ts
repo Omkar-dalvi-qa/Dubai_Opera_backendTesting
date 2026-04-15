@@ -2,6 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 
 import { CountryService } from './countries.service';
 import { CreateCountryPayload, UpdateCountryPayload } from './countries.types';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
+
+const COUNTRY_LIST_CACHE_PREFIX = 'countries:list:';
+const COUNTRY_DETAILS_CACHE_PREFIX = 'countries:detail:';
 
 const countryService = new CountryService();
 
@@ -9,17 +19,23 @@ export class CountryController {
   async getAllCountries(req: Request, res: Response, next: NextFunction): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
-      const { countries, total } = await countryService.getAllCountries(req.query);
+      const { data: result } = await getOrSetListCache<{ countries: any; total: number }>(
+        COUNTRY_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => countryService.getAllCountries(req.query),
+      );
 
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(countries.data, 'Countries fetched successfully');
+        res.success(result.countries.data, 'Countries fetched successfully');
       } else {
+        const currentPage = Number(page) || 1;
+        const currentLimit = Number(limit) || 10;
         res.paginated(
-          countries,
-          Number(page),
-          Number(limit),
-          Number(total),
+          result.countries,
+          currentPage,
+          currentLimit,
+          Number(result.total),
           'Countries fetched successfully',
         );
       }
@@ -30,9 +46,13 @@ export class CountryController {
   }
 
   async getCountryById(req: Request, res: Response, next: NextFunction) {
-    const { id } = req.params;
+    const id = Number(req.params['id']);
     try {
-      const country = await countryService.getCountryById(Number(id));
+      const { data: country } = await getOrSetDetailCache<Record<string, unknown>>(
+        COUNTRY_DETAILS_CACHE_PREFIX,
+        { id },
+        () => countryService.getCountryById(id),
+      );
       res.success(country, 'Country found successfully');
     } catch (error) {
       console.log('getCountryById error:', error);
@@ -44,6 +64,12 @@ export class CountryController {
     try {
       const countryData: CreateCountryPayload = req.body;
       const country = await countryService.createCountry(countryData);
+      await setDetailAndInvalidateList(
+        COUNTRY_DETAILS_CACHE_PREFIX,
+        COUNTRY_LIST_CACHE_PREFIX,
+        { id: country.id },
+        country,
+      );
       res.created(country, 'Country created successfully');
     } catch (error) {
       console.log('createCountry error:', error);
@@ -53,9 +79,15 @@ export class CountryController {
 
   async updateCountry(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
+      const id = Number(req.params['id']);
       const countryData: UpdateCountryPayload = req.body;
-      const country = await countryService.updateCountry(Number(id), countryData);
+      const country = await countryService.updateCountry(id, countryData);
+      await setDetailAndInvalidateList(
+        COUNTRY_DETAILS_CACHE_PREFIX,
+        COUNTRY_LIST_CACHE_PREFIX,
+        { id },
+        country,
+      );
       res.success(country, 'Country updated successfully');
     } catch (error) {
       console.log('updateCountry error:', error);
@@ -65,8 +97,13 @@ export class CountryController {
 
   async deleteCountry(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id } = req.params;
-      const country = await countryService.deleteCountry(Number(id));
+      const id = Number(req.params['id']);
+      const country = await countryService.deleteCountry(id);
+      await deleteDetailAndInvalidateList(
+        COUNTRY_DETAILS_CACHE_PREFIX,
+        COUNTRY_LIST_CACHE_PREFIX,
+        { id },
+      );
       res.success(country, 'Country deleted successfully');
     } catch (error) {
       console.log('deleteCountry error:', error);
@@ -85,6 +122,11 @@ export class CountryController {
         throw new Error('At least one valid country ID is required');
       }
       const result = await countryService.deleteCountryBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        COUNTRY_DETAILS_CACHE_PREFIX,
+        COUNTRY_LIST_CACHE_PREFIX,
+        ids.map((countryId) => ({ id: countryId })),
+      );
       res.success(result, `Country(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       console.log('deleteCountryBulk error:', error);
