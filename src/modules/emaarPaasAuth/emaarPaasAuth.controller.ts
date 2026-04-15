@@ -14,15 +14,6 @@ const service = new EmaarPaasAuthService();
 
 type StatePayload = { return_to: string; nonce: string; ts: number };
 
-function getCallbackUrl(req: Request): string {
-  const forced = process.env['EMAAR_PASS_REDIRECT_URI']?.trim();
-  if (forced) return forced;
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
-  const host = req.get('host');
-  if (!host) throw new Error('Missing Host header');
-  return `${proto}://${host}/endpoint/v1/emaar-paas-auth/callback`;
-}
-
 function signState(returnTo: string): string {
   const secret = process.env['JWT_SECRET'];
   if (!secret) throw new Error('JWT_SECRET not configured');
