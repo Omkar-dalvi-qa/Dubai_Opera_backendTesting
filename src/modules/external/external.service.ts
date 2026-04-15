@@ -3449,4 +3449,63 @@ export class ExternalService {
       sales_by_date,
     };
   }
+
+  async getEventListForBlogCMS(
+    req: ExternalRequest,
+  ): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const settings = req.distributor.settings;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const event = await prisma.product.findMany({
+      where: {
+        id: { in: allowedProductIds },
+        is_deleted: false,
+        product_type: product_type.EVENT,
+        status: product_status.PUBLISHED,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select:{
+        id: true,
+        name: true,
+        short_description: true,
+        description: true,
+        slug: true,
+        event_thumbnail_url: true,
+        event_media_url: true,
+        event_seo_title: true,
+        event_seo_description: true,
+        event_seo_keywords: true,
+        event_seo_image_url: true,
+        event_seo_image_alt_text: true,
+        productTranslations: {
+          select: {
+            language_id: true,
+            language: {
+              select: {
+                code: true,
+                name: true,
+              },
+            },
+            name: true,
+            description: true,
+            short_description: true,
+            event_thumbnail_url: true,
+            event_media_url: true,
+            event_seo_title: true,
+            event_seo_description: true,
+            event_seo_keywords: true,
+            event_seo_image_url: true,
+            event_seo_image_alt_text: true,
+          },
+        },
+      },
+    });
+
+    return event;
+  }
 }
