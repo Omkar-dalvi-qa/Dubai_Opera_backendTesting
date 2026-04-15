@@ -2,11 +2,26 @@ import { Router } from 'express';
 import { VoucherPromotionController } from './voucher-promotion.controller';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getOffersParamsSchema, applyVoucherSchema } from './voucher-promotion.validator';
+import {
+  getOffersParamsSchema,
+  getOffersByBankCardBodySchema,
+  applyVoucherSchema,
+} from './voucher-promotion.validator';
 
 const voucherPromotionController = new VoucherPromotionController();
 
 const router = Router();
+
+router.get('/banks', verifyUserToken, voucherPromotionController.listBanks);
+
+router.post(
+  '/offers/by-bank-card',
+  verifyUserToken,
+  validateRequest({
+    body: getOffersByBankCardBodySchema,
+  }),
+  voucherPromotionController.getOffersByBankAndCard,
+);
 
 router.get(
   '/offers/:reservation_id',

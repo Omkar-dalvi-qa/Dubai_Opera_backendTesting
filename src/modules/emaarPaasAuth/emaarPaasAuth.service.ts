@@ -90,6 +90,16 @@ async function postForm(
   url: string,
   body: Record<string, string>,
 ): Promise<EmaarPassTokenEndpointResponse> {
+  const safeKeys = Object.keys(body);
+  const safeBody = Object.fromEntries(
+    safeKeys.map((k) => {
+      if (k === 'client_secret') return [k, '***'];
+      if (k === 'code') return [k, body[k] ? `***${body[k]!.slice(-6)}` : ''];
+      return [k, body[k] ?? ''];
+    }),
+  ) as Record<string, string>;
+  console.log('[emaar-sso] token request', { url, body: safeBody });
+
   const form = new URLSearchParams(body);
   const res = await fetch(url, {
     method: 'POST',
@@ -100,6 +110,7 @@ async function postForm(
     body: form.toString(),
   });
   const text = await res.text();
+  console.log('[emaar-sso] token response', { status: res.status, ok: res.ok });
   let json: unknown;
   try {
     json = JSON.parse(text) as unknown;
@@ -188,7 +199,19 @@ export class EmaarPaasAuthService {
   async exchangeCodeAndLogin(
     payload: EmaarPassTokenExchangeBody,
   ): Promise<EmaarPassExchangeAndLoginResponse> {
+    console.log('[emaar-sso] exchangeCodeAndLogin start', {
+      redirect_uri: payload.redirect_uri,
+      has_state: Boolean(payload.state),
+      code: payload.code ? `***${payload.code.slice(-6)}` : '',
+    });
     const emaarTokens = await this.exchangeAuthorizationCode(payload);
+    console.log('[emaar-sso] token exchange ok', {
+      has_access_token: Boolean(emaarTokens.access_token),
+      has_refresh_token: Boolean(emaarTokens.refresh_token),
+      has_id_token: Boolean(emaarTokens.id_token),
+      token_type: emaarTokens.token_type ?? null,
+      expires_in: emaarTokens.expires_in ?? null,
+    });
 
     let claims: EmaarPassIdTokenClaims | null = null;
     if (emaarTokens.id_token) {
@@ -198,6 +221,11 @@ export class EmaarPaasAuthService {
         claims = null;
       }
     }
+    console.log('[emaar-sso] id_token claims parsed', {
+      has_claims: Boolean(claims),
+      sub_present: Boolean(claims?.sub),
+      email_present: Boolean(claims?.email),
+    });
 
     let profile: unknown = null;
     let email = claims?.email?.trim().toLowerCase() ?? null;
@@ -212,6 +240,7 @@ export class EmaarPaasAuthService {
         email = null;
       }
     }
+    console.log('[emaar-sso] resolved email', { email_present: Boolean(email) });
 
     if (!email) {
       throw new Error(
@@ -252,6 +281,7 @@ export class EmaarPaasAuthService {
         meta: true,
       },
     });
+    console.log('[emaar-sso] local user lookup', { found: Boolean(user), email });
 
     if (!user) {
       throw new Error(
@@ -367,6 +397,7 @@ export class EmaarPaasAuthService {
         is_deleted: false,
       },
     });
+    console.log('[emaar-sso] emaar_pass_auth upsert ok', { user_id: user.id });
 
     if (firstProperty) {
       await this.authService.setUserActiveProperties(token, firstProperty as UserProperty);

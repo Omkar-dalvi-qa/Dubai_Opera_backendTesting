@@ -5,6 +5,35 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const voucherPromotionService = new VoucherPromotionService();
 
 export class VoucherPromotionController {
+  async listBanks(_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const banks = await voucherPromotionService.listBanks();
+      res.success(banks, 'Banks fetched successfully');
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
+  async getOffersByBankAndCard(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const grouped = await voucherPromotionService.getOffersByBankAndCard(
+        {
+          bank_id: Number(req.body.bank_id),
+          card_first6: String(req.body.card_first6).trim(),
+          card_last4: String(req.body.card_last4).trim(),
+        },
+        req.user,
+      );
+      res.success(grouped, 'Offers fetched successfully');
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
   async getOffers(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;

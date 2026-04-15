@@ -206,11 +206,7 @@ export class VoucherPromotionService {
       where: {
         id,
         is_deleted: false,
-        voucherApplicabilities: {
-          some: {
-            organization_id: organizationId,
-          },
-        },
+        
       },
       include: {
         businessUnit: {
@@ -801,11 +797,7 @@ export class VoucherPromotionService {
       where: {
         id,
         is_deleted: false,
-        voucherApplicabilities: {
-          some: {
-            organization_id: organizationId,
-          },
-        },
+        
       },
     });
 
@@ -1223,11 +1215,7 @@ export class VoucherPromotionService {
       where: {
         id,
         is_deleted: false,
-        voucherApplicabilities: {
-          some: {
-            organization_id: organizationId,
-          },
-        },
+       
       },
     });
 
