@@ -137,8 +137,8 @@ export class UploadService {
     )}${ext}`;
     const filename = file.filename || generatedFilename;
     const key = `uploads/${file_type}/${filename}`;
-    let fileUrl = `/uploads/${file_type}/${filename}`;
-    let filePath = file.path || path.join(this.uploadsDir, filename);
+    let fileUrl = file.path || path.join(this.uploadsDir, filename);
+    let filePath =  `/uploads/${file_type}/${filename}`;
 
     if (this.hasBucketConfig && this.bucketClient) {
       const body = file.buffer ?? (await fs.promises.readFile(file.path));
