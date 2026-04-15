@@ -1,6 +1,8 @@
 import { prisma } from '@/config/prisma';
 import {
+  BankListItem,
   GetOffersParams,
+  GetOffersByBankCardParams,
   Offer,
   ProductApplicability,
   ApplyVoucherPayload,
@@ -29,6 +31,318 @@ interface VoucherValidationParams {
 }
 
 export class VoucherPromotionService {
+  async listBanks(): Promise<BankListItem[]> {
+    return prisma.bank.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  /**
+   * Active BANK_OFFER vouchers for the user's organization that are linked to the given bank,
+   * pass calendar / day / blackout / time rules, and whose BIN configuration matches the card
+   * (same rules as apply voucher: if no BIN ranges are configured for that bank link, any card matches).
+   */
+  async getOffersByBankAndCard(
+    params: GetOffersByBankCardParams,
+    user: AuthenticatedRequest['user'],
+  ): Promise<{ bank_offers: Offer[]; other_offers: Offer[] }> {
+    await this.cleanupExpiredLocks(prisma);
+
+    const { bank_id, card_first6, card_last4 } = params;
+    const { organization } = user.data_scope;
+
+    const bank = await prisma.bank.findFirst({
+      where: { id: bank_id, is_deleted: false },
+      select: { id: true },
+    });
+    if (!bank) {
+      throw new Error('Bank was not found');
+    }
+
+    // console.log("bank======>", bank);
+
+    // const card_number = `${card_first6}xxxx${card_last4}`;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const where: any = {
+      is_deleted: false,
+      voucher_status: 'ACTIVE',
+      voucher_type: 'BANK_OFFER',
+      valid_until: { gte: today },
+      OR: [
+        {
+          voucherApplicabilities: {
+            some: {
+              organization_id: organization,
+            },
+          },
+        },
+        {
+          voucherApplicabilities: {
+            none: {},
+          },
+        },
+      ],
+      voucherBankOffers: {
+        some: { bank_id },
+      },
+    };
+
+    const vouchers = await prisma.voucher.findMany({
+      where,
+      include: {
+        voucherValueSettings: {
+          take: 1,
+        },
+        voucherValidDays: {
+          select: {
+            day: true,
+          },
+        },
+        voucherBlackoutDates: {
+          select: {
+            date: true,
+          },
+        },
+        voucherApplicabilities: {
+          where: {
+            organization_id: organization,
+          },
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            ticket_class: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            ticket_type: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        voucherBankOffers: {
+          include: {
+            bin_ranges: {
+              where: {
+                is_active: true,
+                is_deleted: false,
+              },
+              include: {
+                bin_range: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    console.log("vouchers======>", vouchers);
+
+    const now = new Date();
+    const dayString = now
+      .toLocaleDateString('en-US', { weekday: 'short' })
+      .toUpperCase();
+    const dayOfWeekMap: Record<string, DayOfWeek> = {
+      SUN: DayOfWeek.SUN,
+      MON: DayOfWeek.MON,
+      TUE: DayOfWeek.TUE,
+      WED: DayOfWeek.WED,
+      THU: DayOfWeek.THU,
+      FRI: DayOfWeek.FRI,
+      SAT: DayOfWeek.SAT,
+    };
+    const dayOfWeek = dayOfWeekMap[dayString] ?? null;
+    const currentDay = this.getCurrentDayOfWeek();
+
+    const offers: Offer[] = [];
+
+    for (const voucher of vouchers) {
+      if (!this.voucherEligibleForBankCardCatalog(voucher, now, dayOfWeek)) {
+        console.log("voucher not eligible======>", voucher);
+        continue;
+      }
+      console.log("voucher======>");
+      const bankRowsForRequestedBank = (voucher.voucherBankOffers || []).filter(
+        (o: any) => Number(o.bank_id) === bank_id,
+      );
+      if (!this.cardMatchesBankBinsForBankOffer(card_first6,card_last4, bankRowsForRequestedBank)) {
+        console.log("voucher not valid bank bins======>", voucher);
+        continue;
+      }
+      console.log("voucher valid======>", voucher);
+      offers.push(this.mapVoucherToOfferShape(voucher, currentDay));
+    }
+
+    return this.groupOffersByType(offers);
+  }
+
+  private isSameUTCDate(a: Date, b: Date): boolean {
+    return (
+      a.getUTCFullYear() === b.getUTCFullYear() &&
+      a.getUTCMonth() === b.getUTCMonth() &&
+      a.getUTCDate() === b.getUTCDate()
+    );
+  }
+
+  /** Date, blackout, valid weekday, time-of-day, and non–product-scoped applicability for catalog-style lookup. */
+  private voucherEligibleForBankCardCatalog(
+    voucher: any,
+    at: Date,
+    dayOfWeek: DayOfWeek | null,
+  ): boolean {
+    if (
+      !this.isSameUTCDate(voucher.valid_from, at) &&
+      voucher.valid_from > at
+    ) {
+      console.log("voucher not valid from======>", voucher);
+      return false;
+    }
+    if (
+      !this.isSameUTCDate(voucher.valid_until, at) &&
+      voucher.valid_until < at
+    ) {
+      console.log("voucher not valid until======>", voucher);
+      return false;
+    }
+
+    const isBlackoutDate = (voucher.voucherBlackoutDates || []).some((blackout: any) =>
+      this.isSameUTCDate(blackout.date, at),
+    );
+    if (isBlackoutDate) {
+      console.log("voucher is blackout date======>", voucher);
+      return false;
+    }
+
+    const validDaysRecords = voucher.voucherValidDays || [];
+    if (validDaysRecords.length > 0 && dayOfWeek) {
+      const validDays = validDaysRecords.map((vd: any) => vd.day);
+      if (!validDays.includes(dayOfWeek)) {
+        console.log("voucher not valid day of week======>", voucher);
+        return false;
+      }
+    }
+
+    if (voucher.time_start && voucher.time_end) {
+      const timeStart = new Date(voucher.time_start);
+      const timeEnd = new Date(voucher.time_end);
+      const todayStart = new Date(at);
+      todayStart.setHours(
+        timeStart.getHours(),
+        timeStart.getMinutes(),
+        timeStart.getSeconds(),
+        0,
+      );
+      const todayEnd = new Date(at);
+      todayEnd.setHours(
+        timeEnd.getHours(),
+        timeEnd.getMinutes(),
+        timeEnd.getSeconds(),
+        0,
+      );
+      if (at < todayStart || at > todayEnd) {
+        console.log("voucher not valid time of day======>", voucher);
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /** Aligns with applyVoucher BIN logic for the given bank's voucher_bank_offer rows. */
+  private cardMatchesBankBinsForBankOffer(
+    card_first6: string,
+    card_last4: string,
+    voucherBankOffers: any[],
+  ): boolean {
+    const activeBankOffers = voucherBankOffers.map((offer: any) => ({
+      ...offer,
+      bin_ranges: (offer.bin_ranges || []).filter(
+        (br: any) =>
+          br.is_active &&
+          !br.is_deleted &&
+          br.bin_range &&
+          br.bin_range.is_active &&
+          !br.bin_range.is_deleted,
+      ),
+    }));
+
+    const hasAnyBINRanges = activeBankOffers.some(
+      (offer: any) => offer.bin_ranges && offer.bin_ranges.length > 0,
+    );
+
+    console.log("hasAnyBINRanges======>", hasAnyBINRanges);
+
+    if (!hasAnyBINRanges) {
+      return true;
+    }
+
+    return this.validateCardBIN(card_first6, card_last4, activeBankOffers);
+  }
+
+  /** Same Offer DTO as getOffers (reservation_id 0) mapping. */
+  private mapVoucherToOfferShape(voucher: any, currentDay: string): Offer {
+    const valueSettings = voucher.voucherValueSettings[0];
+
+    const applicability: ProductApplicability[] = (voucher.voucherApplicabilities || []).map(
+      (app: any) => ({
+        product_id: app.product_id,
+        product_name: app.product?.name || null,
+        ticket_class_id: app.ticket_class_id,
+        ticket_class_name: app.ticket_class?.name || null,
+        ticket_type_id: app.ticket_type_id,
+        ticket_type_name: app.ticket_type?.name || null,
+        business_unit_id: app.business_unit_id,
+        sale_channel_type_id: app.sale_channel_type_id,
+      }),
+    );
+
+    const validDays = (voucher.voucherValidDays || []).map((vd: any) =>
+      this.dayOfWeekToString(vd.day),
+    );
+
+    return {
+      voucher_id: voucher.id,
+      code: voucher.code,
+      name: voucher.name,
+      description: voucher.description,
+      voucher_type: voucher.voucher_type,
+      voucher_status: voucher.voucher_status,
+      discount_amount: valueSettings?.discount_amount?.toString() || null,
+      percent: valueSettings?.percent?.toString() || null,
+      max_discount_amount: valueSettings?.max_discount_amount?.toString() || null,
+      min_transaction_amount: valueSettings?.min_transaction_amount?.toString() || null,
+      valid_from: voucher.valid_from,
+      valid_until: voucher.valid_until,
+      time_start: voucher.time_start,
+      time_end: voucher.time_end,
+      value_type: valueSettings?.value_type || null,
+      is_sponsored: voucher.is_sponsored,
+      applicability: applicability,
+      valid_days: validDays,
+      current_day: currentDay,
+      bank_ids: this.collectVoucherBankIds(voucher),
+    };
+  }
+
   // Helper function to get current day of week
   private getCurrentDayOfWeek(): string {
     const dayMap: Record<number, string> = {
@@ -48,6 +362,12 @@ export class VoucherPromotionService {
   // Helper function to convert DayOfWeek enum to string
   private dayOfWeekToString(day: DayOfWeek): string {
     return day.toString();
+  }
+
+  private collectVoucherBankIds(voucher: any): number[] {
+    const rows = voucher.voucherBankOffers as { bank_id: number }[] | undefined;
+    if (!rows?.length) return [];
+    return [...new Set(rows.map(r => Number(r.bank_id)))];
   }
 
   private async cleanupExpiredLocks(tx: any) {
@@ -575,6 +895,11 @@ export class VoucherPromotionService {
               },
             },
           },
+          voucherBankOffers: {
+            select: {
+              bank_id: true,
+            },
+          },
         },
       });
 
@@ -621,6 +946,7 @@ export class VoucherPromotionService {
           applicability: applicability,
           valid_days: validDays,
           current_day: currentDay,
+          bank_ids: this.collectVoucherBankIds(voucher),
         };
       });
 
@@ -829,6 +1155,11 @@ export class VoucherPromotionService {
             },
           },
         },
+        voucherBankOffers: {
+          select: {
+            bank_id: true,
+          },
+        },
       },
     });
 
@@ -905,6 +1236,7 @@ export class VoucherPromotionService {
         applicability: applicability,
         valid_days: validDays,
         current_day: dayOfWeek.toUpperCase(),
+        bank_ids: this.collectVoucherBankIds(voucher),
       };
     });
 
@@ -932,17 +1264,15 @@ export class VoucherPromotionService {
     };
   }
 
-  private validateCardBIN(cardNumber: string, voucherBankOffers: any[]): boolean {
-    // Extract BIN (first 6 digits before "xxxx")
-    const binMatch = cardNumber.match(/^(\d{6})xxxx\d{4}$/);
-    if (!binMatch) {
-      return false;
-    }
+  private validateCardBIN(card_first6: string, card_last4: string, voucherBankOffers: any[]): boolean {
 
-    const cardBIN = binMatch[1];
-    if (!cardBIN) {
-      return false;
-    }
+
+
+    console.log("card_first6======>", card_first6);
+    console.log("card_last4======>", card_last4);
+    console.log("voucherBankOffers======>", JSON.stringify(voucherBankOffers, null, 2));
+
+
 
     // Check if card BIN matches any BIN range in any bank offer
     for (const bankOffer of voucherBankOffers) {
@@ -970,24 +1300,21 @@ export class VoucherPromotionService {
 
         // If no end range, check if BIN starts with bin_start
         if (!binEnd) {
-          if (cardBIN.startsWith(binStart)) {
+          console.log("binEnd not found======>");
+
+          if(card_first6 === binStart) {
             return true;
           }
+          return false;
         } else {
-          // Check if BIN is within range (inclusive)
-          const binStartNum = parseInt(binStart, 10);
-          const binEndNum = parseInt(binEnd, 10);
-          const cardBINNum = parseInt(cardBIN, 10);
-
-          if (!isNaN(binStartNum) && !isNaN(binEndNum) && !isNaN(cardBINNum)) {
-            if (cardBINNum >= binStartNum && cardBINNum <= binEndNum) {
-              return true;
-            }
+          if(card_first6 === binStart && card_last4 === binEnd) {
+            return true;
           }
         }
       }
     }
 
+    console.log("no matching BIN found======>");
     return false;
   }
 
@@ -1231,19 +1558,19 @@ export class VoucherPromotionService {
               })),
           }));
 
-          const hasMatchingBIN = this.validateCardBIN(card_number, activeBankOffers);
+          // const hasMatchingBIN = this.validateCardBIN(card_first6, card_last4, activeBankOffers);
 
-          if (!hasMatchingBIN) {
-            // Check if any bank offer has BIN ranges configured
-            const hasAnyBINRanges = activeBankOffers.some(
-              (offer: any) => offer.bin_ranges && offer.bin_ranges.length > 0
-            );
+          // if (!hasMatchingBIN) {
+          //   // Check if any bank offer has BIN ranges configured
+          //   const hasAnyBINRanges = activeBankOffers.some(
+          //     (offer: any) => offer.bin_ranges && offer.bin_ranges.length > 0
+          //   );
 
-            if (hasAnyBINRanges) {
-              throw new Error('Card number does not match any BIN range configured for this bank offer');
-            }
-            // If no BIN ranges are configured, accept any card
-          }
+          //   if (hasAnyBINRanges) {
+          //     throw new Error('Card number does not match any BIN range configured for this bank offer');
+          //   }
+          //   // If no BIN ranges are configured, accept any card
+          // }
         }
       } else if (card_number) {
         // Card number provided but voucher is not a bank offer
