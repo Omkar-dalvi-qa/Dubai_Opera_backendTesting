@@ -4357,3 +4357,120 @@ model event_partner {
   reservations       reservation[]
   transactionMasters transaction_master[]
 }
+
+//DET 
+model det_event {
+  id Int @id @default(autoincrement())
+
+  product_id           Int
+  performance_code     String
+  name                 String
+  description          String?
+  image_url            String?
+  start_date           DateTime
+  end_date             DateTime
+  web_sale_start_date  DateTime
+  web_sale_end_date    DateTime
+  show_code            String
+  venue_code           String
+  is_active            Boolean  @default(true)
+  is_deleted           Boolean  @default(false)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  detEventPriceCategories det_event_price_category[]
+
+  detEventSections det_event_section[]
+
+  detEventPriceTypes det_event_price_type[]
+}
+
+model det_event_price_category {
+  id Int @id @default(autoincrement())
+
+  event_id Int
+  event    det_event @relation(fields: [event_id], references: [id])
+
+  det_price_category_id      Int
+  code                       String
+  name                       String
+  description                String?
+  max_qty_per_transaction    Int      @default(0)
+  is_active                  Boolean  @default(true)
+  is_deleted                 Boolean  @default(false)
+  created_at                 DateTime @default(now())
+  updated_at                 DateTime @updatedAt
+}
+
+model det_event_section {
+  id Int @id @default(autoincrement())
+
+  event_id Int
+  event    det_event @relation(fields: [event_id], references: [id])
+
+  det_section_id           Int
+  code                     String
+  name                     String
+  description              String?
+  det_price_category_id    Int
+  capacity                 Int      @default(0)
+  comps                    Int      @default(0)
+  holds                    Int      @default(0)
+  is_ga                    Boolean  @default(false)
+  is_active                Boolean  @default(true)
+  is_deleted               Boolean  @default(false)
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
+}
+
+
+model det_event_price_type   {
+  id Int @id @default(autoincrement())
+
+  event_id Int
+  event    det_event @relation(fields: [event_id], references: [id])
+
+  det_price_type_id   Int
+  code                String
+  name                String
+  description         String?
+  admit_count         Int      @default(0)
+  concession_count    Int      @default(0)
+  comp                Int      @default(0)
+  hold                Int      @default(0)
+  offer_code          String?
+  state               String?
+  is_package          Boolean  @default(false)
+  is_active           Boolean  @default(true)
+  is_deleted          Boolean  @default(false)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+}
+
+model det_event_ticket_price {
+  id Int @id @default(autoincrement())
+
+  event_id Int
+  event    det_event @relation(fields: [event_id], references: [id])
+
+  det_ticket_price_id  Int
+  price_tag            String?
+  index_number         Int      @default(0)
+  sheet_id             Int      @default(0)
+  sheet_name           String?
+  category_id          Int
+  category_code        Int?
+  type_id              Int
+  type_code            String?
+  fee_id               String?
+  fee_code             String?
+  face_value           Decimal  @default(0)
+  price                Decimal
+  face_value_gst       Decimal  @default(0)
+  gst                  Decimal  @default(0)
+  gst_rate             Decimal  @default(0)
+  is_active            Boolean  @default(true)
+  is_deleted           Boolean  @default(false)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+}

@@ -22,6 +22,29 @@ export const bankOfferSchema = Joi.object({
   }),
 });
 
+export const getOffersByBankCardBodySchema = Joi.object({
+  bank_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Bank ID must be a number',
+    'number.integer': 'Bank ID must be an integer',
+    'number.positive': 'Bank ID must be a positive number',
+    'any.required': 'Bank ID is required',
+  }),
+  card_first6: Joi.string()
+    .pattern(/^\d{6}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'card_first6 must be exactly 6 digits',
+      'any.required': 'card_first6 is required',
+    }),
+  card_last4: Joi.string()
+    .pattern(/^\d{4}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'card_last4 must be exactly 4 digits',
+      'any.required': 'card_last4 is required',
+    }),
+});
+
 export const getOffersParamsSchema = Joi.object({
   reservation_id: Joi.number().integer().min(0).required().messages({
     'any.required': 'Reservation ID is required',

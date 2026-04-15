@@ -1,5 +1,17 @@
+export interface BankListItem {
+  id: number;
+  name: string;
+}
+
 export interface GetOffersParams {
   reservation_id: number;
+}
+
+/** Body for POST /offers/by-bank-card — BIN + last 4 used like apply voucher (123456xxxx1234). */
+export interface GetOffersByBankCardParams {
+  bank_id: number;
+  card_first6: string;
+  card_last4: string;
 }
 
 export interface ProductApplicability {
@@ -33,6 +45,8 @@ export interface Offer {
   applicability: ProductApplicability[];
   valid_days: string[]; // Array of valid days (e.g., ['MON', 'TUE', 'WED'])
   current_day: string | null; // Current day of the week (e.g., 'MON')
+  /** Linked banks for BANK_OFFER vouchers; empty for other types or when none. */
+  bank_ids: number[];
 }
 
 export interface ApplyVoucherPayload {
