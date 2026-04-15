@@ -3559,8 +3559,8 @@ model distributor_setting {
 
 model bank {
   id                  Int                  @id @default(autoincrement())
-  name                String               @unique
-  code                String?              @unique
+  name                String               
+  code                String?              
   description         String?
   logo_url            String?
   is_active           Boolean              @default(true)
@@ -3570,11 +3570,14 @@ model bank {
   bin_ranges          bank_bin_ranges[]
   voucher_bank_offers voucher_bank_offer[]
   bank_card_networks  bank_card_networks[]
+
+  @@unique([code, is_deleted])
 }
 
 model bank_bin_ranges {
   id         Int      @id @default(autoincrement())
   bank_id    Int
+  name       String?
   bin_start  String
   bin_end    String?
   card_type  String?
