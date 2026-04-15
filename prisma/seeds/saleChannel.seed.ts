@@ -4,11 +4,11 @@ export async function seedSaleChannels(): Promise<void> {
   console.log('📱 Seeding sale channel types...');
 
   const saleChannelTypes = [
-    {
-      name: 'Mobile App',
-      code: 'APP',
-      is_active: true,
-    },
+    // {
+    //   name: 'Mobile App',
+    //   code: 'APP',
+    //   is_active: true,
+    // },
     {
       name: 'Web',
       code: 'WEB',
@@ -19,11 +19,11 @@ export async function seedSaleChannels(): Promise<void> {
       code: 'POS',
       is_active: true,
     },
-    {
-      name: 'Kiosk',
-      code: 'KIOSK',
-      is_active: true,
-    },
+    // {
+    //   name: 'Kiosk',
+    //   code: 'KIOSK',
+    //   is_active: true,
+    // },
     {
       name: 'Third Party',
       code: 'THIRD_PARTY',

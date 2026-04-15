@@ -1,261 +1,261 @@
 import { prisma } from '../../src/config/prisma';
 
 const priceCards = [
-  {
-    name: 'Web - ATT',
-    description: 'Standard weekday pricing for Monday to Thursday',
-    bu_code: 'ATT-BURJK',
-    color: '#3498db',
-    classes: [
-      {
-        name: 'Silver',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 79,
-          },
-          {
-            name: 'Senior Citizen',
-            price: 59,
-          },
-        ],
-      },
-      {
-        name: 'Platinum',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 99,
-          },
-          {
-            name: 'Senior Citizen',
-            price: 79,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Kiosk - ATT',
-    description: 'Weekend pricing for Friday and Saturday',
-    bu_code: 'ATT-BURJK',
-    color: '#e74c3c',
-    classes: [
-      {
-        name: 'Silver',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 99,
-          },
-          {
-            name: 'Senior Citizen',
-            price: 69,
-          },
-        ],
-      },
-      {
-        name: 'Platinum',
-        ticket_types: [
-          {
-            name: 'Senior Citizen',
-            price: 149,
-          },
-          {
-            name: 'General',
-            price: 99,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Standard DIR - Single Entry',
-    description: 'Single Entry Pass for Dubai Ice Rink',
-    bu_code: 'ICE-RNK',
-    color: '#f39c12',
-    classes: [
-      {
-        name: 'General',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 80,
-          },
-          {
-            name: 'Child',
-            price: 65,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Skating Academy - DIR',
-    description: 'Skating Academy Tickets per session',
-    bu_code: 'ICE-RNK',
-    color: '#9b59b6',
-    classes: [
-      {
-        name: 'General',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 185,
-          },
-          {
-            name: 'Child',
-            price: 145,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'General - Weekday SKYVW',
-    description: null,
-    bu_code: 'SKY-VIEW',
-    color: '#8b5cf6',
-    classes: [
-      {
-        name: 'Silver',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 199,
-          },
-          {
-            name: 'Child',
-            price: 149,
-          },
-        ],
-      },
-      {
-        name: 'Gold',
-        ticket_types: [
-          {
-            name: 'Child',
-            price: 249,
-          },
-          {
-            name: 'Adult',
-            price: 219,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'General - Weekend - SKYVW',
-    description: null,
-    bu_code: 'SKY-VIEW',
-    color: '#8b5cf6',
-    classes: [
-      {
-        name: 'Silver',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 219,
-          },
-          {
-            name: 'Child',
-            price: 169,
-          },
-        ],
-      },
-      {
-        name: 'Gold',
-        ticket_types: [
-          {
-            name: 'Child',
-            price: 219,
-          },
-          {
-            name: 'Adult',
-            price: 249,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Web - ATT - 125',
-    description: null,
-    bu_code: 'ATT-BURJK',
-    color: '#f97316',
-    classes: [
-      {
-        name: 'Silver',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 75,
-          },
-          {
-            name: 'Child',
-            price: 45,
-          },
-        ],
-      },
-      {
-        name: 'Gold',
-        ticket_types: [
-          {
-            name: 'Adult',
-            price: 65,
-          },
-          {
-            name: 'Child',
-            price: 35,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Premium - SKYVW',
-    description: null,
-    bu_code: 'SKY-VIEW',
-    color: '#8b5cf6',
-    classes: [
-      {
-        name: 'Gold',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 219,
-          },
-        ],
-      },
-      {
-        name: 'Platinum',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 279,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'VIP - SKYVW',
-    description: null,
-    bu_code: 'SKY-VIEW',
-    color: '#06b6d4',
-    classes: [
-      {
-        name: 'Platinum',
-        ticket_types: [
-          {
-            name: 'General',
-            price: 299,
-          },
-        ],
-      },
-    ],
-  },
+  // {
+  //   name: 'Web - ATT',
+  //   description: 'Standard weekday pricing for Monday to Thursday',
+  //   bu_code: 'ATT-BURJK',
+  //   color: '#3498db',
+  //   classes: [
+  //     {
+  //       name: 'Silver',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 79,
+  //         },
+  //         {
+  //           name: 'Senior Citizen',
+  //           price: 59,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Platinum',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 99,
+  //         },
+  //         {
+  //           name: 'Senior Citizen',
+  //           price: 79,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'Kiosk - ATT',
+  //   description: 'Weekend pricing for Friday and Saturday',
+  //   bu_code: 'ATT-BURJK',
+  //   color: '#e74c3c',
+  //   classes: [
+  //     {
+  //       name: 'Silver',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 99,
+  //         },
+  //         {
+  //           name: 'Senior Citizen',
+  //           price: 69,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Platinum',
+  //       ticket_types: [
+  //         {
+  //           name: 'Senior Citizen',
+  //           price: 149,
+  //         },
+  //         {
+  //           name: 'General',
+  //           price: 99,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'Standard DIR - Single Entry',
+  //   description: 'Single Entry Pass for Dubai Ice Rink',
+  //   bu_code: 'ICE-RNK',
+  //   color: '#f39c12',
+  //   classes: [
+  //     {
+  //       name: 'General',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 80,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 65,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'Skating Academy - DIR',
+  //   description: 'Skating Academy Tickets per session',
+  //   bu_code: 'ICE-RNK',
+  //   color: '#9b59b6',
+  //   classes: [
+  //     {
+  //       name: 'General',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 185,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 145,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'General - Weekday SKYVW',
+  //   description: null,
+  //   bu_code: 'SKY-VIEW',
+  //   color: '#8b5cf6',
+  //   classes: [
+  //     {
+  //       name: 'Silver',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 199,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 149,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Gold',
+  //       ticket_types: [
+  //         {
+  //           name: 'Child',
+  //           price: 249,
+  //         },
+  //         {
+  //           name: 'Adult',
+  //           price: 219,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'General - Weekend - SKYVW',
+  //   description: null,
+  //   bu_code: 'SKY-VIEW',
+  //   color: '#8b5cf6',
+  //   classes: [
+  //     {
+  //       name: 'Silver',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 219,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 169,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Gold',
+  //       ticket_types: [
+  //         {
+  //           name: 'Child',
+  //           price: 219,
+  //         },
+  //         {
+  //           name: 'Adult',
+  //           price: 249,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'Web - ATT - 125',
+  //   description: null,
+  //   bu_code: 'ATT-BURJK',
+  //   color: '#f97316',
+  //   classes: [
+  //     {
+  //       name: 'Silver',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 75,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 45,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Gold',
+  //       ticket_types: [
+  //         {
+  //           name: 'Adult',
+  //           price: 65,
+  //         },
+  //         {
+  //           name: 'Child',
+  //           price: 35,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'Premium - SKYVW',
+  //   description: null,
+  //   bu_code: 'SKY-VIEW',
+  //   color: '#8b5cf6',
+  //   classes: [
+  //     {
+  //       name: 'Gold',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 219,
+  //         },
+  //       ],
+  //     },
+  //     {
+  //       name: 'Platinum',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 279,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
+  // {
+  //   name: 'VIP - SKYVW',
+  //   description: null,
+  //   bu_code: 'SKY-VIEW',
+  //   color: '#06b6d4',
+  //   classes: [
+  //     {
+  //       name: 'Platinum',
+  //       ticket_types: [
+  //         {
+  //           name: 'General',
+  //           price: 299,
+  //         },
+  //       ],
+  //     },
+  //   ],
+  // },
   {
     name: 'Matinee - Dubai Opera',
     description: 'Afternoon performance pricing',
