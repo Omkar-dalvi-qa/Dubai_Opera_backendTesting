@@ -44,7 +44,6 @@ async function runAllSeeds() {
   try {
     await seedLanguages();
     await seedCurrencies();
-
     await seedCountries();
     await seedCities();
     await seedTimezone();
