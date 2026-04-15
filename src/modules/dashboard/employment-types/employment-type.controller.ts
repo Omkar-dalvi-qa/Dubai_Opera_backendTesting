@@ -3,8 +3,17 @@ import { NextFunction, Response } from 'express';
 import { EmploymentTypeService } from './employment-type.service';
 import { CreateEmploymentTypePayload, UpdateEmploymentTypePayload } from './employment-type.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const employmentTypeService = new EmploymentTypeService();
+const EMPLOYMENT_TYPE_LIST_CACHE_PREFIX = 'employment-types:list:';
+const EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX = 'employment-types:detail:';
 
 export class EmploymentTypeController {
   async getAllEmploymentTypes(
@@ -21,20 +30,21 @@ export class EmploymentTypeController {
         return;
       }
 
-      const { employmentTypes, total } = await employmentTypeService.getAllEmploymentTypes(
-        req.query,
-        organization_id,
+      const { data: result } = await getOrSetListCache<{ employmentTypes: any; total: number }>(
+        EMPLOYMENT_TYPE_LIST_CACHE_PREFIX,
+        { ...(req.query as Record<string, unknown>), organization_id },
+        () => employmentTypeService.getAllEmploymentTypes(req.query, organization_id),
       );
 
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(employmentTypes.data, 'Employment types fetched successfully');
+        res.success(result.employmentTypes.data, 'Employment types fetched successfully');
       } else {
         res.paginated(
-          employmentTypes,
+          result.employmentTypes,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Employment types fetched successfully',
         );
       }
@@ -54,9 +64,10 @@ export class EmploymentTypeController {
         return;
       }
 
-      const employmentType = await employmentTypeService.getEmploymentTypeById(
-        Number(id),
-        organization_id,
+      const { data: employmentType } = await getOrSetDetailCache<Record<string, unknown>>(
+        EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX,
+        { id, organization_id },
+        () => employmentTypeService.getEmploymentTypeById(Number(id), organization_id),
       );
       res.success(employmentType, 'Employment type found successfully');
     } catch (error) {
@@ -78,6 +89,12 @@ export class EmploymentTypeController {
       const employmentType = await employmentTypeService.createEmploymentType(
         employmentTypeData,
         organization_id,
+      );
+      await setDetailAndInvalidateList(
+        EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX,
+        EMPLOYMENT_TYPE_LIST_CACHE_PREFIX,
+        { id: employmentType.id, organization_id },
+        employmentType,
       );
       res.created(employmentType, 'Employment type created successfully');
     } catch (error) {
@@ -102,6 +119,12 @@ export class EmploymentTypeController {
         employmentTypeData,
         organization_id,
       );
+      await setDetailAndInvalidateList(
+        EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX,
+        EMPLOYMENT_TYPE_LIST_CACHE_PREFIX,
+        { id, organization_id },
+        employmentType,
+      );
       res.success(employmentType, 'Employment type updated successfully');
     } catch (error) {
       console.log('updateEmploymentType error:', error);
@@ -122,6 +145,11 @@ export class EmploymentTypeController {
       const employmentType = await employmentTypeService.deleteEmploymentType(
         Number(id),
         organization_id,
+      );
+      await deleteDetailAndInvalidateList(
+        EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX,
+        EMPLOYMENT_TYPE_LIST_CACHE_PREFIX,
+        { id, organization_id },
       );
       res.success(employmentType, 'Employment type deleted successfully');
     } catch (error) {
@@ -149,6 +177,11 @@ export class EmploymentTypeController {
       }
 
       const result = await employmentTypeService.deleteEmploymentTypeBulk(ids, organization_id);
+      await deleteManyDetailsAndInvalidateList(
+        EMPLOYMENT_TYPE_DETAILS_CACHE_PREFIX,
+        EMPLOYMENT_TYPE_LIST_CACHE_PREFIX,
+        ids.map((employmentTypeId) => ({ id: employmentTypeId, organization_id })),
+      );
       res.success(
         result,
         `Employment type(s) deleted successfully (${result.count} deleted)`,

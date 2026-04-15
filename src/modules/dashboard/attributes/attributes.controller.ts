@@ -4,8 +4,17 @@ import { AttributeService } from './attributes.service';
 import { CreateAttributePayload, UpdateAttributePayload } from './attributes.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const attributeService = new AttributeService();
+const ATTRIBUTE_LIST_CACHE_PREFIX = 'attributes:list:';
+const ATTRIBUTE_DETAILS_CACHE_PREFIX = 'attributes:detail:';
 
 export class AttributeController {
   async getAllAttributes(
@@ -15,8 +24,10 @@ export class AttributeController {
   ): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active } = req.query;
-
-      const { attributes, total } = await attributeService.getAllAttributes({
+      const { data: result } = await getOrSetListCache<{ attributes: any; total: number }>(
+        ATTRIBUTE_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => attributeService.getAllAttributes({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
@@ -24,16 +35,17 @@ export class AttributeController {
         sort: String(sort),
         is_limited: Boolean(is_limited),
         is_active: parseBoolean(is_active),
-      });
+      }),
+      );
 
       if (is_all) {
-        res.success(attributes.data, 'Attributes fetched successfully');
+        res.success(result.attributes.data, 'Attributes fetched successfully');
       } else {
         res.paginated(
-          attributes,
+          result.attributes,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Attributes fetched successfully',
         );
       }
@@ -49,7 +61,11 @@ export class AttributeController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const attribute = await attributeService.getAttributeById(Number(id));
+      const { data: attribute } = await getOrSetDetailCache<Record<string, unknown>>(
+        ATTRIBUTE_DETAILS_CACHE_PREFIX,
+        { id },
+        () => attributeService.getAttributeById(Number(id)),
+      );
       res.success(attribute, 'Attribute found successfully');
     } catch (error) {
       next(error);
@@ -64,6 +80,12 @@ export class AttributeController {
     try {
       const payload: CreateAttributePayload = req.body;
       const attribute = await attributeService.createAttribute(payload);
+      await setDetailAndInvalidateList(
+        ATTRIBUTE_DETAILS_CACHE_PREFIX,
+        ATTRIBUTE_LIST_CACHE_PREFIX,
+        { id: attribute.id },
+        attribute,
+      );
       res.created(attribute, 'Attribute created successfully');
     } catch (error) {
       next(error);
@@ -79,6 +101,7 @@ export class AttributeController {
       const { id } = req.params;
       const payload: UpdateAttributePayload = req.body;
       const attribute = await attributeService.updateAttribute(Number(id), payload);
+      await setDetailAndInvalidateList(ATTRIBUTE_DETAILS_CACHE_PREFIX, ATTRIBUTE_LIST_CACHE_PREFIX, { id }, attribute);
       res.success(attribute, 'Attribute updated successfully');
     } catch (error) {
       next(error);
@@ -93,6 +116,7 @@ export class AttributeController {
     try {
       const { id } = req.params;
       const attribute = await attributeService.deleteAttribute(Number(id));
+      await deleteDetailAndInvalidateList(ATTRIBUTE_DETAILS_CACHE_PREFIX, ATTRIBUTE_LIST_CACHE_PREFIX, { id });
       res.success(attribute, 'Attribute deleted successfully');
     } catch (error) {
       next(error);
@@ -114,6 +138,11 @@ export class AttributeController {
         throw new Error('At least one valid attribute ID is required');
       }
       const result = await attributeService.deleteAttributeBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        ATTRIBUTE_DETAILS_CACHE_PREFIX,
+        ATTRIBUTE_LIST_CACHE_PREFIX,
+        ids.map((attributeId) => ({ id: attributeId })),
+      );
       res.success(
         result,
         `Attribute(s) deleted successfully (${result.count} deleted)`,

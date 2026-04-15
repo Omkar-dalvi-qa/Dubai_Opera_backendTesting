@@ -1,8 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { BankService } from './bank.service';
 import { CreateBankPayload, UpdateBankPayload } from './bank.types';
+import {
+  deleteDetailAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const bankService = new BankService();
+const BANK_LIST_CACHE_PREFIX = 'banks:list:';
+const BANK_DETAILS_CACHE_PREFIX = 'banks:detail:';
 
 export class BankController {
   async getCardNetworks(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -30,16 +38,20 @@ export class BankController {
   async getAllBanks(req: Request, res: Response, next: NextFunction): Promise<void> {
     const { is_all, page, limit } = req.query as any;
     try {
-      const { banks, total } = await bankService.getAllBanks(req.query);
+      const { data: result } = await getOrSetListCache<{ banks: any; total: number }>(
+        BANK_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => bankService.getAllBanks(req.query),
+      );
       const isAll = String(is_all) === 'true';
       if (isAll) {
-        res.success(banks.data, 'Banks fetched successfully');
+        res.success(result.banks.data, 'Banks fetched successfully');
       } else {
         res.paginated(
-          banks,
+          result.banks,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Banks fetched successfully',
         );
       }
@@ -52,7 +64,11 @@ export class BankController {
   async getBankById(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const bank = await bankService.getBankById(Number(id));
+      const { data: bank } = await getOrSetDetailCache<Record<string, unknown>>(
+        BANK_DETAILS_CACHE_PREFIX,
+        { id },
+        () => bankService.getBankById(Number(id)),
+      );
       res.success(bank, 'Bank found successfully');
     } catch (error) {
       console.log('getBankById error:', error);
@@ -64,6 +80,12 @@ export class BankController {
     try {
       const payload: CreateBankPayload = req.body;
       const bank = await bankService.createBank(payload);
+      await setDetailAndInvalidateList(
+        BANK_DETAILS_CACHE_PREFIX,
+        BANK_LIST_CACHE_PREFIX,
+        { id: bank.id },
+        bank,
+      );
       res.created(bank, 'Bank created successfully');
     } catch (error) {
       console.log('createBank error:', error);
@@ -76,6 +98,7 @@ export class BankController {
       const { id } = req.params;
       const payload: UpdateBankPayload = req.body;
       const bank = await bankService.updateBank(Number(id), payload);
+      await setDetailAndInvalidateList(BANK_DETAILS_CACHE_PREFIX, BANK_LIST_CACHE_PREFIX, { id }, bank);
       res.success(bank, 'Bank updated successfully');
     } catch (error) {
       console.log('updateBank error:', error);
@@ -87,6 +110,7 @@ export class BankController {
     try {
       const { id } = req.params;
       const result = await bankService.deleteBank(Number(id));
+      await deleteDetailAndInvalidateList(BANK_DETAILS_CACHE_PREFIX, BANK_LIST_CACHE_PREFIX, { id });
       res.success(result, 'Bank deleted successfully');
     } catch (error) {
       console.log('deleteBank error:', error);

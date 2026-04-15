@@ -3,8 +3,17 @@ import { NextFunction, Response } from 'express';
 import { CategoryService } from './categories.service';
 import { CreateCategoryPayload, UpdateCategoryPayload } from './categories.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const categoryService = new CategoryService();
+const CATEGORY_LIST_CACHE_PREFIX = 'categories:list:';
+const CATEGORY_DETAILS_CACHE_PREFIX = 'categories:detail:';
 
 export class CategoryController {
   async getAllCategories(
@@ -22,8 +31,10 @@ export class CategoryController {
         is_limited,
         is_active,
       } = req.query;
-
-      const { categories, total } = await categoryService.getAllCategories({
+      const { data: result } = await getOrSetListCache<{ categories: any; total: number }>(
+        CATEGORY_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => categoryService.getAllCategories({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
@@ -31,16 +42,17 @@ export class CategoryController {
         sort: String(sort),
         is_limited: Boolean(is_limited),
         is_active: is_active !== undefined && is_active !== null ? Boolean(is_active) : null,
-      });
+      }),
+      );
 
       if (is_all) {
-        res.success(categories.data, 'Categories fetched successfully');
+        res.success(result.categories.data, 'Categories fetched successfully');
       } else {
         res.paginated(
-          categories,
+          result.categories,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Categories fetched successfully',
         );
       }
@@ -57,7 +69,11 @@ export class CategoryController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const category = await categoryService.getCategoryById(Number(id));
+      const { data: category } = await getOrSetDetailCache<Record<string, unknown>>(
+        CATEGORY_DETAILS_CACHE_PREFIX,
+        { id },
+        () => categoryService.getCategoryById(Number(id)),
+      );
       res.success(category, 'Category found successfully');
     } catch (error) {
       next(error);
@@ -72,6 +88,12 @@ export class CategoryController {
     try {
       const payload: CreateCategoryPayload = req.body;
       const category = await categoryService.createCategory(payload);
+      await setDetailAndInvalidateList(
+        CATEGORY_DETAILS_CACHE_PREFIX,
+        CATEGORY_LIST_CACHE_PREFIX,
+        { id: category.id },
+        category,
+      );
       res.created(category, 'Category created successfully');
     } catch (error) {
       next(error);
@@ -87,6 +109,7 @@ export class CategoryController {
       const { id } = req.params;
       const payload: UpdateCategoryPayload = req.body;
       const category = await categoryService.updateCategory(Number(id), payload);
+      await setDetailAndInvalidateList(CATEGORY_DETAILS_CACHE_PREFIX, CATEGORY_LIST_CACHE_PREFIX, { id }, category);
       res.success(category, 'Category updated successfully');
     } catch (error) {
       next(error);
@@ -101,6 +124,7 @@ export class CategoryController {
     try {
       const { id } = req.params;
       const category = await categoryService.deleteCategory(Number(id));
+      await deleteDetailAndInvalidateList(CATEGORY_DETAILS_CACHE_PREFIX, CATEGORY_LIST_CACHE_PREFIX, { id });
       res.success(category, 'Category deleted successfully');
     } catch (error) {
       next(error);
@@ -122,6 +146,11 @@ export class CategoryController {
         throw new Error('At least one valid category ID is required');
       }
       const result = await categoryService.deleteCategoryBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        CATEGORY_DETAILS_CACHE_PREFIX,
+        CATEGORY_LIST_CACHE_PREFIX,
+        ids.map((categoryId) => ({ id: categoryId })),
+      );
       res.success(
         result,
         `Category(s) deleted successfully (${result.count} deleted)`,

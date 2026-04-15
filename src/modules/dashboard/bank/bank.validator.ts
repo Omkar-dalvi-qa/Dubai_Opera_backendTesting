@@ -40,6 +40,8 @@ export const bankIdParamsSchema = Joi.object({
 });
 
 export const binRangeSchema = Joi.object({
+    id: Joi.number().integer().positive().optional(),
+    name: Joi.string().min(1).max(255).required(),
     bin_start: Joi.string().pattern(/^[0-9]{4,8}$/).required(),
     bin_end: Joi.string().pattern(/^[0-9]{4,8}$/).required(),
 });

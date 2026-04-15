@@ -2,15 +2,26 @@ import { Request, Response, NextFunction } from 'express';
 import { ImageSetService } from './image-sets.service';
 import { ImageSetPayload, UpdateImageSetPayload } from './image-sets.types';
 import { parseBoolean } from '@/utils/commonFunctions';
+import {
+  deleteDetailAndInvalidateList,
+  deleteManyDetailsAndInvalidateList,
+  getOrSetDetailCache,
+  getOrSetListCache,
+  setDetailAndInvalidateList,
+} from '@/utils/controllerCache';
 
 const imageSetService = new ImageSetService();
+const IMAGE_SET_LIST_CACHE_PREFIX = 'image-sets:list:';
+const IMAGE_SET_DETAILS_CACHE_PREFIX = 'image-sets:detail:';
 
 export class ImageSetController {
   async getAllImageSets(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page = 1, limit, search, is_all, sort = 'created_at:desc', is_limited, is_active, is_primary } = req.query;
-
-      const { imageSets, total } = await imageSetService.getAllImageSets({
+      const { data: result } = await getOrSetListCache<{ imageSets: any; total: number }>(
+        IMAGE_SET_LIST_CACHE_PREFIX,
+        req.query as Record<string, unknown>,
+        () => imageSetService.getAllImageSets({
         page: Number(page),
         limit: Number(limit),
         search: String(search),
@@ -19,16 +30,17 @@ export class ImageSetController {
         is_limited: Boolean(is_limited),
         is_active: parseBoolean(is_active),
         is_primary: parseBoolean(is_primary),
-      });
+      }),
+      );
 
       if (is_all) {
-        res.success(imageSets.data, 'Image sets fetched successfully');
+        res.success(result.imageSets.data, 'Image sets fetched successfully');
       } else {
         res.paginated(
-          imageSets,
+          result.imageSets,
           Number(page),
           Number(limit),
-          Number(total),
+          Number(result.total),
           'Image sets fetched successfully',
         );
       }
@@ -41,7 +53,11 @@ export class ImageSetController {
   async getImageSetById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const imageSet = await imageSetService.getImageSetById(Number(id));
+      const { data: imageSet } = await getOrSetDetailCache<Record<string, unknown>>(
+        IMAGE_SET_DETAILS_CACHE_PREFIX,
+        { id },
+        () => imageSetService.getImageSetById(Number(id)),
+      );
       res.success(imageSet, 'Image set found successfully');
     } catch (error) {
       console.log('getImageSetById error:', error);
@@ -53,6 +69,12 @@ export class ImageSetController {
     try {
       const payload: ImageSetPayload = req.body;
       const imageSet = await imageSetService.createImageSet(payload);
+      await setDetailAndInvalidateList(
+        IMAGE_SET_DETAILS_CACHE_PREFIX,
+        IMAGE_SET_LIST_CACHE_PREFIX,
+        { id: imageSet.id },
+        imageSet,
+      );
       res.created(imageSet, 'Image set created successfully');
     } catch (error) {
       console.log('createImageSet error:', error);
@@ -65,6 +87,7 @@ export class ImageSetController {
       const { id } = req.params;
       const payload: UpdateImageSetPayload = req.body;
       const imageSet = await imageSetService.updateImageSet(Number(id), payload);
+      await setDetailAndInvalidateList(IMAGE_SET_DETAILS_CACHE_PREFIX, IMAGE_SET_LIST_CACHE_PREFIX, { id }, imageSet);
       res.success(imageSet, 'Image set updated successfully');
     } catch (error) {
       console.log('updateImageSet error:', error);
@@ -76,6 +99,7 @@ export class ImageSetController {
     try {
       const { id } = req.params;
       const imageSet = await imageSetService.deleteImageSet(Number(id));
+      await deleteDetailAndInvalidateList(IMAGE_SET_DETAILS_CACHE_PREFIX, IMAGE_SET_LIST_CACHE_PREFIX, { id });
       res.success(imageSet, 'Image set deleted successfully');
     } catch (error) {
       console.log('deleteImageSet error:', error);
@@ -94,6 +118,11 @@ export class ImageSetController {
         throw new Error('Valid ids are required');
       }
       const result = await imageSetService.deleteImageSetBulk(ids);
+      await deleteManyDetailsAndInvalidateList(
+        IMAGE_SET_DETAILS_CACHE_PREFIX,
+        IMAGE_SET_LIST_CACHE_PREFIX,
+        ids.map((imageSetId) => ({ id: imageSetId })),
+      );
       res.success(result, `Image set(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
       console.log('deleteImageSetBulk error:', error);
