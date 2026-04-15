@@ -248,7 +248,6 @@ export class EventSchedulerService {
       select: {
         id: true,
         name: true,
-        description: true,
         short_description: true,
         business_unit_id: true,
         event_default_duration: true,
@@ -261,7 +260,7 @@ export class EventSchedulerService {
         id: p.id,
         business_unit_id: p.business_unit_id ?? business_unit_id,
         name: p.name,
-        description: p.description ?? '',
+        description: p.short_description ?? '',
         price_card_id: p.base_price_card_id ?? null,
         duration: p.event_default_duration ?? 60,
       };
