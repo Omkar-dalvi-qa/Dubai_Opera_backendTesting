@@ -14,6 +14,12 @@ const service = new EmaarPaasAuthService();
 
 type StatePayload = { return_to: string; nonce: string; ts: number };
 
+function redact(value: unknown, keepLast = 6): string {
+  if (typeof value !== 'string') return '';
+  if (value.length <= keepLast) return '***';
+  return `***${value.slice(-keepLast)}`;
+}
+
 function getCallbackUrl(req: Request): string {
   const forced = process.env['EMAAR_PASS_REDIRECT_URI']?.trim();
   if (forced) return forced;
@@ -77,8 +83,13 @@ export class EmaarPaasAuthController {
   async exchangeCode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as EmaarPassTokenExchangeBody;
-
-      console.log('body', body);
+      console.log('[emaar-sso] /token exchangeCode request', {
+        has_code: Boolean(body.code),
+        code: redact(body.code),
+        redirect_uri: body.redirect_uri,
+        has_state: Boolean(body.state),
+        terminal_code: body.terminal_code ? redact(body.terminal_code, 2) : undefined,
+      });
       const result = await service.exchangeAuthorizationCode(body);
       res.success(result, 'Authorization code exchanged');
     } catch (error) {
@@ -89,6 +100,13 @@ export class EmaarPaasAuthController {
   async exchangeCodeAndLogin(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as EmaarPassTokenExchangeBody;
+      console.log('[emaar-sso] /login exchangeCodeAndLogin request', {
+        has_code: Boolean(body.code),
+        code: redact(body.code),
+        redirect_uri: body.redirect_uri,
+        has_state: Boolean(body.state),
+        terminal_code: body.terminal_code ? redact(body.terminal_code, 2) : undefined,
+      });
       const result = await service.exchangeCodeAndLogin(body);
       res.success(result, 'Login successful');
     } catch (error) {

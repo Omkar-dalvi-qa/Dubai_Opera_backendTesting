@@ -474,6 +474,7 @@ model organization {
   printFormatBuilders       print_format_builder[]
   devices                   device[]
   genders                   genders[]
+  integrations              integration[]
 }
 
 model timezone {
@@ -1291,6 +1292,21 @@ model organization_tax_type {
   is_deleted      Boolean      @default(false)
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
+}
+
+model integration {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  organization    organization @relation(fields: [organization_id], references: [id])
+  title           String
+  settings        Json?
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  @@index([organization_id])
+  @@unique([organization_id, title, is_deleted])
 }
 
 model business_unit_tax_type {
