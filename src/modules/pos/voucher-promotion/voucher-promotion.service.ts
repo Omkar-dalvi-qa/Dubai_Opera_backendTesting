@@ -200,6 +200,57 @@ export class VoucherPromotionService {
     return new Date(voucher.time_start).getTime() !== new Date(voucher.time_end).getTime();
   }
 
+  /** Matches dashboard `normalizeBogoType`: unset → QUANTITY. */
+  private normalizeBxgyType(raw: string | null | undefined): 'AMOUNT' | 'QUANTITY' {
+    return raw === 'AMOUNT' ? 'AMOUNT' : 'QUANTITY';
+  }
+
+  private sumReservationQuantities(
+    items: { quantity?: number | null }[] | undefined | null,
+  ): number {
+    if (!items?.length) return 0;
+    return items.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
+  }
+
+  /**
+   * BXGY offers are listed / applicable only when total ticket quantity in the cart
+   * is strictly greater than `get_quantity` (schema `voucher.get_quantity`).
+   */
+  private bxgyCartExceedsGetQuantity(
+    voucher: { voucher_type: string; get_quantity?: number | null },
+    totalQty: number,
+  ): boolean {
+    if (voucher.voucher_type !== 'BXGY') return true;
+    const getQ = voucher.get_quantity ?? 0;
+    return totalQty > getQ;
+  }
+
+  /** QUANTITY-mode BXGY: discount equals the cheapest line's amount (capped at subtotal). */
+  private computeBxgyQuantityDiscountFromCheapestLine(
+    items: Array<{ quantity?: number | null; unit_price?: unknown; total_price?: unknown | null }>,
+    subTotal: number,
+  ): number {
+    if (!items?.length) return 0;
+    let minLine = Infinity;
+    for (const item of items) {
+      const qty = Number(item.quantity) || 0;
+      const fromTotal =
+        item.total_price != null && item.total_price !== ''
+          ? Number(item.total_price)
+          : NaN;
+      const line = Number.isFinite(fromTotal)
+        ? fromTotal
+        : Number(item.unit_price) * qty;
+      if (Number.isFinite(line) && line < minLine) {
+        minLine = line;
+      }
+    }
+    if (!Number.isFinite(minLine) || minLine === Infinity) {
+      return 0;
+    }
+    return Math.min(minLine, subTotal);
+  }
+
   /** Date, blackout, valid weekday, time-of-day, and non–product-scoped applicability for catalog-style lookup. */
   private voucherEligibleForBankCardCatalog(
     voucher: any,
@@ -564,8 +615,26 @@ export class VoucherPromotionService {
       }
     }
 
-    // 7. Amount vouchers need value configuration on the voucher row
+    // 7. BXGY: minimum cart size vs get_quantity (strictly more tickets than get_quantity)
+    if (voucher.voucher_type === 'BXGY') {
+      const totalQty = this.sumReservationQuantities(reservationItems);
+      if (!this.bxgyCartExceedsGetQuantity(voucher, totalQty)) {
+        const getQ = voucher.get_quantity ?? 0;
+        throw new Error(
+          `This offer requires more than ${getQ} ticket(s) in the cart (current: ${totalQty})`,
+        );
+      }
+    }
+
+    // 8. AMOUNT vouchers, and BXGY with bxgy_type AMOUNT, need value configuration on the voucher row
     if (voucher.voucher_type === 'AMOUNT') {
+      if (!voucher.value_type || voucher.value == null) {
+        throw new Error('Voucher discount configuration is incomplete');
+      }
+    } else if (
+      voucher.voucher_type === 'BXGY' &&
+      this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT'
+    ) {
       if (!voucher.value_type || voucher.value == null) {
         throw new Error('Voucher discount configuration is incomplete');
       }
@@ -581,7 +650,7 @@ export class VoucherPromotionService {
       }
     }
 
-    // 8. Check usage limits (if prisma client and reservation info are provided)
+    // 9. Check usage limits (if prisma client and reservation info are provided)
     if (prismaClient && reservationId !== undefined) {
       // Check total redemptions
         if (voucher.max_redemptions !== null && voucher.max_redemptions !== undefined) {
@@ -958,6 +1027,8 @@ export class VoucherPromotionService {
       },
     });
 
+    // console.log('vouchers=====>', JSON.stringify(vouchers, null, 2));
+
     // Filter vouchers using comprehensive validation
     // This ensures ALL conditions are met, not just any one condition
     const filteredVouchers = await Promise.all(
@@ -984,6 +1055,8 @@ export class VoucherPromotionService {
         }
       }),
     );
+
+    // console.log('filteredVouchers=====>', JSON.stringify(filteredVouchers, null, 2));
 
     // Filter out null values
     const validVouchers = filteredVouchers.filter((v): v is any => v !== null);
@@ -1284,7 +1357,14 @@ export class VoucherPromotionService {
         include: {
           reservation_items: {
             where: { is_deleted: false },
-            include: {
+            select: {
+              id: true,
+              product_id: true,
+              ticket_class_id: true,
+              ticket_type_id: true,
+              quantity: true,
+              unit_price: true,
+              total_price: true,
               schedule: {
                 select: { date: true, days_of_week: true },
               },
@@ -1510,7 +1590,62 @@ export class VoucherPromotionService {
         }
       } else if (voucher.voucher_type === 'BXGY') {
         discountBasis = 'BXGY';
-        discountAmount = 0;
+        const totalQty = this.sumReservationQuantities(reservation.reservation_items);
+        const getQ = voucher.get_quantity ?? 0;
+        if (!(totalQty > getQ)) {
+          throw new Error(
+            `This buy-X-get-Y offer requires more than ${getQ} ticket(s) in the cart (current: ${totalQty})`,
+          );
+        }
+
+        if (this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT') {
+          if (!voucher.value_type || voucher.value == null) {
+            throw new Error('Voucher discount configuration is incomplete');
+          }
+          switch (voucher.value_type) {
+            case 'FIXED_AMOUNT':
+              fixedAmount = Number(voucher.value || 0);
+              discountAmount = fixedAmount;
+              minTransactionAmount = voucher.min_transaction_amount
+                ? Number(voucher.min_transaction_amount)
+                : undefined;
+              if (minTransactionAmount && subTotal < minTransactionAmount) {
+                throw new Error(
+                  `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+                );
+              }
+              discountAmount = Math.min(discountAmount, subTotal);
+              break;
+
+            case 'PERCENTAGE':
+              percentage = Number(voucher.value || 0);
+              discountAmount = (subTotal * percentage) / 100;
+              maxDiscountCap = voucher.max_discount_amount
+                ? Number(voucher.max_discount_amount)
+                : undefined;
+              minTransactionAmount = voucher.min_transaction_amount
+                ? Number(voucher.min_transaction_amount)
+                : undefined;
+              if (maxDiscountCap) {
+                discountAmount = Math.min(discountAmount, maxDiscountCap);
+              }
+              if (minTransactionAmount && subTotal < minTransactionAmount) {
+                throw new Error(
+                  `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+                );
+              }
+              discountAmount = Math.min(discountAmount, subTotal);
+              break;
+
+            default:
+              throw new Error('This voucher value type is not supported');
+          }
+        } else {
+          discountAmount = this.computeBxgyQuantityDiscountFromCheapestLine(
+            reservation.reservation_items,
+            subTotal,
+          );
+        }
       } else if (!voucher.value_type || voucher.value == null) {
         throw new Error('Voucher discount configuration is incomplete');
       } else {
