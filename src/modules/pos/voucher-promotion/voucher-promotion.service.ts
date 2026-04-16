@@ -71,7 +71,7 @@ export class VoucherPromotionService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const where: any = {
+    const where: Prisma.voucherWhereInput = {
       is_deleted: false,
       voucher_status: 'ACTIVE',
       voucher_type: 'BANK_OFFER',
@@ -185,6 +185,21 @@ export class VoucherPromotionService {
     );
   }
 
+  /**
+   * `time_start` / `time_end` are stored as full DateTimes (often 1970-01-01 + clock from dashboard).
+   * When both instants are equal, there is no meaningful intraday window — skipping avoids treating
+   * midnight–midnight as a zero-width range (which rejects all current times).
+   */
+  private voucherHasEffectiveTimeWindow(voucher: {
+    time_start: Date | string | null | undefined;
+    time_end: Date | string | null | undefined;
+  }): boolean {
+    if (voucher.time_start == null || voucher.time_end == null) {
+      return false;
+    }
+    return new Date(voucher.time_start).getTime() !== new Date(voucher.time_end).getTime();
+  }
+
   /** Date, blackout, valid weekday, time-of-day, and non–product-scoped applicability for catalog-style lookup. */
   private voucherEligibleForBankCardCatalog(
     voucher: any,
@@ -219,9 +234,9 @@ export class VoucherPromotionService {
       }
     }
 
-    if (voucher.time_start && voucher.time_end) {
-      const timeStart = new Date(voucher.time_start);
-      const timeEnd = new Date(voucher.time_end);
+    if (this.voucherHasEffectiveTimeWindow(voucher)) {
+      const timeStart = new Date(voucher.time_start as Date);
+      const timeEnd = new Date(voucher.time_end as Date);
       const todayStart = new Date(at);
       todayStart.setHours(
         timeStart.getHours(),
@@ -394,8 +409,6 @@ export class VoucherPromotionService {
       );
     }
 
-
-
     // 2. Check date validity
     const reservationDateUTC = reservationDate;
 
@@ -531,11 +544,11 @@ export class VoucherPromotionService {
       }
     }
 
-    // 6. Check time validity (if time_start and time_end are set)
-    if (voucher.time_start && voucher.time_end) {
+    // 6. Check time validity (meaningful intraday window only — not placeholder identical times)
+    if (this.voucherHasEffectiveTimeWindow(voucher)) {
       const now = new Date();
-      const timeStart = new Date(voucher.time_start);
-      const timeEnd = new Date(voucher.time_end);
+      const timeStart = new Date(voucher.time_start as Date);
+      const timeEnd = new Date(voucher.time_end as Date);
 
       // Set the date part to today for comparison
       const todayStart = new Date(now);
@@ -593,18 +606,16 @@ export class VoucherPromotionService {
           voucher.max_redemptions_per_user !== undefined &&
           (customerEmail || customerPhone)
         ) {
-          const userRedemptionsWhere: any = {
+          const userRedemptionsWhere: Prisma.offers_logWhereInput = {
             voucher_id: voucher.id,
             booking_status: 'COMPLETED',
             is_deleted: false,
+            ...(customerEmail
+              ? { email: customerEmail }
+              : customerPhone != null
+                ? { phone: String(customerPhone) }
+                : {}),
           };
-
-          // Match by email or phone
-          if (customerEmail) {
-            userRedemptionsWhere.email = customerEmail;
-          } else if (customerPhone) {
-            userRedemptionsWhere.phone = customerPhone;
-          }
 
           const userRedemptions = await prismaClient.offers_log.count({
             where: userRedemptionsWhere,
@@ -860,10 +871,6 @@ export class VoucherPromotionService {
       return this.groupOffersByType([]);
     }
 
-    if (!dayOfWeek) {
-      return this.groupOffersByType([]);
-    }
-
     // Extract unique product IDs, ticket class IDs, and ticket type IDs
     const productIds = [...new Set(reservation.reservation_items.map(item => item.product_id))];
     const ticketClassIds = [
@@ -882,11 +889,11 @@ export class VoucherPromotionService {
     // 5. Either:
     //    a. Have applicability rules matching product/ticket_class/ticket_type
     //    b. OR have no applicability rules (applies to all)
-    // 6. Also check voucher_products for product matching
+    //    (Applicability is `voucher_applicability_scope` via `voucherApplicabilities`.)
 
     // Build initial query to fetch candidate vouchers
     // We'll do comprehensive validation later to ensure ALL conditions are met
-    const where: any = {
+    const where: Prisma.voucherWhereInput = {
       is_deleted: false,
       voucher_status: 'ACTIVE',
       valid_from: { lte: reservationDate },
@@ -1206,7 +1213,7 @@ export class VoucherPromotionService {
 
       const productIdForLog = productIds.length === 1 ? productIds[0] : null;
 
-      const voucherWhere: any = {
+      const voucherWhere: Prisma.voucherWhereInput = {
         is_deleted: false,
         voucher_status: 'ACTIVE',
       };
