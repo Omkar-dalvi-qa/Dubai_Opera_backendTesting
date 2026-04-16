@@ -1055,6 +1055,133 @@ export class VoucherPromotionService {
     };
   }
 
+  /**
+   * First BIN range on this bank-offer link that matches the card (same rules as validateCardBIN).
+   */
+  private findMatchedBinRangeRow(
+    cardFirst6: string,
+    cardLast4: string,
+    binRangeRelations: Array<{
+      is_active: boolean;
+      is_deleted: boolean;
+      bin_range: {
+        id: number;
+        name: string | null;
+        bin_start: string;
+        bin_end: string | null;
+        is_active: boolean;
+        is_deleted: boolean;
+      } | null;
+    }>,
+  ): {
+    id: number;
+    name: string | null;
+    bin_start: string;
+    bin_end: string | null;
+  } | null {
+    for (const rel of binRangeRelations || []) {
+      if (!rel.is_active || rel.is_deleted) continue;
+      const binRange = rel.bin_range;
+      if (!binRange || !binRange.is_active || binRange.is_deleted) continue;
+      const binStart = binRange.bin_start;
+      if (!binStart) continue;
+      const binEnd = binRange.bin_end || null;
+      if (!binEnd) {
+        if (cardFirst6 === binStart) {
+          return {
+            id: binRange.id,
+            name: binRange.name,
+            bin_start: binRange.bin_start,
+            bin_end: binRange.bin_end,
+          };
+        }
+      } else if (cardFirst6 === binStart && cardLast4 === binEnd) {
+        return {
+          id: binRange.id,
+          name: binRange.name,
+          bin_start: binRange.bin_start,
+          bin_end: binRange.bin_end,
+        };
+      }
+    }
+    return null;
+  }
+
+  /** Snapshot for `offers_log.metadata` and downstream `booking_record` bank-offer columns. */
+  private async resolveBankOfferSnapshot(
+    tx: Prisma.TransactionClient,
+    voucherId: number,
+    bankId: number,
+    cardFirst6: string,
+    cardLast4: string,
+  ): Promise<{
+    bank_id: number;
+    bank_name: string | null;
+    card_network_id: number | null;
+    card_network_name: string | null;
+    bin_range_id: number | null;
+    bin_range_name: string | null;
+    bin_range_start: string | null;
+    bin_range_end: string | null;
+  }> {
+    const bank = await tx.bank.findFirst({
+      where: { id: bankId, is_deleted: false },
+      select: { id: true, name: true },
+    });
+
+    const vbo = await tx.voucher_bank_offer.findFirst({
+      where: { voucher_id: voucherId, bank_id: bankId },
+      include: {
+        bin_ranges: {
+          where: { is_active: true, is_deleted: false },
+          include: {
+            bin_range: {
+              select: {
+                id: true,
+                name: true,
+                bin_start: true,
+                bin_end: true,
+                is_active: true,
+                is_deleted: true,
+              },
+            },
+          },
+        },
+        card_networks: {
+          where: {
+            card_network: { is_deleted: false, is_active: true },
+          },
+          include: {
+            card_network: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
+    const firstCn = vbo?.card_networks?.find(r => r.card_network)?.card_network ?? null;
+
+    let matched: {
+      id: number;
+      name: string | null;
+      bin_start: string;
+      bin_end: string | null;
+    } | null = null;
+    if (vbo?.bin_ranges?.length) {
+      matched = this.findMatchedBinRangeRow(cardFirst6, cardLast4, vbo.bin_ranges as any);
+    }
+
+    return {
+      bank_id: bankId,
+      bank_name: bank?.name ?? null,
+      card_network_id: firstCn?.id ?? null,
+      card_network_name: firstCn?.name ?? null,
+      bin_range_id: matched?.id ?? null,
+      bin_range_name: matched?.name ?? null,
+      bin_range_start: matched?.bin_start ?? null,
+      bin_range_end: matched?.bin_end ?? null,
+    };
+  }
+
   private validateCardBIN(card_first6: string, card_last4: string, voucherBankOffers: any[]): boolean {
     // Check if card BIN matches any BIN range in any bank offer
     for (const bankOffer of voucherBankOffers) {
@@ -1284,16 +1411,17 @@ export class VoucherPromotionService {
         }
       }
 
+      const cardFirst6Trim = card_first6?.trim();
+      const cardLast4Trim = card_last4?.trim();
+
       if (voucher.voucher_type === 'BANK_OFFER') {
-        const f6 = card_first6?.trim();
-        const l4 = card_last4?.trim();
-        if (bank_id == null || !f6 || !l4) {
+        if (bank_id == null || !cardFirst6Trim || !cardLast4Trim) {
           throw new Error('bank_id, card_first6, and card_last4 are required for bank offers');
         }
-        if (!/^\d{6}$/.test(f6) || !/^\d{4}$/.test(l4)) {
+        if (!/^\d{6}$/.test(cardFirst6Trim) || !/^\d{4}$/.test(cardLast4Trim)) {
           throw new Error('card_first6 and card_last4 must be 6 and 4 digits respectively');
         }
-        const assembled = `${f6}xxxx${l4}`;
+        const assembled = `${cardFirst6Trim}xxxx${cardLast4Trim}`;
         const cardNorm = card_number?.trim();
         if (cardNorm && cardNorm !== assembled) {
           throw new Error('card_number does not match card_first6 and card_last4');
@@ -1301,8 +1429,8 @@ export class VoucherPromotionService {
 
         await this.assertBankOfferAllowedForBankAndCard(user, voucher.id, {
           bank_id: Number(bank_id),
-          card_first6: f6,
-          card_last4: l4,
+          card_first6: cardFirst6Trim,
+          card_last4: cardLast4Trim,
         });
 
         if (!/^\d{6}xxxx\d{4}$/.test(assembled)) {
@@ -1467,12 +1595,35 @@ export class VoucherPromotionService {
         },
       });
 
+      let bankOfferMetadata: Prisma.InputJsonValue | undefined;
+      if (
+        voucher.voucher_type === 'BANK_OFFER' &&
+        bank_id != null &&
+        cardFirst6Trim &&
+        cardLast4Trim
+      ) {
+        const snap = await this.resolveBankOfferSnapshot(
+          tx,
+          voucher.id,
+          Number(bank_id),
+          cardFirst6Trim,
+          cardLast4Trim,
+        );
+        bankOfferMetadata = {
+          bank_offer_checkout: {
+            ...snap,
+            amount_collectable_from_bank: discountAmount,
+          },
+        };
+      }
+
       await tx.offers_log.update({
         where: { id: lockEntry.id },
         data: {
           booking_status: 'APPLIED',
           value_type: voucher.value_type,
           discount_amount: newDiscountAmount,
+          ...(bankOfferMetadata !== undefined ? { metadata: bankOfferMetadata } : {}),
         },
       });
 

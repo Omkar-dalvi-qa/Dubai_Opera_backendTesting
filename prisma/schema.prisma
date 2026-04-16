@@ -2895,6 +2895,15 @@ model booking_record {
   voucher_type          String?
   offer_applied         Boolean  @default(false)
   offer_discount_amount Decimal? @db.Decimal(10, 2)
+  bank_id               Int?
+  bank_name             String?
+  card_network_id       Int?
+  card_network_name     String?
+  bin_range_id          Int?
+  bin_range_name        String?
+  bin_range_start       String?
+  bin_range_end         String?
+  amount_collectable_from_bank Decimal? @db.Decimal(10, 2)
 
   // Source and distributor
   source                    String?

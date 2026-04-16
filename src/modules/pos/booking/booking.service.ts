@@ -47,6 +47,37 @@ function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Parsed from `offers_log.metadata.bank_offer_checkout` (set when a BANK_OFFER voucher is applied). */
+function parseBankOfferCheckoutMeta(metadata: unknown): {
+  bank_id: number | null;
+  bank_name: string | null;
+  card_network_id: number | null;
+  card_network_name: string | null;
+  bin_range_id: number | null;
+  bin_range_name: string | null;
+  bin_range_start: string | null;
+  bin_range_end: string | null;
+} | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return null;
+  }
+  const raw = (metadata as { bank_offer_checkout?: unknown }).bank_offer_checkout;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const o = raw as Record<string, unknown>;
+  return {
+    bank_id: typeof o['bank_id'] === 'number' ? o['bank_id'] : null,
+    bank_name: typeof o['bank_name'] === 'string' ? o['bank_name'] : null,
+    card_network_id: typeof o['card_network_id'] === 'number' ? o['card_network_id'] : null,
+    card_network_name: typeof o['card_network_name'] === 'string' ? o['card_network_name'] : null,
+    bin_range_id: typeof o['bin_range_id'] === 'number' ? o['bin_range_id'] : null,
+    bin_range_name: typeof o['bin_range_name'] === 'string' ? o['bin_range_name'] : null,
+    bin_range_start: typeof o['bin_range_start'] === 'string' ? o['bin_range_start'] : null,
+    bin_range_end: typeof o['bin_range_end'] === 'string' ? o['bin_range_end'] : null,
+  };
+}
+
 /**
  * Paid event seat swaps: same or higher unit price only (upgrade / lateral); no downgrade.
  * Uses cent rounding so API checks match DB trigger on `reservation_item`.
@@ -4889,6 +4920,10 @@ export class BookingService {
 
       const offerLog = reservation.offers_logs?.[0];
       const voucher = offerLog?.voucher;
+      const bankOfferSnap =
+        voucher?.voucher_type === 'BANK_OFFER'
+          ? parseBankOfferCheckoutMeta(offerLog?.metadata)
+          : null;
 
       for (const item of items) {
         const existingBr = await tx.booking_record.findFirst({
@@ -5070,6 +5105,19 @@ export class BookingService {
             voucher_type: voucher?.voucher_type ?? null,
             offer_applied: !!offerLog,
             offer_discount_amount: offerLog?.discount_amount ?? null,
+            ...(voucher?.voucher_type === 'BANK_OFFER'
+              ? {
+                  bank_id: bankOfferSnap?.bank_id ?? null,
+                  bank_name: bankOfferSnap?.bank_name ?? null,
+                  card_network_id: bankOfferSnap?.card_network_id ?? null,
+                  card_network_name: bankOfferSnap?.card_network_name ?? null,
+                  bin_range_id: bankOfferSnap?.bin_range_id ?? null,
+                  bin_range_name: bankOfferSnap?.bin_range_name ?? null,
+                  bin_range_start: bankOfferSnap?.bin_range_start ?? null,
+                  bin_range_end: bankOfferSnap?.bin_range_end ?? null,
+                  amount_collectable_from_bank: offerLog?.discount_amount ?? null,
+                }
+              : {}),
             source: reservation.source ?? null,
 
             partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
@@ -5177,6 +5225,9 @@ export class BookingService {
     }
 
     const offerDisc = Number(offerLog?.discount_amount ?? 0);
+    const vType = offerLog?.voucher?.voucher_type;
+    const bankSnap =
+      vType === 'BANK_OFFER' ? parseBankOfferCheckoutMeta(offerLog?.metadata) : null;
 
     await tx.booking_record.update({
       where: { id: br.id },
@@ -5213,6 +5264,19 @@ export class BookingService {
         voucher_code: offerLog?.voucher?.code ?? null,
         voucher_name: offerLog?.voucher?.name ?? null,
         voucher_type: offerLog?.voucher?.voucher_type ?? null,
+        ...(vType === 'BANK_OFFER'
+          ? {
+              bank_id: bankSnap?.bank_id ?? null,
+              bank_name: bankSnap?.bank_name ?? null,
+              card_network_id: bankSnap?.card_network_id ?? null,
+              card_network_name: bankSnap?.card_network_name ?? null,
+              bin_range_id: bankSnap?.bin_range_id ?? null,
+              bin_range_name: bankSnap?.bin_range_name ?? null,
+              bin_range_start: bankSnap?.bin_range_start ?? null,
+              bin_range_end: bankSnap?.bin_range_end ?? null,
+              amount_collectable_from_bank: offerLog?.discount_amount ?? null,
+            }
+          : {}),
         booking_status: 'CONVERTED',
       },
     });
