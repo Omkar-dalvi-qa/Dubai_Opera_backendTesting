@@ -557,12 +557,8 @@ model token {
 model emaar_pass_auth {
   id Int @id @default(autoincrement())
 
-  // Optional link to dashboard user (admin/staff). Not all EmaarPASS identities map to a dashboard user.
-  user_id Int?
-  user    users? @relation(fields: [user_id], references: [id])
-
   // Primary link for SSO identities (customer-facing)
-  customer_id Int
+  customer_id Int    @unique
   customer    customer @relation(fields: [customer_id], references: [id])
 
   // From OIDC id_token claims (doc: `sub` is global user id)
@@ -573,10 +569,10 @@ model emaar_pass_auth {
   last_name            String?
 
   // OAuth tokens (stored server-side only)
-  access_token  String    @db.Text
-  refresh_token String?   @db.Text
-  id_token      String?   @db.Text
-  token_type    String?   @db.VarChar(32)
+  access_token  String   @db.Text
+  refresh_token String?  @db.Text
+  id_token      String?  @db.Text
+  token_type    String?  @db.VarChar(32)
   expires_in    Int?
   expires_at    DateTime?
 
@@ -589,8 +585,6 @@ model emaar_pass_auth {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  @@unique([user_id])
-  @@unique([customer_id])
   @@index([customer_id])
   @@index([emaar_pass_global_id])
 }
@@ -662,7 +656,6 @@ model users {
   employment_typeId                 Int?
   posSessions                       pos_session[]
   tokens                            token[]
-  emaarPassAuth                     emaar_pass_auth?
   reservations                      reservation[]
   transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
   transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
@@ -3593,14 +3586,11 @@ model bank {
   bin_ranges          bank_bin_ranges[]
   voucher_bank_offers voucher_bank_offer[]
   bank_card_networks  bank_card_networks[]
-
-  @@unique([code, is_deleted])
 }
 
 model bank_bin_ranges {
   id         Int      @id @default(autoincrement())
   bank_id    Int
-  name       String?
   bin_start  String
   bin_end    String?
   card_type  String?
