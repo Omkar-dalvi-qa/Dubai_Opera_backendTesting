@@ -474,6 +474,7 @@ model organization {
   printFormatBuilders       print_format_builder[]
   devices                   device[]
   genders                   genders[]
+  integrations              integration[]
 }
 
 model timezone {
