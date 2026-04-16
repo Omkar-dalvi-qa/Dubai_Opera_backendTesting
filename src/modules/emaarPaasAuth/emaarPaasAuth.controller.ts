@@ -14,12 +14,6 @@ const service = new EmaarPaasAuthService();
 
 type StatePayload = { return_to: string; nonce: string; ts: number };
 
-function redact(value: unknown, keepLast = 6): string {
-  if (typeof value !== 'string') return '';
-  if (value.length <= keepLast) return '***';
-  return `***${value.slice(-keepLast)}`;
-}
-
 function getCallbackUrl(req: Request): string {
   const forced = process.env['EMAAR_PASS_REDIRECT_URI']?.trim();
   if (forced) return forced;
@@ -83,13 +77,8 @@ export class EmaarPaasAuthController {
   async exchangeCode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as EmaarPassTokenExchangeBody;
-      console.log('[emaar-sso] /token exchangeCode request', {
-        has_code: Boolean(body.code),
-        code: redact(body.code),
-        redirect_uri: body.redirect_uri,
-        has_state: Boolean(body.state),
-        terminal_code: body.terminal_code ? redact(body.terminal_code, 2) : undefined,
-      });
+
+      console.log('body', body);
       const result = await service.exchangeAuthorizationCode(body);
       res.success(result, 'Authorization code exchanged');
     } catch (error) {
@@ -100,13 +89,6 @@ export class EmaarPaasAuthController {
   async exchangeCodeAndLogin(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as EmaarPassTokenExchangeBody;
-      console.log('[emaar-sso] /login exchangeCodeAndLogin request', {
-        has_code: Boolean(body.code),
-        code: redact(body.code),
-        redirect_uri: body.redirect_uri,
-        has_state: Boolean(body.state),
-        terminal_code: body.terminal_code ? redact(body.terminal_code, 2) : undefined,
-      });
       const result = await service.exchangeCodeAndLogin(body);
       res.success(result, 'Login successful');
     } catch (error) {
@@ -174,7 +156,7 @@ export class EmaarPaasAuthController {
    * Backend OAuth callback: exchanges code, creates local session, stores EmaarPASS tokens,
    * then redirects to return_to with token + user in URL fragment.
    */
-  async callback(req: Request, res: Response): Promise<void> {
+  async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const code = String(req.query['code'] ?? '');
       const state = String(req.query['state'] ?? '');
@@ -200,25 +182,7 @@ export class EmaarPaasAuthController {
       const target = `${statePayload.return_to}#token=${token}&user=${user}&mode=${mode}`;
       res.redirect(302, target);
     } catch (error) {
-      // Always redirect back to the frontend with an error, since this endpoint is browser-facing.
-      // Avoid leaking sensitive details; keep it short and URL-safe.
-      let returnTo = process.env['FRONTEND_URL'] || '/';
-      try {
-        const state = String(req.query['state'] ?? '');
-        if (state) {
-          returnTo = verifyState(state).return_to || returnTo;
-        }
-      } catch {
-        // ignore state parse errors; fall back to FRONTEND_URL
-      }
-      const msg =
-        error instanceof Error
-          ? error.message
-          : typeof error === 'string'
-            ? error
-            : 'SSO login failed';
-      const safeMsg = encodeURIComponent(msg.slice(0, 180));
-      res.redirect(302, `${returnTo}?sso_error=${safeMsg}`);
+      next(error);
     }
   }
 }

@@ -92,7 +92,7 @@ async function postForm(
 ): Promise<EmaarPassTokenEndpointResponse> {
   const safeKeys = Object.keys(body);
   const safeBody = Object.fromEntries(
-    safeKeys.map((k) => {
+    safeKeys.map(k => {
       if (k === 'client_secret') return [k, '***'];
       if (k === 'code') return [k, body[k] ? `***${body[k]!.slice(-6)}` : ''];
       return [k, body[k] ?? ''];
@@ -258,7 +258,9 @@ export class EmaarPaasAuthService {
     // - If SSO user exists but customer doesn't: create customer then create mapping.
     const customerName =
       `${claims?.first_name ?? ''} ${claims?.last_name ?? ''}`.trim() ||
-      (claims?.email ? String(claims.email).split('@')[0] || 'EmaarPASS Customer' : 'EmaarPASS Customer');
+      (claims?.email
+        ? String(claims.email).split('@')[0] || 'EmaarPASS Customer'
+        : 'EmaarPASS Customer');
     const customerPhone =
       claims?.phone_number?.trim() ||
       (() => {
