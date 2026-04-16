@@ -3109,7 +3109,7 @@ export class BookingService {
       });
 
       if (!existingCustomer) {
-        const newCustomer = await prisma.customer.create({
+        const newCustomer = await tx.customer.create({
           data: {
             email: payload.email,
             phone: payload.phone,
