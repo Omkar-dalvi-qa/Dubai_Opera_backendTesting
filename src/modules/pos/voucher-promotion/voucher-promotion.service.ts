@@ -14,7 +14,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { DayOfWeek, Prisma } from '@prisma/client';
 
 interface VoucherValidationParams {
-  voucher: any; // Voucher with all related data (voucherValidDays, voucherBlackoutDates, voucherApplicabilities, voucherProducts, voucherValueSettings, voucherUsageLimit)
+  voucher: any; // Voucher row + includes (applicability, bank offers, etc.)
   reservationDate: Date;
   dayOfWeek: DayOfWeek | null; // Day of week enum or null
   dayOfWeekString: string | null; // Day of week string (e.g., 'MON') or null
@@ -98,19 +98,6 @@ export class VoucherPromotionService {
     const vouchers = await prisma.voucher.findMany({
       where,
       include: {
-        voucherValueSettings: {
-          take: 1,
-        },
-        voucherValidDays: {
-          select: {
-            day: true,
-          },
-        },
-        voucherBlackoutDates: {
-          select: {
-            date: true,
-          },
-        },
         voucherApplicabilities: {
           where: {
             organization_id: organization,
@@ -217,16 +204,16 @@ export class VoucherPromotionService {
       return false;
     }
 
-    const isBlackoutDate = (voucher.voucherBlackoutDates || []).some((blackout: any) =>
-      this.isSameUTCDate(blackout.date, at),
+    const ymd = at.toISOString().split('T')[0] as string;
+    const isBlackoutDate = (voucher.blackout_dates || []).some(
+      (d: string) => d === ymd || d.startsWith(ymd),
     );
     if (isBlackoutDate) {
       return false;
     }
 
-    const validDaysRecords = voucher.voucherValidDays || [];
-    if (validDaysRecords.length > 0 && dayOfWeek) {
-      const validDays = validDaysRecords.map((vd: any) => vd.day);
+    const validDays = voucher.valid_days || [];
+    if (validDays.length > 0 && dayOfWeek) {
       if (!validDays.includes(dayOfWeek)) {
         return false;
       }
@@ -288,8 +275,6 @@ export class VoucherPromotionService {
 
   /** Same Offer DTO as getOffers (reservation_id 0) mapping. */
   private mapVoucherToOfferShape(voucher: any, currentDay: string): Offer {
-    const valueSettings = voucher.voucherValueSettings[0];
-
     const applicability: ProductApplicability[] = (voucher.voucherApplicabilities || []).map(
       (app: any) => ({
         product_id: app.product_id,
@@ -299,13 +284,12 @@ export class VoucherPromotionService {
         ticket_type_id: app.ticket_type_id,
         ticket_type_name: app.ticket_type?.name || null,
         business_unit_id: app.business_unit_id,
-        sale_channel_type_id: app.sale_channel_type_id,
+        sale_channel_type_id: app.sale_channel_id,
       }),
     );
 
-    const validDays = (voucher.voucherValidDays || []).map((vd: any) =>
-      this.dayOfWeekToString(vd.day),
-    );
+    const validDays = (voucher.valid_days || []).map((d: DayOfWeek) => this.dayOfWeekToString(d));
+    const valueStr = voucher.value != null ? String(voucher.value) : null;
 
     return {
       voucher_id: voucher.id,
@@ -314,16 +298,16 @@ export class VoucherPromotionService {
       description: voucher.description,
       voucher_type: voucher.voucher_type,
       voucher_status: voucher.voucher_status,
-      discount_amount: valueSettings?.discount_amount?.toString() || null,
-      percent: valueSettings?.percent?.toString() || null,
-      max_discount_amount: valueSettings?.max_discount_amount?.toString() || null,
-      min_transaction_amount: valueSettings?.min_transaction_amount?.toString() || null,
+      discount_amount: voucher.value_type === 'FIXED_AMOUNT' ? valueStr : null,
+      percent: voucher.value_type === 'PERCENTAGE' ? valueStr : null,
+      max_discount_amount: voucher.max_discount_amount?.toString() || null,
+      min_transaction_amount: voucher.min_transaction_amount?.toString() || null,
       valid_from: voucher.valid_from,
       valid_until: voucher.valid_until,
       time_start: voucher.time_start,
       time_end: voucher.time_end,
-      value_type: valueSettings?.value_type || null,
-      is_sponsored: voucher.is_sponsored,
+      value_type: voucher.value_type || null,
+      is_sponsored: false,
       applicability: applicability,
       valid_days: validDays,
       current_day: currentDay,
@@ -435,22 +419,20 @@ export class VoucherPromotionService {
 
     // 3. Check blackout dates
 
-    const isBlackoutDate = (voucher.voucherBlackoutDates || []).some(
-      (blackout: any) => isSameUTCDate(blackout.date, reservationDate)
+    const resYmd = reservationDate.toISOString().split('T')[0] as string;
+    const isBlackoutDate = (voucher.blackout_dates || []).some(
+      (d: string) => d === resYmd || d.startsWith(resYmd),
     );
-
-    console.log("isblackoutDate: ", isBlackoutDate);
 
     if (isBlackoutDate) {
       throw new Error('This voucher is not valid on this date (blackout date)');
     }
 
     // 4. Check valid days (day of week)
-    const validDaysRecords = voucher.voucherValidDays || [];
-    if (validDaysRecords.length > 0 && dayOfWeek) {
-      const validDays = validDaysRecords.map((vd: any) => vd.day);
-      if (!validDays.includes(dayOfWeek)) {
-        const validDaysString = validDays
+    const validDaysList = voucher.valid_days || [];
+    if (validDaysList.length > 0 && dayOfWeek) {
+      if (!validDaysList.includes(dayOfWeek)) {
+        const validDaysString = validDaysList
           .map((d: DayOfWeek) => this.dayOfWeekToString(d))
           .join(', ');
         throw new Error(
@@ -569,15 +551,16 @@ export class VoucherPromotionService {
       }
     }
 
-    // 7. Check value settings
-    const valueSettings = voucher.voucherValueSettings?.[0];
-    if (!valueSettings) {
-      throw new Error('Voucher value settings were not found');
+    // 7. Amount vouchers need value configuration on the voucher row
+    if (voucher.voucher_type === 'AMOUNT') {
+      if (!voucher.value_type || voucher.value == null) {
+        throw new Error('Voucher discount configuration is incomplete');
+      }
     }
 
     // Validate min transaction amount if reservation subtotal is provided
-    if (reservationSubTotal !== undefined && valueSettings.min_transaction_amount) {
-      const minTransactionAmount = Number(valueSettings.min_transaction_amount);
+    if (reservationSubTotal !== undefined && voucher.min_transaction_amount) {
+      const minTransactionAmount = Number(voucher.min_transaction_amount);
       if (reservationSubTotal < minTransactionAmount) {
         throw new Error(
           `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
@@ -587,10 +570,8 @@ export class VoucherPromotionService {
 
     // 8. Check usage limits (if prisma client and reservation info are provided)
     if (prismaClient && reservationId !== undefined) {
-      const usageLimit = voucher.voucherUsageLimit?.[0];
-      if (usageLimit) {
-        // Check total redemptions
-        if (usageLimit.max_redemptions !== null && usageLimit.max_redemptions !== undefined) {
+      // Check total redemptions
+        if (voucher.max_redemptions !== null && voucher.max_redemptions !== undefined) {
           const totalRedemptions = await prismaClient.offers_log.count({
             where: {
               voucher_id: voucher.id,
@@ -599,17 +580,17 @@ export class VoucherPromotionService {
             },
           });
 
-          if (totalRedemptions >= usageLimit.max_redemptions) {
+          if (totalRedemptions >= voucher.max_redemptions) {
             throw new Error(
-              `Voucher has reached maximum redemptions limit (${usageLimit.max_redemptions})`,
+              `Voucher has reached maximum redemptions limit (${voucher.max_redemptions})`,
             );
           }
         }
 
         // Check per-user redemptions (if customer email or phone is provided)
         if (
-          usageLimit.max_redemptions_per_user !== null &&
-          usageLimit.max_redemptions_per_user !== undefined &&
+          voucher.max_redemptions_per_user !== null &&
+          voucher.max_redemptions_per_user !== undefined &&
           (customerEmail || customerPhone)
         ) {
           const userRedemptionsWhere: any = {
@@ -629,17 +610,17 @@ export class VoucherPromotionService {
             where: userRedemptionsWhere,
           });
 
-          if (userRedemptions >= usageLimit.max_redemptions_per_user) {
+          if (userRedemptions >= voucher.max_redemptions_per_user) {
             throw new Error(
-              `You have reached the maximum redemptions per user limit (${usageLimit.max_redemptions_per_user}) for this voucher`,
+              `You have reached the maximum redemptions per user limit (${voucher.max_redemptions_per_user}) for this voucher`,
             );
           }
         }
 
         // Check per-day redemptions
         if (
-          usageLimit.max_redemptions_per_day !== null &&
-          usageLimit.max_redemptions_per_day !== undefined
+          voucher.max_redemptions_per_day !== null &&
+          voucher.max_redemptions_per_day !== undefined
         ) {
           const todayStart = new Date(reservationDate);
           todayStart.setHours(0, 0, 0, 0);
@@ -658,17 +639,17 @@ export class VoucherPromotionService {
             },
           });
 
-          if (dayRedemptions >= usageLimit.max_redemptions_per_day) {
+          if (dayRedemptions >= voucher.max_redemptions_per_day) {
             throw new Error(
-              `Voucher has reached maximum redemptions per day limit (${usageLimit.max_redemptions_per_day})`,
+              `Voucher has reached maximum redemptions per day limit (${voucher.max_redemptions_per_day})`,
             );
           }
         }
 
         // Check per-week redemptions
         if (
-          usageLimit.max_redemptions_per_week !== null &&
-          usageLimit.max_redemptions_per_week !== undefined
+          voucher.max_redemptions_per_week !== null &&
+          voucher.max_redemptions_per_week !== undefined
         ) {
           const weekStart = new Date(reservationDate);
           weekStart.setDate(weekStart.getDate() - weekStart.getDay()); // Start of week (Sunday)
@@ -689,17 +670,17 @@ export class VoucherPromotionService {
             },
           });
 
-          if (weekRedemptions >= usageLimit.max_redemptions_per_week) {
+          if (weekRedemptions >= voucher.max_redemptions_per_week) {
             throw new Error(
-              `Voucher has reached maximum redemptions per week limit (${usageLimit.max_redemptions_per_week})`,
+              `Voucher has reached maximum redemptions per week limit (${voucher.max_redemptions_per_week})`,
             );
           }
         }
 
         // Check per-month redemptions
         if (
-          usageLimit.max_redemptions_per_month !== null &&
-          usageLimit.max_redemptions_per_month !== undefined
+          voucher.max_redemptions_per_month !== null &&
+          voucher.max_redemptions_per_month !== undefined
         ) {
           const monthStart = new Date(reservationDate.getFullYear(), reservationDate.getMonth(), 1);
           monthStart.setHours(0, 0, 0, 0);
@@ -722,17 +703,17 @@ export class VoucherPromotionService {
             },
           });
 
-          if (monthRedemptions >= usageLimit.max_redemptions_per_month) {
+          if (monthRedemptions >= voucher.max_redemptions_per_month) {
             throw new Error(
-              `Voucher has reached maximum redemptions per month limit (${usageLimit.max_redemptions_per_month})`,
+              `Voucher has reached maximum redemptions per month limit (${voucher.max_redemptions_per_month})`,
             );
           }
         }
 
         // Check per-year redemptions
         if (
-          usageLimit.max_redemptions_per_year !== null &&
-          usageLimit.max_redemptions_per_year !== undefined
+          voucher.max_redemptions_per_year !== null &&
+          voucher.max_redemptions_per_year !== undefined
         ) {
           const yearStart = new Date(reservationDate.getFullYear(), 0, 1);
           yearStart.setHours(0, 0, 0, 0);
@@ -751,62 +732,27 @@ export class VoucherPromotionService {
             },
           });
 
-          if (yearRedemptions >= usageLimit.max_redemptions_per_year) {
+          if (yearRedemptions >= voucher.max_redemptions_per_year) {
             throw new Error(
-              `Voucher has reached maximum redemptions per year limit (${usageLimit.max_redemptions_per_year})`,
+              `Voucher has reached maximum redemptions per year limit (${voucher.max_redemptions_per_year})`,
             );
           }
         }
 
-        // Check min amount per redemption
-        if (
-          reservationSubTotal !== undefined &&
-          usageLimit.min_amount_per_redemption !== null &&
-          usageLimit.min_amount_per_redemption !== undefined
-        ) {
-          const minAmount = Number(usageLimit.min_amount_per_redemption);
-          if (reservationSubTotal < minAmount) {
-            throw new Error(
-              `Minimum amount of ${minAmount} per redemption is required for this voucher`,
-            );
-          }
-        }
-
-        // Check min tickets per redemption
-        if (
-          reservationItems &&
-          usageLimit.min_tickets_per_redemption !== null &&
-          usageLimit.min_tickets_per_redemption !== undefined
-        ) {
-          const totalTickets = reservationItems.reduce(
-            (sum, item) => sum + (item.quantity || 0),
-            0,
+      // Check min cart items (ticket count)
+      if (
+        reservationItems &&
+        voucher.min_cart_items !== null &&
+        voucher.min_cart_items !== undefined
+      ) {
+        const totalTickets = reservationItems.reduce(
+          (sum, item) => sum + (item.quantity || 0),
+          0,
+        );
+        if (totalTickets < voucher.min_cart_items) {
+          throw new Error(
+            `Minimum ${voucher.min_cart_items} ticket(s) per redemption is required for this voucher`,
           );
-          if (totalTickets < usageLimit.min_tickets_per_redemption) {
-            throw new Error(
-              `Minimum ${usageLimit.min_tickets_per_redemption} ticket(s) per redemption is required for this voucher`,
-            );
-          }
-        }
-
-        // Check combinable_with_offers
-        if (!usageLimit.combinable_with_offers) {
-          const existingOffers = await prismaClient.offers_log.findFirst({
-            where: {
-              reservation_id: reservationId,
-              booking_status: {
-                in: ['LOCKED', 'APPLIED', 'COMPLETED'],
-              },
-              is_deleted: false,
-              voucher_id: {
-                not: voucher.id, // Exclude current voucher
-              },
-            },
-          });
-
-          if (existingOffers) {
-            throw new Error('This voucher cannot be combined with other offers');
-          }
         }
       }
     }
@@ -972,19 +918,6 @@ export class VoucherPromotionService {
     const vouchers = await prisma.voucher.findMany({
       where,
       include: {
-        voucherValueSettings: {
-          take: 1,
-        },
-        voucherValidDays: {
-          select: {
-            day: true,
-          },
-        },
-        voucherBlackoutDates: {
-          select: {
-            date: true,
-          }
-        },
         voucherApplicabilities: {
           where: {
             organization_id: organization,
@@ -1050,8 +983,6 @@ export class VoucherPromotionService {
 
     // Transform to Offer format
     const offers: Offer[] = validVouchers.map(voucher => {
-      const valueSettings = voucher.voucherValueSettings[0];
-
       // Transform applicability rules
       const applicability: ProductApplicability[] = (voucher.voucherApplicabilities || []).map(
         (app: any) => ({
@@ -1062,14 +993,12 @@ export class VoucherPromotionService {
           ticket_type_id: app.ticket_type_id,
           ticket_type_name: app.ticket_type?.name || null,
           business_unit_id: app.business_unit_id,
-          sale_channel_type_id: app.sale_channel_type_id,
+          sale_channel_type_id: app.sale_channel_id,
         }),
       );
 
-      // Get valid days
-      const validDays = (voucher.voucherValidDays || []).map((vd: any) =>
-        this.dayOfWeekToString(vd.day),
-      );
+      const validDays = (voucher.valid_days || []).map((d: DayOfWeek) => this.dayOfWeekToString(d));
+      const valueStr = voucher.value != null ? String(voucher.value) : null;
 
       return {
         voucher_id: voucher.id,
@@ -1078,16 +1007,16 @@ export class VoucherPromotionService {
         description: voucher.description,
         voucher_type: voucher.voucher_type,
         voucher_status: voucher.voucher_status,
-        discount_amount: valueSettings?.discount_amount?.toString() || null,
-        percent: valueSettings?.percent?.toString() || null,
-        max_discount_amount: valueSettings?.max_discount_amount?.toString() || null,
-        min_transaction_amount: valueSettings?.min_transaction_amount?.toString() || null,
+        discount_amount: voucher.value_type === 'FIXED_AMOUNT' ? valueStr : null,
+        percent: voucher.value_type === 'PERCENTAGE' ? valueStr : null,
+        max_discount_amount: voucher.max_discount_amount?.toString() || null,
+        min_transaction_amount: voucher.min_transaction_amount?.toString() || null,
         valid_from: voucher.valid_from,
         valid_until: voucher.valid_until,
         time_start: voucher.time_start,
         time_end: voucher.time_end,
-        value_type: valueSettings?.value_type || null,
-        is_sponsored: voucher.is_sponsored,
+        value_type: voucher.value_type || null,
+        is_sponsored: false,
         applicability: applicability,
         valid_days: validDays,
         current_day: dayOfWeek.toUpperCase(),
@@ -1291,20 +1220,9 @@ export class VoucherPromotionService {
       const voucher = await tx.voucher.findFirst({
         where: voucherWhere,
         include: {
-          voucherValueSettings: { take: 1 },
-          voucherValidDays: true,
-          voucherBlackoutDates: {
-            where: {
-              date: {
-                gte: new Date(reservationDate.toDateString()),
-                lt: new Date(new Date(reservationDate).setDate(reservationDate.getDate() + 1)),
-              },
-            },
-          },
           voucherApplicabilities: {
             where: { organization_id: organization },
           },
-          voucherUsageLimit: { take: 1 },
           voucherBankOffers: {
             include: {
               bin_ranges: {
@@ -1422,53 +1340,79 @@ export class VoucherPromotionService {
         prismaClient: tx,
       });
 
-      const valueSettings = voucher.voucherValueSettings[0];
-      if (!valueSettings) {
-        throw new Error('Voucher value settings were not found');
-      }
-
       const taxAmount = Number(reservation.tax_amount);
       let discountAmount = 0;
-      let discountBasis = valueSettings.value_type || '';
+      let discountBasis = voucher.value_type || '';
       let percentage: number | undefined;
       let fixedAmount: number | undefined;
       let maxDiscountCap: number | undefined;
       let minTransactionAmount: number | undefined;
 
-      switch (valueSettings.value_type) {
-        case 'FIXED_AMOUNT':
-          fixedAmount = Number(valueSettings.discount_amount || 0);
-          discountAmount = fixedAmount;
-          minTransactionAmount = valueSettings.min_transaction_amount
-            ? Number(valueSettings.min_transaction_amount)
-            : undefined;
-          if (minTransactionAmount && subTotal < minTransactionAmount) {
-            throw new Error(
-              `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
-            );
+      if (voucher.voucher_type === 'BANK_OFFER') {
+        discountBasis = 'BANK_OFFER';
+        if (!voucher.value_type || voucher.value == null) {
+          discountAmount = 0;
+        } else {
+          switch (voucher.value_type) {
+            case 'FIXED_AMOUNT':
+              fixedAmount = Number(voucher.value || 0);
+              discountAmount = Math.min(fixedAmount, subTotal);
+              break;
+            case 'PERCENTAGE':
+              percentage = Number(voucher.value || 0);
+              discountAmount = (subTotal * percentage) / 100;
+              maxDiscountCap = voucher.max_discount_amount
+                ? Number(voucher.max_discount_amount)
+                : undefined;
+              if (maxDiscountCap) {
+                discountAmount = Math.min(discountAmount, maxDiscountCap);
+              }
+              discountAmount = Math.min(discountAmount, subTotal);
+              break;
+            default:
+              discountAmount = 0;
           }
-          discountAmount = Math.min(discountAmount, subTotal);
-          break;
+        }
+      } else if (voucher.voucher_type === 'BXGY') {
+        discountBasis = 'BXGY';
+        discountAmount = 0;
+      } else if (!voucher.value_type || voucher.value == null) {
+        throw new Error('Voucher discount configuration is incomplete');
+      } else {
+        switch (voucher.value_type) {
+          case 'FIXED_AMOUNT':
+            fixedAmount = Number(voucher.value || 0);
+            discountAmount = fixedAmount;
+            minTransactionAmount = voucher.min_transaction_amount
+              ? Number(voucher.min_transaction_amount)
+              : undefined;
+            if (minTransactionAmount && subTotal < minTransactionAmount) {
+              throw new Error(
+                `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+              );
+            }
+            discountAmount = Math.min(discountAmount, subTotal);
+            break;
 
-        case 'PERCENTAGE':
-          percentage = Number(valueSettings.percent || 0);
-          discountAmount = (subTotal * percentage) / 100;
-          maxDiscountCap = valueSettings.max_discount_amount
-            ? Number(valueSettings.max_discount_amount)
-            : undefined;
-          minTransactionAmount = valueSettings.min_transaction_amount
-            ? Number(valueSettings.min_transaction_amount)
-            : undefined;
-          if (maxDiscountCap) {
-            discountAmount = Math.min(discountAmount, maxDiscountCap);
-          }
-          if (minTransactionAmount && subTotal < minTransactionAmount) {
-            throw new Error(
-              `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
-            );
-          }
-          discountAmount = Math.min(discountAmount, subTotal);
-          break;
+          case 'PERCENTAGE':
+            percentage = Number(voucher.value || 0);
+            discountAmount = (subTotal * percentage) / 100;
+            maxDiscountCap = voucher.max_discount_amount
+              ? Number(voucher.max_discount_amount)
+              : undefined;
+            minTransactionAmount = voucher.min_transaction_amount
+              ? Number(voucher.min_transaction_amount)
+              : undefined;
+            if (maxDiscountCap) {
+              discountAmount = Math.min(discountAmount, maxDiscountCap);
+            }
+            if (minTransactionAmount && subTotal < minTransactionAmount) {
+              throw new Error(
+                `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+              );
+            }
+            discountAmount = Math.min(discountAmount, subTotal);
+            break;
 
         // case 'COMPLEMENTARY':
         //   percentage = 100;
@@ -1497,8 +1441,9 @@ export class VoucherPromotionService {
         //   discountAmount = Math.min(discountAmount, subTotal);
         //   break;
 
-        default:
-          throw new Error('This voucher value type is not supported');
+          default:
+            throw new Error('This voucher value type is not supported');
+        }
       }
 
       const discountedAmount = subTotal - discountAmount;
@@ -1519,7 +1464,7 @@ export class VoucherPromotionService {
         where: { id: lockEntry.id },
         data: {
           booking_status: 'APPLIED',
-          value_type: valueSettings.value_type,
+          value_type: voucher.value_type,
           discount_amount: newDiscountAmount,
         },
       });
@@ -1529,7 +1474,7 @@ export class VoucherPromotionService {
         message: 'Voucher applied successfully',
         discount_details: {
           discount_amount: discountAmount,
-          value_type: valueSettings.value_type || '',
+          value_type: voucher.value_type || '',
           discount_basis: discountBasis,
           original_amount: subTotal,
           discounted_amount: discountedAmount,

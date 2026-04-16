@@ -1,23 +1,15 @@
 import { $Enums } from '@prisma/client';
 
-export type VoucherType =
-  | 'FIXED_AMOUNT'
-  | 'PERCENTAGE'
-  | 'COMPLEMENTARY'
-  | 'PROMOTIONAL'
-  | 'CORPORATE'
-  | 'BXGY'
-  | 'SPONSORED'
-  | 'GIFT_CARD'
-  | 'BANK_OFFER';
+/** Prisma `VoucherType` — amount discount, BXGY, or bank-linked offer. */
+export type VoucherType = 'AMOUNT' | 'BXGY' | 'BANK_OFFER';
 
-export type VoucherStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'REDEEMED';
+/** Prisma `VoucherValueType` — only used when `voucher_type` is AMOUNT. */
+export type VoucherValueType = 'FIXED_AMOUNT' | 'PERCENTAGE';
 
-export type ValueType = 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY';
+export type VoucherStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'EXPIRED';
 
-export type BogoType = 'SAME_TYPE' | 'SAME_CLASS' | 'ANY' | 'SPECIFIC';
-
-export type FreeTicketApplyTo = 'LOWEST_PRICED' | 'HIGHEST_PRICED' | 'SPECIFIC_TYPE';
+/** Prisma `BogoType` for BXGY vouchers. */
+export type BogoType = 'AMOUNT' | 'QUANTITY';
 
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
@@ -28,7 +20,7 @@ export interface VoucherPromotion {
   description: string | null;
   voucher_type: VoucherType;
   voucher_status: VoucherStatus;
-  is_sponsored: boolean;
+  business_unit_id: number | null;
   valid_from: Date;
   valid_until: Date;
   created_at: Date;
@@ -51,9 +43,12 @@ export interface ApplicabilityRule {
   product_id?: number | null;
   ticket_type_id?: number | null;
   ticket_class_id?: number | null;
+  /** Sale channel id (alias: `sale_channel_type_id` in some clients). */
   sale_channel_id?: number | null;
+  sale_channel_type_id?: number | null;
 }
 
+/** Maps to redemption caps + `min_cart_items` on `voucher`. */
 export interface UsageLimits {
   max_redemptions?: number | null;
   max_redemptions_per_day?: number | null;
@@ -61,11 +56,8 @@ export interface UsageLimits {
   max_redemptions_per_month?: number | null;
   max_redemptions_per_year?: number | null;
   max_redemptions_per_user?: number | null;
-  min_amount_per_redemption?: number | null;
+  /** Stored as `voucher.min_cart_items`. */
   min_tickets_per_redemption?: number | null;
-  allow_partial_redemption?: boolean;
-  combinable_with_offers?: boolean;
-  combinable_with_bank_offers?: boolean;
 }
 
 export interface Sponsor {
@@ -75,7 +67,7 @@ export interface Sponsor {
   contact_number?: string | null;
   contact_email?: string | null;
   type?: string | null;
-  sponsor_contribution?: string | null;
+  sponsor_contribution?: string | number | null;
   invoice_number?: string | null;
   remarks?: string | null;
   terms_conditions?: string | null;
@@ -91,71 +83,53 @@ export interface NotificationSettings {
 }
 
 export interface BankOfferDetails {
-  bank_id: number | null;
+  bank_id: number;
   card_networks?: number[] | null;
   bin_range_ids?: number[] | null;
 }
 
 export interface CreateVoucherPromotionPayload {
-  // Basic Details
   code: string;
   name: string;
   description?: string | null;
   voucher_status: VoucherStatus;
-  voucher_type: VoucherType;
+  /** Prefer `AMOUNT` | `BXGY` | `BANK_OFFER`. Legacy discount labels are normalized in the service. */
+  voucher_type: VoucherType | string;
   start_date: string;
-  start_time: string;
+  start_time?: string | null;
   end_date: string;
-  end_time: string;
+  end_time?: string | null;
   valid_days?: DayOfWeek[];
   blackout_dates?: string[];
 
-  // Value Settings
-  value_type: ValueType;
+  business_unit_id?: number | null;
 
-  // FIXED_AMOUNT
+  /** Required when `voucher_type` is AMOUNT (after normalization). Ignored for BXGY / BANK_OFFER. */
+  value_type?: VoucherValueType | string | null;
+  /** Single discount field: fixed currency amount or percentage, depending on `value_type`. */
+  value?: string | number | null;
+  /** Legacy: same as `value` when `value_type` is FIXED_AMOUNT. */
   discount_amount?: string | number | null;
-  min_transaction_amount?: string | number | null;
-
-  // PERCENTAGE
+  /** Legacy: same as `value` when `value_type` is PERCENTAGE. */
   percent?: string | number | null;
+
+  min_transaction_amount?: string | number | null;
+  min_cart_items?: number | null;
   max_discount_amount?: string | number | null;
 
-  // COMPLEMENTARY (Free Ticket)
-  ticket_quantity?: number | null;
-  max_free_tickets_txn?: number | null;
-  ticket_type_id?: number | null;
-  ticket_class_id?: number | null;
-  applies_to?: FreeTicketApplyTo | null;
-
-  // BXGY (Buy X Get Y)
   buy_quantity?: number | null;
   get_quantity?: number | null;
-  max_free_tickets?: number | null;
-  bogo_type?: BogoType | null;
-  bogo_ticket_type_id?: number | null;
-  bogo_ticket_class_id?: number | null;
-  custom_discount_percent?: number | null;
+  bxgy_type?: BogoType | string | null;
 
-  // Applicability
   applicability?: ApplicabilityRule[];
 
-  // Usage Limits
   usage_limits: UsageLimits;
 
-  // Sponsors
   sponsors?: Sponsor[];
 
-  // Notifications
   notifications?: NotificationSettings;
 
-  // Bank Offers
   bank_offers?: BankOfferDetails[];
-
-
-  // Sponsored flag
-  is_sponsored?: boolean;
-  business_unit_id: number;
 }
 
-export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> { }
+export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> {}
