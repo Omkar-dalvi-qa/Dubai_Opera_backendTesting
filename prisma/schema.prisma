@@ -3595,6 +3595,7 @@ model bank {
 model bank_bin_ranges {
   id         Int      @id @default(autoincrement())
   bank_id    Int
+  name       String?
   bin_start  String
   bin_end    String?
   card_type  String?
