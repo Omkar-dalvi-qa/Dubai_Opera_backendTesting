@@ -732,3 +732,5 @@ export const getOrganiserEventDetailByIdQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const getEventListForBlogCMSQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const getEventCategoriesQuerySchema = Joi.object({}).options({ abortEarly: false });

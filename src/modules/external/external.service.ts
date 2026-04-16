@@ -56,11 +56,7 @@ const parseOrganiserAnalyticsDdMmYyyyStart = (input: string | undefined | null):
   const year = Number(m[3]);
   if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return null;
   const d = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
-  if (
-    d.getUTCFullYear() !== year ||
-    d.getUTCMonth() !== month - 1 ||
-    d.getUTCDate() !== day
-  ) {
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
     return null;
   }
   return d;
@@ -581,14 +577,14 @@ export class ExternalService {
           }
 
           for (const pcTicketType of pcClass.priceCardTicketTypes) {
-            let typeEntry = classEntry.ticketTypeMap.get(pcTicketType.ticket_type.id);
+            let typeEntry = classEntry.ticketTypeMap.get(pcTicketType.ticket_type?.id ?? 0);
             if (!typeEntry) {
               typeEntry = {
-                ticket_type: pcTicketType.ticket_type.name,
-                ticket_type_id: pcTicketType.ticket_type.id,
+                ticket_type: pcTicketType.ticket_type?.name ?? '',
+                ticket_type_id: pcTicketType.ticket_type?.id ?? 0,
                 time_slots: [],
               };
-              classEntry.ticketTypeMap.set(pcTicketType.ticket_type.id, typeEntry);
+              classEntry.ticketTypeMap.set(pcTicketType.ticket_type?.id ?? 0, typeEntry);
             }
 
             const tsr = s.product_time_slot?.time_slot_range ?? null;
@@ -982,14 +978,14 @@ export class ExternalService {
         }
 
         for (const pcTicketType of pcClass.priceCardTicketTypes) {
-          let typeEntry = classEntry.ticketTypeMap.get(pcTicketType.ticket_type.id);
+          let typeEntry = classEntry.ticketTypeMap.get(pcTicketType.ticket_type?.id ?? 0);
           if (!typeEntry) {
             typeEntry = {
-              ticket_type: pcTicketType.ticket_type.name,
-              ticket_type_id: pcTicketType.ticket_type.id,
+              ticket_type: pcTicketType.ticket_type?.name ?? '',
+              ticket_type_id: pcTicketType.ticket_type?.id ?? 0,
               time_slots: [],
             };
-            classEntry.ticketTypeMap.set(pcTicketType.ticket_type.id, typeEntry);
+            classEntry.ticketTypeMap.set(pcTicketType.ticket_type?.id ?? 0, typeEntry);
           }
 
           const tsr = s.product_time_slot?.time_slot_range ?? null;
@@ -1746,47 +1742,48 @@ export class ExternalService {
       status: true,
       event_thumbnail_url: true,
       eventConfigs: {
-            where: eventConfigWhere,
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              time_slot_id: true,
-              date: true,
-              screen: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              layout: {
-                select: {
-                  id: true,
-                  label: true,
-                },
-              },
-              capacity: true,
-            },
-          },
-          base_price_card: {
-            select: {
-              priceCardClasses: {
-                select: {
-                  priceCardTicketTypes: {
-                    select: {
-                      price: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-          category: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          time_slot_id: true,
+          date: true,
+          screen: {
             select: {
               id: true,
               name: true,
             },
           },
+          layout: {
+            select: {
+              id: true,
+              label: true,
+            },
+          },
+          capacity: true,
+        },
+      },
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -1856,9 +1853,7 @@ export class ExternalService {
       const name =
         tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
       const description =
-        tr?.description != null && String(tr.description).trim() !== ''
-          ? tr.description
-          : descEn;
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
       const short_description =
         tr?.short_description != null && String(tr.short_description).trim() !== ''
           ? tr.short_description
@@ -1976,6 +1971,7 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          slug: true,
         },
       },
       business_unit: {
@@ -2104,19 +2100,14 @@ export class ExternalService {
       .filter((n: number) => !Number.isNaN(n));
     const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
 
-    const tr =
-      translationLanguageId != null ? product.productTranslations?.[0] : null;
+    const tr = translationLanguageId != null ? product.productTranslations?.[0] : null;
     const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
-      localized != null && String(localized).trim() !== '' ? localized : en ?? null;
+      localized != null && String(localized).trim() !== '' ? localized : (en ?? null);
     const pickKeywords = (
       localized: string[] | null | undefined,
       en: string[] | null | undefined,
     ) =>
-      Array.isArray(localized) && localized.length > 0
-        ? localized
-        : Array.isArray(en)
-          ? en
-          : [];
+      Array.isArray(localized) && localized.length > 0 ? localized : Array.isArray(en) ? en : [];
 
     const name = pickStr(tr?.name, product.name);
     const description = pickStr(tr?.description, product.description);
@@ -2285,6 +2276,39 @@ export class ExternalService {
     }
 
     return Array.from(seasonsSet).sort();
+  }
+
+  async getEventCategories(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const categories = await prisma.category.findMany({
+      where: {
+        product_type: product_type.EVENT,
+        products: {
+          some: {
+            id: { in: allowedProductIds },
+            is_deleted: false,
+            status: product_status.PUBLISHED,
+            business_unit_id: { in: allowedBusinessUnitIds },
+          },
+        },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+      },
+    });
+
+    return categories;
   }
 
   async getEventScreens(req: ExternalRequest): Promise<ExternalEventScreen[]> {
@@ -2970,7 +2994,6 @@ export class ExternalService {
       throw new Error('The organiser is not authenticated');
     }
     const organiserId = req.organiser.id;
-    
 
     const event = await prisma.product.findFirst({
       where: {
@@ -3152,7 +3175,11 @@ export class ExternalService {
       .map(record => {
         const txnDate = record.payment_date!;
         const seatsLabel =
-          [record.zone_name, `${record.seat_name ?? ''}${record.seat_number ?? ''}`, record.gate_name]
+          [
+            record.zone_name,
+            `${record.seat_name ?? ''}${record.seat_number ?? ''}`,
+            record.gate_name,
+          ]
             .filter(Boolean)
             .join(' - ') || '—';
 
@@ -3221,7 +3248,6 @@ export class ExternalService {
     eventId: number,
     date_from?: string | null,
     date_to?: string | null,
-    
   ): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -3230,7 +3256,6 @@ export class ExternalService {
       throw new Error('The organiser is not authenticated');
     }
     const organiserId = req.organiser.id;
-    
 
     const event = await prisma.product.findFirst({
       where: {
@@ -3307,7 +3332,6 @@ export class ExternalService {
       product_id: eventId,
       organization_id: req.organiser.organization_id,
       payment_date: paymentDateFilter,
-      
     };
 
     const [total, records] = await Promise.all([
@@ -3348,8 +3372,7 @@ export class ExternalService {
       if (!record.payment_date) continue;
 
       const qtyRaw = Number(record.quantity);
-      const lineTickets =
-        Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
+      const lineTickets = Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
       const unitPrice = Number(record.unit_price);
       const discountAmount = Number(record.discount_amount);
 
@@ -3404,8 +3427,7 @@ export class ExternalService {
         zone_name: row.zone_name,
         class_name: row.class_name,
         total_tickets_sold: row.total_tickets_sold,
-        price_per_ticket:
-          row.total_tickets_sold > 0 ? row.total_value / row.total_tickets_sold : 0,
+        price_per_ticket: row.total_tickets_sold > 0 ? row.total_value / row.total_tickets_sold : 0,
         total_value: row.total_value,
       }))
       .sort((a, b) => {
@@ -3450,9 +3472,7 @@ export class ExternalService {
     };
   }
 
-  async getEventListForBlogCMS(
-    req: ExternalRequest,
-  ): Promise<any> {
+  async getEventListForBlogCMS(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -3469,7 +3489,7 @@ export class ExternalService {
         status: product_status.PUBLISHED,
         business_unit_id: { in: allowedBusinessUnitIds },
       },
-      select:{
+      select: {
         id: true,
         name: true,
         short_description: true,

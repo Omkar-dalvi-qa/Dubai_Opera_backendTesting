@@ -45,6 +45,8 @@ export interface GetAllPriceCardsParams {
 
 export interface PriceCardClassPayload {
   ticket_class_id: number;
+  /** When the price card has `price_on_class` true: one price for the whole class (saved with ticket_type_id null). */
+  class_price?: number;
   ticket_types: {
     ticket_type_id: number;
     price: number;
@@ -56,6 +58,8 @@ export interface CreatePriceCardPayload {
   description?: string | null;
   color?: string | null;
   is_active?: boolean;
+  /** true = one price per ticket class (no ticket type). false = price per ticket type within each class. */
+  price_on_class?: boolean;
   classes: PriceCardClassPayload[];
   business_unit_id?: number;
   isCopyMode?: boolean;
@@ -66,6 +70,7 @@ export interface UpdatePriceCardPayload {
   description?: string | null;
   color?: string | null;
   is_active?: boolean;
+  price_on_class?: boolean;
   classes?: PriceCardClassPayload[];
   business_unit_id?: number;
   isCopyMode?: boolean;

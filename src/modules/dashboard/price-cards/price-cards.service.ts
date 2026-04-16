@@ -1,4 +1,5 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import {
   GetAllPriceCardsParams,
@@ -260,6 +261,7 @@ export class PriceCardService {
       name: priceCardData.name,
       description: priceCardData.description,
       color: priceCardData.color,
+      price_on_class: priceCardData.price_on_class,
       business_unit_id: priceCardData.business_unit_id,
       business_unit: priceCardData.business_unit ? {
         id: priceCardData.business_unit.id,
@@ -269,28 +271,41 @@ export class PriceCardService {
       is_active: priceCardData.is_active,
       created_at: priceCardData.created_at,
       updated_at: priceCardData.updated_at,
-      classes: priceCardData.priceCardClasses.map(pc => ({
-        ticket_class_id: pc.ticket_class_id,
-        ticket_class: pc.ticket_class ? {
-          id: pc.ticket_class.id,
-          name: pc.ticket_class.name,
-        } : null,
-        ticket_types: pc.priceCardTicketTypes.map(pt => ({
-          ticket_type_id: pt.ticket_type_id,
-          ticket_type: pt.ticket_type ? {
-            id: pt.ticket_type.id,
-            name: pt.ticket_type.name,
+      classes: priceCardData.priceCardClasses.map(pc => {
+        const classRow = pc.priceCardTicketTypes.find(pt => pt.ticket_type_id == null);
+        const typeRows = pc.priceCardTicketTypes.filter(pt => pt.ticket_type_id != null);
+        return {
+          ticket_class_id: pc.ticket_class_id,
+          class_price: classRow ? Number(classRow.price) : undefined,
+          ticket_class: pc.ticket_class ? {
+            id: pc.ticket_class.id,
+            name: pc.ticket_class.name,
           } : null,
-          price: pt.price,
-        })),
-      })),
+          ticket_types: typeRows.map(pt => ({
+            ticket_type_id: pt.ticket_type_id as number,
+            ticket_type: pt.ticket_type ? {
+              id: pt.ticket_type.id,
+              name: pt.ticket_type.name,
+            } : null,
+            price: pt.price,
+          })),
+        };
+      }),
     };
 
     return transformedPriceCard;
   }
 
   async createPriceCard(payload: CreatePriceCardPayload, organization_id: number) {
-    const { name, description, color, is_active = true, classes, business_unit_id } = payload;
+    const {
+      name,
+      description,
+      color,
+      is_active = true,
+      classes,
+      business_unit_id,
+      price_on_class = true,
+    } = payload;
 
     if (!business_unit_id) {
       throw new Error('Business unit is required');
@@ -307,7 +322,6 @@ export class PriceCardService {
       throw new Error('Business unit was not found');
     }
 
-    // Validate ticket classes and ticket types
     for (const cardClass of classes) {
       const ticketClass = await prisma.ticket_class.findFirst({
         where: {
@@ -321,17 +335,28 @@ export class PriceCardService {
         throw new Error('Ticket class was not found');
       }
 
-      for (const ticketType of cardClass.ticket_types) {
-        const ticketTypeRecord = await prisma.ticket_type.findFirst({
-          where: {
-            id: ticketType.ticket_type_id,
-            is_deleted: false,
-            organization_id: organization_id,
-          },
-        });
+      if (price_on_class) {
+        const raw = cardClass.class_price;
+        if (raw === undefined || raw === null || Number.isNaN(Number(raw))) {
+          throw new Error('Each ticket class requires class_price when pricing per class');
+        }
+      } else {
+        const ticketTypes = cardClass.ticket_types || [];
+        if (!ticketTypes.length) {
+          throw new Error('Each ticket class must include at least one ticket type when pricing per ticket type');
+        }
+        for (const ticketType of ticketTypes) {
+          const ticketTypeRecord = await prisma.ticket_type.findFirst({
+            where: {
+              id: ticketType.ticket_type_id,
+              is_deleted: false,
+              organization_id: organization_id,
+            },
+          });
 
-        if (!ticketTypeRecord) {
-          throw new Error('Ticket type was not found');
+          if (!ticketTypeRecord) {
+            throw new Error('Ticket type was not found');
+          }
         }
       }
     }
@@ -343,16 +368,24 @@ export class PriceCardService {
         name,
         description,
         color: color ?? null,
+        price_on_class,
         is_active,
         is_deleted: false,
         priceCardClasses: {
           create: classes.map(cardClass => ({
             ticket_class_id: cardClass.ticket_class_id,
             priceCardTicketTypes: {
-              create: cardClass.ticket_types.map(tt => ({
-                ticket_type_id: tt.ticket_type_id,
-                price: tt.price,
-              })),
+              create: price_on_class
+                ? [
+                    {
+                      ticket_type_id: null,
+                      price: new Prisma.Decimal(Number(cardClass.class_price)),
+                    },
+                  ]
+                : (cardClass.ticket_types || []).map(tt => ({
+                    ticket_type_id: tt.ticket_type_id,
+                    price: new Prisma.Decimal(Number(tt.price)),
+                  })),
             },
           })),
         },
@@ -414,10 +447,17 @@ export class PriceCardService {
     if (payload.business_unit_id !== undefined) {
       updateData.business_unit_id = payload.business_unit_id;
     }
+    if (payload.price_on_class !== undefined) {
+      updateData.price_on_class = payload.price_on_class;
+    }
 
     // Handle classes update if provided
     if (payload.classes !== undefined) {
-      // Validate ticket classes and ticket types
+      const price_on_class =
+        payload.price_on_class !== undefined
+          ? payload.price_on_class
+          : existingPriceCard.price_on_class;
+
       for (const cardClass of payload.classes) {
         const ticketClass = await prisma.ticket_class.findFirst({
           where: {
@@ -431,17 +471,28 @@ export class PriceCardService {
           throw new Error('Ticket class was not found');
         }
 
-        for (const ticketType of cardClass.ticket_types) {
-          const ticketTypeRecord = await prisma.ticket_type.findFirst({
-            where: {
-              id: ticketType.ticket_type_id,
-              is_deleted: false,
-              organization_id: organization_id,
-            },
-          });
+        if (price_on_class) {
+          const raw = cardClass.class_price;
+          if (raw === undefined || raw === null || Number.isNaN(Number(raw))) {
+            throw new Error('Each ticket class requires class_price when pricing per class');
+          }
+        } else {
+          const ticketTypes = cardClass.ticket_types || [];
+          if (!ticketTypes.length) {
+            throw new Error('Each ticket class must include at least one ticket type when pricing per ticket type');
+          }
+          for (const ticketType of ticketTypes) {
+            const ticketTypeRecord = await prisma.ticket_type.findFirst({
+              where: {
+                id: ticketType.ticket_type_id,
+                is_deleted: false,
+                organization_id: organization_id,
+              },
+            });
 
-          if (!ticketTypeRecord) {
-            throw new Error('Ticket type was not found');
+            if (!ticketTypeRecord) {
+              throw new Error('Ticket type was not found');
+            }
           }
         }
       }
@@ -472,10 +523,17 @@ export class PriceCardService {
                 price_card_id: id,
                 ticket_class_id: item.ticket_class_id,
                 priceCardTicketTypes: {
-                  create: item.ticket_types.map(tt => ({
-                    ticket_type_id: tt.ticket_type_id,
-                    price: tt.price,
-                  })),
+                  create: price_on_class
+                    ? [
+                        {
+                          ticket_type_id: null,
+                          price: new Prisma.Decimal(Number(item.class_price)),
+                        },
+                      ]
+                    : (item.ticket_types || []).map(tt => ({
+                        ticket_type_id: tt.ticket_type_id,
+                        price: new Prisma.Decimal(Number(tt.price)),
+                      })),
                 },
               },
             });

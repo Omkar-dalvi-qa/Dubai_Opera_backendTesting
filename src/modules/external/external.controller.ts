@@ -459,6 +459,16 @@ export class ExternalController {
     }
   }
 
+  async getEventCategories(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventCategories(req);
+      res.success(data, 'Event categories fetched successfully');
+    } catch (error) {
+      console.log('getEventCategories error:', error);
+      next(error);
+    }
+  }
+
   async getEventScreens(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await externalService.getEventScreens(req);
