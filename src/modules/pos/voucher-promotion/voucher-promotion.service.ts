@@ -63,13 +63,10 @@ export class VoucherPromotionService {
       where: { id: bank_id, is_deleted: false },
       select: { id: true },
     });
+
     if (!bank) {
       throw new Error('Bank was not found');
     }
-
-    // console.log("bank======>", bank);
-
-    // const card_number = `${card_first6}xxxx${card_last4}`;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -155,8 +152,6 @@ export class VoucherPromotionService {
       },
     });
 
-    console.log("vouchers======>", vouchers);
-
     const now = new Date();
     const dayString = now
       .toLocaleDateString('en-US', { weekday: 'short' })
@@ -176,22 +171,22 @@ export class VoucherPromotionService {
     const offers: Offer[] = [];
 
     for (const voucher of vouchers) {
+      // validate voucher validity (all date time based validations)
       if (!this.voucherEligibleForBankCardCatalog(voucher, now, dayOfWeek)) {
-        console.log("voucher not eligible======>", voucher);
         continue;
       }
-      console.log("voucher======>");
       const bankRowsForRequestedBank = (voucher.voucherBankOffers || []).filter(
         (o: any) => Number(o.bank_id) === bank_id,
       );
+      // validate card matches bank bins
       if (!this.cardMatchesBankBinsForBankOffer(card_first6,card_last4, bankRowsForRequestedBank)) {
-        console.log("voucher not valid bank bins======>", voucher);
         continue;
       }
-      console.log("voucher valid======>", voucher);
+      // map voucher to offer shape
       offers.push(this.mapVoucherToOfferShape(voucher, currentDay));
     }
 
+    // group offers by type
     return this.groupOffersByType(offers);
   }
 
@@ -213,14 +208,12 @@ export class VoucherPromotionService {
       !this.isSameUTCDate(voucher.valid_from, at) &&
       voucher.valid_from > at
     ) {
-      console.log("voucher not valid from======>", voucher);
       return false;
     }
     if (
       !this.isSameUTCDate(voucher.valid_until, at) &&
       voucher.valid_until < at
     ) {
-      console.log("voucher not valid until======>", voucher);
       return false;
     }
 
@@ -228,7 +221,6 @@ export class VoucherPromotionService {
       this.isSameUTCDate(blackout.date, at),
     );
     if (isBlackoutDate) {
-      console.log("voucher is blackout date======>", voucher);
       return false;
     }
 
@@ -236,7 +228,6 @@ export class VoucherPromotionService {
     if (validDaysRecords.length > 0 && dayOfWeek) {
       const validDays = validDaysRecords.map((vd: any) => vd.day);
       if (!validDays.includes(dayOfWeek)) {
-        console.log("voucher not valid day of week======>", voucher);
         return false;
       }
     }
@@ -259,7 +250,6 @@ export class VoucherPromotionService {
         0,
       );
       if (at < todayStart || at > todayEnd) {
-        console.log("voucher not valid time of day======>", voucher);
         return false;
       }
     }
@@ -288,8 +278,6 @@ export class VoucherPromotionService {
     const hasAnyBINRanges = activeBankOffers.some(
       (offer: any) => offer.bin_ranges && offer.bin_ranges.length > 0,
     );
-
-    console.log("hasAnyBINRanges======>", hasAnyBINRanges);
 
     if (!hasAnyBINRanges) {
       return true;
@@ -831,131 +819,6 @@ export class VoucherPromotionService {
     const { reservation_id } = params;
     const { organization } = user.data_scope;
 
-    // If reservation_id is 0, return all active offers for today and future
-    if (reservation_id === 0) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0); // Start of today
-      const currentDay = this.getCurrentDayOfWeek();
-
-      const where: any = {
-        is_deleted: false,
-        voucher_status: 'ACTIVE',
-        valid_until: { gte: today }, // Valid until is today or future
-        OR: [
-          // Vouchers with applicability rules for this organization
-          {
-            voucherApplicabilities: {
-              some: {
-                organization_id: organization,
-              },
-            },
-          },
-          // Vouchers with no applicability rules (applies to all)
-          {
-            voucherApplicabilities: {
-              none: {},
-            },
-          },
-        ],
-      };
-
-      const vouchers = await prisma.voucher.findMany({
-        where,
-        include: {
-          voucherValueSettings: {
-            take: 1,
-          },
-          voucherValidDays: {
-            select: {
-              day: true,
-            },
-          },
-          voucherApplicabilities: {
-            where: {
-              organization_id: organization,
-            },
-            include: {
-              product: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              ticket_class: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              ticket_type: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-            },
-          },
-          voucherBankOffers: {
-            select: {
-              bank_id: true,
-            },
-          },
-        },
-      });
-
-      // Transform to Offer format (no day filtering needed for reservation_id = 0)
-      const offers: Offer[] = vouchers.map(voucher => {
-        const valueSettings = voucher.voucherValueSettings[0];
-
-        // Transform applicability rules
-        const applicability: ProductApplicability[] = (voucher.voucherApplicabilities || []).map(
-          (app: any) => ({
-            product_id: app.product_id,
-            product_name: app.product?.name || null,
-            ticket_class_id: app.ticket_class_id,
-            ticket_class_name: app.ticket_class?.name || null,
-            ticket_type_id: app.ticket_type_id,
-            ticket_type_name: app.ticket_type?.name || null,
-            business_unit_id: app.business_unit_id,
-            sale_channel_type_id: app.sale_channel_type_id,
-          }),
-        );
-
-        // Get valid days
-        const validDays = (voucher.voucherValidDays || []).map(vd =>
-          this.dayOfWeekToString(vd.day),
-        );
-
-        return {
-          voucher_id: voucher.id,
-          code: voucher.code,
-          name: voucher.name,
-          description: voucher.description,
-          voucher_type: voucher.voucher_type,
-          voucher_status: voucher.voucher_status,
-          discount_amount: valueSettings?.discount_amount?.toString() || null,
-          percent: valueSettings?.percent?.toString() || null,
-          max_discount_amount: valueSettings?.max_discount_amount?.toString() || null,
-          min_transaction_amount: valueSettings?.min_transaction_amount?.toString() || null,
-          valid_from: voucher.valid_from,
-          valid_until: voucher.valid_until,
-          time_start: voucher.time_start,
-          time_end: voucher.time_end,
-          value_type: valueSettings?.value_type || null,
-          is_sponsored: voucher.is_sponsored,
-          applicability: applicability,
-          valid_days: validDays,
-          current_day: currentDay,
-          bank_ids: this.collectVoucherBankIds(voucher),
-        };
-      });
-
-      // Group offers by voucher_type
-      const groupedOffers = this.groupOffersByType(offers);
-      return groupedOffers;
-    }
-
-    // Get reservation details for non-zero reservation_id
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservation_id,
@@ -998,14 +861,9 @@ export class VoucherPromotionService {
       throw new Error('Reservation was not found');
     }
 
-    // console.log("reservation: ", JSON.stringify(reservation, null, 2));
     if (!reservation.reservation_items || reservation.reservation_items.length === 0) {
       return this.groupOffersByType([]);
     }
-
-    // --------------------
-    // BUSINESS UNIT VALIDATION (STRICT)
-    // --------------------
 
     // Collect unique product business unit IDs
     const productBusinessUnitIds = [
@@ -1030,7 +888,6 @@ export class VoucherPromotionService {
     // Extract unique values from reservation items
     const reservationDate = reservation.created_at;
     if (!reservationDate) {
-      // Return empty grouped offers
       return this.groupOffersByType([]);
     }
 
@@ -1054,12 +911,10 @@ export class VoucherPromotionService {
 
     const dayOfWeek = dayOfWeekMap[dayString];
     if (!dayOfWeek) {
-      // Return empty grouped offers
       return this.groupOffersByType([]);
     }
 
     if (!dayOfWeek) {
-      // Return empty grouped offers
       return this.groupOffersByType([]);
     }
 
@@ -1265,15 +1120,6 @@ export class VoucherPromotionService {
   }
 
   private validateCardBIN(card_first6: string, card_last4: string, voucherBankOffers: any[]): boolean {
-
-
-
-    console.log("card_first6======>", card_first6);
-    console.log("card_last4======>", card_last4);
-    console.log("voucherBankOffers======>", JSON.stringify(voucherBankOffers, null, 2));
-
-
-
     // Check if card BIN matches any BIN range in any bank offer
     for (const bankOffer of voucherBankOffers) {
       if (!bankOffer.bin_ranges || bankOffer.bin_ranges.length === 0) {
@@ -1300,8 +1146,6 @@ export class VoucherPromotionService {
 
         // If no end range, check if BIN starts with bin_start
         if (!binEnd) {
-          console.log("binEnd not found======>");
-
           if(card_first6 === binStart) {
             return true;
           }
@@ -1314,7 +1158,6 @@ export class VoucherPromotionService {
       }
     }
 
-    console.log("no matching BIN found======>");
     return false;
   }
 
@@ -1627,32 +1470,32 @@ export class VoucherPromotionService {
           discountAmount = Math.min(discountAmount, subTotal);
           break;
 
-        case 'COMPLEMENTARY':
-          percentage = 100;
-          discountAmount = subTotal;
-          break;
+        // case 'COMPLEMENTARY':
+        //   percentage = 100;
+        //   discountAmount = subTotal;
+        //   break;
 
-        case 'BXGY':
-          if (valueSettings.custom_discount_percent) {
-            percentage = Number(valueSettings.custom_discount_percent);
-            discountAmount = (subTotal * percentage) / 100;
-          } else {
-            const buyQty = valueSettings.buy_quantity || 1;
-            const getQty = valueSettings.get_quantity || 1;
-            const totalQty = reservation.reservation_items.reduce(
-              (sum, item) => sum + (item.quantity || 0),
-              0,
-            );
-            if (totalQty > 0) {
-              const freeQty = Math.floor(totalQty / (buyQty + getQty)) * getQty;
-              const avgPrice = subTotal / totalQty;
-              discountAmount = freeQty * avgPrice;
-            } else {
-              discountAmount = 0;
-            }
-          }
-          discountAmount = Math.min(discountAmount, subTotal);
-          break;
+        // case 'BXGY':
+        //   if (valueSettings.custom_discount_percent) {
+        //     percentage = Number(valueSettings.custom_discount_percent);
+        //     discountAmount = (subTotal * percentage) / 100;
+        //   } else {
+        //     const buyQty = valueSettings.buy_quantity || 1;
+        //     const getQty = valueSettings.get_quantity || 1;
+        //     const totalQty = reservation.reservation_items.reduce(
+        //       (sum, item) => sum + (item.quantity || 0),
+        //       0,
+        //     );
+        //     if (totalQty > 0) {
+        //       const freeQty = Math.floor(totalQty / (buyQty + getQty)) * getQty;
+        //       const avgPrice = subTotal / totalQty;
+        //       discountAmount = freeQty * avgPrice;
+        //     } else {
+        //       discountAmount = 0;
+        //     }
+        //   }
+        //   discountAmount = Math.min(discountAmount, subTotal);
+        //   break;
 
         default:
           throw new Error('This voucher value type is not supported');
