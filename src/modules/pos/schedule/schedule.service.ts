@@ -746,8 +746,8 @@ WHERE s.product_id = ${product_id}
             class_name: pc.ticket_class.name,
             types: pc.priceCardTicketTypes.map(pt => {
               return {
-                type_id: pt.ticket_type.id,
-                type_name: pt.ticket_type.name,
+                type_id: pt.ticket_type?.id ?? 0,
+                type_name: pt.ticket_type?.name ?? '',
                 price: Number(pt.price),
               };
             }),
