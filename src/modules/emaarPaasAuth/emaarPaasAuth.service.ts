@@ -212,6 +212,11 @@ export class EmaarPaasAuthService {
       token_type: emaarTokens.token_type ?? null,
       expires_in: emaarTokens.expires_in ?? null,
     });
+    const now = new Date();
+    const emaarExpiresAt =
+      typeof emaarTokens.expires_in === 'number'
+        ? new Date(now.getTime() + emaarTokens.expires_in * 1000)
+        : null;
 
     let claims: EmaarPassIdTokenClaims | null = null;
     if (emaarTokens.id_token) {
@@ -248,6 +253,47 @@ export class EmaarPaasAuthService {
       );
     }
 
+    // Customer resolution rules:
+    // - If customer exists but no SSO auth mapping: create mapping.
+    // - If SSO user exists but customer doesn't: create customer then create mapping.
+    const customerName =
+      `${claims?.first_name ?? ''} ${claims?.last_name ?? ''}`.trim() ||
+      (claims?.email ? String(claims.email).split('@')[0] || 'EmaarPASS Customer' : 'EmaarPASS Customer');
+    const customerPhone =
+      claims?.phone_number?.trim() ||
+      (() => {
+        const p = profile as { phone?: string | null; phone_number?: string | null } | null;
+        return p?.phone?.trim() || p?.phone_number?.trim() || null;
+      })();
+
+    const existingCustomer =
+      (await prisma.customer.findFirst({
+        where: {
+          email: { equals: email, mode: 'insensitive' },
+          is_deleted: false,
+        },
+        select: { id: true, name: true, email: true, phone: true },
+      })) ?? null;
+
+    const customer =
+      existingCustomer ??
+      (await prisma.customer.create({
+        data: {
+          name: customerName,
+          email,
+          phone: customerPhone,
+          is_active: true,
+          is_deleted: false,
+        },
+        select: { id: true, name: true, email: true, phone: true },
+      }));
+
+    console.log('[emaar-sso] customer resolved', {
+      created: !existingCustomer,
+      customer_id: customer.id,
+      email,
+    });
+
     const user = await prisma.users.findFirst({
       where: {
         email: { equals: email, mode: 'insensitive' },
@@ -282,6 +328,54 @@ export class EmaarPaasAuthService {
       },
     });
     console.log('[emaar-sso] local user lookup', { found: Boolean(user), email });
+
+    // Always upsert emaar_pass_auth for the customer, regardless of whether a dashboard user exists.
+    // NOTE: this requires Prisma client regenerate after schema change (customer_id required + user_id optional).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (prisma.emaar_pass_auth as any).upsert({
+      where: { customer_id: customer.id },
+      create: {
+        customer_id: customer.id,
+        ...(user?.id ? { user_id: user.id } : {}),
+        emaar_pass_global_id: claims?.sub ?? null,
+        email: email,
+        phone_number: claims?.phone_number ?? null,
+        first_name: claims?.first_name ?? null,
+        last_name: claims?.last_name ?? null,
+        access_token: emaarTokens.access_token,
+        refresh_token: emaarTokens.refresh_token ?? null,
+        id_token: emaarTokens.id_token ?? null,
+        token_type: emaarTokens.token_type ?? null,
+        expires_in: emaarTokens.expires_in ?? null,
+        expires_at: emaarExpiresAt,
+        id_token_claims: claims ? (claims as unknown as Prisma.InputJsonValue) : undefined,
+        profile: profile ? (profile as unknown as Prisma.InputJsonValue) : undefined,
+        is_active: true,
+        is_deleted: false,
+      },
+      update: {
+        ...(user?.id ? { user_id: user.id } : {}),
+        emaar_pass_global_id: claims?.sub ?? null,
+        email: email,
+        phone_number: claims?.phone_number ?? null,
+        first_name: claims?.first_name ?? null,
+        last_name: claims?.last_name ?? null,
+        access_token: emaarTokens.access_token,
+        refresh_token: emaarTokens.refresh_token ?? null,
+        id_token: emaarTokens.id_token ?? null,
+        token_type: emaarTokens.token_type ?? null,
+        expires_in: emaarTokens.expires_in ?? null,
+        expires_at: emaarExpiresAt,
+        id_token_claims: claims ? (claims as unknown as Prisma.InputJsonValue) : undefined,
+        profile: profile ? (profile as unknown as Prisma.InputJsonValue) : undefined,
+        is_active: true,
+        is_deleted: false,
+      },
+    });
+    console.log('[emaar-sso] emaar_pass_auth upsert ok', {
+      customer_id: customer.id,
+      linked_user_id: user?.id ?? null,
+    });
 
     if (!user) {
       throw new Error(
@@ -351,53 +445,6 @@ export class EmaarPaasAuthService {
         currency_id: user.organization.currency_id,
       },
     });
-
-    // Persist EmaarPASS auth mapping + tokens (server-side only)
-    const now = new Date();
-    const emaarExpiresAt =
-      typeof emaarTokens.expires_in === 'number'
-        ? new Date(now.getTime() + emaarTokens.expires_in * 1000)
-        : null;
-
-    await prisma.emaar_pass_auth.upsert({
-      where: { user_id: user.id },
-      create: {
-        user_id: user.id,
-        emaar_pass_global_id: claims?.sub ?? null,
-        email: email,
-        phone_number: claims?.phone_number ?? null,
-        first_name: claims?.first_name ?? null,
-        last_name: claims?.last_name ?? null,
-        access_token: emaarTokens.access_token,
-        refresh_token: emaarTokens.refresh_token ?? null,
-        id_token: emaarTokens.id_token ?? null,
-        token_type: emaarTokens.token_type ?? null,
-        expires_in: emaarTokens.expires_in ?? null,
-        expires_at: emaarExpiresAt,
-        id_token_claims: claims ? (claims as unknown as Prisma.InputJsonValue) : undefined,
-        profile: profile ? (profile as unknown as Prisma.InputJsonValue) : undefined,
-        is_active: true,
-        is_deleted: false,
-      },
-      update: {
-        emaar_pass_global_id: claims?.sub ?? null,
-        email: email,
-        phone_number: claims?.phone_number ?? null,
-        first_name: claims?.first_name ?? null,
-        last_name: claims?.last_name ?? null,
-        access_token: emaarTokens.access_token,
-        refresh_token: emaarTokens.refresh_token ?? null,
-        id_token: emaarTokens.id_token ?? null,
-        token_type: emaarTokens.token_type ?? null,
-        expires_in: emaarTokens.expires_in ?? null,
-        expires_at: emaarExpiresAt,
-        id_token_claims: claims ? (claims as unknown as Prisma.InputJsonValue) : undefined,
-        profile: profile ? (profile as unknown as Prisma.InputJsonValue) : undefined,
-        is_active: true,
-        is_deleted: false,
-      },
-    });
-    console.log('[emaar-sso] emaar_pass_auth upsert ok', { user_id: user.id });
 
     if (firstProperty) {
       await this.authService.setUserActiveProperties(token, firstProperty as UserProperty);

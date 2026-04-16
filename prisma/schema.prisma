@@ -557,8 +557,13 @@ model token {
 model emaar_pass_auth {
   id Int @id @default(autoincrement())
 
-  user_id Int
-  user    users @relation(fields: [user_id], references: [id])
+  // Optional link to dashboard user (admin/staff). Not all EmaarPASS identities map to a dashboard user.
+  user_id Int?
+  user    users? @relation(fields: [user_id], references: [id])
+
+  // Primary link for SSO identities (customer-facing)
+  customer_id Int
+  customer    customer @relation(fields: [customer_id], references: [id])
 
   // From OIDC id_token claims (doc: `sub` is global user id)
   emaar_pass_global_id String? @db.VarChar(128)
@@ -585,7 +590,8 @@ model emaar_pass_auth {
   updated_at DateTime @updatedAt
 
   @@unique([user_id])
-  @@index([user_id])
+  @@index([customer_id])
+  @@unique([customer_id])
   @@index([emaar_pass_global_id])
 }
 
@@ -2570,6 +2576,8 @@ model customer {
   loyaltyMembers                   loyalty_member[]
   courseScheduleTransactionMappers course_schedule_customer_mapper[]
   courseEnrollments                course_enrollment[]
+
+  emaarPassAuth emaar_pass_auth?
 }
 
 enum reservation_status {

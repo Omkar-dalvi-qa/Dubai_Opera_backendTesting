@@ -201,7 +201,7 @@ export class VoucherPromotionService {
     return { vouchers: dataToSend, total };
   }
 
-  async getVoucherPromotionById(id: number, organizationId: number) {
+  async getVoucherPromotionById(id: number, _organizationId: number) {
     const voucher = await prisma.voucher.findFirst({
       where: {
         id,
@@ -1210,7 +1210,7 @@ export class VoucherPromotionService {
     return this.getVoucherPromotionById(updatedVoucher.id, organizationId);
   }
 
-  async deleteVoucherPromotion(id: number, organizationId: number) {
+  async deleteVoucherPromotion(id: number, _organizationId: number) {
     const voucher = await prisma.voucher.findFirst({
       where: {
         id,

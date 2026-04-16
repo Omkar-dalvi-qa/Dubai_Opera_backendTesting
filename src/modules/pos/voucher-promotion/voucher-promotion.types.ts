@@ -54,6 +54,10 @@ export interface ApplyVoucherPayload {
   voucher_id?: number;
   voucher_code?: string;
   card_number?: string; // Format: "123456xxxx1234" for bank offers
+  /** Required with card_first6 / card_last4 for BANK_OFFER — re-validated via getOffersByBankAndCard rules */
+  bank_id?: number;
+  card_first6?: string;
+  card_last4?: string;
 }
 
 export interface ApplyVoucherResponse {
