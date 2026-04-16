@@ -6,8 +6,22 @@
   - Made the column `customer_id` on table `emaar_pass_auth` required. This step will fail if there are existing NULL values in that column.
 
 */
--- AlterEnum
-ALTER TYPE "product_status" ADD VALUE 'PRIVATE';
+-- AlterEnum (idempotent: label may already exist if migration was partially applied or applied out-of-band)
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_enum e
+    JOIN pg_type t ON e.enumtypid = t.oid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = current_schema()
+      AND t.typname = 'product_status'
+      AND e.enumlabel = 'PRIVATE'
+  ) THEN
+    ALTER TYPE "product_status" ADD VALUE 'PRIVATE';
+  END IF;
+END
+$migration$;
 
 -- DropIndex
 DROP INDEX "bank_code_is_deleted_key";
