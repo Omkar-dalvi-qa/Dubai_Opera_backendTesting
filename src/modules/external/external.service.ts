@@ -1971,6 +1971,7 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          slug: true,
         },
       },
       business_unit: {
