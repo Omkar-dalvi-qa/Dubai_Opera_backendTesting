@@ -54,7 +54,7 @@ export class PriceCardController {
         );
       }
     } catch (error) {
-      console.log('error ====>', error);
+      console.log('getAllPriceCards error ====>', error);
       next(error);
     }
   }
@@ -69,6 +69,7 @@ export class PriceCardController {
       const priceCard = await priceCardService.getPriceCardById(Number(id));
       res.success(priceCard, 'Price card found successfully');
     } catch (error) {
+      console.log('getPriceCardById error ====>', error);
       next(error);
     }
   }
@@ -87,6 +88,7 @@ export class PriceCardController {
         payload.isCopyMode ? 'Price card copied successfully' : 'Price card created successfully',
       );
     } catch (error) {
+      console.log('createPriceCard error ====>', error);
       next(error);
     }
   }
@@ -110,6 +112,7 @@ export class PriceCardController {
         payload.isCopyMode ? 'Price card copied successfully' : 'Price card updated successfully',
       );
     } catch (error) {
+      console.log('updatePriceCard error ====>', error);
       next(error);
     }
   }
@@ -124,6 +127,7 @@ export class PriceCardController {
       const priceCard = await priceCardService.deletePriceCard(Number(id));
       res.success(priceCard, 'Price card deleted successfully');
     } catch (error) {
+      console.log('deletePriceCard error ====>', error);
       next(error);
     }
   }
@@ -145,6 +149,7 @@ export class PriceCardController {
       const result = await priceCardService.deletePriceCardBulk(ids);
       res.success(result, `Price card(s) deleted successfully (${result.count} deleted)`);
     } catch (error) {
+      console.log('deletePriceCardBulk error ====>', error);
       next(error);
     }
   }
