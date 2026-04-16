@@ -82,6 +82,10 @@ const priceCardClassSchema = Joi.object({
     'number.positive': 'Ticket class ID must be a positive number',
     'any.required': 'Ticket class ID is required',
   }),
+  class_price: Joi.number().min(0).optional().messages({
+    'number.base': 'Class price must be a number',
+    'number.min': 'Class price must be at least 0',
+  }),
   ticket_types: Joi.array()
     .items(
       Joi.object({
@@ -91,18 +95,16 @@ const priceCardClassSchema = Joi.object({
           'number.positive': 'Ticket type ID must be a positive number',
           'any.required': 'Ticket type ID is required',
         }),
-        price: Joi.number().positive().precision(2).required().messages({
+        price: Joi.number().min(0).precision(2).required().messages({
           'number.base': 'Price must be a number',
-          'number.positive': 'Price must be a positive number',
+          'number.min': 'Price must be at least 0',
           'any.required': 'Price is required',
         }),
       }),
     )
-    .min(1)
-    .required()
+    .default([])
     .messages({
-      'array.min': 'At least one ticket type is required',
-      'any.required': 'Ticket types are required',
+      'array.base': 'Ticket types must be an array',
     }),
 });
 
@@ -119,6 +121,9 @@ export const createPriceCardBodySchema = Joi.object({
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'Active status must be true or false',
+  }),
+  price_on_class: Joi.boolean().default(true).messages({
+    'boolean.base': 'Price on class must be true or false',
   }),
   classes: Joi.array().items(priceCardClassSchema).min(1).required().messages({
     'array.min': 'At least one class is required',
@@ -147,6 +152,9 @@ export const updatePriceCardBodySchema = Joi.object({
   color: stringOrNull(50).optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
+  }),
+  price_on_class: Joi.boolean().optional().messages({
+    'boolean.base': 'Price on class must be true or false',
   }),
   classes: Joi.array().items(priceCardClassSchema).min(1).optional().messages({
     'array.min': 'At least one class is required when classes are provided',

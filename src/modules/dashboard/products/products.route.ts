@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { ProductController } from './products.controller';
 import {
   createProductBodySchema,
+  detSyncBodySchema,
   getAllProductsQuerySchema,
   productIdParamsSchema,
   updateProductBodySchema,
@@ -78,6 +79,16 @@ router.put(
     body: updateProductBodySchema,
   }),
   productController.updateProduct,
+);
+
+router.post(
+  '/:id/det/sync',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    body: detSyncBodySchema,
+  }),
+  productController.syncDetPerformanceData,
 );
 
 router.delete(

@@ -28,6 +28,14 @@ export const productIdParamsSchema = Joi.object({
   }),
 });
 
+export const detSyncBodySchema = Joi.object({
+  performance_code: Joi.string().trim().min(1).max(255).optional().messages({
+    'string.base': 'Performance code must be a string',
+    'string.min': 'Performance code cannot be empty',
+    'string.max': 'Performance code must not exceed 255 characters',
+  }),
+}).optional();
+
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkProductQuerySchema = Joi.object({
   ids: Joi.string().required().messages({

@@ -1,5 +1,6 @@
 export interface Category {
   id: number;
+  product_type: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | null;
   name: string;
   description: string | null;
   is_active: boolean;
@@ -18,12 +19,14 @@ export interface GetAllCategoriesParams {
 }
 
 export interface CreateCategoryPayload {
+  product_type?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | null;
   name: string;
   description?: string | null;
   is_active?: boolean;
 }
 
 export interface UpdateCategoryPayload {
+  product_type?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | null;
   name?: string;
   description?: string | null;
   is_active?: boolean;
