@@ -27,9 +27,13 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   const isDevelopment = config.IS_DEVELOPMENT;
-  const statusCode = (err as AppError).statusCode || 500;
+  const statusCode = err instanceof AppError ? err.statusCode : 500;
+  // Always expose a non-empty `message` in JSON (clients rely on it in every environment).
+  // Stack traces stay development-only below.
   const message =
-    isDevelopment || (err as AppError).isOperational ? err.message : 'Internal Server Error';
+    typeof err.message === 'string' && err.message.trim().length > 0
+      ? err.message
+      : 'Internal Server Error';
 
   logger.error(
     {
