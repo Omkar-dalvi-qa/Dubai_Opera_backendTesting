@@ -71,6 +71,14 @@ export const deleteBulkCategoryQuerySchema = Joi.object({
 });
 
 export const createCategoryBodySchema = Joi.object({
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+    }),
   name: Joi.string().min(1).max(255).required().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 1 character long',
@@ -85,6 +93,14 @@ export const createCategoryBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const updateCategoryBodySchema = Joi.object({
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+    }),
   name: Joi.string().min(1).max(255).optional().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 1 character long',

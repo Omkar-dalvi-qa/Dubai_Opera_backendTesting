@@ -16,6 +16,19 @@ const CATEGORY_LIST_CACHE_PREFIX = 'categories:list:';
 const CATEGORY_DETAILS_CACHE_PREFIX = 'categories:detail:';
 
 export class CategoryController {
+  async getCategoryProductTypes(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productTypes = categoryService.getCategoryProductTypes();
+      res.success(productTypes, 'Category product types fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getAllCategories(
     req: AuthenticatedRequest,
     res: Response,

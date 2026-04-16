@@ -16,6 +16,21 @@ function generateSlug(name: string): string {
 }
 
 export class CategoryService {
+  private readonly categoryProductTypes = [
+    'SINGLE',
+    'BUNDLE',
+    'COURSE',
+    'PRIVATE_SESSION',
+    'EVENT',
+  ] as const;
+
+  getCategoryProductTypes() {
+    return this.categoryProductTypes.map(value => ({
+      value,
+      label: value.replace(/_/g, ' '),
+    }));
+  }
+
   async getAllCategories(params: GetAllCategoriesParams) {
     const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
@@ -51,11 +66,13 @@ export class CategoryService {
     const selectFields = is_limited
       ? {
           id: true,
+          product_type: true,
           name: true,
           slug: true,
         }
       : {
           id: true,
+          product_type: true,
           name: true,
           slug: true,
           description: true,
@@ -110,6 +127,13 @@ export class CategoryService {
           sortable: true,
         },
         {
+          key: 'product_type',
+          title: 'Product Type',
+          type: 'text',
+          width: 200,
+          sortable: true,
+        },
+        {
           key: 'slug',
           title: 'Slug',
           type: 'text',
@@ -156,7 +180,7 @@ export class CategoryService {
   }
 
   async createCategory(payload: CreateCategoryPayload) {
-    const { name, description, is_active = true } = payload;
+    const { name, description, product_type, is_active = true } = payload;
 
     if (!name) {
       throw new Error('Name is required');
@@ -191,6 +215,7 @@ export class CategoryService {
 
     const category = await prisma.category.create({
       data: {
+        product_type: product_type || null,
         name,
         slug: finalSlug,
         description: description ?? null,
@@ -234,6 +259,9 @@ export class CategoryService {
 
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
+    }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type || null;
     }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;

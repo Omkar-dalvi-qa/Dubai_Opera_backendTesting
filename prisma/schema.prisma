@@ -573,10 +573,10 @@ model emaar_pass_auth {
   last_name            String?
 
   // OAuth tokens (stored server-side only)
-  access_token  String   @db.Text
-  refresh_token String?  @db.Text
-  id_token      String?  @db.Text
-  token_type    String?  @db.VarChar(32)
+  access_token  String    @db.Text
+  refresh_token String?   @db.Text
+  id_token      String?   @db.Text
+  token_type    String?   @db.VarChar(32)
   expires_in    Int?
   expires_at    DateTime?
 
@@ -589,7 +589,6 @@ model emaar_pass_auth {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  @@index([user_id])
   @@unique([user_id])
   @@index([customer_id])
   @@unique([customer_id])
@@ -663,7 +662,7 @@ model users {
   employment_typeId                 Int?
   posSessions                       pos_session[]
   tokens                            token[]
-  emaarPassAuth                      emaar_pass_auth?
+  emaarPassAuth                     emaar_pass_auth?
   reservations                      reservation[]
   transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
   transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
@@ -1312,8 +1311,8 @@ model integration {
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
 
-  @@index([organization_id])
   @@unique([organization_id, title, is_deleted])
+  @@index([organization_id])
 }
 
 model business_unit_tax_type {
@@ -1435,6 +1434,8 @@ model ticket_class {
   scheduleCapacityRecords    schedule_capacity_record[]
 
   // @@unique([name, organization_id, is_deleted])
+
+  detEventPriceCategories det_event_price_category[]
 }
 
 model ticket_type {
@@ -1465,6 +1466,7 @@ model price_card {
   description String?
 
   color String?
+  price_on_class Boolean @default(true)
 
   business_unit_id Int
   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
@@ -1483,6 +1485,8 @@ model price_card {
   templateConfigurationsConfigs template_configurations_config[]
   privateSessionConfigs         private_session_config[]
   eventConfigs                  event_config[]
+
+  detEventPriceTypes det_event_price_type[]
 }
 
 model price_card_class {
@@ -1503,8 +1507,8 @@ model price_card_ticket_types {
   price_card_class_id Int
   price_card_class    price_card_class @relation(fields: [price_card_class_id], references: [id])
 
-  ticket_type_id Int
-  ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
+  ticket_type_id Int?
+  ticket_type    ticket_type? @relation(fields: [ticket_type_id], references: [id])
 
   price Decimal @db.Decimal(10, 2)
 
@@ -1692,15 +1696,16 @@ enum discount_type {
 }
 
 model category {
-  id          Int       @id @default(autoincrement())
-  name        String
-  slug        String
-  description String?
-  is_active   Boolean   @default(true)
-  is_deleted  Boolean   @default(false)
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @updatedAt
-  products    product[]
+  id           Int           @id @default(autoincrement())
+  product_type product_type?
+  name         String
+  slug         String
+  description  String?
+  is_active    Boolean       @default(true)
+  is_deleted   Boolean       @default(false)
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+  products     product[]
 }
 
 // ---------- CORE PRODUCT MODELS ----------
@@ -3568,8 +3573,8 @@ model distributor_setting {
 
 model bank {
   id                  Int                  @id @default(autoincrement())
-  name                String               
-  code                String?              
+  name                String
+  code                String?
   description         String?
   logo_url            String?
   is_active           Boolean              @default(true)
@@ -4362,21 +4367,21 @@ model event_partner {
 model det_event {
   id Int @id @default(autoincrement())
 
-  product_id           Int
-  performance_code     String
-  name                 String
-  description          String?
-  image_url            String?
-  start_date           DateTime
-  end_date             DateTime
-  web_sale_start_date  DateTime
-  web_sale_end_date    DateTime
-  show_code            String
-  venue_code           String
-  is_active            Boolean  @default(true)
-  is_deleted           Boolean  @default(false)
-  created_at           DateTime @default(now())
-  updated_at           DateTime @updatedAt
+  product_id          Int
+  performance_code    String
+  name                String
+  description         String?
+  image_url           String?
+  start_date          DateTime
+  end_date            DateTime
+  web_sale_start_date DateTime
+  web_sale_end_date   DateTime
+  show_code           String
+  venue_code          String
+  is_active           Boolean  @default(true)
+  is_deleted          Boolean  @default(false)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
 
   detEventPriceCategories det_event_price_category[]
 
@@ -4393,15 +4398,17 @@ model det_event_price_category {
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_price_category_id      Int
-  code                       String
-  name                       String
-  description                String?
-  max_qty_per_transaction    Int      @default(0)
-  is_active                  Boolean  @default(true)
-  is_deleted                 Boolean  @default(false)
-  created_at                 DateTime @default(now())
-  updated_at                 DateTime @updatedAt
+  det_price_category_id   Int
+  code                    String
+  name                    String
+  description             String?
+  ticket_class_id         Int?
+  ticket_class            ticket_class? @relation(fields: [ticket_class_id], references: [id])
+  max_qty_per_transaction Int      @default(0)
+  is_active               Boolean  @default(true)
+  is_deleted              Boolean  @default(false)
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
 }
 
 model det_event_section {
@@ -4410,43 +4417,45 @@ model det_event_section {
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_section_id           Int
-  code                     String
-  name                     String
-  description              String?
-  det_price_category_id    Int
-  capacity                 Int      @default(0)
-  comps                    Int      @default(0)
-  holds                    Int      @default(0)
-  is_ga                    Boolean  @default(false)
-  is_active                Boolean  @default(true)
-  is_deleted               Boolean  @default(false)
-  created_at               DateTime @default(now())
-  updated_at               DateTime @updatedAt
+  det_section_id        Int
+  code                  String
+  name                  String
+  description           String?
+  det_price_category_id Int
+  capacity              Int      @default(0)
+  comps                 Int      @default(0)
+  holds                 Int      @default(0)
+  is_ga                 Boolean  @default(false)
+  is_active             Boolean  @default(true)
+  is_deleted            Boolean  @default(false)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
 }
 
-
-model det_event_price_type   {
+model det_event_price_type {
   id Int @id @default(autoincrement())
 
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_price_type_id   Int
-  code                String
-  name                String
-  description         String?
-  admit_count         Int      @default(0)
-  concession_count    Int      @default(0)
-  comp                Int      @default(0)
-  hold                Int      @default(0)
-  offer_code          String?
-  state               String?
-  is_package          Boolean  @default(false)
-  is_active           Boolean  @default(true)
-  is_deleted          Boolean  @default(false)
-  created_at          DateTime @default(now())
-  updated_at          DateTime @updatedAt
+  price_card_id Int?
+  price_card    price_card? @relation(fields: [price_card_id], references: [id])
+
+  det_price_type_id Int
+  code              String
+  name              String
+  description       String?
+  admit_count       Int      @default(0)
+  concession_count  Int      @default(0)
+  comp              Int      @default(0)
+  hold              Int      @default(0)
+  offer_code        String?
+  state             String?
+  is_package        Boolean  @default(false)
+  is_active         Boolean  @default(true)
+  is_deleted        Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
 }
 
 model det_event_ticket_price {
@@ -4455,24 +4464,24 @@ model det_event_ticket_price {
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_ticket_price_id  Int
-  price_tag            String?
-  index_number         Int      @default(0)
-  sheet_id             Int      @default(0)
-  sheet_name           String?
-  category_id          Int
-  category_code        Int?
-  type_id              Int
-  type_code            String?
-  fee_id               String?
-  fee_code             String?
-  face_value           Decimal  @default(0)
-  price                Decimal
-  face_value_gst       Decimal  @default(0)
-  gst                  Decimal  @default(0)
-  gst_rate             Decimal  @default(0)
-  is_active            Boolean  @default(true)
-  is_deleted           Boolean  @default(false)
-  created_at           DateTime @default(now())
-  updated_at           DateTime @updatedAt
+  det_ticket_price_id Int
+  price_tag           String?
+  index_number        Int      @default(0)
+  sheet_id            Int      @default(0)
+  sheet_name          String?
+  category_id         Int
+  category_code       Int?
+  type_id             Int
+  type_code           String?
+  fee_id              String?
+  fee_code            String?
+  face_value          Decimal  @default(0)
+  price               Decimal
+  face_value_gst      Decimal  @default(0)
+  gst                 Decimal  @default(0)
+  gst_rate            Decimal  @default(0)
+  is_active           Boolean  @default(true)
+  is_deleted          Boolean  @default(false)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
 }

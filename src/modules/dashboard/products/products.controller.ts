@@ -254,4 +254,26 @@ export class ProductController {
       next(error);
     }
   }
+
+  async syncDetPerformanceData(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const organization_id = req.user.data_scope.organization;
+      const performanceCode = req.body?.performance_code as string | undefined;
+
+      const result = await productService.syncDetPerformanceData(
+        organization_id,
+        Number(id),
+        performanceCode,
+      );
+
+      res.success(result, 'DET performance synced successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

@@ -25,6 +25,12 @@ router.get(
 );
 
 router.get(
+  '/product-types',
+  verifyUserToken,
+  categoryController.getCategoryProductTypes,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({
