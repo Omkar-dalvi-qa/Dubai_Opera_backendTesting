@@ -1,8 +1,8 @@
 -- DropForeignKey
 ALTER TABLE "price_card_ticket_types" DROP CONSTRAINT "price_card_ticket_types_ticket_type_id_fkey";
 
--- DropIndex
-DROP INDEX "emaar_pass_auth_user_id_idx";
+-- DropIndex (may already be removed by emaar_pass_auth_drop_user_id)
+DROP INDEX IF EXISTS "emaar_pass_auth_user_id_idx";
 
 -- AlterTable
 ALTER TABLE "category" ADD COLUMN     "product_type" "product_type";

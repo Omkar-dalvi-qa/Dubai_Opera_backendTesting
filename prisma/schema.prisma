@@ -558,7 +558,7 @@ model emaar_pass_auth {
   id Int @id @default(autoincrement())
 
   // Primary link for SSO identities (customer-facing)
-  customer_id Int    @unique
+  customer_id Int      @unique
   customer    customer @relation(fields: [customer_id], references: [id])
 
   // From OIDC id_token claims (doc: `sub` is global user id)
@@ -569,10 +569,10 @@ model emaar_pass_auth {
   last_name            String?
 
   // OAuth tokens (stored server-side only)
-  access_token  String   @db.Text
-  refresh_token String?  @db.Text
-  id_token      String?  @db.Text
-  token_type    String?  @db.VarChar(32)
+  access_token  String    @db.Text
+  refresh_token String?   @db.Text
+  id_token      String?   @db.Text
+  token_type    String?   @db.VarChar(32)
   expires_in    Int?
   expires_at    DateTime?
 
@@ -1680,6 +1680,7 @@ enum product_status {
   DRAFT
   PUBLISHED
   ARCHIVED
+  PRIVATE
 }
 
 enum discount_type {
@@ -1738,6 +1739,9 @@ model product {
   base_price_card    price_card?    @relation(fields: [base_price_card_id], references: [id])
   is_tax_inclusive   Boolean        @default(true)
   status             product_status
+  draft_password     String?
+  voucher_id         Int?
+  voucher            voucher?       @relation(fields: [voucher_id], references: [id])
   is_deleted         Boolean        @default(false)
   private_sessions   Boolean        @default(false) // When true, product/course also has private session configs (no separate PRIVATE_SESSION type needed)
   business_unit_id   Int?
@@ -2882,20 +2886,20 @@ model booking_record {
   currency_symbol String?
 
   // Voucher/Offer information
-  voucher_id            Int?
-  voucher_code          String?
-  voucher_name          String?
-  voucher_type          String?
-  offer_applied         Boolean  @default(false)
-  offer_discount_amount Decimal? @db.Decimal(10, 2)
-  bank_id               Int?
-  bank_name             String?
-  card_network_id       Int?
-  card_network_name     String?
-  bin_range_id          Int?
-  bin_range_name        String?
-  bin_range_start       String?
-  bin_range_end         String?
+  voucher_id                   Int?
+  voucher_code                 String?
+  voucher_name                 String?
+  voucher_type                 String?
+  offer_applied                Boolean  @default(false)
+  offer_discount_amount        Decimal? @db.Decimal(10, 2)
+  bank_id                      Int?
+  bank_name                    String?
+  card_network_id              Int?
+  card_network_name            String?
+  bin_range_id                 Int?
+  bin_range_name               String?
+  bin_range_start              String?
+  bin_range_end                String?
   amount_collectable_from_bank Decimal? @db.Decimal(10, 2)
 
   // Source and distributor
@@ -3663,8 +3667,6 @@ enum RedemptionStatus {
   REDEEMED
 }
 
-
-
 enum AuditAction {
   CREATED
   UPDATED
@@ -3732,6 +3734,7 @@ model voucher {
   voucherNotificationRecipients voucher_notification_recipients[]
   voucherBankOffers             voucher_bank_offer[]
   offersLogs                    offers_log[]
+  products                      product[]
 }
 
 model voucher_applicability_scope {
@@ -3792,6 +3795,7 @@ model voucher_bank_offer_card_network {
   voucher_bank_offer voucher_bank_offer @relation(fields: [voucher_bank_offer_id], references: [id])
   card_network       card_networks      @relation(fields: [card_network_id], references: [id])
 }
+
 model voucher_sponsors {
   id                   Int      @id @default(autoincrement())
   voucher_id           Int
