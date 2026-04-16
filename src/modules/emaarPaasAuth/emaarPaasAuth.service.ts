@@ -334,11 +334,10 @@ export class EmaarPaasAuthService {
     // Always upsert emaar_pass_auth for the customer, regardless of whether a dashboard user exists.
     // NOTE: this requires Prisma client regenerate after schema change (customer_id required + user_id optional).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (prisma.emaar_pass_auth as any).upsert({
+    await ((prisma as any).emaar_pass_auth as any).upsert({
       where: { customer_id: customer.id },
       create: {
         customer_id: customer.id,
-        ...(user?.id ? { user_id: user.id } : {}),
         emaar_pass_global_id: claims?.sub ?? null,
         email: email,
         phone_number: claims?.phone_number ?? null,
@@ -356,7 +355,6 @@ export class EmaarPaasAuthService {
         is_deleted: false,
       },
       update: {
-        ...(user?.id ? { user_id: user.id } : {}),
         emaar_pass_global_id: claims?.sub ?? null,
         email: email,
         phone_number: claims?.phone_number ?? null,
@@ -376,7 +374,6 @@ export class EmaarPaasAuthService {
     });
     console.log('[emaar-sso] emaar_pass_auth upsert ok', {
       customer_id: customer.id,
-      linked_user_id: user?.id ?? null,
     });
 
     if (!user) {
