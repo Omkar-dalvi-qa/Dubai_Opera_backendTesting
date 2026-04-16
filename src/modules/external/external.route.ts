@@ -41,6 +41,7 @@ import {
   getOrganiserEventDetailByIdQuerySchema,
   organiserEventDetailIdParamsSchema,
   getEventListForBlogCMSQuerySchema,
+  getEventCategoriesQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -209,6 +210,14 @@ router.get(
     query: getEventSeasonListQuerySchema,
   }),
   externalController.getEventSeasonList.bind(externalController),
+);
+
+router.get(
+  '/events/categories',
+  validateRequest({
+    query: getEventCategoriesQuerySchema,
+  }),
+  externalController.getEventCategories.bind(externalController),
 );
 
 router.get(
