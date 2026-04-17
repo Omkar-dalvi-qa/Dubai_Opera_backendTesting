@@ -36,7 +36,7 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
-      // console.log('origin ====>', origin);
+      console.log('origin ====>', origin);
       console.log('config.CORS_ORIGINS ====>', config.CORS_ORIGINS);
       if (config.CORS_ORIGINS.includes(origin)) return callback(null, true);
       logger.warn({ origin }, 'CORS blocked request from unauthorized origin');
