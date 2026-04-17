@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { getUpgConfig } from './payment.config';
 import { BookingService } from '@/modules/pos/booking/booking.service';
 import { payment_status, reservation_item_seat_status, reservation_status } from '@prisma/client';
-import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+// import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
   jwt_token: string;
@@ -54,23 +54,23 @@ function parseReservationIdFromUpgOrderId(orderId: string): number {
   return digits ? parseInt(digits, 10) : Number.NaN;
 }
 
-function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
-  const pd = json['paymentDetails'];
-  if (pd && typeof pd === 'object' && pd !== null) {
-    const o = pd as Record<string, unknown>;
-    const a = o['amount'] ?? o['Amount'];
-    if (typeof a === 'string' && a.trim() !== '') return a.trim();
-  }
-  const auth = json['authorizedAmount'] ?? json['AuthorizedAmount'];
-  if (typeof auth === 'string' && auth.trim() !== '') return auth.trim();
-  return '';
-}
+// function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
+//   const pd = json['paymentDetails'];
+//   if (pd && typeof pd === 'object' && pd !== null) {
+//     const o = pd as Record<string, unknown>;
+//     const a = o['amount'] ?? o['Amount'];
+//     if (typeof a === 'string' && a.trim() !== '') return a.trim();
+//   }
+//   const auth = json['authorizedAmount'] ?? json['AuthorizedAmount'];
+//   if (typeof auth === 'string' && auth.trim() !== '') return auth.trim();
+//   return '';
+// }
 
-function isUpgGetPaymentStatusSuccess(json: Record<string, unknown>): boolean {
-  const ps = json['paymentStatus'] ?? json['PaymentStatus'];
-  if (typeof ps !== 'string') return false;
-  return ps.trim().toLowerCase() === 'success';
-}
+// function isUpgGetPaymentStatusSuccess(json: Record<string, unknown>): boolean {
+//   const ps = json['paymentStatus'] ?? json['PaymentStatus'];
+//   if (typeof ps !== 'string') return false;
+//   return ps.trim().toLowerCase() === 'success';
+// }
 
 export class PaymentService {
   private readonly bookingService = new BookingService();
