@@ -253,11 +253,11 @@ export class BookingController {
         res.fail('reservation_id must be a valid number', 400);
         return;
       }
-      if(!req.body?.payment_mode_id) {
+      if (!req.body?.payment_mode_id) {
         res.fail('payment_mode_id is required', 400);
         return;
       }
-      if(!req.body?.user_id) {
+      if (!req.user?.id) {
         res.fail('user_id is required', 400);
         return;
       }
