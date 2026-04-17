@@ -14,6 +14,7 @@ function parseMaxFileSizeMb(): number {
 
 /** Max upload size in megabytes (from `DASHBOARD_UPLOAD_MAX_FILE_SIZE_MB`, default 20). */
 export function getDashboardUploadMaxFileSizeMb(): number {
+  console.log('UPLOAD_MAX_FILE_SIZE_MB ====>', process.env['UPLOAD_MAX_FILE_SIZE_MB']);
   return parseMaxFileSizeMb();
 }
 
