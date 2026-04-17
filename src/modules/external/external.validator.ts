@@ -421,6 +421,15 @@ export const getEventBySlugQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+/** POST /events/:slug — non-empty `password` allows draft events and is verified when status is DRAFT. */
+export const getEventBySlugBodySchema = Joi.object({
+  password: Joi.string().trim().max(128).allow('', null).optional().messages({
+    'string.max': 'password must be at most 128 characters',
+  }),
+})
+  .options({ abortEarly: false })
+  .default({});
+
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });

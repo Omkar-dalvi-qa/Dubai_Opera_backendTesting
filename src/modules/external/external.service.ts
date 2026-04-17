@@ -1888,6 +1888,36 @@ export class ExternalService {
     };
   }
 
+  async getEventStatus(req: ExternalRequest, slug: string): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const event = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { not: product_status.ARCHIVED },
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        status: true,
+      },
+    });
+
+    if (!event) {
+      throw new AppError('Event not found', 404);
+    }
+
+    return event.status;
+  }
+
   async getEventBySlugForDistributor(req: ExternalRequest, slug: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -1900,6 +1930,15 @@ export class ExternalService {
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
+    const passwordFromBody =
+      typeof (req.body as { password?: string })?.password === 'string'
+        ? String((req.body as { password?: string }).password).trim()
+        : '';
+    const includeDraftInQuery = passwordFromBody.length > 0;
+    const statusFilter = includeDraftInQuery
+      ? [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT]
+      : [product_status.PUBLISHED, product_status.PRIVATE];
+
     const eventBySlugSelect: any = {
       id: true,
       name: true,
@@ -1907,6 +1946,7 @@ export class ExternalService {
       description: true,
       short_description: true,
       status: true,
+      draft_password: true,
       event_cast_and_crew_description: true,
       event_dress_code_description: true,
       event_dress_code_image_url: true,
@@ -2011,7 +2051,7 @@ export class ExternalService {
         slug,
         is_deleted: false,
         id: { in: allowedProductIds },
-        status: product_status.PUBLISHED,
+        status: { in: statusFilter },
         product_type: product_type.EVENT,
         business_unit_id: { in: allowedBusinessUnitIds },
       },
@@ -2019,7 +2059,17 @@ export class ExternalService {
     })) as any;
 
     if (!product) {
-      throw new Error('Event not found');
+      throw new AppError('Event not found', 404);
+    }
+
+    if (product.status === product_status.DRAFT) {
+      if (!includeDraftInQuery) {
+        throw new AppError('Event not found', 404);
+      }
+      const hash = product.draft_password as string | null;
+      if (!hash || !(await bcrypt.compare(passwordFromBody, hash))) {
+        throw new AppError('Invalid draft password', 401);
+      }
     }
 
     const schedules = await prisma.schedule.findMany({

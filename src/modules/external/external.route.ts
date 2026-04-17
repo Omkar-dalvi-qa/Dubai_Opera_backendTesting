@@ -26,6 +26,7 @@ import {
   getEventsQuerySchema,
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
+  getEventBySlugBodySchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -273,10 +274,19 @@ router.get(
 );
 
 router.get(
+  '/events/:slug/status',
+  validateRequest({
+    params: eventSlugParamsSchema,
+  }),
+  externalController.getEventStatus.bind(externalController),
+);
+
+router.post(
   '/events/:slug',
   validateRequest({
     params: eventSlugParamsSchema,
     query: getEventBySlugQuerySchema,
+    body: getEventBySlugBodySchema,
   }),
   externalController.getEventBySlug.bind(externalController),
 );
