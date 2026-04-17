@@ -253,9 +253,15 @@ export class PaymentService {
     });
     const businessUnitId = 1;
     const cfg = await getUpgConfig(businessUnitId);
-    const failUrl = cfg.pos_failure_url;
-    if (!failUrl) {
+    const failUrlRaw = cfg.pos_failure_url?.trim();
+    if (!failUrlRaw) {
       throw new AppError('pos_failure_url is required', 400);
+    }
+    let failUrl: URL;
+    try {
+      failUrl = new URL(failUrlRaw);
+    } catch {
+      throw new AppError('pos_failure_url must be a valid absolute URL', 400);
     }
 
     const reservationId = parseInt(orderId.replace(/\D/g, ''), 10);
@@ -396,9 +402,22 @@ export class PaymentService {
         },
       });
 
-      const successUrl = new URL(
-        `${frontendBase.replace(/\/+$/, '')}/pos/success/${transaction.id}`,
-      );
+      const successBase = cfg.pos_success_url?.trim();
+      if (!successBase) {
+        failUrl.searchParams.set('payment_status', 'fail');
+        failUrl.searchParams.set('reason', 'pos_success_url_not_configured');
+        res.redirect(302, failUrl.toString());
+        return;
+      }
+      let successUrl: URL;
+      try {
+        successUrl = new URL(`/pos/success/${transaction.id}`, successBase);
+      } catch {
+        failUrl.searchParams.set('payment_status', 'fail');
+        failUrl.searchParams.set('reason', 'pos_success_url_invalid');
+        res.redirect(302, failUrl.toString());
+        return;
+      }
       res.redirect(302, successUrl.toString());
     } catch {
       failUrl.searchParams.set('payment_status', 'fail');
