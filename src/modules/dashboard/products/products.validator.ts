@@ -83,10 +83,14 @@ export const getAllProductsQuerySchema = Joi.object({
       'string.base': 'Product type must be a string',
       'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
     }),
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').allow(null, '').optional().messages({
-    'string.base': 'Status must be a string',
-    'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED',
-  }),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Status must be a string',
+      'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
+    }),
 }).options({ abortEarly: false });
 
 const bundleItemSchema = Joi.object({
@@ -426,7 +430,17 @@ export const createProductBodySchema = Joi.object({
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
     .optional(),
 
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').default('DRAFT'),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
+    .default('DRAFT'),
+  draft_password: Joi.string()
+    .trim()
+    .max(128)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.max': 'Draft password must not exceed 128 characters',
+    }),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
     .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))
@@ -826,6 +840,15 @@ export const createProductBodySchema = Joi.object({
         return helpers.error('any.custom', { message: errors.join(', ') });
       }
     }
+    const dp = value.draft_password;
+    if (dp != null && String(dp).trim() !== '' && String(dp).trim() !== '****') {
+      const st = value.status || 'DRAFT';
+      if (st !== 'DRAFT') {
+        return helpers.error('any.custom', {
+          message: 'Draft password can only be set when status is Draft',
+        });
+      }
+    }
     return value;
   })
   .options({ abortEarly: false });
@@ -844,10 +867,20 @@ export const updateProductBodySchema = Joi.object({
     .messages({
       'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
     }),
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
+    .optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',
   }),
+  draft_password: Joi.string()
+    .trim()
+    .max(128)
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.max': 'Draft password must not exceed 128 characters',
+    }),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
     .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))

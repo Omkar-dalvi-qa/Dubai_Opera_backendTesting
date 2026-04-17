@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import { prisma } from '../../../config/prisma';
+import { config } from '@/config/env';
 import {
   formatTimeToString,
   isBusinessUnitUser,
@@ -1777,6 +1779,7 @@ export class ProductService {
               { label: 'Draft', value: 'DRAFT' },
               { label: 'Published', value: 'PUBLISHED' },
               { label: 'Archived', value: 'ARCHIVED' },
+              { label: 'Private', value: 'PRIVATE' },
             ],
           },
         ],
@@ -2083,6 +2086,7 @@ export class ProductService {
       is_tax_inclusive: productDataAny.is_tax_inclusive,
       product_type: productDataAny.product_type,
       status: productDataAny.status,
+      has_draft_password: Boolean(productDataAny.draft_password),
       private_sessions:
         productDataAny.private_sessions ?? productDataAny.product_type === 'PRIVATE_SESSION',
       business_unit_id: productDataAny.business_unit_id,
@@ -2635,6 +2639,19 @@ export class ProductService {
       baseProductData.event_seo_image_alt_text = payload.event_seo_image_alt_text ?? null;
     }
 
+    const draftPwdRaw =
+      typeof (payload as any).draft_password === 'string'
+        ? String((payload as any).draft_password).trim()
+        : '';
+    if (draftPwdRaw && draftPwdRaw !== '****') {
+      if (status !== 'DRAFT') {
+        throw new Error('A draft password can only be set when the product status is Draft');
+      }
+      baseProductData.draft_password = await bcrypt.hash(draftPwdRaw, config.BCRYPT_ROUNDS);
+    } else {
+      baseProductData.draft_password = null;
+    }
+
     // Retry loop for handling SKU conflicts
     let product;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -3117,6 +3134,39 @@ export class ProductService {
         });
         if (!series) {
           throw new Error('Event series was not found for this business unit');
+        }
+      }
+    }
+
+    const nextStatus =
+      payload.status !== undefined ? payload.status : existingProduct.status;
+    if (nextStatus !== 'DRAFT') {
+      updateData.draft_password = null;
+    } else if ((payload as any).draft_password !== undefined) {
+      const raw = (payload as any).draft_password;
+      if (raw === null) {
+        updateData.draft_password = null;
+      } else if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (trimmed === '****') {
+          // leave existing hash unchanged
+        } else if (trimmed === '') {
+          updateData.draft_password = null;
+        } else {
+          if (trimmed.length > 128) {
+            throw new Error('Draft password must not exceed 128 characters');
+          }
+          updateData.draft_password = await bcrypt.hash(trimmed, config.BCRYPT_ROUNDS);
+        }
+      }
+    }
+
+    if ((payload as any).draft_password !== undefined) {
+      const raw = (payload as any).draft_password;
+      if (typeof raw === 'string') {
+        const t = raw.trim();
+        if (t !== '' && t !== '****' && nextStatus !== 'DRAFT') {
+          throw new Error('A draft password can only be set when the product status is Draft');
         }
       }
     }
