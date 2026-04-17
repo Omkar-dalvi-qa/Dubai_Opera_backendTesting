@@ -5,8 +5,9 @@ export type TransactionReportQuery = {
   limit?: number;
   page?: number;
   sort?: string;
-  created_at_min?: string;
-  created_at_max?: string;
+  /** ISO date string from the client, or `Date` after server-side range normalization. */
+  created_at_min?: string | Date;
+  created_at_max?: string | Date;
   is_all?: string;
 };
 

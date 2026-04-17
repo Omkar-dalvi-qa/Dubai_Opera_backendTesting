@@ -25,9 +25,28 @@ export class TransactionReportService {
       throw new Error('No organization is assigned to the user');
     }
 
+    /* Date range: `created_at_*` maps to `booking_created_at`. End-of-day on max so one-day ranges are inclusive. */
+    const queryForPrisma: TransactionReportQuery = { ...query };
+    const minRaw = queryForPrisma.created_at_min;
+    if (minRaw !== undefined && minRaw !== null && String(minRaw).trim() !== '') {
+      const d = new Date(minRaw);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCHours(0, 0, 0, 0);
+        queryForPrisma.created_at_min = d;
+      }
+    }
+    const maxRaw = queryForPrisma.created_at_max;
+    if (maxRaw !== undefined && maxRaw !== null && String(maxRaw).trim() !== '') {
+      const d = new Date(maxRaw);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCHours(23, 59, 59, 999);
+        queryForPrisma.created_at_max = d;
+      }
+    }
+
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
-      query,
+      query: queryForPrisma,
       // Must match `booking_record` scalar fields (not API aliases like ticket_no / booking_id).
       searchFields: [
         { field: 'product_name' },
@@ -42,10 +61,10 @@ export class TransactionReportService {
       ],
       filterFields: [
         { key: 'user_id', field: 'user_id', type: 'number' },
-        { key: 'created_at_min', field: 'fulfillment_datetime', type: 'date' },
-        { key: 'created_at_max', field: 'fulfillment_datetime', type: 'date' },
+        { key: 'created_at_min', field: 'booking_created_at', type: 'date' },
+        { key: 'created_at_max', field: 'booking_created_at', type: 'date' },
       ],
-      defaultSort: { key: 'fulfillment_datetime', sortOrder: 'desc' },
+      defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
 
