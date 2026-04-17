@@ -273,14 +273,6 @@ router.get(
   externalController.getEventBookingDetails.bind(externalController),
 );
 
-router.get(
-  '/events/:slug/status',
-  validateRequest({
-    params: eventSlugParamsSchema,
-  }),
-  externalController.getEventStatus.bind(externalController),
-);
-
 router.post(
   '/events/:slug',
   validateRequest({

@@ -438,17 +438,6 @@ export class ExternalController {
     }
   }
 
-  async getEventStatus(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const { slug } = req.params as { slug: string };
-      const status = await externalService.getEventStatus(req, slug);
-      res.success(status, 'Event status fetched successfully');
-    } catch (error) {
-      console.log('getEventStatus error:', error);
-      next(error);
-    }
-  }
-
   async getEventBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { slug } = req.params as { slug: string };

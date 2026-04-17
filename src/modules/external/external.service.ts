@@ -1888,36 +1888,6 @@ export class ExternalService {
     };
   }
 
-  async getEventStatus(req: ExternalRequest, slug: string): Promise<any> {
-    if (!req.distributor) {
-      throw new Error('The distributor is not authenticated');
-    }
-
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
-
-    const event = await prisma.product.findFirst({
-      where: {
-        slug,
-        is_deleted: false,
-        id: { in: allowedProductIds },
-        status: { not: product_status.ARCHIVED },
-        product_type: product_type.EVENT,
-        business_unit_id: { in: allowedBusinessUnitIds },
-      },
-      select: {
-        status: true,
-      },
-    });
-
-    if (!event) {
-      throw new AppError('Event not found', 404);
-    }
-
-    return event.status;
-  }
-
   async getEventBySlugForDistributor(req: ExternalRequest, slug: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -1934,10 +1904,12 @@ export class ExternalService {
       typeof (req.body as { password?: string })?.password === 'string'
         ? String((req.body as { password?: string }).password).trim()
         : '';
-    const includeDraftInQuery = passwordFromBody.length > 0;
-    const statusFilter = includeDraftInQuery
-      ? [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT]
-      : [product_status.PUBLISHED, product_status.PRIVATE];
+    const hasDraftPassword = passwordFromBody.length > 0;
+    const statusFilter = [
+      product_status.PUBLISHED,
+      product_status.PRIVATE,
+      product_status.DRAFT,
+    ];
 
     const eventBySlugSelect: any = {
       id: true,
@@ -2063,8 +2035,8 @@ export class ExternalService {
     }
 
     if (product.status === product_status.DRAFT) {
-      if (!includeDraftInQuery) {
-        throw new AppError('Event not found', 404);
+      if (!hasDraftPassword) {
+        throw new AppError('DRAFT_PASSWORD_REQUIRED', 400);
       }
       const hash = product.draft_password as string | null;
       if (!hash || !(await bcrypt.compare(passwordFromBody, hash))) {
