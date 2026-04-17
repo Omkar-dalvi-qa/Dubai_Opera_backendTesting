@@ -28,12 +28,17 @@ export class TransactionReportService {
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query,
+      // Must match `booking_record` scalar fields (not API aliases like ticket_no / booking_id).
       searchFields: [
         { field: 'product_name' },
-        { field: 'ticket_no' },
-        { field: 'booking_id' },
         { field: 'customer_name' },
         { field: 'customer_email' },
+        { field: 'user_name' },
+        { field: 'user_username' },
+        { field: 'user_email' },
+        { field: 'product_sku' },
+        { field: 'voucher_name' },
+        { field: 'voucher_code' },
       ],
       filterFields: [
         { key: 'user_id', field: 'user_id', type: 'number' },
@@ -43,6 +48,26 @@ export class TransactionReportService {
       defaultSort: { key: 'fulfillment_datetime', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
+
+    const searchTrimmed = String(query.search ?? '').trim();
+    if (searchTrimmed.length > 0 && /^\d+$/.test(searchTrimmed)) {
+      const n = parseInt(searchTrimmed, 10);
+      if (!Number.isNaN(n)) {
+        const andArr = queryWhere?.AND;
+        if (Array.isArray(andArr)) {
+          const searchBlock = andArr.find(
+            (item: { OR?: unknown[] }) => item?.OR && Array.isArray(item.OR),
+          ) as { OR: Record<string, unknown>[] } | undefined;
+          if (searchBlock) {
+            searchBlock.OR.push(
+              { id: n },
+              { reservation_id: n },
+              { transaction_id: n },
+            );
+          }
+        }
+      }
+    }
 
     /* ---------------- DATA SCOPE CONDITIONS ---------------- */
     const additionalConditions: any[] = [];
