@@ -90,6 +90,14 @@ router.patch(
   controller.patchLayout.bind(controller),
 );
 
+router.delete(
+  '/layouts/:layoutId',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+  }),
+  controller.deleteLayout.bind(controller),
+);
+
 router.get(
   '/layouts/:layoutId/world-bounds',
   validateRequest({ params: seatLayoutLayoutIdParamsSchema }),

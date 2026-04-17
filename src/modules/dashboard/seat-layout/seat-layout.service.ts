@@ -795,6 +795,42 @@ export class SeatLayoutService {
     return layout;
   }
 
+  /**
+   * Soft-delete a seat layout. Clears the parent screen's active layout when it referenced this row.
+   */
+  async softDeleteLayout(layoutId: number) {
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      include: {
+        screen: {
+          select: { id: true, active_screen_layout_id: true, is_deleted: true },
+        },
+      },
+    });
+    if (!layout || layout.screen.is_deleted) {
+      throw new AppError('Seat layout not found', 404);
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.screen_layout.update({
+        where: { id: layoutId },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      if (layout.screen.active_screen_layout_id === layoutId) {
+        await tx.screen.update({
+          where: { id: layout.screen_id },
+          data: { active_screen_layout_id: null },
+        });
+      }
+    });
+
+    return { id: layoutId };
+  }
+
   private async getLayoutRow(layoutId: number) {
     const layout = await prisma.screen_layout.findFirst({
       where: { id: layoutId, is_deleted: false },
