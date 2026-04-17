@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { PaymentService } from './payment.service';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class PaymentController {
   private readonly service = new PaymentService();
@@ -31,7 +32,7 @@ export class PaymentController {
     }
   }
 
-  async upgPayment(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async upgPayment(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const reservationId = Number(req.params['reservation_id']);
       if (!Number.isFinite(reservationId) || reservationId <= 0) {
@@ -42,6 +43,8 @@ export class PaymentController {
         customer_name: (req.body as any)?.customer_name,
         email: (req.body as any)?.email,
         phone: (req.body as any)?.phone,
+        payment_mode_id: (req.body as any)?.payment_mode_id,
+        user_id: req.user?.id,
       });
       res.success(data, 'Payment initiated');
     } catch (err) {

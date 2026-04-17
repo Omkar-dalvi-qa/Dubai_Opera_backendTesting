@@ -3,7 +3,8 @@ import { AppError } from '@/middleware/errorHandler';
 import type { Request, Response } from 'express';
 import { getUpgConfig } from './payment.config';
 import { BookingService } from '@/modules/pos/booking/booking.service';
-import { payment_status } from '@prisma/client';
+import { payment_status, reservation_item_seat_status, reservation_status } from '@prisma/client';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
   jwt_token: string;
@@ -41,6 +42,34 @@ async function fetchJsonWithTimeout(
   } finally {
     clearTimeout(t);
   }
+}
+
+/** `order_id` for reservations is `DO` + numeric id (see `upgPaymentForReservation`). */
+function parseReservationIdFromUpgOrderId(orderId: string): number {
+  const trimmed = orderId.trim();
+  if (/^DO\d+$/i.test(trimmed)) {
+    return parseInt(trimmed.slice(2), 10);
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  return digits ? parseInt(digits, 10) : Number.NaN;
+}
+
+function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
+  const pd = json['paymentDetails'];
+  if (pd && typeof pd === 'object' && pd !== null) {
+    const o = pd as Record<string, unknown>;
+    const a = o['amount'] ?? o['Amount'];
+    if (typeof a === 'string' && a.trim() !== '') return a.trim();
+  }
+  const auth = json['authorizedAmount'] ?? json['AuthorizedAmount'];
+  if (typeof auth === 'string' && auth.trim() !== '') return auth.trim();
+  return '';
+}
+
+function isUpgGetPaymentStatusSuccess(json: Record<string, unknown>): boolean {
+  const ps = json['paymentStatus'] ?? json['PaymentStatus'];
+  if (typeof ps !== 'string') return false;
+  return ps.trim().toLowerCase() === 'success';
 }
 
 export class PaymentService {
@@ -144,6 +173,30 @@ export class PaymentService {
     return json as UpgPaymentStatusResponse;
   }
 
+  /** Calls UPG GetPaymentStatus up to `attempts` times with backoff on errors. */
+  private async getPaymentStatusWithRetries(
+    orderId: string,
+    jwt_token: string,
+    appKey: string,
+    attempts = 5,
+  ): Promise<UpgPaymentStatusResponse | null> {
+    const trimmed = orderId.trim();
+    if (!trimmed) return null;
+    let lastError: unknown;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await this.getPaymentStatus({ OrderId: trimmed, jwt_token, AppKey: appKey });
+      } catch (e) {
+        lastError = e;
+        if (i < attempts - 1) {
+          await new Promise(r => setTimeout(r, 300 * (i + 1)));
+        }
+      }
+    }
+    console.warn('[payment/callback] GetPaymentStatus failed after retries', lastError);
+    return null;
+  }
+
   /**
    * Reservation-based payment initiation.
    * - Validates reservation exists
@@ -153,10 +206,12 @@ export class PaymentService {
   async upgPaymentForReservation(
     _req: Request,
     reservationId: number,
-    body?: {
+    body: {
       customer_name?: string;
       email?: string;
       phone?: string;
+      payment_mode_id: number;
+      user_id: number;
     },
   ): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
@@ -220,6 +275,31 @@ export class PaymentService {
 
     const { jwt_token } = await this.createJwtToken();
     const resp = await this.initiatePayment({ ...payload, jwt_token });
+    await prisma.transaction_master.create({
+      data: {
+        reservation_id: reservationId,
+        user_id: body?.user_id,
+        customer_id: null,
+        payment_mode_id: body?.payment_mode_id,
+        terminal_id: reservation.terminal_id,
+        partner_id: reservation.partner_id,
+        sub_total: reservation.sub_total,
+        tax_amount: reservation.tax_amount,
+        discount_amount: reservation.discount_amount,
+        grand_total: reservation.grand_total,
+        payment_date: new Date(),
+        payment_notes: null,
+        receiver_notes: null,
+        sale_notes: null,
+        staff_notes: null,
+        payment_status: payment_status.INITIATED,
+        meta: { pg: { order_id: order_id, status: payment_status.INITIATED, raw: resp } } as any,
+        request: {
+          request: payload,
+          jwt_token: jwt_token,
+        },
+      },
+    });
     return { ...resp, order_id, customer_name, email, phone };
   }
 
@@ -232,197 +312,104 @@ export class PaymentService {
   async handleUpgCallback(req: Request, res: Response): Promise<void> {
     const q = req.query as Record<string, unknown>;
     const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
-    const status = typeof q['Status'] === 'string' ? q['Status'] : '';
-    const statusCode = typeof q['StatusCode'] === 'string' ? q['StatusCode'] : '';
-    const statusMessage = typeof q['StatusMessage'] === 'string' ? q['StatusMessage'] : '';
-    const amountStr = typeof q['Amount'] === 'string' ? q['Amount'] : '';
-    const currency = typeof q['Currency'] === 'string' ? q['Currency'] : '';
-    const pgName = typeof q['PGName'] === 'string' ? q['PGName'] : '';
-    const pgRef = typeof q['PGReferenceID'] === 'string' ? q['PGReferenceID'] : '';
-    const trackingId = typeof q['TrackingId'] === 'string' ? q['TrackingId'] : '';
 
-    console.log('[payment/callback] hit', {
-      orderId,
-      status,
-      statusCode,
-      currency,
-      amountStr,
-      pgName,
-      pgRef,
-      trackingId,
-    });
-    const businessUnitId = 1;
-    const cfg = await getUpgConfig(businessUnitId);
-    const failUrlRaw = cfg.pos_failure_url?.trim();
-    if (!failUrlRaw) {
-      throw new AppError('pos_failure_url is required', 400);
-    }
-    let failUrl: URL;
-    try {
-      failUrl = new URL(failUrlRaw);
-    } catch {
-      throw new AppError('pos_failure_url must be a valid absolute URL', 400);
-    }
-
-    const reservationId = parseInt(orderId.replace(/\D/g, ''), 10);
-
-    const reservation = await prisma.reservation.findFirst({
+    const reservationId = parseReservationIdFromUpgOrderId(orderId);
+    const existingReservation = await prisma.reservation.findFirst({
       where: { id: reservationId, is_deleted: false, is_active: true },
+    });
+    if (!existingReservation) {
+      throw new AppError('Reservation not found', 404);
+    }
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: { reservation_id: reservationId, is_deleted: false, is_active: true },
       select: {
         id: true,
-        user_id: true,
-        terminal_id: true,
-        partner_id: true,
-        customer_name: true,
-        email: true,
-        phone: true,
-        sub_total: true,
-        tax_amount: true,
-        discount_amount: true,
-        grand_total: true,
+        reservation_id: true,
+        request: true,
       },
     });
-    if (!reservation) {
-      failUrl.searchParams.set('payment_status', 'fail');
-      failUrl.searchParams.set('reason', 'reservation_not_found');
-      res.redirect(302, failUrl.toString());
-      return;
+
+    if (!transaction) {
+      throw new AppError('Transaction not found', 404);
     }
 
-    // Amount validation (best-effort)
-    const amountNum = Number(amountStr);
-    const expectedAmount = Number(reservation.grand_total ?? 0);
-    if (amountStr && Number.isFinite(amountNum) && Number.isFinite(expectedAmount)) {
-      if (Math.abs(amountNum - expectedAmount) > 0.01) {
-        failUrl.searchParams.set('payment_status', 'fail');
-        failUrl.searchParams.set('reason', 'amount_mismatch');
-        res.redirect(302, failUrl.toString());
-        return;
+    let jwt_token: string | undefined = undefined;
+    if (
+      transaction.request &&
+      typeof transaction.request === 'object' &&
+      transaction.request !== null
+    ) {
+      const request = transaction.request as any;
+      if (!request.jwt_token || typeof request.jwt_token !== 'string') {
+        throw new AppError('jwt_token is required', 400);
       }
+      jwt_token = request.jwt_token;
+    } else {
+      throw new AppError('Invalid transaction request object', 400);
     }
 
-    const normalizedStatus = String(status || '').toLowerCase();
-    const isSuccess = normalizedStatus === 'success';
+    const businessUnitId = 1;
+    const cfg = await getUpgConfig(businessUnitId);
 
-    const callbackUserId =
-      Number(process.env['PAYMENT_CALLBACK_USER_ID'] ?? 0) || reservation.user_id || 0;
-    const terminalId =
-      reservation.terminal_id ?? (Number(process.env['PAYMENT_CALLBACK_TERMINAL_ID'] ?? 0) || null);
-    const paymentModeId = Number(process.env['POS_GATEWAY_PAYMENT_MODE_ID'] ?? 0);
+    const verified = await this.getPaymentStatusWithRetries(
+      orderId,
+      jwt_token as string,
+      cfg.appKey,
+      5,
+    );
 
-    if (!callbackUserId || !terminalId || !paymentModeId) {
-      failUrl.searchParams.set('payment_status', 'fail');
-      failUrl.searchParams.set('reason', 'callback_env_missing');
-      res.redirect(302, failUrl.toString());
-      return;
+    if (!verified) {
+      throw new AppError('Payment status not found', 400);
     }
 
-    if (!isSuccess) {
-      const txn = await prisma.transaction_master.create({
+    const paymentStatus = verified ? (verified['paymentStatus'] ?? verified['PaymentStatus']) : '';
+    if (paymentStatus === 'SUCCESS' || paymentStatus === 'success') {
+      await prisma.transaction_master.update({
+        where: { id: transaction.id, is_deleted: false, is_active: true },
         data: {
-          reservation_id: reservation.id,
-          user_id: callbackUserId,
-          customer_id: null,
-          payment_mode_id: paymentModeId,
-          terminal_id: terminalId,
-          currency_id: null,
-          partner_id: reservation.partner_id ?? null,
-          sub_total: reservation.sub_total,
-          tax_amount: reservation.tax_amount,
-          discount_amount: reservation.discount_amount,
-          grand_total: reservation.grand_total,
-          payment_date: new Date(),
-          payment_notes: null,
-          receiver_notes: null,
-          sale_notes: null,
-          staff_notes: null,
-          payment_status: payment_status.INITIATED,
-          meta: {
-            pg: { order_id: orderId, status, statusCode, statusMessage, raw: q },
-          } as any,
-        },
-      });
-      await prisma.transaction_payment.create({
-        data: {
-          transaction_id: txn.id,
-          payment_mode_id: paymentModeId,
-          reference_number: orderId,
-          gateway_name: pgName || null,
-          gateway_transaction_id: pgRef || trackingId || null,
-          amount: reservation.grand_total,
-          currency_id: undefined,
-          status: 'FAILED',
-          response_code: statusCode || null,
-          response_message: statusMessage || status || null,
-          meta: { pg: { raw: q } } as any,
+          payment_status: payment_status.PAID,
+          response: { response: verified } as any,
         },
       });
 
-      failUrl.searchParams.set('payment_status', 'fail');
-      failUrl.searchParams.set('transaction_id', String(txn.id));
-      failUrl.searchParams.set('reason', statusMessage || status || 'failure');
-      res.redirect(302, failUrl.toString());
-      return;
-    }
-
-    // SUCCESS: create transaction and finalize reservation
-    try {
-      const userForBooking: any = {
-        id: callbackUserId,
-        token_record: { terminal_id: terminalId, currency_id: null },
-      };
-      const payload: any = {
-        customer_name: reservation.customer_name ?? '',
-        email: reservation.email ?? '',
-        phone: reservation.phone ?? '',
-        payment_mode_id: paymentModeId,
-        terminal_id: terminalId,
-        payment_notes: '',
-        receiver_notes: '',
-        sale_notes: '',
-        staff_notes: '',
-        partner_id: reservation.partner_id ?? null,
-      };
-      const transaction = await this.bookingService.createTransaction(
-        userForBooking,
-        reservation.id,
-        payload,
-      );
-
-      await prisma.transaction_payment.updateMany({
-        where: { transaction_id: transaction.id, is_deleted: false },
+      await prisma.reservation.update({
+        where: { id: reservationId },
         data: {
-          reference_number: orderId,
-          gateway_name: pgName || null,
-          gateway_transaction_id: pgRef || trackingId || null,
-          response_code: statusCode || null,
-          response_message: statusMessage || 'SUCCESS',
-          status: 'PAID',
-          meta: { pg: { raw: q } } as any,
+          status: reservation_status.CONVERTED,
         },
       });
 
-      const successBase = cfg.pos_success_url?.trim();
-      if (!successBase) {
-        failUrl.searchParams.set('payment_status', 'fail');
-        failUrl.searchParams.set('reason', 'pos_success_url_not_configured');
-        res.redirect(302, failUrl.toString());
-        return;
-      }
-      let successUrl: URL;
-      try {
-        successUrl = new URL(`/pos/success/${transaction.id}`, successBase);
-      } catch {
-        failUrl.searchParams.set('payment_status', 'fail');
-        failUrl.searchParams.set('reason', 'pos_success_url_invalid');
-        res.redirect(302, failUrl.toString());
-        return;
-      }
-      res.redirect(302, successUrl.toString());
-    } catch {
-      failUrl.searchParams.set('payment_status', 'fail');
-      failUrl.searchParams.set('reason', 'transaction_create_failed');
-      res.redirect(302, failUrl.toString());
+      await prisma.reservation_item.updateMany({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        data: { seat_status: reservation_item_seat_status.SOLD },
+      });
+
+      await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
+      await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
+
+      res.redirect(302, `${cfg.pos_success_url?.trim() ?? ''}/?transaction_id=${transaction.id}`);
+    } else {
+      await prisma.transaction_master.update({
+        where: { id: transaction.id, is_deleted: false, is_active: true },
+        data: {
+          payment_status: payment_status.FAILED,
+          payment_notes: 'Payment failed',
+          response: { response: verified } as any,
+        },
+      });
+
+      const failBase = (cfg.pos_failure_url ?? '').trim();
+      const failParams = new URLSearchParams({
+        transaction_id: String(transaction.id),
+        message: String(
+          verified?.['statusMessage'] ?? verified?.['StatusMessage'] ?? 'Payment failed',
+        ),
+        status: String(verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed'),
+        order_id: String(orderId),
+      });
+      const failUrl = failBase.replace(/\/+$/, '');
+      res.redirect(302, `${failUrl}/?${failParams.toString()}`);
     }
   }
 }

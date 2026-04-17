@@ -2755,7 +2755,7 @@ export class BookingService {
    * After successful payment, set `event_seat` rows to BOOKED so the grid matches sold inventory.
    * Resolves row/col via `event_config` → `screen_layout.layout_seats` (same rules as seat sync).
    */
-  private async markEventSeatsBookedAfterCheckout(
+  async markEventSeatsBookedAfterCheckout(
     tx: Prisma.TransactionClient,
     reservationId: number,
   ): Promise<void> {
@@ -3145,20 +3145,20 @@ export class BookingService {
         },
       });
 
-      await tx.transaction_payment.create({
-        data: {
-          transaction_id: transaction.id,
-          payment_mode_id: payload.payment_mode_id,
-          amount: existingReservation.grand_total,
-          currency_id: currency_id ?? undefined,
-          status: 'PAID',
-          meta: {
-            kind: 'CHECKOUT',
-            reservation_id: reservationId,
-            grand_total: Number(existingReservation.grand_total),
-          },
-        },
-      });
+      // await tx.transaction_payment.create({
+      //   data: {
+      //     transaction_id: transaction.id,
+      //     payment_mode_id: payload.payment_mode_id,
+      //     amount: existingReservation.grand_total,
+      //     currency_id: currency_id ?? undefined,
+      //     status: 'PAID',
+      //     meta: {
+      //       kind: 'CHECKOUT',
+      //       reservation_id: reservationId,
+      //       grand_total: Number(existingReservation.grand_total),
+      //     },
+      //   },
+      // });
 
       await tx.reservation.update({
         where: { id: reservationId },

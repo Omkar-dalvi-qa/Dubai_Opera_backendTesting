@@ -253,10 +253,20 @@ export class BookingController {
         res.fail('reservation_id must be a valid number', 400);
         return;
       }
+      if(!req.body?.payment_mode_id) {
+        res.fail('payment_mode_id is required', 400);
+        return;
+      }
+      if(!req.body?.user_id) {
+        res.fail('user_id is required', 400);
+        return;
+      }
       const data = await paymentService.upgPaymentForReservation(req, rid, {
         customer_name: (req.body as any)?.customer_name,
         email: (req.body as any)?.email,
         phone: (req.body as any)?.phone,
+        payment_mode_id: req.body?.payment_mode_id,
+        user_id: req.user.id,
       });
       res.success(data, 'Payment initiated');
     } catch (error) {

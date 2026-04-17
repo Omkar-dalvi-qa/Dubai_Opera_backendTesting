@@ -3009,6 +3009,7 @@ model payment_mode {
 
 enum payment_status {
   INITIATED
+  FAILED
   PAID
   REFUNDED
   VOID
@@ -3057,6 +3058,8 @@ model transaction_master {
   refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
   meta Json?
+  request Json?
+  response Json?
 
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
