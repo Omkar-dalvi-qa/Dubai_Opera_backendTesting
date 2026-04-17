@@ -1,5 +1,6 @@
 import multer from 'multer';
 import path from 'path';
+import { getDashboardUploadMaxFileSizeBytes } from '@/modules/dashboard/upload/upload.config';
 
 const hasBucketConfig =
   !!(process.env['BUCKET_NAME'] || '').trim() &&
@@ -86,7 +87,7 @@ const upload = multer({
   storage: hasBucketConfig ? bucketStorage : storage,
   fileFilter,
   limits: {
-    fileSize: 100 * 1024 * 1024,
+    fileSize: getDashboardUploadMaxFileSizeBytes(),
   },
 });
 
