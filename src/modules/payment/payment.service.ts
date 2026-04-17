@@ -388,7 +388,7 @@ export class PaymentService {
       await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
       await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
 
-      res.redirect(302, `${cfg.pos_success_url?.trim() ?? ''}/?transaction_id=${transaction.id}`);
+      res.redirect(302, `${cfg.pos_success_url?.trim() ?? ''}/${transaction.id}`);
     } else {
       await prisma.transaction_master.update({
         where: { id: transaction.id, is_deleted: false, is_active: true },

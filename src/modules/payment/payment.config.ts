@@ -35,6 +35,7 @@ async function readBuSettingMeta(
     },
     select: { setting_metadata: true },
   });
+
   return parseNoonPaymentMeta(row?.setting_metadata);
 }
 
@@ -46,6 +47,9 @@ export async function getUpgConfig(businessUnitId: number): Promise<UpgPaymentCo
 
   // Base payment config can live under either key; we merge with POS/WEB URLs.
   const pos = await readBuSettingMeta(businessUnitId, 'UPG_NOON_PAYMENT_POS');
+  if (!pos) {
+    throw new Error('UPG_NOON_PAYMENT_POS is not set');
+  }
 
   const baseUrl = String(pos.baseUrl);
   const apiKey = String(pos.apiKey);
