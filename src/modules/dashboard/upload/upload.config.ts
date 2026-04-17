@@ -1,7 +1,9 @@
-const DEFAULT_MAX_FILE_SIZE_MB = 5;
+const DEFAULT_MAX_FILE_SIZE_MB = 20;
 
 function parseMaxFileSizeMb(): number {
-  const raw = process.env['UPLOAD_MAX_FILE_SIZE_MB']?.trim();
+  const raw =
+    process.env['DASHBOARD_UPLOAD_MAX_FILE_SIZE_MB']?.trim() ||
+    process.env['UPLOAD_MAX_FILE_SIZE_MB']?.trim();
   if (raw === undefined || raw === '') {
     return DEFAULT_MAX_FILE_SIZE_MB;
   }
@@ -12,9 +14,8 @@ function parseMaxFileSizeMb(): number {
   return parsed;
 }
 
-/** Max upload size in megabytes (from `DASHBOARD_UPLOAD_MAX_FILE_SIZE_MB`, default 20). */
+/** Max upload size in MB (`DASHBOARD_UPLOAD_MAX_FILE_SIZE_MB` or `UPLOAD_MAX_FILE_SIZE_MB`, default 20). */
 export function getDashboardUploadMaxFileSizeMb(): number {
-  console.log('UPLOAD_MAX_FILE_SIZE_MB ====>', process.env['UPLOAD_MAX_FILE_SIZE_MB']);
   return parseMaxFileSizeMb();
 }
 

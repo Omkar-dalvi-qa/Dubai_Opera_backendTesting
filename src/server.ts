@@ -1,7 +1,7 @@
 import 'tsconfig-paths/register';
 import http from 'http';
-import { app } from './app';
 import { config } from './config/env';
+import { app } from './app';
 import { logger } from './config/logger';
 import { connectDatabase } from './config/prisma';
 import { startReleaseSeatsCron } from './cron/releaseSeats';

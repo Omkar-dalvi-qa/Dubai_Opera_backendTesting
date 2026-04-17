@@ -73,8 +73,6 @@ const fileFilter: any = (_req: any, file: any, cb: any) => {
     'application/zip',
   ];
 
-  console.log('file.mimetype ====>', file.mimetype);
-
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
