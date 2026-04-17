@@ -30,5 +30,30 @@ export class PaymentController {
       next(err);
     }
   }
-}
 
+  async upgPayment(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reservationId = Number(req.params['reservation_id']);
+      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      const data = await this.service.upgPaymentForReservation(req, reservationId, {
+        customer_name: (req.body as any)?.customer_name,
+        email: (req.body as any)?.email,
+        phone: (req.body as any)?.phone,
+      });
+      res.success(data, 'Payment initiated');
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.service.handleUpgCallback(req, res);
+    } catch (err) {
+      next(err);
+    }
+  }
+}

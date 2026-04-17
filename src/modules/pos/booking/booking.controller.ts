@@ -1,8 +1,10 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { BookingService } from '@/modules/pos/booking/booking.service';
+import { PaymentService } from '@/modules/payment/payment.service';
 import { NextFunction, Response } from 'express';
 
 const bookingService = new BookingService();
+const paymentService = new PaymentService();
 
 export class BookingController {
   async upsertReservation(
@@ -242,7 +244,32 @@ export class BookingController {
     }
   }
 
-  async getVoidReason(_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  /** POS helper route: calls main payment UPG initiate for a reservation. */
+  async upgPayment(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const rid = Number(reservation_id);
+      if (!Number.isFinite(rid) || rid <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      const data = await paymentService.upgPaymentForReservation(req, rid, {
+        customer_name: (req.body as any)?.customer_name,
+        email: (req.body as any)?.email,
+        phone: (req.body as any)?.phone,
+      });
+      res.success(data, 'Payment initiated');
+    } catch (error) {
+      console.log('upgPaymentByReservationId error:', error);
+      next(error);
+    }
+  }
+
+  async getVoidReason(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const reasons = await bookingService.getVoidReason();
       res.success(reasons, 'Void reasons fetched successfully');

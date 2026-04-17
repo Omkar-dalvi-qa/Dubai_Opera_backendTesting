@@ -889,6 +889,8 @@ enum BusinessUnitSettingKey {
   INTEGRATION_WEBHOOK
   PRINTING_DEFAULTS
   REPORTING_EXPORT
+  UPG_NOON_PAYMENT_POS
+  UPG_NOON_PAYMENT_WEB
 }
 
 model business_unit_setting {

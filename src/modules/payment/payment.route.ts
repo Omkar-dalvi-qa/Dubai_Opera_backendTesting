@@ -1,7 +1,12 @@
 import { Router } from 'express';
+
+import { verifyUserToken } from '@/middleware/authmiddleware';
 import { validateRequest } from '@/middleware/validateRequest';
 import { PaymentController } from './payment.controller';
-import { getPaymentStatusBodySchema, initiateUpgPaymentBodySchema } from './payment.validator';
+import {
+  getPaymentStatusBodySchema,
+  initiateUpgPaymentBodySchema,
+} from '@/modules/payment/payment.validator';
 
 const controller = new PaymentController();
 const router = Router();
@@ -28,5 +33,9 @@ router.post(
   controller.getStatus.bind(controller),
 );
 
-export default router;
+// Reservation-based UPG payment (token -> initiate)
+router.post('/upgPayment/:reservation_id', verifyUserToken, controller.upgPayment.bind(controller));
 
+router.get('/callback', controller.callback.bind(controller));
+
+export default router;
