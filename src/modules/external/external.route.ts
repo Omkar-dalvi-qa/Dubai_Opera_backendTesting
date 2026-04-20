@@ -43,6 +43,8 @@ import {
   organiserEventDetailIdParamsSchema,
   getEventListForBlogCMSQuerySchema,
   getEventCategoriesQuerySchema,
+  upgPaymentParamsSchema,
+  upgPaymentBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -346,7 +348,8 @@ router.get(
 
 // Payment Routes
 router.post(
-  '/upg-payment/:reservation_id',
+  '/events/upg-payment/:reservation_id',
+  validateRequest({ params: upgPaymentParamsSchema, body: upgPaymentBodySchema }),
   externalController.upgPayment.bind(externalController),
 );
 
