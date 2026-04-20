@@ -1,4 +1,4 @@
-import * as crypto from 'crypto';
+import * as forge from 'node-forge';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { Request, Response } from 'express';
@@ -204,75 +204,79 @@ export class PaymentService {
    * - Step 1: create token
    * - Step 2: initiate payment with payload matching `initiateUpgPaymentBodySchema`
    */
-  private decryptCardData(encryptedBase64: string): {
+  private decryptCardData(
+    encryptedBase64: string,
+    cardEncryptionKey: string | undefined,
+  ): {
     card_number: string;
     card_holder_name: string;
     expiry_month: string;
     expiry_year: string;
     cvv: string;
   } {
-    const rawKey = process.env['CARD_ENCRYPTION_KEY'];
-    const keyHex = rawKey?.replace(/^["']|["']$/g, '').trim() ?? '';
+    const keyHex = (cardEncryptionKey ?? '').trim();
     if (!keyHex || keyHex.length !== 64) {
       throw new AppError(
-        `CARD_ENCRYPTION_KEY must be a 64-char hex string (32 bytes); got ${keyHex.length} chars`,
+        `card_encryption_key must be a 64-char hex string (32 bytes); got ${keyHex.length} chars. Set it in the UPG_NOON_PAYMENT_POS DB setting or CARD_ENCRYPTION_KEY env var.`,
         500,
       );
     }
-    const keyBuffer = Buffer.from(keyHex, 'hex');
-    const combined = Buffer.from(encryptedBase64, 'base64');
+    const keyBytes = forge.util.hexToBytes(keyHex);
+    const combined = forge.util.decode64(encryptedBase64);
     if (combined.length < 28) {
       throw new AppError(
         `Invalid encrypted card data: decoded length is ${combined.length} bytes (minimum 28)`,
         400,
       );
     }
-    const iv = combined.subarray(0, 12);
-    const authTag = combined.subarray(combined.length - 16);
-    const ciphertext = combined.subarray(12, combined.length - 16);
-    const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuffer, iv);
-    decipher.setAuthTag(authTag);
-    let decrypted: Buffer;
+    const iv = combined.substring(0, 12);
+    const authTag = combined.substring(combined.length - 16);
+    const ciphertext = combined.substring(12, combined.length - 16);
+    const decipher = forge.cipher.createDecipher('AES-GCM', keyBytes);
+    decipher.start({ iv, tag: forge.util.createBuffer(authTag) });
+    decipher.update(forge.util.createBuffer(ciphertext));
+    let ok: boolean;
     try {
-      decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      ok = decipher.finish();
     } catch (err: any) {
       throw new AppError(
         `Card AES-GCM decryption failed (wrong key or corrupted data): ${err?.message ?? 'unknown'}`,
         400,
       );
     }
+    if (!ok) {
+      throw new AppError('Card AES-GCM authentication failed — wrong key or tampered data', 400);
+    }
     try {
-      return JSON.parse(decrypted.toString('utf-8'));
+      return JSON.parse(decipher.output.getBytes());
     } catch {
       throw new AppError('Card data decrypted but is not valid JSON — check frontend encryption logic', 400);
     }
   }
 
-  private normalizePem(raw: string): string {
+  private buildPem(raw: string): string {
     const unescaped = raw.replace(/\\n/g, '\n').trim();
-
     const headerMatch = unescaped.match(/-----BEGIN ([^-]+)-----/);
     if (headerMatch) {
       const keyType = headerMatch[1]!.trim();
-      const afterHeader = unescaped.slice(unescaped.indexOf(headerMatch[0]) + headerMatch[0].length);
-      const bodyOnly = afterHeader.replace(/-----END[^-]*-----[\s\S]*$/, '').replace(/\s+/g, '');
-      const wrapped = bodyOnly.match(/.{1,64}/g)?.join('\n') ?? bodyOnly;
-      return `-----BEGIN ${keyType}-----\n${wrapped}\n-----END ${keyType}-----`;
+      const afterHeader = unescaped.slice(
+        unescaped.indexOf(headerMatch[0]) + headerMatch[0].length,
+      );
+      const body = afterHeader.replace(/-----END[^-]*-----[\s\S]*$/, '').replace(/\s+/g, '');
+      const wrapped = body.match(/.{1,64}/g)?.join('\n') ?? body;
+      return `-----BEGIN ${keyType}-----\n${wrapped}\n-----END ${keyType}-----\n`;
     }
-
     const body = unescaped.replace(/\s+/g, '');
     const wrapped = body.match(/.{1,64}/g)?.join('\n') ?? body;
-    return `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`;
+    return `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----\n`;
   }
 
   private encryptCardPayload(publicKeyPem: string, cardJson: string): string {
     try {
-      const normalized = this.normalizePem(publicKeyPem);
-      const encrypted = crypto.publicEncrypt(
-        { key: normalized, padding: crypto.constants.RSA_PKCS1_PADDING },
-        Buffer.from(cardJson, 'utf-8'),
-      );
-      return encrypted.toString('base64');
+      const pem = this.buildPem(publicKeyPem);
+      const publicKey = forge.pki.publicKeyFromPem(pem);
+      const encrypted = publicKey.encrypt(cardJson, 'RSAES-PKCS1-V1_5');
+      return forge.util.encode64(encrypted);
     } catch (err: any) {
       throw new AppError(`RSA card encryption failed: ${err?.message ?? 'unknown error'}`, 500);
     }
@@ -331,7 +335,9 @@ export class PaymentService {
       throw new AppError('Encrypted card data is required', 400);
     }
 
-    const card = this.decryptCardData(encryptedCard);
+    const cardEncryptionKey =
+      (process.env['CARD_ENCRYPTION_KEY'] ?? '').replace(/^["']|["']$/g, '').trim() || undefined;
+    const card = this.decryptCardData(encryptedCard, cardEncryptionKey);
     const cardNumber = card.card_number;
     const cardHolderName = card.card_holder_name;
     const expiryMonth = card.expiry_month;
@@ -342,7 +348,7 @@ export class PaymentService {
       throw new AppError('Decrypted card data is incomplete', 400);
     }
 
-    const rsaPublicKey = cfg.rsa_public_key;
+    const rsaPublicKey = (process.env['UPG_RSA_PUBLIC_KEY'] ?? '').trim();
     if (!rsaPublicKey) {
       throw new AppError('UPG RSA public key is not configured (set UPG_RSA_PUBLIC_KEY)', 500);
     }
