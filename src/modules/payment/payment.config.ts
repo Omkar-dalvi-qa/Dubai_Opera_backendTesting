@@ -13,6 +13,8 @@ export type UpgPaymentConfig = {
   web_failure_url?: string;
   callback_url?: string;
   payment_type?: string;
+  rsa_public_key?: string;
+  currency?: string;
 };
 
 type NoonPaymentSettingMeta = Partial<UpgPaymentConfig>;
@@ -64,6 +66,11 @@ export async function getUpgConfig(businessUnitId: number): Promise<UpgPaymentCo
     throw new Error('UPG callback_url is required (set in BU settings or UPG_CALLBACK_URL)');
   if (!payment_type)
     throw new Error('UPG payment_type is required (set in BU settings or UPG_PAYMENT_TYPE)');
+  const rsaPublicKey =
+    (pos as any).rsa_public_key
+      ? String((pos as any).rsa_public_key).trim()
+      : (process.env['UPG_RSA_PUBLIC_KEY'] ?? '').trim();
+
   return {
     baseUrl,
     apiKey,
@@ -77,5 +84,7 @@ export async function getUpgConfig(businessUnitId: number): Promise<UpgPaymentCo
     pos_failure_url: pos.pos_failure_url ? String(pos.pos_failure_url).trim() : undefined,
     web_success_url: pos.web_success_url ? String(pos.web_success_url).trim() : undefined,
     web_failure_url: pos.web_failure_url ? String(pos.web_failure_url).trim() : undefined,
+    rsa_public_key: rsaPublicKey || undefined,
+    currency: (pos as any).currency ? String((pos as any).currency).trim() : 'AED',
   };
 }

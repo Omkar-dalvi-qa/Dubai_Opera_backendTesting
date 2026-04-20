@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { Request, Response } from 'express';
@@ -203,6 +204,80 @@ export class PaymentService {
    * - Step 1: create token
    * - Step 2: initiate payment with payload matching `initiateUpgPaymentBodySchema`
    */
+  private decryptCardData(encryptedBase64: string): {
+    card_number: string;
+    card_holder_name: string;
+    expiry_month: string;
+    expiry_year: string;
+    cvv: string;
+  } {
+    const rawKey = process.env['CARD_ENCRYPTION_KEY'];
+    const keyHex = rawKey?.replace(/^["']|["']$/g, '').trim() ?? '';
+    if (!keyHex || keyHex.length !== 64) {
+      throw new AppError(
+        `CARD_ENCRYPTION_KEY must be a 64-char hex string (32 bytes); got ${keyHex.length} chars`,
+        500,
+      );
+    }
+    const keyBuffer = Buffer.from(keyHex, 'hex');
+    const combined = Buffer.from(encryptedBase64, 'base64');
+    if (combined.length < 28) {
+      throw new AppError(
+        `Invalid encrypted card data: decoded length is ${combined.length} bytes (minimum 28)`,
+        400,
+      );
+    }
+    const iv = combined.subarray(0, 12);
+    const authTag = combined.subarray(combined.length - 16);
+    const ciphertext = combined.subarray(12, combined.length - 16);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuffer, iv);
+    decipher.setAuthTag(authTag);
+    let decrypted: Buffer;
+    try {
+      decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    } catch (err: any) {
+      throw new AppError(
+        `Card AES-GCM decryption failed (wrong key or corrupted data): ${err?.message ?? 'unknown'}`,
+        400,
+      );
+    }
+    try {
+      return JSON.parse(decrypted.toString('utf-8'));
+    } catch {
+      throw new AppError('Card data decrypted but is not valid JSON — check frontend encryption logic', 400);
+    }
+  }
+
+  private normalizePem(raw: string): string {
+    const unescaped = raw.replace(/\\n/g, '\n').trim();
+
+    const headerMatch = unescaped.match(/-----BEGIN ([^-]+)-----/);
+    if (headerMatch) {
+      const keyType = headerMatch[1]!.trim();
+      const afterHeader = unescaped.slice(unescaped.indexOf(headerMatch[0]) + headerMatch[0].length);
+      const bodyOnly = afterHeader.replace(/-----END[^-]*-----[\s\S]*$/, '').replace(/\s+/g, '');
+      const wrapped = bodyOnly.match(/.{1,64}/g)?.join('\n') ?? bodyOnly;
+      return `-----BEGIN ${keyType}-----\n${wrapped}\n-----END ${keyType}-----`;
+    }
+
+    const body = unescaped.replace(/\s+/g, '');
+    const wrapped = body.match(/.{1,64}/g)?.join('\n') ?? body;
+    return `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`;
+  }
+
+  private encryptCardPayload(publicKeyPem: string, cardJson: string): string {
+    try {
+      const normalized = this.normalizePem(publicKeyPem);
+      const encrypted = crypto.publicEncrypt(
+        { key: normalized, padding: crypto.constants.RSA_PKCS1_PADDING },
+        Buffer.from(cardJson, 'utf-8'),
+      );
+      return encrypted.toString('base64');
+    } catch (err: any) {
+      throw new AppError(`RSA card encryption failed: ${err?.message ?? 'unknown error'}`, 500);
+    }
+  }
+
   async upgPaymentForReservation(
     _req: Request,
     reservationId: number,
@@ -212,7 +287,7 @@ export class PaymentService {
       phone?: string;
       payment_mode_id: number;
       user_id: number;
-      encrypted_upg?: string;
+      encrypted_card?: string;
     },
   ): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
@@ -232,6 +307,7 @@ export class PaymentService {
 
     const order_id = `DO${reservationId}`;
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
+    const currency = cfg.currency ?? 'AED';
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
     const dbName = String((reservation as any)?.customer_name ?? '').trim();
@@ -246,15 +322,44 @@ export class PaymentService {
     }
 
     const CallbackURL = cfg.callback_url;
-
     if (!CallbackURL) {
       throw new AppError('CallbackURL is required', 400);
     }
 
-    const encryptedCard = typeof body?.encrypted_upg === 'string' ? body.encrypted_upg.trim() : '';
+    const encryptedCard = String(body?.encrypted_card ?? '').trim();
     if (!encryptedCard) {
-      throw new AppError('Encrypted card is required', 400);
+      throw new AppError('Encrypted card data is required', 400);
     }
+
+    const card = this.decryptCardData(encryptedCard);
+    const cardNumber = card.card_number;
+    const cardHolderName = card.card_holder_name;
+    const expiryMonth = card.expiry_month;
+    const expiryYear = card.expiry_year;
+    const cvv = card.cvv;
+
+    if (!cardNumber || !expiryMonth || !expiryYear || !cvv) {
+      throw new AppError('Decrypted card data is incomplete', 400);
+    }
+
+    const rsaPublicKey = cfg.rsa_public_key;
+    if (!rsaPublicKey) {
+      throw new AppError('UPG RSA public key is not configured (set UPG_RSA_PUBLIC_KEY)', 500);
+    }
+
+    const cardJson = JSON.stringify({
+      Amount: total_amount,
+      CardHolderName: cardHolderName,
+      CardNumber: cardNumber,
+      CVV: cvv,
+      ExpiryMonth: expiryMonth,
+      ExpiryYear: expiryYear,
+      SaveCard: 'false',
+      Token: '',
+      Currency: currency,
+    });
+
+    const upgEncryptedCard = this.encryptCardPayload(rsaPublicKey, cardJson);
     const payload = {
       order_id,
       total_amount,
@@ -263,7 +368,7 @@ export class PaymentService {
       payment_data: [
         {
           type: 'CARD',
-          data: encryptedCard,
+          data: upgEncryptedCard,
           //||
           //'I9VE7VOS/F2hJk627yEV65MHfTD+u1dqMMvr736FAWhFz/dzAWebsia80iRtrBnOcDwjdYa1y854yvQRrWu/meXz0tLESP3XWCUQ7daxeuzFv2WomStTMMc0QQgRa1eqDoz8L5pJ6J56y3nbturnATckoYSTQil8ejC2cju5V5pyieqDL8JVm2x946BsUGg1rjwBrgSO5VYSi/zDfMz99LUWroiJaJHf/3KY8stQIfUo44TR01WgaFgTNJLvi/99lQ9aqPr2msCZuVktXVSa9IwsBeQ3yW7EEZs6XwuD8fsxM38UV8BpMdoOXIY4EJrYfYMC6nLZSL8uoh2OcLW4VA==',
         },
