@@ -13,6 +13,7 @@ export type UpgPaymentConfig = {
   web_failure_url?: string;
   callback_url?: string;
   payment_type?: string;
+  currency?: string;
 };
 
 type NoonPaymentSettingMeta = Partial<UpgPaymentConfig>;
@@ -77,5 +78,6 @@ export async function getUpgConfig(businessUnitId: number): Promise<UpgPaymentCo
     pos_failure_url: pos.pos_failure_url ? String(pos.pos_failure_url).trim() : undefined,
     web_success_url: pos.web_success_url ? String(pos.web_success_url).trim() : undefined,
     web_failure_url: pos.web_failure_url ? String(pos.web_failure_url).trim() : undefined,
+    currency: (pos as any).currency ? String((pos as any).currency).trim() : 'AED',
   };
 }
