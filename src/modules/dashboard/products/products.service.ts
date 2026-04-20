@@ -1,4 +1,4 @@
-// import { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../../config/prisma';
 import { config } from '@/config/env';
@@ -3888,12 +3888,12 @@ export class ProductService {
     const sections = Array.isArray(map['sections'])
       ? (map['sections'] as Array<Record<string, unknown>>)
       : [];
-    // const priceTypes = Array.isArray(map['priceTypes'])
-    //   ? (map['priceTypes'] as Array<Record<string, unknown>>)
-    //   : [];
-    // const ticketPrices = Array.isArray(map['ticketPrices'])
-    //   ? (map['ticketPrices'] as Array<Record<string, unknown>>)
-    //   : [];
+    const priceTypes = Array.isArray(map['priceTypes'])
+      ? (map['priceTypes'] as Array<Record<string, unknown>>)
+      : [];
+    const ticketPrices = Array.isArray(map['ticketPrices'])
+      ? (map['ticketPrices'] as Array<Record<string, unknown>>)
+      : [];
 
     const detEventName = getStr('name');
     if (!detEventName) {

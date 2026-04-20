@@ -1,5 +1,6 @@
 import multer from 'multer';
 import { Router } from 'express';
+import type { RequestHandler } from 'express';
 import { TerminalCommandsController } from './terminal-commands.controller';
 import {
   terminalCommandIdParamsSchema,
@@ -20,6 +21,7 @@ const screenshotUpload = multer({
     else cb(new Error('Invalid file type'));
   },
 });
+const screenshotUploadSingle = screenshotUpload.single('file') as unknown as RequestHandler;
 
 
 
@@ -54,7 +56,7 @@ router.put(
 router.post(
   '/screenshot-upload',
   // verifyUserToken,
-  screenshotUpload.single('file'),
+  screenshotUploadSingle,
   controller.uploadScreenshot,
 );
 
