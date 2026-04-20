@@ -3057,8 +3057,11 @@ model transaction_master {
   refund_approved_by_user_id Int?
   refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
-  meta Json?
-  request Json?
+  // DET Status (0: Not a DET Product, 1: Is a DET Product, <DET Booking Id>)
+  det_status Int?
+
+  meta     Json?
+  request  Json?
   response Json?
 
   is_swapped  Boolean @default(false)
@@ -4277,11 +4280,12 @@ model det_venue {
   id Int @id @default(autoincrement())
 
   venue_code String
-  name String?
-  
-  is_active Boolean @default(true)
+  name       String?
+
+  is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 }
+
 model det_event {
   id Int @id @default(autoincrement())
 
@@ -4316,7 +4320,7 @@ model det_event_category {
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_category_id   Int
+  det_category_id         Int
   code                    String
   name                    String
   description             String?

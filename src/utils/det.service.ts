@@ -246,6 +246,7 @@ export class DetService {
     const credentials = await this.loadCredentials(organizationId);
     const resolvedApiKey = apiKey || credentials.apiKey;
 
+
     const url = new URL(path, credentials.baseUrl);
     url.searchParams.set('api_key', resolvedApiKey);
 
@@ -257,6 +258,15 @@ export class DetService {
       const token = await this.getAccessToken(false, organizationId);
       headers['Authorization'] = `Bearer ${token}`;
     }
+
+
+    console.log('credentials', credentials);
+    console.log('resolvedApiKey', resolvedApiKey);
+    console.log('path', path);
+    console.log('options', options);
+    console.log('organizationId', organizationId);
+    console.log('url', url.toString());
+    console.log('headers', headers);
 
     const requestInit: RequestInit = {
       method,
