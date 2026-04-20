@@ -3,6 +3,8 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import { ExternalService } from './external.service';
 import { SeatLayoutService } from '@/modules/dashboard/seat-layout/seat-layout.service';
 import { BusinessUnitSettingService } from '@/modules/dashboard/business-unit/business-unit-setting.service';
+import { PaymentService } from '@/modules/payment/payment.service';
+import { AppError } from '@/middleware/errorHandler';
 import type {
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
@@ -14,6 +16,7 @@ import type {
 const externalService = new ExternalService();
 const seatLayoutService = new SeatLayoutService();
 const businessUnitSettingService = new BusinessUnitSettingService();
+const paymentService = new PaymentService();
 
 export class ExternalController {
   async getSeatLayoutPublic(
@@ -696,20 +699,18 @@ export class ExternalController {
       const { date_from, date_to } = req.query as {
         date_from?: string;
         date_to?: string;
-        
       };
       const eventIdNum = Number(event_id);
       if (Number.isNaN(eventIdNum)) {
         res.fail('event_id must be a valid number');
         return;
       }
-      
+
       const eventDetail = await externalService.getOrganiserEventDetailById(
         req,
         eventIdNum,
         date_from,
         date_to,
-        
       );
       res.success(eventDetail, 'Organiser event detail fetched successfully');
     } catch (error) {
@@ -718,12 +719,45 @@ export class ExternalController {
     }
   }
 
-  async getEventListForBlogCMS(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getEventListForBlogCMS(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const data = await externalService.getEventListForBlogCMS(req);
       res.success(data, 'Event list fetched successfully');
     } catch (error) {
       console.log('getEventListForBlogCMS error:', error);
+      next(error);
+    }
+  }
+
+  async upgPayment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reservationId = Number(req.params['reservation_id']);
+      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      if (!req.body?.payment_mode_id) {
+        res.fail('payment_mode_id is required', 400);
+        return;
+      }
+      const distributorId = req.distributor?.id;
+      if (!distributorId) {
+        throw new AppError('Unauthorized', 401);
+      }
+      const data = await paymentService.upgPaymentForReservation(req, reservationId, {
+        customer_name: (req.body as any)?.customer_name,
+        email: (req.body as any)?.email,
+        phone: (req.body as any)?.phone,
+        payment_mode_id: req.body?.payment_mode_id,
+        user_id: distributorId,
+        encrypted_card: (req.body as any)?.encrypted_card,
+      });
+      res.success(data, 'Payment initiated');
+    } catch (error) {
       next(error);
     }
   }

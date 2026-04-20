@@ -254,8 +254,6 @@ router.post(
   externalController.createEventTransaction.bind(externalController),
 );
 
-
-
 // Add-ons for an event cart reservation (same payload as POS getAddons; must be before /events/:slug)
 router.get(
   '/events/reservation/:reservation_id/addons',
@@ -298,7 +296,6 @@ router.post(
   }),
   externalController.redeemBooking.bind(externalController),
 );
-
 
 // Organiser Routes
 router.post(
@@ -347,9 +344,10 @@ router.get(
   externalController.getEventListForBlogCMS.bind(externalController),
 );
 
-
-
-
-
+// Payment Routes
+router.post(
+  '/upg-payment/:reservation_id',
+  externalController.upgPayment.bind(externalController),
+);
 
 export default router;
