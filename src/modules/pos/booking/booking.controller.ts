@@ -267,6 +267,7 @@ export class BookingController {
         phone: (req.body as any)?.phone,
         payment_mode_id: req.body?.payment_mode_id,
         user_id: req.user.id,
+        encrypted_upg: (req.body as any)?.encrypted_upg,
       });
       res.success(data, 'Payment initiated');
     } catch (error) {

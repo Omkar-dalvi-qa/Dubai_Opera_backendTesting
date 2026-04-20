@@ -32,10 +32,7 @@ function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean 
 
 function ticketClassIdFromSwapSeat(seat: any): number {
   const raw =
-    seat?.seat_class_id ??
-    seat?.ticket_class_id ??
-    seat?.screen_seat_type_id ??
-    seat?.category;
+    seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id ?? seat?.category;
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) {
     throw new AppError('Selected seat is missing a ticket class', 400);
@@ -278,9 +275,7 @@ function layoutSeatGridCoords(sl: any): { row: number; col: number } | null {
 
 function layoutSeatMetaLayoutId(sl: any): string {
   const meta = parseSlMetaDataForBooking(sl?.sl_meta_data);
-  return strSeat(
-    meta?.['id'] ?? meta?.['seatId'] ?? meta?.['seat_id'] ?? meta?.['seatID'],
-  );
+  return strSeat(meta?.['id'] ?? meta?.['seatId'] ?? meta?.['seat_id'] ?? meta?.['seatID']);
 }
 
 function layoutSeatParsedRowNumber(sl: any): { seat_row_name: string; seat_number: string } | null {
@@ -339,7 +334,8 @@ function matchReservationLineToLayoutSeat(
 
   const parsed = layoutSeatParsedRowNumber(sl);
   if (!parsed) return false;
-  if (parsed.seat_row_name !== rowName.toUpperCase() || parsed.seat_number !== seatNum) return false;
+  if (parsed.seat_row_name !== rowName.toUpperCase() || parsed.seat_number !== seatNum)
+    return false;
 
   const lineZone = strSeat(line.zone_id);
   if (!lineZone) return true;
@@ -639,12 +635,7 @@ async function resolveEventSwapUnitPrice(
   }
 
   if (priceCardId != null) {
-    const r = await getPriceFromPriceCard(
-      priceCardId,
-      productId,
-      ticketClassId,
-      ticketTypeId,
-    );
+    const r = await getPriceFromPriceCard(priceCardId, productId, ticketClassId, ticketTypeId);
     const n = Number(r.unit_price ?? 0);
     if (Number.isFinite(n) && n > 0) {
       return n;
@@ -1590,17 +1581,32 @@ export class BookingService {
             }
           } else {
             if (productRecord?.product_type === 'EVENT' && item.base_price_card_id) {
+              console.log(
+                'item.base_price_card_id',
+                productRecord?.product_type,
+                item.base_price_card_id,
+              );
               // Seat-based event pricing should come from the occurrence's price card,
               // not from the generic schedule price. Client sends base_price_card_id.
-              const priceResult = await getPriceFromPriceCard(
-                item.base_price_card_id,
-                item.product_id,
+
+              const priceResult = await getPrice(
+                item.schedule_id ?? 0,
                 item.ticket_class.id,
                 item.ticket_type.id,
               );
               unit_price = priceResult.unit_price ?? null;
               venue = priceResult.venue;
               is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+              // const priceResult = await getPriceFromPriceCard(
+              //   item.base_price_card_id,
+              //   item.product_id,
+              //   item.ticket_class.id,
+              //   item.ticket_type.id,
+              // );
+              // console.log('priceResult', priceResult);
+              // unit_price = priceResult.unit_price ?? null;
+              // venue = priceResult.venue;
+              // is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
             } else if (
               productRecord?.product_type === 'PRIVATE_SESSION' &&
               item.base_price_card_id
@@ -1615,6 +1621,7 @@ export class BookingService {
               venue = priceResult.venue;
               is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
             } else {
+              console.log('item.base_price_card_is_null');
               const priceResult = await getPrice(
                 item.schedule_id ?? 0,
                 item.ticket_class.id,
@@ -2389,11 +2396,7 @@ export class BookingService {
           const taxNameBase = row.tax_type?.name ?? 'Tax';
           taxesSummary.push({
             reservation_item_tax_id: row.id,
-            tax_name:
-              taxNameBase +
-              ' ' +
-              labelValue +
-              (nature === TaxType.PERCENTAGE ? '%' : ''),
+            tax_name: taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : ''),
             tax_amount: Number(row.tax_amount ?? 0),
           });
         }
@@ -2949,7 +2952,7 @@ export class BookingService {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
-          
+
           is_deleted: false,
           is_active: true,
 
@@ -3167,9 +3170,7 @@ export class BookingService {
           customer_name: customerData.name,
           email: customerData.email,
           phone: customerData.phone,
-          ...(partnerForTransaction?.id != null
-            ? { partner_id: partnerForTransaction.id }
-            : {}),
+          ...(partnerForTransaction?.id != null ? { partner_id: partnerForTransaction.id } : {}),
         } as Prisma.reservationUncheckedUpdateInput,
       });
 
@@ -5038,9 +5039,7 @@ export class BookingService {
               item.schedule?.product_time_slot?.time_slot_range?.start_time ??
               null,
             schedule_end:
-              item.end_time ??
-              item.schedule?.product_time_slot?.time_slot_range?.end_time ??
-              null,
+              item.end_time ?? item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
 
             /* TICKETS */
             ticket_class_id: item.ticket_class?.id ?? null,
@@ -5226,8 +5225,7 @@ export class BookingService {
 
     const offerDisc = Number(offerLog?.discount_amount ?? 0);
     const vType = offerLog?.voucher?.voucher_type;
-    const bankSnap =
-      vType === 'BANK_OFFER' ? parseBankOfferCheckoutMeta(offerLog?.metadata) : null;
+    const bankSnap = vType === 'BANK_OFFER' ? parseBankOfferCheckoutMeta(offerLog?.metadata) : null;
 
     await tx.booking_record.update({
       where: { id: br.id },
@@ -5340,10 +5338,7 @@ export class BookingService {
     const soldSet = new Set(soldSeatLines.map(l => l.id));
 
     if (swaps.length > soldSeatCount) {
-      throw new AppError(
-        `You can swap at most ${soldSeatCount} seat(s) for this booking`,
-        400,
-      );
+      throw new AppError(`You can swap at most ${soldSeatCount} seat(s) for this booking`, 400);
     }
 
     const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
@@ -5550,10 +5545,7 @@ export class BookingService {
     const soldSet = new Set(soldSeatLines.map(l => l.id));
 
     if (swaps.length > soldSeatCount) {
-      throw new AppError(
-        `You can swap at most ${soldSeatCount} seat(s) for this booking`,
-        400,
-      );
+      throw new AppError(`You can swap at most ${soldSeatCount} seat(s) for this booking`, 400);
     }
 
     const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
@@ -5824,9 +5816,7 @@ export class BookingService {
       for (const item of finalItems) {
         const base =
           Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
-        sub_total += item.is_tax_exclusive
-          ? base
-          : base - Number(item.tax_amount || 0);
+        sub_total += item.is_tax_exclusive ? base : base - Number(item.tax_amount || 0);
         tax_amount += Number(item.tax_amount || 0);
       }
 
@@ -5912,11 +5902,8 @@ export class BookingService {
     let sub_total = 0;
     let tax_amount = 0;
     for (const item of items) {
-      const base =
-        Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
-      sub_total += item.is_tax_exclusive
-        ? base
-        : base - Number(item.tax_amount || 0);
+      const base = Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+      sub_total += item.is_tax_exclusive ? base : base - Number(item.tax_amount || 0);
       tax_amount += Number(item.tax_amount || 0);
     }
     const grand_total = sub_total + tax_amount - discount_amount;
@@ -5941,7 +5928,9 @@ export class BookingService {
     if (!Array.isArray(rawIds) || rawIds.length === 0) {
       throw new AppError('reservation_item_ids must be a non-empty array', 400);
     }
-    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    const uniqueIds = [
+      ...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0)),
+    ];
     if (uniqueIds.length !== rawIds.length) {
       throw new AppError('Duplicate or invalid reservation_item_ids', 400);
     }
@@ -6040,7 +6029,9 @@ export class BookingService {
     if (!Array.isArray(rawIds) || rawIds.length === 0) {
       throw new AppError('reservation_item_ids must be a non-empty array', 400);
     }
-    const uniqueIds = [...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0))];
+    const uniqueIds = [
+      ...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0)),
+    ];
     if (uniqueIds.length !== rawIds.length) {
       throw new AppError('Duplicate or invalid reservation_item_ids', 400);
     }
@@ -6548,8 +6539,7 @@ export class BookingService {
         gate_name: row.gate_name,
       }));
 
-      const firstSched =
-        swapLines.length > 0 ? (swapLines[0]?.schedule_id ?? null) : null;
+      const firstSched = swapLines.length > 0 ? (swapLines[0]?.schedule_id ?? null) : null;
       let swap_layout: {
         schedule_id: number | null;
         event_config_id: number | null;
@@ -6667,12 +6657,12 @@ export class BookingService {
     const currencyId = user.token_record?.currency_id;
 
     const currencyCode = currencyId
-      ? (
+      ? ((
           await prisma.currency.findFirst({
             where: { id: currencyId, is_deleted: false },
             select: { code: true },
           })
-        )?.code ?? null
+        )?.code ?? null)
       : null;
 
     const { search, status, selected_tab, selectedTab } = query;

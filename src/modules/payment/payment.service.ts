@@ -212,6 +212,7 @@ export class PaymentService {
       phone?: string;
       payment_mode_id: number;
       user_id: number;
+      encrypted_upg?: string;
     },
   ): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
@@ -250,6 +251,10 @@ export class PaymentService {
       throw new AppError('CallbackURL is required', 400);
     }
 
+    const encryptedCard = typeof body?.encrypted_upg === 'string' ? body.encrypted_upg.trim() : '';
+    if (!encryptedCard) {
+      throw new AppError('Encrypted card is required', 400);
+    }
     const payload = {
       order_id,
       total_amount,
@@ -258,7 +263,9 @@ export class PaymentService {
       payment_data: [
         {
           type: 'CARD',
-          data: 'I9VE7VOS/F2hJk627yEV65MHfTD+u1dqMMvr736FAWhFz/dzAWebsia80iRtrBnOcDwjdYa1y854yvQRrWu/meXz0tLESP3XWCUQ7daxeuzFv2WomStTMMc0QQgRa1eqDoz8L5pJ6J56y3nbturnATckoYSTQil8ejC2cju5V5pyieqDL8JVm2x946BsUGg1rjwBrgSO5VYSi/zDfMz99LUWroiJaJHf/3KY8stQIfUo44TR01WgaFgTNJLvi/99lQ9aqPr2msCZuVktXVSa9IwsBeQ3yW7EEZs6XwuD8fsxM38UV8BpMdoOXIY4EJrYfYMC6nLZSL8uoh2OcLW4VA==',
+          data: encryptedCard,
+          //||
+          //'I9VE7VOS/F2hJk627yEV65MHfTD+u1dqMMvr736FAWhFz/dzAWebsia80iRtrBnOcDwjdYa1y854yvQRrWu/meXz0tLESP3XWCUQ7daxeuzFv2WomStTMMc0QQgRa1eqDoz8L5pJ6J56y3nbturnATckoYSTQil8ejC2cju5V5pyieqDL8JVm2x946BsUGg1rjwBrgSO5VYSi/zDfMz99LUWroiJaJHf/3KY8stQIfUo44TR01WgaFgTNJLvi/99lQ9aqPr2msCZuVktXVSa9IwsBeQ3yW7EEZs6XwuD8fsxM38UV8BpMdoOXIY4EJrYfYMC6nLZSL8uoh2OcLW4VA==',
         },
       ],
       otp: null,
@@ -275,6 +282,7 @@ export class PaymentService {
 
     const { jwt_token } = await this.createJwtToken();
     const resp = await this.initiatePayment({ ...payload, jwt_token });
+    console.log('resp', resp);
     await prisma.transaction_master.create({
       data: {
         reservation_id: reservationId,
