@@ -421,6 +421,15 @@ export const getEventBySlugQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+/** POST /events/:slug — DRAFT events require `password` (400 DRAFT_PASSWORD_REQUIRED if missing; verified when provided). */
+export const getEventBySlugBodySchema = Joi.object({
+  password: Joi.string().trim().max(128).allow('', null).optional().messages({
+    'string.max': 'password must be at most 128 characters',
+  }),
+})
+  .options({ abortEarly: false })
+  .default({});
+
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });
@@ -732,3 +741,5 @@ export const getOrganiserEventDetailByIdQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const getEventListForBlogCMSQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const getEventCategoriesQuerySchema = Joi.object({}).options({ abortEarly: false });

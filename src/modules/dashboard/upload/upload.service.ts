@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getDashboardUploadMaxFileSizeBytes, getDashboardUploadMaxFileSizeMb } from './upload.config';
 import { UploadedFile } from './upload.types';
 
 export class UploadService {
@@ -100,10 +101,10 @@ export class UploadService {
       throw new Error(`This file type is not allowed. Allowed types: ${allowedMimeTypes.join(', ')}`);
     }
 
-    // Validate file size (5MB limit)
-    const maxSize = 100 * 1024 * 1024; // 5MB in bytes
+    const maxMb = getDashboardUploadMaxFileSizeMb();
+    const maxSize = getDashboardUploadMaxFileSizeBytes();
     if (file.size > maxSize) {
-      throw new Error('The file exceeds the 5 MB size limit');
+      throw new Error(`The file exceeds the ${maxMb} MB size limit`);
     }
 
     let file_type = '';

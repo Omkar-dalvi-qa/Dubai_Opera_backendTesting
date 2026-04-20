@@ -1,5 +1,5 @@
 export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT';
-export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
 export type CourseType = 'FIXED' | 'FLEXIBLE';
@@ -72,6 +72,8 @@ export interface CreateProductPayload {
   is_tax_inclusive?: boolean;
   product_type: ProductType;
   status: ProductStatus;
+  /** Plaintext; only allowed when status is DRAFT. Stored as a bcrypt hash (one-way). */
+  draft_password?: string | null;
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];
@@ -155,6 +157,8 @@ export interface UpdateProductPayload {
   is_tax_inclusive?: boolean;
   product_type?: ProductType;
   status?: ProductStatus;
+  /** Plaintext or null to clear; only when status is DRAFT. Omitted = leave unchanged. */
+  draft_password?: string | null;
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];

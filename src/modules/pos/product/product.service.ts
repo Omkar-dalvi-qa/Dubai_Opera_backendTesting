@@ -414,8 +414,8 @@ export class ProductService {
               sort_order: sortOrder,
             },
             ticket_type: {
-              id: tt.ticket_type.id,
-              name: tt.ticket_type.name,
+              id: tt.ticket_type?.id ?? 0,
+              name: tt.ticket_type?.name ?? '',
             },
             price: tt.price,
             addons,

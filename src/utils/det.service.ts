@@ -255,7 +255,7 @@ export class DetService {
 
     if (auth) {
       const token = await this.getAccessToken(false, organizationId);
-      headers.Authorization = `Bearer ${token}`;
+      headers['Authorization'] = `Bearer ${token}`;
     }
 
     const requestInit: RequestInit = {

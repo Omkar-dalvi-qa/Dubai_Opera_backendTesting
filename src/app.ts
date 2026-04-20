@@ -1,3 +1,5 @@
+/** Load and validate env before routes: upload middleware reads `UPLOAD_MAX_FILE_SIZE_MB` at init. */
+import './config/env';
 import express from 'express';
 import compression from 'compression';
 import path from 'path';
@@ -10,6 +12,7 @@ import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
 
 import routes from './routes/index';
 import { responseMiddleware } from '@/middleware/response';
+import { getDashboardUploadMaxFileSizeMb } from '@/modules/dashboard/upload/upload.config';
 
 /**
  * Express application configuration
@@ -18,7 +21,8 @@ import { responseMiddleware } from '@/middleware/response';
 const app = express();
 
 // Trust proxy - required when behind a reverse proxy (nginx, load balancer, etc.)
-// This allows Express to correctly identify client IPs from X-Forwarded-For headers
+// This allows Express to correctly identify client IPs from X-Forwarded-For headers.
+// If uploads still return 413, raise the proxy limit (e.g. nginx `client_max_body_size`) to match or exceed `UPLOAD_MAX_FILE_SIZE_MB`.
 app.set('trust proxy', 1);
 
 // Security middleware (order matters)
@@ -29,9 +33,11 @@ app.use(accessLogMiddleware);
 // Compression middleware
 app.use(compression() as any);
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Body parsing (multipart uploads use multer; keep JSON/urlencoded at least as large as file uploads)
+const jsonBodyLimitMb = Math.max(15, getDashboardUploadMaxFileSizeMb() + 5);
+console.log('jsonBodyLimitMb ====>', jsonBodyLimitMb);
+app.use(express.json({ limit: `${jsonBodyLimitMb}mb` }));
+app.use(express.urlencoded({ extended: true, limit: `${jsonBodyLimitMb}mb` }));
 
 // Input sanitization
 app.use(sanitizationMiddleware);

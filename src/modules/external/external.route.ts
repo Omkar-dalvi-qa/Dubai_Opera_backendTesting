@@ -26,6 +26,7 @@ import {
   getEventsQuerySchema,
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
+  getEventBySlugBodySchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -41,6 +42,7 @@ import {
   getOrganiserEventDetailByIdQuerySchema,
   organiserEventDetailIdParamsSchema,
   getEventListForBlogCMSQuerySchema,
+  getEventCategoriesQuerySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -212,6 +214,14 @@ router.get(
 );
 
 router.get(
+  '/events/categories',
+  validateRequest({
+    query: getEventCategoriesQuerySchema,
+  }),
+  externalController.getEventCategories.bind(externalController),
+);
+
+router.get(
   '/events/screens',
   validateRequest({
     query: getEventScreensQuerySchema,
@@ -263,11 +273,12 @@ router.get(
   externalController.getEventBookingDetails.bind(externalController),
 );
 
-router.get(
+router.post(
   '/events/:slug',
   validateRequest({
     params: eventSlugParamsSchema,
     query: getEventBySlugQuerySchema,
+    body: getEventBySlugBodySchema,
   }),
   externalController.getEventBySlug.bind(externalController),
 );

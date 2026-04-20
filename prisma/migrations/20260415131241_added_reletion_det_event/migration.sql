@@ -1,5 +1,18 @@
--- DropForeignKey
-ALTER TABLE "emaar_pass_auth" DROP CONSTRAINT "emaar_pass_auth_customer_id_fkey";
+-- Prisma emitted DROP for a FK that does not exist on DBs created from `emaar_sso_auth_table` (user_id only).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.table_constraints
+    WHERE constraint_schema = 'public'
+      AND table_name = 'emaar_pass_auth'
+      AND constraint_name = 'emaar_pass_auth_customer_id_fkey'
+  ) THEN
+    EXECUTE 'ALTER TABLE "emaar_pass_auth" DROP CONSTRAINT "emaar_pass_auth_customer_id_fkey"';
+  END IF;
+END $$;
+
+ALTER TABLE "emaar_pass_auth" ADD COLUMN IF NOT EXISTS "customer_id" INTEGER;
 
 -- CreateTable
 CREATE TABLE "det_event" (
@@ -112,8 +125,20 @@ CREATE TABLE "det_event_ticket_price" (
     CONSTRAINT "det_event_ticket_price_pkey" PRIMARY KEY ("id")
 );
 
--- AddForeignKey
-ALTER TABLE "emaar_pass_auth" ADD CONSTRAINT "emaar_pass_auth_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+-- AddForeignKey (idempotent for shadow DB replays)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM information_schema.table_constraints
+    WHERE constraint_schema = 'public'
+      AND table_name = 'emaar_pass_auth'
+      AND constraint_name = 'emaar_pass_auth_customer_id_fkey'
+  ) THEN
+    EXECUTE
+      'ALTER TABLE "emaar_pass_auth" ADD CONSTRAINT "emaar_pass_auth_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE';
+  END IF;
+END $$;
 
 -- AddForeignKey
 ALTER TABLE "det_event_price_category" ADD CONSTRAINT "det_event_price_category_event_id_fkey" FOREIGN KEY ("event_id") REFERENCES "det_event"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

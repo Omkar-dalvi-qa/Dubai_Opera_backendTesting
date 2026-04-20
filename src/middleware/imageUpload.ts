@@ -1,5 +1,6 @@
 import multer from 'multer';
 import path from 'path';
+import { getDashboardUploadMaxFileSizeBytes } from '@/modules/dashboard/upload/upload.config';
 
 const hasBucketConfig =
   !!(process.env['BUCKET_NAME'] || '').trim() &&
@@ -72,8 +73,6 @@ const fileFilter: any = (_req: any, file: any, cb: any) => {
     'application/zip',
   ];
 
-  console.log('file.mimetype ====>', file.mimetype);
-
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
@@ -86,7 +85,7 @@ const upload = multer({
   storage: hasBucketConfig ? bucketStorage : storage,
   fileFilter,
   limits: {
-    fileSize: 100 * 1024 * 1024,
+    fileSize: getDashboardUploadMaxFileSizeBytes(),
   },
 });
 

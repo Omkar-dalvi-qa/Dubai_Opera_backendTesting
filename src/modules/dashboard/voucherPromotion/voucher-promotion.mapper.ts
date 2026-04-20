@@ -1,313 +1,201 @@
-import { DayOfWeek } from './voucher-promotion.types';
 import { Prisma } from '@prisma/client';
+import type { DayOfWeek, VoucherType, VoucherValueType, BogoType } from '@prisma/client';
 
-/**
- * Maps blackout dates from string array to Prisma format
- * @param blackoutDates Array of date strings (ISO format)
- * @returns Array of Date objects
- */
-export function mapBlackoutDates(blackoutDates?: string[] | null): Date[] | undefined {
-  if (!blackoutDates || blackoutDates.length === 0) {
-    return undefined;
-  }
-
-  return blackoutDates.map(dateStr => {
-    const d = new Date(dateStr);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  });
+export function combineDateAndTime(
+  dateStr: string,
+  timeStr: string | null | undefined,
+): Date {
+  const t = timeStr && String(timeStr).trim() !== '' ? String(timeStr).trim() : '00:00:00';
+  const normalized = t.length === 5 ? `${t}:00` : t;
+  return new Date(`${dateStr}T${normalized}`);
 }
 
-/**
- * Maps valid days from DayOfWeek array to Prisma format
- * @param validDays Array of day of week strings
- * @returns Array of DayOfWeek enums
- */
-export function mapValidDays(validDays?: DayOfWeek[] | null): DayOfWeek[] | undefined {
-  if (!validDays || validDays.length === 0) {
-    return undefined;
-  }
-
-  return validDays;
-}
-
-/**
- * Combines date and time strings into a single ISO DateTime
- * @param dateString Date string in YYYY-MM-DD format
- * @param timeString Time string in HH:mm:ss format (optional)
- * @returns Date object with combined date and time
- */
-export function combineDateAndTime(dateString: string, timeString?: string | null): Date {
-  const date = new Date(dateString);
-
-  if (timeString) {
-    const parts = timeString.split(':').map(Number);
-    const hours = parts[0] ?? 0;
-    const minutes = parts[1] ?? 0;
-    const seconds = parts[2] ?? 0;
-    date.setHours(hours, minutes, seconds, 0);
-  } else {
-    // Default to start of day if no time provided
-    date.setHours(0, 0, 0, 0);
-  }
-
-  return date;
-}
-
-/**
- * Maps time Date object to string format (HH:mm:ss)
- * @param timeDate Date object with time
- * @returns Time string in HH:mm:ss format, or null
- */
-export function mapTimeToString(timeDate?: Date | null): string | null {
-  if (!timeDate) {
+/** Store clock times as DateTime using a fixed calendar date (DB has no TIME-only type). */
+export function wallClockToDateTime(timeStr: string | null | undefined): Date | null {
+  if (!timeStr || String(timeStr).trim() === '') {
     return null;
   }
-
-  const hours = timeDate.getHours().toString().padStart(2, '0');
-  const minutes = timeDate.getMinutes().toString().padStart(2, '0');
-  const seconds = timeDate.getSeconds().toString().padStart(2, '0');
-  return `${hours}:${minutes}:${seconds}`;
+  const t = String(timeStr).trim();
+  const normalized = t.length === 5 ? `${t}:00` : t;
+  return new Date(`1970-01-01T${normalized}`);
 }
 
-/**
- * Maps decimal/string amount to Prisma Decimal format
- * @param amount Amount as string or number
- * @returns Prisma Decimal or null
- */
-export function mapAmount(amount?: string | number | null): Prisma.Decimal | null {
-  if (amount === null || amount === undefined || amount === '') {
+export function mapDate(iso: string): Date {
+  return new Date(iso);
+}
+
+export function toDecimalOrNull(
+  v: string | number | null | undefined,
+): Prisma.Decimal | null {
+  if (v === null || v === undefined || v === '') {
     return null;
   }
-
-  return new Prisma.Decimal(amount);
-}
-
-/**
- * Maps decimal/string percentage to Prisma Decimal format
- * @param percent Percentage as string or number
- * @returns Prisma Decimal or null
- */
-export function mapPercent(percent?: string | number | null): Prisma.Decimal | null {
-  if (percent === null || percent === undefined || percent === '') {
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/,/g, ''));
+  if (Number.isNaN(n)) {
     return null;
   }
-
-  return new Prisma.Decimal(percent);
+  return new Prisma.Decimal(n);
 }
 
-/**
- * Maps date string to Date object
- * @param dateString ISO date string
- * @returns Date object
- */
-export function mapDate(dateString: string | Date): Date {
-  if (dateString instanceof Date) {
-    return dateString;
+export function toIntOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') {
+    return null;
   }
-  return new Date(dateString);
+  const n = typeof v === 'number' ? v : parseInt(String(v), 10);
+  if (Number.isNaN(n)) {
+    return null;
+  }
+  return n;
 }
 
-/**
- * Maps applicability rules to database format
- * @param applicabilityRules Array of applicability rules
- * @param organizationId Organization ID
- * @returns Array of applicability scope data for database insertion
- */
+export function normalizeBlackoutDates(
+  blackout_dates?: (string | null)[] | null,
+): string[] {
+  if (!blackout_dates?.length) {
+    return [];
+  }
+  return blackout_dates
+    .filter((d): d is string => typeof d === 'string' && d.length > 0)
+    .map(d => (d.includes('T') ? (d.split('T')[0] as string) : d));
+}
+
+export type ApplicabilityRuleInput = {
+  business_unit_id?: number | null;
+  product_id?: number | null;
+  ticket_type_id?: number | null;
+  ticket_class_id?: number | null;
+  sale_channel_id?: number | null;
+  sale_channel_type_id?: number | null;
+};
+
 export function mapApplicabilityRules(
-  applicabilityRules: Array<{
-    business_unit_id?: number | null;
-    product_id?: number | null;
-    ticket_type_id?: number | null;
-    ticket_class_id?: number | null;
-    sale_channel_id?: number | null;
-  }>,
+  rules: ApplicabilityRuleInput[],
   organizationId: number,
-): Array<{
-  organization_id: number;
-  business_unit_id: number | null;
-  sale_channel_id: number | null;
-  product_id: number | null;
-  ticket_type_id: number | null;
-  ticket_class_id: number | null;
-}> {
-  return applicabilityRules.map(rule => ({
+) {
+  return rules.map(r => ({
     organization_id: organizationId,
-    business_unit_id: rule.business_unit_id || null,
-    sale_channel_id: rule.sale_channel_id || null,
-    product_id: rule.product_id || null,
-    ticket_type_id: rule.ticket_type_id || null,
-    ticket_class_id: rule.ticket_class_id || null,
+    business_unit_id: toIntOrNull(r.business_unit_id),
+    sale_channel_id: toIntOrNull(r.sale_channel_id ?? r.sale_channel_type_id),
+    product_id: toIntOrNull(r.product_id),
+    ticket_type_id: toIntOrNull(r.ticket_type_id),
+    ticket_class_id: toIntOrNull(r.ticket_class_id),
   }));
 }
 
-/**
- * Maps usage limits to database format
- * @param usageLimits Usage limits object
- * @returns Usage limits data for database insertion
- */
-export function mapUsageLimits(usageLimits: {
+export type UsageLimitsInput = {
   max_redemptions?: number | null;
   max_redemptions_per_day?: number | null;
   max_redemptions_per_week?: number | null;
   max_redemptions_per_month?: number | null;
   max_redemptions_per_year?: number | null;
   max_redemptions_per_user?: number | null;
-  min_amount_per_redemption?: number | null;
   min_tickets_per_redemption?: number | null;
-  allow_partial_redemption?: boolean;
-  combinable_with_offers?: boolean;
-  combinable_with_bank_offers?: boolean;
-}): {
-  max_redemptions: number | null;
-  max_redemptions_per_day: number | null;
-  max_redemptions_per_week: number | null;
-  max_redemptions_per_month: number | null;
-  max_redemptions_per_year: number | null;
-  max_redemptions_per_user: number | null;
-  min_amount_per_redemption: Prisma.Decimal | null;
-  min_tickets_per_redemption: number | null;
-  allow_partial_redemption: boolean;
-  combinable_with_offers: boolean;
-  combinable_with_bank_offers: boolean;
-} {
-  // Helper function to convert 0 to null (treat 0 as unlimited/no limit)
-  const normalizeLimit = (value: number | null | undefined): number | null => {
-    if (value === null || value === undefined || value === 0) {
-      return null; // null/undefined/0 means unlimited/no limit
-    }
-    return value;
-  };
+};
 
-  // Helper function to normalize minimum values (0 means no minimum)
-  const normalizeMinValue = (value: number | null | undefined): number | null => {
-    if (value === null || value === undefined || value === 0) {
-      return null; // null/undefined/0 means no minimum requirement
-    }
-    return value;
-  };
-
+export function mapUsageLimitsToVoucherScalars(usage: UsageLimitsInput | undefined) {
+  const u = usage ?? {};
   return {
-    max_redemptions: normalizeLimit(usageLimits.max_redemptions),
-    max_redemptions_per_day: normalizeLimit(usageLimits.max_redemptions_per_day),
-    max_redemptions_per_week: normalizeLimit(usageLimits.max_redemptions_per_week),
-    max_redemptions_per_month: normalizeLimit(usageLimits.max_redemptions_per_month),
-    max_redemptions_per_year: normalizeLimit(usageLimits.max_redemptions_per_year),
-    max_redemptions_per_user: normalizeLimit(usageLimits.max_redemptions_per_user),
-    min_amount_per_redemption:
-      usageLimits.min_amount_per_redemption && usageLimits.min_amount_per_redemption !== 0
-        ? mapAmount(usageLimits.min_amount_per_redemption)
-        : null,
-    min_tickets_per_redemption: normalizeMinValue(usageLimits.min_tickets_per_redemption),
-    allow_partial_redemption: usageLimits.allow_partial_redemption ?? false,
-    combinable_with_offers: usageLimits.combinable_with_offers ?? false,
-    combinable_with_bank_offers: usageLimits.combinable_with_bank_offers ?? false,
+    max_redemptions: toIntOrNull(u.max_redemptions),
+    max_redemptions_per_user: toIntOrNull(u.max_redemptions_per_user),
+    max_redemptions_per_day: toIntOrNull(u.max_redemptions_per_day),
+    max_redemptions_per_week: toIntOrNull(u.max_redemptions_per_week),
+    max_redemptions_per_month: toIntOrNull(u.max_redemptions_per_month),
+    max_redemptions_per_year: toIntOrNull(u.max_redemptions_per_year),
+    min_cart_items: toIntOrNull(u.min_tickets_per_redemption),
   };
 }
 
-/**
- * Maps value settings to database format for voucher_value_settings table
- * @param payload Voucher promotion payload
- * @returns Value settings data for database insertion
- */
-export function mapValueSettings(payload: {
-  value_type: 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY';
-  discount_amount?: string | number | null;
-  min_transaction_amount?: string | number | null;
-  percent?: string | number | null;
-  max_discount_amount?: string | number | null;
-  ticket_quantity?: number | null;
-  max_free_tickets_txn?: number | null;
-  ticket_type_id?: number | null;
-  ticket_class_id?: number | null;
-  applies_to?: 'LOWEST_PRICED' | 'HIGHEST_PRICED' | 'SPECIFIC_TYPE' | null;
-  buy_quantity?: number | null;
-  get_quantity?: number | null;
-  max_free_tickets?: number | null;
-  bogo_type?: 'SAME_TYPE' | 'SAME_CLASS' | 'ANY' | 'SPECIFIC' | null;
-  bogo_ticket_type_id?: number | null;
-  bogo_ticket_class_id?: number | null;
-  custom_discount_percent?: number | null;
-}): {
-  value_type: 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY';
-  discount_amount: Prisma.Decimal | null;
-  min_transaction_amount: Prisma.Decimal | null;
-  percent: Prisma.Decimal | null;
-  max_discount_amount: Prisma.Decimal | null;
-  ticket_quantity: number | null;
-  max_free_tickets_txn: number | null;
-  free_ticket_type_id: number | null;
-  free_ticket_class_id: number | null;
-  applies_to: 'LOWEST_PRICED' | 'HIGHEST_PRICED' | 'SPECIFIC_TYPE' | null;
-  buy_quantity: number | null;
-  get_quantity: number | null;
-  max_free_tickets: number | null;
-  bogo_type: 'SAME_TYPE' | 'SAME_CLASS' | 'ANY' | 'SPECIFIC' | null;
-  custom_discount_percent: number | null;
-} {
-  return {
-    value_type: payload.value_type,
-    discount_amount: mapAmount(payload.discount_amount),
-    min_transaction_amount: mapAmount(payload.min_transaction_amount),
-    percent: mapPercent(payload.percent),
-    max_discount_amount: mapAmount(payload.max_discount_amount),
-    ticket_quantity: payload.ticket_quantity || null,
-    max_free_tickets_txn: payload.max_free_tickets_txn || null,
-    free_ticket_type_id: payload.ticket_type_id || null,
-    free_ticket_class_id: payload.ticket_class_id || null,
-    applies_to: payload.applies_to || null,
-    buy_quantity: payload.buy_quantity || null,
-    get_quantity: payload.get_quantity || null,
-    max_free_tickets: payload.max_free_tickets || null,
-    bogo_type: payload.bogo_type || null,
-    custom_discount_percent: payload.custom_discount_percent || null,
-  };
-}
-
-/**
- * Maps sponsors to database format
- * @param sponsors Array of sponsor objects
- * @returns Array of sponsor data for database insertion
- */
-export function mapSponsors(
-  sponsors?: Array<{
-    name: string;
-    logo_url?: string | null;
-    contact_person?: string | null;
-    contact_number?: string | null;
-    contact_email?: string | null;
-    type?: string | null;
-    sponsor_contribution?: string | null;
-    invoice_number?: string | null;
-    remarks?: string | null;
-    terms_conditions?: string | null;
-  }> | null,
-): Array<{
+export type SponsorInput = {
   name: string;
-  logo_url: string | null;
-  contact_person: string | null;
-  contact_number: string | null;
-  contact_email: string | null;
-  type: string | null;
-  sponsor_contribution: Prisma.Decimal | null;
-  invoice_number: string | null;
-  remarks: string | null;
-  terms_conditions: string | null;
-}> {
-  if (!sponsors || sponsors.length === 0) {
+  logo_url?: string | null;
+  contact_person?: string | null;
+  contact_number?: string | null;
+  contact_email?: string | null;
+  type?: string | null;
+  sponsor_contribution?: string | number | null;
+  invoice_number?: string | null;
+  remarks?: string | null;
+  terms_conditions?: string | null;
+};
+
+export function mapSponsors(sponsors: SponsorInput[] | undefined) {
+  if (!sponsors?.length) {
     return [];
   }
-
-  return sponsors.map(sponsor => ({
-    name: sponsor.name,
-    logo_url: sponsor.logo_url || null,
-    contact_person: sponsor.contact_person || null,
-    contact_number: sponsor.contact_number || null,
-    contact_email: sponsor.contact_email || null,
-    type: sponsor.type || null,
-    sponsor_contribution: mapAmount(sponsor.sponsor_contribution),
-    invoice_number: sponsor.invoice_number || null,
-    remarks: sponsor.remarks || null,
-    terms_conditions: sponsor.terms_conditions || null,
+  return sponsors.map(s => ({
+    name: s.name,
+    logo_url: s.logo_url ?? null,
+    contact_person: s.contact_person ?? null,
+    contact_number: s.contact_number ?? null,
+    contact_email: s.contact_email ?? null,
+    type: s.type ?? null,
+    sponsor_contribution: toDecimalOrNull(
+      s.sponsor_contribution as string | number | null | undefined,
+    ),
+    invoice_number: s.invoice_number ?? null,
+    remarks: s.remarks ?? null,
+    terms_conditions: s.terms_conditions ?? null,
   }));
+}
+
+/** Map legacy dashboard `voucher_type` strings to Prisma `VoucherType`. */
+export function normalizeVoucherType(raw: string | undefined | null): VoucherType {
+  const v = String(raw || '').toUpperCase();
+  if (v === 'BXGY') {
+    return 'BXGY';
+  }
+  if (v === 'BANK_OFFER') {
+    return 'BANK_OFFER';
+  }
+  return 'AMOUNT';
+}
+
+/**
+ * API `value_type` for AMOUNT vouchers: FIXED_AMOUNT | PERCENTAGE.
+ * Legacy payloads may send COMPLEMENTARY / BXGY here — coerce for DB.
+ */
+export function normalizeVoucherValueType(
+  voucherType: VoucherType,
+  raw: string | undefined | null,
+): VoucherValueType | null {
+  if (voucherType !== 'AMOUNT') {
+    return null;
+  }
+  const v = String(raw || '').toUpperCase();
+  if (v === 'PERCENTAGE') {
+    return 'PERCENTAGE';
+  }
+  return 'FIXED_AMOUNT';
+}
+
+export function normalizeBogoType(raw: string | undefined | null): BogoType | null {
+  const v = String(raw || '').toUpperCase();
+  if (v === 'AMOUNT' || v === 'QUANTITY') {
+    return v as BogoType;
+  }
+  return 'QUANTITY';
+}
+
+export function computeVoucherValueDecimal(params: {
+  voucherType: VoucherType;
+  valueType: VoucherValueType | null;
+  value?: string | number | null;
+  discount_amount?: string | number | null;
+  percent?: string | number | null;
+}): Prisma.Decimal | null {
+  if (params.voucherType !== 'AMOUNT' || !params.valueType) {
+    return null;
+  }
+  if (params.valueType === 'PERCENTAGE') {
+    return toDecimalOrNull(params.value ?? params.percent);
+  }
+  return toDecimalOrNull(params.value ?? params.discount_amount);
+}
+
+export function parseValidDays(days: string[] | undefined | null): DayOfWeek[] {
+  if (!days?.length) {
+    return [];
+  }
+  const allowed: DayOfWeek[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  return days.filter((d): d is DayOfWeek => allowed.includes(d as DayOfWeek));
 }

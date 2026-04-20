@@ -25,24 +25,68 @@ export class TransactionReportService {
       throw new Error('No organization is assigned to the user');
     }
 
+    /* Date range: `created_at_*` maps to `booking_created_at`. End-of-day on max so one-day ranges are inclusive. */
+    const queryForPrisma: TransactionReportQuery = { ...query };
+    const minRaw = queryForPrisma.created_at_min;
+    if (minRaw !== undefined && minRaw !== null && String(minRaw).trim() !== '') {
+      const d = new Date(minRaw);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCHours(0, 0, 0, 0);
+        queryForPrisma.created_at_min = d;
+      }
+    }
+    const maxRaw = queryForPrisma.created_at_max;
+    if (maxRaw !== undefined && maxRaw !== null && String(maxRaw).trim() !== '') {
+      const d = new Date(maxRaw);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCHours(23, 59, 59, 999);
+        queryForPrisma.created_at_max = d;
+      }
+    }
+
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
-      query,
+      query: queryForPrisma,
+      // Must match `booking_record` scalar fields (not API aliases like ticket_no / booking_id).
       searchFields: [
         { field: 'product_name' },
-        { field: 'ticket_no' },
-        { field: 'booking_id' },
         { field: 'customer_name' },
         { field: 'customer_email' },
+        { field: 'user_name' },
+        { field: 'user_username' },
+        { field: 'user_email' },
+        { field: 'product_sku' },
+        { field: 'voucher_name' },
+        { field: 'voucher_code' },
       ],
       filterFields: [
         { key: 'user_id', field: 'user_id', type: 'number' },
-        { key: 'created_at_min', field: 'fulfillment_datetime', type: 'date' },
-        { key: 'created_at_max', field: 'fulfillment_datetime', type: 'date' },
+        { key: 'created_at_min', field: 'booking_created_at', type: 'date' },
+        { key: 'created_at_max', field: 'booking_created_at', type: 'date' },
       ],
-      defaultSort: { key: 'fulfillment_datetime', sortOrder: 'desc' },
+      defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
+
+    const searchTrimmed = String(query.search ?? '').trim();
+    if (searchTrimmed.length > 0 && /^\d+$/.test(searchTrimmed)) {
+      const n = parseInt(searchTrimmed, 10);
+      if (!Number.isNaN(n)) {
+        const andArr = queryWhere?.AND;
+        if (Array.isArray(andArr)) {
+          const searchBlock = andArr.find(
+            (item: { OR?: unknown[] }) => item?.OR && Array.isArray(item.OR),
+          ) as { OR: Record<string, unknown>[] } | undefined;
+          if (searchBlock) {
+            searchBlock.OR.push(
+              { id: n },
+              { reservation_id: n },
+              { transaction_id: n },
+            );
+          }
+        }
+      }
+    }
 
     /* ---------------- DATA SCOPE CONDITIONS ---------------- */
     const additionalConditions: any[] = [];

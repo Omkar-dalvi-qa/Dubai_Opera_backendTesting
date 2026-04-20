@@ -9,7 +9,8 @@ export const initiateUpgPaymentBodySchema = Joi.object({
     .items(
       Joi.object({
         type: Joi.string().trim().min(1).max(20).required(),
-        data: Joi.string().trim().min(1).required(),
+        // Some payment types (or tokenized flows) may send empty string.
+        data: Joi.string().trim().allow('').required(),
       }).required(),
     )
     .min(1)

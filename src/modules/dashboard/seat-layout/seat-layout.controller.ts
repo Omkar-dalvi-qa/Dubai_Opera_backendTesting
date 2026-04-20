@@ -146,6 +146,16 @@ export class SeatLayoutController {
     }
   }
 
+  async deleteLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const data = await seatLayoutService.softDeleteLayout(layoutId);
+      res.success(data, 'Seat layout deleted successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async patchLayoutSeatStatuses(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
