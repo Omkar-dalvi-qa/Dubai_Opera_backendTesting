@@ -1435,7 +1435,7 @@ model ticket_class {
 
   // @@unique([name, organization_id, is_deleted])
 
-  detEventPriceCategories det_event_price_category[]
+  detEventPriceCategories det_event_category[]
 }
 
 model ticket_type {
@@ -4364,6 +4364,15 @@ model event_partner {
 }
 
 //DET 
+model det_venue {
+  id Int @id @default(autoincrement())
+
+  venue_code String
+  name String?
+  
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+}
 model det_event {
   id Int @id @default(autoincrement())
 
@@ -4383,7 +4392,7 @@ model det_event {
   created_at          DateTime @default(now())
   updated_at          DateTime @updatedAt
 
-  detEventPriceCategories det_event_price_category[]
+  detEventPriceCategories det_event_category[]
 
   detEventSections det_event_section[]
 
@@ -4392,13 +4401,13 @@ model det_event {
   detEventTicketPrices det_event_ticket_price[]
 }
 
-model det_event_price_category {
+model det_event_category {
   id Int @id @default(autoincrement())
 
   event_id Int
   event    det_event @relation(fields: [event_id], references: [id])
 
-  det_price_category_id   Int
+  det_category_id   Int
   code                    String
   name                    String
   description             String?
