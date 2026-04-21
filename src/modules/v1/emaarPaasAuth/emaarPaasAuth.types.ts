@@ -1,4 +1,4 @@
-import type { LoginResponse } from '@/modules/auth/auth.types';
+import type { LoginResponse } from '@/modules/v1/auth/auth.types';
 
 export type EmaarPassLang = 'en' | 'ar' | 'fr' | 'de' | 'ru' | 'tr' | 'zh-hans';
 
@@ -48,7 +48,10 @@ export interface EmaarPassTokenEndpointResponse {
   expires_in?: number;
 }
 
-export interface EmaarPassExchangeAndLoginResponse extends LoginResponse {
+export interface EmaarPassExchangeAndLoginResponse {
+  token: LoginResponse['token'];
+  user: LoginResponse['user'];
+  mode: LoginResponse['mode'];
   emaar: {
     access_token: string;
     refresh_token?: string;

@@ -5,7 +5,7 @@ import { organizationId } from '../fnb-scope';
 export class FnbRawMaterialsService {
   async listRawMaterialCategories(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_raw_material_category.findMany({
+    return prisma.fnb_raw_material_category.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -14,7 +14,7 @@ export class FnbRawMaterialsService {
   async createRawMaterialCategory(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material_category.create({
+    return prisma.fnb_raw_material_category.create({
       data: {
         organization_id,
         code: body['code'] != null ? String(body['code']) : null,
@@ -28,7 +28,7 @@ export class FnbRawMaterialsService {
 
   async getRawMaterialCategoryById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_raw_material_category.findFirst({
+    const row = await prisma.fnb_raw_material_category.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Raw material category was not found');
@@ -38,7 +38,7 @@ export class FnbRawMaterialsService {
   async updateRawMaterialCategory(req: AuthenticatedRequest, id: number) {
     await this.getRawMaterialCategoryById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material_category.update({
+    return prisma.fnb_raw_material_category.update({
       where: { id },
       data: {
         code: body['code'] !== undefined ? (body['code'] == null ? null : String(body['code'])) : undefined,
@@ -66,7 +66,7 @@ export class FnbRawMaterialsService {
     const activeRaw = q['is_active'];
     const active =
       typeof activeRaw === 'string' ? activeRaw : Array.isArray(activeRaw) ? activeRaw[0] : undefined;
-    return prisma.fnd_raw_material.findMany({
+    return prisma.fnb_raw_material.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -81,7 +81,7 @@ export class FnbRawMaterialsService {
   async createRawMaterial(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material.create({
+    return prisma.fnb_raw_material.create({
       data: {
         organization_id,
         category_id: body['category_id'] != null ? Number(body['category_id']) : null,
@@ -101,7 +101,7 @@ export class FnbRawMaterialsService {
 
   async getRawMaterialById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_raw_material.findFirst({
+    const row = await prisma.fnb_raw_material.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Raw material was not found');
@@ -111,7 +111,7 @@ export class FnbRawMaterialsService {
   async updateRawMaterial(req: AuthenticatedRequest, id: number) {
     await this.getRawMaterialById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material.update({
+    return prisma.fnb_raw_material.update({
       where: { id },
       data: {
         category_id:

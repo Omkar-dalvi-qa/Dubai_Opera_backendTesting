@@ -83,16 +83,23 @@ async function ensureInitialized(): Promise<void> {
         'service.name': 'nuvio-backend',
       }),
     });
-    provider.addLogRecordProcessor(
-      new BatchLogRecordProcessor(
-        new OTLPLogExporter({
-          url: toLogsUrl(cfg.host),
-          headers: {
-            Authorization: `Bearer ${cfg.token}`,
-          },
-        }),
-      ),
+    const processor = new BatchLogRecordProcessor(
+      new OTLPLogExporter({
+        url: toLogsUrl(cfg.host),
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+        },
+      }),
     );
+    const providerWithProcessor = provider as unknown as {
+      addLogRecordProcessor?: (p: BatchLogRecordProcessor) => void;
+      addLogProcessor?: (p: BatchLogRecordProcessor) => void;
+    };
+    if (providerWithProcessor.addLogRecordProcessor) {
+      providerWithProcessor.addLogRecordProcessor(processor);
+    } else {
+      providerWithProcessor.addLogProcessor?.(processor);
+    }
 
     logs.setGlobalLoggerProvider(provider);
     posthogLogger = logs.getLogger('nuvio-backend');

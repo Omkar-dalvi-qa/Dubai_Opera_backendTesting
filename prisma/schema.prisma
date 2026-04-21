@@ -851,6 +851,8 @@ model business_unit {
 
   has_cashcard Boolean @default(false)
   has_event    Boolean @default(false)
+  is_paylater_allowed       Boolean @default(false)
+  paymentlink_expire_in_hours Int     @default(24)
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
@@ -2610,6 +2612,7 @@ model reservation {
   email         String?
   phone         String?
   status        reservation_status @default(ACTIVE)
+  is_pay_later  Boolean            @default(false)
 
   expires_at DateTime
   hold_count Int      @default(0)

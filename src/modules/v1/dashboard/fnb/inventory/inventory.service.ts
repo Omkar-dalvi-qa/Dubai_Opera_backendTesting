@@ -7,7 +7,7 @@ export class FnbInventoryService {
   async listStores(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_store_management.findMany({
+    return prisma.fnb_store_management.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -16,7 +16,7 @@ export class FnbInventoryService {
   async createStore(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_store_management.create({
+    return prisma.fnb_store_management.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -32,7 +32,7 @@ export class FnbInventoryService {
 
   async getStoreById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_store_management.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_store_management.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Store was not found');
     return row;
   }
@@ -40,7 +40,7 @@ export class FnbInventoryService {
   async updateStore(req: AuthenticatedRequest, id: number) {
     await this.getStoreById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_store_management.update({
+    return prisma.fnb_store_management.update({
       where: { id },
       data: {
         business_unit_id:
@@ -73,7 +73,7 @@ export class FnbInventoryService {
     };
     const storeId = g('store_id');
     const rmId = g('raw_material_id');
-    return prisma.fnd_stock.findMany({
+    return prisma.fnb_stock.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -87,10 +87,10 @@ export class FnbInventoryService {
 
   async updateStock(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_stock.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_stock.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Stock row was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_stock.update({
+    return prisma.fnb_stock.update({
       where: { id },
       data: {
         quantity_on_hand: body['quantity_on_hand'] !== undefined ? Number(body['quantity_on_hand']) : undefined,
@@ -108,7 +108,7 @@ export class FnbInventoryService {
     const q = req.query as Record<string, string | string[] | undefined>;
     const poRaw = q['purchase_order_id'];
     const poId = poRaw === undefined ? undefined : Number(Array.isArray(poRaw) ? poRaw[0] : poRaw);
-    return prisma.fnd_stock_in.findMany({
+    return prisma.fnb_stock_in.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -122,7 +122,7 @@ export class FnbInventoryService {
   async createStockIn(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_stock_in.create({
+    return prisma.fnb_stock_in.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -140,10 +140,10 @@ export class FnbInventoryService {
 
   async updateStockIn(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_stock_in.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_stock_in.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Stock-in row was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_stock_in.update({
+    return prisma.fnb_stock_in.update({
       where: { id },
       data: {
         quantity: body['quantity'] !== undefined ? Number(body['quantity']) : undefined,
@@ -167,7 +167,7 @@ export class FnbInventoryService {
 
   async listTransferStockLogs(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_transfer_stock_log.findMany({
+    return prisma.fnb_transfer_stock_log.findMany({
       where: { organization_id },
       orderBy: { id: 'desc' },
       take: 500,
@@ -177,7 +177,7 @@ export class FnbInventoryService {
   async createTransferStock(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_transfer_stock_log.create({
+    return prisma.fnb_transfer_stock_log.create({
       data: {
         organization_id,
         from_store_id: body['from_store_id'] != null ? Number(body['from_store_id']) : null,
@@ -193,7 +193,7 @@ export class FnbInventoryService {
   async createPhysicalStock(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_physical_stock.create({
+    return prisma.fnb_physical_stock.create({
       data: {
         organization_id,
         store_id: body['store_id'] != null ? Number(body['store_id']) : null,
@@ -212,7 +212,7 @@ export class FnbInventoryService {
       return typeof v === 'string' ? v : Array.isArray(v) ? v[0] : undefined;
     };
     const storeId = g('store_id');
-    return prisma.fnd_stock_log.findMany({
+    return prisma.fnb_stock_log.findMany({
       where: {
         organization_id,
         ...(storeId != null && storeId !== '' ? { store_id: Number(storeId) } : {}),
@@ -227,7 +227,7 @@ export class FnbInventoryService {
     const q = req.query as Record<string, string | string[] | undefined>;
     const txRaw = q['transaction_id'];
     const txId = txRaw === undefined ? undefined : Number(Array.isArray(txRaw) ? txRaw[0] : txRaw);
-    return prisma.fnd_stock_deduction_log.findMany({
+    return prisma.fnb_stock_deduction_log.findMany({
       where: {
         organization_id,
         ...(Number.isFinite(txId) ? { transaction_id: txId } : {}),

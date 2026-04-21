@@ -6,6 +6,7 @@ import { PaymentController } from './payment.controller';
 import {
   getPaymentStatusBodySchema,
   initiateUpgPaymentBodySchema,
+  validatePayLaterParamsSchema,
 } from '@/modules/v1/payment/payment.validator';
 
 const controller = new PaymentController();
@@ -37,5 +38,15 @@ router.post(
 router.post('/upgPayment/:reservation_id', verifyUserToken, controller.upgPayment.bind(controller));
 
 router.get('/callback', controller.callback.bind(controller));
+router.get(
+  '/pay-later/validate/:reservation_id',
+  validateRequest({ params: validatePayLaterParamsSchema }),
+  controller.validatePayLaterLink.bind(controller),
+);
+router.get(
+  '/pay-later/redirect/:reservation_id',
+  validateRequest({ params: validatePayLaterParamsSchema }),
+  controller.redirectPayLaterLink.bind(controller),
+);
 
 export default router;

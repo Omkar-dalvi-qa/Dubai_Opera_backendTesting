@@ -142,6 +142,14 @@ router.get(
   externalController.getBookingDetails.bind(externalController),
 );
 
+router.get(
+  '/reservation/:reservation_id',
+  validateRequest({
+    params: reservationIdParamsSchema,
+  }),
+  externalController.getReservationDetails.bind(externalController),
+);
+
 // Get addons for a reservation via external API (wraps POS getAddons)
 router.get(
   '/addons/:reservation_id',

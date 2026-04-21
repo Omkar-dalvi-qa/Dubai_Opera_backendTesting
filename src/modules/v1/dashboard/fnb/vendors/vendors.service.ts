@@ -5,7 +5,7 @@ import { organizationId } from '../fnb-scope';
 export class FnbVendorsService {
   async listVendors(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_vendor.findMany({
+    return prisma.fnb_vendor.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -14,7 +14,7 @@ export class FnbVendorsService {
   async createVendor(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_vendor.create({
+    return prisma.fnb_vendor.create({
       data: {
         organization_id,
         code: body['code'] != null ? String(body['code']) : null,
@@ -31,7 +31,7 @@ export class FnbVendorsService {
 
   async getVendorById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_vendor.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_vendor.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Vendor was not found');
     return row;
   }
@@ -39,7 +39,7 @@ export class FnbVendorsService {
   async updateVendor(req: AuthenticatedRequest, id: number) {
     await this.getVendorById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_vendor.update({
+    return prisma.fnb_vendor.update({
       where: { id },
       data: {
         code: body['code'] !== undefined ? (body['code'] == null ? null : String(body['code'])) : undefined,
@@ -59,7 +59,7 @@ export class FnbVendorsService {
     const q = req.query as Record<string, string | string[] | undefined>;
     const rmRaw = q['raw_material_id'];
     const rmId = rmRaw === undefined ? undefined : Number(Array.isArray(rmRaw) ? rmRaw[0] : rmRaw);
-    return prisma.fnd_raw_material_vendor.findMany({
+    return prisma.fnb_raw_material_vendor.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -72,7 +72,7 @@ export class FnbVendorsService {
   async createRawMaterialVendor(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material_vendor.create({
+    return prisma.fnb_raw_material_vendor.create({
       data: {
         organization_id,
         raw_material_id: Number(body['raw_material_id']),
@@ -87,12 +87,12 @@ export class FnbVendorsService {
 
   async updateRawMaterialVendor(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_raw_material_vendor.findFirst({
+    const row = await prisma.fnb_raw_material_vendor.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Raw material vendor link was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_raw_material_vendor.update({
+    return prisma.fnb_raw_material_vendor.update({
       where: { id },
       data: {
         business_unit_id:
@@ -113,7 +113,7 @@ export class FnbVendorsService {
     const q = req.query as Record<string, string | string[] | undefined>;
     const linkRaw = q['raw_material_vendor_id'];
     const linkId = linkRaw === undefined ? undefined : Number(Array.isArray(linkRaw) ? linkRaw[0] : linkRaw);
-    return prisma.fnd_vendor_rate.findMany({
+    return prisma.fnb_vendor_rate.findMany({
       where: {
         is_deleted: false,
         raw_material_vendor: {
@@ -130,11 +130,11 @@ export class FnbVendorsService {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
     const linkId = Number(body['raw_material_vendor_id']);
-    const link = await prisma.fnd_raw_material_vendor.findFirst({
+    const link = await prisma.fnb_raw_material_vendor.findFirst({
       where: { id: linkId, organization_id, is_deleted: false },
     });
     if (!link) throw new Error('Raw material vendor link was not found');
-    return prisma.fnd_vendor_rate.create({
+    return prisma.fnb_vendor_rate.create({
       data: {
         raw_material_vendor_id: linkId,
         uom_id: Number(body['uom_id']),
@@ -149,13 +149,13 @@ export class FnbVendorsService {
 
   async updateVendorRate(req: AuthenticatedRequest, id: number) {
     const body = req.body as Record<string, unknown>;
-    const row = await prisma.fnd_vendor_rate.findFirst({ where: { id, is_deleted: false } });
+    const row = await prisma.fnb_vendor_rate.findFirst({ where: { id, is_deleted: false } });
     if (!row) throw new Error('Vendor rate was not found');
-    const link = await prisma.fnd_raw_material_vendor.findFirst({
+    const link = await prisma.fnb_raw_material_vendor.findFirst({
       where: { id: row.raw_material_vendor_id, organization_id: organizationId(req), is_deleted: false },
     });
     if (!link) throw new Error('Vendor rate was not found');
-    return prisma.fnd_vendor_rate.update({
+    return prisma.fnb_vendor_rate.update({
       where: { id },
       data: {
         uom_id: body['uom_id'] !== undefined ? Number(body['uom_id']) : undefined,

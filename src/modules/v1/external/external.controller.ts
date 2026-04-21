@@ -312,6 +312,20 @@ export class ExternalController {
     }
   }
 
+  async getReservationDetails(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params as unknown as { reservation_id: number };
+      const reservation = await externalService.getReservationDetails(req, Number(reservation_id));
+      res.success(reservation, 'Reservation details fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * GET /external/events/reservation/:reservation_id/addons
    * Event flow alias for getAddons; same distributor + expiry rules.

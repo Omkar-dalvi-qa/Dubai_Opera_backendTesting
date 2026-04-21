@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Complete Your Payment</title>
+  </head>
+  <body
+    style="
+      font-family: Arial, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 20px;
+    "
+  >
+    <div style="background-color: #f7f7f7; border-radius: 8px; padding: 24px">
+      <h2 style="margin: 0 0 12px">Complete Your Payment</h2>
+      <p style="margin: 0 0 16px">Hi <%= customerName || "Customer" %>,</p>
+      <p style="margin: 0 0 10px">
+        Your reservation is ready. Use the link below to complete payment.
+      </p>
+      <p style="margin: 0 0 6px"><strong>Order ID:</strong> <%= orderId %></p>
+      <p style="margin: 0 0 16px"><strong>Amount:</strong> <%= currency %> <%= amount %></p>
+      <div style="margin: 20px 0; text-align: center">
+        <a
+          href="<%= paymentUrl %>"
+          style="
+            display: inline-block;
+            background: #6f42c1;
+            color: #fff;
+            text-decoration: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-weight: 600;
+          "
+          >Pay Now</a
+        >
+      </div>
+      <p style="margin: 0 0 8px">If the button does not work, copy this URL into your browser:</p>
+      <p style="word-break: break-all; margin: 0; color: #6f42c1"><%= paymentUrl %></p>
+    </div>
+  </body>
+</html>
