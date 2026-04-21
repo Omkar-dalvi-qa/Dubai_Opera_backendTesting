@@ -613,14 +613,15 @@ export class VoucherPromotionService {
       await this.validateBankOffers(bank_offers);
     }
 
-    const existingVoucher = await prisma.voucher.findFirst({
-      where: {
-        code,
-        is_deleted: false,
-      },
+    const existingByCode = await prisma.voucher.findUnique({
+      where: { code },
     });
-    if (existingVoucher) {
-      throw new Error('A voucher with this code already exists');
+    if (existingByCode) {
+      throw new Error(
+        existingByCode.is_deleted
+          ? 'This voucher code is already in use (including by a deleted voucher). Choose another code.'
+          : 'A voucher with this code already exists',
+      );
     }
 
     const flagPriceCardBased = is_price_card_based ?? false;
@@ -818,14 +819,15 @@ export class VoucherPromotionService {
       product_id,
     } = payload;
 
-    const existingVoucher = await detTx.voucher.findFirst({
-      where: {
-        code,
-        is_deleted: false,
-      },
+    const existingByCode = await prisma.voucher.findUnique({
+      where: { code },
     });
-    if (existingVoucher) {
-      throw new Error('A voucher with this code already exists');
+    if (existingByCode) {
+      throw new Error(
+        existingByCode.is_deleted
+          ? 'This voucher code is already in use (including by a deleted voucher). Choose another code.'
+          : 'A voucher with this code already exists',
+      );
     }
 
     const valid_from = combineDateAndTime(start_date, start_time);
@@ -946,15 +948,15 @@ export class VoucherPromotionService {
     }
 
     if (payload.code && payload.code !== existingVoucher.code) {
-      const codeExists = await prisma.voucher.findFirst({
-        where: {
-          code: payload.code,
-          is_deleted: false,
-          id: { not: id },
-        },
+      const otherWithCode = await prisma.voucher.findUnique({
+        where: { code: payload.code },
       });
-      if (codeExists) {
-        throw new Error('A voucher with this code already exists');
+      if (otherWithCode && otherWithCode.id !== id) {
+        throw new Error(
+          otherWithCode.is_deleted
+            ? 'This voucher code is already in use (including by a deleted voucher). Choose another code.'
+            : 'A voucher with this code already exists',
+        );
       }
     }
 
