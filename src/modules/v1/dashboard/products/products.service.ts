@@ -4315,7 +4315,7 @@ export class ProductService {
                   .slice(0, 30);
                 const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
                 const existingVoucher = await detTx.voucher.findFirst({
-                  where: { code: voucherCode },
+                  where: { code: voucherCode,is_deleted:false },
                   select: { id: true },
                 });
                 if (!existingVoucher) {

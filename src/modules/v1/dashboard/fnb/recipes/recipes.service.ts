@@ -5,7 +5,7 @@ import { organizationId } from '../fnb-scope';
 export class FnbRecipesService {
   async listRecipes(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_recipe.findMany({
+    return prisma.fnb_recipe.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -14,7 +14,7 @@ export class FnbRecipesService {
   async createRecipe(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_recipe.create({
+    return prisma.fnb_recipe.create({
       data: {
         organization_id,
         name: String(body['name'] ?? ''),
@@ -28,7 +28,7 @@ export class FnbRecipesService {
 
   async getRecipeById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_recipe.findFirst({
+    const row = await prisma.fnb_recipe.findFirst({
       where: { id, organization_id, is_deleted: false },
       include: {
         items: {
@@ -45,7 +45,7 @@ export class FnbRecipesService {
   async updateRecipe(req: AuthenticatedRequest, id: number) {
     await this.getRecipeById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_recipe.update({
+    return prisma.fnb_recipe.update({
       where: { id },
       data: {
         name: body['name'] !== undefined ? String(body['name']) : undefined,
@@ -67,14 +67,14 @@ export class FnbRecipesService {
     const lines = (req.body as { lines?: unknown }).lines;
     if (!Array.isArray(lines)) throw new Error('Body must include lines array');
 
-    await prisma.fnd_recipe_item.updateMany({
+    await prisma.fnb_recipe_item.updateMany({
       where: { recipe_id: recipe.id },
       data: { is_deleted: true, is_active: false },
     });
 
     for (const line of lines) {
       const row = line as Record<string, unknown>;
-      await prisma.fnd_recipe_item.create({
+      await prisma.fnb_recipe_item.create({
         data: {
           recipe_id: recipe.id,
           raw_material_id: Number(row['raw_material_id']),

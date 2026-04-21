@@ -5,7 +5,7 @@ import { businessUnitIdOrNull, organizationId } from '../fnb-scope';
 
 async function itemInOrg(req: AuthenticatedRequest, id: number) {
   const organization_id = organizationId(req);
-  const item = await prisma.fnd_item.findFirst({ where: { id, organization_id, is_deleted: false } });
+  const item = await prisma.fnb_item.findFirst({ where: { id, organization_id, is_deleted: false } });
   if (!item) throw new Error('Item was not found');
   return item;
 }
@@ -21,7 +21,7 @@ export class FnbItemsService {
     const fc = sq('food_category_id');
     const r = sq('recipe_id');
     const active = sq('is_active');
-    return prisma.fnd_item.findMany({
+    return prisma.fnb_item.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -37,18 +37,18 @@ export class FnbItemsService {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
     if (body['food_category_id'] != null) {
-      const fc = await prisma.fnd_food_category.findFirst({
+      const fc = await prisma.fnb_food_category.findFirst({
         where: { id: Number(body['food_category_id']), organization_id, is_deleted: false },
       });
       if (!fc) throw new Error('Food category was not found');
     }
     if (body['recipe_id'] != null) {
-      const rec = await prisma.fnd_recipe.findFirst({
+      const rec = await prisma.fnb_recipe.findFirst({
         where: { id: Number(body['recipe_id']), organization_id, is_deleted: false },
       });
       if (!rec) throw new Error('Recipe was not found');
     }
-    return prisma.fnd_item.create({
+    return prisma.fnb_item.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -78,18 +78,18 @@ export class FnbItemsService {
     await itemInOrg(req, id);
     const body = req.body as Record<string, unknown>;
     if (body['food_category_id'] !== undefined && body['food_category_id'] != null) {
-      const fc = await prisma.fnd_food_category.findFirst({
+      const fc = await prisma.fnb_food_category.findFirst({
         where: { id: Number(body['food_category_id']), organization_id: organizationId(req), is_deleted: false },
       });
       if (!fc) throw new Error('Food category was not found');
     }
     if (body['recipe_id'] !== undefined && body['recipe_id'] != null) {
-      const rec = await prisma.fnd_recipe.findFirst({
+      const rec = await prisma.fnb_recipe.findFirst({
         where: { id: Number(body['recipe_id']), organization_id: organizationId(req), is_deleted: false },
       });
       if (!rec) throw new Error('Recipe was not found');
     }
-    return prisma.fnd_item.update({
+    return prisma.fnb_item.update({
       where: { id },
       data: {
         business_unit_id:
@@ -133,7 +133,7 @@ export class FnbItemsService {
 
   async getItemContent(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
-    return prisma.fnd_item_content.findMany({ where: { item_id: itemId, is_deleted: false } });
+    return prisma.fnb_item_content.findMany({ where: { item_id: itemId, is_deleted: false } });
   }
 
   async putItemContent(req: AuthenticatedRequest, itemId: number) {
@@ -141,13 +141,13 @@ export class FnbItemsService {
     const rows = (req.body as { rows?: unknown }).rows;
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     return prisma.$transaction(async tx => {
-      await tx.fnd_item_content.updateMany({
+      await tx.fnb_item_content.updateMany({
         where: { item_id: itemId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
-        await tx.fnd_item_content.create({
+        await tx.fnb_item_content.create({
           data: {
             item_id: itemId,
             locale: row['locale'] != null ? String(row['locale']) : null,
@@ -159,13 +159,13 @@ export class FnbItemsService {
           },
         });
       }
-      return tx.fnd_item_content.findMany({ where: { item_id: itemId, is_deleted: false } });
+      return tx.fnb_item_content.findMany({ where: { item_id: itemId, is_deleted: false } });
     });
   }
 
   async listCustomizations(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_customization.findMany({
+    return prisma.fnb_customization.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -174,7 +174,7 @@ export class FnbItemsService {
   async createCustomization(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_customization.create({
+    return prisma.fnb_customization.create({
       data: {
         organization_id,
         code: String(body['code'] ?? ''),
@@ -189,10 +189,10 @@ export class FnbItemsService {
 
   async updateCustomization(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_customization.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_customization.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Customization was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_customization.update({
+    return prisma.fnb_customization.update({
       where: { id },
       data: {
         code: body['code'] !== undefined ? String(body['code']) : undefined,
@@ -217,7 +217,7 @@ export class FnbItemsService {
 
   async getCustomizationMappings(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
-    return prisma.fnd_customization_mapping.findMany({
+    return prisma.fnb_customization_mapping.findMany({
       where: { item_id: itemId, is_deleted: false },
       orderBy: { sort_order: 'asc' },
     });
@@ -229,18 +229,18 @@ export class FnbItemsService {
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     const organization_id = organizationId(req);
     return prisma.$transaction(async tx => {
-      await tx.fnd_customization_mapping.updateMany({
+      await tx.fnb_customization_mapping.updateMany({
         where: { item_id: itemId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
         const cid = Number(row['customization_id']);
-        const cust = await tx.fnd_customization.findFirst({
+        const cust = await tx.fnb_customization.findFirst({
           where: { id: cid, organization_id, is_deleted: false },
         });
         if (!cust) throw new Error('Customization was not found');
-        await tx.fnd_customization_mapping.create({
+        await tx.fnb_customization_mapping.create({
           data: {
             item_id: itemId,
             customization_id: cid,
@@ -251,7 +251,7 @@ export class FnbItemsService {
           },
         });
       }
-      return tx.fnd_customization_mapping.findMany({
+      return tx.fnb_customization_mapping.findMany({
         where: { item_id: itemId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -260,7 +260,7 @@ export class FnbItemsService {
 
   async getComboComponents(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
-    return prisma.fnd_combo_mapping.findMany({
+    return prisma.fnb_combo_mapping.findMany({
       where: { parent_item_id: itemId, is_deleted: false },
       orderBy: { sort_order: 'asc' },
     });
@@ -272,18 +272,18 @@ export class FnbItemsService {
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     const organization_id = organizationId(req);
     return prisma.$transaction(async tx => {
-      await tx.fnd_combo_mapping.updateMany({
+      await tx.fnb_combo_mapping.updateMany({
         where: { parent_item_id: itemId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
         const childId = Number(row['child_item_id']);
-        const child = await tx.fnd_item.findFirst({
+        const child = await tx.fnb_item.findFirst({
           where: { id: childId, organization_id, is_deleted: false },
         });
         if (!child) throw new Error('Combo child item was not found');
-        await tx.fnd_combo_mapping.create({
+        await tx.fnb_combo_mapping.create({
           data: {
             parent_item_id: itemId,
             child_item_id: childId,
@@ -294,7 +294,7 @@ export class FnbItemsService {
           },
         });
       }
-      return tx.fnd_combo_mapping.findMany({
+      return tx.fnb_combo_mapping.findMany({
         where: { parent_item_id: itemId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -303,7 +303,7 @@ export class FnbItemsService {
 
   async getModifierMappings(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
-    return prisma.fnd_modifier_mapping.findMany({
+    return prisma.fnb_modifier_mapping.findMany({
       where: { item_id: itemId, is_deleted: false },
       orderBy: { sort_order: 'asc' },
     });
@@ -315,18 +315,18 @@ export class FnbItemsService {
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     const organization_id = organizationId(req);
     return prisma.$transaction(async tx => {
-      await tx.fnd_modifier_mapping.updateMany({
+      await tx.fnb_modifier_mapping.updateMany({
         where: { item_id: itemId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
         const mcid = Number(row['modifier_category_id']);
-        const mc = await tx.fnd_modifier_category.findFirst({
+        const mc = await tx.fnb_modifier_category.findFirst({
           where: { id: mcid, organization_id, is_deleted: false },
         });
         if (!mc) throw new Error('Modifier category was not found');
-        await tx.fnd_modifier_mapping.create({
+        await tx.fnb_modifier_mapping.create({
           data: {
             item_id: itemId,
             modifier_category_id: mcid,
@@ -336,7 +336,7 @@ export class FnbItemsService {
           },
         });
       }
-      return tx.fnd_modifier_mapping.findMany({
+      return tx.fnb_modifier_mapping.findMany({
         where: { item_id: itemId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -345,7 +345,7 @@ export class FnbItemsService {
 
   async getModifierAlternates(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
-    return prisma.fnd_modifier_alternate_item_mapping.findMany({
+    return prisma.fnb_modifier_alternate_item_mapping.findMany({
       where: { item_id: itemId, is_deleted: false },
       orderBy: { sort_order: 'asc' },
     });
@@ -357,18 +357,18 @@ export class FnbItemsService {
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     const organization_id = organizationId(req);
     return prisma.$transaction(async tx => {
-      await tx.fnd_modifier_alternate_item_mapping.updateMany({
+      await tx.fnb_modifier_alternate_item_mapping.updateMany({
         where: { item_id: itemId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
         const altId = Number(row['alt_item_id']);
-        const alt = await tx.fnd_item.findFirst({
+        const alt = await tx.fnb_item.findFirst({
           where: { id: altId, organization_id, is_deleted: false },
         });
         if (!alt) throw new Error('Alternate item was not found');
-        await tx.fnd_modifier_alternate_item_mapping.create({
+        await tx.fnb_modifier_alternate_item_mapping.create({
           data: {
             item_id: itemId,
             alt_item_id: altId,
@@ -378,7 +378,7 @@ export class FnbItemsService {
           },
         });
       }
-      return tx.fnd_modifier_alternate_item_mapping.findMany({
+      return tx.fnb_modifier_alternate_item_mapping.findMany({
         where: { item_id: itemId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -388,7 +388,7 @@ export class FnbItemsService {
   async listCostPricesForItem(req: AuthenticatedRequest, itemId: number) {
     await itemInOrg(req, itemId);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_item_cost_price.findMany({
+    return prisma.fnb_item_cost_price.findMany({
       where: {
         item_id: itemId,
         is_deleted: false,
@@ -402,7 +402,7 @@ export class FnbItemsService {
     await itemInOrg(req, itemId);
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_item_cost_price.create({
+    return prisma.fnb_item_cost_price.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : null,

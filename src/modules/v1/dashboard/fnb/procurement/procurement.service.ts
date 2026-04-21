@@ -17,7 +17,7 @@ export class FnbProcurementService {
     };
     const status = g('status');
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_purchase_order.findMany({
+    return prisma.fnb_purchase_order.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -33,7 +33,7 @@ export class FnbProcurementService {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
     const vendor_id = num(body['vendor_id']);
-    const vendor = await prisma.fnd_vendor.findFirst({
+    const vendor = await prisma.fnb_vendor.findFirst({
       where: { id: vendor_id, organization_id, is_deleted: false },
     });
     if (!vendor) throw new Error('Vendor was not found');
@@ -75,7 +75,7 @@ export class FnbProcurementService {
     const po_date = body['po_date'] != null ? new Date(String(body['po_date'])) : new Date();
 
     return prisma.$transaction(async tx => {
-      const po = await tx.fnd_purchase_order.create({
+      const po = await tx.fnb_purchase_order.create({
         data: {
           organization_id,
           business_unit_id: body['business_unit_id'] != null ? num(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -91,7 +91,7 @@ export class FnbProcurementService {
         },
       });
       for (const l of lineCreates) {
-        await tx.fnd_purchase_order_item.create({
+        await tx.fnb_purchase_order_item.create({
           data: {
             purchase_order_id: po.id,
             raw_material_id: l.raw_material_id,
@@ -105,14 +105,14 @@ export class FnbProcurementService {
           },
         });
       }
-      await tx.fnd_purchase_order_history.create({
+      await tx.fnb_purchase_order_history.create({
         data: {
           purchase_order_id: po.id,
           action: 'created',
           payload: { source: 'dashboard' } as Prisma.InputJsonValue,
         },
       });
-      return tx.fnd_purchase_order.findFirst({
+      return tx.fnb_purchase_order.findFirst({
         where: { id: po.id },
         include: { items: { where: { is_deleted: false } } },
       });
@@ -121,7 +121,7 @@ export class FnbProcurementService {
 
   async getPurchaseOrderById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_purchase_order.findFirst({
+    const row = await prisma.fnb_purchase_order.findFirst({
       where: { id, organization_id, is_deleted: false },
       include: { items: { where: { is_deleted: false } }, vendor: true },
     });
@@ -135,7 +135,7 @@ export class FnbProcurementService {
     const body = req.body as Record<string, unknown>;
 
     return prisma.$transaction(async tx => {
-      await tx.fnd_purchase_order.update({
+      await tx.fnb_purchase_order.update({
         where: { id },
         data: {
           vendor_id: body['vendor_id'] !== undefined ? num(body['vendor_id']) : undefined,
@@ -159,7 +159,7 @@ export class FnbProcurementService {
       });
 
       if (Array.isArray(body['lines'])) {
-        await tx.fnd_purchase_order_item.updateMany({
+        await tx.fnb_purchase_order_item.updateMany({
           where: { purchase_order_id: id },
           data: { is_deleted: true, is_active: false },
         });
@@ -170,7 +170,7 @@ export class FnbProcurementService {
           const unit = num(row['unit_price']);
           const lineTotal = row['line_total'] != null ? num(row['line_total']) : qty * unit;
           sum += lineTotal;
-          await tx.fnd_purchase_order_item.create({
+          await tx.fnb_purchase_order_item.create({
             data: {
               purchase_order_id: id,
               raw_material_id: num(row['raw_material_id']),
@@ -185,11 +185,11 @@ export class FnbProcurementService {
           });
         }
         if (body['total_amount'] === undefined) {
-          await tx.fnd_purchase_order.update({ where: { id }, data: { total_amount: sum } });
+          await tx.fnb_purchase_order.update({ where: { id }, data: { total_amount: sum } });
         }
       }
 
-      return tx.fnd_purchase_order.findFirst({
+      return tx.fnb_purchase_order.findFirst({
         where: { id },
         include: { items: { where: { is_deleted: false } } },
       });
@@ -200,18 +200,18 @@ export class FnbProcurementService {
     const po = await this.getPurchaseOrderById(req, id);
     if (po.is_locked) throw new Error('Purchase order is locked');
     return prisma.$transaction(async tx => {
-      await tx.fnd_purchase_order.update({
+      await tx.fnb_purchase_order.update({
         where: { id },
         data: { status: 'approved', is_locked: true },
       });
-      await tx.fnd_purchase_order_history.create({
+      await tx.fnb_purchase_order_history.create({
         data: {
           purchase_order_id: id,
           action: 'approved',
           payload: { at: new Date().toISOString() } as Prisma.InputJsonValue,
         },
       });
-      return tx.fnd_purchase_order.findFirst({
+      return tx.fnb_purchase_order.findFirst({
         where: { id },
         include: { items: { where: { is_deleted: false } } },
       });
@@ -220,7 +220,7 @@ export class FnbProcurementService {
 
   async getPurchaseOrderHistory(req: AuthenticatedRequest, id: number) {
     await this.getPurchaseOrderById(req, id);
-    return prisma.fnd_purchase_order_history.findMany({
+    return prisma.fnb_purchase_order_history.findMany({
       where: { purchase_order_id: id },
       orderBy: { created_at: 'desc' },
     });
@@ -229,7 +229,7 @@ export class FnbProcurementService {
   async listInvoices(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_invoice.findMany({
+    return prisma.fnb_invoice.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       include: { items: { where: { is_deleted: false } } },
       orderBy: { id: 'desc' },
@@ -254,7 +254,7 @@ export class FnbProcurementService {
     if (!total) total = lineTotals.reduce((a, b) => a + b, 0);
 
     return prisma.$transaction(async tx => {
-      const inv = await tx.fnd_invoice.create({
+      const inv = await tx.fnb_invoice.create({
         data: {
           organization_id,
           business_unit_id: body['business_unit_id'] != null ? num(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -273,7 +273,7 @@ export class FnbProcurementService {
         const row = line as Record<string, unknown>;
         const qty = num(row['quantity']);
         const unit = num(row['unit_price']);
-        await tx.fnd_invoice_item.create({
+        await tx.fnb_invoice_item.create({
           data: {
             invoice_id: inv.id,
             description: row['description'] != null ? String(row['description']) : null,
@@ -287,7 +287,7 @@ export class FnbProcurementService {
         });
         i += 1;
       }
-      return tx.fnd_invoice.findFirst({
+      return tx.fnb_invoice.findFirst({
         where: { id: inv.id },
         include: { items: { where: { is_deleted: false } } },
       });
@@ -296,7 +296,7 @@ export class FnbProcurementService {
 
   async getInvoiceById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_invoice.findFirst({
+    const row = await prisma.fnb_invoice.findFirst({
       where: { id, organization_id, is_deleted: false },
       include: { items: { where: { is_deleted: false } }, vendor: true },
     });
@@ -308,7 +308,7 @@ export class FnbProcurementService {
     await this.getInvoiceById(req, id);
     const body = req.body as Record<string, unknown>;
     return prisma.$transaction(async tx => {
-      await tx.fnd_invoice.update({
+      await tx.fnb_invoice.update({
         where: { id },
         data: {
           vendor_id:
@@ -342,7 +342,7 @@ export class FnbProcurementService {
         },
       });
       if (Array.isArray(body['lines'])) {
-        await tx.fnd_invoice_item.updateMany({ where: { invoice_id: id }, data: { is_deleted: true, is_active: false } });
+        await tx.fnb_invoice_item.updateMany({ where: { invoice_id: id }, data: { is_deleted: true, is_active: false } });
         let sum = 0;
         for (const line of body['lines']) {
           const row = line as Record<string, unknown>;
@@ -350,7 +350,7 @@ export class FnbProcurementService {
           const unit = num(row['unit_price']);
           const lt = row['line_total'] != null ? num(row['line_total']) : qty * unit;
           sum += lt;
-          await tx.fnd_invoice_item.create({
+          await tx.fnb_invoice_item.create({
             data: {
               invoice_id: id,
               description: row['description'] != null ? String(row['description']) : null,
@@ -364,10 +364,10 @@ export class FnbProcurementService {
           });
         }
         if (body['total_amount'] === undefined) {
-          await tx.fnd_invoice.update({ where: { id }, data: { total_amount: sum } });
+          await tx.fnb_invoice.update({ where: { id }, data: { total_amount: sum } });
         }
       }
-      return tx.fnd_invoice.findFirst({
+      return tx.fnb_invoice.findFirst({
         where: { id },
         include: { items: { where: { is_deleted: false } } },
       });

@@ -5,7 +5,7 @@ import { organizationId } from '../fnb-scope';
 export class FnbModifiersService {
   async listModifierCategories(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_modifier_category.findMany({
+    return prisma.fnb_modifier_category.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -14,7 +14,7 @@ export class FnbModifiersService {
   async createModifierCategory(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_modifier_category.create({
+    return prisma.fnb_modifier_category.create({
       data: {
         organization_id,
         code: body['code'] != null ? String(body['code']) : null,
@@ -28,7 +28,7 @@ export class FnbModifiersService {
 
   async getModifierCategoryById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_modifier_category.findFirst({
+    const row = await prisma.fnb_modifier_category.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Modifier category was not found');
@@ -38,7 +38,7 @@ export class FnbModifiersService {
   async updateModifierCategory(req: AuthenticatedRequest, id: number) {
     await this.getModifierCategoryById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_modifier_category.update({
+    return prisma.fnb_modifier_category.update({
       where: { id },
       data: {
         code: body['code'] !== undefined ? (body['code'] == null ? null : String(body['code'])) : undefined,

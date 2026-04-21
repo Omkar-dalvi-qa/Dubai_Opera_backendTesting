@@ -1,4 +1,4 @@
-import type { LoginResponse } from '@/modules/auth/auth.types';
+import type { LoginResponse } from '@/modules/v1/auth/auth.types';
 
 export type EmaarPassLang = 'en' | 'ar' | 'fr' | 'de' | 'ru' | 'tr' | 'zh-hans';
 
