@@ -754,7 +754,7 @@ export class ExternalController {
         phone: (req.body as any)?.phone,
         payment_mode_id: req.body?.payment_mode_id,
         user_id: distributorId,
-        encrypted_card: (req.body as any)?.encrypted_card,
+        encrypted_card: (req.body as any)?.encrypted_upg ?? (req.body as any)?.encrypted_card,
       });
       res.success(data, 'Payment initiated');
     } catch (error) {
