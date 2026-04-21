@@ -4,6 +4,7 @@ import {
   CreateVoucherPromotionPayload,
   UpdateVoucherPromotionPayload,
   GetAllVoucherPromotionsParams,
+  ValidatePriceCardApplicabilityPayload,
 } from './voucher-promotion.types';
 import {
   combineDateAndTime,
@@ -91,6 +92,7 @@ export class VoucherPromotionService {
           name: true,
           voucher_type: true,
           voucher_status: true,
+          is_price_card_based: true,
           created_at: true,
         }
       : {
@@ -103,6 +105,7 @@ export class VoucherPromotionService {
           business_unit_id: true,
           valid_from: true,
           valid_until: true,
+          is_price_card_based: true,
           created_at: true,
           updated_at: true,
         };
@@ -264,6 +267,14 @@ export class VoucherPromotionService {
                 name: true,
               },
             },
+            price_card: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                business_unit_id: true,
+              },
+            },
           },
         },
         voucherSponsors: true,
@@ -350,6 +361,13 @@ export class VoucherPromotionService {
       product_id: number | null;
       ticket_type_id: number | null;
       ticket_class_id: number | null;
+      price_card_id: number | null;
+      price_card?: {
+        id: number;
+        name: string;
+        description: string | null;
+        business_unit_id: number;
+      } | null;
     }>,
   ) {
     return applicabilities.map(app => ({
@@ -358,6 +376,8 @@ export class VoucherPromotionService {
       product_id: app.product_id,
       ticket_type_id: app.ticket_type_id,
       ticket_class_id: app.ticket_class_id,
+      price_card_id: app.price_card_id ?? null,
+      price_card: app.price_card ?? null,
     }));
   }
 
@@ -413,6 +433,153 @@ export class VoucherPromotionService {
     }
   }
 
+  private async validatePriceCardForOrganization(
+    price_card_id: number,
+    organizationId: number,
+  ) {
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: price_card_id,
+        is_deleted: false,
+        business_unit: {
+          organization_id: organizationId,
+          is_deleted: false,
+        },
+      },
+      select: { id: true },
+    });
+    if (!priceCard) {
+      throw new Error('Price card was not found');
+    }
+  }
+
+  /**
+   * When `is_price_card_based` is true, every rule must have a `price_card_id`.
+   * When false, optional `price_card_id` values are still validated if present.
+   */
+  private async validateApplicabilityPriceCards(
+    isPriceCardBased: boolean,
+    rules: Array<{ price_card_id: number | null }>,
+    organizationId: number,
+  ) {
+    if (isPriceCardBased) {
+      if (!rules.length) {
+        throw new Error(
+          'At least one applicability rule is required when is_price_card_based is true',
+        );
+      }
+      for (let i = 0; i < rules.length; i++) {
+        const id = rules[i]?.price_card_id;
+        if (id == null) {
+          throw new Error(
+            `Each applicability rule requires price_card_id when is_price_card_based is true (missing at index ${i})`,
+          );
+        }
+        await this.validatePriceCardForOrganization(id, organizationId);
+      }
+      return;
+    }
+    for (const r of rules) {
+      if (r.price_card_id != null) {
+        await this.validatePriceCardForOrganization(r.price_card_id, organizationId);
+      }
+    }
+  }
+
+  /**
+   * Ensures a price card belongs to the org and covers the requested ticket classes (and types
+   * when `price_on_class` is false). When `price_on_class` is true, no ticket types may be sent.
+   */
+  async validatePriceCardApplicability(
+    organizationId: number,
+    input: ValidatePriceCardApplicabilityPayload,
+  ): Promise<void> {
+    const price_card_id = Number(input.price_card_id);
+    const ticket_class_ids = (input.ticket_class_ids || []).map(Number).filter(n => n > 0);
+    const ticket_type_ids = (input.ticket_type_ids || []).map(Number).filter(n => n > 0);
+
+    if (!ticket_class_ids.length) {
+      throw new Error('At least one ticket class is required');
+    }
+
+    await this.validatePriceCardForOrganization(price_card_id, organizationId);
+
+    const priceCard = await prisma.price_card.findFirst({
+      where: {
+        id: price_card_id,
+        is_deleted: false,
+        business_unit: {
+          organization_id: organizationId,
+          is_deleted: false,
+        },
+      },
+      select: {
+        id: true,
+        price_on_class: true,
+        priceCardClasses: {
+          select: {
+            ticket_class_id: true,
+            priceCardTicketTypes: {
+              select: { ticket_type_id: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!priceCard) {
+      throw new Error('Price card was not found');
+    }
+
+    const classIdToAllowedTypes = new Map<number, Set<number | null>>();
+    for (const pcc of priceCard.priceCardClasses) {
+      const typeSet = new Set<number | null>();
+      for (const pct of pcc.priceCardTicketTypes) {
+        typeSet.add(pct.ticket_type_id);
+      }
+      classIdToAllowedTypes.set(pcc.ticket_class_id, typeSet);
+    }
+
+    for (const cid of ticket_class_ids) {
+      if (!classIdToAllowedTypes.has(cid)) {
+        throw new Error(
+          `Ticket class ${cid} is not configured on this price card. Choose classes that exist on the card.`,
+        );
+      }
+    }
+
+    const uniqueTypeIds = [...new Set(ticket_type_ids)];
+
+    if (priceCard.price_on_class) {
+      if (uniqueTypeIds.length > 0) {
+        throw new Error(
+          'This price card prices by ticket class only; remove ticket type selections for applicability.',
+        );
+      }
+      return;
+    }
+
+    if (uniqueTypeIds.length === 0) {
+      return;
+    }
+
+    for (const classId of ticket_class_ids) {
+      const allowed = classIdToAllowedTypes.get(classId);
+      if (!allowed) {
+        continue;
+      }
+      for (const typeId of uniqueTypeIds) {
+        const explicit = allowed.has(typeId);
+        const wildcard = allowed.has(null);
+        if (!explicit && !wildcard) {
+          throw new Error(
+            `Ticket type ${typeId} is not priced for ticket class ${classId} on this price card.`,
+          );
+        }
+      }
+    }
+  }
+
   async createVoucherPromotion(organizationId: number, payload: CreateVoucherPromotionPayload) {
     const {
       code,
@@ -440,6 +607,7 @@ export class VoucherPromotionService {
       value,
       discount_amount,
       percent,
+      is_price_card_based,
     } = payload;
 
     const rawVt = resolvePayloadVoucherType(payload);
@@ -460,12 +628,14 @@ export class VoucherPromotionService {
       throw new Error('A voucher with this code already exists');
     }
 
+    const flagPriceCardBased = is_price_card_based ?? false;
     const normalizedBxgy =
       voucher_type === 'BXGY' ? normalizeBogoType(bxgy_type as string | null) : null;
     const needsAmountDiscount =
-      voucher_type === 'AMOUNT' ||
-      voucher_type === 'BANK_OFFER' ||
-      (voucher_type === 'BXGY' && normalizedBxgy === 'AMOUNT');
+      !flagPriceCardBased &&
+      (voucher_type === 'AMOUNT' ||
+        voucher_type === 'BANK_OFFER' ||
+        (voucher_type === 'BXGY' && normalizedBxgy === 'AMOUNT'));
 
     let value_type: VoucherValueType | null = needsAmountDiscount
       ? normalizeVoucherValueType('AMOUNT', payload.value_type as string | null | undefined)
@@ -500,8 +670,11 @@ export class VoucherPromotionService {
     }
 
     if (voucher_type === 'BXGY') {
-      if (!buy_quantity || !get_quantity) {
-        throw new Error('buy_quantity and get_quantity are required for BXGY vouchers');
+      if (!buy_quantity) {
+        throw new Error('buy_quantity is required for BXGY vouchers');
+      }
+      if (normalizedBxgy === 'QUANTITY' && !get_quantity) {
+        throw new Error('get_quantity is required for quantity-based BXGY vouchers');
       }
     }
 
@@ -511,6 +684,11 @@ export class VoucherPromotionService {
     const time_end = wallClockToDateTime(end_time ?? null);
 
     const mappedApplicability = mapApplicabilityRules(applicability || [], organizationId);
+    await this.validateApplicabilityPriceCards(
+      flagPriceCardBased,
+      mappedApplicability,
+      organizationId,
+    );
     const usageScalars = mapUsageLimitsToVoucherScalars(usage_limits);
 
     const voucher = await prisma.$transaction(async tx => {
@@ -522,6 +700,7 @@ export class VoucherPromotionService {
           description: description || null,
           voucher_type,
           voucher_status: voucher_status || 'DRAFT',
+          is_price_card_based: flagPriceCardBased,
           valid_from,
           valid_until,
           time_start,
@@ -561,6 +740,7 @@ export class VoucherPromotionService {
                       product_id: null,
                       ticket_type_id: null,
                       ticket_class_id: null,
+                      price_card_id: null,
                     },
                   ],
           },
@@ -667,6 +847,23 @@ export class VoucherPromotionService {
       }
     }
 
+    const nextIsPriceCardBased =
+      payload.is_price_card_based !== undefined
+        ? Boolean(payload.is_price_card_based)
+        : existingVoucher.is_price_card_based;
+
+    if (nextIsPriceCardBased && payload.applicability === undefined) {
+      const scopes = await prisma.voucher_applicability_scope.findMany({
+        where: { voucher_id: id },
+        select: { price_card_id: true },
+      });
+      if (!scopes.length || scopes.some(s => s.price_card_id == null)) {
+        throw new Error(
+          'Each applicability scope must have price_card_id when is_price_card_based is true. Update applicability or assign price cards to all existing scopes.',
+        );
+      }
+    }
+
     await prisma.$transaction(async tx => {
       const updateData: Prisma.voucherUpdateInput = {};
 
@@ -693,6 +890,10 @@ export class VoucherPromotionService {
           updateData.get_quantity = null;
           updateData.bxgy_type = null;
         }
+      }
+
+      if (payload.is_price_card_based !== undefined) {
+        updateData.is_price_card_based = payload.is_price_card_based;
       }
 
       if (payload.start_date !== undefined || payload.start_time !== undefined) {
@@ -743,10 +944,12 @@ export class VoucherPromotionService {
             : normalizeBogoType(existingVoucher.bxgy_type as string | null)
           : null;
 
-      const amountLike =
+      const usesManualAmountFields =
         nextType === 'AMOUNT' ||
         nextType === 'BANK_OFFER' ||
         (nextType === 'BXGY' && effectiveBxgy === 'AMOUNT');
+
+      const amountLike = !nextIsPriceCardBased && usesManualAmountFields;
 
       const touchesAmountValueFields =
         payload.value_type !== undefined ||
@@ -762,8 +965,18 @@ export class VoucherPromotionService {
         payload.buy_quantity !== undefined ||
         payload.get_quantity !== undefined ||
         payload.bxgy_type !== undefined ||
-        payload.voucher_type !== undefined
+        payload.voucher_type !== undefined ||
+        payload.is_price_card_based !== undefined
       ) {
+        if (
+          payload.is_price_card_based !== undefined &&
+          nextIsPriceCardBased &&
+          usesManualAmountFields
+        ) {
+          updateData.value_type = null;
+          updateData.value = null;
+          updateData.max_discount_amount = null;
+        }
         if (touchesAmountValueFields) {
           let value_type: VoucherValueType | null =
             existingVoucher.value_type as VoucherValueType | null;
@@ -839,8 +1052,9 @@ export class VoucherPromotionService {
       });
 
       if (payload.applicability !== undefined) {
-        await tx.voucher_applicability_scope.deleteMany({ where: { voucher_id: id } });
         const rules = mapApplicabilityRules(payload.applicability || [], organizationId);
+        await this.validateApplicabilityPriceCards(nextIsPriceCardBased, rules, organizationId);
+        await tx.voucher_applicability_scope.deleteMany({ where: { voucher_id: id } });
         if (rules.length > 0) {
           await tx.voucher_applicability_scope.createMany({
             data: rules.map(rule => ({
@@ -851,9 +1065,15 @@ export class VoucherPromotionService {
               product_id: rule.product_id,
               ticket_type_id: rule.ticket_type_id,
               ticket_class_id: rule.ticket_class_id,
+              price_card_id: rule.price_card_id,
             })),
           });
         } else {
+          if (nextIsPriceCardBased) {
+            throw new Error(
+              'At least one applicability rule with price_card_id is required when is_price_card_based is true',
+            );
+          }
           await tx.voucher_applicability_scope.create({
             data: {
               voucher_id: id,
@@ -863,6 +1083,7 @@ export class VoucherPromotionService {
               product_id: null,
               ticket_type_id: null,
               ticket_class_id: null,
+              price_card_id: null,
             },
           });
         }

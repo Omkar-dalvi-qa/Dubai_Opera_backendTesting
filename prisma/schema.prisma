@@ -1489,7 +1489,8 @@ model price_card {
   privateSessionConfigs         private_session_config[]
   eventConfigs                  event_config[]
 
-  detEventPriceTypes det_event_price_type[]
+  detEventPriceTypes         det_event_price_type[]
+  voucherApplicabilityScopes voucher_applicability_scope[]
 }
 
 model price_card_class {
@@ -3712,6 +3713,8 @@ model voucher {
   voucher_status   VoucherStatus @default(DRAFT)
   business_unit_id Int?
 
+  is_price_card_based Boolean     @default(false)
+
   value_type VoucherValueType?
   value      Decimal?          @db.Decimal(10, 2)
 
@@ -3757,21 +3760,23 @@ model voucher {
 model voucher_applicability_scope {
   id                Int            @id @default(autoincrement())
   voucher_id        Int
+  voucher           voucher        @relation(fields: [voucher_id], references: [id])
   organization_id   Int
+  organization      organization   @relation(fields: [organization_id], references: [id])
   business_unit_id  Int?
+  business_unit     business_unit? @relation(fields: [business_unit_id], references: [id])
   sale_channel_id   Int?
+  sale_channel_type sale_channel?  @relation(fields: [sale_channel_id], references: [id])
   product_id        Int?
+  product           product?       @relation(fields: [product_id], references: [id])
   ticket_type_id    Int?
+  ticket_type       ticket_type?   @relation(fields: [ticket_type_id], references: [id])
   ticket_class_id   Int?
+  ticket_class      ticket_class?  @relation(fields: [ticket_class_id], references: [id])
+  price_card_id     Int?
+  price_card        price_card?    @relation(fields: [price_card_id], references: [id])
   created_at        DateTime       @default(now())
   updated_at        DateTime       @updatedAt
-  voucher           voucher        @relation(fields: [voucher_id], references: [id])
-  organization      organization   @relation(fields: [organization_id], references: [id])
-  business_unit     business_unit? @relation(fields: [business_unit_id], references: [id])
-  product           product?       @relation(fields: [product_id], references: [id])
-  sale_channel_type sale_channel?  @relation(fields: [sale_channel_id], references: [id])
-  ticket_type       ticket_type?   @relation(fields: [ticket_type_id], references: [id])
-  ticket_class      ticket_class?  @relation(fields: [ticket_class_id], references: [id])
 }
 
 model voucher_bank_offer {

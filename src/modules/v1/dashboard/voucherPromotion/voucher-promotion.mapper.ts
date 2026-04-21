@@ -64,6 +64,7 @@ export type ApplicabilityRuleInput = {
   product_id?: number | null;
   ticket_type_id?: number | null;
   ticket_class_id?: number | null;
+  price_card_id?: number | null;
   sale_channel_id?: number | null;
   sale_channel_type_id?: number | null;
 };
@@ -79,6 +80,7 @@ export function mapApplicabilityRules(
     product_id: toIntOrNull(r.product_id),
     ticket_type_id: toIntOrNull(r.ticket_type_id),
     ticket_class_id: toIntOrNull(r.ticket_class_id),
+    price_card_id: toIntOrNull(r.price_card_id),
   }));
 }
 
