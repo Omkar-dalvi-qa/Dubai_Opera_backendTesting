@@ -1,8 +1,8 @@
 import pino from 'pino';
 import fs from 'fs';
 import path from 'path';
-import { PostHog } from 'posthog-node';
 import { config } from './env';
+import { emitPosthogLog } from '@/services/posthog-logs.service';
 
 const MONTH_NAMES = [
   'jan',
@@ -79,89 +79,6 @@ const sharedLoggerOptions: pino.LoggerOptions = {
   },
 };
 
-type PosthogConfig = {
-  host: string;
-  token: string;
-  projectId: string;
-};
-
-let posthogClient: PostHog | null = null;
-let posthogProjectId = '';
-let posthogInitDone = false;
-let posthogInitPromise: Promise<void> | null = null;
-
-function getStringSetting(
-  settings: Record<string, unknown>,
-  key: string,
-): string {
-  const value = settings[key];
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-async function loadPosthogConfigFromDb(): Promise<PosthogConfig | null> {
-  try {
-    // Dynamic import avoids a top-level circular dependency between logger and prisma modules.
-    const { prisma } = await import('./prisma');
-    const integration = await prisma.integration.findFirst({
-      where: {
-        title: 'PostHog',
-        is_active: true,
-        is_deleted: false,
-      },
-      orderBy: {
-        updated_at: 'desc',
-      },
-    });
-
-    if (!integration || !integration.settings || typeof integration.settings !== 'object') {
-      return null;
-    }
-
-    const settings = integration.settings as Record<string, unknown>;
-    const host = getStringSetting(settings, 'API_HOST_URL');
-    const token = getStringSetting(settings, 'API_TOKEN');
-    const projectId = getStringSetting(settings, 'PROJECT_ID');
-
-    if (!host || !token || !projectId) {
-      return null;
-    }
-
-    return { host, token, projectId };
-  } catch {
-    return null;
-  }
-}
-
-async function ensurePosthogClientInitialized(): Promise<void> {
-  if (posthogInitDone) return;
-  if (posthogInitPromise) return posthogInitPromise;
-
-  posthogInitPromise = (async () => {
-    const dbConfig = await loadPosthogConfigFromDb();
-    if (!dbConfig) {
-      posthogInitDone = true;
-      return;
-    }
-
-    posthogProjectId = dbConfig.projectId;
-    posthogClient = new PostHog(dbConfig.token, {
-      host: dbConfig.host,
-      flushAt: 1,
-      flushInterval: 0,
-    });
-    posthogInitDone = true;
-  })();
-
-  await posthogInitPromise;
-}
-
-function levelToSeverity(level: pino.Level): 'info' | 'warning' | 'error' | 'debug' {
-  if (level === 'warn') return 'warning';
-  if (level === 'error' || level === 'fatal') return 'error';
-  if (level === 'debug' || level === 'trace') return 'debug';
-  return 'info';
-}
-
 function normalizeLogPayload(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   return input as Record<string, unknown>;
@@ -172,33 +89,19 @@ function emitLogToPosthog(
   payload: Record<string, unknown>,
   message?: string,
 ): void {
-  void ensurePosthogClientInitialized()
-    .then(() => {
-      if (!posthogClient) return;
-
-      const safePayload = maskSensitiveData(payload);
-
-      try {
-        posthogClient.capture({
-          distinctId: `backend-project-${posthogProjectId}`,
-          event: 'backend_log',
-          properties: {
-            level,
-            severity: levelToSeverity(level),
-            message: message || '',
-            project_id: posthogProjectId,
-            environment: config.NODE_ENV,
-            source: 'pino',
-            ...safePayload,
-          },
-        });
-      } catch {
-        // Intentionally swallow PostHog errors to avoid logging side effects on API flow.
-      }
-    })
-    .catch(() => {
-      // Intentionally swallow initialization errors to avoid logging side effects on API flow.
-    });
+  const safePayload = maskSensitiveData(payload);
+  const normalizedLevel: 'info' | 'warn' | 'error' | 'debug' =
+    level === 'warn'
+      ? 'warn'
+      : level === 'error' || level === 'fatal'
+        ? 'error'
+        : level === 'debug' || level === 'trace'
+          ? 'debug'
+          : 'info';
+  void emitPosthogLog(normalizedLevel, {
+    environment: config.NODE_ENV,
+    ...safePayload,
+  }, message);
 }
 
 function withPosthogForwarding(base: pino.Logger): pino.Logger {

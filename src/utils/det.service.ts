@@ -188,8 +188,8 @@ export class DetService {
     return this.request<DetJson>('GET', `/performances/${performanceCode}/availabilities`, { organizationId });
   }
 
-  async createBasket(payload: DetJson, organizationId?: number): Promise<DetJson> {
-    return this.request<DetJson>('POST', '/baskets', { body: payload, organizationId });
+  async createBasket(payload: DetJson): Promise<DetJson> {
+    return this.request<DetJson>('POST', '/baskets', { body: payload });
   }
 
   async addBasketItem(
@@ -200,8 +200,8 @@ export class DetService {
     return this.request<DetJson>('POST', `/baskets/${basketId}/offers`, { body: payload, organizationId });
   }
 
-  async createCustomer(payload: DetJson, organizationId?: number): Promise<DetJson> {
-    return this.request<DetJson>('POST', '/customers', { body: payload, organizationId });
+  async createCustomer(payload: DetJson): Promise<DetJson> {
+    return this.request<DetJson>('POST', '/customers', { body: payload });
   }
 
   async viewBasket(basketId: string | number, organizationId?: number): Promise<DetJson> {
@@ -215,9 +215,8 @@ export class DetService {
   async purchaseBasket(
     basketId: string | number,
     payload: DetJson,
-    organizationId?: number,
   ): Promise<DetJson> {
-    return this.request<DetJson>('POST', `/baskets/${basketId}/purchase`, { body: payload, organizationId });
+    return this.request<DetJson>('POST', `/baskets/${basketId}/purchase`, { body: payload });
   }
 
   async viewOrder(orderId: string | number, organizationId?: number): Promise<DetJson> {
@@ -260,14 +259,6 @@ export class DetService {
     }
 
 
-    console.log('credentials', credentials);
-    console.log('resolvedApiKey', resolvedApiKey);
-    console.log('path', path);
-    console.log('options', options);
-    console.log('organizationId', organizationId);
-    console.log('url', url.toString());
-    console.log('headers', headers);
-
     const requestInit: RequestInit = {
       method,
       headers,
@@ -275,6 +266,21 @@ export class DetService {
     if (body) {
       requestInit.body = JSON.stringify(body);
     }
+
+    logger.info(
+      {
+        integration: 'DET',
+        detRequest: {
+          method,
+          path,
+          url: url.toString(),
+          organizationId: organizationId ?? null,
+          headers,
+          body: body ?? null,
+        },
+      },
+      'DET API request',
+    );
 
     const response = await fetch(url.toString(), requestInit);
 
@@ -284,15 +290,37 @@ export class DetService {
     if (!response.ok) {
       logger.error(
         {
+          integration: 'DET',
           method,
           path,
+          url: url.toString(),
+          organizationId: organizationId ?? null,
           status: response.status,
+          detRequest: {
+            headers,
+            body: body ?? null,
+          },
           detResponse: parsedBody as unknown as Record<string, unknown>,
         },
         'DET API request failed',
       );
       throw new Error(`DET API request failed: ${method} ${path} (${response.status})`);
     }
+
+    logger.info(
+      {
+        integration: 'DET',
+        detResponse: {
+          method,
+          path,
+          url: url.toString(),
+          organizationId: organizationId ?? null,
+          status: response.status,
+          body: parsedBody as unknown as Record<string, unknown>,
+        },
+      },
+      'DET API response',
+    );
 
     return parsedBody;
   }

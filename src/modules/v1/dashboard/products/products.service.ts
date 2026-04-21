@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/config/prisma';
 import { config } from '@/config/env';
+import { VoucherPromotionService } from '../voucherPromotion/voucher-promotion.service';
 import {
   formatTimeToString,
   isBusinessUnitUser,
@@ -24,6 +25,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { detService } from '@/utils/det.service';
+import { CreateVoucherPromotionPayload } from '../voucherPromotion/voucher-promotion.types';
 
 export class ProductService {
   private normalizeEventConfigDate(input: Date | string): Date {
@@ -4302,6 +4304,59 @@ export class ProductService {
                   is_deleted: false,
                 },
               });
+
+              if (tag !== 'Regular') {
+                const tagCodePart = tag
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]+/g, '_')
+                  .replace(/^_+|_+$/g, '')
+                  .slice(0, 30);
+                const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
+                const existingVoucher = await detTx.voucher.findFirst({
+                  where: { code: voucherCode },
+                  select: { id: true },
+                });
+                if (!existingVoucher) {
+                  const nowIso = new Date().toISOString();
+                  const voucherPayload: CreateVoucherPromotionPayload = {
+                    name: `${performanceCode} - ${tag}`,
+                    description: `DET auto voucher for ${tag}`,
+                    business_unit_id: product.business_unit_id,
+                    is_price_card_based: true,
+                    voucher_status: 'ACTIVE',
+                    voucher_type: 'AMOUNT',
+                    value_type: 'PERCENTAGE',
+                    value: 0,
+                    code: voucherCode,
+                    start_date: nowIso,
+                    end_date: nowIso,
+                    usage_limits: {
+                      max_redemptions: null,
+                      max_redemptions_per_day: null,
+                      max_redemptions_per_week: null,
+                      max_redemptions_per_month: null,
+                      max_redemptions_per_year: null,
+                      max_redemptions_per_user: null,
+                      min_tickets_per_redemption: null,
+                    },
+                    applicability: [
+                      {
+                        business_unit_id: product.business_unit_id,
+                        product_id: product.id,
+                        ticket_type_id: adultTicketType.id,
+                        ticket_class_id: null,
+                        sale_channel_id: null,
+                        price_card_id: priceCard.id,
+                      },
+                    ],
+                  };
+            
+                  // await new VoucherPromotionService().createVoucherPromotion(
+                  //   organization_id,
+                  //   voucherPayload,
+                  // );
+                }
+              }
             }
 
             for (const classRow of uniqueClassRows.values()) {
