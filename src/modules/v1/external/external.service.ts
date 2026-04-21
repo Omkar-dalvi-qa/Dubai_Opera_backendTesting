@@ -1351,6 +1351,33 @@ export class ExternalService {
     return await bookingService.getAddons(reservationId);
   }
 
+  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+        expires_at: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+
+    if (!reservation) {
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
+    }
+
+    return await bookingService.getReservationDetailsForExternal(reservationId);
+  }
+
   /**
    * Get addons for a product for external distributors.
    * Returns addons grouped by schedules, similar to getAddons but based on product_id.

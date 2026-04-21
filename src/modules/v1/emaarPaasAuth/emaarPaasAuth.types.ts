@@ -48,7 +48,10 @@ export interface EmaarPassTokenEndpointResponse {
   expires_in?: number;
 }
 
-export interface EmaarPassExchangeAndLoginResponse extends LoginResponse {
+export interface EmaarPassExchangeAndLoginResponse {
+  token: LoginResponse['token'];
+  user: LoginResponse['user'];
+  mode: LoginResponse['mode'];
   emaar: {
     access_token: string;
     refresh_token?: string;

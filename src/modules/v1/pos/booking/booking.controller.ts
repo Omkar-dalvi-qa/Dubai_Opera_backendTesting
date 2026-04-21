@@ -236,7 +236,10 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { reservation_id } = req.params;
-      const reservation = await bookingService.getReservationById(Number(reservation_id));
+      const reservation = await bookingService.getReservationById(
+        Number(reservation_id),
+        req.user,
+      );
       res.success(reservation, 'Reservation found successfully');
     } catch (error) {
       console.log('getReservationById error:', error);
@@ -251,10 +254,6 @@ export class BookingController {
       const rid = Number(reservation_id);
       if (!Number.isFinite(rid) || rid <= 0) {
         res.fail('reservation_id must be a valid number', 400);
-        return;
-      }
-      if (!req.body?.payment_mode_id) {
-        res.fail('payment_mode_id is required', 400);
         return;
       }
       if (!req.user?.id) {
@@ -272,6 +271,36 @@ export class BookingController {
       res.success(data, 'Payment initiated');
     } catch (error) {
       console.log('upgPaymentByReservationId error:', error);
+      next(error);
+    }
+  }
+
+  async payLater(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const rid = Number(reservation_id);
+      if (!Number.isFinite(rid) || rid <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      if (!req.body?.payment_mode_id) {
+        res.fail('payment_mode_id is required', 400);
+        return;
+      }
+      if (!req.user?.id) {
+        res.fail('user_id is required', 400);
+        return;
+      }
+      const data = await paymentService.payLaterForReservation(req, rid, {
+        customer_name: (req.body as any)?.customer_name,
+        email: (req.body as any)?.email,
+        phone: (req.body as any)?.phone,
+        payment_mode_id: req.body?.payment_mode_id,
+        user_id: req.user.id,
+      });
+      res.success(data, 'Pay later link sent');
+    } catch (error) {
+      console.log('payLaterByReservationId error:', error);
       next(error);
     }
   }

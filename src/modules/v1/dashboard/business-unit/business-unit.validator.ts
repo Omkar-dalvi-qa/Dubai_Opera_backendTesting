@@ -151,6 +151,15 @@ export const createBusinessUnitBodySchema = Joi.object({
   has_event: Joi.boolean().default(false).messages({
     'boolean.base': 'Has Event must be a boolean',
   }),
+  is_paylater_allowed: Joi.boolean().default(false).messages({
+    'boolean.base': 'Is Paylater Allowed must be a boolean',
+  }),
+  paymentlink_expire_in_hours: Joi.number().integer().min(1).max(720).default(24).messages({
+    'number.base': 'Payment link expire in hours must be a number',
+    'number.integer': 'Payment link expire in hours must be an integer',
+    'number.min': 'Payment link expire in hours must be at least 1',
+    'number.max': 'Payment link expire in hours must not exceed 720',
+  }),
   interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
     'number.base': 'interval must be a number',
     'number.integer': 'interval must be an integer (minutes)',
@@ -294,6 +303,15 @@ export const updateBusinessUnitBodySchema = Joi.object({
   }),
   has_event: Joi.boolean().optional().messages({
     'boolean.base': 'Has Event must be a boolean',
+  }),
+  is_paylater_allowed: Joi.boolean().optional().messages({
+    'boolean.base': 'Is Paylater Allowed must be a boolean',
+  }),
+  paymentlink_expire_in_hours: Joi.number().integer().min(1).max(720).optional().messages({
+    'number.base': 'Payment link expire in hours must be a number',
+    'number.integer': 'Payment link expire in hours must be an integer',
+    'number.min': 'Payment link expire in hours must be at least 1',
+    'number.max': 'Payment link expire in hours must not exceed 720',
   }),
   interval: Joi.number().integer().min(1).max(1440).optional().messages({
     'number.base': 'interval must be a number',

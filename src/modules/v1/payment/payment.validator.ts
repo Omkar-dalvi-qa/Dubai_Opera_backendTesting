@@ -36,3 +36,7 @@ export const getPaymentStatusBodySchema = Joi.object({
   jwt_token: Joi.string().trim().min(1).max(4000).optional(),
 }).options({ abortEarly: false, stripUnknown: true });
 
+export const validatePayLaterParamsSchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required(),
+}).options({ abortEarly: false, stripUnknown: true });
+

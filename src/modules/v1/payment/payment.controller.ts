@@ -60,4 +60,32 @@ export class PaymentController {
       next(err);
     }
   }
+
+  async validatePayLaterLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reservationId = Number(req.params['reservation_id']);
+      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      const data = await this.service.validatePayLaterLink(reservationId);
+      res.success(data, 'Pay later link is valid');
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async redirectPayLaterLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reservationId = Number(req.params['reservation_id']);
+      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+        res.fail('reservation_id must be a valid number', 400);
+        return;
+      }
+      const url = await this.service.getPayLaterRedirectUrl(reservationId);
+      res.redirect(302, url);
+    } catch (err) {
+      next(err);
+    }
+  }
 }
