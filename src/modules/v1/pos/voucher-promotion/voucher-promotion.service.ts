@@ -2529,6 +2529,7 @@ export class VoucherPromotionService {
           voucher_id: voucher.id,
           voucher_code: voucher.code,
           voucher_name: voucher.name,
+          is_price_card_based: Boolean(voucher.is_price_card_based),
         },
         reservation_info: {
           reservation_id: reservation.id,

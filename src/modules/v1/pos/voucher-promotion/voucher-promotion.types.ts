@@ -68,7 +68,7 @@ export interface ApplyVoucherResponse {
   discount_details: {
     discount_amount: number;
     value_type: string;
-    discount_basis: string; // 'FIXED_AMOUNT' | 'PERCENTAGE' | 'COMPLEMENTARY' | 'BXGY'
+    discount_basis: string; // 'FIXED_AMOUNT' | 'PERCENTAGE' | 'BXGY' | 'PRICE_CARD' | ...
     original_amount: number;
     discounted_amount: number;
     percentage?: number;
@@ -80,6 +80,8 @@ export interface ApplyVoucherResponse {
     voucher_id: number;
     voucher_code: string;
     voucher_name: string;
+    /** When true, discount is applied via price card line repricing; headline discount amount may be zero. */
+    is_price_card_based: boolean;
   };
   reservation_info: {
     reservation_id: number;
