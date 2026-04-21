@@ -106,6 +106,9 @@ export const createOrganizationBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'Active status must be true or false',
   }),
+  has_fnb: Joi.boolean().optional().messages({
+    'boolean.base': 'Food and beverage flag must be true or false',
+  }),
 }).options({ abortEarly: false });
 
 export const updateOrganizationBodySchema = Joi.object({
@@ -141,6 +144,9 @@ export const updateOrganizationBodySchema = Joi.object({
   }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
+  }),
+  has_fnb: Joi.boolean().optional().messages({
+    'boolean.base': 'Food and beverage flag must be true or false',
   }),
 })
   .min(1)

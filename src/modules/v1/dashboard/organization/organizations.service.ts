@@ -254,6 +254,12 @@ export class OrganizationsService {
           type: 'switch',
           required: true,
         },
+        {
+          key: 'has_fnb',
+          label: 'Food & beverage (FNB)',
+          type: 'switch',
+          required: false,
+        },
       ],
       values: organization,
     };
@@ -277,6 +283,7 @@ export class OrganizationsService {
       has_calender_scheduler = false,
       has_location = false,
       has_sublocation = false,
+      has_fnb = false,
     } = payload;
 
     let movie = has_movie_scheduler ?? false;
@@ -312,6 +319,7 @@ export class OrganizationsService {
         has_calender_scheduler: calendar,
         has_location: has_location ?? false,
         has_sublocation: has_sublocation ?? false,
+        has_fnb: has_fnb ?? false,
         is_active: is_active,
         is_deleted: false,
       },
@@ -407,6 +415,9 @@ export class OrganizationsService {
     }
     if (payload.has_calender_scheduler !== undefined) {
       updateData.has_calender_scheduler = payload.has_calender_scheduler;
+    }
+    if (payload.has_fnb !== undefined) {
+      updateData.has_fnb = payload.has_fnb;
     }
 
     if (updateData.has_calender_scheduler === true) {

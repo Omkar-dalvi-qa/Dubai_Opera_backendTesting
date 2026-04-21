@@ -449,6 +449,8 @@ model organization {
   has_sublocation        Boolean @default(false)
   has_movie_scheduler    Boolean @default(false)
   has_calender_scheduler Boolean @default(false)
+  /// When true, dashboard users may access `/dashboard/fnb/*` (Food & Beverage module).
+  has_fnb                Boolean @default(false)
 
   is_active                 Boolean                       @default(true)
   is_deleted                Boolean                       @default(false)

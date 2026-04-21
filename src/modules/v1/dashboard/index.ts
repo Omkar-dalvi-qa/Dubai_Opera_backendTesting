@@ -55,6 +55,7 @@ import pricingRulesMastersRoute from '@/modules/v1/dashboard/pricing-rules-maste
 import pricingRuleTemplateRoute from '@/modules/v1/dashboard/pricing-rule-template/pricing-rule-template.route';
 import appRoute from '@/modules/v1/dashboard/app/app.route';
 import courseRoutes from '@/modules/v1/dashboard/course/index';
+import fnbRoutes from '@/modules/v1/dashboard/fnb/index';
 import salesSummaryRoute from './sales-summary/sales-summary.route';
 import transactionReportRoute from './transaction-report/transaction-report.route';
 import transactionReportOperaRoute from './transaction-report-opera/transaction-report-opera.route';
@@ -121,6 +122,7 @@ router.use('/image-sets', imageSetsRoute);
 router.use('/pricing-rule-templates', pricingRuleTemplateRoute);
 router.use('/terminal-apps', appRoute);
 router.use('/course', courseRoutes);
+router.use('/fnb', fnbRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 router.use('/transaction-report-opera', transactionReportOperaRoute);

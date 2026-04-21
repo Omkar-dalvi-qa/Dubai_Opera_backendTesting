@@ -37,6 +37,8 @@ export interface OrganizationPayload {
   has_calender_scheduler?: boolean;
   has_location?: boolean;
   has_sublocation?: boolean;
+  /** When true, dashboard users may call `/fnb/*` for this organization. */
+  has_fnb?: boolean;
 }
 
 export type UpdateOrganizationPayload = Partial<OrganizationPayload>;
