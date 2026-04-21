@@ -2472,10 +2472,42 @@ export class BookingService {
         where: { id: final_reservation_id },
         select: { partner_id: true },
       });
+      const reservationSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { terminal_id: true },
+      });
+      let payLaterBusinessUnitId: number | null = null;
+      if (reservationSnap?.terminal_id) {
+        const terminalSnap = await tx.terminal.findFirst({
+          where: { id: reservationSnap.terminal_id, is_deleted: false },
+          select: { business_unit_id: true },
+        });
+        payLaterBusinessUnitId = terminalSnap?.business_unit_id ?? null;
+      }
+      if (
+        !payLaterBusinessUnitId &&
+        user?.data_scope?.business_unit &&
+        Array.isArray(user.data_scope.business_unit) &&
+        user.data_scope.business_unit.length > 0
+      ) {
+        const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
+        if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
+          payLaterBusinessUnitId = scopedBusinessUnitId;
+        }
+      }
+      let isPayLaterAllowed: boolean | undefined = undefined;
+      if (payLaterBusinessUnitId) {
+        const businessUnitSnap = await tx.business_unit.findFirst({
+          where: { id: payLaterBusinessUnitId, is_deleted: false, is_active: true },
+          select: { is_paylater_allowed: true },
+        });
+        isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
+      }
 
       return {
         reservation_id: final_reservation_id,
         partner_id: partnerSnap?.partner_id ?? null,
+        is_paylater_allowed: isPayLaterAllowed,
         expiry_time: expire_date,
         reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
         summary: {
@@ -2965,6 +2997,26 @@ export class BookingService {
 
       if (!existingReservation) {
         throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const existingBookingRecord = await tx.booking_record.findFirst({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          transaction_id: true,
+          booking_status: true,
+          payment_status: true,
+        },
+      });
+
+      if (existingBookingRecord) {
+        throw new Error(
+          `Booking record already exists for this reservation (booking_record_id: ${existingBookingRecord.id}, transaction_id: ${existingBookingRecord.transaction_id ?? 'N/A'}, booking_status: ${existingBookingRecord.booking_status ?? 'N/A'}, payment_status: ${existingBookingRecord.payment_status ?? 'N/A'})`,
+        );
       }
 
       const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
@@ -6976,7 +7028,10 @@ export class BookingService {
   }
 
   // to get reservation by id (use case: to get reservation which is on hold)
-  async getReservationById(reservationId: number): Promise<any> {
+  async getReservationById(
+    reservationId: number,
+    user?: AuthenticatedRequest['user'],
+  ): Promise<any> {
     const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
       where: {
@@ -6996,6 +7051,16 @@ export class BookingService {
         expires_at: true,
         sub_total: true,
         grand_total: true,
+        terminal: {
+          select: {
+            business_unit: {
+              select: {
+                is_paylater_allowed: true,
+                paymentlink_expire_in_hours: true,
+              },
+            },
+          },
+        },
         reservationItemTaxes: {
           select: {
             tax_amount: true,
@@ -7100,12 +7165,33 @@ export class BookingService {
       throw new Error('Reservation was not found or has expired');
     }
 
+    let isPayLaterAllowed =
+      existingReservation.terminal?.business_unit?.is_paylater_allowed ?? undefined;
+    if (
+      isPayLaterAllowed === undefined &&
+      user?.data_scope?.business_unit &&
+      Array.isArray(user.data_scope.business_unit) &&
+      user.data_scope.business_unit.length > 0
+    ) {
+      const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
+      if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
+        const scopedBusinessUnit = await prisma.business_unit.findFirst({
+          where: { id: scopedBusinessUnitId, is_deleted: false, is_active: true },
+          select: { is_paylater_allowed: true },
+        });
+        isPayLaterAllowed = scopedBusinessUnit?.is_paylater_allowed ?? undefined;
+      }
+    }
+
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
       email: existingReservation.email,
       phone: existingReservation.phone,
       expiry_time: existingReservation.expires_at,
+      is_paylater_allowed: isPayLaterAllowed,
+      paymentlink_expire_in_hours:
+        existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
       reservation_items: existingReservation.reservation_items.map(item => ({
         product_id: item.product_id,
         product_name: item.product?.name ?? null,
@@ -7164,6 +7250,10 @@ export class BookingService {
     };
 
     return transformedReservation;
+  }
+
+  async getReservationDetailsForExternal(reservationId: number): Promise<any> {
+    return this.getReservationById(reservationId);
   }
 
   async voidTransactionBak(transactionId: number): Promise<any> {

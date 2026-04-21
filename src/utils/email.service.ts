@@ -38,7 +38,7 @@ class EmailService {
       };
 
       const info = await this.transporter.sendMail(mailOptions);
-
+      console.log('info:', info);
       // Log email to database
       await prisma.email_log.create({
         data: {
@@ -55,6 +55,7 @@ class EmailService {
         },
       });
     } catch (error) {
+      console.log('sendEmail error:', error);
       // Log failed email to database
       await prisma.email_log.create({
         data: {
@@ -77,7 +78,11 @@ class EmailService {
   /**
    * Send password reset email
    */
-  async sendPasswordResetEmail(email: string, resetToken: string, userName?: string): Promise<void> {
+  async sendPasswordResetEmail(
+    email: string,
+    resetToken: string,
+    userName?: string,
+  ): Promise<void> {
     const resetUrl = `${config.FRONTEND_URL}/reset-password?token=${resetToken}`;
     const subject = 'Password Reset Request';
     const html = `
@@ -116,4 +121,3 @@ class EmailService {
 }
 
 export const emailService = new EmailService();
-
