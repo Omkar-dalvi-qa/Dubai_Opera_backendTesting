@@ -1,0 +1,95 @@
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { CommonService } from '@/modules/v1/pos/common/common.service';
+import { NextFunction, Response } from 'express';
+
+const commonService = new CommonService();
+
+export class CommonController {
+  async getPaymentModes(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const paymentModes = await commonService.getPaymentModes();
+      res.success(paymentModes, 'Payment modes fetched successfully');
+    } catch (error) {
+      console.log('getPaymentModes error:', error);
+      next(error);
+    }
+  }
+
+  async getCurrencyDetail(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const currencyDetail = await commonService.getCurrencyDetail(user);
+      res.success(currencyDetail, 'Currency detail fetched successfully');
+    } catch (error) {
+      console.log('getCurrencyDetail error:', error);
+      next(error);
+    }
+  }
+
+  async getCategories(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const categories = await commonService.getCategories();
+      res.success(categories, 'Categories fetched successfully');
+    } catch (error) {
+      console.log('getCategories error:', error);
+      next(error);
+    }
+  }
+
+  async getCashRegisterDetails(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const cashRegisterDetails = await commonService.getCashRegisterDetails(user);
+      res.success(cashRegisterDetails, 'Cash register details fetched successfully');
+    } catch (error) {
+      console.log('getCashRegisterDetails error:', error);
+      next(error);
+    }
+  }
+
+  async getTodaySales(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const todaySales = await commonService.getTodaySales(user);
+      res.success(todaySales, 'Today sales fetched successfully');
+    } catch (error) {
+      console.log('getTodaySales error:', error);
+      next(error);
+    }
+  }
+
+  async getLastTransactionId(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const user = req.user;
+      const lastTransactionId = await commonService.getLastTransactionId(user);
+      res.success(lastTransactionId, 'Last transaction ID fetched successfully');
+    } catch (error) {
+      console.log('getLastTransactionId error:', error);
+      next(error);
+    }
+  }
+}

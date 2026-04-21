@@ -10,9 +10,9 @@ import { notFoundHandler } from '@/middleware/notFoundHandler';
 import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
 // import { healthRoutes } from '@/modules/common/routes/health';
 
-import routes from './routes/index';
+import routesv1 from './routes/v1/index';
 import { responseMiddleware } from '@/middleware/response';
-import { getDashboardUploadMaxFileSizeMb } from '@/modules/dashboard/upload/upload.config';
+import { getDashboardUploadMaxFileSizeMb } from '@/modules/v1/dashboard/upload/upload.config';
 
 /**
  * Express application configuration
@@ -51,7 +51,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')
 // Health check routes (before auth middleware)
 // app.use('/health', healthRoutes);
 
-app.use('/endpoint/v1', routes);
+app.use('/endpoint/v1', routesv1);
 
 // 404 handler
 app.use(notFoundHandler);
