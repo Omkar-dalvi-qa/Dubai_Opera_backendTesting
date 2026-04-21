@@ -136,7 +136,7 @@ export async function syncDetPerformanceData(): Promise<void> {
               },
             ],
           };
-          console.log(purchaseCart, 'purchaseCart');
+          // console.log(purchaseCart, 'purchaseCart');
           const responseData = await detService.purchaseBasket(basketId, purchaseCart);
 
           // console.log('responseData', responseData);

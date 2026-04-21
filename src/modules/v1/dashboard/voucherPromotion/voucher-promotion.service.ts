@@ -799,6 +799,7 @@ export class VoucherPromotionService {
   }
 
   async createVoucherPromotionForDet(
+    detTx: Prisma.TransactionClient,
     organizationId: number,
     payload: CreateVoucherPromotionPayloadForDet,
   ) {
@@ -817,7 +818,7 @@ export class VoucherPromotionService {
       product_id,
     } = payload;
 
-    const existingVoucher = await prisma.voucher.findFirst({
+    const existingVoucher = await detTx.voucher.findFirst({
       where: {
         code,
         is_deleted: false,
@@ -832,7 +833,7 @@ export class VoucherPromotionService {
     const time_start = wallClockToDateTime(start_time ?? null);
     const time_end = wallClockToDateTime(end_time ?? null);
 
-    const priceCard = await prisma.price_card.findUnique({
+    const priceCard = await detTx.price_card.findUnique({
       where: {
         id: price_card_id,
         is_deleted: false,
@@ -877,8 +878,8 @@ export class VoucherPromotionService {
         price_card_id: price_card_id,
       }));
     } else {
-      payloadApplicability = priceCard.priceCardClasses.map(pc => {
-        return pc.priceCardTicketTypes.map(pct => ({
+      payloadApplicability = priceCard.priceCardClasses.flatMap(pc =>
+        pc.priceCardTicketTypes.map(pct => ({
           organization_id: organizationId,
           business_unit_id: business_unit_id ?? null,
           sale_channel_id: null,
@@ -886,12 +887,12 @@ export class VoucherPromotionService {
           ticket_type_id: pct.ticket_type_id,
           ticket_class_id: pc.ticket_class_id,
           price_card_id: price_card_id,
-        }));
-      });
+        })),
+      );
     }
 
-    const voucher = await prisma.$transaction(async tx => {
-      const newVoucher = await tx.voucher.create({
+    
+      const newVoucher = await detTx.voucher.create({
         data: {
           code,
           name,
@@ -905,6 +906,7 @@ export class VoucherPromotionService {
           time_start,
           time_end,
           valid_days: parseValidDays(valid_days),
+          blackout_dates: [],
           value_type: null,
           value: null,
           min_transaction_amount: null,
@@ -921,9 +923,7 @@ export class VoucherPromotionService {
       });
 
       return newVoucher;
-    });
-
-    return voucher;
+   
   }
 
   async updateVoucherPromotion(

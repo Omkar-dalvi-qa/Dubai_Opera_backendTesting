@@ -25,7 +25,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { detService } from '@/utils/det.service';
-import { CreateVoucherPromotionPayload } from '../voucherPromotion/voucher-promotion.types';
+import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 
 export class ProductService {
   private normalizeEventConfigDate(input: Date | string): Date {
@@ -3818,6 +3818,8 @@ export class ProductService {
     return { count, deletedIds };
   }
 
+
+
   async syncDetPerformanceData(
     organization_id: number,
     productId: number,
@@ -4199,7 +4201,7 @@ export class ProductService {
               price: priceMajor,
             });
 
-            console.log("nestedCreates.",nestedCreates)
+            // console.log("nestedCreates.",nestedCreates)
 
             allPriceCardClasses.push({
               ticket_class_id: ticketClassId,
@@ -4213,7 +4215,7 @@ export class ProductService {
           }
 
         }
-        console.log("allPriceCardClasses",allPriceCardClasses)
+        // console.log("allPriceCardClasses",allPriceCardClasses)
 
         if (allPriceCardClasses.length > 0) {
           const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
@@ -4317,44 +4319,31 @@ export class ProductService {
                   select: { id: true },
                 });
                 if (!existingVoucher) {
-                  const nowIso = new Date().toISOString();
-                  const voucherPayload: CreateVoucherPromotionPayload = {
+                  const now = new Date();
+                  const nowDate = now.toISOString().slice(0, 10);
+                  const nowPlus90 = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+                  const nowPlus90Date = nowPlus90.toISOString().slice(0, 10);
+                  const voucherPayload: CreateVoucherPromotionPayloadForDet = {
                     name: `${performanceCode} - ${tag}`,
                     description: `DET auto voucher for ${tag}`,
                     business_unit_id: product.business_unit_id,
                     is_price_card_based: true,
-                    voucher_status: 'ACTIVE',
-                    voucher_type: 'AMOUNT',
-                    value_type: 'PERCENTAGE',
-                    value: 0,
-                    code: voucherCode,
-                    start_date: nowIso,
-                    end_date: nowIso,
-                    usage_limits: {
-                      max_redemptions: null,
-                      max_redemptions_per_day: null,
-                      max_redemptions_per_week: null,
-                      max_redemptions_per_month: null,
-                      max_redemptions_per_year: null,
-                      max_redemptions_per_user: null,
-                      min_tickets_per_redemption: null,
-                    },
-                    applicability: [
-                      {
-                        business_unit_id: product.business_unit_id,
-                        product_id: product.id,
-                        ticket_type_id: adultTicketType.id,
-                        ticket_class_id: null,
-                        sale_channel_id: null,
-                        price_card_id: priceCard.id,
-                      },
-                    ],
+
+                    code: "-",
+                    start_date: nowDate,
+                    end_date: nowPlus90Date,
+                    price_card_id: priceCard.id,
+                    product_id: product.id,
                   };
+
+                  console.log("voucherPayload",voucherPayload)
+               
             
-                  // await new VoucherPromotionService().createVoucherPromotion(
-                  //   organization_id,
-                  //   voucherPayload,
-                  // );
+                  await new VoucherPromotionService().createVoucherPromotionForDet (
+                    detTx,
+                    organization_id,
+                    voucherPayload,
+                  );
                 }
               }
             }
