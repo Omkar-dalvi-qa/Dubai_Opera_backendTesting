@@ -2532,7 +2532,7 @@ export class VoucherPromotionService {
         },
         reservation_info: {
           reservation_id: reservation.id,
-          sub_total: subTotal,
+          sub_total: discountedAmount,
           tax_amount: taxAmount,
           discount_amount: discountAmount,
           grand_total: newGrandTotal,
