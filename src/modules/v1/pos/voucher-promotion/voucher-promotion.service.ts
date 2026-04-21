@@ -356,6 +356,7 @@ export class VoucherPromotionService {
 
     const validDays = (voucher.valid_days || []).map((d: DayOfWeek) => this.dayOfWeekToString(d));
     const valueStr = voucher.value != null ? String(voucher.value) : null;
+    const isPcb = Boolean(voucher.is_price_card_based);
 
     return {
       voucher_id: voucher.id,
@@ -364,8 +365,9 @@ export class VoucherPromotionService {
       description: voucher.description,
       voucher_type: voucher.voucher_type,
       voucher_status: voucher.voucher_status,
-      discount_amount: voucher.value_type === 'FIXED_AMOUNT' ? valueStr : null,
-      percent: voucher.value_type === 'PERCENTAGE' ? valueStr : null,
+      discount_amount:
+        !isPcb && voucher.value_type === 'FIXED_AMOUNT' ? valueStr : null,
+      percent: !isPcb && voucher.value_type === 'PERCENTAGE' ? valueStr : null,
       max_discount_amount: voucher.max_discount_amount?.toString() || null,
       min_transaction_amount: voucher.min_transaction_amount?.toString() || null,
       valid_from: voucher.valid_from,
@@ -373,6 +375,7 @@ export class VoucherPromotionService {
       time_start: voucher.time_start,
       time_end: voucher.time_end,
       value_type: voucher.value_type || null,
+      is_price_card_based: isPcb,
       is_sponsored: false,
       applicability: applicability,
       valid_days: validDays,
@@ -406,6 +409,42 @@ export class VoucherPromotionService {
     const rows = voucher.voucherBankOffers as { bank_id: number }[] | undefined;
     if (!rows?.length) return [];
     return [...new Set(rows.map(r => Number(r.bank_id)))];
+  }
+
+  /** Single reservation line vs one `voucher_applicability_scope` row (incl. sale channel + price card on schedule). */
+  private reservationItemMatchesApplicability(item: any, app: any): boolean {
+    let productMatches = true;
+    let ticketClassMatches = true;
+    let ticketTypeMatches = true;
+    let saleChannelMatches = true;
+    let priceCardMatches = true;
+
+    if (app.product_id !== null && app.product_id !== undefined) {
+      productMatches = item.product_id === app.product_id;
+    }
+    if (app.ticket_class_id !== null && app.ticket_class_id !== undefined) {
+      ticketClassMatches = item.ticket_class_id === app.ticket_class_id;
+    }
+    if (app.ticket_type_id !== null && app.ticket_type_id !== undefined) {
+      ticketTypeMatches = item.ticket_type_id === app.ticket_type_id;
+    }
+    if (app.sale_channel_id != null && app.sale_channel_id !== undefined) {
+      const schSc = item.schedule?.sale_channel_id ?? null;
+      saleChannelMatches = schSc === app.sale_channel_id;
+    }
+    if (app.price_card_id != null && app.price_card_id !== undefined) {
+      const schPc = item.schedule?.price_card_id ?? null;
+      priceCardMatches =
+        schPc != null && Number(schPc) === Number(app.price_card_id);
+    }
+
+    return (
+      productMatches &&
+      ticketClassMatches &&
+      ticketTypeMatches &&
+      saleChannelMatches &&
+      priceCardMatches
+    );
   }
 
   private async cleanupExpiredLocks(tx: any) {
@@ -522,41 +561,22 @@ export class VoucherPromotionService {
       // Check if any applicability rule matches the reservation details
       // An applicability rule matches if ALL specified fields match the reservation
       const matchingApplicability = orgApplicabilities.find((app: any) => {
+        const noProduct = app.product_id === null || app.product_id === undefined;
+        const noClass = app.ticket_class_id === null || app.ticket_class_id === undefined;
+        const noType = app.ticket_type_id === null || app.ticket_type_id === undefined;
+        const noSale = app.sale_channel_id === null || app.sale_channel_id === undefined;
+        const noPriceCard = app.price_card_id === null || app.price_card_id === undefined;
+
         // If all restrictions are null, it applies to all products/tickets
-        if (
-          app.product_id === null &&
-          app.ticket_class_id === null &&
-          app.ticket_type_id === null
-        ) {
+        if (noProduct && noClass && noType && noSale && noPriceCard) {
           return true;
         }
 
         // If we have reservation items, check for exact matches (all fields in same item)
         if (reservationItems && reservationItems.length > 0) {
-          // Check if any reservation item matches ALL specified fields
-          const hasMatchingItem = reservationItems.some((item: any) => {
-            let productMatches = true;
-            let ticketClassMatches = true;
-            let ticketTypeMatches = true;
-
-            // Check product match - if specified, must match this item
-            if (app.product_id !== null) {
-              productMatches = item.product_id === app.product_id;
-            }
-
-            // Check ticket class match - if specified, must match this item
-            if (app.ticket_class_id !== null) {
-              ticketClassMatches = item.ticket_class_id === app.ticket_class_id;
-            }
-
-            // Check ticket type match - if specified, must match this item
-            if (app.ticket_type_id !== null) {
-              ticketTypeMatches = item.ticket_type_id === app.ticket_type_id;
-            }
-
-            // All specified fields must match this item
-            return productMatches && ticketClassMatches && ticketTypeMatches;
-          });
+          const hasMatchingItem = reservationItems.some((item: any) =>
+            this.reservationItemMatchesApplicability(item, app),
+          );
 
           if (hasMatchingItem) {
             return true;
@@ -564,28 +584,47 @@ export class VoucherPromotionService {
         }
 
         // Fallback: Check if ALL specified fields exist in reservation (separate items)
-        // This is less strict but still requires all specified fields to be present
         let productMatches = true;
         let ticketClassMatches = true;
         let ticketTypeMatches = true;
+        let saleChannelMatches = true;
+        let priceCardMatches = true;
 
-        // Check product match - if specified, must be in reservation
-        if (app.product_id !== null) {
+        if (app.product_id !== null && app.product_id !== undefined) {
           productMatches = productIds.includes(app.product_id);
         }
 
-        // Check ticket class match - if specified, must be in reservation
-        if (app.ticket_class_id !== null) {
+        if (app.ticket_class_id !== null && app.ticket_class_id !== undefined) {
           ticketClassMatches = ticketClassIds.includes(app.ticket_class_id);
         }
 
-        // Check ticket type match - if specified, must be in reservation
-        if (app.ticket_type_id !== null) {
+        if (app.ticket_type_id !== null && app.ticket_type_id !== undefined) {
           ticketTypeMatches = ticketTypeIds.includes(app.ticket_type_id);
         }
 
-        // All specified fields must match
-        return productMatches && ticketClassMatches && ticketTypeMatches;
+        if (app.sale_channel_id != null && app.sale_channel_id !== undefined) {
+          saleChannelMatches =
+            reservationItems?.some(
+              (item: any) => item.schedule?.sale_channel_id === app.sale_channel_id,
+            ) ?? false;
+        }
+
+        if (app.price_card_id != null && app.price_card_id !== undefined) {
+          priceCardMatches =
+            reservationItems?.some(
+              (item: any) =>
+                item.schedule?.price_card_id != null &&
+                Number(item.schedule.price_card_id) === Number(app.price_card_id),
+            ) ?? false;
+        }
+
+        return (
+          productMatches &&
+          ticketClassMatches &&
+          ticketTypeMatches &&
+          saleChannelMatches &&
+          priceCardMatches
+        );
       });
 
       if (!matchingApplicability) {
@@ -626,16 +665,17 @@ export class VoucherPromotionService {
       }
     }
 
-    // 8. AMOUNT vouchers, and BXGY with bxgy_type AMOUNT, need value configuration on the voucher row
+    // 8. AMOUNT / BXGY amount vouchers need value on the voucher row unless price card drives pricing
+    const priceCardBased = Boolean((voucher as any).is_price_card_based);
     if (voucher.voucher_type === 'AMOUNT') {
-      if (!voucher.value_type || voucher.value == null) {
+      if (!priceCardBased && (!voucher.value_type || voucher.value == null)) {
         throw new Error('Voucher discount configuration is incomplete');
       }
     } else if (
       voucher.voucher_type === 'BXGY' &&
       this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT'
     ) {
-      if (!voucher.value_type || voucher.value == null) {
+      if (!priceCardBased && (!voucher.value_type || voucher.value == null)) {
         throw new Error('Voucher discount configuration is incomplete');
       }
     }
@@ -860,6 +900,8 @@ export class VoucherPromotionService {
               select: {
                 date: true,
                 days_of_week: true,
+                sale_channel_id: true,
+                price_card_id: true,
               },
             },
             product: {
@@ -1051,6 +1093,7 @@ export class VoucherPromotionService {
           return voucher;
         } catch (error) {
           // If validation fails, exclude this voucher
+          console.log('error=====>', error);
           return null;
         }
       }),
@@ -1061,48 +1104,9 @@ export class VoucherPromotionService {
     // Filter out null values
     const validVouchers = filteredVouchers.filter((v): v is any => v !== null);
 
-    // Transform to Offer format
-    const offers: Offer[] = validVouchers.map(voucher => {
-      // Transform applicability rules
-      const applicability: ProductApplicability[] = (voucher.voucherApplicabilities || []).map(
-        (app: any) => ({
-          product_id: app.product_id,
-          product_name: app.product?.name || null,
-          ticket_class_id: app.ticket_class_id,
-          ticket_class_name: app.ticket_class?.name || null,
-          ticket_type_id: app.ticket_type_id,
-          ticket_type_name: app.ticket_type?.name || null,
-          business_unit_id: app.business_unit_id,
-          sale_channel_type_id: app.sale_channel_id,
-        }),
-      );
-
-      const validDays = (voucher.valid_days || []).map((d: DayOfWeek) => this.dayOfWeekToString(d));
-      const valueStr = voucher.value != null ? String(voucher.value) : null;
-
-      return {
-        voucher_id: voucher.id,
-        code: voucher.code,
-        name: voucher.name,
-        description: voucher.description,
-        voucher_type: voucher.voucher_type,
-        voucher_status: voucher.voucher_status,
-        discount_amount: voucher.value_type === 'FIXED_AMOUNT' ? valueStr : null,
-        percent: voucher.value_type === 'PERCENTAGE' ? valueStr : null,
-        max_discount_amount: voucher.max_discount_amount?.toString() || null,
-        min_transaction_amount: voucher.min_transaction_amount?.toString() || null,
-        valid_from: voucher.valid_from,
-        valid_until: voucher.valid_until,
-        time_start: voucher.time_start,
-        time_end: voucher.time_end,
-        value_type: voucher.value_type || null,
-        is_sponsored: false,
-        applicability: applicability,
-        valid_days: validDays,
-        current_day: dayOfWeek.toUpperCase(),
-        bank_ids: this.collectVoucherBankIds(voucher),
-      };
-    });
+    const offers: Offer[] = validVouchers.map(voucher =>
+      this.mapVoucherToOfferShape(voucher, dayOfWeek.toUpperCase()),
+    );
 
     // Group offers by voucher_type
     const groupedOffers = this.groupOffersByType(offers);
@@ -1366,7 +1370,12 @@ export class VoucherPromotionService {
               unit_price: true,
               total_price: true,
               schedule: {
-                select: { date: true, days_of_week: true },
+                select: {
+                  date: true,
+                  days_of_week: true,
+                  sale_channel_id: true,
+                  price_card_id: true,
+                },
               },
               product: {
                 select: { id: true, business_unit_id: true },
@@ -1564,28 +1573,33 @@ export class VoucherPromotionService {
       let minTransactionAmount: number | undefined;
 
       if (voucher.voucher_type === 'BANK_OFFER') {
-        discountBasis = 'BANK_OFFER';
-        if (!voucher.value_type || voucher.value == null) {
+        if (voucher.is_price_card_based) {
+          discountBasis = 'PRICE_CARD';
           discountAmount = 0;
         } else {
-          switch (voucher.value_type) {
-            case 'FIXED_AMOUNT':
-              fixedAmount = Number(voucher.value || 0);
-              discountAmount = Math.min(fixedAmount, subTotal);
-              break;
-            case 'PERCENTAGE':
-              percentage = Number(voucher.value || 0);
-              discountAmount = (subTotal * percentage) / 100;
-              maxDiscountCap = voucher.max_discount_amount
-                ? Number(voucher.max_discount_amount)
-                : undefined;
-              if (maxDiscountCap) {
-                discountAmount = Math.min(discountAmount, maxDiscountCap);
-              }
-              discountAmount = Math.min(discountAmount, subTotal);
-              break;
-            default:
-              discountAmount = 0;
+          discountBasis = 'BANK_OFFER';
+          if (!voucher.value_type || voucher.value == null) {
+            discountAmount = 0;
+          } else {
+            switch (voucher.value_type) {
+              case 'FIXED_AMOUNT':
+                fixedAmount = Number(voucher.value || 0);
+                discountAmount = Math.min(fixedAmount, subTotal);
+                break;
+              case 'PERCENTAGE':
+                percentage = Number(voucher.value || 0);
+                discountAmount = (subTotal * percentage) / 100;
+                maxDiscountCap = voucher.max_discount_amount
+                  ? Number(voucher.max_discount_amount)
+                  : undefined;
+                if (maxDiscountCap) {
+                  discountAmount = Math.min(discountAmount, maxDiscountCap);
+                }
+                discountAmount = Math.min(discountAmount, subTotal);
+                break;
+              default:
+                discountAmount = 0;
+            }
           }
         }
       } else if (voucher.voucher_type === 'BXGY') {
@@ -1599,46 +1613,50 @@ export class VoucherPromotionService {
         }
 
         if (this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT') {
-          if (!voucher.value_type || voucher.value == null) {
+          if (voucher.is_price_card_based) {
+            discountAmount = 0;
+            discountBasis = 'PRICE_CARD';
+          } else if (!voucher.value_type || voucher.value == null) {
             throw new Error('Voucher discount configuration is incomplete');
-          }
-          switch (voucher.value_type) {
-            case 'FIXED_AMOUNT':
-              fixedAmount = Number(voucher.value || 0);
-              discountAmount = fixedAmount;
-              minTransactionAmount = voucher.min_transaction_amount
-                ? Number(voucher.min_transaction_amount)
-                : undefined;
-              if (minTransactionAmount && subTotal < minTransactionAmount) {
-                throw new Error(
-                  `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
-                );
-              }
-              discountAmount = Math.min(discountAmount, subTotal);
-              break;
+          } else {
+            switch (voucher.value_type) {
+              case 'FIXED_AMOUNT':
+                fixedAmount = Number(voucher.value || 0);
+                discountAmount = fixedAmount;
+                minTransactionAmount = voucher.min_transaction_amount
+                  ? Number(voucher.min_transaction_amount)
+                  : undefined;
+                if (minTransactionAmount && subTotal < minTransactionAmount) {
+                  throw new Error(
+                    `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+                  );
+                }
+                discountAmount = Math.min(discountAmount, subTotal);
+                break;
 
-            case 'PERCENTAGE':
-              percentage = Number(voucher.value || 0);
-              discountAmount = (subTotal * percentage) / 100;
-              maxDiscountCap = voucher.max_discount_amount
-                ? Number(voucher.max_discount_amount)
-                : undefined;
-              minTransactionAmount = voucher.min_transaction_amount
-                ? Number(voucher.min_transaction_amount)
-                : undefined;
-              if (maxDiscountCap) {
-                discountAmount = Math.min(discountAmount, maxDiscountCap);
-              }
-              if (minTransactionAmount && subTotal < minTransactionAmount) {
-                throw new Error(
-                  `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
-                );
-              }
-              discountAmount = Math.min(discountAmount, subTotal);
-              break;
+              case 'PERCENTAGE':
+                percentage = Number(voucher.value || 0);
+                discountAmount = (subTotal * percentage) / 100;
+                maxDiscountCap = voucher.max_discount_amount
+                  ? Number(voucher.max_discount_amount)
+                  : undefined;
+                minTransactionAmount = voucher.min_transaction_amount
+                  ? Number(voucher.min_transaction_amount)
+                  : undefined;
+                if (maxDiscountCap) {
+                  discountAmount = Math.min(discountAmount, maxDiscountCap);
+                }
+                if (minTransactionAmount && subTotal < minTransactionAmount) {
+                  throw new Error(
+                    `Minimum transaction amount of ${minTransactionAmount} is required for this voucher`,
+                  );
+                }
+                discountAmount = Math.min(discountAmount, subTotal);
+                break;
 
-            default:
-              throw new Error('This voucher value type is not supported');
+              default:
+                throw new Error('This voucher value type is not supported');
+            }
           }
         } else {
           discountAmount = this.computeBxgyQuantityDiscountFromCheapestLine(
@@ -1646,6 +1664,9 @@ export class VoucherPromotionService {
             subTotal,
           );
         }
+      } else if (voucher.voucher_type === 'AMOUNT' && voucher.is_price_card_based) {
+        discountAmount = 0;
+        discountBasis = 'PRICE_CARD';
       } else if (!voucher.value_type || voucher.value == null) {
         throw new Error('Voucher discount configuration is incomplete');
       } else {
@@ -1767,7 +1788,9 @@ export class VoucherPromotionService {
         message: 'Voucher applied successfully',
         discount_details: {
           discount_amount: discountAmount,
-          value_type: voucher.value_type || '',
+          value_type:
+            voucher.value_type ||
+            (voucher.is_price_card_based ? 'PRICE_CARD' : ''),
           discount_basis: discountBasis,
           original_amount: subTotal,
           discounted_amount: discountedAmount,

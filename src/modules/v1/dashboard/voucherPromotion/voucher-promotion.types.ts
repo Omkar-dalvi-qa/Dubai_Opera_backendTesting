@@ -139,6 +139,21 @@ export interface CreateVoucherPromotionPayload {
   bank_offers?: BankOfferDetails[];
 }
 
+export interface CreateVoucherPromotionPayloadForDet {
+  code: string;
+  name: string;
+  description?: string | null;
+  start_date: string;
+  start_time?: string | null;
+  end_date: string;
+  end_time?: string | null;
+  valid_days?: DayOfWeek[];
+  business_unit_id?: number | null;
+  is_price_card_based?: boolean;
+  price_card_id: number;
+  product_id: number;
+}
+
 export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> {}
 
 /** Body for `POST .../validate-price-card-applicability` (price-card-based vouchers only). */

@@ -5,6 +5,7 @@ import {
   UpdateVoucherPromotionPayload,
   GetAllVoucherPromotionsParams,
   ValidatePriceCardApplicabilityPayload,
+  CreateVoucherPromotionPayloadForDet,
 } from './voucher-promotion.types';
 import {
   combineDateAndTime,
@@ -26,10 +27,7 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isOrganizationUser } from '@/utils/commonFunctions';
 
-function resolvePayloadVoucherType(payload: {
-  voucher_type?: string;
-  type?: string;
-}): string {
+function resolvePayloadVoucherType(payload: { voucher_type?: string; type?: string }): string {
   return String(payload.voucher_type || payload.type || '').trim();
 }
 
@@ -433,10 +431,7 @@ export class VoucherPromotionService {
     }
   }
 
-  private async validatePriceCardForOrganization(
-    price_card_id: number,
-    organizationId: number,
-  ) {
+  private async validatePriceCardForOrganization(price_card_id: number, organizationId: number) {
     const priceCard = await prisma.price_card.findFirst({
       where: {
         id: price_card_id,
@@ -715,10 +710,9 @@ export class VoucherPromotionService {
               ? min_cart_items
               : usageScalars.min_cart_items,
           max_discount_amount: toDecimalOrNull(max_discount_amount ?? null),
-          buy_quantity: voucher_type === 'BXGY' ? buy_quantity ?? null : null,
-          get_quantity: voucher_type === 'BXGY' ? get_quantity ?? null : null,
-          bxgy_type:
-            voucher_type === 'BXGY' ? normalizeBogoType(bxgy_type as string | null) : null,
+          buy_quantity: voucher_type === 'BXGY' ? (buy_quantity ?? null) : null,
+          get_quantity: voucher_type === 'BXGY' ? (get_quantity ?? null) : null,
+          bxgy_type: voucher_type === 'BXGY' ? normalizeBogoType(bxgy_type as string | null) : null,
           ...{
             max_redemptions: usageScalars.max_redemptions,
             max_redemptions_per_user: usageScalars.max_redemptions_per_user,
@@ -797,6 +791,134 @@ export class VoucherPromotionService {
           }
         }
       }
+
+      return newVoucher;
+    });
+
+    return voucher;
+  }
+
+  async createVoucherPromotionForDet(
+    organizationId: number,
+    payload: CreateVoucherPromotionPayloadForDet,
+  ) {
+    const {
+      code,
+      name,
+      description,
+      start_date,
+      start_time,
+      end_date,
+      end_time,
+      valid_days,
+      business_unit_id,
+      is_price_card_based,
+      price_card_id,
+      product_id,
+    } = payload;
+
+    const existingVoucher = await prisma.voucher.findFirst({
+      where: {
+        code,
+        is_deleted: false,
+      },
+    });
+    if (existingVoucher) {
+      throw new Error('A voucher with this code already exists');
+    }
+
+    const valid_from = combineDateAndTime(start_date, start_time);
+    const valid_until = combineDateAndTime(end_date, end_time);
+    const time_start = wallClockToDateTime(start_time ?? null);
+    const time_end = wallClockToDateTime(end_time ?? null);
+
+    const priceCard = await prisma.price_card.findUnique({
+      where: {
+        id: price_card_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        business_unit_id: true,
+        price_on_class: true,
+        is_active: true,
+        is_deleted: false,
+        priceCardClasses: {
+          select: {
+            id: true,
+            ticket_class_id: true,
+            priceCardTicketTypes: {
+              select: {
+                id: true,
+                ticket_type_id: true,
+                price: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!priceCard) {
+      throw new Error('Price card not found');
+    }
+
+    let payloadApplicability: any[] = [];
+
+    if (priceCard.price_on_class) {
+      payloadApplicability = priceCard.priceCardClasses.map(pc => ({
+        organization_id: organizationId,
+        business_unit_id: business_unit_id ?? null,
+        sale_channel_id: null,
+        product_id: product_id,
+        ticket_type_id: null,
+        ticket_class_id: pc.ticket_class_id,
+        price_card_id: price_card_id,
+      }));
+    } else {
+      payloadApplicability = priceCard.priceCardClasses.map(pc => {
+        return pc.priceCardTicketTypes.map(pct => ({
+          organization_id: organizationId,
+          business_unit_id: business_unit_id ?? null,
+          sale_channel_id: null,
+          product_id: product_id,
+          ticket_type_id: pct.ticket_type_id,
+          ticket_class_id: pc.ticket_class_id,
+          price_card_id: price_card_id,
+        }));
+      });
+    }
+
+    const voucher = await prisma.$transaction(async tx => {
+      const newVoucher = await tx.voucher.create({
+        data: {
+          code,
+          name,
+          business_unit_id: business_unit_id ?? null,
+          description: description || null,
+          voucher_type: 'AMOUNT',
+          voucher_status: 'ACTIVE',
+          is_price_card_based: is_price_card_based,
+          valid_from,
+          valid_until,
+          time_start,
+          time_end,
+          valid_days: parseValidDays(valid_days),
+          value_type: null,
+          value: null,
+          min_transaction_amount: null,
+          min_cart_items: null,
+          max_discount_amount: null,
+          buy_quantity: null,
+          get_quantity: null,
+          bxgy_type: null,
+          is_deleted: false,
+          voucherApplicabilities: {
+            create: payloadApplicability,
+          },
+        },
+      });
 
       return newVoucher;
     });
@@ -883,7 +1005,9 @@ export class VoucherPromotionService {
         updateData.voucher_status = payload.voucher_status;
       }
       if (payload.voucher_type !== undefined) {
-        const nextVt = toPrismaVoucherType(resolvePayloadVoucherType(payload as CreateVoucherPromotionPayload));
+        const nextVt = toPrismaVoucherType(
+          resolvePayloadVoucherType(payload as CreateVoucherPromotionPayload),
+        );
         updateData.voucher_type = nextVt;
         if (nextVt !== 'BXGY') {
           updateData.buy_quantity = null;
@@ -898,8 +1022,7 @@ export class VoucherPromotionService {
 
       if (payload.start_date !== undefined || payload.start_time !== undefined) {
         const v = await tx.voucher.findUnique({ where: { id } });
-        const startDate =
-          payload.start_date || v?.valid_from.toISOString().split('T')[0] || '';
+        const startDate = payload.start_date || v?.valid_from.toISOString().split('T')[0] || '';
         updateData.valid_from = combineDateAndTime(startDate, payload.start_time ?? null);
         if (payload.start_time !== undefined) {
           updateData.time_start = wallClockToDateTime(payload.start_time ?? null);
@@ -1000,15 +1123,15 @@ export class VoucherPromotionService {
                 value: payload.value,
                 discount_amount:
                   value_type === 'FIXED_AMOUNT'
-                    ? (payload.discount_amount !== undefined
-                        ? payload.discount_amount
-                        : existingVoucher.value?.toString() ?? null)
+                    ? payload.discount_amount !== undefined
+                      ? payload.discount_amount
+                      : (existingVoucher.value?.toString() ?? null)
                     : null,
                 percent:
                   value_type === 'PERCENTAGE'
-                    ? (payload.percent !== undefined
-                        ? payload.percent
-                        : existingVoucher.value?.toString() ?? null)
+                    ? payload.percent !== undefined
+                      ? payload.percent
+                      : (existingVoucher.value?.toString() ?? null)
                     : null,
               })
             : null;
