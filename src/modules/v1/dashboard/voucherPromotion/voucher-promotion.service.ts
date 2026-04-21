@@ -611,8 +611,8 @@ export class VoucherPromotionService {
       await this.validateBankOffers(bank_offers);
     }
 
-    const existingByCode = await prisma.voucher.findUnique({
-      where: { code },
+    const existingByCode = await prisma.voucher.findFirst({
+      where: { code ,is_deleted: false},
     });
     if (existingByCode) {
       throw new Error(
@@ -817,8 +817,8 @@ export class VoucherPromotionService {
       product_id,
     } = payload;
 
-    const existingByCode = await prisma.voucher.findUnique({
-      where: { code },
+    const existingByCode = await prisma.voucher.findFirst({
+      where: { code ,is_deleted: false},
     });
     if (existingByCode) {
       throw new Error(
@@ -946,8 +946,8 @@ export class VoucherPromotionService {
     }
 
     if (payload.code && payload.code !== existingVoucher.code) {
-      const otherWithCode = await prisma.voucher.findUnique({
-        where: { code: payload.code },
+      const otherWithCode = await prisma.voucher.findFirst({
+        where: { code: payload.code ,is_deleted: false},
       });
       if (otherWithCode && otherWithCode.id !== id) {
         throw new Error(
