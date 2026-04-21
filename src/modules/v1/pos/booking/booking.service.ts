@@ -3113,11 +3113,11 @@ export class BookingService {
         const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
         const capacityRecord = capacityMap.get(key);
 
-        console.log(
-          'hit===>0.1',
-          JSON.stringify(item, null, 2),
-          JSON.stringify(capacityRecord, null, 2),
-        );
+        // console.log(
+        //   'hit===>0.1',
+        //   JSON.stringify(item, null, 2),
+        //   JSON.stringify(capacityRecord, null, 2),
+        // );
 
         if (!capacityRecord) {
           throw new Error('Capacity record was not found for this schedule and product');
@@ -4915,6 +4915,7 @@ export class BookingService {
                       location: true,
                       sub_location: true,
                       base_price_card: true,
+                      // det_performance_code: true,
                     },
                   },
                   schedule: {
@@ -5037,6 +5038,7 @@ export class BookingService {
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         await tx.booking_record.create({
           data: {
+            det_status: item.product?.det_performance_code !== null ? "1" : null,
             reservation_id: reservationId,
             transaction_id: transactionId,
             reservation_item_id: item.id,

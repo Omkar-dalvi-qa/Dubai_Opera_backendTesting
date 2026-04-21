@@ -21,6 +21,7 @@ export interface VoucherPromotion {
   voucher_type: VoucherType;
   voucher_status: VoucherStatus;
   business_unit_id: number | null;
+  is_price_card_based: boolean;
   valid_from: Date;
   valid_until: Date;
   created_at: Date;
@@ -41,8 +42,11 @@ export interface GetAllVoucherPromotionsParams {
 export interface ApplicabilityRule {
   business_unit_id?: number | null;
   product_id?: number | null;
+  /** Optional unless the voucher has `is_price_card_based` true (then required on every rule). */
   ticket_type_id?: number | null;
   ticket_class_id?: number | null;
+  /** Optional unless the voucher has `is_price_card_based` true (then required on every rule). */
+  price_card_id?: number | null;
   /** Sale channel id (alias: `sale_channel_type_id` in some clients). */
   sale_channel_id?: number | null;
   sale_channel_type_id?: number | null;
@@ -104,6 +108,9 @@ export interface CreateVoucherPromotionPayload {
 
   business_unit_id?: number | null;
 
+  /** When true, each applicability rule must include `price_card_id`. */
+  is_price_card_based?: boolean;
+
   /** Required when `voucher_type` is AMOUNT (after normalization). Ignored for BXGY / BANK_OFFER. */
   value_type?: VoucherValueType | string | null;
   /** Single discount field: fixed currency amount or percentage, depending on `value_type`. */
@@ -132,4 +139,26 @@ export interface CreateVoucherPromotionPayload {
   bank_offers?: BankOfferDetails[];
 }
 
+export interface CreateVoucherPromotionPayloadForDet {
+  code: string;
+  name: string;
+  description?: string | null;
+  start_date: string;
+  start_time?: string | null;
+  end_date: string;
+  end_time?: string | null;
+  valid_days?: DayOfWeek[];
+  business_unit_id?: number | null;
+  is_price_card_based?: boolean;
+  price_card_id: number;
+  product_id: number;
+}
+
 export interface UpdateVoucherPromotionPayload extends Partial<CreateVoucherPromotionPayload> {}
+
+/** Body for `POST .../validate-price-card-applicability` (price-card-based vouchers only). */
+export interface ValidatePriceCardApplicabilityPayload {
+  price_card_id: number;
+  ticket_class_ids: number[];
+  ticket_type_ids: number[];
+}

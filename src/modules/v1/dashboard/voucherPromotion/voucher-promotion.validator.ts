@@ -19,6 +19,24 @@ const stringOrNull = (max?: number) => {
   return schema;
 };
 
+export const validatePriceCardApplicabilityBodySchema = Joi.object({
+  price_card_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Price card ID must be a number',
+    'any.required': 'Price card ID is required',
+  }),
+  ticket_class_ids: Joi.array()
+    .items(Joi.number().integer().positive())
+    .min(1)
+    .required()
+    .messages({
+      'array.min': 'At least one ticket class ID is required',
+      'any.required': 'ticket_class_ids is required',
+    }),
+  ticket_type_ids: Joi.array().items(Joi.number().integer().positive()).default([]).messages({
+    'array.base': 'ticket_type_ids must be an array',
+  }),
+}).options({ abortEarly: false });
+
 export const voucherPromotionIdParamsSchema = Joi.object({
   id: Joi.number()
     .integer()
@@ -124,6 +142,7 @@ const applicabilityRuleSchema = Joi.object({
   product_id: nullableNumberSchema.optional(),
   ticket_type_id: nullableNumberSchema.optional(),
   ticket_class_id: nullableNumberSchema.optional(),
+  price_card_id: nullableNumberSchema.optional(),
   sale_channel_id: nullableNumberSchema.optional(),
   sale_channel_type_id: nullableNumberSchema.optional(),
 });
@@ -242,6 +261,9 @@ export const createVoucherPromotionBodySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
+  is_price_card_based: Joi.boolean().default(false).optional().messages({
+    'boolean.base': 'is_price_card_based must be true or false',
+  }),
   voucher_status: Joi.string()
     .valid('DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED')
     .default('DRAFT')
@@ -338,9 +360,37 @@ export const createVoucherPromotionBodySchema = Joi.object({
     .allow(null, '')
     .optional(),
 
-  applicability: Joi.array().items(applicabilityRuleSchema).min(0).optional().default([]).messages({
-    'array.base': 'Applicability must be an array',
-  }),
+  applicability: Joi.array()
+    .items(applicabilityRuleSchema)
+    .min(0)
+    .optional()
+    .default([])
+    .custom((value, helpers) => {
+      const root = helpers.state.ancestors[0] as Record<string, unknown>;
+      const isPcb = root['is_price_card_based'] === true;
+      if (!isPcb) {
+        return value;
+      }
+      if (!Array.isArray(value) || value.length === 0) {
+        return helpers.error('any.custom', {
+          message:
+            'applicability must include at least one rule when is_price_card_based is true, and each rule must have price_card_id',
+        });
+      }
+      for (let i = 0; i < value.length; i++) {
+        const row = value[i] as Record<string, unknown>;
+        const pid = row['price_card_id'];
+        if (pid == null || pid === '') {
+          return helpers.error('any.custom', {
+            message: `price_card_id is required on each applicability rule when is_price_card_based is true (missing at index ${i})`,
+          });
+        }
+      }
+      return value;
+    })
+    .messages({
+      'array.base': 'Applicability must be an array',
+    }),
 
   usage_limits: usageLimitsSchema.required().messages({
     'any.required': 'Usage limits are required',

@@ -3,6 +3,7 @@ import { VoucherPromotionService } from './voucher-promotion.service';
 import {
   CreateVoucherPromotionPayload,
   UpdateVoucherPromotionPayload,
+  ValidatePriceCardApplicabilityPayload,
 } from './voucher-promotion.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -51,6 +52,27 @@ export class VoucherPromotionController {
           'Voucher promotions fetched successfully',
         );
       }
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
+  async validatePriceCardApplicability(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organizationId = req.user.data_scope.organization;
+      const body = req.body as ValidatePriceCardApplicabilityPayload;
+
+      await voucherPromotionService.validatePriceCardApplicability(organizationId, {
+        price_card_id: Number(body.price_card_id),
+        ticket_class_ids: (body.ticket_class_ids || []).map(Number),
+        ticket_type_ids: (body.ticket_type_ids || []).map(Number),
+      });
+
+      res.success({ valid: true }, 'Price card is compatible with the selected classes and types');
     } catch (error: any) {
       next(error);
     }

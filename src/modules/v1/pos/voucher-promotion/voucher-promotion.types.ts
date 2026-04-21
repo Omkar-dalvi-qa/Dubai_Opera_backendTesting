@@ -41,6 +41,8 @@ export interface Offer {
   time_start: Date | null;
   time_end: Date | null;
   value_type: string | null;
+  /** When true, line pricing comes from the price card; `value` / `value_type` may be null. */
+  is_price_card_based?: boolean;
   is_sponsored: boolean;
   applicability: ProductApplicability[];
   valid_days: string[]; // Array of valid days (e.g., ['MON', 'TUE', 'WED'])
