@@ -4329,16 +4329,13 @@ export class ProductService {
                     business_unit_id: product.business_unit_id,
                     is_price_card_based: true,
 
-                    code: "-",
+                    code: voucherCode,
                     start_date: nowDate,
                     end_date: nowPlus90Date,
                     price_card_id: priceCard.id,
                     product_id: product.id,
                   };
 
-                  console.log("voucherPayload",voucherPayload)
-               
-            
                   await new VoucherPromotionService().createVoucherPromotionForDet (
                     detTx,
                     organization_id,

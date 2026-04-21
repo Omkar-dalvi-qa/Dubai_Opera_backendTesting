@@ -822,6 +822,7 @@ export class VoucherPromotionService {
     const existingByCode = await prisma.voucher.findUnique({
       where: { code },
     });
+    console.log("existingByCode",existingByCode)
     if (existingByCode) {
       throw new Error(
         existingByCode.is_deleted
