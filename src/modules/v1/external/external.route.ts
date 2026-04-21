@@ -353,9 +353,6 @@ router.get(
 );
 
 // Payment Routes
-router.post(
-  'events/upg-payment/:reservation_id',
-  externalController.upgPayment.bind(externalController),
-);
+router.post('/upg-payment/:reservation_id', externalController.upgPayment.bind(externalController));
 
 export default router;
