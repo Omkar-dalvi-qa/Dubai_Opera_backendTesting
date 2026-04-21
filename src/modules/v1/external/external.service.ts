@@ -20,7 +20,7 @@ import type {
 } from '@/modules/v1/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/v1/course/course.service';
-import { ProductService } from '@/modules/v1/dashboard/products/products.service';
+import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import { DateTime } from 'luxon';

@@ -1,4 +1,3 @@
-import * as forge from 'node-forge';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { Request, Response } from 'express';
@@ -204,84 +203,6 @@ export class PaymentService {
    * - Step 1: create token
    * - Step 2: initiate payment with payload matching `initiateUpgPaymentBodySchema`
    */
-  private decryptCardData(
-    encryptedBase64: string,
-    cardEncryptionKey: string | undefined,
-  ): {
-    card_number: string;
-    card_holder_name: string;
-    expiry_month: string;
-    expiry_year: string;
-    cvv: string;
-  } {
-    const keyHex = (cardEncryptionKey ?? '').trim();
-    if (!keyHex || keyHex.length !== 64) {
-      throw new AppError(
-        `card_encryption_key must be a 64-char hex string (32 bytes); got ${keyHex.length} chars. Set it in the UPG_NOON_PAYMENT_POS DB setting or CARD_ENCRYPTION_KEY env var.`,
-        500,
-      );
-    }
-    const keyBytes = forge.util.hexToBytes(keyHex);
-    const combined = forge.util.decode64(encryptedBase64);
-    if (combined.length < 28) {
-      throw new AppError(
-        `Invalid encrypted card data: decoded length is ${combined.length} bytes (minimum 28)`,
-        400,
-      );
-    }
-    const iv = combined.substring(0, 12);
-    const authTag = combined.substring(combined.length - 16);
-    const ciphertext = combined.substring(12, combined.length - 16);
-    const decipher = forge.cipher.createDecipher('AES-GCM', keyBytes);
-    decipher.start({ iv, tag: forge.util.createBuffer(authTag) });
-    decipher.update(forge.util.createBuffer(ciphertext));
-    let ok: boolean;
-    try {
-      ok = decipher.finish();
-    } catch (err: any) {
-      throw new AppError(
-        `Card AES-GCM decryption failed (wrong key or corrupted data): ${err?.message ?? 'unknown'}`,
-        400,
-      );
-    }
-    if (!ok) {
-      throw new AppError('Card AES-GCM authentication failed — wrong key or tampered data', 400);
-    }
-    try {
-      return JSON.parse(decipher.output.getBytes());
-    } catch {
-      throw new AppError('Card data decrypted but is not valid JSON — check frontend encryption logic', 400);
-    }
-  }
-
-  private buildPem(raw: string): string {
-    const unescaped = raw.replace(/\\n/g, '\n').trim();
-    const headerMatch = unescaped.match(/-----BEGIN ([^-]+)-----/);
-    if (headerMatch) {
-      const keyType = headerMatch[1]!.trim();
-      const afterHeader = unescaped.slice(
-        unescaped.indexOf(headerMatch[0]) + headerMatch[0].length,
-      );
-      const body = afterHeader.replace(/-----END[^-]*-----[\s\S]*$/, '').replace(/\s+/g, '');
-      const wrapped = body.match(/.{1,64}/g)?.join('\n') ?? body;
-      return `-----BEGIN ${keyType}-----\n${wrapped}\n-----END ${keyType}-----\n`;
-    }
-    const body = unescaped.replace(/\s+/g, '');
-    const wrapped = body.match(/.{1,64}/g)?.join('\n') ?? body;
-    return `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----\n`;
-  }
-
-  private encryptCardPayload(publicKeyPem: string, cardJson: string): string {
-    try {
-      const pem = this.buildPem(publicKeyPem);
-      const publicKey = forge.pki.publicKeyFromPem(pem);
-      const encrypted = publicKey.encrypt(cardJson, 'RSAES-PKCS1-V1_5');
-      return forge.util.encode64(encrypted);
-    } catch (err: any) {
-      throw new AppError(`RSA card encryption failed: ${err?.message ?? 'unknown error'}`, 500);
-    }
-  }
-
   async upgPaymentForReservation(
     _req: Request,
     reservationId: number,
@@ -311,7 +232,6 @@ export class PaymentService {
 
     const order_id = `DO${reservationId}`;
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
-    const currency = cfg.currency ?? 'AED';
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
     const dbName = String((reservation as any)?.customer_name ?? '').trim();
@@ -332,40 +252,8 @@ export class PaymentService {
 
     const encryptedCard = String(body?.encrypted_card ?? '').trim();
     if (!encryptedCard) {
-      throw new AppError('Encrypted card data is required', 400);
+      throw new AppError('encrypted_card is required', 400);
     }
-
-    const cardEncryptionKey =
-      (process.env['CARD_ENCRYPTION_KEY'] ?? '').replace(/^["']|["']$/g, '').trim() || undefined;
-    const card = this.decryptCardData(encryptedCard, cardEncryptionKey);
-    const cardNumber = card.card_number;
-    const cardHolderName = card.card_holder_name;
-    const expiryMonth = card.expiry_month;
-    const expiryYear = card.expiry_year;
-    const cvv = card.cvv;
-
-    if (!cardNumber || !expiryMonth || !expiryYear || !cvv) {
-      throw new AppError('Decrypted card data is incomplete', 400);
-    }
-
-    const rsaPublicKey = (process.env['UPG_RSA_PUBLIC_KEY'] ?? '').trim();
-    if (!rsaPublicKey) {
-      throw new AppError('UPG RSA public key is not configured (set UPG_RSA_PUBLIC_KEY)', 500);
-    }
-
-    const cardJson = JSON.stringify({
-      Amount: total_amount,
-      CardHolderName: cardHolderName,
-      CardNumber: cardNumber,
-      CVV: cvv,
-      ExpiryMonth: expiryMonth,
-      ExpiryYear: expiryYear,
-      SaveCard: 'false',
-      Token: '',
-      Currency: currency,
-    });
-
-    const upgEncryptedCard = this.encryptCardPayload(rsaPublicKey, cardJson);
     const payload = {
       order_id,
       total_amount,
@@ -374,9 +262,7 @@ export class PaymentService {
       payment_data: [
         {
           type: 'CARD',
-          data: upgEncryptedCard,
-          //||
-          //'I9VE7VOS/F2hJk627yEV65MHfTD+u1dqMMvr736FAWhFz/dzAWebsia80iRtrBnOcDwjdYa1y854yvQRrWu/meXz0tLESP3XWCUQ7daxeuzFv2WomStTMMc0QQgRa1eqDoz8L5pJ6J56y3nbturnATckoYSTQil8ejC2cju5V5pyieqDL8JVm2x946BsUGg1rjwBrgSO5VYSi/zDfMz99LUWroiJaJHf/3KY8stQIfUo44TR01WgaFgTNJLvi/99lQ9aqPr2msCZuVktXVSa9IwsBeQ3yW7EEZs6XwuD8fsxM38UV8BpMdoOXIY4EJrYfYMC6nLZSL8uoh2OcLW4VA==',
+          data: encryptedCard,
         },
       ],
       otp: null,
@@ -445,7 +331,6 @@ export class PaymentService {
       select: {
         id: true,
         reservation_id: true,
-        request: true,
       },
     });
 
@@ -453,23 +338,61 @@ export class PaymentService {
       throw new AppError('Transaction not found', 404);
     }
 
-    let jwt_token: string | undefined = undefined;
-    if (
-      transaction.request &&
-      typeof transaction.request === 'object' &&
-      transaction.request !== null
-    ) {
-      const request = transaction.request as any;
-      if (!request.jwt_token || typeof request.jwt_token !== 'string') {
-        throw new AppError('jwt_token is required', 400);
-      }
-      jwt_token = request.jwt_token;
-    } else {
-      throw new AppError('Invalid transaction request object', 400);
-    }
-
     const businessUnitId = 1;
     const cfg = await getUpgConfig(businessUnitId);
+
+    const callbackAmountRaw = typeof q['Amount'] === 'string' ? q['Amount'].trim() : '';
+    const callbackCurrencyRaw = typeof q['Currency'] === 'string' ? q['Currency'].trim() : '';
+    const callbackAmount = Number(callbackAmountRaw.replace(/,/g, ''));
+    const expectedAmount = Number(existingReservation.grand_total ?? 0);
+    const expectedAmountFixed = expectedAmount.toFixed(2);
+    const expectedCurrency = String(cfg.currency ?? 'AED')
+      .trim()
+      .toUpperCase();
+    const callbackCurrency = callbackCurrencyRaw.toUpperCase();
+    const amountMatches = Number.isFinite(callbackAmount) && Math.abs(callbackAmount - expectedAmount) < 0.001;
+    const currencyMatches = !!callbackCurrency && callbackCurrency === expectedCurrency;
+
+    if (!amountMatches || !currencyMatches) {
+      const mismatch = {
+        reason: 'callback_amount_currency_mismatch',
+        expected: {
+          amount: expectedAmountFixed,
+          currency: expectedCurrency,
+        },
+        received: {
+          amount: callbackAmountRaw,
+          currency: callbackCurrencyRaw,
+        },
+        matches: {
+          amount: amountMatches,
+          currency: currencyMatches,
+        },
+        callback: q,
+      };
+
+      await prisma.transaction_master.update({
+        where: { id: transaction.id, is_deleted: false, is_active: true },
+        data: {
+          payment_status: payment_status.FAILED,
+          payment_notes: 'Payment callback mismatch',
+          response: { response: mismatch } as any,
+        },
+      });
+
+      const failBase = (cfg.pos_failure_url ?? '').trim();
+      const failParams = new URLSearchParams({
+        transaction_id: String(transaction.id),
+        message: 'Payment callback mismatch: amount/currency validation failed',
+        status: 'mismatch',
+        order_id: String(orderId),
+      });
+      const failUrl = failBase.replace(/\/+$/, '');
+      res.redirect(302, `${failUrl}/?${failParams.toString()}`);
+      return;
+    }
+
+    const { jwt_token } = await this.createJwtToken();
 
     const verified = await this.getPaymentStatusWithRetries(
       orderId,
