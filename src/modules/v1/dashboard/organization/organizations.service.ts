@@ -260,6 +260,24 @@ export class OrganizationsService {
           type: 'switch',
           required: false,
         },
+        {
+          key: 'has_event',
+          label: 'Events',
+          type: 'switch',
+          required: false,
+        },
+        {
+          key: 'has_course',
+          label: 'Courses',
+          type: 'switch',
+          required: false,
+        },
+        {
+          key: 'has_cashcard',
+          label: 'Cash card',
+          type: 'switch',
+          required: false,
+        },
       ],
       values: organization,
     };
@@ -284,6 +302,9 @@ export class OrganizationsService {
       has_location = false,
       has_sublocation = false,
       has_fnb = false,
+      has_event = false,
+      has_course = false,
+      has_cashcard = false,
     } = payload;
 
     let movie = has_movie_scheduler ?? false;
@@ -320,6 +341,9 @@ export class OrganizationsService {
         has_location: has_location ?? false,
         has_sublocation: has_sublocation ?? false,
         has_fnb: has_fnb ?? false,
+        has_event: has_event ?? false,
+        has_course: has_course ?? false,
+        has_cashcard: has_cashcard ?? false,
         is_active: is_active,
         is_deleted: false,
       },
@@ -418,6 +442,15 @@ export class OrganizationsService {
     }
     if (payload.has_fnb !== undefined) {
       updateData.has_fnb = payload.has_fnb;
+    }
+    if (payload.has_event !== undefined) {
+      updateData.has_event = payload.has_event;
+    }
+    if (payload.has_course !== undefined) {
+      updateData.has_course = payload.has_course;
+    }
+    if (payload.has_cashcard !== undefined) {
+      updateData.has_cashcard = payload.has_cashcard;
     }
 
     if (updateData.has_calender_scheduler === true) {

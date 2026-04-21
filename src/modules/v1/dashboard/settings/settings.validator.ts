@@ -45,6 +45,10 @@ export const updateSettingsBodySchema = Joi.object({
     has_sublocation: Joi.boolean().optional(),
     has_movie_scheduler: Joi.boolean().optional(),
     has_calender_scheduler: Joi.boolean().optional(),
+    has_fnb: Joi.boolean().optional(),
+    has_event: Joi.boolean().optional(),
+    has_course: Joi.boolean().optional(),
+    has_cashcard: Joi.boolean().optional(),
     integrations: Joi.array().items(
         Joi.object({
             id: Joi.number().integer().positive().optional(),

@@ -21,6 +21,10 @@ export interface LoginResponse {
       id: number;
       name: string;
       logo_url: string | null;
+      has_fnb?: boolean;
+      has_event?: boolean;
+      has_course?: boolean;
+      has_cashcard?: boolean;
     };
     properties: UserProperty[];
   };

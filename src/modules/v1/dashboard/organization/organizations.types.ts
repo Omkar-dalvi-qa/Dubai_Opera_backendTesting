@@ -39,6 +39,12 @@ export interface OrganizationPayload {
   has_sublocation?: boolean;
   /** When true, dashboard users may call `/fnb/*` for this organization. */
   has_fnb?: boolean;
+  /** Organization-level events product / scheduling. */
+  has_event?: boolean;
+  /** Organization-level courses product / scheduling. */
+  has_course?: boolean;
+  /** Organization-level cash card features. */
+  has_cashcard?: boolean;
 }
 
 export type UpdateOrganizationPayload = Partial<OrganizationPayload>;

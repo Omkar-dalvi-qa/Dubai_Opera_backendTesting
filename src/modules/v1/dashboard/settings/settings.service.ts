@@ -32,6 +32,10 @@ const ORGANIZATION_SETTINGS_DATA_KEYS = new Set<string>([
   "has_sublocation",
   "has_movie_scheduler",
   "has_calender_scheduler",
+  "has_fnb",
+  "has_event",
+  "has_course",
+  "has_cashcard",
   "is_active",
 ]);
 

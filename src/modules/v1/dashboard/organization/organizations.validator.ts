@@ -109,6 +109,15 @@ export const createOrganizationBodySchema = Joi.object({
   has_fnb: Joi.boolean().optional().messages({
     'boolean.base': 'Food and beverage flag must be true or false',
   }),
+  has_event: Joi.boolean().optional().messages({
+    'boolean.base': 'Events flag must be true or false',
+  }),
+  has_course: Joi.boolean().optional().messages({
+    'boolean.base': 'Courses flag must be true or false',
+  }),
+  has_cashcard: Joi.boolean().optional().messages({
+    'boolean.base': 'Cash card flag must be true or false',
+  }),
 }).options({ abortEarly: false });
 
 export const updateOrganizationBodySchema = Joi.object({
@@ -147,6 +156,15 @@ export const updateOrganizationBodySchema = Joi.object({
   }),
   has_fnb: Joi.boolean().optional().messages({
     'boolean.base': 'Food and beverage flag must be true or false',
+  }),
+  has_event: Joi.boolean().optional().messages({
+    'boolean.base': 'Events flag must be true or false',
+  }),
+  has_course: Joi.boolean().optional().messages({
+    'boolean.base': 'Courses flag must be true or false',
+  }),
+  has_cashcard: Joi.boolean().optional().messages({
+    'boolean.base': 'Cash card flag must be true or false',
   }),
 })
   .min(1)
