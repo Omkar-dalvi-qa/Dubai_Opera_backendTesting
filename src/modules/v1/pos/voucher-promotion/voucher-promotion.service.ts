@@ -11,7 +11,7 @@ import {
   RemoveVoucherResponse,
 } from './voucher-promotion.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { DayOfWeek, Prisma } from '@prisma/client';
+import { DayOfWeek, Prisma, product_type, TaxType, VenueType } from '@prisma/client';
 
 interface VoucherValidationParams {
   voucher: any; // Voucher row + includes (applicability, bank offers, etc.)
@@ -411,8 +411,18 @@ export class VoucherPromotionService {
     return [...new Set(rows.map(r => Number(r.bank_id)))];
   }
 
-  /** Single reservation line vs one `voucher_applicability_scope` row (incl. sale channel + price card on schedule). */
-  private reservationItemMatchesApplicability(item: any, app: any): boolean {
+  /**
+   * Single reservation line vs one `voucher_applicability_scope` row
+   * (product / class / type / sale channel, and optionally schedule price card).
+   * For `is_price_card_based` vouchers, `price_card_id` on the scope is the card used
+   * when repricing — the line's schedule may use another card (e.g. EVENT/event_config),
+   * so we do not require `schedule.price_card_id === app.price_card_id` in that case.
+   */
+  private reservationItemMatchesApplicability(
+    item: any,
+    app: any,
+    options?: { skipSchedulePriceCardMatch?: boolean },
+  ): boolean {
     let productMatches = true;
     let ticketClassMatches = true;
     let ticketTypeMatches = true;
@@ -433,9 +443,13 @@ export class VoucherPromotionService {
       saleChannelMatches = schSc === app.sale_channel_id;
     }
     if (app.price_card_id != null && app.price_card_id !== undefined) {
-      const schPc = item.schedule?.price_card_id ?? null;
-      priceCardMatches =
-        schPc != null && Number(schPc) === Number(app.price_card_id);
+      if (options?.skipSchedulePriceCardMatch) {
+        priceCardMatches = true;
+      } else {
+        const schPc = item.schedule?.price_card_id ?? null;
+        priceCardMatches =
+          schPc != null && Number(schPc) === Number(app.price_card_id);
+      }
     }
 
     return (
@@ -445,6 +459,401 @@ export class VoucherPromotionService {
       saleChannelMatches &&
       priceCardMatches
     );
+  }
+
+  private roundMoney(n: number): number {
+    return Math.round((n + Number.EPSILON) * 100) / 100;
+  }
+
+  private getLeafVenueFromProductHierarchy(
+    businessUnitId: number | null,
+    locationId: number | null,
+    subLocationId: number | null,
+  ): { id: number | null; type: VenueType | null } {
+    if (!businessUnitId) return { id: null, type: null };
+    if (subLocationId) return { id: subLocationId, type: VenueType.SUB_LOCATION };
+    if (locationId) return { id: locationId, type: VenueType.LOCATION };
+    return { id: businessUnitId, type: VenueType.BUSINESS_UNIT };
+  }
+
+  /** Same pricing lookup as `booking.service` `getPriceFromPriceCard`, scoped to a transaction. */
+  private async getPriceFromPriceCardTx(
+    tx: Prisma.TransactionClient,
+    priceCardId: number,
+    productId: number,
+    ticketClassId: number,
+    ticketTypeId: number,
+  ): Promise<{
+    unit_price: number | null;
+    venue: { id: number; type: VenueType } | null;
+    is_tax_inclusive: boolean | null;
+  }> {
+    const exact = await tx.price_card.findFirst({
+      where: { id: priceCardId, is_deleted: false, is_active: true },
+      select: {
+        priceCardClasses: {
+          where: { ticket_class_id: ticketClassId },
+          select: {
+            priceCardTicketTypes: {
+              where: { ticket_type_id: ticketTypeId },
+              select: { price: true },
+              orderBy: [{ price: 'asc' }],
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+
+    let unitPrice = Number(exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+      const fallback = await tx.price_card.findFirst({
+        where: { id: priceCardId, is_deleted: false, is_active: true },
+        select: {
+          priceCardClasses: {
+            where: { ticket_class_id: ticketClassId },
+            select: {
+              priceCardTicketTypes: {
+                select: { price: true },
+                orderBy: [{ price: 'asc' }],
+                take: 1,
+              },
+            },
+          },
+        },
+      });
+      unitPrice = Number(fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+    }
+
+    const product = await tx.product.findFirst({
+      where: { id: productId, is_deleted: false },
+      select: {
+        is_tax_inclusive: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+
+    const leafVenue = this.getLeafVenueFromProductHierarchy(
+      product?.business_unit_id ?? null,
+      product?.location_id ?? null,
+      product?.sub_location_id ?? null,
+    );
+
+    if (!leafVenue.id || !leafVenue.type) {
+      return { unit_price: null, venue: null, is_tax_inclusive: product?.is_tax_inclusive ?? null };
+    }
+
+    return {
+      unit_price: unitPrice,
+      venue: { id: leafVenue.id, type: leafVenue.type },
+      is_tax_inclusive: product?.is_tax_inclusive ?? null,
+    };
+  }
+
+  private applicabilitySpecificity(app: any): number {
+    let s = 0;
+    if (app.product_id != null) s += 1;
+    if (app.ticket_class_id != null) s += 1;
+    if (app.ticket_type_id != null) s += 1;
+    if (app.sale_channel_id != null) s += 1;
+    return s;
+  }
+
+  /** Pick the most specific `voucher_applicability_scope` row with a price card that matches the line. */
+  private pickApplicabilityWithPriceCardForItem(voucher: any, item: any): any | null {
+    const apps = voucher.voucherApplicabilities || [];
+    const matches = apps.filter(
+      (a: any) =>
+        a.price_card_id != null &&
+        Number(a.price_card_id) > 0 &&
+        this.reservationItemMatchesApplicability(item, a, {
+          skipSchedulePriceCardMatch: Boolean(voucher.is_price_card_based),
+        }),
+    );
+    if (!matches.length) return null;
+    return matches.sort(
+      (a: any, b: any) => this.applicabilitySpecificity(b) - this.applicabilitySpecificity(a),
+    )[0];
+  }
+
+  private async loadVenueTaxDefs(
+    tx: Prisma.TransactionClient,
+    venue: { id: number; type: VenueType },
+  ): Promise<{ tax_type_id: number; tax_type: TaxType; tax_value: number; tax_name: string }[]> {
+    switch (venue.type) {
+      case VenueType.BUSINESS_UNIT: {
+        const rows = await tx.business_unit_tax_type.findMany({
+          where: { business_unit_id: venue.id, is_deleted: false, is_active: true },
+          select: {
+            tax_type_id: true,
+            tax_type: { select: { type: true, value: true, name: true } },
+          },
+        });
+        return rows.map((tax: any) => ({
+          tax_type_id: tax.tax_type_id,
+          tax_type: tax.tax_type.type,
+          tax_value: tax.tax_type.value,
+          tax_name: tax.tax_type.name,
+        }));
+      }
+      case VenueType.LOCATION: {
+        const rows = await tx.location_tax_type.findMany({
+          where: { location_id: venue.id, is_deleted: false, is_active: true },
+          select: {
+            tax_type_id: true,
+            tax_type: { select: { type: true, value: true, name: true } },
+          },
+        });
+        return rows.map((tax: any) => ({
+          tax_type_id: tax.tax_type_id,
+          tax_type: tax.tax_type.type,
+          tax_value: tax.tax_type.value,
+          tax_name: tax.tax_type.name,
+        }));
+      }
+      case VenueType.SUB_LOCATION: {
+        const rows = await tx.sub_location_tax_type.findMany({
+          where: { sub_location_id: venue.id, is_deleted: false, is_active: true },
+          select: {
+            tax_type_id: true,
+            tax_type: { select: { type: true, value: true, name: true } },
+          },
+        });
+        return rows.map((tax: any) => ({
+          tax_type_id: tax.tax_type_id,
+          tax_type: tax.tax_type.type,
+          tax_value: tax.tax_type.value,
+          tax_name: tax.tax_type.name,
+        }));
+      }
+      default:
+        return [];
+    }
+  }
+
+  /**
+   * Re-prices each active reservation line using `price_card_id` on the matching
+   * `voucher_applicability_scope` row (same matching rules as eligibility), then
+   * recomputes taxes like `BookingService` upsert (inclusive / exclusive).
+   */
+  private async repriceReservationLinesForPriceCardVoucher(
+    tx: Prisma.TransactionClient,
+    voucher: any,
+    reservationId: number,
+    reservationItemsSnapshot: any[],
+  ): Promise<{ sub_total: number; tax_amount: number }> {
+    const items = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+      select: {
+        id: true,
+        schedule_id: true,
+        product_id: true,
+        ticket_class_id: true,
+        ticket_type_id: true,
+        quantity: true,
+        addon_amount: true,
+        course_session_count: true,
+        private_session_slots: true,
+        private_session_config_id: true,
+        schedule: {
+          select: { sale_channel_id: true, price_card_id: true },
+        },
+      },
+    });
+
+    const snapById = new Map<number, any>(
+      reservationItemsSnapshot.map((r: any) => [r.id, r]),
+    );
+
+    for (const item of items) {
+      const snap = snapById.get(item.id);
+      const itemForMatch = snap
+        ? { ...item, schedule: snap.schedule ?? item.schedule }
+        : item;
+
+      const app = this.pickApplicabilityWithPriceCardForItem(voucher, itemForMatch);
+      if (!app) {
+        throw new Error(
+          'This price-card voucher has no applicability rule (with price card) that matches one or more reservation lines',
+        );
+      }
+
+      const priceCardId = Number(app.price_card_id);
+      const priceResult = await this.getPriceFromPriceCardTx(
+        tx,
+        priceCardId,
+        item.product_id,
+        item.ticket_class_id,
+        item.ticket_type_id,
+      );
+
+      let unitFromCard = Number(priceResult.unit_price ?? 0);
+      if (!Number.isFinite(unitFromCard) || unitFromCard <= 0) {
+        throw new Error(
+          `No unit price found on voucher price card ${priceCardId} for product ${item.product_id} (class ${item.ticket_class_id}, type ${item.ticket_type_id})`,
+        );
+      }
+
+      const product = await tx.product.findFirst({
+        where: { id: item.product_id, is_deleted: false },
+        select: { product_type: true, is_tax_inclusive: true },
+      });
+
+      if (product?.product_type === product_type.PRIVATE_SESSION) {
+        const slots = item.private_session_slots as unknown;
+        if (Array.isArray(slots) && slots.length > 0) {
+          throw new Error(
+            'Price card voucher repricing is not supported for private session bookings with slot-based pricing',
+          );
+        }
+      }
+
+      const qty = Number(item.quantity || 0);
+      const addonAmount = Number(item.addon_amount || 0);
+
+      let baseItemPrice = unitFromCard * qty;
+      let finalUnitPriceStored = unitFromCard;
+
+      if (product?.product_type === product_type.COURSE && item.course_session_count) {
+        const sessionCount = Number(item.course_session_count);
+        baseItemPrice = unitFromCard * sessionCount;
+        finalUnitPriceStored = baseItemPrice;
+      }
+
+      const venue = priceResult.venue;
+      if (!venue?.id) {
+        throw new Error('Product venue was not found for voucher price card repricing');
+      }
+
+      const taxDefs = await this.loadVenueTaxDefs(tx, venue);
+      const isTaxInclusive = Boolean(
+        priceResult.is_tax_inclusive ?? product?.is_tax_inclusive ?? false,
+      );
+
+      const taxesArrLine = taxDefs.map(t => ({
+        tax_type_id: t.tax_type_id,
+        tax_type: t.tax_type,
+        tax_value: t.tax_value,
+        tax_name: t.tax_name,
+        tax_amount: undefined as number | undefined,
+      }));
+
+      let taxableAmount = baseItemPrice + addonAmount;
+      let totalTaxAmount = 0;
+      let totalPrice = 0;
+
+      if (isTaxInclusive) {
+        const percentageTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.PERCENTAGE);
+        const fixedTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.FIXED);
+        const totalPercent = percentageTaxes.reduce((a, t) => a + t.tax_value, 0);
+        const totalFixed = fixedTaxes.reduce((a, t) => a + t.tax_value, 0);
+        const baseAmount =
+          totalPercent > 0
+            ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+            : taxableAmount - totalFixed;
+        taxableAmount = baseAmount;
+        for (const tax of taxesArrLine) {
+          tax.tax_amount =
+            tax.tax_type === TaxType.PERCENTAGE
+              ? (tax.tax_value / 100) * baseAmount
+              : tax.tax_value;
+        }
+        totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+        totalPrice = baseAmount + totalTaxAmount;
+      } else {
+        for (const tax of taxesArrLine) {
+          tax.tax_amount =
+            tax.tax_type === TaxType.PERCENTAGE
+              ? (tax.tax_value / 100) * taxableAmount
+              : tax.tax_value;
+        }
+        totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+        totalPrice = taxableAmount + totalTaxAmount;
+      }
+
+      const totalTaxRounded = this.roundMoney(totalTaxAmount);
+      const totalPriceRounded = this.roundMoney(totalPrice);
+
+      await tx.reservation_item.update({
+        where: { id: item.id },
+        data: {
+          unit_price: new Prisma.Decimal(this.roundMoney(finalUnitPriceStored)),
+          tax_amount: new Prisma.Decimal(totalTaxRounded),
+          total_price: new Prisma.Decimal(totalPriceRounded),
+          is_tax_exclusive: !isTaxInclusive,
+        },
+      });
+
+      for (const tax of taxesArrLine) {
+        const amt = this.roundMoney(tax.tax_amount ?? 0);
+        await tx.reservation_item_tax.upsert({
+          where: {
+            reservation_item_tax_unique: {
+              reservation_item_id: item.id,
+              tax_type_id: tax.tax_type_id,
+            },
+          },
+          create: {
+            reservation_id: reservationId,
+            reservation_item_id: item.id,
+            tax_type_id: tax.tax_type_id,
+            tax_nature: tax.tax_type,
+            tax_value: tax.tax_value,
+            tax_amount: amt,
+          },
+          update: {
+            tax_value: tax.tax_value,
+            tax_amount: amt,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+      }
+
+      const newTaxTypeIds = taxesArrLine.map(t => t.tax_type_id);
+      if (newTaxTypeIds.length > 0) {
+        await tx.reservation_item_tax.updateMany({
+          where: {
+            reservation_item_id: item.id,
+            is_deleted: false,
+            tax_type_id: { notIn: newTaxTypeIds },
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+      } else {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: item.id, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+      }
+    }
+
+    const finalItems = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+      select: {
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        tax_amount: true,
+        is_tax_exclusive: true,
+      },
+    });
+
+    let sub_total = 0;
+    let tax_amount = 0;
+    for (const row of finalItems) {
+      const base =
+        Number(row.unit_price) * Number(row.quantity) + Number(row.addon_amount || 0);
+      sub_total += row.is_tax_exclusive
+        ? base
+        : this.roundMoney(base - Number(row.tax_amount || 0));
+      tax_amount += Number(row.tax_amount || 0);
+    }
+
+    return { sub_total: this.roundMoney(sub_total), tax_amount: this.roundMoney(tax_amount) };
   }
 
   private async cleanupExpiredLocks(tx: any) {
@@ -558,6 +967,8 @@ export class VoucherPromotionService {
         throw new Error('This voucher is not applicable for this organization');
       }
 
+      const skipSchedulePriceCardEligibility = Boolean((voucher as any).is_price_card_based);
+
       // Check if any applicability rule matches the reservation details
       // An applicability rule matches if ALL specified fields match the reservation
       const matchingApplicability = orgApplicabilities.find((app: any) => {
@@ -575,7 +986,9 @@ export class VoucherPromotionService {
         // If we have reservation items, check for exact matches (all fields in same item)
         if (reservationItems && reservationItems.length > 0) {
           const hasMatchingItem = reservationItems.some((item: any) =>
-            this.reservationItemMatchesApplicability(item, app),
+            this.reservationItemMatchesApplicability(item, app, {
+              skipSchedulePriceCardMatch: skipSchedulePriceCardEligibility,
+            }),
           );
 
           if (hasMatchingItem) {
@@ -610,12 +1023,16 @@ export class VoucherPromotionService {
         }
 
         if (app.price_card_id != null && app.price_card_id !== undefined) {
-          priceCardMatches =
-            reservationItems?.some(
-              (item: any) =>
-                item.schedule?.price_card_id != null &&
-                Number(item.schedule.price_card_id) === Number(app.price_card_id),
-            ) ?? false;
+          if (skipSchedulePriceCardEligibility) {
+            priceCardMatches = true;
+          } else {
+            priceCardMatches =
+              reservationItems?.some(
+                (item: any) =>
+                  item.schedule?.price_card_id != null &&
+                  Number(item.schedule.price_card_id) === Number(app.price_card_id),
+              ) ?? false;
+          }
         }
 
         return (
@@ -987,9 +1404,11 @@ export class VoucherPromotionService {
     const ticketClassIds = [
       ...new Set(reservation.reservation_items.map(item => item.ticket_class_id)),
     ];
+    // console.log('ticketClassIds=====>', ticketClassIds);
     const ticketTypeIds = [
       ...new Set(reservation.reservation_items.map(item => item.ticket_type_id)),
     ];
+    // console.log('ticketTypeIds=====>', ticketTypeIds);
 
     // Build voucher query
     // Vouchers must:
@@ -1069,8 +1488,6 @@ export class VoucherPromotionService {
       },
     });
 
-    // console.log('vouchers=====>', JSON.stringify(vouchers, null, 2));
-
     // Filter vouchers using comprehensive validation
     // This ensures ALL conditions are met, not just any one condition
     const filteredVouchers = await Promise.all(
@@ -1091,9 +1508,8 @@ export class VoucherPromotionService {
           });
           // If validation passes (no error thrown), include this voucher
           return voucher;
-        } catch (error) {
+        } catch {
           // If validation fails, exclude this voucher
-          console.log('error=====>', error);
           return null;
         }
       }),
@@ -1363,12 +1779,18 @@ export class VoucherPromotionService {
             where: { is_deleted: false },
             select: {
               id: true,
+              schedule_id: true,
               product_id: true,
               ticket_class_id: true,
               ticket_type_id: true,
               quantity: true,
               unit_price: true,
               total_price: true,
+              addon_amount: true,
+              is_tax_exclusive: true,
+              course_session_count: true,
+              private_session_slots: true,
+              private_session_config_id: true,
               schedule: {
                 select: {
                   date: true,
@@ -1529,7 +1951,7 @@ export class VoucherPromotionService {
         throw new Error('Card number is only required for bank offer vouchers');
       }
 
-      const subTotal = Number(reservation.sub_total);
+      let subTotal = Number(reservation.sub_total);
 
       const lockEntry = await tx.offers_log.create({
         data: {
@@ -1564,7 +1986,26 @@ export class VoucherPromotionService {
         prismaClient: tx,
       });
 
-      const taxAmount = Number(reservation.tax_amount);
+      let taxAmount = Number(reservation.tax_amount);
+
+      const priceCardVoucherRepricesLines =
+        Boolean(voucher.is_price_card_based) &&
+        (voucher.voucher_type === 'AMOUNT' ||
+          voucher.voucher_type === 'BANK_OFFER' ||
+          (voucher.voucher_type === 'BXGY' &&
+            this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT'));
+
+      if (priceCardVoucherRepricesLines) {
+        const totals = await this.repriceReservationLinesForPriceCardVoucher(
+          tx,
+          voucher,
+          reservation_id,
+          reservation.reservation_items,
+        );
+        subTotal = totals.sub_total;
+        taxAmount = totals.tax_amount;
+      }
+
       let discountAmount = 0;
       let discountBasis = voucher.value_type || '';
       let percentage: number | undefined;
@@ -1743,12 +2184,18 @@ export class VoucherPromotionService {
       const newDiscountAmount = new Prisma.Decimal(discountAmount);
       const newGrandTotalDecimal = new Prisma.Decimal(newGrandTotal);
 
+      const reservationUpdateData: Prisma.reservationUpdateInput = {
+        discount_amount: newDiscountAmount,
+        grand_total: newGrandTotalDecimal,
+      };
+      if (priceCardVoucherRepricesLines) {
+        reservationUpdateData.sub_total = new Prisma.Decimal(subTotal);
+        reservationUpdateData.tax_amount = new Prisma.Decimal(taxAmount);
+      }
+
       await tx.reservation.update({
         where: { id: reservation_id },
-        data: {
-          discount_amount: newDiscountAmount,
-          grand_total: newGrandTotalDecimal,
-        },
+        data: reservationUpdateData,
       });
 
       let bankOfferMetadata: Prisma.InputJsonValue | undefined;
