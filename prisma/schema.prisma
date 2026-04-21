@@ -2951,6 +2951,9 @@ model booking_record {
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
+  // DET Status (0: Not a DET Product, 1: Is a DET Product, <DET Booking Id>)
+  det_status Int?
+
   // Indexes for reporting
   @@index([reservation_id])
   @@index([transaction_id])
@@ -3065,8 +3068,7 @@ model transaction_master {
   refund_approved_by_user_id Int?
   refund_approved_by_user    users?    @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
 
-  // DET Status (0: Not a DET Product, 1: Is a DET Product, <DET Booking Id>)
-  det_status Int?
+ 
 
   meta     Json?
   request  Json?
