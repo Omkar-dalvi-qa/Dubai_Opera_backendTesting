@@ -7,7 +7,7 @@ export class FnbWastageService {
   async listWastage(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_wastage.findMany({
+    return prisma.fnb_wastage.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -16,7 +16,7 @@ export class FnbWastageService {
   async createWastage(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_wastage.create({
+    return prisma.fnb_wastage.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -31,7 +31,7 @@ export class FnbWastageService {
 
   async getWastageById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_wastage.findFirst({
+    const row = await prisma.fnb_wastage.findFirst({
       where: { id, organization_id, is_deleted: false },
       include: { items: true, stocks: true },
     });
@@ -42,7 +42,7 @@ export class FnbWastageService {
   async updateWastage(req: AuthenticatedRequest, id: number) {
     await this.getWastageById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_wastage.update({
+    return prisma.fnb_wastage.update({
       where: { id },
       data: {
         business_unit_id:
@@ -72,12 +72,12 @@ export class FnbWastageService {
     const stockLines = Array.isArray(body.stock_lines) ? body.stock_lines : [];
 
     return prisma.$transaction(async tx => {
-      await tx.fnd_item_wastage_log.deleteMany({ where: { wastage_id: wastageId } });
-      await tx.fnd_wastage_stock.deleteMany({ where: { wastage_id: wastageId } });
+      await tx.fnb_item_wastage_log.deleteMany({ where: { wastage_id: wastageId } });
+      await tx.fnb_wastage_stock.deleteMany({ where: { wastage_id: wastageId } });
 
       for (const line of itemLines) {
         const row = line as Record<string, unknown>;
-        await tx.fnd_item_wastage_log.create({
+        await tx.fnb_item_wastage_log.create({
           data: {
             wastage_id: wastageId,
             item_id: row['item_id'] != null ? Number(row['item_id']) : null,
@@ -90,7 +90,7 @@ export class FnbWastageService {
       }
       for (const line of stockLines) {
         const row = line as Record<string, unknown>;
-        await tx.fnd_wastage_stock.create({
+        await tx.fnb_wastage_stock.create({
           data: {
             wastage_id: wastageId,
             store_id: row['store_id'] != null ? Number(row['store_id']) : null,
@@ -101,7 +101,7 @@ export class FnbWastageService {
         });
       }
 
-      return tx.fnd_wastage.findFirst({
+      return tx.fnb_wastage.findFirst({
         where: { id: wastageId },
         include: { items: true, stocks: true },
       });
@@ -111,7 +111,7 @@ export class FnbWastageService {
   async listGoodsReturns(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_goods_return.findMany({
+    return prisma.fnb_goods_return.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -120,7 +120,7 @@ export class FnbWastageService {
   async createGoodsReturn(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_goods_return.create({
+    return prisma.fnb_goods_return.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),

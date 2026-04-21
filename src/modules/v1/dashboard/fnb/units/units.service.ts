@@ -5,7 +5,7 @@ import { organizationId } from '../fnb-scope';
 export class FnbUnitsService {
   async listUnitsOfMeasurement(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_unit_of_measurement.findMany({
+    return prisma.fnb_unit_of_measurement.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: { id: 'desc' },
     });
@@ -14,7 +14,7 @@ export class FnbUnitsService {
   async createUnitOfMeasurement(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_unit_of_measurement.create({
+    return prisma.fnb_unit_of_measurement.create({
       data: {
         organization_id,
         code: String(body['code'] ?? ''),
@@ -28,10 +28,10 @@ export class FnbUnitsService {
 
   async updateUnitOfMeasurement(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_unit_of_measurement.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_unit_of_measurement.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Unit of measurement was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_unit_of_measurement.update({
+    return prisma.fnb_unit_of_measurement.update({
       where: { id },
       data: {
         code: body['code'] !== undefined ? String(body['code']) : undefined,
@@ -50,13 +50,13 @@ export class FnbUnitsService {
 
   async listUnitConversions(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_unit_conversion.findMany({ where: { organization_id, is_deleted: false } });
+    return prisma.fnb_unit_conversion.findMany({ where: { organization_id, is_deleted: false } });
   }
 
   async createUnitConversion(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_unit_conversion.create({
+    return prisma.fnb_unit_conversion.create({
       data: {
         organization_id,
         from_uom_id: Number(body['from_uom_id']),
@@ -70,10 +70,10 @@ export class FnbUnitsService {
 
   async updateUnitConversion(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_unit_conversion.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_unit_conversion.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Unit conversion was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_unit_conversion.update({
+    return prisma.fnb_unit_conversion.update({
       where: { id },
       data: {
         from_uom_id: body['from_uom_id'] !== undefined ? Number(body['from_uom_id']) : undefined,

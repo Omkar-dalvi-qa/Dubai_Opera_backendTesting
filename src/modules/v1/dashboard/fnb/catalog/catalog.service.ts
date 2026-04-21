@@ -6,7 +6,7 @@ import { businessUnitIdOrNull, organizationId } from '../fnb-scope';
 export class FnbCatalogService {
   async listFoodCategories(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
-    return prisma.fnd_food_category.findMany({
+    return prisma.fnb_food_category.findMany({
       where: { organization_id, is_deleted: false },
       orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
     });
@@ -15,7 +15,7 @@ export class FnbCatalogService {
   async createFoodCategory(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_food_category.create({
+    return prisma.fnb_food_category.create({
       data: {
         organization_id,
         parent_id: body['parent_id'] != null ? Number(body['parent_id']) : null,
@@ -31,7 +31,7 @@ export class FnbCatalogService {
 
   async getFoodCategoryById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_food_category.findFirst({
+    const row = await prisma.fnb_food_category.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Food category was not found');
@@ -41,7 +41,7 @@ export class FnbCatalogService {
   async updateFoodCategory(req: AuthenticatedRequest, id: number) {
     await this.getFoodCategoryById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_food_category.update({
+    return prisma.fnb_food_category.update({
       where: { id },
       data: {
         parent_id:
@@ -67,7 +67,7 @@ export class FnbCatalogService {
 
   async getFoodCategoryContent(req: AuthenticatedRequest, foodCategoryId: number) {
     await this.getFoodCategoryById(req, foodCategoryId);
-    return prisma.fnd_category_content.findMany({
+    return prisma.fnb_category_content.findMany({
       where: { food_category_id: foodCategoryId, is_deleted: false },
     });
   }
@@ -77,13 +77,13 @@ export class FnbCatalogService {
     const rows = (req.body as { rows?: unknown }).rows;
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     return prisma.$transaction(async tx => {
-      await tx.fnd_category_content.updateMany({
+      await tx.fnb_category_content.updateMany({
         where: { food_category_id: foodCategoryId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
-        await tx.fnd_category_content.create({
+        await tx.fnb_category_content.create({
           data: {
             food_category_id: foodCategoryId,
             locale: row['locale'] != null ? String(row['locale']) : null,
@@ -95,7 +95,7 @@ export class FnbCatalogService {
           },
         });
       }
-      return tx.fnd_category_content.findMany({
+      return tx.fnb_category_content.findMany({
         where: { food_category_id: foodCategoryId, is_deleted: false },
       });
     });
@@ -104,7 +104,7 @@ export class FnbCatalogService {
   async listStations(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_station.findMany({
+    return prisma.fnb_station.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -113,7 +113,7 @@ export class FnbCatalogService {
   async createStation(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_station.create({
+    return prisma.fnb_station.create({
       data: {
         organization_id,
         business_unit_id:
@@ -129,7 +129,7 @@ export class FnbCatalogService {
 
   async getStationById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_station.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_station.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Station was not found');
     return row;
   }
@@ -137,7 +137,7 @@ export class FnbCatalogService {
   async updateStation(req: AuthenticatedRequest, id: number) {
     await this.getStationById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_station.update({
+    return prisma.fnb_station.update({
       where: { id },
       data: {
         business_unit_id:
@@ -163,7 +163,7 @@ export class FnbCatalogService {
   async listVipPrograms(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_vip.findMany({
+    return prisma.fnb_vip.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -172,7 +172,7 @@ export class FnbCatalogService {
   async createVipProgram(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_vip.create({
+    return prisma.fnb_vip.create({
       data: {
         organization_id,
         business_unit_id:
@@ -189,7 +189,7 @@ export class FnbCatalogService {
 
   async getVipProgramById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_vip.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_vip.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('VIP program was not found');
     return row;
   }
@@ -197,7 +197,7 @@ export class FnbCatalogService {
   async updateVipProgram(req: AuthenticatedRequest, id: number) {
     await this.getVipProgramById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_vip.update({
+    return prisma.fnb_vip.update({
       where: { id },
       data: {
         business_unit_id:

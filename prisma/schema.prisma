@@ -3710,7 +3710,7 @@ enum NotificationStatus {
 
 model voucher {
   id               Int           @id @default(autoincrement())
-  code             String        @unique
+  code             String        
   name             String
   description      String?
   voucher_type     VoucherType

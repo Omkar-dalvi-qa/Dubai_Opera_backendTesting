@@ -611,8 +611,8 @@ export class VoucherPromotionService {
       await this.validateBankOffers(bank_offers);
     }
 
-    const existingByCode = await prisma.voucher.findUnique({
-      where: { code },
+    const existingByCode = await prisma.voucher.findFirst({
+      where: { code ,is_deleted: false},
     });
     if (existingByCode) {
       throw new Error(
@@ -802,6 +802,7 @@ export class VoucherPromotionService {
     organizationId: number,
     payload: CreateVoucherPromotionPayloadForDet,
   ) {
+    console.log("createVoucherPromotionForDet")
     const {
       code,
       name,
@@ -810,16 +811,17 @@ export class VoucherPromotionService {
       start_time,
       end_date,
       end_time,
-      valid_days,
+      valid_days,  
       business_unit_id,
       is_price_card_based,
       price_card_id,
       product_id,
     } = payload;
 
-    const existingByCode = await prisma.voucher.findUnique({
-      where: { code },
+    const existingByCode = await prisma.voucher.findFirst({
+      where: { code ,is_deleted: false},
     });
+    console.log("existingByCode",existingByCode)
     if (existingByCode) {
       throw new Error(
         existingByCode.is_deleted
@@ -891,6 +893,8 @@ export class VoucherPromotionService {
       );
     }
 
+    console.log("payloadApplicability",payloadApplicability)
+
     
       const newVoucher = await detTx.voucher.create({
         data: {
@@ -946,8 +950,8 @@ export class VoucherPromotionService {
     }
 
     if (payload.code && payload.code !== existingVoucher.code) {
-      const otherWithCode = await prisma.voucher.findUnique({
-        where: { code: payload.code },
+      const otherWithCode = await prisma.voucher.findFirst({
+        where: { code: payload.code ,is_deleted: false},
       });
       if (otherWithCode && otherWithCode.id !== id) {
         throw new Error(
@@ -1283,14 +1287,11 @@ export class VoucherPromotionService {
     return this.getVoucherPromotionById(id, organizationId);
   }
 
-  async deleteVoucherPromotion(id: number, organizationId: number) {
+  async deleteVoucherPromotion(id: number, _organizationId: number) {
     const voucher = await prisma.voucher.findFirst({
       where: {
         id,
         is_deleted: false,
-        voucherApplicabilities: {
-          some: { organization_id: organizationId },
-        },
       },
     });
 

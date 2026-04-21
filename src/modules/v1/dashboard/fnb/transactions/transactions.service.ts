@@ -23,7 +23,7 @@ export class FnbTransactionsService {
     if (from) created_at.gte = new Date(from);
     if (to) created_at.lte = new Date(to);
 
-    return prisma.fnd_transaction.findMany({
+    return prisma.fnb_transaction.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -38,7 +38,7 @@ export class FnbTransactionsService {
 
   async getTransactionById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_transaction.findFirst({
+    const row = await prisma.fnb_transaction.findFirst({
       where: { id, organization_id, is_deleted: false },
       include: {
         lines: { where: { is_deleted: false }, include: { item: true } },

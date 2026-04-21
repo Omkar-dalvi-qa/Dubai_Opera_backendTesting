@@ -6,12 +6,12 @@ import { businessUnitIdOrNull, organizationId } from '../fnb-scope';
 export class FnbPricingService {
   async updateCostPrice(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_item_cost_price.findFirst({
+    const row = await prisma.fnb_item_cost_price.findFirst({
       where: { id, organization_id, is_deleted: false },
     });
     if (!row) throw new Error('Cost price was not found');
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_item_cost_price.update({
+    return prisma.fnb_item_cost_price.update({
       where: { id },
       data: {
         business_unit_id:
@@ -48,7 +48,7 @@ export class FnbPricingService {
   async listRateCards(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_rate_card.findMany({
+    return prisma.fnb_rate_card.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: { id: 'desc' },
     });
@@ -57,7 +57,7 @@ export class FnbPricingService {
   async createRateCard(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_rate_card.create({
+    return prisma.fnb_rate_card.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -71,7 +71,7 @@ export class FnbPricingService {
 
   async getRateCardById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_rate_card.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_rate_card.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Rate card was not found');
     return row;
   }
@@ -79,7 +79,7 @@ export class FnbPricingService {
   async updateRateCard(req: AuthenticatedRequest, id: number) {
     await this.getRateCardById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_rate_card.update({
+    return prisma.fnb_rate_card.update({
       where: { id },
       data: {
         business_unit_id:
@@ -106,13 +106,13 @@ export class FnbPricingService {
     const rows = (req.body as { rows?: unknown }).rows;
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     return prisma.$transaction(async tx => {
-      await tx.fnd_rate_card_split.updateMany({
+      await tx.fnb_rate_card_split.updateMany({
         where: { rate_card_id: rateCardId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
-        await tx.fnd_rate_card_split.create({
+        await tx.fnb_rate_card_split.create({
           data: {
             rate_card_id: rateCardId,
             label: row['label'] != null ? String(row['label']) : null,
@@ -123,7 +123,7 @@ export class FnbPricingService {
           },
         });
       }
-      return tx.fnd_rate_card_split.findMany({
+      return tx.fnb_rate_card_split.findMany({
         where: { rate_card_id: rateCardId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -142,7 +142,7 @@ export class FnbPricingService {
     const qBu = g('business_unit_id');
     const bu =
       qBu != null && qBu !== '' && Number.isFinite(Number(qBu)) ? Number(qBu) : businessUnitIdOrNull(req);
-    return prisma.fnd_price.findMany({
+    return prisma.fnb_price.findMany({
       where: {
         organization_id,
         is_deleted: false,
@@ -158,17 +158,17 @@ export class FnbPricingService {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
     const item_id = Number(body['item_id']);
-    const item = await prisma.fnd_item.findFirst({
+    const item = await prisma.fnb_item.findFirst({
       where: { id: item_id, organization_id, is_deleted: false },
     });
     if (!item) throw new Error('Item was not found');
     if (body['rate_card_id'] != null) {
-      const rc = await prisma.fnd_rate_card.findFirst({
+      const rc = await prisma.fnb_rate_card.findFirst({
         where: { id: Number(body['rate_card_id']), organization_id, is_deleted: false },
       });
       if (!rc) throw new Error('Rate card was not found');
     }
-    return prisma.fnd_price.create({
+    return prisma.fnb_price.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -187,7 +187,7 @@ export class FnbPricingService {
 
   async getPriceById(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_price.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_price.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Price was not found');
     return row;
   }
@@ -195,7 +195,7 @@ export class FnbPricingService {
   async updatePrice(req: AuthenticatedRequest, id: number) {
     await this.getPriceById(req, id);
     const body = req.body as Record<string, unknown>;
-    return prisma.fnd_price.update({
+    return prisma.fnb_price.update({
       where: { id },
       data: {
         business_unit_id:
@@ -238,7 +238,7 @@ export class FnbPricingService {
 
   async getPriceAdditions(req: AuthenticatedRequest, priceId: number) {
     await this.getPriceById(req, priceId);
-    return prisma.fnd_price_addition_setting.findMany({
+    return prisma.fnb_price_addition_setting.findMany({
       where: { price_id: priceId, is_deleted: false },
       orderBy: { sort_order: 'asc' },
     });
@@ -249,13 +249,13 @@ export class FnbPricingService {
     const rows = (req.body as { rows?: unknown }).rows;
     if (!Array.isArray(rows)) throw new Error('Body must include rows array');
     return prisma.$transaction(async tx => {
-      await tx.fnd_price_addition_setting.updateMany({
+      await tx.fnb_price_addition_setting.updateMany({
         where: { price_id: priceId },
         data: { is_deleted: true, is_active: false },
       });
       for (const r of rows) {
         const row = r as Record<string, unknown>;
-        await tx.fnd_price_addition_setting.create({
+        await tx.fnb_price_addition_setting.create({
           data: {
             price_id: priceId,
             charge_code: row['charge_code'] != null ? String(row['charge_code']) : null,
@@ -268,7 +268,7 @@ export class FnbPricingService {
           },
         });
       }
-      return tx.fnd_price_addition_setting.findMany({
+      return tx.fnb_price_addition_setting.findMany({
         where: { price_id: priceId, is_deleted: false },
         orderBy: { sort_order: 'asc' },
       });
@@ -278,7 +278,7 @@ export class FnbPricingService {
   async listDynamicPricing(req: AuthenticatedRequest) {
     const organization_id = organizationId(req);
     const bu = businessUnitIdOrNull(req);
-    return prisma.fnd_dynamic_pricing.findMany({
+    return prisma.fnb_dynamic_pricing.findMany({
       where: { organization_id, is_deleted: false, ...(bu != null ? { business_unit_id: bu } : {}) },
       orderBy: [{ priority: 'desc' }, { id: 'desc' }],
     });
@@ -288,12 +288,12 @@ export class FnbPricingService {
     const organization_id = organizationId(req);
     const body = req.body as Record<string, unknown>;
     if (body['item_id'] != null) {
-      const it = await prisma.fnd_item.findFirst({
+      const it = await prisma.fnb_item.findFirst({
         where: { id: Number(body['item_id']), organization_id, is_deleted: false },
       });
       if (!it) throw new Error('Item was not found');
     }
-    return prisma.fnd_dynamic_pricing.create({
+    return prisma.fnb_dynamic_pricing.create({
       data: {
         organization_id,
         business_unit_id: body['business_unit_id'] != null ? Number(body['business_unit_id']) : businessUnitIdOrNull(req),
@@ -309,16 +309,16 @@ export class FnbPricingService {
 
   async updateDynamicPricing(req: AuthenticatedRequest, id: number) {
     const organization_id = organizationId(req);
-    const row = await prisma.fnd_dynamic_pricing.findFirst({ where: { id, organization_id, is_deleted: false } });
+    const row = await prisma.fnb_dynamic_pricing.findFirst({ where: { id, organization_id, is_deleted: false } });
     if (!row) throw new Error('Dynamic pricing rule was not found');
     const body = req.body as Record<string, unknown>;
     if (body['item_id'] !== undefined && body['item_id'] != null) {
-      const it = await prisma.fnd_item.findFirst({
+      const it = await prisma.fnb_item.findFirst({
         where: { id: Number(body['item_id']), organization_id, is_deleted: false },
       });
       if (!it) throw new Error('Item was not found');
     }
-    return prisma.fnd_dynamic_pricing.update({
+    return prisma.fnb_dynamic_pricing.update({
       where: { id },
       data: {
         business_unit_id:
