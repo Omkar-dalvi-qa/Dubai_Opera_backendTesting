@@ -118,14 +118,6 @@ export class PaymentService {
     return key;
   }
 
-  private getWebsiteBaseUrl(): string {
-    const websiteUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
-    if (!websiteUrl) {
-      throw new AppError('WEBSITE_URL is required', 500);
-    }
-    return websiteUrl.replace(/\/+$/, '');
-  }
-
   private toBase64Url(buf: Buffer): string {
     return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   }
@@ -426,10 +418,22 @@ export class PaymentService {
       channel,
     };
     if (channel === 'web') {
-      const websiteBaseUrl = this.getWebsiteBaseUrl();
+      const websiteBaseUrl = process.env['WEBSITE_URL'] ?? '';
+      if (!websiteBaseUrl) {
+        throw new AppError('WEBSITE_URL is required for web channel', 400);
+      }
       payload['SuccessURL'] = `${websiteBaseUrl}/en/booking/confirmation?transactionId=`;
       payload['FailureURL'] = `${websiteBaseUrl}/en/booking/booking-failed`;
+    } else if (channel === 'pos') {
+      const posUrl = process.env['FRONTEND_URL'] ?? '';
+      if (!posUrl) {
+        throw new AppError('FRONTEND_URL is required for pos channel', 400);
+      }
+      payload['SuccessURL'] = `${posUrl}/pos/success`;
+      payload['FailureURL'] = `${posUrl}/pos/fail`;
     }
+
+    payload['channel'] = channel;
 
     const { jwt_token } = await this.createJwtToken();
     const resp = await this.initiatePayment({ ...payload, jwt_token });
@@ -624,10 +628,8 @@ export class PaymentService {
     const q = req.query as Record<string, unknown>;
     const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
     let transactionId = '';
-    const frontendBase = String(process.env['FRONTEND_URL'] ?? '')
-      .trim()
-      .replace(/\/+$/, '');
-    const failBase = frontendBase ? `${frontendBase}/pos/fail` : '';
+    let successRedirectUrl = '';
+    let failBase = '';
 
     try {
       const reservationId = parseReservationIdFromUpgOrderId(orderId);
@@ -643,6 +645,7 @@ export class PaymentService {
         select: {
           id: true,
           reservation_id: true,
+          request: true,
         },
       });
 
@@ -650,6 +653,46 @@ export class PaymentService {
         throw new AppError('Transaction not found', 404);
       }
       transactionId = String(transaction.id);
+      const requestPayload = ((transaction.request as any)?.request ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const rawSuccessUrl =
+        typeof requestPayload['SuccessURL'] === 'string'
+          ? String(requestPayload['SuccessURL']).trim()
+          : '';
+      const rawFailureUrl =
+        typeof requestPayload['FailureURL'] === 'string'
+          ? String(requestPayload['FailureURL']).trim()
+          : '';
+      const channel =
+        typeof requestPayload['channel'] === 'string'
+          ? String(requestPayload['channel']).trim().toLowerCase()
+          : '';
+      failBase = rawFailureUrl;
+      if (rawSuccessUrl) {
+        if (channel === 'web') {
+          if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
+            successRedirectUrl = rawSuccessUrl.replace(
+              /([?&]transactionId=)([^&]*)/i,
+              `$1${encodeURIComponent(String(transaction.id))}`,
+            );
+          } else {
+            successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
+          }
+        } else if (channel === 'pos') {
+          if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
+            successRedirectUrl = rawSuccessUrl.replace(
+              /\{transactionId\}|:transactionId/gi,
+              encodeURIComponent(String(transaction.id)),
+            );
+          } else {
+            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(transaction.id))}`;
+          }
+        } else {
+          successRedirectUrl = rawSuccessUrl;
+        }
+      }
 
       const cfg = this.getUpgConfigFromEnv();
 
@@ -699,6 +742,9 @@ export class PaymentService {
           status: 'mismatch',
           order_id: String(orderId),
         });
+        if (!failBase) {
+          throw new AppError('FailureURL is required for callback redirects', 500);
+        }
         res.redirect(302, `${failBase}?${failParams.toString()}`);
         return;
       }
@@ -743,10 +789,10 @@ export class PaymentService {
         await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
         await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
 
-        if (!frontendBase) {
-          throw new AppError('FRONTEND_URL is required for callback redirects', 500);
+        if (!successRedirectUrl) {
+          throw new AppError('SuccessURL is required for callback redirects', 500);
         }
-        res.redirect(302, `${frontendBase}/pos/success/${transaction.id}`);
+        res.redirect(302, successRedirectUrl);
         return;
       }
 
@@ -767,6 +813,9 @@ export class PaymentService {
         status: String(verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed'),
         order_id: String(orderId),
       });
+      if (!failBase) {
+        throw new AppError('FailureURL is required for callback redirects', 500);
+      }
       res.redirect(302, `${failBase}?${failParams.toString()}`);
       return;
     } catch (error: any) {
