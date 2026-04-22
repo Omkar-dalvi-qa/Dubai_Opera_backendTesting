@@ -618,8 +618,8 @@ WHERE s.product_id = ${product_id}
   async getEventOccurrences(
     user: AuthenticatedRequest['user'],
     product_id: number,
-    // date_from: string,
-    // date_to: string,
+    /** Calendar day in YYYY-MM-DD (interpreted as UTC midnight bounds). */
+    dateYmd: string,
   ): Promise<
     Array<{
       schedule_id: number;
@@ -659,16 +659,15 @@ WHERE s.product_id = ${product_id}
       throw new Error('Business unit was not found');
     }
 
-    // const rangeStart = new Date(`${date_from}T00:00:00.000Z`);
-    // const rangeEnd = new Date(`${date_to}T23:59:59.999Z`);
-    const today = new Date();
-    
+    const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
+    const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
+
     const schedules = await prisma.schedule.findMany({
       where: {
         product_id,
         is_deleted: false,
         is_active: true,
-        date: { gte: today },
+        date: { gte: dayStart, lte: dayEnd },
       },
       select: {
         id: true,
