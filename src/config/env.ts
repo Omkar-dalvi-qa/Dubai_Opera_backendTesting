@@ -29,7 +29,7 @@ interface EnvVars {
   SMTP_FROM_EMAIL: string;
   SMTP_FROM_NAME: string;
   FRONTEND_URL: string;
-  FRONTEND_PAYLATER_URL: string;
+  WEBSITE_URL: string;
 }
 
 const envSchema = Joi.object<EnvVars>({
@@ -57,7 +57,7 @@ const envSchema = Joi.object<EnvVars>({
   SMTP_FROM_EMAIL: Joi.string().email().optional(),
   SMTP_FROM_NAME: Joi.string().min(1).default('Nuvio Events'),
   FRONTEND_URL: Joi.string().uri().optional(),
-  FRONTEND_PAYLATER_URL: Joi.string().uri().optional(),
+  WEBSITE_URL: Joi.string().uri().optional(),
 })
   .prefs({ abortEarly: false, convert: true })
   .unknown(true);
@@ -130,7 +130,7 @@ export const config = {
 
   // Frontend
   FRONTEND_URL: env.FRONTEND_URL,
-  FRONTEND_PAYLATER_URL: env.FRONTEND_PAYLATER_URL,
+  WEBSITE_URL: env.WEBSITE_URL,
 } as const;
 
 export type Config = typeof config;
