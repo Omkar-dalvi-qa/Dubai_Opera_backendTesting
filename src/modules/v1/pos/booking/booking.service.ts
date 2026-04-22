@@ -871,6 +871,26 @@ export class BookingService {
               break;
           }
         }
+      } else if (Array.isArray(data.reservation_items) && data.reservation_items.length === 0) {
+        const activeLines = await tx.reservation_item.findMany({
+          where: { reservation_id: final_reservation_id, is_deleted: false },
+          select: { id: true },
+        });
+        const lineIds = activeLines.map(i => i.id);
+        if (lineIds.length > 0) {
+          await tx.reservation_item_tax.updateMany({
+            where: { reservation_item_id: { in: lineIds }, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item_addons.updateMany({
+            where: { reservation_item_id: { in: lineIds }, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item.updateMany({
+            where: { id: { in: lineIds } },
+            data: { is_deleted: true, is_active: false },
+          });
+        }
       }
 
       /* ------------------------------------------------------------------ */
