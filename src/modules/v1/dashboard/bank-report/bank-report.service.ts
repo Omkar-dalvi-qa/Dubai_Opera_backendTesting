@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { BankReportQuery, BankReportRow, ConsolidatedBankReportRow } from './bank-report.types';
+import { BankReportQuery } from './bank-report.types';
 import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
