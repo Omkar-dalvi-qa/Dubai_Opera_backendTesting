@@ -977,18 +977,83 @@ export class VoucherPromotionService {
 
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
-      const totalQty = (reservationItems ?? []).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
       const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
       const buyQ = Number(voucher.buy_quantity) || 0;
       const getQ = Number(voucher.get_quantity) || 0;
 
-      const minRequired =
-        bxgyType === 'AMOUNT' ? (buyQ > 0 ? buyQ : 1) : buyQ + getQ > 0 ? buyQ + getQ : getQ + 1;
+      if (bxgyType === 'QUANTITY') {
+        const minRequired =
+          buyQ + getQ > 0 ? buyQ + getQ : getQ + 1;
 
-      if (totalQty < minRequired) {
-        throw new Error(
-          `This offer requires at least ${minRequired} ticket(s) in the cart (current: ${totalQty})`,
+        const applicabilities = voucher.voucherApplicabilities ?? [];
+        const orgApps = applicabilities.filter((a: any) => a.organization_id === organizationId);
+        const skipPriceCardMatch = Boolean(voucher.is_price_card_based);
+
+        const scopedTicketClassIds = [
+          ...new Set(
+            orgApps
+              .map((a: any) => a.ticket_class_id)
+              .filter((id: any) => id != null && Number(id) > 0)
+              .map((id: any) => Number(id)),
+          ),
+        ];
+        const restrictToScopedClasses = scopedTicketClassIds.length > 0;
+
+        const qtyByTicketClass = new Map<number, number>();
+        const items = reservationItems ?? [];
+
+        if (applicabilities.length === 0) {
+          for (const item of items) {
+            const cid = Number(item.ticket_class_id ?? item.ticket_class?.id);
+            if (!Number.isFinite(cid)) continue;
+            qtyByTicketClass.set(
+              cid,
+              (qtyByTicketClass.get(cid) ?? 0) + (Number(item.quantity) || 0),
+            );
+          }
+        } else {
+          for (const item of items) {
+            const cid = Number(item.ticket_class_id ?? item.ticket_class?.id);
+            if (!Number.isFinite(cid)) continue;
+
+            const matchesApplicability = orgApps.some((app: any) =>
+              this.reservationItemMatchesApplicability(item, app, {
+                skipSchedulePriceCardMatch: skipPriceCardMatch,
+              }),
+            );
+            if (!matchesApplicability) continue;
+
+            if (restrictToScopedClasses && !scopedTicketClassIds.includes(cid)) continue;
+
+            qtyByTicketClass.set(
+              cid,
+              (qtyByTicketClass.get(cid) ?? 0) + (Number(item.quantity) || 0),
+            );
+          }
+        }
+
+        const classQtyValues = [...qtyByTicketClass.values()];
+        const maxSameClass =
+          classQtyValues.length === 0 ? 0 : Math.max(...classQtyValues);
+        const meetsSameClass = classQtyValues.some(q => q >= minRequired);
+
+        if (!meetsSameClass) {
+          throw new Error(
+            `This offer requires at least ${minRequired} ticket(s) of the same ticket class within the voucher applicability (buy ${buyQ}, get ${getQ}; largest qualifying single-class quantity: ${maxSameClass})`,
+          );
+        }
+      } else {
+        const totalQty = (reservationItems ?? []).reduce(
+          (s, i) => s + (Number(i.quantity) || 0),
+          0,
         );
+        const minRequired = buyQ > 0 ? buyQ : 1;
+
+        if (totalQty < minRequired) {
+          throw new Error(
+            `This offer requires at least ${minRequired} ticket(s) in the cart (current: ${totalQty})`,
+          );
+        }
       }
     }
 
