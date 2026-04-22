@@ -46,6 +46,7 @@ export class PaymentController {
         payment_mode_id: (req.body as any)?.payment_mode_id,
         user_id: req.user?.id,
         encrypted_card: (req.body as any)?.encrypted_upg ?? (req.body as any)?.encrypted_card,
+        channel: 'pos',
       });
       res.success(data, 'Payment initiated');
     } catch (err) {
@@ -78,11 +79,15 @@ export class PaymentController {
   async redirectPayLaterLink(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const reservationId = Number(req.params['reservation_id']);
+      const token =
+        typeof req.query['token'] === 'string' && req.query['token'].trim() !== ''
+          ? String(req.query['token']).trim()
+          : undefined;
       if (!Number.isFinite(reservationId) || reservationId <= 0) {
         res.fail('reservation_id must be a valid number', 400);
         return;
       }
-      const url = await this.service.getPayLaterRedirectUrl(reservationId);
+      const url = await this.service.getPayLaterRedirectUrl(reservationId, token);
       res.redirect(302, url);
     } catch (err) {
       next(err);

@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { payment_status, reservation_item_seat_status, reservation_status } from '@prisma/client';
 import { emailService } from '@/utils/email.service';
+import { createCipheriv, createHash, randomBytes } from 'crypto';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -24,8 +25,6 @@ type UpgConfig = {
   language?: string;
   country?: string;
   appVersion?: string;
-  pos_success_url?: string;
-  pos_failure_url?: string;
   callback_url?: string;
   payment_type?: string;
   currency?: string;
@@ -89,38 +88,59 @@ function parseReservationIdFromUpgOrderId(orderId: string): number {
 export class PaymentService {
   private readonly bookingService = new BookingService();
 
-  private getFrontendPayLaterBaseUrl(): string {
-    const frontendBaseUrl = String(process.env['FRONTEND_PAYLATER_URL'] ?? '').trim();
-    if (!frontendBaseUrl) {
-      throw new AppError('FRONTEND_PAYLATER_URL is required for pay later flow', 500);
-    }
-    return frontendBaseUrl.replace(/\/+$/, '');
-  }
-
   private getPayLaterFrontendUrl(
     reservationId: number,
-    query?: { link_status?: string; message?: string },
+    query?: { link_status?: string; message?: string; token?: string },
   ): string {
-    const url = new URL(`${this.getFrontendPayLaterBaseUrl()}/pay-later`);
-    url.searchParams.set('reservation_id', String(reservationId));
+    const frontendBaseUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
+    if (!frontendBaseUrl) {
+      throw new AppError('WEBSITE_URL is required for pay later flow', 500);
+    }
+    const base = frontendBaseUrl.replace(/\/+$/, '');
+    const url = new URL(`${base}/en/paylater/${reservationId}`);
     if (query?.link_status) {
       url.searchParams.set('link_status', query.link_status);
     }
     if (query?.message) {
       url.searchParams.set('message', query.message);
     }
+    if (query?.token) {
+      url.searchParams.set('token', query.token);
+    }
     return url.toString();
   }
 
-  private getBackendBaseUrl(req: Request): string {
-    const protoHeader = req.headers['x-forwarded-proto'];
-    const protoRaw = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader;
-    const proto = String(protoRaw ?? req.protocol).split(',')[0]?.trim() || req.protocol;
-    const host = req.get('host');
-    if (!host) {
-      throw new AppError('Missing Host header', 400);
+  private getPayLaterSharedKey(): string {
+    const key = String(process.env['PAY_LATER_SHARED_KEY'] ?? '').trim();
+    if (!key) {
+      throw new AppError('PAY_LATER_SHARED_KEY is required for pay later flow', 500);
     }
-    return `${proto}://${host}`;
+    return key;
+  }
+
+  private getWebsiteBaseUrl(): string {
+    const websiteUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
+    if (!websiteUrl) {
+      throw new AppError('WEBSITE_URL is required', 500);
+    }
+    return websiteUrl.replace(/\/+$/, '');
+  }
+
+  private toBase64Url(buf: Buffer): string {
+    return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  private encryptPayLaterToken(payload: { reservation_id: number; exp: number }): string {
+    const sharedKey = this.getPayLaterSharedKey();
+    const key = createHash('sha256').update(sharedKey, 'utf8').digest();
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([
+      cipher.update(JSON.stringify(payload), 'utf8'),
+      cipher.final(),
+    ]);
+    const authTag = cipher.getAuthTag();
+    return `${this.toBase64Url(iv)}.${this.toBase64Url(encrypted)}.${this.toBase64Url(authTag)}`;
   }
 
   private getUpgConfigFromEnv(): UpgConfig {
@@ -139,8 +159,6 @@ export class PaymentService {
       language: String(process.env['UPG_LANGUAGE'] ?? '').trim() || undefined,
       country: String(process.env['UPG_COUNTRY'] ?? '').trim() || undefined,
       appVersion: String(process.env['UPG_APP_VERSION'] ?? '').trim() || undefined,
-      pos_success_url: String(process.env['UPG_POS_SUCCESS_URL'] ?? '').trim() || undefined,
-      pos_failure_url: String(process.env['UPG_POS_FAILURE_URL'] ?? '').trim() || undefined,
       callback_url: String(process.env['UPG_CALLBACK_URL'] ?? '').trim() || undefined,
       payment_type: String(process.env['UPG_PAYMENT_TYPE'] ?? '').trim() || undefined,
       currency: String(process.env['UPG_CURRENCY'] ?? '').trim() || 'AED',
@@ -172,8 +190,6 @@ export class PaymentService {
             <div style="margin: 20px 0; text-align: center;">
               <a href="${args.paymentUrl}" style="display: inline-block; background: #6f42c1; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 6px; font-weight: 600;">Pay Now</a>
             </div>
-            <p style="margin: 0 0 8px;">If the button does not work, copy this URL into your browser:</p>
-            <p style="word-break: break-all; margin: 0; color: #6f42c1;">${args.paymentUrl}</p>
           </div>
         </body>
       </html>
@@ -315,6 +331,7 @@ export class PaymentService {
       payment_mode_id: number;
       user_id: number;
       encrypted_card?: string;
+      channel?: 'pos' | 'web';
     },
   ): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
@@ -351,6 +368,15 @@ export class PaymentService {
     if (!payment_type) {
       throw new AppError('UPG_PAYMENT_TYPE is required', 400);
     }
+    const channel = String(body?.channel ?? '')
+      .trim()
+      .toLowerCase();
+    if (!channel) {
+      throw new AppError('channel is required', 400);
+    }
+    if (channel !== 'pos' && channel !== 'web') {
+      throw new AppError('channel must be either pos or web', 400);
+    }
 
     const order_id = `DO${reservationId}`;
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
@@ -376,7 +402,7 @@ export class PaymentService {
     if (!encryptedCard) {
       throw new AppError('encrypted_card is required', 400);
     }
-    const payload = {
+    const payload: Record<string, unknown> = {
       order_id,
       total_amount,
       UUId: null,
@@ -397,7 +423,13 @@ export class PaymentService {
       CallbackURL,
       ApprovalCode: '',
       PaymentDetails: null,
+      channel,
     };
+    if (channel === 'web') {
+      const websiteBaseUrl = this.getWebsiteBaseUrl();
+      payload['SuccessURL'] = `${websiteBaseUrl}/en/booking/confirmation?transactionId=`;
+      payload['FailureURL'] = `${websiteBaseUrl}/en/booking/booking-failed`;
+    }
 
     const { jwt_token } = await this.createJwtToken();
     const resp = await this.initiatePayment({ ...payload, jwt_token });
@@ -422,16 +454,16 @@ export class PaymentService {
         payment_status: payment_status.INITIATED,
         meta: { pg: { order_id: order_id, status: payment_status.INITIATED, raw: resp } } as any,
         request: {
-          request: payload,
+          request: payload as any,
           jwt_token: jwt_token,
-        },
+        } as any,
       },
     });
     return { ...resp, order_id, customer_name, email, phone };
   }
 
   async payLaterForReservation(
-    req: Request,
+    _req: Request,
     reservationId: number,
     body: {
       customer_name?: string;
@@ -475,10 +507,9 @@ export class PaymentService {
     const expiryHours = businessUnit.paymentlink_expire_in_hours ?? 24;
     const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
 
-    const cfg = this.getUpgConfigFromEnv();
     const order_id = `DO${reservationId}`;
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
-    const currency = cfg.currency ?? 'AED';
+
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
     const dbName = String((reservation as any)?.customer_name ?? '').trim();
@@ -491,8 +522,11 @@ export class PaymentService {
       throw new AppError('Customer email is required for pay later', 400);
     }
 
-    const payLaterUrl = this.getPayLaterFrontendUrl(reservationId);
-    const payLaterRedirectUrl = `${this.getBackendBaseUrl(req).replace(/\/+$/, '')}/endpoint/v1/payment/pay-later/redirect/${encodeURIComponent(String(reservationId))}`;
+    const payLaterToken = this.encryptPayLaterToken({
+      reservation_id: reservationId,
+      exp: expiresAt.getTime(),
+    });
+    const payLaterUrl = this.getPayLaterFrontendUrl(reservationId, { token: payLaterToken });
 
     await emailService.sendEmail({
       to: email,
@@ -501,8 +535,8 @@ export class PaymentService {
         customerName: customer_name,
         orderId: order_id,
         amount: total_amount,
-        currency,
-        paymentUrl: payLaterRedirectUrl,
+        currency: 'AED',
+        paymentUrl: payLaterUrl,
       }),
     });
 
@@ -549,7 +583,7 @@ export class PaymentService {
     };
   }
 
-  async getPayLaterRedirectUrl(reservationId: number): Promise<string> {
+  async getPayLaterRedirectUrl(reservationId: number, token?: string): Promise<string> {
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
@@ -566,6 +600,7 @@ export class PaymentService {
       return this.getPayLaterFrontendUrl(reservationId, {
         link_status: 'invalid',
         message: 'Invalid pay later link',
+        token,
       });
     }
     const expiresAt = new Date(reservation.expires_at);
@@ -573,9 +608,10 @@ export class PaymentService {
       return this.getPayLaterFrontendUrl(reservationId, {
         link_status: 'expired',
         message: 'Link expired',
+        token,
       });
     }
-    return this.getPayLaterFrontendUrl(reservationId);
+    return this.getPayLaterFrontendUrl(reservationId, { token });
   }
 
   /**
@@ -588,7 +624,10 @@ export class PaymentService {
     const q = req.query as Record<string, unknown>;
     const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
     let transactionId = '';
-    let failBase = String(process.env['UPG_POS_FAILURE_URL'] ?? '').trim();
+    const frontendBase = String(process.env['FRONTEND_URL'] ?? '')
+      .trim()
+      .replace(/\/+$/, '');
+    const failBase = frontendBase ? `${frontendBase}/pos/fail` : '';
 
     try {
       const reservationId = parseReservationIdFromUpgOrderId(orderId);
@@ -613,7 +652,6 @@ export class PaymentService {
       transactionId = String(transaction.id);
 
       const cfg = this.getUpgConfigFromEnv();
-      failBase = (cfg.pos_failure_url ?? '').trim() || failBase;
 
       const callbackAmountRaw = typeof q['Amount'] === 'string' ? q['Amount'].trim() : '';
       const callbackCurrencyRaw = typeof q['Currency'] === 'string' ? q['Currency'].trim() : '';
@@ -661,8 +699,7 @@ export class PaymentService {
           status: 'mismatch',
           order_id: String(orderId),
         });
-        const failUrl = failBase.replace(/\/+$/, '');
-        res.redirect(302, `${failUrl}/?${failParams.toString()}`);
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
         return;
       }
 
@@ -706,7 +743,10 @@ export class PaymentService {
         await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
         await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
 
-        res.redirect(302, `${cfg.pos_success_url?.trim() ?? ''}/${transaction.id}`);
+        if (!frontendBase) {
+          throw new AppError('FRONTEND_URL is required for callback redirects', 500);
+        }
+        res.redirect(302, `${frontendBase}/pos/success/${transaction.id}`);
         return;
       }
 
@@ -727,8 +767,7 @@ export class PaymentService {
         status: String(verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed'),
         order_id: String(orderId),
       });
-      const failUrl = failBase.replace(/\/+$/, '');
-      res.redirect(302, `${failUrl}/?${failParams.toString()}`);
+      res.redirect(302, `${failBase}?${failParams.toString()}`);
       return;
     } catch (error: any) {
       const message =
@@ -750,15 +789,14 @@ export class PaymentService {
         } catch {}
       }
 
-      const fallbackBase = failBase.replace(/\/+$/, '');
-      if (fallbackBase) {
+      if (failBase) {
         const failParams = new URLSearchParams({
           transaction_id: transactionId,
           message,
           status,
           order_id: String(orderId),
         });
-        res.redirect(302, `${fallbackBase}/?${failParams.toString()}`);
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
         return;
       }
 
