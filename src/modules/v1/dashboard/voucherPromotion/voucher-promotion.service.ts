@@ -817,11 +817,9 @@ export class VoucherPromotionService {
       price_card_id,
       product_id,
     } = payload;
-
-    const existingByCode = await prisma.voucher.findFirst({
-      where: { code ,is_deleted: false},
+    const existingByCode = await detTx.voucher.findFirst({
+      where: { code, is_deleted: false },
     });
-    console.log("existingByCode",existingByCode)
     if (existingByCode) {
       throw new Error(
         existingByCode.is_deleted
@@ -866,6 +864,8 @@ export class VoucherPromotionService {
     if (!priceCard) {
       throw new Error('Price card not found');
     }
+
+    console.log("priceCard==>",priceCard)
 
     let payloadApplicability: any[] = [];
 

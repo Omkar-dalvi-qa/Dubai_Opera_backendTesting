@@ -113,10 +113,10 @@ export async function syncDetPerformanceData(): Promise<void> {
               },
             ],
           };
-          // console.log(createCart, 'createCart');
+          console.log('createCart', createCart);
 
           const createCartResponse = await detService.createBasket(createCart);
-          console.log('createCartResponse', createCartResponse);
+          // console.log('createCartResponse', createCartResponse);
           const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
           if (!basketId) {
             continue;
@@ -139,7 +139,7 @@ export async function syncDetPerformanceData(): Promise<void> {
           // console.log(purchaseCart, 'purchaseCart');
           const responseData = await detService.purchaseBasket(basketId, purchaseCart);
 
-          // console.log('responseData', responseData);
+          console.log('orderId', responseData);
 
           await prisma.booking_record.update({
             where: { id: bookingRecord.id },
