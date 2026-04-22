@@ -3,7 +3,8 @@ import 'dotenv/config';
 import { defineConfig, env } from 'prisma/config';
 
 export default defineConfig({
-  schema: 'prisma/schema.prisma',
+  // Loads all `*.prisma` files under prisma/ (e.g. schema.prisma + fnd.prisma)
+  schema: 'prisma',
   migrations: {
     path: 'prisma/migrations',
   },

@@ -1,6 +1,6 @@
 import multer from 'multer';
 import path from 'path';
-import { getDashboardUploadMaxFileSizeBytes } from '@/modules/dashboard/upload/upload.config';
+import { getDashboardUploadMaxFileSizeBytes } from '@/modules/v1/dashboard/upload/upload.config';
 
 const hasBucketConfig =
   !!(process.env['BUCKET_NAME'] || '').trim() &&

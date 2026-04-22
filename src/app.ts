@@ -10,9 +10,9 @@ import { notFoundHandler } from '@/middleware/notFoundHandler';
 import { prismaErrorHandler } from '@/middleware/prismaErrorHandler';
 // import { healthRoutes } from '@/modules/common/routes/health';
 
-import routes from './routes/index';
+import routesv1 from './routes/v1/index';
 import { responseMiddleware } from '@/middleware/response';
-import { getDashboardUploadMaxFileSizeMb } from '@/modules/dashboard/upload/upload.config';
+import { getDashboardUploadMaxFileSizeMb } from '@/modules/v1/dashboard/upload/upload.config';
 
 /**
  * Express application configuration
@@ -35,7 +35,7 @@ app.use(compression() as any);
 
 // Body parsing (multipart uploads use multer; keep JSON/urlencoded at least as large as file uploads)
 const jsonBodyLimitMb = Math.max(15, getDashboardUploadMaxFileSizeMb() + 5);
-console.log('jsonBodyLimitMb ====>', jsonBodyLimitMb);
+// console.log('jsonBodyLimitMb ====>', jsonBodyLimitMb);
 app.use(express.json({ limit: `${jsonBodyLimitMb}mb` }));
 app.use(express.urlencoded({ extended: true, limit: `${jsonBodyLimitMb}mb` }));
 
@@ -51,7 +51,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')
 // Health check routes (before auth middleware)
 // app.use('/health', healthRoutes);
 
-app.use('/endpoint/v1', routes);
+app.use('/endpoint/v1', routesv1);
 
 // 404 handler
 app.use(notFoundHandler);

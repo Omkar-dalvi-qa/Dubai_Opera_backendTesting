@@ -1,0 +1,7379 @@
+import { prisma } from '@/config/prisma';
+import {
+  Prisma,
+  course_schedule_transaction_status,
+  event_seat_status,
+  payment_status,
+  product_type,
+  reservation_item_seat_status,
+  reservation_seat_zone_type,
+  reservation_status,
+  schedule_Status,
+  schedule_type,
+  TaxType,
+  VenueType,
+} from '@prisma/client';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import { AppError } from '@/middleware/errorHandler';
+import bcrypt from 'bcryptjs';
+import { UserDataScope } from '@/types';
+import moment from 'moment';
+
+const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
+  const raw = seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
+  if (raw == null || raw === '') return false;
+  return Number(raw) === Number(ticketClassId);
+}
+
+function ticketClassIdFromSwapSeat(seat: any): number {
+  const raw =
+    seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id ?? seat?.category;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new AppError('Selected seat is missing a ticket class', 400);
+  }
+  return n;
+}
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Parsed from `offers_log.metadata.bank_offer_checkout` (set when a BANK_OFFER voucher is applied). */
+function parseBankOfferCheckoutMeta(metadata: unknown): {
+  bank_id: number | null;
+  bank_name: string | null;
+  card_network_id: number | null;
+  card_network_name: string | null;
+  bin_range_id: number | null;
+  bin_range_name: string | null;
+  bin_range_start: string | null;
+  bin_range_end: string | null;
+} | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return null;
+  }
+  const raw = (metadata as { bank_offer_checkout?: unknown }).bank_offer_checkout;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const o = raw as Record<string, unknown>;
+  return {
+    bank_id: typeof o['bank_id'] === 'number' ? o['bank_id'] : null,
+    bank_name: typeof o['bank_name'] === 'string' ? o['bank_name'] : null,
+    card_network_id: typeof o['card_network_id'] === 'number' ? o['card_network_id'] : null,
+    card_network_name: typeof o['card_network_name'] === 'string' ? o['card_network_name'] : null,
+    bin_range_id: typeof o['bin_range_id'] === 'number' ? o['bin_range_id'] : null,
+    bin_range_name: typeof o['bin_range_name'] === 'string' ? o['bin_range_name'] : null,
+    bin_range_start: typeof o['bin_range_start'] === 'string' ? o['bin_range_start'] : null,
+    bin_range_end: typeof o['bin_range_end'] === 'string' ? o['bin_range_end'] : null,
+  };
+}
+
+/**
+ * Paid event seat swaps: same or higher unit price only (upgrade / lateral); no downgrade.
+ * Uses cent rounding so API checks match DB trigger on `reservation_item`.
+ */
+function assertEventSeatSwapNotDowngrade(oldUnitPrice: number, newUnitPrice: number): void {
+  const oldR = roundMoney(Number(oldUnitPrice));
+  const newR = roundMoney(Number(newUnitPrice));
+  if (!Number.isFinite(oldR) || !Number.isFinite(newR)) {
+    throw new AppError('Invalid seat prices for swap', 400);
+  }
+  if (newR < oldR) {
+    throw new AppError(
+      'Seat swap not allowed: the new seat is cheaper than your current seat. Upgrades only — choose a same or higher priced seat.',
+      400,
+    );
+  }
+}
+
+function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
+  const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
+  const colNumRaw = seat?.sl_col_num ?? seat?.col;
+  const rowNum = Number(rowNumRaw);
+  const colNum = Number(colNumRaw);
+  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+  const seat_row = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const seat_chart_id = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
+  const zone_id = strSeat(seat?.zone_id ?? seat?.zoneId);
+  const layout_seat_id = strSeat(
+    seat?.sl_meta_data?.id ??
+      seat?.sl_meta_data?.seatId ??
+      seat?.meta?.id ??
+      seat?.id ??
+      seat?.seat_uid ??
+      seat?.seatUid,
+  );
+  // Prefer layout seat id when available (most stable across editor edits).
+  return layout_seat_id
+    ? `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}|${layout_seat_id}`
+    : `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}`;
+}
+
+function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
+  // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
+  if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
+    return reservation_seat_zone_type.OPEN;
+  }
+  const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
+  if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
+  if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
+  if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
+  return reservation_seat_zone_type.SEAT;
+}
+
+/** Rehydrate client `selected_seats` shape from DB when payload omits seats (e.g. complimentary upsert). */
+function syntheticSeatFromDbReservationLine(
+  row: {
+    seat_slot_key: string;
+    seat_chart_id: string | null;
+    zone_type: reservation_seat_zone_type | null;
+    zone_id: string | null;
+    zone_name: string | null;
+    gate_id: string | null;
+    gate_name: string | null;
+    seat_row_name: string;
+    seat_number: string;
+    layout_seat_id: string | null;
+  },
+  chartFallback: string,
+): any {
+  const chart = strSeat(row.seat_chart_id) || chartFallback || '';
+  return {
+    seat_chart_id: chart || undefined,
+    chart_id: chart || undefined,
+    zone_id: strSeat(row.zone_id),
+    zone_name: strSeat(row.zone_name),
+    sl_zone_type: row.zone_type,
+    zone_type: row.zone_type,
+    gate_id: strSeat(row.gate_id),
+    gate_name: strSeat(row.gate_name),
+    sl_row_num: strSeat(row.seat_row_name),
+    seat_row: strSeat(row.seat_row_name),
+    sl_seat_name: `${strSeat(row.seat_row_name)}${strSeat(row.seat_number)}`,
+    seat_number: strSeat(row.seat_number),
+    sl_meta_data: row.layout_seat_id ? { id: row.layout_seat_id } : undefined,
+    __seat_slot_key: row.seat_slot_key,
+  };
+}
+
+function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
+  const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
+  const colNumRaw = seat?.sl_col_num ?? seat?.col;
+  const rowNum = Number(rowNumRaw);
+  const colNum = Number(colNumRaw);
+  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+  const seat_row_name = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const layout_seat_id = strSeat(
+    seat?.sl_meta_data?.id ??
+      seat?.sl_meta_data?.seatId ??
+      seat?.meta?.id ??
+      seat?.id ??
+      seat?.seat_uid ??
+      seat?.seatUid,
+  );
+  const zone_id = strSeat(
+    seat?.zone_id ??
+      seat?.zoneId ??
+      seat?.sl_meta_data?.zone_id ??
+      seat?.sl_meta_data?.zoneId ??
+      seat?.sl_meta_data?.zoneID ??
+      seat?.meta?.zone_id ??
+      seat?.meta?.zoneId,
+  );
+
+  const zone_name = strSeat(
+    seat?.sl_zone_name ??
+      seat?.zone_name ??
+      seat?.zoneName ??
+      seat?.zone_name ??
+      seat?.seat_zone ??
+      seat?.sl_meta_data?.zoneName ??
+      seat?.sl_meta_data?.zone_name ??
+      seat?.meta?.zoneName,
+  );
+
+  return {
+    seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
+    zone_type: parseReservationSeatZoneType(seat),
+    zone_id: zone_id || null,
+    zone_name: zone_name || null,
+    gate_id:
+      strSeat(
+        seat?.gate_id ??
+          seat?.gate_zone_id ??
+          seat?.entry_gate_zone_id ??
+          seat?.sl_meta_data?.entry_gate_zone_id ??
+          seat?.sl_meta_data?.gate_zone_id,
+      ) || null,
+    gate_name:
+      strSeat(
+        seat?.gate_name ??
+          seat?.entry_gate_name ??
+          seat?.sl_meta_data?.entry_gate_name ??
+          seat?.sl_meta_data?.gate_name,
+      ) || null,
+    seat_row_name,
+    seat_number,
+    layout_seat_id: layout_seat_id || null,
+  };
+}
+
+/** Align with editor / event_seat sync: `sl_meta_data` may be object or JSON string. */
+function parseSlMetaDataForBooking(meta: unknown): Record<string, unknown> | null {
+  if (meta == null) return null;
+  if (typeof meta === 'string') {
+    const t = meta.trim();
+    if (!t) return null;
+    try {
+      const p = JSON.parse(t) as unknown;
+      if (p && typeof p === 'object' && !Array.isArray(p)) return p as Record<string, unknown>;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof meta === 'object' && !Array.isArray(meta)) return meta as Record<string, unknown>;
+  return null;
+}
+
+function slugifyZoneLabelBooking(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+function layoutSeatGridCoords(sl: any): { row: number; col: number } | null {
+  const row = Math.max(0, Number(sl?.sl_row_num) - 1);
+  const col = Math.max(0, Number(sl?.sl_col_num) - 1);
+  if (!Number.isFinite(row) || !Number.isFinite(col)) return null;
+  return { row, col };
+}
+
+function layoutSeatMetaLayoutId(sl: any): string {
+  const meta = parseSlMetaDataForBooking(sl?.sl_meta_data);
+  return strSeat(meta?.['id'] ?? meta?.['seatId'] ?? meta?.['seat_id'] ?? meta?.['seatID']);
+}
+
+function layoutSeatParsedRowNumber(sl: any): { seat_row_name: string; seat_number: string } | null {
+  const rowNumRaw = sl?.sl_row_num ?? sl?.row ?? sl?.seat_row;
+  const colNumRaw = sl?.sl_col_num ?? sl?.col;
+  const rowNum = Number(rowNumRaw);
+  const colNum = Number(colNumRaw);
+  const rawLabel = strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+  const seat_row_name = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const rn = strSeat(seat_row_name);
+  const sn = strSeat(seat_number);
+  if (!rn || !sn) return null;
+  return { seat_row_name: rn, seat_number: sn };
+}
+
+function computedZoneIdFromLayoutSeat(sl: any, eventId: number): string {
+  const meta = parseSlMetaDataForBooking(sl?.sl_meta_data);
+  const znameRaw = meta?.['zoneName'] ?? meta?.['zone_name'];
+  const zone_name =
+    znameRaw != null && String(znameRaw).trim() !== '' ? String(znameRaw).trim() : '';
+  const grid = layoutSeatGridCoords(sl);
+  if (zone_name) return `Z_${eventId}_${slugifyZoneLabelBooking(zone_name)}`;
+  if (grid) return `Z_${eventId}_${grid.row}_${grid.col}`;
+  return '';
+}
+
+type SeatLineForBooked = {
+  schedule_id: number;
+  seat_row_name: string;
+  seat_number: string;
+  zone_id: string | null;
+  layout_seat_id: string | null;
+};
+
+function matchReservationLineToLayoutSeat(
+  line: SeatLineForBooked,
+  eventConfigId: number,
+  sl: any,
+): boolean {
+  if (!sl || String(sl?.is_open_seating_area ?? '').toUpperCase() === 'Y') return false;
+
+  const layoutId = layoutSeatMetaLayoutId(sl);
+  const lineLid = strSeat(line.layout_seat_id);
+  if (lineLid && layoutId && lineLid === layoutId) return true;
+
+  const rowName = strSeat(line.seat_row_name);
+  const seatNum = strSeat(line.seat_number);
+  if (!rowName || !seatNum) return false;
+
+  const parsed = layoutSeatParsedRowNumber(sl);
+  if (!parsed) return false;
+  if (parsed.seat_row_name !== rowName.toUpperCase() || parsed.seat_number !== seatNum)
+    return false;
+
+  const lineZone = strSeat(line.zone_id);
+  if (!lineZone) return true;
+
+  const slZone = strSeat(sl?.zone_id ?? sl?.zoneId);
+  if (slZone && slZone === lineZone) return true;
+
+  return computedZoneIdFromLayoutSeat(sl, eventConfigId) === lineZone;
+}
+
+function resolveGridCoordsForBookedLine(
+  line: SeatLineForBooked,
+  ec: { id: number },
+  layoutSeats: any[],
+): { row: number; col: number } | null {
+  if (!Array.isArray(layoutSeats)) return null;
+  for (const sl of layoutSeats) {
+    if (matchReservationLineToLayoutSeat(line, ec.id, sl)) {
+      return layoutSeatGridCoords(sl);
+    }
+  }
+  return null;
+}
+
+// const DAY_MAP: Record<string, number> = {
+//   MON: 1,
+//   TUE: 2,
+//   WED: 3,
+//   THU: 4,
+//   FRI: 5,
+//   SAT: 6,
+//   SUN: 7,
+// };
+
+// const normalizeDays = (days: (string | number)[] = []) =>
+//   days.map(d => (typeof d === "string" ? DAY_MAP[d.toUpperCase()] : d)).filter(d => d !== undefined) as number[];
+
+// const format = (m: moment.Moment) => m.format("DD-MM-YYYY");
+
+// const generateFixedDates = (
+//   start_date: string,
+//   end_date: string,
+//   allowedDays: number[]
+// ) => {
+//   const dates: string[] = [];
+//   const current = moment(start_date).startOf("day");
+//   const end = moment(end_date).startOf("day");
+
+//   while (current.isSameOrBefore(end)) {
+//     if (allowedDays.includes(current.isoWeekday())) {
+//       dates.push(format(current));
+//     }
+//     current.add(1, "day");
+//   }
+
+//   return dates;
+// };
+
+// const generateFlexibleDates = (
+//   start_date: string,
+//   total_days: number,
+//   allowedDays: number[]
+// ) => {
+//   const dates: string[] = [];
+//   const current = moment(start_date).startOf("day");
+//   let sessionCount = 0;
+
+//   while (sessionCount < total_days) {
+//     if (allowedDays.includes(current.isoWeekday())) {
+//       dates.push(format(current));
+//       sessionCount++;
+//     }
+//     current.add(1, "day");
+//   }
+
+//   return dates;
+// };
+
+const getLeafVenue = (
+  businessUnitId: number | null,
+  locationId: number | null,
+  subLocationId: number | null,
+): { id: number | null; type: VenueType | null } => {
+  if (!businessUnitId)
+    return {
+      id: null,
+      type: null,
+    };
+
+  if (subLocationId)
+    return {
+      id: subLocationId,
+      type: VenueType.SUB_LOCATION,
+    };
+  if (locationId)
+    return {
+      id: locationId,
+      type: VenueType.LOCATION,
+    };
+
+  return {
+    id: businessUnitId,
+    type: VenueType.BUSINESS_UNIT,
+  };
+};
+
+const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
+  const schedule = await prisma.schedule.findFirst({
+    where: {
+      id: scheduleId,
+      is_active: true,
+    },
+    select: {
+      product: {
+        select: {
+          is_tax_inclusive: true,
+          business_unit_id: true,
+          location_id: true,
+          sub_location_id: true,
+        },
+      },
+      price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              ticket_class_id: true,
+              priceCardTicketTypes: {
+                select: {
+                  ticket_type_id: true,
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const unitPrice = Number(
+    schedule?.price_card?.priceCardClasses
+      .find(card => card.ticket_class_id === ticketClassId)
+      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
+  );
+
+  const leafVenue = getLeafVenue(
+    schedule?.product?.business_unit_id ?? null,
+    schedule?.product?.location_id ?? null,
+    schedule?.product?.sub_location_id ?? null,
+  );
+
+  if (!leafVenue.id || !leafVenue.type) {
+    return {
+      unit_rice: null,
+      venue_type: null,
+      is_tax_inclusive: null,
+    };
+  }
+
+  return {
+    unit_price: unitPrice,
+    venue: leafVenue,
+    is_tax_inclusive: schedule?.product?.is_tax_inclusive,
+  };
+};
+
+const getPriceFromPriceCard = async (
+  priceCardId: number,
+  productId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+) => {
+  // Prefer exact ticket_type match, but for seat-linked ticket classes we must be able to
+  // fall back to the first/min price inside the class for the given price card.
+  const exact = await prisma.price_card.findFirst({
+    where: {
+      id: priceCardId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      priceCardClasses: {
+        where: { ticket_class_id: ticketClassId },
+        select: {
+          priceCardTicketTypes: {
+            where: { ticket_type_id: ticketTypeId },
+            select: { price: true },
+            orderBy: [{ price: 'asc' }],
+            take: 1,
+          },
+        },
+      },
+    },
+  });
+
+  let unitPrice = Number(exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+    const fallback = await prisma.price_card.findFirst({
+      where: {
+        id: priceCardId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        priceCardClasses: {
+          where: { ticket_class_id: ticketClassId },
+          select: {
+            priceCardTicketTypes: {
+              select: { price: true },
+              orderBy: [{ price: 'asc' }],
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+    unitPrice = Number(fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+  }
+
+  const product = await prisma.product.findFirst({
+    where: { id: productId, is_deleted: false },
+    select: {
+      is_tax_inclusive: true,
+      business_unit_id: true,
+      location_id: true,
+      sub_location_id: true,
+    },
+  });
+
+  const leafVenue = getLeafVenue(
+    product?.business_unit_id ?? null,
+    product?.location_id ?? null,
+    product?.sub_location_id ?? null,
+  );
+
+  if (!leafVenue.id || !leafVenue.type) {
+    return {
+      unit_price: null,
+      venue: null,
+      is_tax_inclusive: null,
+    };
+  }
+
+  return {
+    unit_price: unitPrice,
+    venue: leafVenue,
+    is_tax_inclusive: product?.is_tax_inclusive ?? null,
+  };
+};
+
+/**
+ * EVENT seat swaps must price like checkout: use `event_config.price_card_id` when present
+ * (`getPriceFromPriceCard` with ticket-type fallback), else schedule `price_card` via `getPrice`.
+ */
+async function resolveEventSwapUnitPrice(
+  tx: Prisma.TransactionClient,
+  scheduleId: number,
+  productId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+): Promise<number> {
+  let priceCardId: number | null = null;
+
+  const ecBySchedule = await tx.event_config.findFirst({
+    where: { schedule_id: scheduleId, is_deleted: false },
+    select: { price_card_id: true },
+  });
+  if (ecBySchedule?.price_card_id) {
+    priceCardId = ecBySchedule.price_card_id;
+  }
+
+  if (priceCardId == null) {
+    const sch = await tx.schedule.findFirst({
+      where: { id: scheduleId, is_deleted: false },
+      select: {
+        product_id: true,
+        date: true,
+        product_time_slot: { select: { time_slot_range_id: true } },
+      },
+    });
+    const rangeId = sch?.product_time_slot?.time_slot_range_id;
+    if (sch?.product_id && rangeId != null) {
+      const ecBySlot = await tx.event_config.findFirst({
+        where: {
+          product_id: sch.product_id,
+          date: sch.date,
+          time_slot_id: rangeId,
+          is_deleted: false,
+        },
+        select: { price_card_id: true },
+      });
+      if (ecBySlot?.price_card_id) {
+        priceCardId = ecBySlot.price_card_id;
+      }
+    }
+  }
+
+  if (priceCardId != null) {
+    const r = await getPriceFromPriceCard(priceCardId, productId, ticketClassId, ticketTypeId);
+    const n = Number(r.unit_price ?? 0);
+    if (Number.isFinite(n) && n > 0) {
+      return n;
+    }
+  }
+
+  const r2 = await getPrice(scheduleId, ticketClassId, ticketTypeId);
+  return Number(r2.unit_price ?? 0);
+}
+
+/**
+ * Get or create a placeholder schedule for PRIVATE_SESSION product (used when schedule_id is 0).
+ * Separate function for private session only so other flows are unchanged.
+ */
+/**
+ * Whether to run schedule capacity validation for this reservation item.
+ * Do not check capacity for private sessions or courses; use for all other product types.
+ */
+const shouldValidateCapacityForItem = (item: {
+  product?: { product_type?: string } | null;
+}): boolean => {
+  const type = item.product?.product_type;
+  // EVENT capacity is enforced via seat availability; do not validate schedule_capacity_record for seats.
+  if (
+    type === product_type.COURSE ||
+    type === product_type.PRIVATE_SESSION ||
+    type === product_type.EVENT
+  ) {
+    return false;
+  }
+  return true;
+};
+
+const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): Promise<number> => {
+  const existing = await tx.schedule.findFirst({
+    where: { product_id: productId, is_active: true },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  const product = await tx.product.findFirst({
+    where: { id: productId, is_deleted: false },
+    select: { business_unit_id: true },
+  });
+  if (!product?.business_unit_id) {
+    throw new Error('This product has no business unit; cannot create private session schedule');
+  }
+
+  let timeSlotRange = await tx.time_slot_range.findFirst({
+    where: { is_deleted: false },
+    select: { id: true },
+  });
+  if (!timeSlotRange) {
+    const today = new Date();
+    const start = new Date(today);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(today);
+    end.setHours(23, 59, 59, 999);
+    timeSlotRange = await tx.time_slot_range.create({
+      data: { start_time: start, end_time: end },
+      select: { id: true },
+    });
+  }
+
+  let productTimeSlot = await tx.product_time_slot.findFirst({
+    where: { product_id: productId, time_slot_range_id: timeSlotRange.id, is_deleted: false },
+    select: { id: true },
+  });
+  if (!productTimeSlot) {
+    productTimeSlot = await tx.product_time_slot.create({
+      data: {
+        product_id: productId,
+        time_slot_range_id: timeSlotRange.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  const scheduleDate = new Date();
+  scheduleDate.setHours(0, 0, 0, 0);
+  const schedule = await tx.schedule.create({
+    data: {
+      business_unit_id: product.business_unit_id,
+      product_id: productId,
+      date: scheduleDate,
+      days_of_week: 'MON',
+      time_slots: productTimeSlot.id,
+    },
+    select: { id: true },
+  });
+  return schedule.id;
+};
+
+export class BookingService {
+  // private calculateSessionDates(
+  //   startDate: Date,
+  //   selectedDays: string[],
+  //   sessionCount: number,
+  //   excludedDates: Date[] = []
+  // ): Date[] {
+  //   const dates: Date[] = [];
+  //   const dayMap: { [key: string]: number } = {
+  //     MON: 1,
+  //     TUE: 2,
+  //     WED: 3,
+  //     THU: 4,
+  //     FRI: 5,
+  //     SAT: 6,
+  //     SUN: 0,
+  //   };
+
+  //   if (selectedDays.length === 0) {
+  //     console.log('No days selected for session calculation');
+  //     return dates;
+  //   }
+
+  //   const sessionsPerDay = Math.floor(sessionCount / selectedDays.length);
+  //   const remainder = sessionCount % selectedDays.length;
+
+  //   const daySessionCounts: { [key: string]: number } = {};
+  //   selectedDays.forEach((day, index) => {
+  //     daySessionCounts[day] = sessionsPerDay + (index < remainder ? 1 : 0);
+  //   });
+
+  //   console.log(`Distributing ${sessionCount} sessions across ${selectedDays.length} days:`, daySessionCounts);
+
+  //   let currentDate = new Date(startDate);
+  //   currentDate.setHours(0, 0, 0, 0);
+
+  //   const daySessionsFound: { [key: string]: number } = {};
+  //   selectedDays.forEach(day => {
+  //     daySessionsFound[day] = 0;
+  //   });
+
+  //   const maxIterations = 365 * 2;
+  //   let iterations = 0;
+
+  //   while (dates.length < sessionCount && iterations < maxIterations) {
+  //     const dayOfWeek = currentDate.getDay();
+  //     const dayName = Object.keys(dayMap).find(
+  //       key => dayMap[key] === dayOfWeek
+  //     );
+
+  //     if (dayName && selectedDays.includes(dayName)) {
+  //       const requiredCount = daySessionCounts[dayName] || 0;
+  //       const foundCount = daySessionsFound[dayName] || 0;
+
+  //       if (foundCount < requiredCount) {
+  //         const dateStr = currentDate.toISOString().split('T')[0];
+  //         const isExcluded = excludedDates.some(ex => {
+  //           const exStr = ex.toISOString().split('T')[0];
+  //           return exStr === dateStr;
+  //         });
+
+  //         if (!isExcluded) {
+  //           const isDuplicate = dates.some(d => d.toISOString().split('T')[0] === dateStr);
+  //           if (!isDuplicate) {
+  //             dates.push(new Date(currentDate));
+  //             daySessionsFound[dayName] = foundCount + 1;
+  //           }
+  //         }
+  //       }
+  //     }
+
+  //     currentDate.setDate(currentDate.getDate() + 1);
+  //     iterations++;
+  //   }
+
+  //   if (dates.length < sessionCount) {
+  //     console.warn(`Warning: Only found ${dates.length} sessions out of ${sessionCount} requested. Reached max iterations or date range limit.`);
+  //   }
+
+  //   return dates.sort((a, b) => a.getTime() - b.getTime());
+  // }
+
+  //DON'T REMOVE THIS COMMENTED CODE - FOR REFERENCE ONLY
+  // async upsertReservation(
+  //   user: AuthenticatedRequest['user'] | null,
+  //   data: UpsertReservationPayload,
+  // ): Promise<any> {
+  //   const currentDate = new Date();
+  //   const organization = user?.data_scope?.organization;
+  //   const terminal_id = user?.token_record?.terminal_id;
+  //   // if (!terminal_id) {
+  //   //   throw new Error('No terminal is assigned to the user');
+  //   // }
+
+  //   const transaction = await prisma.$transaction(async tx => {
+  //     let final_reservation_id = null;
+  //     let expire_date = null;
+
+  //     let sub_total = 0;
+  //     let tax_amount = 0;
+  //     let discount_amount = 0;
+  //     let grand_total = 0;
+
+  //     if (data.reservation_id) {
+  //       // if reservation id is provided, update the reservation
+  //       const existingReservation = await tx.reservation.findFirst({
+  //         where: {
+  //           id: Number(data.reservation_id),
+  //           is_deleted: false,
+  //           is_active: true,
+  //           expires_at: {
+  //             gt: currentDate,
+  //           },
+  //         },
+  //       });
+
+  //       if (!existingReservation) {
+  //         throw new Error('Reservation was not found or has expired');
+  //       }
+
+  //       final_reservation_id = existingReservation.id;
+  //       expire_date = existingReservation.expires_at;
+  //     } else {
+  //       // if reservation id is not provided, create a new reservation
+  //       // For external distributors, organization may come from business unit
+  //       let orgRecord = null;
+  //       if (organization) {
+  //         orgRecord = await tx.organization.findFirst({
+  //           where: {
+  //             id: organization,
+  //             is_deleted: false,
+  //             is_active: true,
+  //           },
+  //           select: {
+  //             reservation_expire_duration_mins: true,
+  //           },
+  //         });
+
+  //         if (!orgRecord) {
+  //           throw new Error('Organization was not found');
+  //         }
+  //       } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+  //         // For external distributors, get organization from distributor's business unit
+  //         const distributor = await tx.distributor.findFirst({
+  //           where: {
+  //             id: data.external_distributor_id,
+  //             is_deleted: false,
+  //           },
+  //           include: {
+  //             settings: {
+  //               take: 1,
+  //               where: { is_deleted: false },
+  //             },
+  //           },
+  //         });
+
+  //         if (distributor?.settings?.[0]?.business_unit_id) {
+  //           const businessUnit = await tx.business_unit.findFirst({
+  //             where: {
+  //               id: distributor.settings[0].business_unit_id,
+  //               is_deleted: false,
+  //             },
+  //             select: {
+  //               organization_id: true,
+  //             },
+  //           });
+
+  //           if (businessUnit?.organization_id) {
+  //             orgRecord = await tx.organization.findFirst({
+  //               where: {
+  //                 id: businessUnit.organization_id,
+  //                 is_deleted: false,
+  //                 is_active: true,
+  //               },
+  //               select: {
+  //                 reservation_expire_duration_mins: true,
+  //               },
+  //             });
+  //           }
+  //         }
+  //       }
+
+  //       if (!orgRecord) {
+  //         throw new Error('Organization was not found');
+  //       }
+
+  //       const newReservation = await tx.reservation.create({
+  //         data: {
+  //           terminal_id: terminal_id,
+  //           customer_name: data.customer_name,
+  //           email: data.email,
+  //           phone: data.phone,
+  //           expires_at: new Date(
+  //             currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+  //           ),
+  //           user_id: user?.id ?? null,
+  //           source: data.source ?? 'DIRECT',
+  //           external_distributor_id: data.external_distributor_id ?? null,
+  //         },
+  //       });
+
+  //       final_reservation_id = newReservation.id;
+  //       expire_date = newReservation.expires_at;
+  //     }
+
+  //     const taxesSummary: {
+  //       reservation_item_tax_id: number;
+  //       tax_name: string;
+  //       tax_amount: number;
+  //     }[] = [];
+
+  //     if (data.reservation_items && data.reservation_items.length > 0) {
+  //       for (const item of data.reservation_items) {
+  //         const { unit_price, venue, is_tax_inclusive } = await getPrice(
+  //           item.schedule_id ?? 0,
+  //           item.ticket_class.id,
+  //           item.ticket_type.id,
+  //         );
+
+  //         item.price = unit_price ?? 0;
+
+  //         // console.log('unit_price', unit_price);
+  //         // console.log('venue', venue);
+  //         // console.log('is_tax_inclusive', is_tax_inclusive);
+
+  //         // Fetch schedule with date and time_slot_range (start_time, end_time)
+  //         let scheduleDate: Date | null = null;
+  //         let scheduleStartTime: Date | null = null;
+  //         let scheduleEndTime: Date | null = null;
+
+  //         if (item.schedule_id) {
+  //           const schedule = await tx.schedule.findFirst({
+  //             where: {
+  //               id: item.schedule_id,
+  //               is_active: true,
+  //             },
+  //             select: {
+  //               date: true,
+  //               product_time_slot: {
+  //                 select: {
+  //                   time_slot_range: {
+  //                     select: {
+  //                       start_time: true,
+  //                       end_time: true,
+  //                     },
+  //                   },
+  //                 },
+  //               },
+  //             },
+  //           });
+
+  //           if (schedule) {
+  //             scheduleDate = schedule.date;
+  //             scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
+  //             scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+  //           }
+  //         }
+
+  //         let taxesArr: {
+  //           tax_type_id: number;
+  //           tax_type: string;
+  //           tax_value: number;
+  //           tax_name: string;
+  //           tax_amount?: number;
+  //         }[] = [];
+
+  //         // if the product is not tax inclusive, get the taxes for the venue
+  //         if (!is_tax_inclusive) {
+  //           if (!venue?.id || !venue?.type) {
+  //             throw new Error('Product venue was not found');
+  //           }
+  //           switch (venue?.type) {
+  //             case VenueType.BUSINESS_UNIT: {
+  //               const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
+  //                 where: {
+  //                   business_unit_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = businessUnitTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('businessUnitTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //             case VenueType.LOCATION: {
+  //               const locationTaxes = await tx.location_tax_type.findMany({
+  //                 where: {
+  //                   location_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = locationTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('locationTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //             case VenueType.SUB_LOCATION: {
+  //               const subLocationTaxes = await tx.sub_location_tax_type.findMany({
+  //                 where: {
+  //                   sub_location_id: venue.id,
+  //                   is_deleted: false,
+  //                   is_active: true,
+  //                 },
+  //                 select: {
+  //                   tax_type_id: true,
+  //                   tax_type: {
+  //                     select: {
+  //                       type: true,
+  //                       value: true,
+  //                       name: true,
+  //                     },
+  //                   },
+  //                 },
+  //               });
+
+  //               const taxes = subLocationTaxes.map((tax: any) => ({
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_type: tax.tax_type.type,
+  //                 tax_value: tax.tax_type.value,
+  //                 tax_name: tax.tax_type.name,
+  //               }));
+
+  //               console.log('subLocationTaxes', taxes);
+
+  //               taxesArr = taxes;
+
+  //               break;
+  //             }
+  //           }
+  //         }
+
+  //         let addonPrices: {
+  //           addon_id: number;
+  //           price: number;
+  //           quantity: number;
+  //         }[] = [];
+
+  //         if (item.selected_addons && item.selected_addons.length > 0) {
+  //           const addonIds = item.selected_addons.map(addon => addon.id);
+  //           const addons = await tx.addon.findMany({
+  //             where: {
+  //               id: {
+  //                 in: addonIds.map(Number),
+  //               },
+  //             },
+  //           });
+
+  //           addonPrices = addons.map(addon => ({
+  //             addon_id: addon.id,
+  //             price: Number(addon.price),
+  //             quantity: item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0,
+  //           }));
+
+  //           console.log('addonPrices', addonPrices);
+  //         }
+
+  //         const totalAddonsPrice = addonPrices.reduce(
+  //           (acc, addon) => acc + addon.price * addon.quantity,
+  //           0,
+  //         );
+
+  //         console.log('totalAddonsPrice', totalAddonsPrice, typeof totalAddonsPrice);
+
+  //         const taxableAmount = unit_price * item.quantity + totalAddonsPrice;
+
+  //         // calculate the tax amount for each tax
+  //         if (taxesArr.length > 0) {
+  //           for (const tax of taxesArr) {
+  //             const taxAmount =
+  //               tax.tax_type === TaxType.PERCENTAGE
+  //                 ? (tax.tax_value / 100) * taxableAmount
+  //                 : tax.tax_value;
+
+  //             tax.tax_amount = taxAmount;
+  //           }
+  //         }
+
+  //         console.log('taxesArr after calculation', taxesArr);
+
+  //         const totalTaxAmount = taxesArr.reduce((acc, tax) => acc + (tax.tax_amount ?? 0), 0);
+
+  //         // calculate the total price of the item
+  //         const totalPrice = unit_price ? taxableAmount + totalTaxAmount : 0;
+
+  //         console.log('totalPrice', totalPrice, typeof totalPrice);
+
+  //         // upsert the reservation item
+  //         const reservationItem = await tx.reservation_item.upsert({
+  //           where: {
+  //             reservation_item_unique: {
+  //               reservation_id: final_reservation_id,
+  //               schedule_id: item.schedule_id ?? 0,
+  //               product_id: item.product_id,
+  //               ticket_class_id: item.ticket_class.id,
+  //               ticket_type_id: item.ticket_type.id,
+  //             },
+  //           },
+  //           update: {
+  //             quantity: item.quantity,
+  //             unit_price: unit_price,
+  //             total_price: totalPrice,
+  //             tax_amount: totalTaxAmount,
+  //             is_deleted: item.is_deleted,
+  //             addon_amount: totalAddonsPrice,
+  //             date: scheduleDate,
+  //             start_time: scheduleStartTime,
+  //             end_time: scheduleEndTime,
+  //           },
+  //           create: {
+  //             reservation_id: final_reservation_id,
+  //             schedule_id: item.schedule_id ?? 0,
+  //             product_id: item.product_id,
+  //             ticket_class_id: item.ticket_class.id,
+  //             ticket_type_id: item.ticket_type.id,
+  //             quantity: item.quantity,
+  //             unit_price: unit_price,
+  //             total_price: totalPrice,
+  //             tax_amount: totalTaxAmount,
+  //             is_deleted: item.is_deleted,
+  //             addon_amount: totalAddonsPrice,
+  //             date: scheduleDate,
+  //             start_time: scheduleStartTime,
+  //             end_time: scheduleEndTime,
+  //           },
+  //           select: {
+  //             id: true,
+  //           },
+  //         });
+
+  //         // if there are taxes, upsert the taxes for the reservation item
+  //         if (taxesArr.length > 0 && !is_tax_inclusive) {
+  //           for (const tax of taxesArr) {
+  //             // update tax amount in reservation item
+  //             const updatedTax = await tx.reservation_item_tax.upsert({
+  //               where: {
+  //                 reservation_item_tax_unique: {
+  //                   reservation_item_id: reservationItem.id,
+  //                   tax_type_id: tax.tax_type_id,
+  //                 },
+  //               },
+  //               create: {
+  //                 reservation_id: final_reservation_id,
+  //                 reservation_item_id: reservationItem.id,
+  //                 tax_type_id: tax.tax_type_id,
+  //                 tax_nature: tax.tax_type as TaxType,
+  //                 tax_value: tax.tax_value,
+  //                 tax_amount: tax.tax_amount,
+  //               },
+  //               update: {
+  //                 reservation_id: final_reservation_id,
+  //                 tax_nature: tax.tax_type as TaxType,
+  //                 tax_value: tax.tax_value,
+  //                 is_active: true,
+  //                 is_deleted: false,
+  //                 tax_amount: tax.tax_amount,
+  //               },
+  //               select: {
+  //                 id: true,
+  //                 tax_type_id: true,
+  //                 tax_value: true,
+  //                 tax_amount: true,
+  //               },
+  //             });
+
+  //             taxesSummary.push({
+  //               reservation_item_tax_id: updatedTax.id,
+  //               tax_name:
+  //                 tax.tax_name + ' - ' + tax.tax_value + (tax.tax_type === 'PERCENTAGE' ? '%' : ''),
+  //               tax_amount: Number(updatedTax.tax_amount ?? 0),
+  //             });
+
+  //             // remove other taxes for this reservation item
+  //             await tx.reservation_item_tax.updateMany({
+  //               where: {
+  //                 reservation_item_id: reservationItem.id,
+  //                 tax_type_id: {
+  //                   not: tax.tax_type_id,
+  //                 },
+  //               },
+  //               data: {
+  //                 is_active: false,
+  //                 is_deleted: true,
+  //               },
+  //             });
+  //           }
+  //         }
+
+  //         // if there are addons, upsert the addons for the reservation item
+  //         if (addonPrices.length > 0) {
+  //           for (const addon of addonPrices) {
+  //             await tx.reservation_item_addons.upsert({
+  //               where: {
+  //                 reservation_item_addons_unique: {
+  //                   reservation_item_id: reservationItem.id,
+  //                   addon_id: addon.addon_id,
+  //                 },
+  //               },
+  //               create: {
+  //                 product_id: item.product_id,
+  //                 reservation_id: final_reservation_id,
+  //                 reservation_item_id: reservationItem.id,
+  //                 addon_id: addon.addon_id,
+  //                 unit_price: addon.price,
+  //                 quantity: addon.quantity,
+  //                 total_price: addon.price * addon.quantity,
+  //               },
+  //               update: {
+  //                 reservation_id: final_reservation_id,
+  //                 addon_id: addon.addon_id,
+  //                 unit_price: addon.price,
+  //                 quantity: addon.quantity,
+  //                 total_price: addon.price * addon.quantity,
+  //               },
+  //             });
+  //           }
+  //         }
+  //       }
+
+  //       // get the reservation items
+  //       const finalReservationItems = await tx.reservation_item.findMany({
+  //         where: {
+  //           reservation_id: final_reservation_id,
+  //           is_deleted: false,
+  //           is_active: true,
+  //         },
+  //         select: {
+  //           quantity: true,
+  //           unit_price: true,
+  //           tax_amount: true,
+  //           total_price: true,
+  //           addon_amount: true,
+  //         },
+  //       });
+
+  //       // calculate the sub total of the reservation
+  //       sub_total = finalReservationItems.reduce(
+  //         (acc, item) =>
+  //           acc +
+  //           (item.unit_price
+  //             ? Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount)
+  //             : 0),
+  //         0,
+  //       );
+
+  //       // calculate the tax amount of the reservation
+  //       tax_amount = finalReservationItems.reduce(
+  //         (acc, item) => acc + (item.tax_amount ? Number(item.tax_amount) : 0),
+  //         0,
+  //       );
+
+  //       // calculate the discount amount of the reservation
+  //       discount_amount = 0;
+
+  //       // calculate the grand total of the reservation
+  //       grand_total = sub_total + tax_amount - discount_amount;
+
+  //       // Update reservation with calculated totals
+  //       await tx.reservation.update({
+  //         where: {
+  //           id: final_reservation_id,
+  //         },
+  //         data: {
+  //           customer_name: data.customer_name,
+  //           email: data.email,
+  //           phone: data.phone,
+  //           user_id: user?.id ?? null,
+  //           source: data.source ?? 'DIRECT',
+  //           external_distributor_id: data.external_distributor_id ?? null,
+  //           sub_total: sub_total,
+  //           tax_amount: tax_amount,
+  //           discount_amount: discount_amount,
+  //           grand_total: grand_total,
+  //         },
+  //       });
+  //     }
+
+  //     return {
+  //       reservation_id: final_reservation_id,
+  //       expiry_time: expire_date,
+  //       reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
+  //       summary: {
+  //         sub_total: sub_total,
+  //         taxes: taxesSummary,
+  //         discounts: [],
+  //         grand_total: grand_total,
+  //       },
+  //     };
+  //   });
+
+  //   return transaction;
+  // }
+
+  async upsertReservation(
+    user: AuthenticatedRequest['user'] | null,
+    data: UpsertReservationPayload,
+  ): Promise<any> {
+    const currentDate = new Date();
+    const organization = user?.data_scope?.organization;
+    const terminal_id = user?.token_record?.terminal_id;
+
+    return prisma.$transaction(async tx => {
+      let final_reservation_id: number;
+      let expire_date: Date | null = null;
+
+      let sub_total = 0;
+      let tax_amount = 0;
+      let discount_amount = 0;
+      let grand_total = 0;
+
+      /* ------------------------------------------------------------------ */
+      /* RESERVATION CREATE / FETCH                                          */
+      /* ------------------------------------------------------------------ */
+
+      if (data.reservation_id) {
+        const existingReservation = await tx.reservation.findFirst({
+          where: {
+            id: Number(data.reservation_id),
+            is_deleted: false,
+            is_active: true,
+            expires_at: { gt: currentDate },
+          },
+        });
+
+        if (!existingReservation) {
+          throw new Error('Reservation was not found or has expired');
+        }
+
+        final_reservation_id = existingReservation.id;
+        expire_date = existingReservation.expires_at;
+      } else {
+        let orgRecord = null;
+
+        if (organization) {
+          orgRecord = await tx.organization.findFirst({
+            where: { id: organization, is_deleted: false, is_active: true },
+            select: { reservation_expire_duration_mins: true },
+          });
+        } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+          const distributor = await tx.distributor.findFirst({
+            where: { id: data.external_distributor_id, is_deleted: false },
+            include: {
+              settings: {
+                take: 1,
+                where: { is_deleted: false },
+              },
+            },
+          });
+
+          const buId = distributor?.settings?.[0]?.business_unit_id;
+          if (buId) {
+            const bu = await tx.business_unit.findFirst({
+              where: { id: buId, is_deleted: false },
+              select: { organization_id: true },
+            });
+
+            if (bu?.organization_id) {
+              orgRecord = await tx.organization.findFirst({
+                where: {
+                  id: bu.organization_id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: { reservation_expire_duration_mins: true },
+              });
+            }
+          }
+        }
+
+        if (!orgRecord) throw new Error('Organization was not found');
+
+        const newReservation = await tx.reservation.create({
+          data: {
+            terminal_id,
+            customer_name: data.customer_name,
+            email: data.email,
+            phone: data.phone,
+            expires_at: new Date(
+              currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+            ),
+            user_id: user?.id ?? null,
+            source: data.source ?? 'DIRECT',
+            external_distributor_id: data.external_distributor_id ?? null,
+            partner_id:
+              data.partner_id != null && Number(data.partner_id) > 0
+                ? Number(data.partner_id)
+                : null,
+          } as Prisma.reservationUncheckedCreateInput,
+        });
+
+        final_reservation_id = newReservation.id;
+        expire_date = newReservation.expires_at;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* ITEMS PROCESSING                                                    */
+      /* ------------------------------------------------------------------ */
+
+      const taxesSummary: {
+        reservation_item_tax_id: number;
+        tax_name: string;
+        tax_amount: number;
+      }[] = [];
+
+      if (data.reservation_items?.length) {
+        const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
+          ? ((data as any).selected_seats as any[])
+          : [];
+
+        for (const item of data.reservation_items) {
+          let unit_price: number | null = null;
+          let venue: any = null;
+          let is_tax_inclusive: boolean | null = null;
+          let isSessionBased = false;
+
+          const productRecord = await tx.product.findFirst({
+            where: { id: item.product_id, is_deleted: false },
+            select: { product_type: true, course_type: true },
+          });
+
+          if (productRecord?.product_type === 'COURSE') {
+            const coursePricingForProduct = await tx.course_pricing.findMany({
+              where: {
+                product_id: item.product_id,
+                is_deleted: false,
+                is_active: true,
+              },
+              select: {
+                id: true,
+                pricing_type: true,
+                days_per_week: true,
+                session_count: true,
+              },
+            });
+            const isWeekly = coursePricingForProduct.some(
+              (cp: any) => cp.pricing_type === 'WEEKLY' || (!cp.pricing_type && cp.days_per_week),
+            );
+            isSessionBased = coursePricingForProduct.some(
+              (cp: any) => cp.pricing_type === 'SESSION_BASED' || cp.session_count,
+            );
+
+            if (item.base_price_card_id) {
+              const priceResult = await getPriceFromPriceCard(
+                item.base_price_card_id,
+                item.product_id,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive;
+            } else if (!isWeekly) {
+              const courseScheduleIds = (item as any).course_schedule_ids;
+              const firstScheduleId =
+                courseScheduleIds &&
+                Array.isArray(courseScheduleIds) &&
+                courseScheduleIds.length > 0
+                  ? courseScheduleIds[0]
+                  : (item.schedule_id ?? 0);
+
+              if (firstScheduleId > 0) {
+                const priceResult = await getPrice(
+                  firstScheduleId,
+                  item.ticket_class.id,
+                  item.ticket_type.id,
+                );
+                unit_price = priceResult.unit_price ?? null;
+                venue = priceResult.venue;
+                is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+              } else {
+                unit_price = null;
+              }
+            } else {
+              if (item.base_price_card_id) {
+                const priceResult = await getPriceFromPriceCard(
+                  item.base_price_card_id,
+                  item.product_id,
+                  item.ticket_class.id,
+                  item.ticket_type.id,
+                );
+                unit_price = priceResult.unit_price;
+                venue = priceResult.venue;
+                is_tax_inclusive = priceResult.is_tax_inclusive;
+              } else {
+                const productRecord = await tx.product.findFirst({
+                  where: { id: item.product_id, is_deleted: false },
+                  select: { base_price_card_id: true },
+                });
+
+                if (productRecord?.base_price_card_id) {
+                  const priceResult = await getPriceFromPriceCard(
+                    productRecord.base_price_card_id,
+                    item.product_id,
+                    item.ticket_class.id,
+                    item.ticket_type.id,
+                  );
+                  unit_price = priceResult.unit_price;
+                  venue = priceResult.venue;
+                  is_tax_inclusive = priceResult.is_tax_inclusive;
+                } else {
+                  const priceResult = await getPrice(
+                    item.schedule_id ?? 0,
+                    item.ticket_class.id,
+                    item.ticket_type.id,
+                  );
+                  unit_price = priceResult.unit_price ?? null;
+                  venue = priceResult.venue;
+                  is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+                }
+              }
+            }
+          } else {
+            if (productRecord?.product_type === 'EVENT' && item.base_price_card_id) {
+              console.log(
+                'item.base_price_card_id',
+                productRecord?.product_type,
+                item.base_price_card_id,
+              );
+              // Seat-based event pricing should come from the occurrence's price card,
+              // not from the generic schedule price. Client sends base_price_card_id.
+
+              const priceResult = await getPrice(
+                item.schedule_id ?? 0,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+              // const priceResult = await getPriceFromPriceCard(
+              //   item.base_price_card_id,
+              //   item.product_id,
+              //   item.ticket_class.id,
+              //   item.ticket_type.id,
+              // );
+              // console.log('priceResult', priceResult);
+              // unit_price = priceResult.unit_price ?? null;
+              // venue = priceResult.venue;
+              // is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            } else if (
+              productRecord?.product_type === 'PRIVATE_SESSION' &&
+              item.base_price_card_id
+            ) {
+              const priceResult = await getPriceFromPriceCard(
+                item.base_price_card_id,
+                item.product_id,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            } else {
+              console.log('item.base_price_card_is_null');
+              const priceResult = await getPrice(
+                item.schedule_id ?? 0,
+                item.ticket_class.id,
+                item.ticket_type.id,
+              );
+              unit_price = priceResult.unit_price ?? null;
+              venue = priceResult.venue;
+              is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+            }
+          }
+
+          if (unit_price === null || unit_price === 0) {
+            if (item.price && Number(item.price) > 0) {
+              unit_price = Number(item.price);
+              if (!venue) {
+                const product = await tx.product.findFirst({
+                  where: { id: item.product_id, is_deleted: false },
+                  select: {
+                    is_tax_inclusive: true,
+                    business_unit_id: true,
+                    location_id: true,
+                    sub_location_id: true,
+                  },
+                });
+                const leafVenue = getLeafVenue(
+                  product?.business_unit_id ?? null,
+                  product?.location_id ?? null,
+                  product?.sub_location_id ?? null,
+                );
+                if (leafVenue.id && leafVenue.type) {
+                  venue = leafVenue;
+                  is_tax_inclusive = product?.is_tax_inclusive ?? null;
+                }
+              }
+            } else {
+              throw new Error('Price was not found for this product with the selected price card');
+            }
+          }
+
+          let baseItemPrice = unit_price * item.quantity;
+          let finalUnitPrice = unit_price;
+
+          if (isSessionBased && (item as any).course_session_count) {
+            const sessionCount = (item as any).course_session_count;
+            baseItemPrice = unit_price * sessionCount;
+            finalUnitPrice = baseItemPrice;
+            console.log(
+              `Session-based pricing: per_session_price=${unit_price}, session_count=${sessionCount}, total_unit_price=${finalUnitPrice}`,
+            );
+          }
+
+          // Private session: price = unit_price × multiplier (number of slots for FIXED, total hours for PER_HOUR, total minutes for PER_MINUTE)
+          const privateSlotsForPricing = (item as any).private_session_slots as
+            | Array<{ date: string | Date; fromTime?: string; toTime?: string }>
+            | undefined;
+          if (
+            productRecord?.product_type === 'PRIVATE_SESSION' &&
+            Array.isArray(privateSlotsForPricing) &&
+            privateSlotsForPricing.length > 0
+          ) {
+            const configId = (item as any).private_session_config_id;
+            let pricingType: string = 'FIXED';
+            if (configId) {
+              const config = await tx.private_session_config.findFirst({
+                where: { id: configId, is_deleted: false },
+                select: { pricing_type: true },
+              });
+              if (config?.pricing_type) pricingType = config.pricing_type;
+            }
+            let multiplier: number;
+            if (pricingType === 'PER_HOUR') {
+              let totalMinutes = 0;
+              for (const s of privateSlotsForPricing) {
+                const from = s.fromTime != null ? this.parseTimeToMinutes(String(s.fromTime)) : 0;
+                const to = s.toTime != null ? this.parseTimeToMinutes(String(s.toTime)) : 0;
+                totalMinutes += Math.max(0, to - from);
+              }
+              multiplier = totalMinutes / 60;
+            } else if (pricingType === 'PER_MINUTE') {
+              let totalMinutes = 0;
+              for (const s of privateSlotsForPricing) {
+                const from = s.fromTime != null ? this.parseTimeToMinutes(String(s.fromTime)) : 0;
+                const to = s.toTime != null ? this.parseTimeToMinutes(String(s.toTime)) : 0;
+                totalMinutes += Math.max(0, to - from);
+              }
+              multiplier = totalMinutes;
+            } else {
+              // FIXED: price per slot (per date)
+              multiplier = privateSlotsForPricing.length;
+            }
+            baseItemPrice = unit_price * multiplier;
+            finalUnitPrice = baseItemPrice;
+          }
+
+          /* ------------------- Schedule Info ------------------- */
+
+          let scheduleDate = null;
+          let scheduleStartTime = null;
+          let scheduleEndTime = null;
+
+          if (item.schedule_id) {
+            const schedule = await tx.schedule.findFirst({
+              where: { id: item.schedule_id, is_active: true },
+              select: {
+                date: true,
+                product_time_slot: {
+                  select: {
+                    time_slot_range: {
+                      select: { start_time: true, end_time: true },
+                    },
+                  },
+                },
+              },
+            });
+
+            if (schedule) {
+              scheduleDate = schedule.date;
+              scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
+              scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+            }
+          }
+
+          // Private session: use first slot from private_session_slots for date/time when present
+          const privateSlots = (item as any).private_session_slots as
+            | Array<{ date: string | Date; fromTime?: string; toTime?: string }>
+            | undefined;
+          if (productRecord?.product_type === 'PRIVATE_SESSION' && privateSlots?.length) {
+            const first = privateSlots[0];
+            if (first?.date) {
+              scheduleDate =
+                typeof first.date === 'string'
+                  ? new Date(first.date + 'T00:00:00')
+                  : new Date(first.date);
+            }
+            if (first?.fromTime != null) {
+              const parts = String(first.fromTime).split(':');
+              const h = Number(parts[0]) || 0;
+              const m = Number(parts[1]) || 0;
+              scheduleStartTime = moment().hour(h).minute(m).second(0).millisecond(0).toDate();
+            }
+            if (first?.toTime != null) {
+              const parts = String(first.toTime).split(':');
+              const h = Number(parts[0]) || 0;
+              const m = Number(parts[1]) || 0;
+              scheduleEndTime = moment().hour(h).minute(m).second(0).millisecond(0).toDate();
+            }
+          }
+
+          if (item.schedule_id && item.schedule_id > 0) {
+            const isSessionBasedCourse =
+              productRecord?.product_type === 'COURSE' && (item as any).course_session_count;
+            if (!isSessionBasedCourse) {
+              await this.ensureInstructorAvailable(tx, item.product_id, item.schedule_id);
+            }
+          }
+
+          const isFlexibleCourse =
+            productRecord?.product_type === 'COURSE' && productRecord?.course_type === 'FLEXIBLE';
+          const courseFlexibleStartDate =
+            isFlexibleCourse && data.selected_date
+              ? new Date(data.selected_date as string | Date)
+              : null;
+
+          /* ------------------- Taxes ------------------- */
+
+          if (!venue?.id || !venue?.type) {
+            throw new Error('Product venue was not found');
+          }
+
+          let taxDefs: {
+            tax_type_id: number;
+            tax_type: TaxType;
+            tax_value: number;
+            tax_name: string;
+          }[] = [];
+
+          switch (venue?.type) {
+            case VenueType.BUSINESS_UNIT: {
+              const businessUnitTaxes = await tx.business_unit_tax_type.findMany({
+                where: {
+                  business_unit_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
+                    },
+                  },
+                },
+              });
+
+              const taxes = businessUnitTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
+
+              taxDefs = taxes;
+
+              break;
+            }
+            case VenueType.LOCATION: {
+              const locationTaxes = await tx.location_tax_type.findMany({
+                where: {
+                  location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
+                    },
+                  },
+                },
+              });
+
+              const taxes = locationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
+
+              console.log('locationTaxes', taxes);
+
+              taxDefs = taxes;
+
+              break;
+            }
+            case VenueType.SUB_LOCATION: {
+              const subLocationTaxes = await tx.sub_location_tax_type.findMany({
+                where: {
+                  sub_location_id: venue.id,
+                  is_deleted: false,
+                  is_active: true,
+                },
+                select: {
+                  tax_type_id: true,
+                  tax_type: {
+                    select: {
+                      type: true,
+                      value: true,
+                      name: true,
+                    },
+                  },
+                },
+              });
+
+              const taxes = subLocationTaxes.map((tax: any) => ({
+                tax_type_id: tax.tax_type_id,
+                tax_type: tax.tax_type.type,
+                tax_value: tax.tax_type.value,
+                tax_name: tax.tax_type.name,
+              }));
+
+              console.log('subLocationTaxes', taxes);
+
+              taxDefs = taxes;
+
+              break;
+            }
+          }
+
+          /* ------------------- Addons ------------------- */
+
+          let addonAmount = 0;
+
+          if (item.selected_addons?.length) {
+            const addons = await tx.addon.findMany({
+              where: { id: { in: item.selected_addons.map(a => a.id) } },
+            });
+
+            addonAmount = addons.reduce((sum, addon) => {
+              const qty = item.selected_addons.find(a => a.id === addon.id)?.quantity ?? 0;
+              return sum + Number(addon.price) * qty;
+            }, 0);
+          }
+
+          let effectiveScheduleId = item.schedule_id ?? 0;
+          if (
+            effectiveScheduleId === 0 &&
+            (productRecord?.product_type === 'PRIVATE_SESSION' ||
+              (item as any).private_session_config_id)
+          ) {
+            effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
+          }
+
+          const matchingEventSeats =
+            productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0
+              ? selectedSeatsGlobal.filter(s =>
+                  eventSeatMatchesTicketClass(s, item.ticket_class.id),
+                )
+              : [];
+
+          let effectiveMatchingEventSeats: any[] = matchingEventSeats;
+          if (
+            matchingEventSeats.length === 0 &&
+            data.reservation_id &&
+            productRecord?.product_type === 'EVENT' &&
+            effectiveScheduleId > 0
+          ) {
+            const existingSeatLines = await tx.reservation_item.findMany({
+              where: {
+                reservation_id: final_reservation_id,
+                schedule_id: effectiveScheduleId,
+                product_id: item.product_id,
+                ticket_class_id: item.ticket_class.id,
+                ticket_type_id: item.ticket_type.id,
+                is_deleted: false,
+                is_active: true,
+                NOT: { seat_slot_key: '' },
+              },
+              select: {
+                seat_slot_key: true,
+                seat_chart_id: true,
+                zone_type: true,
+                zone_id: true,
+                zone_name: true,
+                gate_id: true,
+                gate_name: true,
+                seat_row_name: true,
+                seat_number: true,
+                layout_seat_id: true,
+              },
+            });
+            if (existingSeatLines.length > 0) {
+              const cf = strSeat(existingSeatLines[0]?.seat_chart_id) || '';
+              effectiveMatchingEventSeats = existingSeatLines.map(r =>
+                syntheticSeatFromDbReservationLine(r, cf),
+              );
+            }
+          }
+
+          const chartFallback =
+            effectiveMatchingEventSeats.length > 0
+              ? strSeat(
+                  effectiveMatchingEventSeats[0]?.seat_chart_id ??
+                    effectiveMatchingEventSeats[0]?.chart_id,
+                )
+              : '';
+
+          type SeatPlan = {
+            slotKey: string;
+            seat: any | null;
+            lineAddon: number;
+            /** EVENT GA / no seat map: one DB row per ticket, priced per unit (qty 1 each). */
+            oneUnitPriceLine?: boolean;
+          };
+          const gaLineCount = Math.max(1, Number(item.quantity) || 1);
+          const seatPlans: SeatPlan[] =
+            effectiveMatchingEventSeats.length > 0
+              ? effectiveMatchingEventSeats.map((s, i) => ({
+                  slotKey:
+                    strSeat((s as any).__seat_slot_key) !== ''
+                      ? strSeat((s as any).__seat_slot_key)
+                      : buildEventSeatSlotKey(s, chartFallback),
+                  seat: s,
+                  lineAddon: i === 0 ? addonAmount : 0,
+                }))
+              : productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0
+                ? Array.from({ length: gaLineCount }, (_, i) => ({
+                    slotKey: `ga:${i}`,
+                    seat: null,
+                    lineAddon: i === 0 ? addonAmount : 0,
+                    oneUnitPriceLine: true,
+                  }))
+                : [{ slotKey: '', seat: null, lineAddon: addonAmount }];
+
+          if (productRecord?.product_type === 'EVENT' && effectiveScheduleId > 0) {
+            if (effectiveMatchingEventSeats.length > 0) {
+              const compositeOr: Prisma.reservation_itemWhereInput[] = [];
+              for (const s of effectiveMatchingEventSeats) {
+                const f = mapSelectedSeatToReservationFields(s, chartFallback);
+                if (!f.seat_row_name || !f.seat_number) continue;
+                const andClauses: Prisma.reservation_itemWhereInput[] = [
+                  { schedule_id: effectiveScheduleId },
+                  { is_deleted: false },
+                  { seat_row_name: f.seat_row_name },
+                  { seat_number: f.seat_number },
+                  {
+                    OR: [
+                      { seat_status: reservation_item_seat_status.SOLD },
+                      { seat_status: reservation_item_seat_status.RESERVED },
+                      {
+                        seat_status: reservation_item_seat_status.HOLD,
+                        seat_release_time: { gt: new Date() },
+                      },
+                    ],
+                  },
+                  { reservation_id: { not: final_reservation_id } },
+                ];
+                if (f.seat_chart_id) {
+                  andClauses.push({ seat_chart_id: f.seat_chart_id });
+                }
+                if (f.zone_id) {
+                  andClauses.push({ zone_id: f.zone_id });
+                }
+                if (f.layout_seat_id) {
+                  andClauses.push({ layout_seat_id: f.layout_seat_id });
+                }
+                compositeOr.push({ AND: andClauses });
+              }
+              if (compositeOr.length > 0) {
+                const hit = await tx.reservation_item.findFirst({
+                  where: { OR: compositeOr },
+                  select: { id: true },
+                });
+                if (hit) {
+                  throw new AppError(
+                    `One or more selected seats are already reserved for this schedule`,
+                    409,
+                  );
+                }
+              }
+
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: '',
+                },
+                data: { is_deleted: true },
+              });
+
+              const keys = seatPlans.map(p => p.slotKey).filter(k => k !== '');
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: { not: '' },
+                  NOT: { seat_slot_key: { in: keys } },
+                },
+                data: { is_deleted: true },
+              });
+            } else {
+              const allowedGaKeys = seatPlans.map(p => p.slotKey);
+              await tx.reservation_item.updateMany({
+                where: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  NOT: { seat_slot_key: { in: allowedGaKeys } },
+                },
+                data: { is_deleted: true },
+              });
+            }
+          }
+
+          let primaryReservationItemId: number | null = null;
+
+          for (let planIdx = 0; planIdx < seatPlans.length; planIdx++) {
+            const plan = seatPlans[planIdx];
+            if (plan == null) continue;
+            const isPerUnitEventLine = !!plan.seat || !!plan.oneUnitPriceLine;
+            const lineBaseItemPrice = isPerUnitEventLine ? unit_price : baseItemPrice;
+            const lineQty = isPerUnitEventLine ? 1 : item.quantity;
+            const lineAddon = plan.lineAddon;
+
+            const taxesArrLine = taxDefs.map(t => ({
+              ...t,
+              tax_amount: undefined as number | undefined,
+            }));
+
+            let taxableAmount = lineBaseItemPrice + lineAddon;
+            let totalTaxAmount = 0;
+            let totalPrice = 0;
+
+            if (is_tax_inclusive) {
+              const percentageTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.PERCENTAGE);
+              const fixedTaxes = taxesArrLine.filter(t => t.tax_type === TaxType.FIXED);
+
+              const totalPercent = percentageTaxes.reduce((a, t) => a + t.tax_value, 0);
+              const totalFixed = fixedTaxes.reduce((a, t) => a + t.tax_value, 0);
+
+              const baseAmount =
+                totalPercent > 0
+                  ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+                  : taxableAmount - totalFixed;
+
+              taxableAmount = baseAmount;
+
+              for (const tax of taxesArrLine) {
+                tax.tax_amount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * baseAmount
+                    : tax.tax_value;
+              }
+
+              totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+              totalPrice = baseAmount + totalTaxAmount;
+            } else {
+              for (const tax of taxesArrLine) {
+                tax.tax_amount =
+                  tax.tax_type === TaxType.PERCENTAGE
+                    ? (tax.tax_value / 100) * taxableAmount
+                    : tax.tax_value;
+              }
+
+              totalTaxAmount = taxesArrLine.reduce((a, t) => a + (t.tax_amount ?? 0), 0);
+              totalPrice = taxableAmount + totalTaxAmount;
+            }
+
+            const lineFinalUnitPrice = isPerUnitEventLine ? unit_price : finalUnitPrice;
+
+            const seatReleaseTime = plan.seat ? new Date(Date.now() + 10 * 60 * 1000) : null;
+
+            const seatFieldPayload = plan.seat
+              ? mapSelectedSeatToReservationFields(plan.seat, chartFallback)
+              : {
+                  seat_chart_id: null as string | null,
+                  zone_type: null as reservation_seat_zone_type | null,
+                  zone_id: null as string | null,
+                  zone_name: null as string | null,
+                  gate_id: null as string | null,
+                  gate_name: null as string | null,
+                  seat_row_name: '',
+                  seat_number: '',
+                  layout_seat_id: null as string | null,
+                };
+
+            const reservationItem = await tx.reservation_item.upsert({
+              where: {
+                reservation_item_unique: {
+                  reservation_id: final_reservation_id,
+                  schedule_id: effectiveScheduleId,
+                  product_id: item.product_id,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  seat_slot_key: plan.slotKey,
+                },
+              },
+              update: {
+                quantity: lineQty,
+                unit_price: lineFinalUnitPrice ?? 0,
+                total_price: totalPrice,
+                tax_amount: totalTaxAmount,
+                addon_amount: lineAddon,
+                date: scheduleDate,
+                start_time: scheduleStartTime,
+                end_time: scheduleEndTime,
+                course_flexible_start_date: courseFlexibleStartDate,
+                course_days: (item as any).course_days || [],
+                course_session_count: (item as any).course_session_count || null,
+                is_deleted: item.is_deleted,
+                is_tax_exclusive: !is_tax_inclusive,
+                private_session_display_name:
+                  (item as any).private_session_display_name ?? undefined,
+                linked_product_id: (item as any).linked_product_id ?? undefined,
+                private_session_config_id: (item as any).private_session_config_id ?? undefined,
+                ...(Array.isArray((item as any).private_session_slots) && {
+                  private_session_slots: (item as any).private_session_slots as object,
+                }),
+                seat_slot_key: plan.slotKey,
+                product_type: productRecord?.product_type ?? null,
+                seat_chart_id: seatFieldPayload.seat_chart_id,
+                zone_type: seatFieldPayload.zone_type,
+                zone_id: seatFieldPayload.zone_id,
+                zone_name: seatFieldPayload.zone_name,
+                gate_id: seatFieldPayload.gate_id,
+                gate_name: seatFieldPayload.gate_name,
+                seat_row_name: seatFieldPayload.seat_row_name,
+                seat_number: seatFieldPayload.seat_number,
+                seat_release_time: seatReleaseTime,
+                layout_seat_id: seatFieldPayload.layout_seat_id,
+                seat_status: plan.seat ? reservation_item_seat_status.HOLD : null,
+              },
+              create: (() => {
+                const createData: any = {
+                  reservation: {
+                    connect: { id: final_reservation_id },
+                  },
+                  product: {
+                    connect: { id: item.product_id },
+                  },
+                  ticket_class: {
+                    connect: { id: item.ticket_class.id },
+                  },
+                  ticket_type: {
+                    connect: { id: item.ticket_type.id },
+                  },
+                  quantity: lineQty,
+                  unit_price: lineFinalUnitPrice ?? 0,
+                  total_price: totalPrice,
+                  tax_amount: totalTaxAmount,
+                  addon_amount: lineAddon,
+                  date: scheduleDate,
+                  start_time: scheduleStartTime,
+                  end_time: scheduleEndTime,
+                  course_flexible_start_date: courseFlexibleStartDate,
+                  course_days: (item as any).course_days || [],
+                  course_session_count: (item as any).course_session_count || null,
+                  is_deleted: item.is_deleted,
+                  is_tax_exclusive: !is_tax_inclusive,
+                  private_session_display_name:
+                    (item as any).private_session_display_name ?? undefined,
+                  seat_slot_key: plan.slotKey,
+                  product_type: productRecord?.product_type ?? undefined,
+                  seat_chart_id: seatFieldPayload.seat_chart_id ?? undefined,
+                  zone_type: seatFieldPayload.zone_type ?? undefined,
+                  zone_id: seatFieldPayload.zone_id ?? undefined,
+                  zone_name: seatFieldPayload.zone_name ?? undefined,
+                  gate_id: seatFieldPayload.gate_id ?? undefined,
+                  gate_name: seatFieldPayload.gate_name ?? undefined,
+                  seat_row_name: seatFieldPayload.seat_row_name,
+                  seat_number: seatFieldPayload.seat_number,
+                  seat_release_time: seatReleaseTime ?? undefined,
+                  layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
+                  seat_status: plan.seat ? reservation_item_seat_status.HOLD : undefined,
+                };
+
+                if ((item as any).linked_product_id) {
+                  createData.linked_product = { connect: { id: (item as any).linked_product_id } };
+                }
+                if ((item as any).private_session_config_id) {
+                  createData.private_session_config = {
+                    connect: { id: (item as any).private_session_config_id },
+                  };
+                }
+
+                if (effectiveScheduleId > 0) {
+                  createData.schedule = {
+                    connect: { id: effectiveScheduleId },
+                  };
+                } else {
+                  const firstScheduleId =
+                    (item as any).course_schedule_ids &&
+                    Array.isArray((item as any).course_schedule_ids) &&
+                    (item as any).course_schedule_ids.length > 0
+                      ? (item as any).course_schedule_ids[0]
+                      : null;
+
+                  if (firstScheduleId && firstScheduleId > 0) {
+                    createData.schedule = {
+                      connect: { id: firstScheduleId },
+                    };
+                  } else {
+                    throw new Error(
+                      'Schedule is required for this reservation item. For date-based courses, ensure course schedule IDs contain valid schedule IDs',
+                    );
+                  }
+                }
+
+                return createData;
+              })(),
+              select: { id: true },
+            });
+
+            if (!primaryReservationItemId) {
+              primaryReservationItemId = reservationItem.id;
+            }
+
+            for (const tax of taxesArrLine) {
+              const savedTax = await tx.reservation_item_tax.upsert({
+                where: {
+                  reservation_item_tax_unique: {
+                    reservation_item_id: reservationItem.id,
+                    tax_type_id: tax.tax_type_id,
+                  },
+                },
+                create: {
+                  reservation_id: final_reservation_id,
+                  reservation_item_id: reservationItem.id,
+                  tax_type_id: tax.tax_type_id,
+                  tax_nature: tax.tax_type,
+                  tax_value: tax.tax_value,
+                  tax_amount: tax.tax_amount,
+                },
+                update: {
+                  tax_value: tax.tax_value,
+                  tax_amount: tax.tax_amount,
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+
+              taxesSummary.push({
+                reservation_item_tax_id: savedTax.id,
+                tax_name:
+                  tax.tax_name +
+                  ' ' +
+                  tax.tax_value +
+                  (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
+                tax_amount: Number(savedTax.tax_amount ?? 0),
+              });
+            }
+
+            if (item.selected_addons?.length > 0 && planIdx === 0) {
+              for (const addon of item.selected_addons) {
+                await tx.reservation_item_addons.upsert({
+                  where: {
+                    reservation_item_addons_unique: {
+                      reservation_item_id: reservationItem.id,
+                      addon_id: addon.id,
+                    },
+                  },
+                  update: {
+                    reservation_id: final_reservation_id,
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.id,
+                    unit_price: addon.price,
+                    quantity: addon.quantity,
+                    total_price: addon.price * addon.quantity,
+                  },
+                  create: {
+                    reservation_id: final_reservation_id,
+                    reservation_item_id: reservationItem.id,
+                    addon_id: addon.id,
+                    unit_price: addon.price,
+                    quantity: addon.quantity,
+                    total_price: addon.price * addon.quantity,
+                    product_id: item.product_id,
+                  },
+                });
+              }
+            }
+          }
+
+          if (
+            Array.isArray((item as any).private_session_slots) &&
+            (item as any).private_session_slots.length > 0 &&
+            primaryReservationItemId
+          ) {
+            await tx.reservation_item.update({
+              where: { id: primaryReservationItemId },
+              data: { private_session_slots: (item as any).private_session_slots as object },
+            });
+          }
+        }
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* FINAL TOTALS                                                        */
+      /* ------------------------------------------------------------------ */
+
+      if (data.partner_id != null && Number(data.partner_id) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, final_reservation_id);
+        const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+          where: {
+            reservation_id: final_reservation_id,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            tax_type: { select: { name: true, type: true, value: true } },
+          },
+        });
+        taxesSummary.length = 0;
+        for (const row of refreshedTaxRows) {
+          const nature = row.tax_nature ?? row.tax_type?.type;
+          const labelValue =
+            row.tax_type?.value != null && row.tax_type?.value !== undefined
+              ? Number(row.tax_type.value)
+              : Number(row.tax_value ?? 0);
+          const taxNameBase = row.tax_type?.name ?? 'Tax';
+          taxesSummary.push({
+            reservation_item_tax_id: row.id,
+            tax_name: taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : ''),
+            tax_amount: Number(row.tax_amount ?? 0),
+          });
+        }
+      }
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: final_reservation_id, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+
+      sub_total = finalItems.reduce((acc, item) => {
+        const base =
+          Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+
+        return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
+      }, 0);
+
+      tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
+
+      discount_amount = 0;
+      grand_total = sub_total + tax_amount - discount_amount;
+
+      await tx.reservation.update({
+        where: { id: final_reservation_id },
+        data: {
+          sub_total,
+          tax_amount,
+          discount_amount,
+          grand_total,
+          ...(data.partner_id !== undefined
+            ? {
+                partner_id:
+                  data.partner_id != null && Number(data.partner_id) > 0
+                    ? Number(data.partner_id)
+                    : null,
+              }
+            : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
+      });
+
+      /* ------------------------------------------------------------------ */
+      /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
+      /* ------------------------------------------------------------------ */
+
+      const selectedSeatsForGrid = Array.isArray((data as any).selected_seats)
+        ? ((data as any).selected_seats as any[])
+        : [];
+
+      if (selectedSeatsForGrid.length > 0) {
+        const seatIds = selectedSeatsForGrid
+          .map(s => Number((s as any)?.seat_id ?? (s as any)?.seatId))
+          .filter(n => Number.isFinite(n) && n > 0) as number[];
+
+        if (seatIds.length > 0) {
+          await tx.event_seat.updateMany({
+            where: {
+              id: { in: seatIds },
+              is_deleted: false,
+              status: 'AVAILABLE',
+            },
+            data: { status: 'RESERVED' },
+          });
+        }
+      }
+
+      const partnerSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { partner_id: true },
+      });
+      const reservationSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { terminal_id: true },
+      });
+      let payLaterBusinessUnitId: number | null = null;
+      if (reservationSnap?.terminal_id) {
+        const terminalSnap = await tx.terminal.findFirst({
+          where: { id: reservationSnap.terminal_id, is_deleted: false },
+          select: { business_unit_id: true },
+        });
+        payLaterBusinessUnitId = terminalSnap?.business_unit_id ?? null;
+      }
+      if (
+        !payLaterBusinessUnitId &&
+        user?.data_scope?.business_unit &&
+        Array.isArray(user.data_scope.business_unit) &&
+        user.data_scope.business_unit.length > 0
+      ) {
+        const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
+        if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
+          payLaterBusinessUnitId = scopedBusinessUnitId;
+        }
+      }
+      let isPayLaterAllowed: boolean | undefined = undefined;
+      if (payLaterBusinessUnitId) {
+        const businessUnitSnap = await tx.business_unit.findFirst({
+          where: { id: payLaterBusinessUnitId, is_deleted: false, is_active: true },
+          select: { is_paylater_allowed: true },
+        });
+        isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
+      }
+
+      return {
+        reservation_id: final_reservation_id,
+        partner_id: partnerSnap?.partner_id ?? null,
+        is_paylater_allowed: isPayLaterAllowed,
+        expiry_time: expire_date,
+        reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
+        summary: {
+          sub_total,
+          taxes: taxesSummary,
+          discounts: [],
+          grand_total,
+        },
+      };
+    });
+  }
+
+  private async ensureInstructorAvailable(
+    tx: any,
+    productId: number,
+    scheduleId: number,
+  ): Promise<void> {
+    const schedule = await tx.schedule.findFirst({
+      where: { id: scheduleId },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range_id: true,
+            time_slot_range: { select: { start_time: true, end_time: true } },
+          },
+        },
+        product: {
+          select: { product_type: true },
+        },
+      },
+    });
+
+    if (!schedule || schedule.product.product_type !== 'COURSE') return;
+
+    const dayStart = moment(schedule.date).startOf('day');
+    const startMin =
+      moment(schedule.product_time_slot.time_slot_range.start_time).hours() * 60 +
+      moment(schedule.product_time_slot.time_slot_range.start_time).minutes();
+    const endMin =
+      moment(schedule.product_time_slot.time_slot_range.end_time).hours() * 60 +
+      moment(schedule.product_time_slot.time_slot_range.end_time).minutes();
+
+    const courseInstructors = await tx.course_instructor.findMany({
+      where: { product_id: productId },
+      select: { instructor_id: true },
+    });
+
+    const instructorIds = courseInstructors.map((i: any) => i.instructor_id);
+
+    const instructors = await tx.users.findMany({
+      where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+      select: { id: true, shift_start_time: true, shift_end_time: true },
+    });
+
+    const toMinutes = (d: Date) => moment(d).hours() * 60 + moment(d).minutes();
+
+    const shiftValid = instructors.filter((inst: any) => {
+      if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+      const shiftStartMin = toMinutes(inst.shift_start_time);
+      const shiftEndMin = toMinutes(inst.shift_end_time);
+
+      if (shiftStartMin <= shiftEndMin) {
+        return startMin >= shiftStartMin && endMin <= shiftEndMin;
+      }
+      return startMin >= shiftStartMin || endMin <= shiftEndMin;
+    });
+
+    if (!shiftValid.length) {
+      console.log(
+        `No instructors available for this slot (schedule ${scheduleId}, product ${productId}) - continuing without instructor check`,
+      );
+      return;
+    }
+
+    const busy = await tx.course_schedule.findMany({
+      where: {
+        instructor_id: { in: shiftValid.map((i: any) => i.id) },
+        date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+        is_deleted: false,
+        is_active: true,
+        time_slot_id: schedule.product_time_slot.time_slot_range_id,
+      },
+      select: { instructor_id: true },
+    });
+
+    const busySet = new Set(busy.map((b: any) => b.instructor_id));
+    const availableExists = shiftValid.some((i: any) => !busySet.has(i.id));
+
+    if (!availableExists) {
+      console.log(
+        `No available instructors for this slot (schedule ${scheduleId}, product ${productId}) - continuing without instructor check`,
+      );
+      return;
+    }
+  }
+
+  async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
+    const currentDate = new Date();
+    const { organization } = user.data_scope;
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+      select: {
+        id: true,
+        hold_count: true,
+        expires_at: true,
+        created_at: true,
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation was not found or has expired');
+    }
+
+    const orgRecord = await prisma.organization.findFirst({
+      where: {
+        id: organization,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        reservation_hold_duration_mins: true,
+      },
+    });
+
+    if (!orgRecord) {
+      throw new Error('Organization was not found');
+    }
+
+    const updatedReservation = await prisma.reservation.update({
+      where: { id: existingReservation.id },
+      data: {
+        status: reservation_status.ON_HOLD,
+        hold_count: {
+          increment: 1,
+        },
+        expires_at: {
+          set: new Date(
+            existingReservation.created_at.getTime() +
+              (orgRecord.reservation_hold_duration_mins ?? 0) * 60000,
+          ),
+        },
+      },
+    });
+
+    return {
+      reservation_id: updatedReservation.id,
+      expire_date: updatedReservation.expires_at,
+    };
+  }
+
+  async cancelReservation(reservationId: number): Promise<any> {
+    // const currentDate = new Date();
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        // expires_at: {
+        //   gte: currentDate,
+        // },
+      },
+      select: {
+        id: true,
+        hold_count: true,
+        expires_at: true,
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation was not found, has expired, or was already cancelled');
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: existingReservation.id,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      await tx.reservation.update({
+        where: { id: existingReservation.id },
+        data: {
+          status: reservation_status.CANCELLED,
+          is_active: false,
+        },
+      });
+    });
+  }
+
+  /**
+   * Before payment, ensure no other reservation holds or has sold the same physical seats
+   * for the same schedule (race: another customer may have completed checkout meanwhile).
+   */
+  private async assertEventSeatsStillAvailableAtCheckout(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<void> {
+    const seatLines = await tx.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product: { product_type: product_type.EVENT, is_deleted: false },
+      },
+      select: {
+        schedule_id: true,
+        seat_row_name: true,
+        seat_number: true,
+        seat_chart_id: true,
+        zone_id: true,
+        layout_seat_id: true,
+      },
+    });
+
+    const compositeOr: Prisma.reservation_itemWhereInput[] = [];
+
+    for (const line of seatLines) {
+      const rowName = strSeat(line.seat_row_name);
+      const seatNum = strSeat(line.seat_number);
+      if (!rowName || !seatNum) continue;
+
+      const andClauses: Prisma.reservation_itemWhereInput[] = [
+        { schedule_id: line.schedule_id },
+        { is_deleted: false },
+        { seat_row_name: rowName },
+        { seat_number: seatNum },
+        {
+          OR: [
+            { seat_status: reservation_item_seat_status.SOLD },
+            { seat_status: reservation_item_seat_status.RESERVED },
+            {
+              seat_status: reservation_item_seat_status.HOLD,
+              seat_release_time: { gt: new Date() },
+            },
+          ],
+        },
+        { reservation_id: { not: reservationId } },
+      ];
+
+      const chart = strSeat(line.seat_chart_id);
+      if (chart) andClauses.push({ seat_chart_id: chart });
+      const z = strSeat(line.zone_id);
+      if (z) andClauses.push({ zone_id: z });
+      const lid = strSeat(line.layout_seat_id);
+      if (lid) andClauses.push({ layout_seat_id: lid });
+
+      compositeOr.push({ AND: andClauses });
+    }
+
+    if (compositeOr.length === 0) return;
+
+    const hit = await tx.reservation_item.findFirst({
+      where: { OR: compositeOr },
+      select: { id: true },
+    });
+
+    if (hit) {
+      throw new AppError(
+        'One or more selected seats are no longer available; they may already have been booked by another customer',
+        409,
+      );
+    }
+  }
+
+  /**
+   * After successful payment, set `event_seat` rows to BOOKED so the grid matches sold inventory.
+   * Resolves row/col via `event_config` → `screen_layout.layout_seats` (same rules as seat sync).
+   */
+  async markEventSeatsBookedAfterCheckout(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<void> {
+    const dbLines = await tx.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product: { product_type: product_type.EVENT, is_deleted: false },
+      },
+      select: {
+        schedule_id: true,
+        seat_row_name: true,
+        seat_number: true,
+        zone_id: true,
+        layout_seat_id: true,
+      },
+    });
+
+    const bySchedule = new Map<number, SeatLineForBooked[]>();
+
+    for (const raw of dbLines) {
+      const rowName = strSeat(raw.seat_row_name);
+      const seatNum = strSeat(raw.seat_number);
+      const lid = strSeat(raw.layout_seat_id);
+      if (!lid && (!rowName || !seatNum)) continue;
+
+      const line: SeatLineForBooked = {
+        schedule_id: raw.schedule_id,
+        seat_row_name: rowName,
+        seat_number: seatNum,
+        zone_id: raw.zone_id != null ? strSeat(raw.zone_id) : null,
+        layout_seat_id: lid || null,
+      };
+      const arr = bySchedule.get(raw.schedule_id) ?? [];
+      arr.push(line);
+      bySchedule.set(raw.schedule_id, arr);
+    }
+
+    for (const [scheduleId, scheduleLines] of bySchedule) {
+      const ec = await tx.event_config.findFirst({
+        where: { schedule_id: scheduleId, is_deleted: false },
+        select: { id: true, layout_id: true },
+      });
+      if (!ec?.layout_id) continue;
+
+      const screenLayout = await tx.screen_layout.findFirst({
+        where: { id: ec.layout_id, is_deleted: false },
+        select: { layout_seats: true },
+      });
+      const layoutSeats = screenLayout?.layout_seats as unknown;
+      if (!Array.isArray(layoutSeats)) continue;
+
+      const coordsToBook = new Set<string>();
+      for (const line of scheduleLines) {
+        const coords = resolveGridCoordsForBookedLine(line, ec, layoutSeats);
+        if (coords) coordsToBook.add(`${coords.row}_${coords.col}`);
+      }
+
+      for (const key of coordsToBook) {
+        const [rs, cs] = key.split('_');
+        const row = Number(rs);
+        const col = Number(cs);
+        if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
+
+        await tx.event_seat.updateMany({
+          where: {
+            event_id: ec.id,
+            row,
+            col,
+            is_deleted: false,
+            status: { in: [event_seat_status.AVAILABLE, event_seat_status.RESERVED] },
+          },
+          data: { status: event_seat_status.BOOKED },
+        });
+      }
+    }
+  }
+
+  /**
+   * After a swap, release grid cells for seats that are no longer on the reservation.
+   */
+  private async releaseEventSeatsForBookedLines(
+    tx: Prisma.TransactionClient,
+    linesBySchedule: Map<number, SeatLineForBooked[]>,
+  ): Promise<void> {
+    for (const [scheduleId, scheduleLines] of linesBySchedule) {
+      const ec = await tx.event_config.findFirst({
+        where: { schedule_id: scheduleId, is_deleted: false },
+        select: { id: true, layout_id: true },
+      });
+      if (!ec?.layout_id) continue;
+
+      const screenLayout = await tx.screen_layout.findFirst({
+        where: { id: ec.layout_id, is_deleted: false },
+        select: { layout_seats: true },
+      });
+      const layoutSeats = screenLayout?.layout_seats as unknown;
+      if (!Array.isArray(layoutSeats)) continue;
+
+      const coordsToRelease = new Set<string>();
+      for (const line of scheduleLines) {
+        const coords = resolveGridCoordsForBookedLine(line, ec, layoutSeats);
+        if (coords) coordsToRelease.add(`${coords.row}_${coords.col}`);
+      }
+
+      for (const key of coordsToRelease) {
+        const [rs, cs] = key.split('_');
+        const row = Number(rs);
+        const col = Number(cs);
+        if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
+
+        await tx.event_seat.updateMany({
+          where: {
+            event_id: ec.id,
+            row,
+            col,
+            is_deleted: false,
+            status: event_seat_status.BOOKED,
+          },
+          data: { status: event_seat_status.AVAILABLE },
+        });
+      }
+    }
+  }
+
+  /**
+   * Zeroes all reservation line pricing and header totals for complimentary (partner-sponsored) bookings.
+   */
+  private async zeroOutReservationForComplimentary(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<void> {
+    const activeItems = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: { id: true },
+    });
+    const itemIds = activeItems.map(i => i.id);
+
+    if (itemIds.length > 0) {
+      await tx.reservation_item.updateMany({
+        where: { id: { in: itemIds } },
+        data: {
+          unit_price: 0,
+          tax_amount: 0,
+          total_price: 0,
+          addon_amount: 0,
+        },
+      });
+      await tx.reservation_item_addons.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          unit_price: 0,
+          total_price: 0,
+        },
+      });
+      await tx.reservation_item_tax.updateMany({
+        where: { reservation_item_id: { in: itemIds }, is_deleted: false },
+        data: {
+          tax_amount: 0,
+          tax_value: 0,
+        },
+      });
+    }
+
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        sub_total: 0,
+        tax_amount: 0,
+        discount_amount: 0,
+        grand_total: 0,
+      },
+    });
+  }
+
+  async createTransaction(
+    user: AuthenticatedRequest['user'],
+    reservationId: number,
+    payload: CreateTransactionPayload,
+  ): Promise<any> {
+    const currentDate = new Date();
+    const { currency_id, terminal_id } = user.token_record;
+    // console.log("manav===>1", terminal_id)
+    if (!terminal_id) {
+      throw new Error('No terminal is assigned to the user');
+    }
+
+    return prisma.$transaction(async tx => {
+      let existingReservation = await tx.reservation.findFirst({
+        where: {
+          id: reservationId,
+
+          is_deleted: false,
+          is_active: true,
+
+          status: reservation_status.ACTIVE,
+          expires_at: {
+            gte: currentDate,
+          },
+        },
+      });
+
+      if (!existingReservation) {
+        throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const existingBookingRecord = await tx.booking_record.findFirst({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          transaction_id: true,
+          booking_status: true,
+          payment_status: true,
+        },
+      });
+
+      if (existingBookingRecord) {
+        throw new Error(
+          `Booking record already exists for this reservation (booking_record_id: ${existingBookingRecord.id}, transaction_id: ${existingBookingRecord.transaction_id ?? 'N/A'}, booking_status: ${existingBookingRecord.booking_status ?? 'N/A'}, payment_status: ${existingBookingRecord.payment_status ?? 'N/A'})`,
+        );
+      }
+
+      const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
+      const payloadPartnerId =
+        payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
+          ? Number(payloadPartnerIdRaw)
+          : null;
+
+      if (payloadPartnerId && Number(existingReservation.grand_total) > 0) {
+        await this.zeroOutReservationForComplimentary(tx, reservationId);
+        existingReservation = (await tx.reservation.findFirst({
+          where: { id: reservationId },
+        }))!;
+      }
+
+      const partnerForTransaction = payloadPartnerId
+        ? await tx.event_partner.findFirst({
+            where: { id: payloadPartnerId, is_deleted: false, is_active: true },
+            select: { id: true, name: true },
+          })
+        : null;
+
+      if (payloadPartnerId && !partnerForTransaction) {
+        throw new Error('Event partner was not found or is inactive');
+      }
+
+      const paymentModeRow = await tx.payment_mode.findFirst({
+        where: { id: Number(payload.payment_mode_id), is_deleted: false },
+        select: { code: true },
+      });
+      if (paymentModeRow?.code === 'COMPLIMENTARY' && !payloadPartnerId) {
+        throw new Error('Complimentary checkout requires an event partner');
+      }
+
+      // Validate capacity for reservation items
+      const reservationItems = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          product_id: true,
+          product: {
+            select: {
+              product_type: true,
+            },
+          },
+          ticket_class_id: true,
+          quantity: true,
+        },
+      });
+
+      if (reservationItems.length === 0) {
+        throw new Error('This reservation has no items');
+      }
+
+      // Fetch capacity records for all reservation items
+      const scheduleIds = reservationItems.map(item => item.schedule_id);
+      const productIds = [...new Set(reservationItems.map(item => item.product_id))];
+      const ticketClassIds = [...new Set(reservationItems.map(item => item.ticket_class_id))];
+
+      const capacityRecords = await tx.schedule_capacity_record.findMany({
+        where: {
+          schedule_id: { in: scheduleIds },
+          product_id: { in: productIds },
+          ticket_class_id: { in: ticketClassIds },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          schedule_id: true,
+          product_id: true,
+          ticket_class_id: true,
+          remaining_capacity: true,
+          is_flexible: true,
+        },
+      });
+
+      // Create a map for quick lookup: key = `${schedule_id}_${product_id}_${ticket_class_id}`
+      const capacityMap = new Map<string, any>();
+      for (const record of capacityRecords) {
+        const key = `${record.schedule_id}_${record.product_id}_${record.ticket_class_id}`;
+        capacityMap.set(key, record);
+      }
+
+      // Validate capacity for each reservation item (skip for COURSE and PRIVATE_SESSION)
+      for (const item of reservationItems) {
+        if (!shouldValidateCapacityForItem(item)) {
+          continue;
+        }
+        const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
+        const capacityRecord = capacityMap.get(key);
+
+        // console.log(
+        //   'hit===>0.1',
+        //   JSON.stringify(item, null, 2),
+        //   JSON.stringify(capacityRecord, null, 2),
+        // );
+
+        if (!capacityRecord) {
+          throw new Error('Capacity record was not found for this schedule and product');
+        }
+
+        // Check if flexible capacity - if so, we need to check all ticket classes for this schedule/product
+        if (capacityRecord.is_flexible) {
+          // For flexible capacity, get all capacity records for this schedule and product
+          const flexibleCapacityRecords = capacityRecords.filter(
+            r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
+          );
+
+          // Sum up remaining capacity across all ticket classes
+          const totalRemainingCapacity = flexibleCapacityRecords.reduce(
+            (sum, record) => sum + (record.remaining_capacity ?? 0),
+            0,
+          );
+
+          if (totalRemainingCapacity < item.quantity) {
+            throw new Error(
+              `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
+            );
+          }
+        } else {
+          // Fixed capacity - check only this ticket class
+          if (capacityRecord.remaining_capacity < item.quantity) {
+            throw new Error(
+              `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+            );
+          }
+        }
+      }
+
+      await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
+
+      let customerId = null;
+      let customerData: any = null;
+      const existingCustomer = await tx.customer.findFirst({
+        where: {
+          email: payload.email,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+
+      if (!existingCustomer) {
+        const newCustomer = await tx.customer.create({
+          data: {
+            email: payload.email,
+            phone: payload.phone,
+            name: payload.customer_name ?? '',
+          },
+        });
+        customerId = newCustomer.id;
+        customerData = newCustomer;
+      } else {
+        customerId = existingCustomer.id;
+        customerData = existingCustomer;
+      }
+
+      const transaction = await tx.transaction_master.create({
+        data: {
+          reservation_id: reservationId,
+          user_id: user.id,
+          customer_id: customerId,
+          payment_mode_id: payload.payment_mode_id,
+          terminal_id: terminal_id,
+          currency_id: currency_id,
+          partner_id: partnerForTransaction?.id ?? null,
+          sub_total: existingReservation.sub_total,
+          tax_amount: existingReservation.tax_amount,
+          discount_amount: existingReservation.discount_amount,
+          grand_total: existingReservation.grand_total,
+          payment_date: currentDate,
+          payment_notes: payload.payment_notes,
+          receiver_notes: payload.receiver_notes,
+          sale_notes: payload.sale_notes,
+          staff_notes: payload.staff_notes,
+          payment_status: payment_status.PAID,
+        },
+      });
+
+      // await tx.transaction_payment.create({
+      //   data: {
+      //     transaction_id: transaction.id,
+      //     payment_mode_id: payload.payment_mode_id,
+      //     amount: existingReservation.grand_total,
+      //     currency_id: currency_id ?? undefined,
+      //     status: 'PAID',
+      //     meta: {
+      //       kind: 'CHECKOUT',
+      //       reservation_id: reservationId,
+      //       grand_total: Number(existingReservation.grand_total),
+      //     },
+      //   },
+      // });
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: {
+          status: reservation_status.CONVERTED,
+          customer_name: customerData.name,
+          email: customerData.email,
+          phone: customerData.phone,
+          ...(partnerForTransaction?.id != null ? { partner_id: partnerForTransaction.id } : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
+      });
+
+      await tx.reservation_item.updateMany({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        data: { seat_status: reservation_item_seat_status.SOLD },
+      });
+
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      // Create booking record
+      await this.createBookingRecord(tx, transaction.id, reservationId);
+      await this.createCourseEnrollment(tx, transaction.id);
+      await this.createPrivateSessionEnrollment(tx, transaction.id);
+
+      return transaction;
+    });
+  }
+
+  private getDayOfWeek(date: Date): string {
+    const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    return dayNames[date.getDay()] || 'MON';
+  }
+
+  private async createScheduleAndMapper(
+    tx: any,
+    product: any,
+    date: Date,
+    dateTimeSlotId: number,
+    attributeId: number | null,
+    instructorIds: number[],
+    transactionId: number,
+    customerId: number,
+    dateToWeekMap: Map<string, number>,
+    quantity: number = 1,
+  ): Promise<void> {
+    const dayStart = moment(date).startOf('day');
+    const dateKey = dayStart.format('YYYY-MM-DD');
+    const dayName = this.getDayOfWeek(date);
+
+    console.log(`Processing date: ${dateKey} (${dayName})`);
+
+    const slotRange = await tx.time_slot_range.findUnique({
+      where: { id: dateTimeSlotId },
+      select: { start_time: true, end_time: true },
+    });
+
+    if (!slotRange) {
+      console.log(`Time slot range ${dateTimeSlotId} not found for date ${dateKey} - SKIPPING`);
+      return;
+    }
+
+    const scheduleStart = dayStart.clone().set({
+      hour: moment(slotRange.start_time).hour(),
+      minute: moment(slotRange.start_time).minute(),
+    });
+    const scheduleEnd = dayStart.clone().set({
+      hour: moment(slotRange.end_time).hour(),
+      minute: moment(slotRange.end_time).minute(),
+    });
+
+    const attributeIdFromMap = dateToWeekMap.get(dateKey);
+    const attributeIdToUse = attributeIdFromMap !== undefined ? attributeIdFromMap : attributeId;
+
+    if (!attributeIdToUse) {
+      console.log(`WARNING: No attribute assigned for date ${dateKey} - will use null`);
+    }
+
+    // First, try to find an existing SCHEDULED entry to update
+    let schedule = await tx.course_schedule.findFirst({
+      where: {
+        course_id: product.id,
+        business_unit_id: product.business_unit_id!,
+        time_slot_id: dateTimeSlotId,
+        date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+        schedule_type: schedule_type.COURSE,
+        schedule_Status: schedule_Status.SCHEDULED,
+        is_deleted: false,
+        is_active: true,
+        ...(attributeIdToUse !== null
+          ? { attribute_id: attributeIdToUse }
+          : { attribute_id: null }),
+      },
+    });
+
+    if (schedule) {
+      // Update existing SCHEDULED entry to BOOKED
+      console.log(
+        `Updating existing SCHEDULED schedule ${schedule.id} to BOOKED for date ${dateKey}`,
+      );
+
+      let chosenInstructor: number | null = schedule.instructor_id;
+
+      // If no instructor assigned, try to assign one
+      if (!chosenInstructor && instructorIds.length > 0) {
+        const instructors = await tx.users.findMany({
+          where: {
+            id: { in: instructorIds },
+            is_active: true,
+            is_deleted: false,
+            is_instructor: true,
+          },
+          select: { id: true, shift_start_time: true, shift_end_time: true },
+        });
+
+        if (instructors.length > 0) {
+          const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+          const shiftValid = instructors.filter((inst: any) => {
+            if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+            const shiftStart = moment(inst.shift_start_time);
+            const shiftEnd = moment(inst.shift_end_time);
+
+            const scheduleStartMin = toMinutes(scheduleStart);
+            const scheduleEndMin = toMinutes(scheduleEnd);
+
+            const shiftStartMin = toMinutes(shiftStart);
+            const shiftEndMin = toMinutes(shiftEnd);
+
+            if (shiftStartMin <= shiftEndMin) {
+              return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+            }
+
+            return scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin;
+          });
+
+          const busy =
+            shiftValid.length > 0
+              ? await tx.course_schedule.findMany({
+                  where: {
+                    instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                    date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                    is_deleted: false,
+                    is_active: true,
+                    time_slot_id: dateTimeSlotId,
+                    id: { not: schedule.id }, // Exclude current schedule
+                  },
+                  select: { instructor_id: true },
+                })
+              : [];
+
+          const busySet = new Set(busy.map((b: any) => b.instructor_id));
+          const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+          if (available && available.length) {
+            const rotation = await tx.instructor_rotation.findUnique({
+              where: { course_id: product.id },
+            });
+
+            if (!rotation) {
+              chosenInstructor = available[0]?.id ?? null;
+            } else {
+              const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+              chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+            }
+
+            if (chosenInstructor) {
+              await tx.instructor_rotation.upsert({
+                where: { course_id: product.id },
+                update: { last_instructor_id: chosenInstructor },
+                create: { course_id: product.id, last_instructor_id: chosenInstructor },
+              });
+            }
+          }
+        }
+      }
+
+      schedule = await tx.course_schedule.update({
+        where: { id: schedule.id },
+        data: {
+          schedule_Status: schedule_Status.BOOKED,
+          ...(chosenInstructor !== null && chosenInstructor !== schedule.instructor_id
+            ? { instructor_id: chosenInstructor }
+            : {}),
+          ...(attributeIdToUse !== null && attributeIdToUse !== schedule.attribute_id
+            ? { attribute_id: attributeIdToUse }
+            : {}),
+        },
+      });
+
+      console.log(`Successfully updated schedule ${schedule.id} from SCHEDULED to BOOKED`);
+    } else {
+      // No SCHEDULED entry found, check if there's already a BOOKED entry
+      schedule = await tx.course_schedule.findFirst({
+        where: {
+          course_id: product.id,
+          business_unit_id: product.business_unit_id!,
+          time_slot_id: dateTimeSlotId,
+          date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+          schedule_type: schedule_type.COURSE,
+          schedule_Status: schedule_Status.BOOKED,
+          is_deleted: false,
+          is_active: true,
+          ...(attributeIdToUse !== null
+            ? { attribute_id: attributeIdToUse }
+            : { attribute_id: null }),
+        },
+      });
+
+      if (!schedule) {
+        let chosenInstructor: number | null = null;
+
+        if (instructorIds.length > 0) {
+          const instructors = await tx.users.findMany({
+            where: {
+              id: { in: instructorIds },
+              is_active: true,
+              is_deleted: false,
+              is_instructor: true,
+            },
+            select: { id: true, shift_start_time: true, shift_end_time: true },
+          });
+
+          if (instructors.length > 0) {
+            const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+            const shiftValid = instructors.filter((inst: any) => {
+              if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+              const shiftStart = moment(inst.shift_start_time);
+              const shiftEnd = moment(inst.shift_end_time);
+
+              const scheduleStartMin = toMinutes(scheduleStart);
+              const scheduleEndMin = toMinutes(scheduleEnd);
+
+              const shiftStartMin = toMinutes(shiftStart);
+              const shiftEndMin = toMinutes(shiftEnd);
+
+              if (shiftStartMin <= shiftEndMin) {
+                return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+              }
+
+              return scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin;
+            });
+
+            const busy =
+              shiftValid.length > 0
+                ? await tx.course_schedule.findMany({
+                    where: {
+                      instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                      date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                      is_deleted: false,
+                      is_active: true,
+                      time_slot_id: dateTimeSlotId,
+                    },
+                    select: { instructor_id: true },
+                  })
+                : [];
+
+            const busySet = new Set(busy.map((b: any) => b.instructor_id));
+            const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+            if (available && available.length) {
+              const rotation = await tx.instructor_rotation.findUnique({
+                where: { course_id: product.id },
+              });
+
+              if (!rotation) {
+                chosenInstructor = available[0]?.id ?? null;
+              } else {
+                const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+                chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+              }
+
+              if (chosenInstructor) {
+                await tx.instructor_rotation.upsert({
+                  where: { course_id: product.id },
+                  update: { last_instructor_id: chosenInstructor },
+                  create: { course_id: product.id, last_instructor_id: chosenInstructor },
+                });
+              }
+            }
+
+            if (!chosenInstructor) {
+              console.log(
+                `WARNING: No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')} - creating schedule without instructor`,
+              );
+            }
+          } else {
+            console.log(
+              `WARNING: No active instructors found for course ${product.id} - proceeding without instructor assignment`,
+            );
+          }
+        } else {
+          console.log(
+            `No instructors assigned to course ${product.id} - creating schedule without instructor`,
+          );
+        }
+
+        schedule = await tx.course_schedule.create({
+          data: {
+            course_id: product.id,
+            business_unit_id: product.business_unit_id!,
+            time_slot_id: dateTimeSlotId,
+            date: dayStart.toDate(),
+            schedule_type: schedule_type.COURSE,
+            schedule_Status: schedule_Status.BOOKED,
+            instructor_id: chosenInstructor,
+            attribute_id: attributeIdToUse,
+          },
+        });
+      }
+    }
+
+    const scheduleDate = schedule.date;
+    const scheduleDayName = this.getDayOfWeek(scheduleDate);
+
+    if (!customerId) {
+      console.error(
+        `ERROR: customer_id is null for transaction ${transactionId} - cannot create mapper entry`,
+      );
+      throw new Error('Customer ID is missing for this transaction');
+    }
+
+    console.log(
+      `Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${customerId}`,
+    );
+
+    try {
+      // Check how many mapper entries already exist for this schedule, transaction, and customer
+      const existingMappers = await tx.course_schedule_customer_mapper.findMany({
+        where: {
+          course_schedule_id: schedule.id,
+          transaction_id: transactionId,
+          customer_id: customerId,
+          is_deleted: false,
+        },
+      });
+
+      const existingCount = existingMappers.length;
+      const neededCount = quantity;
+
+      if (existingCount >= neededCount) {
+        console.log(
+          `Mapper entries already exist (${existingCount}) for schedule ${schedule.id}, transaction ${transactionId}, customer ${customerId} - skipping`,
+        );
+      } else {
+        const entriesToCreate = neededCount - existingCount;
+        console.log(
+          `Creating ${entriesToCreate} mapper entry/entries for date ${dateKey} (schedule ${schedule.id}, customer ${customerId}, quantity: ${quantity})`,
+        );
+
+        for (let i = 0; i < entriesToCreate; i++) {
+          await tx.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: schedule.id,
+              transaction_id: transactionId,
+              customer_id: customerId,
+              status: course_schedule_transaction_status.PENDING,
+              attribute_id: attributeIdToUse,
+              date: scheduleDate,
+              day: scheduleDayName,
+            },
+          });
+        }
+
+        console.log(
+          `Successfully created ${entriesToCreate} mapper entry/entries for date ${dateKey} (schedule ${schedule.id}, customer ${customerId})`,
+        );
+      }
+    } catch (mapperError: any) {
+      console.error(`Error creating mapper entry for date ${dateKey}:`, mapperError.message);
+      console.error(`Mapper error details:`, mapperError);
+      throw mapperError;
+    }
+  }
+
+  private async createSessionBasedEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number,
+  ): Promise<void> {
+    const sessionCount = (item as any).course_session_count;
+    const selectedDaysForSessions = item.course_days || [];
+
+    console.log(
+      `Processing SESSION_BASED course enrollment for product ${product.id}, session count: ${sessionCount}, selected days:`,
+      selectedDaysForSessions,
+    );
+
+    if (selectedDaysForSessions.length === 0) {
+      console.log(`No days selected for session-based enrollment - SKIPPING`);
+      return;
+    }
+
+    let relevantSessions = allProductSessions;
+
+    if (timeSlotRangeId) {
+      const sessionsForTimeSlot = allProductSessions.filter(
+        (s: any) => s.time_slot_id === timeSlotRangeId,
+      );
+      if (sessionsForTimeSlot.length > 0) {
+        relevantSessions = sessionsForTimeSlot;
+        console.log(
+          `Filtering by time slot ${timeSlotRangeId}: found ${relevantSessions.length} sessions`,
+        );
+      } else {
+        console.log(
+          `No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`,
+        );
+      }
+    }
+
+    console.log(
+      `Checking ${relevantSessions.length} sessions for dates matching selected days:`,
+      selectedDaysForSessions,
+    );
+
+    const allIncludedDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+
+    for (const session of relevantSessions) {
+      if (session.session_dates && session.session_dates.length > 0 && session.time_slot_id) {
+        for (const date of session.session_dates) {
+          const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+          if (!isNaN(dateObj.getTime())) {
+            const dayOfWeek = this.getDayOfWeek(dateObj);
+            if (selectedDaysForSessions.includes(dayOfWeek)) {
+              const dateKey = dateObj.toISOString().split('T')[0];
+              if (
+                dateKey &&
+                !allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)
+              ) {
+                allIncludedDates.push(dateObj);
+                if (session.time_slot_id) {
+                  dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                }
+                console.log(
+                  `  - Found date ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    allIncludedDates.sort((a, b) => a.getTime() - b.getTime());
+
+    const sessionDates = allIncludedDates.slice(0, sessionCount);
+
+    console.log(
+      `Using ${sessionDates.length} included dates from session_dates for ${sessionCount} sessions:`,
+      sessionDates.map(d => d.toISOString().split('T')[0]),
+    );
+
+    if (sessionDates.length === 0) {
+      console.log(`No session dates found for SESSION_BASED course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(
+      sessionDates,
+      allAttributeIds,
+      product.start_date,
+    );
+
+    for (const sessionDate of sessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap,
+        item.quantity || 1,
+      );
+    }
+  }
+
+  private async createDateBasedEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number,
+  ): Promise<void> {
+    console.log(
+      `Processing DATE_BASED course (no course pricing) for product ${product.id}, time slot: ${timeSlotRangeId}`,
+    );
+
+    console.log(
+      `All product sessions:`,
+      allProductSessions.map((s: any) => ({
+        id: s.id,
+        time_slot_id: s.time_slot_id,
+        session_dates_count: s.session_dates?.length || 0,
+        session_dates: s.session_dates,
+      })),
+    );
+
+    if (allProductSessions.length === 0) {
+      console.log(`No course sessions found for product ${product.id} - SKIPPING`);
+      return;
+    }
+
+    const selectedSessionDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+
+    for (const session of allProductSessions) {
+      if (session.session_dates && session.session_dates.length > 0) {
+        console.log(
+          `Processing session ${session.id} (time_slot_id: ${session.time_slot_id}) with ${session.session_dates.length} dates:`,
+          session.session_dates,
+        );
+        for (const date of session.session_dates) {
+          const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+          if (!isNaN(dateObj.getTime())) {
+            const dateKey = dateObj.toISOString().split('T')[0];
+            if (!dateKey) continue;
+
+            const existingDate = selectedSessionDates.find(
+              d => d.toISOString().split('T')[0] === dateKey,
+            );
+            if (!existingDate) {
+              selectedSessionDates.push(dateObj);
+              if (session.time_slot_id) {
+                dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+              }
+              console.log(
+                `  - Added date: ${dateKey} from session ${session.id}, time slot: ${session.time_slot_id}`,
+              );
+            } else {
+              console.log(`  - Skipped duplicate date: ${dateKey}`);
+            }
+          } else {
+            console.log(`  - Skipped invalid date: ${date}`);
+          }
+        }
+        console.log(
+          `Processed ${session.session_dates.length} dates from session ${session.id} for DATE_BASED course`,
+        );
+      } else {
+        console.log(`Session ${session.id} has no session_dates, skipping`);
+      }
+    }
+
+    console.log(
+      `Total ${selectedSessionDates.length} unique dates collected for DATE_BASED course from all sessions:`,
+      selectedSessionDates.map(d => d.toISOString().split('T')[0]),
+    );
+
+    if (selectedSessionDates.length === 0) {
+      console.log(`No session dates found for DATE_BASED course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(
+      selectedSessionDates,
+      allAttributeIds,
+      product.start_date,
+    );
+
+    for (const sessionDate of selectedSessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap,
+        item.quantity || 1,
+      );
+    }
+  }
+
+  private async createWeeklyEnrollment(
+    tx: any,
+    item: any,
+    product: any,
+    allProductSessions: any[],
+    timeSlotRangeId: number | null,
+    instructorIds: number[],
+    allAttributeIds: number[],
+    transactionId: number,
+    customerId: number,
+  ): Promise<void> {
+    const selectedDays = item.course_days || [];
+    console.log(
+      `Processing WEEKLY course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`,
+      selectedDays,
+    );
+
+    let courseSessions = allProductSessions;
+
+    if (timeSlotRangeId) {
+      const sessionsForTimeSlot = allProductSessions.filter(
+        (s: any) => s.time_slot_id === timeSlotRangeId,
+      );
+      if (sessionsForTimeSlot.length > 0) {
+        courseSessions = sessionsForTimeSlot;
+        console.log(
+          `Filtering by time slot ${timeSlotRangeId}: found ${courseSessions.length} sessions`,
+        );
+      } else {
+        console.log(
+          `No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`,
+        );
+      }
+    }
+
+    console.log(
+      `Found ${allProductSessions.length} total course sessions for product ${product.id}`,
+    );
+    console.log(`Using ${courseSessions.length} course sessions for processing`);
+    console.log(
+      `Course sessions details:`,
+      courseSessions.map((s: any) => ({
+        id: s.id,
+        time_slot_id: s.time_slot_id,
+        days_of_week: s.days_of_week,
+        attribute_id: s.attribute_id,
+        session_dates_count: s.session_dates?.length || 0,
+      })),
+    );
+
+    if (courseSessions.length === 0) {
+      console.log(`No course sessions found for product ${product.id}`);
+      return;
+    }
+
+    const selectedSessionDates: Date[] = [];
+    const dateToTimeSlotMap = new Map<string, number>();
+
+    for (const selectedDay of selectedDays) {
+      console.log(`Processing selected day: ${selectedDay}`);
+
+      const sessionsForDay = courseSessions.filter(
+        (session: any) => session.days_of_week && session.days_of_week.includes(selectedDay),
+      );
+
+      console.log(`Found ${sessionsForDay.length} sessions for day ${selectedDay}`);
+
+      if (sessionsForDay.length === 0) {
+        console.log(`No course sessions found for selected day ${selectedDay} - SKIPPING`);
+        continue;
+      }
+
+      for (const session of sessionsForDay) {
+        if (session.session_dates && session.session_dates.length > 0) {
+          for (const date of session.session_dates) {
+            const dateObj =
+              typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+            if (isNaN(dateObj.getTime())) continue;
+
+            const dayOfWeek = this.getDayOfWeek(dateObj);
+
+            if (dayOfWeek === selectedDay) {
+              const dateKey = dateObj.toISOString().split('T')[0];
+              if (
+                dateKey &&
+                !selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)
+              ) {
+                selectedSessionDates.push(dateObj);
+                if (session.time_slot_id) {
+                  dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                }
+                console.log(
+                  `  - Added date: ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`,
+                );
+              }
+            }
+          }
+          console.log(
+            `Using ${session.session_dates.length} included dates from session ${session.id} for day ${selectedDay}`,
+          );
+        } else {
+          console.log(
+            `Session ${session.id} has no session_dates (included dates) for day ${selectedDay} - SKIPPING`,
+          );
+        }
+      }
+    }
+
+    console.log(
+      `Total ${selectedSessionDates.length} unique dates collected for WEEKLY course from selected days [${selectedDays.join(', ')}]:`,
+      selectedSessionDates.map(d => d.toISOString().split('T')[0]),
+    );
+
+    if (selectedSessionDates.length === 0) {
+      console.log(`No session dates found for WEEKLY course enrollment`);
+      return;
+    }
+
+    const dateToWeekMap = this.assignAttributesByWeek(
+      selectedSessionDates,
+      allAttributeIds,
+      product.start_date,
+    );
+
+    for (const sessionDate of selectedSessionDates) {
+      const dateKey = sessionDate.toISOString().split('T')[0];
+      if (!dateKey) continue;
+
+      const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+
+      if (!dateTimeSlotId) {
+        console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+        continue;
+      }
+
+      const attributeId = dateToWeekMap.get(dateKey) || null;
+
+      await this.createScheduleAndMapper(
+        tx,
+        product,
+        sessionDate,
+        dateTimeSlotId,
+        attributeId,
+        instructorIds,
+        transactionId,
+        customerId,
+        dateToWeekMap,
+        item.quantity || 1,
+      );
+    }
+  }
+
+  private assignAttributesByWeek(
+    dates: Date[],
+    allAttributeIds: number[],
+    startDate: Date | null,
+  ): Map<string, number> {
+    const dateToWeekMap = new Map<string, number>();
+
+    if (dates.length > 0 && allAttributeIds.length > 0 && startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+
+      const datesByWeek = new Map<number, Date[]>();
+
+      for (const date of dates) {
+        const daysDiff = Math.floor((date.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+        const weekNumber = Math.floor(daysDiff / 7) + 1;
+
+        if (!datesByWeek.has(weekNumber)) {
+          datesByWeek.set(weekNumber, []);
+        }
+        datesByWeek.get(weekNumber)!.push(date);
+      }
+
+      const sortedWeekNumbers = Array.from(datesByWeek.keys()).sort((a, b) => a - b);
+
+      for (const weekNumber of sortedWeekNumbers) {
+        const weekDates = datesByWeek.get(weekNumber) || [];
+        weekDates.sort((a, b) => a.getTime() - b.getTime());
+
+        const attributeIndex = (weekNumber - 1) % allAttributeIds.length;
+        const attributeId = allAttributeIds[attributeIndex];
+
+        if (attributeId !== undefined) {
+          console.log(
+            `Week ${weekNumber}: Assigning attribute ${attributeId} to ${weekDates.length} date(s)`,
+          );
+          for (const date of weekDates) {
+            const dateKey = date.toISOString().split('T')[0] || '';
+            if (dateKey) {
+              dateToWeekMap.set(dateKey, attributeId);
+              const dayName = this.getDayOfWeek(date);
+              console.log(
+                `  - Date ${dateKey} (${dayName}, Week ${weekNumber}) assigned attribute ${attributeId}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    return dateToWeekMap;
+  }
+
+  async createCourseEnrollment(tx: any, transactionId: number): Promise<void> {
+    const transaction = await tx.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_active: true,
+        is_deleted: false,
+        payment_status: payment_status.PAID,
+      },
+      select: {
+        customer_id: true,
+        reservation: {
+          select: {
+            reservation_items: {
+              select: {
+                id: true,
+                course_flexible_start_date: true,
+                quantity: true,
+                schedule_id: true,
+                course_days: true,
+                course_session_count: true,
+                schedule: {
+                  select: {
+                    time_slots: true,
+                    product_time_slot: {
+                      select: {
+                        time_slot_range_id: true,
+                      },
+                    },
+                  },
+                },
+                product: {
+                  select: {
+                    id: true,
+                    product_type: true,
+                    course_type: true,
+                    start_date: true,
+                    end_date: true,
+                    total_days: true,
+                    days_of_week: true,
+                    business_unit_id: true,
+                    max_capacity: true,
+                    courseInstructors: { select: { instructor: { select: { id: true } } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!transaction?.reservation) return;
+
+    const courseItems = transaction.reservation.reservation_items.filter(
+      (i: any) => i.product?.product_type === product_type.COURSE,
+    );
+
+    for (const item of courseItems) {
+      const product = item.product!;
+      const instructorIds = product.courseInstructors.map((i: any) => i.instructor.id);
+
+      if (instructorIds.length === 0) {
+        console.log(
+          `No instructors found for course ${product.id} - proceeding without instructor assignment`,
+        );
+      }
+
+      const timeSlotRangeId = item.schedule?.product_time_slot?.time_slot_range_id;
+      if (!timeSlotRangeId) {
+        console.log(`No time slot range found for reservation item ${item.id}`);
+        continue;
+      }
+
+      const coursePricing = await tx.course_pricing.findMany({
+        where: {
+          product_id: product.id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          pricing_type: true,
+          days_per_week: true,
+          session_count: true,
+        },
+      });
+
+      const allProductSessions = await tx.course_session.findMany({
+        where: {
+          product_id: product.id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          id: true,
+          session_dates: true,
+          days_of_week: true,
+          time_slot_id: true,
+          attribute_id: true,
+        },
+      });
+
+      const allAttributeIds: number[] = [];
+      for (const session of allProductSessions) {
+        if (session.attribute_id && !allAttributeIds.includes(session.attribute_id)) {
+          allAttributeIds.push(session.attribute_id);
+        }
+      }
+
+      allAttributeIds.sort((a, b) => a - b);
+      console.log(`All attribute IDs found across all sessions: [${allAttributeIds.join(', ')}]`);
+
+      if (allAttributeIds.length === 0) {
+        console.log(`No attributes found in course sessions - cannot assign attributes by week`);
+      }
+
+      const isWeekly = coursePricing.some(
+        (cp: any) => cp.pricing_type === 'WEEKLY' || (!cp.pricing_type && cp.days_per_week),
+      );
+      const isSessionBased = coursePricing.some(
+        (cp: any) => cp.pricing_type === 'SESSION_BASED' || cp.session_count,
+      );
+
+      if (!transaction.customer_id) {
+        console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId}`);
+        throw new Error('Customer ID is missing for this transaction');
+      }
+
+      if (isSessionBased && (item as any).course_session_count) {
+        await this.createSessionBasedEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id,
+        );
+      } else if (!isWeekly) {
+        await this.createDateBasedEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id,
+        );
+      } else {
+        await this.createWeeklyEnrollment(
+          tx,
+          item,
+          product,
+          allProductSessions,
+          timeSlotRangeId,
+          instructorIds,
+          allAttributeIds,
+          transactionId,
+          transaction.customer_id,
+        );
+      }
+
+      console.log(`Completed processing all dates for product ${product.id}`);
+    }
+  }
+
+  /** Parse "HH:mm" to minutes since midnight */
+  private parseTimeToMinutes(timeStr: string | undefined): number {
+    if (timeStr == null || typeof timeStr !== 'string') return 0;
+    const parts = timeStr.trim().split(':');
+    const h = parseInt(String(parts[0] ?? 0), 10);
+    const m = parts.length > 1 ? parseInt(String(parts[1] ?? 0), 10) : 0;
+    if (Number.isNaN(h)) return 0;
+    return (h || 0) * 60 + (Number.isNaN(m) ? 0 : m);
+  }
+
+  /**
+   * Creates course_schedule and course_schedule_customer_mapper entries for private session items:
+   * - PRIVATE_SESSION product type, or
+   * - Any reservation item with private_session_config_id (e.g. "Run Private Sessions" on a course).
+   * One course_schedule + one mapper per selected date/time slot. Does not touch regular COURSE flow.
+   */
+  async createPrivateSessionEnrollment(tx: any, transactionId: number): Promise<void> {
+    const transaction = await tx.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_active: true,
+        is_deleted: false,
+        payment_status: payment_status.PAID,
+      },
+      select: {
+        customer_id: true,
+        reservation: {
+          select: {
+            customer_name: true,
+            email: true,
+            phone: true,
+            reservation_items: {
+              where: { is_deleted: false },
+              select: {
+                id: true,
+                date: true,
+                start_time: true,
+                end_time: true,
+                private_session_slots: true,
+                product_id: true,
+                linked_product_id: true,
+                private_session_config_id: true,
+                private_session_config: {
+                  select: {
+                    instructor_id: true,
+                    attribute_id: true,
+                    pricing_type: true,
+                    min_duration: true,
+                    max_duration: true,
+                  },
+                },
+                product: {
+                  select: {
+                    id: true,
+                    business_unit_id: true,
+                    product_type: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+      },
+    });
+
+    if (!transaction?.reservation) return;
+
+    const privateItems = transaction.reservation.reservation_items.filter(
+      (i: any) =>
+        i.product?.product_type === product_type.PRIVATE_SESSION ||
+        (i as any).private_session_config_id,
+    );
+
+    if (privateItems.length === 0) return;
+
+    const customerName =
+      transaction.reservation.customer_name ??
+      (transaction.customer as { name?: string } | null)?.name ??
+      'Customer';
+    const customerEmail =
+      transaction.reservation.email ??
+      (transaction.customer as { email?: string } | null)?.email ??
+      null;
+    const customerPhone =
+      transaction.reservation.phone ??
+      (transaction.customer as { phone?: string } | null)?.phone ??
+      null;
+    const customerCountryCode: string | null = null;
+    const customerId = transaction.customer_id;
+
+    for (const item of privateItems) {
+      const product = item.product;
+      const businessUnitId = product?.business_unit_id;
+      if (!businessUnitId) {
+        console.log(`Private session item ${item.id}: product has no business_unit_id - skipping`);
+        continue;
+      }
+
+      const courseId = item.linked_product_id ?? item.product_id;
+
+      const configInstructorId =
+        (item.private_session_config as { instructor_id?: number | null } | null)?.instructor_id ??
+        null;
+
+      const courseInstructors = await tx.course_instructor.findMany({
+        where: {
+          product_id: courseId,
+          is_active: true,
+          is_deleted: false,
+          instructor: {
+            is_active: true,
+            is_deleted: false,
+            is_instructor: true,
+          },
+        },
+        select: { instructor_id: true },
+      });
+      const instructorIds = courseInstructors.map(
+        (ci: { instructor_id: number }) => ci.instructor_id,
+      );
+      const chosenInstructorId: number | null =
+        configInstructorId ??
+        (instructorIds.length > 0
+          ? instructorIds[Math.floor(Math.random() * instructorIds.length)]
+          : null);
+
+      type Slot = { date: string | Date; fromTime?: string; toTime?: string };
+      let slots: Slot[] = [];
+      const rawSlots = item.private_session_slots;
+      if (Array.isArray(rawSlots) && rawSlots.length > 0) {
+        slots = rawSlots as Slot[];
+      } else if (item.date != null) {
+        const fromTime =
+          item.start_time != null ? moment(item.start_time).format('HH:mm') : undefined;
+        const toTime = item.end_time != null ? moment(item.end_time).format('HH:mm') : undefined;
+        slots = [{ date: item.date, fromTime, toTime }];
+      }
+
+      if (slots.length === 0) {
+        console.log(`Private session item ${item.id}: no date/slots - skipping`);
+        continue;
+      }
+
+      const config = item.private_session_config as {
+        pricing_type?: string;
+        min_duration?: number | null;
+        max_duration?: number | null;
+      } | null;
+      const minDur = config?.min_duration ?? null;
+      const maxDur = config?.max_duration ?? null;
+      if (minDur != null || maxDur != null) {
+        const pt = config?.pricing_type ?? 'PER_HOUR';
+        if (pt === 'FIXED') {
+          const expected = minDur ?? maxDur ?? 0;
+          for (let i = 0; i < slots.length; i++) {
+            const s = slots[i];
+            if (s == null) continue;
+            const from = this.parseTimeToMinutes(s.fromTime);
+            const to = this.parseTimeToMinutes(s.toTime);
+            const slotMinutes = Math.max(0, to - from);
+            if (slotMinutes !== expected) {
+              throw new Error(
+                `Private session: each slot must be exactly ${expected} minutes. This slot has ${slotMinutes} minutes`,
+              );
+            }
+          }
+        } else {
+          let totalMinutes = 0;
+          for (const s of slots) {
+            const from = this.parseTimeToMinutes(s?.fromTime);
+            const to = this.parseTimeToMinutes(s?.toTime);
+            totalMinutes += Math.max(0, to - from);
+          }
+          const duration = pt === 'PER_HOUR' ? totalMinutes / 60 : totalMinutes;
+          if (minDur != null && duration < minDur) {
+            throw new Error('Private session duration is below the minimum allowed');
+          }
+          if (maxDur != null && duration > maxDur) {
+            throw new Error('Private session duration exceeds the maximum allowed');
+          }
+        }
+      }
+
+      for (const slot of slots) {
+        const dateObj =
+          typeof slot.date === 'string'
+            ? moment(slot.date).startOf('day').toDate()
+            : moment(slot.date).startOf('day').toDate();
+        let startTime: Date | null = null;
+        let endTime: Date | null = null;
+        if (slot.fromTime != null) {
+          const parts = String(slot.fromTime).split(':');
+          const h = Number(parts[0]) || 0;
+          const m = Number(parts[1]) || 0;
+          startTime = moment(dateObj).hour(h).minute(m).second(0).millisecond(0).toDate();
+        } else if (item.start_time) {
+          startTime = moment(item.start_time).toDate();
+        }
+        if (slot.toTime != null) {
+          const parts = String(slot.toTime).split(':');
+          const h = Number(parts[0]) || 0;
+          const m = Number(parts[1]) || 0;
+          endTime = moment(dateObj).hour(h).minute(m).second(0).millisecond(0).toDate();
+        } else if (item.end_time) {
+          endTime = moment(item.end_time).toDate();
+        }
+
+        const configAttributeId =
+          (item.private_session_config as { attribute_id?: number | null } | null)?.attribute_id ??
+          null;
+
+        const schedule = await tx.course_schedule.create({
+          data: {
+            business_unit_id: businessUnitId,
+            course_id: courseId,
+            date: dateObj,
+            start_time: startTime,
+            end_time: endTime,
+            schedule_type: schedule_type.PRIVATE_SESSION,
+            schedule_Status: schedule_Status.BOOKED,
+            instructor_id: chosenInstructorId,
+            attribute_id: configAttributeId,
+            customer_name: customerName,
+            customer_email: customerEmail,
+            customer_phone: customerPhone,
+            customer_country_code: customerCountryCode,
+            is_paid: true,
+          },
+        });
+
+        if (customerId) {
+          await tx.course_schedule_customer_mapper.create({
+            data: {
+              course_schedule_id: schedule.id,
+              transaction_id: transactionId,
+              customer_id: customerId,
+              status: course_schedule_transaction_status.PENDING,
+              date: dateObj,
+              day: this.getDayOfWeek(dateObj),
+            },
+          });
+        }
+      }
+    }
+  }
+
+  /**
+        
+        if (selectedDaysForSessions.length === 0) {
+          console.log(`No days selected for session-based enrollment - SKIPPING`);
+          continue;
+        }
+        
+        let relevantSessions = allProductSessions;
+        
+        if (timeSlotRangeId) {
+          const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+          if (sessionsForTimeSlot.length > 0) {
+            relevantSessions = sessionsForTimeSlot;
+            console.log(`Filtering by time slot ${timeSlotRangeId}: found ${relevantSessions.length} sessions`);
+          } else {
+            console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
+          }
+        }
+        
+        console.log(`Checking ${relevantSessions.length} sessions for dates matching selected days:`, selectedDaysForSessions);
+        
+        const allIncludedDates: Date[] = [];
+        for (const session of relevantSessions) {
+          if (session.session_dates && session.session_dates.length > 0 && session.time_slot_id) {
+            for (const date of session.session_dates) {
+              const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+              if (!isNaN(dateObj.getTime())) {
+                const dayOfWeek = getDayOfWeek(dateObj);
+                if (selectedDaysForSessions.includes(dayOfWeek)) {
+                  const dateKey = dateObj.toISOString().split('T')[0];
+                  if (!allIncludedDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                    allIncludedDates.push(dateObj);
+                    dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                    console.log(`  - Found date ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+        
+        allIncludedDates.sort((a, b) => a.getTime() - b.getTime());
+        
+        const sessionDates = allIncludedDates.slice(0, sessionCount);
+        
+        console.log(`Using ${sessionDates.length} included dates from session_dates for ${sessionCount} sessions:`, sessionDates.map(d => d.toISOString().split('T')[0]));
+        
+        selectedSessionDates.push(...sessionDates);
+        selectedDays = selectedDaysForSessions;
+      } else if (!isWeekly) {
+        selectedDays = ['DATE_BASED'];
+        console.log(`Processing DATE_BASED course (no course pricing) for product ${product.id}, time slot: ${timeSlotRangeId}`);
+        
+        console.log(`All product sessions:`, allProductSessions.map((s: any) => ({
+          id: s.id,
+          time_slot_id: s.time_slot_id,
+          session_dates_count: s.session_dates?.length || 0,
+          session_dates: s.session_dates
+        })));
+        
+        if (allProductSessions.length === 0) {
+          console.log(`No course sessions found for product ${product.id} - SKIPPING`);
+          continue;
+        }
+        
+        for (const session of allProductSessions) {
+          if (session.session_dates && session.session_dates.length > 0) {
+            console.log(`Processing session ${session.id} (time_slot_id: ${session.time_slot_id}) with ${session.session_dates.length} dates:`, session.session_dates);
+            for (const date of session.session_dates) {
+              const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+              if (!isNaN(dateObj.getTime())) {
+                const dateKey = dateObj.toISOString().split('T')[0];
+                const existingDate = selectedSessionDates.find(d => d.toISOString().split('T')[0] === dateKey);
+                if (!existingDate) {
+                  selectedSessionDates.push(dateObj);
+                  if (session.time_slot_id) {
+                    dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                  }
+                  console.log(`  - Added date: ${dateKey} from session ${session.id}, time slot: ${session.time_slot_id}`);
+                } else {
+                  console.log(`  - Skipped duplicate date: ${dateKey}`);
+                }
+              } else {
+                console.log(`  - Skipped invalid date: ${date}`);
+              }
+            }
+            console.log(`Processed ${session.session_dates.length} dates from session ${session.id} for DATE_BASED course`);
+          } else {
+            console.log(`Session ${session.id} has no session_dates, skipping`);
+          }
+        }
+        
+        console.log(`Total ${selectedSessionDates.length} unique dates collected for DATE_BASED course from all sessions:`, selectedSessionDates.map(d => d.toISOString().split('T')[0]));
+        selectedDays = ['DATE_BASED'];
+      } else {
+        selectedDays = item.course_days || [];
+        console.log(`Processing WEEKLY course enrollment for product ${product.id}, time slot: ${timeSlotRangeId}, selected days:`, selectedDays);
+
+        let courseSessions = allProductSessions;
+        
+        if (timeSlotRangeId) {
+          const sessionsForTimeSlot = allProductSessions.filter((s: any) => s.time_slot_id === timeSlotRangeId);
+          if (sessionsForTimeSlot.length > 0) {
+            courseSessions = sessionsForTimeSlot;
+            console.log(`Filtering by time slot ${timeSlotRangeId}: found ${courseSessions.length} sessions`);
+          } else {
+            console.log(`No sessions found for time slot ${timeSlotRangeId}, using all ${allProductSessions.length} sessions`);
+          }
+        }
+        
+        console.log(`Found ${allProductSessions.length} total course sessions for product ${product.id}`);
+        console.log(`Using ${courseSessions.length} course sessions for processing`);
+        console.log(`Course sessions details:`, courseSessions.map((s: any) => ({
+          id: s.id,
+          time_slot_id: s.time_slot_id,
+          days_of_week: s.days_of_week,
+          attribute_id: s.attribute_id,
+          session_dates_count: s.session_dates?.length || 0
+        })));
+
+        if (courseSessions.length === 0) {
+          console.log(`No course sessions found for product ${product.id}`);
+          continue;
+        }
+        
+        for (const selectedDay of selectedDays) {
+          console.log(`Processing selected day: ${selectedDay}`);
+          
+          const sessionsForDay = courseSessions.filter((session: any) => 
+            session.days_of_week && session.days_of_week.includes(selectedDay)
+          );
+          
+          console.log(`Found ${sessionsForDay.length} sessions for day ${selectedDay}`);
+          
+          if (sessionsForDay.length === 0) {
+            console.log(`No course sessions found for selected day ${selectedDay} - SKIPPING`);
+            continue;
+          }
+          
+          for (const session of sessionsForDay) {
+            if (session.session_dates && session.session_dates.length > 0) {
+              for (const date of session.session_dates) {
+                const dateObj = typeof date === 'string' ? new Date(date + 'T00:00:00') : new Date(date);
+                if (isNaN(dateObj.getTime())) continue;
+                
+                const dayOfWeek = getDayOfWeek(dateObj);
+                
+                if (dayOfWeek === selectedDay) {
+                  const dateKey = dateObj.toISOString().split('T')[0];
+                  if (!selectedSessionDates.some(d => d.toISOString().split('T')[0] === dateKey)) {
+                    selectedSessionDates.push(dateObj);
+                    if (session.time_slot_id) {
+                      dateToTimeSlotMap.set(dateKey, session.time_slot_id);
+                    }
+                    console.log(`  - Added date: ${dateKey} (${dayOfWeek}) from session ${session.id}, time slot: ${session.time_slot_id}`);
+                  }
+                }
+              }
+              console.log(`Using ${session.session_dates.length} included dates from session ${session.id} for day ${selectedDay}`);
+            } else {
+              console.log(`Session ${session.id} has no session_dates (included dates) for day ${selectedDay} - SKIPPING`);
+            }
+          }
+        }
+        
+        console.log(`Total ${selectedSessionDates.length} unique dates collected for WEEKLY course from selected days [${selectedDays.join(', ')}]:`, selectedSessionDates.map(d => d.toISOString().split('T')[0]));
+      }
+      
+      selectedSessionDates.sort((a, b) => a.getTime() - b.getTime());
+      
+      if (selectedSessionDates.length > 0 && allAttributeIds.length > 0 && product.start_date) {
+        const startDate = new Date(product.start_date);
+        startDate.setHours(0, 0, 0, 0);
+        
+        const datesByWeek = new Map<number, Date[]>();
+        
+        for (const date of selectedSessionDates) {
+          const daysDiff = Math.floor((date.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+          const weekNumber = Math.floor(daysDiff / 7) + 1;
+          
+          if (!datesByWeek.has(weekNumber)) {
+            datesByWeek.set(weekNumber, []);
+          }
+          datesByWeek.get(weekNumber)!.push(date);
+        }
+        
+        const sortedWeekNumbers = Array.from(datesByWeek.keys()).sort((a, b) => a - b);
+        
+        for (const weekNumber of sortedWeekNumbers) {
+          const weekDates = datesByWeek.get(weekNumber) || [];
+          weekDates.sort((a, b) => a.getTime() - b.getTime());
+          
+          const attributeIndex = (weekNumber - 1) % allAttributeIds.length;
+          const attributeId = allAttributeIds[attributeIndex];
+          
+          if (attributeId !== undefined) {
+            console.log(`Week ${weekNumber}: Assigning attribute ${attributeId} to ${weekDates.length} date(s)`);
+            for (const date of weekDates) {
+              const dateKey = date.toISOString().split('T')[0] || '';
+              if (dateKey) {
+                dateToWeekMap.set(dateKey, attributeId);
+                const dayName = getDayOfWeek(date);
+                console.log(`  - Date ${dateKey} (${dayName}, Week ${weekNumber}) assigned attribute ${attributeId}`);
+              }
+            }
+          }
+        }
+      }
+
+      if (selectedSessionDates.length === 0) {
+        console.log(`No session dates found for course sessions of product ${product.id} matching selected days [${selectedDays.join(', ')}]`);
+        continue;
+      }
+
+      console.log(`Found ${selectedSessionDates.length} session dates before deduplication for selected days [${selectedDays.join(', ')}]`);
+
+      const uniqueDates = Array.from(new Set(selectedSessionDates.map(d => {
+        const dateStr = typeof d === 'string' ? d : d.toISOString().split('T')[0];
+        return dateStr || '';
+      }))).filter(dateStr => dateStr.length > 0).map(dateStr => {
+        const date = new Date(dateStr + 'T00:00:00');
+        return date;
+      }).filter(d => !isNaN(d.getTime()));
+
+      console.log(`After deduplication, processing ${uniqueDates.length} unique dates:`, uniqueDates.map(d => moment(d).format('YYYY-MM-DD (ddd)')).join(', '));
+
+      const instructors = instructorIds.length > 0
+        ? await tx.users.findMany({
+            where: { id: { in: instructorIds }, is_active: true, is_deleted: false, is_instructor: true },
+            select: { id: true, shift_start_time: true, shift_end_time: true }
+          })
+        : [];
+
+      if (instructors.length === 0 && instructorIds.length > 0) {
+        console.log(`WARNING: No active instructors found for course ${product.id} - proceeding without instructor assignment`);
+      }
+
+      console.log(`Processing ${uniqueDates.length} unique dates for product ${product.id}, selected days: [${selectedDays.join(', ')}]`);
+      
+      for (const sessionDate of uniqueDates) {
+        try {
+          const dayStart = moment(sessionDate).startOf("day");
+          const dateKey = dayStart.format('YYYY-MM-DD');
+          const dayName = getDayOfWeek(sessionDate);
+          
+          console.log(`Processing date: ${dateKey} (${dayName})`);
+          
+          const dateTimeSlotId = dateToTimeSlotMap.get(dateKey) || timeSlotRangeId;
+          
+          if (!dateTimeSlotId) {
+            console.log(`No time slot found for date ${dateKey} - SKIPPING`);
+            continue;
+          }
+          
+          const slotRange = await tx.time_slot_range.findUnique({
+            where: { id: dateTimeSlotId },
+            select: { start_time: true, end_time: true }
+          });
+
+          if (!slotRange) {
+            console.log(`Time slot range ${dateTimeSlotId} not found for date ${dateKey} - SKIPPING`);
+            continue;
+          }
+          
+        const scheduleStart = dayStart.clone().set({
+            hour: moment(slotRange.start_time).hour(),
+            minute: moment(slotRange.start_time).minute(),
+        });
+        const scheduleEnd = dayStart.clone().set({
+            hour: moment(slotRange.end_time).hour(),
+            minute: moment(slotRange.end_time).minute(),
+          });
+
+        const attributeIdFromMap = dateToWeekMap.get(dateKey);
+        const attributeIdToUse = attributeIdFromMap !== undefined ? attributeIdFromMap : null;
+        
+        if (!attributeIdToUse) {
+          console.log(`WARNING: No attribute assigned for date ${dateKey} - will use null`);
+        }
+
+        let schedule = await tx.course_schedule.findFirst({
+          where: {
+            course_id: product.id,
+            business_unit_id: product.business_unit_id!,
+            time_slot_id: dateTimeSlotId,
+            date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+            schedule_type: schedule_type.COURSE,
+            is_deleted: false,
+              is_active: true,
+              ...(attributeIdToUse !== null ? { attribute_id: attributeIdToUse } : { attribute_id: null })
+          }
+        });
+
+        if (!schedule) {
+          let chosenInstructor: number | null = null;
+
+          if (instructors.length > 0) {
+            const toMinutes = (m: moment.Moment) => m.hours() * 60 + m.minutes();
+
+            const shiftValid = instructors.filter((inst: any) => {
+              if (!inst.shift_start_time || !inst.shift_end_time) return true;
+
+              const shiftStart = moment(inst.shift_start_time);
+              const shiftEnd = moment(inst.shift_end_time);
+
+              const scheduleStartMin = toMinutes(scheduleStart);
+              const scheduleEndMin = toMinutes(scheduleEnd);
+
+              const shiftStartMin = toMinutes(shiftStart);
+              const shiftEndMin = toMinutes(shiftEnd);
+
+              if (shiftStartMin <= shiftEndMin) {
+                return scheduleStartMin >= shiftStartMin && scheduleEndMin <= shiftEndMin;
+              }
+
+              return (
+                scheduleStartMin >= shiftStartMin || scheduleEndMin <= shiftEndMin
+              );
+            });
+
+            const busy = shiftValid.length > 0
+              ? await tx.course_schedule.findMany({
+                  where: {
+                    instructor_id: { in: shiftValid.map((i: any) => i.id) },
+                    date: { gte: dayStart.toDate(), lt: dayStart.clone().endOf('day').toDate() },
+                    is_deleted: false,
+                    is_active: true,
+                    time_slot_id: dateTimeSlotId
+                  },
+                  select: { instructor_id: true }
+                })
+              : [];
+
+            const busySet = new Set(busy.map((b: any) => b.instructor_id));
+            const available = shiftValid.filter((i: any) => !busySet.has(i.id));
+
+            if (available && available.length) {
+              const rotation = await tx.instructor_rotation.findUnique({ where: { course_id: product.id } });
+
+              if (!rotation) {
+                chosenInstructor = available[0]?.id ?? null;
+              } else {
+                const idx = available.findIndex((i: any) => i.id === rotation.last_instructor_id);
+                chosenInstructor = available[(idx + 1) % available.length]?.id ?? null;
+              }
+
+              if (chosenInstructor) {
+                await tx.instructor_rotation.upsert({
+                  where: { course_id: product.id },
+                  update: { last_instructor_id: chosenInstructor },
+                  create: { course_id: product.id, last_instructor_id: chosenInstructor }
+                });
+              }
+            }
+
+            if (!chosenInstructor) {
+              console.log(`WARNING: No instructor available for course ${product.id} on ${dayStart.format('YYYY-MM-DD')} - creating schedule without instructor`);
+            }
+          } else {
+            console.log(`No instructors assigned to course ${product.id} - creating schedule without instructor`);
+          }
+
+          schedule = await tx.course_schedule.create({
+            data: {
+              course_id: product.id,
+              business_unit_id: product.business_unit_id!,
+              time_slot_id: dateTimeSlotId,
+              date: dayStart.toDate(),
+              schedule_type: schedule_type.COURSE,
+              schedule_Status: schedule_Status.BOOKED,
+                instructor_id: chosenInstructor,
+                attribute_id: attributeIdToUse
+            }
+          });
+        }
+
+          const scheduleDate = schedule.date;
+          const scheduleDayName = getDayOfWeek(scheduleDate);
+          
+          if (!transaction.customer_id) {
+            console.error(`ERROR: transaction.customer_id is null for transaction ${transactionId} - cannot create mapper entry`);
+            throw new Error('Customer ID is missing for this transaction');
+          }
+          
+          console.log(`Creating mapper entry for schedule ${schedule.id}, date: ${scheduleDate}, day: ${scheduleDayName}, attribute: ${attributeIdToUse}, customer_id: ${transaction.customer_id}`);
+          
+          try {
+            const existingMapper = await tx.course_schedule_customer_mapper.findFirst({
+              where: {
+                course_schedule_id: schedule.id,
+                transaction_id: transactionId,
+                customer_id: transaction.customer_id,
+                is_deleted: false,
+              },
+            });
+            
+            if (existingMapper) {
+              console.log(`Mapper entry already exists for schedule ${schedule.id}, transaction ${transactionId}, customer ${transaction.customer_id} - skipping`);
+            } else {
+        await tx.course_schedule_customer_mapper.create({
+          data: {
+            course_schedule_id: schedule.id,
+            transaction_id: transactionId,
+                  customer_id: transaction.customer_id,
+            status: course_schedule_transaction_status.PENDING,
+                  attribute_id: attributeIdToUse,
+                  date: scheduleDate,
+                  day: scheduleDayName
+                }
+              });
+              
+              console.log(`Successfully created mapper entry for date ${dateKey} (schedule ${schedule.id}, customer ${transaction.customer_id})`);
+            }
+          } catch (mapperError: any) {
+            console.error(`Error creating mapper entry for date ${dateKey}:`, mapperError.message);
+            console.error(`Mapper error details:`, mapperError);
+            throw mapperError;
+          }
+        } catch (error: any) {
+          console.error(`Error processing date ${sessionDate} for product ${product.id}:`, error.message);
+          console.error(error);
+          throw error;
+        }
+      }
+      
+      console.log(`Completed processing all dates for product ${product.id}`);
+    }
+
+  }
+
+
+  /**
+   * Create a denormalized booking record for reporting purposes
+   * This function aggregates all reservation and transaction data into a single table
+   * to avoid joins when generating reports
+   */
+
+  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<void> {
+    try {
+      const transaction = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false },
+        include: {
+          partner: { select: { id: true, name: true } },
+          reservation: {
+            include: {
+              partner: { select: { id: true, name: true } },
+              reservation_items: {
+                where: { is_deleted: false, is_active: true },
+                include: {
+                  product: {
+                    include: {
+                      category: true,
+                      business_unit: true,
+                      location: true,
+                      sub_location: true,
+                      base_price_card: true,
+                      // det_performance_code: true,
+                    },
+                  },
+                  schedule: {
+                    include: {
+                      product_time_slot: { include: { time_slot_range: true } },
+                      price_card: true,
+                      sale_channel: true,
+                    },
+                  },
+                  ticket_class: true,
+                  ticket_type: true,
+                  reservationItemTaxes: {
+                    where: { is_deleted: false },
+                    include: { tax_type: true },
+                  },
+                  reservationItemAddons: {
+                    where: { is_deleted: false },
+                    include: { addon: true },
+                  },
+                },
+              },
+              external_distributor: true,
+              offers_logs: {
+                where: { is_deleted: false },
+                include: { voucher: true },
+              },
+            },
+          },
+          customer: true,
+          user: true,
+          terminal: {
+            include: {
+              business_unit: true,
+              location: true,
+              sub_location: true,
+            },
+          },
+          payment_mode: true,
+          currency: true,
+          payments: { where: { is_deleted: false } },
+        },
+      });
+
+      if (!transaction || !transaction.reservation) return;
+
+      const reservation = transaction.reservation;
+      const items = reservation.reservation_items || [];
+
+      const organizationId = transaction.user?.organization_id;
+      const organization = organizationId
+        ? await tx.organization.findFirst({
+            where: { id: organizationId, is_deleted: false },
+            select: { name: true },
+          })
+        : null;
+
+      const offerLog = reservation.offers_logs?.[0];
+      const voucher = offerLog?.voucher;
+      const bankOfferSnap =
+        voucher?.voucher_type === 'BANK_OFFER'
+          ? parseBankOfferCheckoutMeta(offerLog?.metadata)
+          : null;
+
+      for (const item of items) {
+        const existingBr = await tx.booking_record.findFirst({
+          where: {
+            reservation_item_id: item.id,
+            transaction_id: transactionId,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+        if (existingBr) continue;
+
+        /* ---------------- ADDONS (PER PRODUCT) ---------------- */
+        const addonIds: number[] = [];
+        const addonNames: string[] = [];
+        const addonQuantities: number[] = [];
+        const addonUnitPrices: any[] = [];
+        const addonTotalPrices: any[] = [];
+
+        for (const addon of item.reservationItemAddons || []) {
+          if (!addon.addon) continue;
+          addonIds.push(addon.addon.id);
+          addonNames.push(addon.addon.name);
+          addonQuantities.push(addon.quantity);
+          addonUnitPrices.push(addon.unit_price ?? addon.addon.price ?? 0);
+          addonTotalPrices.push(addon.total_price ?? 0);
+        }
+
+        /* ---------------- TAXES (PER PRODUCT) ---------------- */
+        const taxTypeIds: number[] = [];
+        const taxTypeNames: string[] = [];
+        const taxNatures: string[] = [];
+        const taxValues: any[] = [];
+        const taxAmounts: any[] = [];
+
+        for (const tax of item.reservationItemTaxes || []) {
+          if (!tax.tax_type) continue;
+          taxTypeIds.push(tax.tax_type.id);
+          taxTypeNames.push(tax.tax_type.name);
+          taxNatures.push(tax.tax_nature ?? '');
+          taxValues.push(tax.tax_value ?? 0);
+          taxAmounts.push(tax.tax_amount ?? 0);
+        }
+
+        /* ---------------- PAYMENTS ---------------- */
+        const paymentReferenceNumbers: string[] = [];
+        const paymentAmounts: any[] = [];
+        const paymentGatewayNames: string[] = [];
+        const paymentGatewayTransactionIds: string[] = [];
+
+        for (const payment of transaction.payments || []) {
+          paymentReferenceNumbers.push(payment.reference_number ?? '');
+          paymentAmounts.push(payment.amount ?? 0);
+          paymentGatewayNames.push(payment.gateway_name ?? '');
+          paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
+        }
+
+        /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
+        await tx.booking_record.create({
+          data: {
+            det_status: item.product?.det_performance_code !== null ? "1" : null,
+            reservation_id: reservationId,
+            transaction_id: transactionId,
+            reservation_item_id: item.id,
+
+            organization_id: organizationId,
+            organization_name: organization?.name ?? null,
+            business_unit_id: transaction.terminal?.business_unit_id ?? null,
+            business_unit_name: transaction.terminal?.business_unit?.name ?? null,
+            location_id: transaction.terminal?.location_id ?? null,
+            location_name: transaction.terminal?.location?.name ?? null,
+            sub_location_id: transaction.terminal?.sub_location_id ?? null,
+            sub_location_name: transaction.terminal?.sub_location?.name ?? null,
+
+            customer_id: transaction.customer_id,
+            customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
+            customer_email: transaction.customer?.email ?? reservation.email ?? null,
+            customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
+
+            user_id: transaction.user_id,
+            user_name: transaction.user
+              ? `${transaction.user.first_name ?? ''} ${transaction.user.last_name ?? ''}`.trim()
+              : null,
+            user_username: transaction.user?.username ?? null,
+            user_email: transaction.user?.email ?? null,
+
+            terminal_id: transaction.terminal_id,
+            terminal_name: transaction.terminal?.name ?? null,
+            terminal_code: transaction.terminal?.code ?? null,
+            terminal_type: transaction.terminal?.terminal_type ?? null,
+
+            /* PRODUCT */
+            product_id: item.product!.id,
+            product_name: item.product!.name,
+            product_sku: item.product?.sku ?? null,
+            product_type: item.product?.product_type ?? null,
+            product_category: item.product?.category?.name ?? null,
+            product_business_unit_id: item.product?.business_unit_id ?? null,
+            product_business_unit_name: item.product?.business_unit?.name ?? null,
+            product_location_id: item.product?.location_id ?? null,
+            product_location_name: item.product?.location?.name ?? null,
+            product_sub_location_id: item.product?.sub_location_id ?? null,
+            product_sub_location_name: item.product?.sub_location?.name ?? null,
+            price_card_id: item.product?.base_price_card_id ?? null,
+            price_card_name: item.product?.base_price_card?.name ?? null,
+
+            /* SCHEDULE */
+            schedule_id: item.schedule?.id ?? null,
+            schedule_date: item.schedule?.date ?? null,
+            schedule_day: item.schedule?.days_of_week ?? null,
+            schedule_start:
+              item.start_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.start_time ??
+              null,
+            schedule_end:
+              item.end_time ?? item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
+
+            /* TICKETS */
+            ticket_class_id: item.ticket_class?.id ?? null,
+            ticket_class_name: item.ticket_class?.name ?? null,
+            ticket_type_id: item.ticket_type?.id ?? null,
+            ticket_type_name: item.ticket_type?.name ?? null,
+
+            /* SEAT */
+            seat_name: item.seat_row_name || null,
+            seat_number: item.seat_number || null,
+            zone_name: item.zone_name ?? null,
+            gate_name: item.gate_name ?? null,
+
+            /* ITEM PRICING */
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            sub_total: item.quantity * Number(item.unit_price),
+            addon_amount: item.addon_amount ?? 0,
+            tax_amount: item.tax_amount ?? 0,
+            discount_amount: Number(offerLog?.discount_amount ?? 0),
+            total_price: Number(item.total_price ?? 0) - Number(offerLog?.discount_amount ?? 0),
+
+            /* ADDONS */
+            addon_ids: addonIds,
+            addon_names: addonNames,
+            addon_quantities: addonQuantities,
+            addon_unit_prices: addonUnitPrices,
+            addon_total_prices: addonTotalPrices,
+
+            /* TAXES */
+            tax_type_ids: taxTypeIds,
+            tax_type_names: taxTypeNames,
+            tax_natures: taxNatures,
+            tax_values: taxValues,
+            tax_amounts: taxAmounts,
+
+            /* PAYMENT */
+            payment_mode_id: transaction.payment_mode_id,
+            payment_mode_name: transaction.payment_mode?.name ?? null,
+            payment_mode_code: transaction.payment_mode?.code ?? null,
+            payment_status: transaction.payment_status ?? null,
+            payment_date: transaction.payment_date,
+            payment_reference_numbers: paymentReferenceNumbers,
+            payment_amounts: paymentAmounts,
+            payment_gateway_names: paymentGatewayNames,
+            payment_gateway_transaction_ids: paymentGatewayTransactionIds,
+            payment_notes: transaction.payment_notes ?? null,
+            // sale_channel_id: transaction.sale_channel_id,
+            // sale_channel_name: transaction.sale_channel?.name ?? null,
+            // sale_channel_code: transaction.sale_channel?.code ?? null,
+
+            /* CURRENCY */
+            currency_id: transaction.currency_id,
+            currency_code: transaction.currency?.code ?? null,
+            currency_name: transaction.currency?.name ?? null,
+            currency_symbol: transaction.currency?.symbol ?? null,
+
+            /* VOUCHER */
+            voucher_id: voucher?.id ?? null,
+            voucher_code: voucher?.code ?? null,
+            voucher_name: voucher?.name ?? null,
+            voucher_type: voucher?.voucher_type ?? null,
+            offer_applied: !!offerLog,
+            offer_discount_amount: offerLog?.discount_amount ?? null,
+            ...(voucher?.voucher_type === 'BANK_OFFER'
+              ? {
+                  bank_id: bankOfferSnap?.bank_id ?? null,
+                  bank_name: bankOfferSnap?.bank_name ?? null,
+                  card_network_id: bankOfferSnap?.card_network_id ?? null,
+                  card_network_name: bankOfferSnap?.card_network_name ?? null,
+                  bin_range_id: bankOfferSnap?.bin_range_id ?? null,
+                  bin_range_name: bankOfferSnap?.bin_range_name ?? null,
+                  bin_range_start: bankOfferSnap?.bin_range_start ?? null,
+                  bin_range_end: bankOfferSnap?.bin_range_end ?? null,
+                  amount_collectable_from_bank: offerLog?.discount_amount ?? null,
+                }
+              : {}),
+            source: reservation.source ?? null,
+
+            partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
+            partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
+
+            /* STATUS */
+            booking_status: 'CONVERTED',
+            reservation_status: transaction.reservation?.status ?? null,
+            reservation_hold_count: transaction.reservation?.hold_count ?? null,
+            reservation_expires_at: transaction.reservation?.expires_at ?? null,
+            booking_date: new Date(),
+
+            meta: transaction.meta as any,
+          },
+        });
+      }
+    } catch (error) {
+      console.error('Error creating per-product booking records:', error);
+    }
+  }
+
+  /**
+   * After a seat swap, reuses the same booking_record row: points it at the new reservation_item
+   * and refreshes denormalized seat, ticket class, tax, and price fields. No insert.
+   */
+  private async repointBookingRecordAfterSeatSwap(
+    tx: Prisma.TransactionClient,
+    params: {
+      transactionId: number;
+      reservationId: number;
+      oldReservationItemId: number;
+      newReservationItemId: number;
+      newTicketClassId: number;
+      ticketTypeId: number;
+      seat_row_name: string;
+      seat_number: string;
+      zone_name: string | null;
+      gate_name: string | null;
+      quantity: number;
+      unitPrice: number;
+      taxAmount: number;
+      totalPrice: number;
+      addonAmount: Prisma.Decimal | null | undefined;
+    },
+  ): Promise<void> {
+    const br = await tx.booking_record.findFirst({
+      where: {
+        reservation_item_id: params.oldReservationItemId,
+        transaction_id: params.transactionId,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (!br) return;
+
+    const [newTc, newTt, newTaxes, newAddons, offerLog] = await Promise.all([
+      tx.ticket_class.findFirst({
+        where: { id: params.newTicketClassId },
+        select: { id: true, name: true },
+      }),
+      tx.ticket_type.findFirst({
+        where: { id: params.ticketTypeId },
+        select: { id: true, name: true },
+      }),
+      tx.reservation_item_tax.findMany({
+        where: { reservation_item_id: params.newReservationItemId, is_deleted: false },
+        include: { tax_type: true },
+      }),
+      tx.reservation_item_addons.findMany({
+        where: { reservation_item_id: params.newReservationItemId, is_deleted: false },
+        include: { addon: true },
+      }),
+      tx.offers_log.findFirst({
+        where: { reservation_id: params.reservationId, is_deleted: false },
+        include: { voucher: true },
+      }),
+    ]);
+
+    const addonIds: number[] = [];
+    const addonNames: string[] = [];
+    const addonQuantities: number[] = [];
+    const addonUnitPrices: unknown[] = [];
+    const addonTotalPrices: unknown[] = [];
+    for (const row of newAddons) {
+      if (!row.addon) continue;
+      addonIds.push(row.addon.id);
+      addonNames.push(row.addon.name);
+      addonQuantities.push(row.quantity);
+      addonUnitPrices.push(row.unit_price ?? row.addon.price ?? 0);
+      addonTotalPrices.push(row.total_price ?? 0);
+    }
+
+    const taxTypeIds: number[] = [];
+    const taxTypeNames: string[] = [];
+    const taxNatures: string[] = [];
+    const taxValues: unknown[] = [];
+    const taxAmounts: unknown[] = [];
+    for (const row of newTaxes) {
+      if (!row.tax_type) continue;
+      taxTypeIds.push(row.tax_type.id);
+      taxTypeNames.push(row.tax_type.name);
+      taxNatures.push(row.tax_nature ?? '');
+      taxValues.push(row.tax_value ?? 0);
+      taxAmounts.push(row.tax_amount ?? 0);
+    }
+
+    const offerDisc = Number(offerLog?.discount_amount ?? 0);
+    const vType = offerLog?.voucher?.voucher_type;
+    const bankSnap = vType === 'BANK_OFFER' ? parseBankOfferCheckoutMeta(offerLog?.metadata) : null;
+
+    await tx.booking_record.update({
+      where: { id: br.id },
+      data: {
+        reservation_item_id: params.newReservationItemId,
+        ticket_class_id: newTc?.id ?? params.newTicketClassId,
+        ticket_class_name: newTc?.name ?? null,
+        ticket_type_id: newTt?.id ?? params.ticketTypeId,
+        ticket_type_name: newTt?.name ?? null,
+        seat_name: params.seat_row_name || null,
+        seat_number: params.seat_number || null,
+        zone_name: params.zone_name,
+        gate_name: params.gate_name,
+        quantity: params.quantity,
+        unit_price: params.unitPrice,
+        sub_total: params.quantity * params.unitPrice,
+        addon_amount: params.addonAmount ?? 0,
+        tax_amount: params.taxAmount,
+        discount_amount: offerDisc,
+        total_price: Number(params.totalPrice) - offerDisc,
+        addon_ids: addonIds,
+        addon_names: addonNames,
+        addon_quantities: addonQuantities,
+        addon_unit_prices: addonUnitPrices as any,
+        addon_total_prices: addonTotalPrices as any,
+        tax_type_ids: taxTypeIds,
+        tax_type_names: taxTypeNames,
+        tax_natures: taxNatures,
+        tax_values: taxValues as any,
+        tax_amounts: taxAmounts as any,
+        offer_applied: !!offerLog,
+        offer_discount_amount: offerLog?.discount_amount ?? null,
+        voucher_id: offerLog?.voucher?.id ?? null,
+        voucher_code: offerLog?.voucher?.code ?? null,
+        voucher_name: offerLog?.voucher?.name ?? null,
+        voucher_type: offerLog?.voucher?.voucher_type ?? null,
+        ...(vType === 'BANK_OFFER'
+          ? {
+              bank_id: bankSnap?.bank_id ?? null,
+              bank_name: bankSnap?.bank_name ?? null,
+              card_network_id: bankSnap?.card_network_id ?? null,
+              card_network_name: bankSnap?.card_network_name ?? null,
+              bin_range_id: bankSnap?.bin_range_id ?? null,
+              bin_range_name: bankSnap?.bin_range_name ?? null,
+              bin_range_start: bankSnap?.bin_range_start ?? null,
+              bin_range_end: bankSnap?.bin_range_end ?? null,
+              amount_collectable_from_bank: offerLog?.discount_amount ?? null,
+            }
+          : {}),
+        booking_status: 'CONVERTED',
+      },
+    });
+  }
+
+  /** Same validation and per-line pricing as swap; no DB writes. */
+  async previewEventSeatSwap(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+  ): Promise<{
+    delta_grand_total: number;
+    current_grand_total: number;
+    projected_grand_total: number;
+    currency_symbol: string | null;
+    currency_code: string | null;
+    lines: Array<{
+      from_reservation_item_id: number;
+      old_unit_price: number;
+      new_unit_price: number;
+      line_total_before: number;
+      line_total_after: number;
+      line_delta: number;
+    }>;
+  }> {
+    void _user;
+    const swaps = body?.swaps;
+    if (!Array.isArray(swaps) || swaps.length === 0) {
+      throw new AppError('swaps must be a non-empty array', 400);
+    }
+
+    const txnMeta = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        id: true,
+        payment_status: true,
+        reservation_id: true,
+        grand_total: true,
+        currency: { select: { symbol: true, code: true } },
+      },
+    });
+    if (!txnMeta?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txnMeta.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions can swap seats', 400);
+    }
+
+    const reservationId = txnMeta.reservation_id;
+
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSeatCount = soldSeatLines.length;
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+
+    if (swaps.length > soldSeatCount) {
+      throw new AppError(`You can swap at most ${soldSeatCount} seat(s) for this booking`, 400);
+    }
+
+    const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
+    if (new Set(fromIds).size !== fromIds.length) {
+      throw new AppError('Duplicate seat line in swap request', 400);
+    }
+    for (const id of fromIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(`Reservation item ${id} is not part of this paid seat booking`, 400);
+      }
+    }
+
+    return prisma.$transaction(async tx => {
+      const pendingSlotKeys = new Set<string>();
+      let deltaGrandTotal = 0;
+      const lines: Array<{
+        from_reservation_item_id: number;
+        old_unit_price: number;
+        new_unit_price: number;
+        line_total_before: number;
+        line_total_after: number;
+        line_delta: number;
+      }> = [];
+
+      for (const sw of swaps) {
+        const fromId = Number(sw.from_reservation_item_id);
+        const seat = sw.selected_seat;
+        if (!seat || typeof seat !== 'object') {
+          throw new AppError('selected_seat is required for each swap', 400);
+        }
+
+        const old = await tx.reservation_item.findFirst({
+          where: {
+            id: fromId,
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            product: { select: { product_type: true } },
+          },
+        });
+
+        if (!old || old.product?.product_type !== product_type.EVENT) {
+          throw new AppError('Invalid seat line for swap', 400);
+        }
+        if (!strSeat(old.seat_slot_key)) {
+          throw new AppError('Seat line has no seat assignment', 400);
+        }
+        if (old.seat_status !== reservation_item_seat_status.SOLD) {
+          throw new AppError('Only sold seats can be swapped', 400);
+        }
+
+        const newClassId = ticketClassIdFromSwapSeat(seat);
+        const newUnit = await resolveEventSwapUnitPrice(
+          tx,
+          old.schedule_id,
+          old.product_id,
+          newClassId,
+          old.ticket_type_id,
+        );
+        if (!Number.isFinite(newUnit) || newUnit <= 0) {
+          throw new AppError('Could not resolve price for the selected seat', 400);
+        }
+        const oldUnit = Number(old.unit_price);
+        assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
+
+        const chartFallback = strSeat(old.seat_chart_id);
+        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const rowName = strSeat(seatFieldPayload.seat_row_name);
+        const seatNum = strSeat(seatFieldPayload.seat_number);
+        if (!rowName || !seatNum) {
+          throw new AppError('Invalid seat selection (row/seat)', 400);
+        }
+        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
+
+        if (pendingSlotKeys.has(slotKey)) {
+          throw new AppError('Duplicate target seat in this swap request', 400);
+        }
+
+        const andClauses: Prisma.reservation_itemWhereInput[] = [
+          { schedule_id: old.schedule_id },
+          { is_deleted: false },
+          { is_active: true },
+          { seat_row_name: rowName },
+          { seat_number: seatNum },
+          {
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          { reservation_id: { not: reservationId } },
+        ];
+        if (seatFieldPayload.seat_chart_id) {
+          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+        }
+        if (seatFieldPayload.zone_id) {
+          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+        }
+        if (seatFieldPayload.layout_seat_id) {
+          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+        }
+
+        const conflict = await tx.reservation_item.findFirst({
+          where: { AND: andClauses },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new AppError('One or more target seats are no longer available', 409);
+        }
+
+        const dupSameRes = await tx.reservation_item.findFirst({
+          where: {
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+            seat_slot_key: slotKey,
+            id: { not: old.id },
+          },
+          select: { id: true },
+        });
+        if (dupSameRes) {
+          throw new AppError('That seat is already on this booking', 400);
+        }
+
+        pendingSlotKeys.add(slotKey);
+
+        const qty = Number(old.quantity) || 1;
+        const addonAmt = Number(old.addon_amount ?? 0);
+        const oldTotal = Number(old.total_price ?? 0);
+        const oldBase = oldUnit * qty + addonAmt;
+        const newBase = newUnit * qty + addonAmt;
+        const ratio = oldBase > 0 ? newBase / oldBase : 1;
+        const newTotal = roundMoney(oldTotal * ratio);
+        const lineDelta = roundMoney(newTotal - oldTotal);
+
+        deltaGrandTotal += newTotal - oldTotal;
+        lines.push({
+          from_reservation_item_id: fromId,
+          old_unit_price: oldUnit,
+          new_unit_price: newUnit,
+          line_total_before: oldTotal,
+          line_total_after: newTotal,
+          line_delta: lineDelta,
+        });
+      }
+
+      const currentGrand = Number(txnMeta.grand_total ?? 0);
+      const deltaRounded = roundMoney(deltaGrandTotal);
+      return {
+        delta_grand_total: deltaRounded,
+        current_grand_total: currentGrand,
+        projected_grand_total: roundMoney(currentGrand + deltaRounded),
+        currency_symbol: txnMeta.currency?.symbol ?? null,
+        currency_code: txnMeta.currency?.code ?? null,
+        lines,
+      };
+    });
+  }
+
+  async swapEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+  ): Promise<any> {
+    void _user;
+    const swaps = body?.swaps;
+    if (!Array.isArray(swaps) || swaps.length === 0) {
+      throw new AppError('swaps must be a non-empty array', 400);
+    }
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        id: true,
+        payment_status: true,
+        reservation_id: true,
+      },
+    });
+    if (!txn?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txn.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions can swap seats', 400);
+    }
+
+    const reservationId = txn.reservation_id;
+
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSeatCount = soldSeatLines.length;
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+
+    if (swaps.length > soldSeatCount) {
+      throw new AppError(`You can swap at most ${soldSeatCount} seat(s) for this booking`, 400);
+    }
+
+    const fromIds = swaps.map(s => Number(s.from_reservation_item_id));
+    if (new Set(fromIds).size !== fromIds.length) {
+      throw new AppError('Duplicate seat line in swap request', 400);
+    }
+    for (const id of fromIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(`Reservation item ${id} is not part of this paid seat booking`, 400);
+      }
+    }
+
+    return prisma.$transaction(async tx => {
+      const txnForPayment = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false, is_active: true },
+        select: { payment_mode_id: true, currency_id: true },
+      });
+
+      const toReleaseBySchedule = new Map<number, SeatLineForBooked[]>();
+      const pendingSlotKeys = new Set<string>();
+      const createdItemIds: number[] = [];
+      let deltaGrandTotal = 0;
+
+      for (const sw of swaps) {
+        const fromId = Number(sw.from_reservation_item_id);
+        const seat = sw.selected_seat;
+        if (!seat || typeof seat !== 'object') {
+          throw new AppError('selected_seat is required for each swap', 400);
+        }
+
+        const old = await tx.reservation_item.findFirst({
+          where: {
+            id: fromId,
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+          },
+          include: {
+            product: { select: { product_type: true } },
+          },
+        });
+
+        if (!old || old.product?.product_type !== product_type.EVENT) {
+          throw new AppError('Invalid seat line for swap', 400);
+        }
+        if (!strSeat(old.seat_slot_key)) {
+          throw new AppError('Seat line has no seat assignment', 400);
+        }
+        if (old.seat_status !== reservation_item_seat_status.SOLD) {
+          throw new AppError('Only sold seats can be swapped', 400);
+        }
+
+        const newClassId = ticketClassIdFromSwapSeat(seat);
+        const newUnit = await resolveEventSwapUnitPrice(
+          tx,
+          old.schedule_id,
+          old.product_id,
+          newClassId,
+          old.ticket_type_id,
+        );
+        if (!Number.isFinite(newUnit) || newUnit <= 0) {
+          throw new AppError('Could not resolve price for the selected seat', 400);
+        }
+        const oldUnit = Number(old.unit_price);
+        assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
+
+        const chartFallback = strSeat(old.seat_chart_id);
+        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const rowName = strSeat(seatFieldPayload.seat_row_name);
+        const seatNum = strSeat(seatFieldPayload.seat_number);
+        if (!rowName || !seatNum) {
+          throw new AppError('Invalid seat selection (row/seat)', 400);
+        }
+        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
+
+        if (pendingSlotKeys.has(slotKey)) {
+          throw new AppError('Duplicate target seat in this swap request', 400);
+        }
+
+        const andClauses: Prisma.reservation_itemWhereInput[] = [
+          { schedule_id: old.schedule_id },
+          { is_deleted: false },
+          { is_active: true },
+          { seat_row_name: rowName },
+          { seat_number: seatNum },
+          {
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          { reservation_id: { not: reservationId } },
+        ];
+        if (seatFieldPayload.seat_chart_id) {
+          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+        }
+        if (seatFieldPayload.zone_id) {
+          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+        }
+        if (seatFieldPayload.layout_seat_id) {
+          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+        }
+
+        const conflict = await tx.reservation_item.findFirst({
+          where: { AND: andClauses },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new AppError('One or more target seats are no longer available', 409);
+        }
+
+        const dupSameRes = await tx.reservation_item.findFirst({
+          where: {
+            reservation_id: reservationId,
+            is_deleted: false,
+            is_active: true,
+            seat_slot_key: slotKey,
+            id: { not: old.id },
+          },
+          select: { id: true },
+        });
+        if (dupSameRes) {
+          throw new AppError('That seat is already on this booking', 400);
+        }
+
+        pendingSlotKeys.add(slotKey);
+
+        const qty = Number(old.quantity) || 1;
+        const addonAmt = Number(old.addon_amount ?? 0);
+        const oldTax = Number(old.tax_amount ?? 0);
+        const oldTotal = Number(old.total_price ?? 0);
+        const oldBase = oldUnit * qty + addonAmt;
+        const newBase = newUnit * qty + addonAmt;
+        const ratio = oldBase > 0 ? newBase / oldBase : 1;
+        const newTax = roundMoney(oldTax * ratio);
+        const newTotal = roundMoney(oldTotal * ratio);
+
+        deltaGrandTotal += newTotal - oldTotal;
+
+        const oldRow = strSeat(old.seat_row_name);
+        const oldSeatNum = strSeat(old.seat_number);
+        const oldLid = strSeat(old.layout_seat_id);
+        if (oldLid || (oldRow && oldSeatNum)) {
+          const arr = toReleaseBySchedule.get(old.schedule_id) ?? [];
+          arr.push({
+            schedule_id: old.schedule_id,
+            seat_row_name: oldRow,
+            seat_number: oldSeatNum,
+            zone_id: old.zone_id != null ? strSeat(old.zone_id) : null,
+            layout_seat_id: oldLid || null,
+          });
+          toReleaseBySchedule.set(old.schedule_id, arr);
+        }
+
+        const created = await tx.reservation_item.create({
+          data: {
+            reservation_id: reservationId,
+            schedule_id: old.schedule_id,
+            product_id: old.product_id,
+            ticket_class_id: newClassId,
+            ticket_type_id: old.ticket_type_id,
+            quantity: qty,
+            unit_price: newUnit,
+            addon_amount: old.addon_amount,
+            tax_amount: newTax,
+            total_price: newTotal,
+            is_tax_exclusive: old.is_tax_exclusive,
+            date: old.date,
+            start_time: old.start_time,
+            end_time: old.end_time,
+            product_type: product_type.EVENT,
+            seat_slot_key: slotKey,
+            seat_chart_id: seatFieldPayload.seat_chart_id,
+            zone_type: seatFieldPayload.zone_type,
+            zone_id: seatFieldPayload.zone_id,
+            zone_name: seatFieldPayload.zone_name,
+            gate_id: seatFieldPayload.gate_id,
+            gate_name: seatFieldPayload.gate_name,
+            seat_row_name: seatFieldPayload.seat_row_name,
+            seat_number: seatFieldPayload.seat_number,
+            layout_seat_id: seatFieldPayload.layout_seat_id,
+            seat_status: reservation_item_seat_status.SOLD,
+            seat_release_time: null,
+            swap_from_id: old.id,
+          },
+        });
+        createdItemIds.push(created.id);
+
+        await tx.reservation_item.update({
+          where: { id: old.id },
+          data: {
+            seat_status: reservation_item_seat_status.SWAP,
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+
+        const oldTaxes = await tx.reservation_item_tax.findMany({
+          where: { reservation_item_id: old.id, is_deleted: false },
+        });
+        for (const t of oldTaxes) {
+          const nt = roundMoney(Number(t.tax_amount ?? 0) * ratio);
+          await tx.reservation_item_tax.create({
+            data: {
+              reservation_id: reservationId,
+              reservation_item_id: created.id,
+              tax_type_id: t.tax_type_id ?? undefined,
+              tax_nature: t.tax_nature ?? undefined,
+              tax_value: t.tax_value ?? undefined,
+              tax_amount: nt,
+            },
+          });
+        }
+
+        const oldAddons = await tx.reservation_item_addons.findMany({
+          where: { reservation_item_id: old.id, is_deleted: false },
+        });
+        for (const a of oldAddons) {
+          await tx.reservation_item_addons.create({
+            data: {
+              reservation_id: reservationId,
+              reservation_item_id: created.id,
+              addon_id: a.addon_id,
+              product_id: a.product_id,
+              unit_price: a.unit_price,
+              quantity: a.quantity,
+              total_price: a.total_price,
+            },
+          });
+        }
+
+        await this.repointBookingRecordAfterSeatSwap(tx, {
+          transactionId,
+          reservationId,
+          oldReservationItemId: old.id,
+          newReservationItemId: created.id,
+          newTicketClassId: newClassId,
+          ticketTypeId: old.ticket_type_id,
+          seat_row_name: seatFieldPayload.seat_row_name,
+          seat_number: seatFieldPayload.seat_number,
+          zone_name: seatFieldPayload.zone_name,
+          gate_name: seatFieldPayload.gate_name,
+          quantity: qty,
+          unitPrice: newUnit,
+          taxAmount: newTax,
+          totalPrice: newTotal,
+          addonAmount: old.addon_amount,
+        });
+      }
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: reservationId, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+
+      let sub_total = 0;
+      let tax_amount = 0;
+      for (const item of finalItems) {
+        const base =
+          Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+        sub_total += item.is_tax_exclusive ? base : base - Number(item.tax_amount || 0);
+        tax_amount += Number(item.tax_amount || 0);
+      }
+
+      const txDiscountRow = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: { discount_amount: true },
+      });
+      const discount_amount = Number(txDiscountRow?.discount_amount ?? 0);
+      const grand_total = sub_total + tax_amount - discount_amount;
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { sub_total, tax_amount, grand_total },
+      });
+
+      await tx.transaction_master.update({
+        where: { id: transactionId },
+        data: {
+          sub_total,
+          tax_amount,
+          grand_total,
+          is_swapped: true,
+        },
+      });
+
+      await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      const deltaRounded = roundMoney(deltaGrandTotal);
+      let supplementalPaymentId: number | null = null;
+      if (deltaRounded > 0) {
+        const payRow = await tx.transaction_payment.create({
+          data: {
+            transaction_id: transactionId,
+            payment_mode_id: txnForPayment?.payment_mode_id ?? undefined,
+            amount: deltaRounded,
+            currency_id: txnForPayment?.currency_id ?? undefined,
+            status: 'PAID',
+            reference_number: `SWAP-SUPPLEMENT-${transactionId}-${Date.now()}`,
+            meta: {
+              kind: 'SEAT_SWAP_SUPPLEMENT',
+              delta_grand_total: deltaRounded,
+              swap_count: swaps.length,
+              new_reservation_item_ids: createdItemIds,
+            },
+          },
+        });
+        supplementalPaymentId = payRow.id;
+      }
+
+      const updatedTxn = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: {
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+          is_swapped: true,
+        },
+      });
+
+      return {
+        delta_grand_total: deltaRounded,
+        reservation: { sub_total, tax_amount, discount_amount, grand_total },
+        transaction: updatedTxn,
+        new_reservation_item_ids: createdItemIds,
+        supplemental_payment_id: supplementalPaymentId,
+      };
+    });
+  }
+
+  /** Same sub_total / tax / grand rules as after seat swap (non-deleted lines only). */
+  private computeTotalsForActiveReservationItems(
+    items: Array<{
+      quantity: unknown;
+      unit_price: unknown;
+      addon_amount: unknown;
+      tax_amount: unknown;
+      is_tax_exclusive: boolean;
+    }>,
+    discount_amount: number,
+  ): { sub_total: number; tax_amount: number; grand_total: number } {
+    let sub_total = 0;
+    let tax_amount = 0;
+    for (const item of items) {
+      const base = Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+      sub_total += item.is_tax_exclusive ? base : base - Number(item.tax_amount || 0);
+      tax_amount += Number(item.tax_amount || 0);
+    }
+    const grand_total = sub_total + tax_amount - discount_amount;
+    return { sub_total, tax_amount, grand_total };
+  }
+
+  async previewPartialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<{
+    refund_grand_total: number;
+    current_grand_total: number;
+    projected_grand_total: number;
+    currency_symbol: string | null;
+    currency_code: string | null;
+    seats_remaining_after: number;
+    seats_selected_for_cancel: number;
+  }> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [
+      ...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0)),
+    ];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: { id: transactionId, is_deleted: false, is_active: true },
+      select: {
+        grand_total: true,
+        discount_amount: true,
+        payment_status: true,
+        reservation_id: true,
+        currency: { select: { symbol: true, code: true } },
+      },
+    });
+    if (!txn?.reservation_id) throw new AppError('Transaction not found', 404);
+    if (txn.payment_status !== payment_status.PAID) {
+      throw new AppError('Only paid transactions support partial cancellation', 400);
+    }
+
+    const reservationId = txn.reservation_id;
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+    const soldSet = new Set(soldSeatLines.map(l => l.id));
+    const soldCount = soldSeatLines.length;
+
+    if (soldCount <= 1) {
+      throw new AppError(
+        'Partial cancellation is not available when this booking has only one seat. Use full void/refund instead.',
+        400,
+      );
+    }
+    if (uniqueIds.length >= soldCount) {
+      throw new AppError(
+        'At least one seat must remain on the booking. Select fewer seats to cancel.',
+        400,
+      );
+    }
+    for (const id of uniqueIds) {
+      if (!soldSet.has(id)) {
+        throw new AppError(
+          `Reservation item ${id} is not a cancellable sold event seat on this booking`,
+          400,
+        );
+      }
+    }
+
+    const cancelSet = new Set(uniqueIds);
+    const allItems = await prisma.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: {
+        id: true,
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        tax_amount: true,
+        is_tax_exclusive: true,
+      },
+    });
+    const itemsAfter = allItems.filter(i => !cancelSet.has(i.id));
+    const discount_amount = Number(txn.discount_amount ?? 0);
+    const { grand_total } = this.computeTotalsForActiveReservationItems(
+      itemsAfter,
+      discount_amount,
+    );
+
+    const currentGrand = Number(txn.grand_total ?? 0);
+    const refundGrand = roundMoney(currentGrand - grand_total);
+
+    return {
+      refund_grand_total: refundGrand,
+      current_grand_total: currentGrand,
+      projected_grand_total: grand_total,
+      currency_symbol: txn.currency?.symbol ?? null,
+      currency_code: txn.currency?.code ?? null,
+      seats_remaining_after: soldCount - uniqueIds.length,
+      seats_selected_for_cancel: uniqueIds.length,
+    };
+  }
+
+  async partialCancelEventSeats(
+    _user: AuthenticatedRequest['user'],
+    transactionId: number,
+    body: { reservation_item_ids: number[] },
+  ): Promise<any> {
+    void _user;
+    const rawIds = body?.reservation_item_ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError('reservation_item_ids must be a non-empty array', 400);
+    }
+    const uniqueIds = [
+      ...new Set(rawIds.map(id => Number(id)).filter(n => Number.isFinite(n) && n > 0)),
+    ];
+    if (uniqueIds.length !== rawIds.length) {
+      throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    return prisma.$transaction(async tx => {
+      const txnRow = await tx.transaction_master.findFirst({
+        where: { id: transactionId, is_deleted: false, is_active: true },
+        select: {
+          grand_total: true,
+          discount_amount: true,
+          payment_status: true,
+          reservation_id: true,
+          payment_mode_id: true,
+          currency_id: true,
+        },
+      });
+      if (!txnRow?.reservation_id) throw new AppError('Transaction not found', 404);
+      if (txnRow.payment_status !== payment_status.PAID) {
+        throw new AppError('Only paid transactions support partial cancellation', 400);
+      }
+
+      const reservationId = txnRow.reservation_id;
+      const oldGrand = Number(txnRow.grand_total ?? 0);
+
+      const soldSeatLines = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+        },
+        select: { id: true },
+      });
+      const soldSet = new Set(soldSeatLines.map(l => l.id));
+      const soldCount = soldSeatLines.length;
+
+      if (soldCount <= 1) {
+        throw new AppError(
+          'Partial cancellation is not available when this booking has only one seat.',
+          400,
+        );
+      }
+      if (uniqueIds.length >= soldCount) {
+        throw new AppError('At least one seat must remain on the booking.', 400);
+      }
+      for (const id of uniqueIds) {
+        if (!soldSet.has(id)) {
+          throw new AppError(`Reservation item ${id} is not a cancellable sold event seat`, 400);
+        }
+      }
+
+      const toCancelRows = await tx.reservation_item.findMany({
+        where: {
+          id: { in: uniqueIds },
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+          seat_slot_key: { not: '' },
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_id: true,
+          layout_seat_id: true,
+        },
+      });
+      if (toCancelRows.length !== uniqueIds.length) {
+        throw new AppError('One or more seat lines could not be loaded for cancellation', 400);
+      }
+
+      const toReleaseBySchedule = new Map<number, SeatLineForBooked[]>();
+      for (const line of toCancelRows) {
+        const rowName = strSeat(line.seat_row_name);
+        const seatNum = strSeat(line.seat_number);
+        const lid = strSeat(line.layout_seat_id);
+        if (!lid && (!rowName || !seatNum)) continue;
+        const arr = toReleaseBySchedule.get(line.schedule_id) ?? [];
+        arr.push({
+          schedule_id: line.schedule_id,
+          seat_row_name: rowName,
+          seat_number: seatNum,
+          zone_id: line.zone_id != null ? strSeat(line.zone_id) : null,
+          layout_seat_id: lid || null,
+        });
+        toReleaseBySchedule.set(line.schedule_id, arr);
+      }
+
+      for (const lineId of uniqueIds) {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item_addons.updateMany({
+          where: { reservation_item_id: lineId, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item.update({
+          where: { id: lineId },
+          data: {
+            seat_status: reservation_item_seat_status.REFUND,
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+
+      await tx.booking_record.updateMany({
+        where: {
+          reservation_item_id: { in: uniqueIds },
+          transaction_id: transactionId,
+          is_deleted: false,
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+          booking_status: 'CANCELLED',
+        },
+      });
+
+      await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      const finalItems = await tx.reservation_item.findMany({
+        where: { reservation_id: reservationId, is_deleted: false },
+        select: {
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+      const discount_amount = Number(txnRow.discount_amount ?? 0);
+      const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
+        finalItems,
+        discount_amount,
+      );
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { sub_total, tax_amount, grand_total },
+      });
+
+      await tx.transaction_master.update({
+        where: { id: transactionId },
+        data: {
+          sub_total,
+          tax_amount,
+          grand_total,
+        },
+      });
+
+      const refundRounded = roundMoney(oldGrand - grand_total);
+      let partialCancelPaymentId: number | null = null;
+      if (refundRounded > 0) {
+        const payRow = await tx.transaction_payment.create({
+          data: {
+            transaction_id: transactionId,
+            payment_mode_id: txnRow.payment_mode_id ?? undefined,
+            amount: refundRounded,
+            currency_id: txnRow.currency_id ?? undefined,
+            status: 'PAID',
+            reference_number: `PARTIAL-CANCEL-${transactionId}-${Date.now()}`,
+            meta: {
+              kind: 'PARTIAL_CANCEL_REFUND',
+              refund_grand_total: refundRounded,
+              canceled_reservation_item_ids: uniqueIds,
+            },
+          },
+        });
+        partialCancelPaymentId = payRow.id;
+      }
+
+      const updatedTxn = await tx.transaction_master.findFirst({
+        where: { id: transactionId },
+        select: {
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+        },
+      });
+
+      return {
+        refund_grand_total: refundRounded,
+        reservation: { sub_total, tax_amount, discount_amount, grand_total },
+        transaction: updatedTxn,
+        canceled_reservation_item_ids: uniqueIds,
+        partial_cancel_payment_id: partialCancelPaymentId,
+      };
+    });
+  }
+
+  async getBookingDetails(transaction_id: number): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transaction_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        sub_total: true,
+        tax_amount: true,
+        discount_amount: true,
+        grand_total: true,
+        payment_status: true,
+        is_swapped: true,
+        is_refunded: true,
+        customer: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        payment_mode: {
+          select: {
+            name: true,
+          },
+        },
+        reservation: {
+          select: {
+            id: true,
+            reservation_items: {
+              where: { is_deleted: false, is_active: true },
+              select: {
+                id: true,
+                date: true,
+                start_time: true,
+                end_time: true,
+                private_session_display_name: true,
+                linked_product_id: true,
+                private_session_config_id: true,
+                schedule_id: true,
+                seat_slot_key: true,
+                product_type: true,
+                seat_chart_id: true,
+                zone_type: true,
+                zone_id: true,
+                zone_name: true,
+                gate_id: true,
+                gate_name: true,
+                seat_row_name: true,
+                seat_number: true,
+                seat_status: true,
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    product_type: true,
+                    sku: true,
+                  },
+                },
+                linked_product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    product_type: true,
+                    sku: true,
+                  },
+                },
+                private_session_config: {
+                  select: {
+                    id: true,
+                    pricing_type: true,
+                    min_duration: true,
+                    max_duration: true,
+                    min_enrollment: true,
+                    max_enrollment: true,
+                    linked_product_id: true,
+                  },
+                },
+                ticket_class_id: true,
+                ticket_class: {
+                  select: {
+                    name: true,
+                  },
+                },
+                ticket_type_id: true,
+                ticket_type: {
+                  select: {
+                    name: true,
+                  },
+                },
+                quantity: true,
+                unit_price: true,
+                tax_amount: true,
+                total_price: true,
+                reservationItemAddons: {
+                  select: {
+                    addon: {
+                      select: {
+                        id: true,
+                        price: true,
+                        name: true,
+                      },
+                    },
+                    quantity: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction was not found');
+    }
+
+    const transformedTransaction = {
+      transaction_id: existingTransaction.id,
+      customer: existingTransaction.customer,
+      payment_mode: existingTransaction.payment_mode?.name,
+      payment_status: existingTransaction.payment_status,
+      sub_total: existingTransaction.sub_total,
+      tax_amount: existingTransaction.tax_amount,
+      discount_amount: existingTransaction.discount_amount,
+      grand_total: existingTransaction.grand_total,
+      is_swapped: existingTransaction.is_swapped,
+      is_refunded: existingTransaction.is_refunded,
+      reservation_id: existingTransaction.reservation?.id ?? null,
+      reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
+        id: item.id,
+        product: item.private_session_display_name ?? item.product?.name,
+        product_id: item.product_id ?? item.product?.id,
+        product_name: item.product?.name ?? null,
+        product_type: item.product_type ?? item.product?.product_type ?? null,
+        linked_product_id: item.linked_product_id ?? null,
+        linked_product_name: item.linked_product?.name ?? null,
+        private_session_config_id: item.private_session_config_id ?? null,
+        private_session_display_name: item.private_session_display_name ?? null,
+        schedule_id: item.schedule_id ?? null,
+        private_session_config: item.private_session_config
+          ? {
+              id: item.private_session_config.id,
+              pricing_type: item.private_session_config.pricing_type,
+              min_duration: item.private_session_config.min_duration ?? null,
+              max_duration: item.private_session_config.max_duration ?? null,
+              min_enrollment: item.private_session_config.min_enrollment,
+              max_enrollment: item.private_session_config.max_enrollment,
+            }
+          : null,
+        ticket_class_id: item.ticket_class_id ?? null,
+        ticket_class: item.ticket_class.name,
+        ticket_type_id: item.ticket_type_id ?? null,
+        ticket_type: item.ticket_type.name,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+        total_price: item.total_price,
+        selected_addons: item.reservationItemAddons.map((addon: any) => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          price: Number(addon.addon.price),
+          quantity: Number(addon.quantity),
+        })),
+        seat_slot_key: item.seat_slot_key ?? '',
+        seat_chart_id: item.seat_chart_id ?? null,
+        zone_type: item.zone_type ?? null,
+        zone_id: item.zone_id ?? null,
+        zone_name: item.zone_name ?? null,
+        gate_id: item.gate_id ?? null,
+        gate_name: item.gate_name ?? null,
+        seat_row_name: item.seat_row_name ?? '',
+        seat_number: item.seat_number ?? '',
+        seat_status: item.seat_status ?? null,
+        is_booked: item.seat_status === reservation_item_seat_status.SOLD,
+        is_reserved:
+          item.seat_status === reservation_item_seat_status.HOLD ||
+          item.seat_status === reservation_item_seat_status.RESERVED,
+        date: item.date ?? null,
+        start_time: item.start_time ?? null,
+        end_time: item.end_time ?? null,
+      })),
+    };
+
+    // Group per-seat rows by (product_id, schedule_id, ticket_class_id, ticket_type_id)
+    // so that multiple seat rows for the same ticket class collapse into one line item.
+    const groupedItems = new Map<string, any>();
+    for (const item of (transformedTransaction as any).reservation_items ?? []) {
+      const key = `${item.product_id ?? ''}:${item.schedule_id ?? ''}:${item.ticket_class_id ?? ''}:${item.ticket_type_id ?? ''}`;
+      if (groupedItems.has(key)) {
+        const existing = groupedItems.get(key)!;
+        existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
+        existing.total_price =
+          (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
+      } else {
+        groupedItems.set(key, { ...item });
+      }
+    }
+    (transformedTransaction as any).reservation_items = Array.from(groupedItems.values());
+
+    const reservationId = existingTransaction.reservation?.id ?? null;
+    if (reservationId) {
+      const seatLineRows = await prisma.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          seat_slot_key: { not: '' },
+          OR: [
+            { seat_status: reservation_item_seat_status.SOLD },
+            { seat_status: reservation_item_seat_status.RESERVED },
+            { seat_status: reservation_item_seat_status.HOLD },
+          ],
+        },
+        select: {
+          schedule_id: true,
+          ticket_class_id: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_name: true,
+          gate_name: true,
+          gate_id: true,
+        },
+        orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
+      });
+
+      const reservationSeats = seatLineRows.map(s => ({
+        schedule_id: s.schedule_id,
+        seat_class_id: s.ticket_class_id,
+        seat_row: s.seat_row_name,
+        seat_number: s.seat_number,
+        seat_zone: s.zone_name,
+        gate_name: s.gate_name,
+        gate_id: s.gate_id,
+      }));
+
+      // Per ticket class so UI can show correct seats per EVENT line item.
+      const byScheduleAndClass = new Map<string, any[]>();
+      for (const s of reservationSeats) {
+        const key = `${Number(s.schedule_id)}:${s.seat_class_id == null ? '' : Number(s.seat_class_id)}`;
+        const arr = byScheduleAndClass.get(key) ?? [];
+        arr.push(s);
+        byScheduleAndClass.set(key, arr);
+      }
+
+      (transformedTransaction as any).reservation_seats = reservationSeats;
+      (transformedTransaction as any).reservation_items = (
+        transformedTransaction as any
+      ).reservation_items.map((it: any) => {
+        if (it?.product_type !== 'EVENT') return it;
+        const k = `${Number(it.schedule_id)}:${it.ticket_class_id == null ? '' : Number(it.ticket_class_id)}`;
+        return {
+          ...it,
+          reservation_seats: byScheduleAndClass.get(k) ?? [],
+        };
+      });
+    } else {
+      (transformedTransaction as any).reservation_seats = [];
+    }
+
+    if (reservationId) {
+      const swapLines = await prisma.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_type: product_type.EVENT,
+          seat_status: reservation_item_seat_status.SOLD,
+          seat_slot_key: { not: '' },
+        },
+        select: {
+          id: true,
+          schedule_id: true,
+          product_id: true,
+          ticket_class_id: true,
+          ticket_type_id: true,
+          unit_price: true,
+          total_price: true,
+          tax_amount: true,
+          seat_slot_key: true,
+          seat_row_name: true,
+          seat_number: true,
+          zone_name: true,
+          gate_name: true,
+          ticket_class: { select: { name: true } },
+          ticket_type: { select: { name: true } },
+        },
+        orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
+      });
+
+      (transformedTransaction as any).seat_line_items = swapLines.map((row: any) => ({
+        id: row.id,
+        schedule_id: row.schedule_id,
+        product_id: row.product_id,
+        ticket_class_id: row.ticket_class_id,
+        ticket_type_id: row.ticket_type_id,
+        ticket_class_name: row.ticket_class?.name ?? null,
+        ticket_type_name: row.ticket_type?.name ?? null,
+        unit_price: row.unit_price,
+        total_price: row.total_price,
+        tax_amount: row.tax_amount,
+        seat_slot_key: row.seat_slot_key,
+        seat_row_name: row.seat_row_name,
+        seat_number: row.seat_number,
+        zone_name: row.zone_name,
+        gate_name: row.gate_name,
+      }));
+
+      const firstSched = swapLines.length > 0 ? (swapLines[0]?.schedule_id ?? null) : null;
+      let swap_layout: {
+        schedule_id: number | null;
+        event_config_id: number | null;
+        layout_chart_id: string | null;
+      } = {
+        schedule_id: firstSched,
+        event_config_id: null,
+        layout_chart_id: null,
+      };
+      if (firstSched) {
+        const ec = await prisma.event_config.findFirst({
+          where: { schedule_id: firstSched, is_deleted: false },
+          select: {
+            id: true,
+            layout: { select: { chart_id: true } },
+          },
+        });
+        swap_layout = {
+          schedule_id: firstSched,
+          event_config_id: ec?.id ?? null,
+          layout_chart_id: ec?.layout?.chart_id ?? null,
+        };
+      }
+      (transformedTransaction as any).swap_layout = swap_layout;
+    } else {
+      (transformedTransaction as any).seat_line_items = [];
+      (transformedTransaction as any).swap_layout = {
+        schedule_id: null,
+        event_config_id: null,
+        layout_chart_id: null,
+      };
+    }
+
+    return transformedTransaction;
+  }
+
+  async getAddons(reservation_id: number): Promise<any> {
+    const currentDate = new Date();
+    const existingReservationItems = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservation_id,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          is_deleted: false,
+          is_active: true,
+          expires_at: {
+            gte: currentDate,
+          },
+        },
+      },
+      select: {
+        schedule_id: true,
+        schedule: {
+          select: {
+            product_time_slot: {
+              select: {
+                time_slot_range: {
+                  select: {
+                    id: true,
+                    start_time: true,
+                    end_time: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+
+        product_id: true,
+        ticket_class_id: true,
+        ticket_type_id: true,
+        product: {
+          select: {
+            product_addon: {
+              select: {
+                addon: {
+                  select: {
+                    id: true,
+                    name: true,
+                    image_url: true,
+                    price: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const transformedAddons = existingReservationItems.map(item => ({
+      schedule_id: item.schedule_id,
+      time_slot_label:
+        item.schedule?.product_time_slot?.time_slot_range?.start_time +
+        ' - ' +
+        item.schedule?.product_time_slot?.time_slot_range?.end_time,
+      product_id: item.product_id,
+      ticket_class_id: item.ticket_class_id,
+      ticket_type_id: item.ticket_type_id,
+      addons: item.product.product_addon.map(addon => ({
+        id: addon.addon.id,
+        name: addon.addon.name,
+        image_url: addon.addon.image_url,
+        price: addon.addon.price,
+      })),
+    }));
+
+    return transformedAddons;
+  }
+
+  // to get hold reservations or any other status
+  async getAllReservationDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
+    const user_id = user.id;
+    const currencyId = user.token_record?.currency_id;
+
+    const currencyCode = currencyId
+      ? ((
+          await prisma.currency.findFirst({
+            where: { id: currencyId, is_deleted: false },
+            select: { code: true },
+          })
+        )?.code ?? null)
+      : null;
+
+    const { search, status, selected_tab, selectedTab } = query;
+    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+
+    const { skip, take } = getPaginationOptions(query, 10);
+
+    const allowedStatuses = ['ON_HOLD', 'EXPIRED'] as const;
+
+    const whereClause: any = {
+      user_id: user_id,
+      is_deleted: false,
+      is_active: true,
+      ...(search && {
+        OR: [
+          { customer_name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+        ],
+      }),
+    };
+
+    if (status === 'ALL') {
+      whereClause.status = { in: allowedStatuses };
+    } else if (allowedStatuses.includes(status as any)) {
+      whereClause.status = status;
+    } else {
+      whereClause.status = { in: allowedStatuses };
+    }
+
+    const productTypeByTab: Record<string, product_type[]> = {
+      PRODUCT: [product_type.SINGLE],
+      COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+      EVENT: [product_type.EVENT],
+    };
+    const selectedProductTypes = productTypeByTab[tab];
+    if (selectedProductTypes?.length) {
+      whereClause.reservation_items = {
+        some: {
+          is_deleted: false,
+          is_active: true,
+          product: {
+            product_type: {
+              in: selectedProductTypes,
+            },
+          },
+        },
+      };
+    }
+
+    const [reservations, total] = await Promise.all([
+      prisma.reservation.findMany({
+        where: whereClause,
+        skip,
+        take,
+        orderBy: {
+          created_at: 'desc',
+        },
+        select: {
+          id: true,
+          user: {
+            select: {
+              first_name: true,
+              last_name: true,
+            },
+          },
+          customer_name: true,
+          email: true,
+          phone: true,
+          status: true,
+          expires_at: true,
+          grand_total: true,
+        },
+      }),
+
+      prisma.reservation.count({
+        where: whereClause,
+      }),
+    ]);
+
+    const transformedReservations = reservations.map(reservation => ({
+      id: reservation.id,
+      user_name: reservation.user
+        ? reservation.user.first_name + ' ' + reservation.user.last_name
+        : '',
+      customer_name: reservation.customer_name,
+      customer_email: reservation.email,
+      customer_phone: reservation.phone,
+      currency: currencyCode,
+      grand_total: reservation.grand_total,
+      expires_at: formatDate(reservation.expires_at, 'dd-MM-yyyy hh:mm a'),
+      status: reservation.status,
+    }));
+
+    return {
+      reservations: transformedReservations,
+      meta: {
+        total: total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  // to get all transactions
+  async getAllTransactionsDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
+    const user_id = user.id;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
+
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        user_id: user_id,
+        terminal_id: currentTerminalId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!session) throw new Error('Session not found');
+
+    const { search, status, selected_tab, selectedTab } = query;
+    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+
+    const { skip, take } = getPaginationOptions(query, 10);
+
+    const allowedStatuses = ['INITIATED', 'PAID', 'VOID'] as const;
+
+    const searchRaw =
+      typeof search === 'string'
+        ? search
+        : Array.isArray(search) && typeof search[0] === 'string'
+          ? search[0]
+          : '';
+    const searchTrimmed = searchRaw.trim();
+    const hasSearch = searchTrimmed.length > 0;
+
+    const userRelationTextOr = [
+      { username: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { email: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { mobile: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { first_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { last_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
+    ];
+
+    const searchOr: Record<string, unknown>[] = hasSearch
+      ? [
+          { customer: { name: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { customer: { email: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { customer: { phone: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { user: { OR: userRelationTextOr } },
+          { refund_approved_by_user: { OR: userRelationTextOr } },
+          {
+            payment_mode: {
+              OR: [
+                { name: { contains: searchTrimmed, mode: 'insensitive' } },
+                { code: { contains: searchTrimmed, mode: 'insensitive' } },
+              ],
+            },
+          },
+        ]
+      : [];
+
+    if (hasSearch && /^\d+$/.test(searchTrimmed)) {
+      const idNum = Number.parseInt(searchTrimmed, 10);
+      if (Number.isSafeInteger(idNum)) {
+        searchOr.push({ id: idNum });
+      }
+    }
+
+    const whereClause: any = {
+      is_deleted: false,
+      is_active: true,
+      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
+      ...(hasSearch
+        ? {}
+        : {
+            payment_date: {
+              gte: session.start_time,
+              lte: session.end_time ?? new Date(),
+            },
+          }),
+      ...(hasSearch ? {} : { user_id: user_id }),
+      ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
+    };
+
+    if (status === 'ALL') {
+      whereClause.payment_status = { in: allowedStatuses };
+    } else if (allowedStatuses.includes(status as any)) {
+      whereClause.payment_status = status;
+    } else {
+      whereClause.payment_status = { in: allowedStatuses };
+    }
+
+    const productTypeByTab: Record<string, product_type[]> = {
+      PRODUCT: [product_type.SINGLE],
+      COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+      EVENT: [product_type.EVENT],
+    };
+    const selectedProductTypes = productTypeByTab[tab];
+    if (selectedProductTypes?.length) {
+      whereClause.reservation = {
+        is: {
+          reservation_items: {
+            some: {
+              is_deleted: false,
+              is_active: true,
+              product: {
+                product_type: {
+                  in: selectedProductTypes,
+                },
+              },
+            },
+          },
+        },
+      };
+    }
+
+    const [transactions, total] = await Promise.all([
+      await prisma.transaction_master.findMany({
+        where: whereClause,
+        skip,
+        take,
+        orderBy: {
+          payment_date: 'desc',
+        },
+        select: {
+          id: true,
+          user: {
+            select: {
+              first_name: true,
+              last_name: true,
+            },
+          },
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+          payment_status: true,
+          payment_date: true,
+          grand_total: true,
+          reason: true,
+          void_datetime: true,
+          refunded_amount: true,
+          payment_mode: {
+            select: {
+              name: true,
+              code: true,
+            },
+          },
+          refund_approved_by_user: {
+            select: {
+              first_name: true,
+              last_name: true,
+              username: true,
+            },
+          },
+          currency: {
+            select: {
+              code: true,
+            },
+          },
+        },
+      }),
+      await prisma.transaction_master.count({
+        where: whereClause,
+      }),
+    ]);
+
+    const transformedTransactions = transactions.map(transaction => {
+      const approver = transaction.refund_approved_by_user;
+      const approverName = approver
+        ? `${approver.first_name ?? ''} ${approver.last_name ?? ''}`.trim() ||
+          approver.username ||
+          null
+        : null;
+      return {
+        id: transaction.id,
+        user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
+        customer_name: transaction.customer?.name,
+        customer_email: transaction.customer?.email,
+        customer_phone: transaction.customer?.phone,
+        status: transaction.payment_status,
+        payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
+        currency: transaction.currency?.code,
+        payment_mode: transaction.payment_mode?.code || transaction.payment_mode?.name,
+        grand_total: transaction.grand_total,
+        reason: transaction.reason,
+        void_datetime: transaction.void_datetime
+          ? formatDate(transaction.void_datetime, 'dd-MM-yyyy hh:mm a')
+          : null,
+        refunded_amount:
+          transaction.refunded_amount != null ? Number(transaction.refunded_amount) : null,
+        refund_approved_by_name: approverName,
+      };
+    });
+
+    return {
+      transactions: transformedTransactions,
+      meta: {
+        total: total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  // to get reservation by id (use case: to get reservation which is on hold)
+  async getReservationById(
+    reservationId: number,
+    user?: AuthenticatedRequest['user'],
+  ): Promise<any> {
+    const currentDate = new Date();
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+      select: {
+        id: true,
+        customer_name: true,
+        email: true,
+        phone: true,
+        status: true,
+        expires_at: true,
+        sub_total: true,
+        grand_total: true,
+        terminal: {
+          select: {
+            business_unit: {
+              select: {
+                is_paylater_allowed: true,
+                paymentlink_expire_in_hours: true,
+              },
+            },
+          },
+        },
+        reservationItemTaxes: {
+          select: {
+            tax_amount: true,
+            tax_type: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        reservation_items: {
+          select: {
+            private_session_display_name: true,
+            linked_product_id: true,
+            private_session_config_id: true,
+            quantity: true,
+            is_deleted: true,
+            schedule_id: true,
+            unit_price: true,
+            date: true,
+            schedule: {
+              select: {
+                date: true,
+                product_time_slot: {
+                  select: {
+                    time_slot_range: {
+                      select: {
+                        start_time: true,
+                        end_time: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            product_id: true,
+            product: {
+              select: {
+                id: true,
+                name: true,
+                product_type: true,
+                sku: true,
+                description: true,
+                short_description: true,
+                images: {
+                  select: {
+                    imageUrl: true,
+                  },
+                },
+              },
+            },
+            linked_product: {
+              select: {
+                id: true,
+                name: true,
+                product_type: true,
+                sku: true,
+              },
+            },
+            private_session_config: {
+              select: {
+                id: true,
+                pricing_type: true,
+                min_duration: true,
+                max_duration: true,
+                min_enrollment: true,
+                max_enrollment: true,
+                linked_product_id: true,
+              },
+            },
+            ticket_class_id: true,
+            ticket_class: {
+              select: {
+                name: true,
+              },
+            },
+            ticket_type_id: true,
+            ticket_type: {
+              select: {
+                name: true,
+              },
+            },
+            reservationItemAddons: {
+              select: {
+                quantity: true,
+                unit_price: true,
+                addon: {
+                  select: {
+                    id: true,
+                    name: true,
+                    image_url: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation was not found or has expired');
+    }
+
+    let isPayLaterAllowed =
+      existingReservation.terminal?.business_unit?.is_paylater_allowed ?? undefined;
+    if (
+      isPayLaterAllowed === undefined &&
+      user?.data_scope?.business_unit &&
+      Array.isArray(user.data_scope.business_unit) &&
+      user.data_scope.business_unit.length > 0
+    ) {
+      const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
+      if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
+        const scopedBusinessUnit = await prisma.business_unit.findFirst({
+          where: { id: scopedBusinessUnitId, is_deleted: false, is_active: true },
+          select: { is_paylater_allowed: true },
+        });
+        isPayLaterAllowed = scopedBusinessUnit?.is_paylater_allowed ?? undefined;
+      }
+    }
+
+    const transformedReservation = {
+      reservation_id: existingReservation.id,
+      customer_name: existingReservation.customer_name,
+      email: existingReservation.email,
+      phone: existingReservation.phone,
+      expiry_time: existingReservation.expires_at,
+      is_paylater_allowed: isPayLaterAllowed,
+      paymentlink_expire_in_hours:
+        existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
+      reservation_items: existingReservation.reservation_items.map(item => ({
+        product_id: item.product_id,
+        product_name: item.product?.name ?? null,
+        schedule_id: item.schedule_id,
+        name: item.private_session_display_name ?? item.product.name,
+        description: item.product.description,
+        short_description: item.product.short_description,
+        linked_product_id: item.linked_product_id ?? null,
+        linked_product_name: item.linked_product?.name ?? null,
+        private_session_config_id: item.private_session_config_id ?? null,
+        private_session_display_name: item.private_session_display_name ?? null,
+        private_session_config: item.private_session_config
+          ? {
+              id: item.private_session_config.id,
+              pricing_type: item.private_session_config.pricing_type,
+              min_duration: item.private_session_config.min_duration ?? null,
+              max_duration: item.private_session_config.max_duration ?? null,
+              min_enrollment: item.private_session_config.min_enrollment,
+              max_enrollment: item.private_session_config.max_enrollment,
+            }
+          : null,
+        ticket_class: {
+          id: item.ticket_class_id,
+          name: item.ticket_class.name,
+        },
+        ticket_type: {
+          id: item.ticket_type_id,
+          name: item.ticket_type.name,
+        },
+        price: Number(item.unit_price ?? 0),
+        images: item.product.images.map(image => image.imageUrl),
+        quantity: item.quantity,
+        is_deleted: item.is_deleted,
+        time_slot_label:
+          item.schedule?.product_time_slot?.time_slot_range?.start_time +
+          ' - ' +
+          item.schedule?.product_time_slot?.time_slot_range?.end_time,
+        schedule_date: item.schedule?.date || item.date,
+        selected_addons: item.reservationItemAddons.map(addon => ({
+          id: addon.addon.id,
+          name: addon.addon.name,
+          image_url: addon.addon.image_url,
+          price: Number(addon.unit_price ?? 0),
+          quantity: Number(addon.quantity ?? 0),
+        })),
+      })),
+      summary: {
+        sub_total: Number(existingReservation.sub_total),
+        taxes: existingReservation.reservationItemTaxes.map(tax => ({
+          tax_name: tax.tax_type?.name ?? '',
+          tax_amount: Number(tax.tax_amount ?? 0),
+        })),
+        discount: [],
+        grand_total: Number(existingReservation.grand_total),
+      },
+    };
+
+    return transformedReservation;
+  }
+
+  async getReservationDetailsForExternal(reservationId: number): Promise<any> {
+    return this.getReservationById(reservationId);
+  }
+
+  async voidTransactionBak(transactionId: number): Promise<any> {
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction was not found');
+    }
+
+    await prisma.transaction_master.update({
+      where: { id: transactionId },
+      data: {
+        payment_status: payment_status.VOID,
+      },
+    });
+
+    return {
+      message: 'Transaction voided successfully',
+    };
+  }
+
+  async voidTransaction(
+    transactionId: number,
+    user: AuthenticatedRequest['user'],
+    body: {
+      username: string;
+      password: string;
+      reason?: string | null;
+    },
+  ): Promise<any> {
+    const posUserToken = user.token_record;
+    const supervisor = body;
+    const reasonTrimmed = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reasonTrimmed) {
+      throw new Error('Void reason is required');
+    }
+    if (reasonTrimmed.length > 5000) {
+      throw new Error('Void reason is too long');
+    }
+
+    const supervisorUser = await prisma.users.findFirst({
+      where: {
+        username: supervisor.username,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    if (!supervisorUser) {
+      throw new Error('Supervisor was not found');
+    }
+    const isPasswordValid = await bcrypt.compare(supervisor.password, supervisorUser.password_hash);
+    if (!isPasswordValid) {
+      throw new Error('The supervisor password is invalid');
+    }
+
+    const supervisorDataScope: UserDataScope | null = await checkUserDataScope(supervisorUser.id);
+    if (!supervisorDataScope) {
+      throw new Error('Supervisor is not assigned to an organization');
+    }
+
+    const isAllowed =
+      (posUserToken.business_unit_id &&
+        supervisorDataScope.business_unit.includes(posUserToken.business_unit_id)) ||
+      (posUserToken.location_id &&
+        supervisorDataScope.location.includes(posUserToken.location_id)) ||
+      (posUserToken.sub_location_id &&
+        supervisorDataScope.sub_location.includes(posUserToken.sub_location_id));
+
+    if (!isAllowed) {
+      throw new Error('Supervisor is not allowed to void this transaction');
+    }
+
+    const existingTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!existingTransaction) {
+      throw new Error('Transaction was not found');
+    }
+
+    await prisma.transaction_master.update({
+      where: { id: transactionId },
+      data: {
+        payment_status: payment_status.VOID,
+        reason: reasonTrimmed,
+        void_datetime: new Date(),
+        refunded_amount: existingTransaction.grand_total,
+        refund_approved_by_user_id: supervisorUser.id,
+      },
+    });
+
+    return {
+      message: 'Transaction voided successfully',
+    };
+  }
+
+  async getVoidReason(): Promise<any> {
+    const reasons = [
+      'Customer cancelled the order',
+      'Customer requested a refund',
+      'Event was cancelled',
+      'Event was rescheduled',
+      'Duplicate booking',
+      'Incorrect tickets booked',
+      'Customer unable to attend',
+      'Technical issue during booking',
+    ];
+
+    return reasons;
+  }
+}
