@@ -9,6 +9,7 @@ export type BankReportQuery = {
   created_at_min?: string;
   created_at_max?: string;
   is_all?: string;
+  view_type?: 'single' | 'consolidated';
 };
 
 export type BankReportRow = {
@@ -37,4 +38,10 @@ export type BankReportRow = {
   cashier_name: string;
   payment_notes: string;
   transaction_status: string;
+};
+
+export type ConsolidatedBankReportRow = {
+  bank_name: string;
+  total_amount_collectable: number;
+  voucher_count: number;
 };

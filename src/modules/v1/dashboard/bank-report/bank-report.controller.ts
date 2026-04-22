@@ -57,6 +57,7 @@ export class BankReportController {
 
       await bankReportService.generateBankReportExcel(res, rows.data, {
         title: 'Bank Report',
+        viewType: query['view_type'] ? String(query['view_type']) : 'single',
         bankId: query['bank_id'] ? Number(query['bank_id']) : undefined,
         businessUnitId: query['business_unit_id'] ? Number(query['business_unit_id']) : undefined,
         userId: query['user_id'] ? Number(query['user_id']) : undefined,
