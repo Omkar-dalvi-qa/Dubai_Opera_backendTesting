@@ -492,6 +492,8 @@ export class VoucherPromotionService {
           (voucher.voucher_type === 'BXGY' &&
             this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT'));
 
+      let itemsForDiscount: any[] = reservation.reservation_items as any[];
+
       let priceCardVoucherRollback: PriceCardVoucherRollback | undefined;
       if (needsRepricing) {
         priceCardVoucherRollback = await this.capturePriceCardRollbackSnapshot(tx, reservation_id);
@@ -503,14 +505,47 @@ export class VoucherPromotionService {
         );
         subTotal = totals.sub_total;
         taxAmount = totals.tax_amount;
+
+        itemsForDiscount = await tx.reservation_item.findMany({
+          where: { reservation_id, is_deleted: false, is_active: true },
+          select: {
+            id: true,
+            schedule_id: true,
+            product_id: true,
+            ticket_class_id: true,
+            ticket_type_id: true,
+            quantity: true,
+            unit_price: true,
+            total_price: true,
+            addon_amount: true,
+            is_tax_exclusive: true,
+            course_session_count: true,
+            private_session_slots: true,
+            private_session_config_id: true,
+            schedule: {
+              select: {
+                date: true,
+                days_of_week: true,
+                sale_channel_id: true,
+                price_card_id: true,
+              },
+            },
+            product: { select: { id: true, business_unit_id: true } },
+            ticket_class: { select: { id: true } },
+            ticket_type: { select: { id: true } },
+          },
+        });
       }
 
-      // --- Compute discount amount ---
-      const discountAmount = this.computeDiscountAmount(
+      const eligibleForOffer = this.getEligibleReservationItemsForVoucher(
         voucher,
-        reservation.reservation_items,
-        subTotal,
+        itemsForDiscount,
+        organization,
       );
+      const eligibleBasisAmount = this.sumEligibleLineTotals(eligibleForOffer);
+
+      // --- Compute discount amount (eligible lines only; full cart sub_total unchanged in reservation_info) ---
+      const discountAmount = this.computeDiscountAmount(voucher, itemsForDiscount, organization);
       const discountBasis = this.resolveDiscountBasis(voucher);
 
       const newGrandTotal = subTotal + taxAmount - discountAmount;
@@ -570,8 +605,8 @@ export class VoucherPromotionService {
           discount_amount: discountAmount,
           value_type: voucher.value_type || (voucher.is_price_card_based ? 'PRICE_CARD' : ''),
           discount_basis: discountBasis,
-          original_amount: subTotal,
-          discounted_amount: subTotal - discountAmount,
+          original_amount: eligibleBasisAmount,
+          discounted_amount: Math.max(0, eligibleBasisAmount - discountAmount),
           percentage: voucher.value_type === 'PERCENTAGE' ? Number(voucher.value) : undefined,
           fixed_amount: voucher.value_type === 'FIXED_AMOUNT' ? Number(voucher.value) : undefined,
           max_discount_cap: voucher.max_discount_amount
@@ -1235,15 +1270,73 @@ export class VoucherPromotionService {
   // Discount calculation
   // -------------------------------------------------------------------------
 
-  private computeDiscountAmount(voucher: any, reservationItems: any[], subTotal: number): number {
+  /** Lines that match organization-scoped voucher applicability (same rules as validation). */
+  private getEligibleReservationItemsForVoucher(
+    voucher: any,
+    reservationItems: any[] | undefined,
+    organizationId: number,
+  ): any[] {
+    const apps = voucher.voucherApplicabilities ?? [];
+    const orgApps = apps.filter((a: any) => a.organization_id === organizationId);
+    const skipPc = Boolean(voucher.is_price_card_based);
+    const items = reservationItems ?? [];
+
+    if (apps.length === 0) {
+      return [...items];
+    }
+
+    if (orgApps.length === 0) {
+      return [];
+    }
+
+    return items.filter(item =>
+      orgApps.some((app: any) =>
+        this.reservationItemMatchesApplicability(item, app, {
+          skipSchedulePriceCardMatch: skipPc,
+        }),
+      ),
+    );
+  }
+
+  /** Line monetary total for discount basis (prefer persisted line total). */
+  private lineTotalForDiscount(item: any): number {
+    const qty = Number(item.quantity) || 0;
+    const fromTotal =
+      item.total_price != null && item.total_price !== '' ? Number(item.total_price) : NaN;
+    if (Number.isFinite(fromTotal)) return fromTotal;
+    const unit = Number(item.unit_price ?? 0);
+    const addons = Number(item.addon_amount ?? 0);
+    return unit * qty + addons;
+  }
+
+  private sumEligibleLineTotals(eligibleItems: any[]): number {
+    return eligibleItems.reduce((s, i) => s + this.lineTotalForDiscount(i), 0);
+  }
+
+  /**
+   * Discount is computed only on lines matching voucher applicability, not the full cart.
+   * Price-card-based vouchers return 0 here (discount is in repriced line amounts).
+   */
+  private computeDiscountAmount(
+    voucher: any,
+    reservationItems: any[],
+    organizationId: number,
+  ): number {
     if (voucher.is_price_card_based) return 0;
 
+    const eligibleItems = this.getEligibleReservationItemsForVoucher(
+      voucher,
+      reservationItems,
+      organizationId,
+    );
+    const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
+
     const applyPercentageOrFixed = (vt: string, value: number): number => {
-      if (vt === 'FIXED_AMOUNT') return Math.min(value, subTotal);
+      if (vt === 'FIXED_AMOUNT') return Math.min(value, eligibleSubtotal);
       if (vt === 'PERCENTAGE') {
-        const raw = (subTotal * value) / 100;
+        const raw = (eligibleSubtotal * value) / 100;
         const cap = voucher.max_discount_amount ? Number(voucher.max_discount_amount) : Infinity;
-        return Math.min(raw, cap, subTotal);
+        return Math.min(raw, cap, eligibleSubtotal);
       }
       return 0;
     };
@@ -1260,16 +1353,15 @@ export class VoucherPromotionService {
         }
         return applyPercentageOrFixed(voucher.value_type, Number(voucher.value));
       }
-      // QUANTITY mode: discount = cheapest line total (capped at subTotal)
+      // QUANTITY mode: discount = cheapest eligible line total (capped at eligible subtotal)
       let minLine = Infinity;
-      for (const item of reservationItems ?? []) {
-        const qty = Number(item.quantity) || 0;
-        const fromTotal =
-          item.total_price != null && item.total_price !== '' ? Number(item.total_price) : NaN;
-        const line = Number.isFinite(fromTotal) ? fromTotal : Number(item.unit_price) * qty;
+      for (const item of eligibleItems) {
+        const line = this.lineTotalForDiscount(item);
         if (Number.isFinite(line) && line < minLine) minLine = line;
       }
-      return Number.isFinite(minLine) && minLine !== Infinity ? Math.min(minLine, subTotal) : 0;
+      return Number.isFinite(minLine) && minLine !== Infinity
+        ? Math.min(minLine, eligibleSubtotal)
+        : 0;
     }
 
     // AMOUNT voucher (non-price-card)
@@ -1315,6 +1407,8 @@ export class VoucherPromotionService {
 
     const snapById = new Map(reservationItemsSnapshot.map((r: any) => [r.id, r]));
 
+    let repricedLineCount = 0;
+
     for (const item of items) {
       const snap = snapById.get(item.id);
       const itemForMatch = snap ? { ...item, schedule: snap.schedule ?? item.schedule } : item;
@@ -1352,10 +1446,10 @@ export class VoucherPromotionService {
 
       const app = matches[0] ?? null;
       if (!app) {
-        throw new Error(
-          'This price-card voucher has no applicability rule (with price card) that matches one or more reservation lines',
-        );
+        continue;
       }
+
+      repricedLineCount += 1;
 
       const priceCardId = Number(app.price_card_id);
       const priceResult = await this.getPriceFromPriceCard(
@@ -1372,6 +1466,12 @@ export class VoucherPromotionService {
         );
       }
       await this.persistItemPricing(tx, reservationId, item, unitFromCard, priceResult);
+    }
+
+    if (repricedLineCount === 0) {
+      throw new Error(
+        'No reservation lines match this price-card voucher applicability; nothing was repriced',
+      );
     }
 
     return this.aggregateReservationTotals(tx, reservationId);
