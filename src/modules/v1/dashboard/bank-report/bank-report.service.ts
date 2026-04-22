@@ -8,6 +8,10 @@ import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions'
 export class BankReportService {
   async getBankReport(query: BankReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
+    const searchQuery = typeof query.search === 'string' ? query.search.trim() : '';
+    const numericTransactionId = searchQuery !== '' && !Number.isNaN(Number(searchQuery))
+      ? Number(searchQuery)
+      : null;
 
     if (!organization) {
       throw new Error('No organization is assigned to the user');
@@ -16,12 +20,7 @@ export class BankReportService {
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query,
-      searchFields: [
-        { field: 'bank_name' },
-        { field: 'transaction_id' },
-        { field: 'customer_name' },
-        { field: 'customer_email' },
-      ],
+      searchFields: [],
       filterFields: [
         { key: 'business_unit_id', field: 'product_business_unit_id', type: 'number' },
         { key: 'user_id', field: 'user_id', type: 'number' },
@@ -45,6 +44,17 @@ export class BankReportService {
     if (isOrganizationUser(user.data_scope)) {
       additionalConditions.push({
         organization_id: organization,
+      });
+    }
+
+    if (searchQuery) {
+      additionalConditions.push({
+        OR: [
+          { det_status: { contains: searchQuery, mode: 'insensitive' } },
+          { customer_name: { contains: searchQuery, mode: 'insensitive' } },
+          { customer_email: { contains: searchQuery, mode: 'insensitive' } },
+          ...(numericTransactionId !== null ? [{ transaction_id: numericTransactionId }] : []),
+        ],
       });
     }
 
