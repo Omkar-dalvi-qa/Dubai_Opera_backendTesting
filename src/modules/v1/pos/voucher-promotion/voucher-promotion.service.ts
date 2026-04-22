@@ -233,16 +233,46 @@ export class VoucherPromotionService {
   }
 
   /**
-   * BXGY offers are listed / applicable only when total ticket quantity in the cart
-   * is strictly greater than `get_quantity` (schema `voucher.get_quantity`).
+   * BXGY minimum cart quantity:
+   * - `AMOUNT`: at least `buy_quantity` tickets (defaults to 1 if unset).
+   * - `QUANTITY`: at least `buy_quantity + get_quantity` (if that sum is 0, require at least `get_quantity + 1` like legacy “more than get” bundles).
    */
-  private bxgyCartExceedsGetQuantity(
-    voucher: { voucher_type: string; get_quantity?: number | null },
+  private assertBxgyMinimumTicketQuantity(
+    voucher: {
+      voucher_type: string;
+      bxgy_type?: string | null;
+      buy_quantity?: number | null;
+      get_quantity?: number | null;
+    },
     totalQty: number,
-  ): boolean {
-    if (voucher.voucher_type !== 'BXGY') return true;
-    const getQ = voucher.get_quantity ?? 0;
-    return totalQty > getQ;
+  ): void {
+    if (voucher.voucher_type !== 'BXGY') {
+      return;
+    }
+
+    const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
+    const buyQ = Number(voucher.buy_quantity) || 0;
+    const getQ = Number(voucher.get_quantity) || 0;
+
+    if (bxgyType === 'AMOUNT') {
+      const minRequired = buyQ > 0 ? buyQ : 1;
+      if (totalQty < minRequired) {
+        throw new Error(
+          `This offer requires at least ${minRequired} ticket(s) in the cart (current: ${totalQty})`,
+        );
+      }
+      return;
+    }
+
+    let minRequired = buyQ + getQ;
+    if (minRequired <= 0) {
+      minRequired = getQ + 1;
+    }
+    if (totalQty < minRequired) {
+      throw new Error(
+        `This offer requires at least ${minRequired} ticket(s) in the cart (current: ${totalQty})`,
+      );
+    }
   }
 
   /** QUANTITY-mode BXGY: discount equals the cheapest line's amount (capped at subtotal). */
@@ -1333,15 +1363,10 @@ export class VoucherPromotionService {
       }
     }
 
-    // 7. BXGY: minimum cart size vs get_quantity (strictly more tickets than get_quantity)
+    // 7. BXGY: minimum cart quantity (depends on bxgy_type, buy_quantity, get_quantity)
     if (voucher.voucher_type === 'BXGY') {
       const totalQty = this.sumReservationQuantities(reservationItems);
-      if (!this.bxgyCartExceedsGetQuantity(voucher, totalQty)) {
-        const getQ = voucher.get_quantity ?? 0;
-        throw new Error(
-          `This offer requires more than ${getQ} ticket(s) in the cart (current: ${totalQty})`,
-        );
-      }
+      this.assertBxgyMinimumTicketQuantity(voucher, totalQty);
     }
 
     // 8. AMOUNT / BXGY amount vouchers need value on the voucher row unless price card drives pricing
@@ -2313,12 +2338,7 @@ export class VoucherPromotionService {
       } else if (voucher.voucher_type === 'BXGY') {
         discountBasis = 'BXGY';
         const totalQty = this.sumReservationQuantities(reservation.reservation_items);
-        const getQ = voucher.get_quantity ?? 0;
-        if (!(totalQty > getQ)) {
-          throw new Error(
-            `This buy-X-get-Y offer requires more than ${getQ} ticket(s) in the cart (current: ${totalQty})`,
-          );
-        }
+        this.assertBxgyMinimumTicketQuantity(voucher, totalQty);
 
         if (this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT') {
           if (voucher.is_price_card_based) {
