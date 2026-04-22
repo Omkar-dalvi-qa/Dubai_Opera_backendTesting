@@ -170,6 +170,118 @@ function syntheticSeatFromDbReservationLine(
   };
 }
 
+/** EVENT lines that represent a seat hold / GA zone row suitable for POS `selected_seats` rehydration. */
+function reservationLineLooksLikeSeatHold(item: {
+  product_type?: product_type | null;
+  product?: { product_type?: product_type | null } | null;
+  seat_slot_key?: string | null;
+  seat_row_name?: string | null;
+  seat_number?: string | null;
+  layout_seat_id?: string | null;
+  zone_id?: string | null;
+}): boolean {
+  const pt = item.product_type ?? item.product?.product_type;
+  if (pt !== product_type.EVENT) return false;
+  if (strSeat(item.layout_seat_id) !== '') return true;
+  if (strSeat(item.seat_slot_key) !== '') return true;
+  if (strSeat(item.seat_row_name) !== '' && strSeat(item.seat_number) !== '') return true;
+  if (strSeat(item.zone_id) !== '') return true;
+  return false;
+}
+
+/** Build client-shaped seat payloads + `pos_hold_*` tags so POS can sync holds with cart lines (see dashboard order-context). */
+function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
+  const out: any[] = [];
+  for (const item of items) {
+    if (item?.is_deleted) continue;
+    if (!reservationLineLooksLikeSeatHold(item)) continue;
+    const chartFallback = strSeat(item.seat_chart_id) || '';
+    const synthetic = syntheticSeatFromDbReservationLine(
+      {
+        seat_slot_key: strSeat(item.seat_slot_key),
+        seat_chart_id: item.seat_chart_id,
+        zone_type: item.zone_type ?? null,
+        zone_id: item.zone_id ?? null,
+        zone_name: item.zone_name ?? null,
+        gate_id: item.gate_id ?? null,
+        gate_name: item.gate_name ?? null,
+        seat_row_name: item.seat_row_name ?? '',
+        seat_number: item.seat_number ?? '',
+        layout_seat_id: item.layout_seat_id ?? null,
+      },
+      chartFallback,
+    );
+    out.push({
+      ...synthetic,
+      category: item.ticket_class_id,
+      pos_hold_product_id: String(item.product_id),
+      pos_hold_schedule_id: item.schedule_id,
+      pos_hold_ticket_class_id: Number(item.ticket_class_id),
+      pos_hold_ticket_type_id: String(item.ticket_type_id),
+    });
+  }
+  return out;
+}
+
+function normalizeSeatLabelForDisplay(label: string): string {
+  const v = String(label ?? '').trim();
+  if (!v) return '';
+  return v.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
+}
+
+/** Single-line seat label for API (zone + seat), aligned with POS cart seat summaries. */
+function formatDbReservationSeatHumanLabel(item: {
+  zone_name?: string | null;
+  zone_id?: string | null;
+  seat_row_name?: string | null;
+  seat_number?: string | null;
+}): string | null {
+  const zone = strSeat(item.zone_name);
+  const zid = strSeat(item.zone_id);
+  const row = strSeat(item.seat_row_name);
+  const num = strSeat(item.seat_number);
+  if (!row && !num && !zone && !zid) return null;
+
+  let seatPart = '';
+  if (row && num) {
+    seatPart = normalizeSeatLabelForDisplay(`${row}-${num}`);
+  } else {
+    seatPart = normalizeSeatLabelForDisplay(`${row}${num}`);
+  }
+
+  if (!seatPart && zone) return zone;
+  if (!seatPart && zid) return zid;
+  if (!seatPart) return null;
+  if (zone) return `${seatPart}`;
+  if (zid) return `${seatPart}`;
+  return seatPart;
+}
+
+/**
+ * One shared `time_slot_label` for every EVENT line: all seated holds in the reservation,
+ * comma-separated (deduped, sorted). Returns null if no seat labels could be built.
+ */
+function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | null {
+  const labels: string[] = [];
+  for (const item of items) {
+    if (item?.is_deleted) continue;
+    const pt = item.product_type ?? item.product?.product_type;
+    if (pt !== product_type.EVENT) continue;
+    if (!reservationLineLooksLikeSeatHold(item)) continue;
+
+    const one = formatDbReservationSeatHumanLabel(item);
+    if (!one) continue;
+    const q = Math.max(1, Number(item.quantity) || 1);
+    for (let i = 0; i < q; i++) {
+      labels.push(one);
+    }
+  }
+  if (labels.length === 0) return null;
+
+  const uniqueSorted = [...new Set(labels)].sort((a, b) => a.localeCompare(b));
+  return `Seats: ${uniqueSorted.join(', ')}`;
+}
+
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
@@ -7209,6 +7321,7 @@ export class BookingService {
         status: true,
         expires_at: true,
         sub_total: true,
+        tax_amount: true,
         grand_total: true,
         terminal: {
           select: {
@@ -7232,6 +7345,7 @@ export class BookingService {
         },
         reservation_items: {
           select: {
+            id: true,
             private_session_display_name: true,
             linked_product_id: true,
             private_session_config_id: true,
@@ -7240,6 +7354,17 @@ export class BookingService {
             schedule_id: true,
             unit_price: true,
             date: true,
+            product_type: true,
+            seat_slot_key: true,
+            seat_chart_id: true,
+            zone_type: true,
+            zone_id: true,
+            zone_name: true,
+            gate_id: true,
+            gate_name: true,
+            seat_row_name: true,
+            seat_number: true,
+            layout_seat_id: true,
             schedule: {
               select: {
                 date: true,
@@ -7342,6 +7467,10 @@ export class BookingService {
       }
     }
 
+    const globalEventSeatTimeSlotLabel = buildGlobalEventReservationSeatTimeSlotLabel(
+      existingReservation.reservation_items as any[],
+    );
+
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
@@ -7351,52 +7480,67 @@ export class BookingService {
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
-      reservation_items: existingReservation.reservation_items.map(item => ({
-        product_id: item.product_id,
-        product_name: item.product?.name ?? null,
-        schedule_id: item.schedule_id,
-        name: item.private_session_display_name ?? item.product.name,
-        description: item.product.description,
-        short_description: item.product.short_description,
-        linked_product_id: item.linked_product_id ?? null,
-        linked_product_name: item.linked_product?.name ?? null,
-        private_session_config_id: item.private_session_config_id ?? null,
-        private_session_display_name: item.private_session_display_name ?? null,
-        private_session_config: item.private_session_config
-          ? {
-              id: item.private_session_config.id,
-              pricing_type: item.private_session_config.pricing_type,
-              min_duration: item.private_session_config.min_duration ?? null,
-              max_duration: item.private_session_config.max_duration ?? null,
-              min_enrollment: item.private_session_config.min_enrollment,
-              max_enrollment: item.private_session_config.max_enrollment,
-            }
-          : null,
-        ticket_class: {
-          id: item.ticket_class_id,
-          name: item.ticket_class.name,
-        },
-        ticket_type: {
-          id: item.ticket_type_id,
-          name: item.ticket_type.name,
-        },
-        price: Number(item.unit_price ?? 0),
-        images: item.product.images.map(image => image.imageUrl),
-        quantity: item.quantity,
-        is_deleted: (item as any).is_deleted ?? false,
-        time_slot_label:
-          item.schedule?.product_time_slot?.time_slot_range?.start_time +
-          ' - ' +
-          item.schedule?.product_time_slot?.time_slot_range?.end_time,
-        schedule_date: item.schedule?.date || item.date,
-        selected_addons: item.reservationItemAddons.map(addon => ({
-          id: addon.addon.id,
-          name: addon.addon.name,
-          image_url: addon.addon.image_url,
-          price: Number(addon.unit_price ?? 0),
-          quantity: Number(addon.quantity ?? 0),
-        })),
-      })),
+      reservation_items: existingReservation.reservation_items.map(item => {
+        const pt = item.product_type ?? item.product?.product_type;
+        const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
+        const fallbackTimeSlotLabel =
+          scheduleRange?.start_time != null && scheduleRange?.end_time != null
+            ? `${String(scheduleRange.start_time)} - ${String(scheduleRange.end_time)}`
+            : '';
+
+        const time_slot_label =
+          pt === product_type.EVENT && globalEventSeatTimeSlotLabel
+            ? globalEventSeatTimeSlotLabel
+            : fallbackTimeSlotLabel;
+
+        return {
+          product_id: item.product_id,
+          product_type: pt ?? null,
+          product_name: item.product?.name ?? null,
+          schedule_id: item.schedule_id,
+          name: item.private_session_display_name ?? item.product.name,
+          description: item.product.description,
+          short_description: item.product.short_description,
+          linked_product_id: item.linked_product_id ?? null,
+          linked_product_name: item.linked_product?.name ?? null,
+          private_session_config_id: item.private_session_config_id ?? null,
+          private_session_display_name: item.private_session_display_name ?? null,
+          private_session_config: item.private_session_config
+            ? {
+                id: item.private_session_config.id,
+                pricing_type: item.private_session_config.pricing_type,
+                min_duration: item.private_session_config.min_duration ?? null,
+                max_duration: item.private_session_config.max_duration ?? null,
+                min_enrollment: item.private_session_config.min_enrollment,
+                max_enrollment: item.private_session_config.max_enrollment,
+              }
+            : null,
+          ticket_class: {
+            id: item.ticket_class_id,
+            name: item.ticket_class.name,
+          },
+          ticket_type: {
+            id: item.ticket_type_id,
+            name: item.ticket_type.name,
+          },
+          price: Number(item.unit_price ?? 0),
+          images: item.product.images.map(image => image.imageUrl),
+          quantity: item.quantity,
+          is_deleted: (item as any).is_deleted ?? false,
+          time_slot_label,
+          schedule_date:
+            (item.schedule?.date ?? item.date) != null
+              ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
+              : undefined,
+          selected_addons: item.reservationItemAddons.map(addon => ({
+            id: addon.addon.id,
+            name: addon.addon.name,
+            image_url: addon.addon.image_url,
+            price: Number(addon.unit_price ?? 0),
+            quantity: Number(addon.quantity ?? 0),
+          })),
+        };
+      }),
       summary: {
         sub_total: Number(existingReservation.sub_total),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
@@ -7406,6 +7550,10 @@ export class BookingService {
         discount: [],
         grand_total: Number(existingReservation.grand_total),
       },
+      selected_seats: buildSelectedSeatsPayloadFromReservationItems(
+        existingReservation.reservation_items as any[],
+      ),
+      tax_amount: Number((existingReservation as any).tax_amount ?? 0),
     };
 
     return transformedReservation;
