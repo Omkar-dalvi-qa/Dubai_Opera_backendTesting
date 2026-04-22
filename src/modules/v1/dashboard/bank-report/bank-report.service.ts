@@ -317,13 +317,13 @@ export class BankReportService {
       useSharedStrings: true,
     });
 
-    const sheet = workbook.addWorksheet('Transaction Report');
+    const sheet = workbook.addWorksheet('Bank Report');
 
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
     sheet.mergeCells(`A${currentRow}:O${currentRow}`);
-    sheet.getCell(`A${currentRow}`).value = options?.title ?? 'Transaction Report';
+    sheet.getCell(`A${currentRow}`).value = options?.title ?? 'Bank Report';
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
     currentRow += 2;
 
