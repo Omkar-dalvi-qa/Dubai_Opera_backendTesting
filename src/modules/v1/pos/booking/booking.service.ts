@@ -282,6 +282,108 @@ function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | nu
   return `Seats: ${uniqueSorted.join(', ')}`;
 }
 
+function eventReservationItemsMergeKey(item: {
+  product_id?: unknown;
+  ticket_class_id?: unknown;
+  ticket_type_id?: unknown;
+  schedule_id?: unknown;
+}): string {
+  return [
+    String(item.product_id ?? ''),
+    String(item.ticket_class_id ?? ''),
+    String(item.ticket_type_id ?? ''),
+    item.schedule_id == null ? '' : String(item.schedule_id),
+  ].join('|');
+}
+
+function mergeReservationItemAddonsRows(group: any[]): any[] {
+  const byAddonId = new Map<number, any>();
+  for (const row of group) {
+    const addons = row?.reservationItemAddons ?? [];
+    for (const ra of addons) {
+      const id = Number(ra?.addon?.id);
+      if (!Number.isFinite(id)) continue;
+      const q = Number(ra.quantity ?? 0);
+      const prev = byAddonId.get(id);
+      if (!prev) {
+        byAddonId.set(id, {
+          quantity: q,
+          unit_price: ra.unit_price,
+          addon: ra.addon,
+        });
+      } else {
+        prev.quantity = Number(prev.quantity ?? 0) + q;
+      }
+    }
+  }
+  return [...byAddonId.values()].map(v => ({
+    quantity: v.quantity,
+    unit_price: v.unit_price,
+    addon: v.addon,
+  }));
+}
+
+/**
+ * Collapse multiple EVENT `reservation_item` rows that share product / class / type / schedule
+ * into one row with summed quantity (API response shape before client transform).
+ */
+function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
+  const mergedByKey = new Map<string, any>();
+  for (const item of items) {
+    const pt = item.product_type ?? item.product?.product_type;
+    if (pt !== product_type.EVENT) continue;
+    const key = eventReservationItemsMergeKey(item);
+    const prev = mergedByKey.get(key);
+    if (!prev) {
+      mergedByKey.set(key, [item]);
+    } else {
+      prev.push(item);
+    }
+  }
+
+  const mergedRows = new Map<string, any>();
+  for (const [key, group] of mergedByKey) {
+    if (group.length === 1) {
+      mergedRows.set(key, group[0]);
+      continue;
+    }
+    const first = group[0];
+    const totalQty = group.reduce(
+      (s: number, i: any) => s + Number(i.quantity ?? 0),
+      0,
+    );
+    const qtyDen = totalQty > 0 ? totalQty : 1;
+    const weightedUnitPrice = roundMoney(
+      group.reduce(
+        (s: number, i: any) => s + Number(i.unit_price ?? 0) * Number(i.quantity ?? 0),
+        0,
+      ) / qtyDen,
+    );
+    mergedRows.set(key, {
+      ...first,
+      quantity: totalQty || first.quantity,
+      unit_price: weightedUnitPrice,
+      is_deleted: group.every((i: any) => i.is_deleted),
+      reservationItemAddons: mergeReservationItemAddonsRows(group),
+    });
+  }
+
+  const emitted = new Set<string>();
+  const out: any[] = [];
+  for (const item of items) {
+    const pt = item.product_type ?? item.product?.product_type;
+    if (pt !== product_type.EVENT) {
+      out.push(item);
+      continue;
+    }
+    const key = eventReservationItemsMergeKey(item);
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+    out.push(mergedRows.get(key) ?? item);
+  }
+  return out;
+}
+
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
@@ -7467,9 +7569,12 @@ export class BookingService {
       }
     }
 
-    const globalEventSeatTimeSlotLabel = buildGlobalEventReservationSeatTimeSlotLabel(
-      existingReservation.reservation_items as any[],
-    );
+    const rawReservationItems = existingReservation.reservation_items as any[];
+    const mergedReservationItems =
+      mergeEventReservationItemsForApiResponse(rawReservationItems);
+
+    const globalEventSeatTimeSlotLabel =
+      buildGlobalEventReservationSeatTimeSlotLabel(rawReservationItems);
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -7480,7 +7585,7 @@ export class BookingService {
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
-      reservation_items: existingReservation.reservation_items.map(item => {
+      reservation_items: mergedReservationItems.map(item => {
         const pt = item.product_type ?? item.product?.product_type;
         const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
         const fallbackTimeSlotLabel =
@@ -7524,7 +7629,7 @@ export class BookingService {
             name: item.ticket_type.name,
           },
           price: Number(item.unit_price ?? 0),
-          images: item.product.images.map(image => image.imageUrl),
+          images: item.product.images.map((image: any) => image.imageUrl),
           quantity: item.quantity,
           is_deleted: (item as any).is_deleted ?? false,
           time_slot_label,
@@ -7532,7 +7637,7 @@ export class BookingService {
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
               : undefined,
-          selected_addons: item.reservationItemAddons.map(addon => ({
+          selected_addons: item.reservationItemAddons.map((addon: any) => ({
             id: addon.addon.id,
             name: addon.addon.name,
             image_url: addon.addon.image_url,
@@ -7550,9 +7655,8 @@ export class BookingService {
         discount: [],
         grand_total: Number(existingReservation.grand_total),
       },
-      selected_seats: buildSelectedSeatsPayloadFromReservationItems(
-        existingReservation.reservation_items as any[],
-      ),
+      selected_seats:
+        buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
     };
 
