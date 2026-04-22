@@ -4096,6 +4096,12 @@ export class ProductService {
         });
       };
 
+     
+      let discountPriceCardClasses: Array<{
+        tag: string;
+        price_card_id: number;
+      }> = [];
+
       if (priceTypes.length > 0 ) {
         let allPriceCardClasses: Array<{
           ticket_class_id: number;
@@ -4104,7 +4110,9 @@ export class ProductService {
           type_code: string;
           price: Prisma.Decimal;
           tag: string;
+          price_card_id: number;
         }> = [];
+       
         const retagPriceClassRows = (ticketClassId: number): void => {
           const sameClassIndexes: number[] = [];
           for (let i = 0; i < allPriceCardClasses.length; i++) {
@@ -4140,7 +4148,7 @@ export class ProductService {
               .mul(100);
             const roundedDiscountPct = Number(
               discountPct
-                .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+                .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
                 .toString(),
             );
             row.tag =
@@ -4209,7 +4217,8 @@ export class ProductService {
               type: displayTypeName,
               type_code: typeCode,
               price: priceMajor,
-              tag:"Regular"
+              tag:"Regular",
+              price_card_id: 0,
             });
             retagPriceClassRows(ticketClassId);
           }
@@ -4286,8 +4295,9 @@ export class ProductService {
             });
 
             if (priceCard) {
+              // console.log("priceCard1",priceCard)
               await detTx.price_card.update({
-                where: { id: priceCard.id },
+                where: { id: priceCard.id ,is_deleted: false},
                 data: {
                   name: cardName,
                   is_active: true,
@@ -4306,44 +4316,18 @@ export class ProductService {
                   is_deleted: false,
                 },
               });
+              console.log("pricecard2",priceCard)
 
-              if (tag !== 'Regular') {
-                const tagCodePart = tag
-                  .toUpperCase()
-                  .replace(/[^A-Z0-9]+/g, '_')
-                  .replace(/^_+|_+$/g, '')
-                  .slice(0, 30);
-                const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
-                const existingVoucher = await detTx.voucher.findFirst({
-                  where: { code: voucherCode,is_deleted:false },
-                  select: { id: true },
-                });
-                if (!existingVoucher) {
-                  const now = new Date();
-                  const nowDate = now.toISOString().slice(0, 10);
-                  const nowPlus90 = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-                  const nowPlus90Date = nowPlus90.toISOString().slice(0, 10);
-                  const voucherPayload: CreateVoucherPromotionPayloadForDet = {
-                    name: `${performanceCode} - ${tag}`,
-                    description: `DET auto voucher for ${tag}`,
-                    business_unit_id: product.business_unit_id,
-                    is_price_card_based: true,
-
-                    code: voucherCode,
-                    start_date: nowDate,
-                    end_date: nowPlus90Date,
-                    price_card_id: priceCard.id,
-                    product_id: product.id,
-                  };
-
-                  await new VoucherPromotionService().createVoucherPromotionForDet (
-                    detTx,
-                    organization_id,
-                    voucherPayload,
-                  );
-                }
-              }
+              
             }
+
+            console.log("uniqueClassRows",uniqueClassRows)
+
+            discountPriceCardClasses.push({
+              tag: tag,
+              price_card_id: priceCard.id,
+            });
+            
 
             for (const classRow of uniqueClassRows.values()) {
               const priceCardClass = await detTx.price_card_class.create({
@@ -4431,6 +4415,53 @@ export class ProductService {
           }
         }
       }
+
+      console.log("discountPriceCardClasses",discountPriceCardClasses)
+
+      for (const priceCardClass of discountPriceCardClasses) {
+
+        if (priceCardClass.tag !== 'Regular') {
+          console.log("priceCardClass",priceCardClass)
+          const tagCodePart = priceCardClass.tag
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 30);
+          const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
+          const existingVoucher = await detTx.voucher.findFirst({
+            where: { code: voucherCode,is_deleted: false },
+            select: { id: true },
+          });
+          if (!existingVoucher) {
+            const now = new Date();
+            const nowDate = now.toISOString().slice(0, 10);
+            const nowPlus90 = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+            const nowPlus90Date = nowPlus90.toISOString().slice(0, 10);
+            const voucherPayload: CreateVoucherPromotionPayloadForDet = {
+              name: `${performanceCode} - ${priceCardClass.tag}`,
+              description: `DET auto voucher for ${priceCardClass.tag}`,
+              business_unit_id: product.business_unit_id,
+              is_price_card_based: true,
+
+              code: voucherCode,
+              start_date: nowDate,
+              end_date: nowPlus90Date,
+              price_card_id: priceCardClass.price_card_id,
+              product_id: product.id,
+            };
+
+            console.log("voucherPayload",voucherPayload)
+
+            await new VoucherPromotionService().createVoucherPromotionForDet (
+              detTx,
+              organization_id,
+              voucherPayload,
+            );
+          }
+        }
+      }
+
+
 
       await tx.product.update({
         where: { id: product.id },
