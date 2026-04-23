@@ -1363,11 +1363,13 @@ export class ExternalService {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        external_distributor_id: distributorId,
+        // external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
       },
       select: { id: true },
     });
+
+    console.log('reservation', reservation);
 
     if (!reservation) {
       throw new Error(
@@ -1375,7 +1377,7 @@ export class ExternalService {
       );
     }
 
-    return await bookingService.getReservationDetailsForExternal(reservationId);
+    return await bookingService.getReservationById(reservationId);
   }
 
   /**
@@ -1932,11 +1934,7 @@ export class ExternalService {
         ? String((req.body as { password?: string }).password).trim()
         : '';
     const hasDraftPassword = passwordFromBody.length > 0;
-    const statusFilter = [
-      product_status.PUBLISHED,
-      product_status.PRIVATE,
-      product_status.DRAFT,
-    ];
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
 
     const eventBySlugSelect: any = {
       id: true,
