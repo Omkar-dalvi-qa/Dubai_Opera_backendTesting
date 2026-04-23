@@ -1356,18 +1356,20 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const distributorId = Number(req.distributor.id);
+    // const distributorId = Number(req.distributor.id);
 
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        external_distributor_id: distributorId,
+        // external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
       },
       select: { id: true },
     });
+
+    console.log('reservation', reservation);
 
     if (!reservation) {
       throw new Error(
@@ -1375,7 +1377,7 @@ export class ExternalService {
       );
     }
 
-    return await bookingService.getReservationDetailsForExternal(reservationId);
+    return await bookingService.getReservationById(reservationId);
   }
 
   /**

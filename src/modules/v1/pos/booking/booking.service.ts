@@ -348,10 +348,7 @@ function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
       continue;
     }
     const first = group[0];
-    const totalQty = group.reduce(
-      (s: number, i: any) => s + Number(i.quantity ?? 0),
-      0,
-    );
+    const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
     const qtyDen = totalQty > 0 ? totalQty : 1;
     const weightedUnitPrice = roundMoney(
       group.reduce(
@@ -1068,19 +1065,39 @@ export class BookingService {
 
           switch (productRecord?.product_type) {
             case 'COURSE':
-              const courseTaxesSummary = await this.processCourseItem(tx, item, productRecord, data, final_reservation_id);
+              const courseTaxesSummary = await this.processCourseItem(
+                tx,
+                item,
+                productRecord,
+                data,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...courseTaxesSummary);
               break;
             case 'EVENT':
-              const eventTaxesSummary = await this.processEventItem(tx, item, selectedSeatsGlobal, final_reservation_id);
+              const eventTaxesSummary = await this.processEventItem(
+                tx,
+                item,
+                selectedSeatsGlobal,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...eventTaxesSummary);
               break;
             case 'PRIVATE_SESSION':
-              const privateSessionTaxesSummary = await this.processPrivateSessionItem(tx, item, final_reservation_id);
+              const privateSessionTaxesSummary = await this.processPrivateSessionItem(
+                tx,
+                item,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...privateSessionTaxesSummary);
               break;
             default:
-              const singleItemTaxesSummary = await this.processSingleItem(tx, item, final_reservation_id, productRecord);
+              const singleItemTaxesSummary = await this.processSingleItem(
+                tx,
+                item,
+                final_reservation_id,
+                productRecord,
+              );
               taxesSummaryFinalList.push(...singleItemTaxesSummary);
               break;
           }
@@ -7570,8 +7587,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const mergedReservationItems =
-      mergeEventReservationItemsForApiResponse(rawReservationItems);
+    const mergedReservationItems = mergeEventReservationItemsForApiResponse(rawReservationItems);
 
     const globalEventSeatTimeSlotLabel =
       buildGlobalEventReservationSeatTimeSlotLabel(rawReservationItems);
@@ -7655,17 +7671,16 @@ export class BookingService {
         discount: [],
         grand_total: Number(existingReservation.grand_total),
       },
-      selected_seats:
-        buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
+      selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
     };
 
     return transformedReservation;
   }
 
-  async getReservationDetailsForExternal(reservationId: number): Promise<any> {
-    return this.getReservationById(reservationId);
-  }
+  // async getReservationDetailsForExternal(reservationId: number): Promise<any> {
+  //   return this.getReservationById(reservationId);
+  // }
 
   async voidTransactionBak(transactionId: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({
