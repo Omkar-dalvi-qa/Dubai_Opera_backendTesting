@@ -75,7 +75,7 @@ export const getBankReportQuerySchema = Joi.object({
     'number.integer': 'Bank ID must be an integer',
     'number.positive': 'Bank ID must be a positive number',
   }),
-  view_type: Joi.string().valid('single', 'consolidated').default('single').messages({
+  view_type: Joi.string().valid('single', 'consolidated').default('consolidated').messages({
     'string.base': 'View type must be a string',
     'any.only': 'View type must be either "single" or "consolidated"',
   }),
