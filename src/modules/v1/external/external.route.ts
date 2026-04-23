@@ -43,6 +43,8 @@ import {
   organiserEventDetailIdParamsSchema,
   getEventListForBlogCMSQuerySchema,
   getEventCategoriesQuerySchema,
+  upgPaymentParamsSchema,
+  upgPaymentBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();

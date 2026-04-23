@@ -743,3 +743,24 @@ export const getOrganiserEventDetailByIdQuerySchema = Joi.object({
 export const getEventListForBlogCMSQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventCategoriesQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const upgPaymentParamsSchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'reservation_id is required',
+    'number.base': 'reservation_id must be a number',
+    'number.integer': 'reservation_id must be an integer',
+    'number.positive': 'reservation_id must be a positive number',
+  }),
+});
+
+export const upgPaymentBodySchema = Joi.object({
+  payment_mode_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'payment_mode_id is required',
+    'number.base': 'payment_mode_id must be a number',
+    'number.positive': 'payment_mode_id must be a positive number',
+  }),
+  customer_name: Joi.string().trim().optional(),
+  email: Joi.string().email().trim().optional(),
+  phone: Joi.string().trim().optional(),
+  encrypted_card: Joi.string().trim().optional(),
+}).options({ abortEarly: false });
