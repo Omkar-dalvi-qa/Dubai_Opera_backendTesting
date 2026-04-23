@@ -7321,6 +7321,9 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
+    const sessionDayStart = moment(session.start_time).startOf('day').toDate();
+    const sessionDayEnd = moment(session.start_time).endOf('day').toDate();
+
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
@@ -7373,16 +7376,15 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
       ...(hasSearch
         ? {}
         : {
+            user_id: user_id,
             payment_date: {
-              gte: session.start_time,
-              lte: session.end_time ?? new Date(),
+              gte: sessionDayStart,
+              lte: sessionDayEnd,
             },
           }),
-      ...(hasSearch ? {} : { user_id: user_id }),
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
