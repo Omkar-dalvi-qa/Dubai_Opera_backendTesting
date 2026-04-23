@@ -90,6 +90,7 @@ export class TerminalService {
         showAdd: false,
         addType: 'page',
         showDateRangeFilter: true,
+        showRefresh: true,
         is_all_records: true,
         filterBy: [
           {

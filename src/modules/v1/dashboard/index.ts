@@ -65,10 +65,12 @@ import eventRoutes from '@/modules/v1/dashboard/event/event.route';
 import eventSchedulerRoutes from '@/modules/v1/dashboard/event-scheduler/event-scheduler.route';
 import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.route';
 import eventPartnersRoutes from '@/modules/v1/dashboard/event-partners/event-partners.route';
+import dashboardRoutes from '@/modules/v1/dashboard/dashboard/dashboard.route';
 
 const router = Router();
 
 // router.use('/auth', authRoutes);
+router.use('/dashboard', dashboardRoutes);
 router.use('/roles', rolesRoutes);
 router.use('/users', usersRoutes);
 router.use('/organizations', organizationsRoutes);

@@ -12,7 +12,7 @@ export class BankReportService {
     const numericTransactionId = searchQuery !== '' && !Number.isNaN(Number(searchQuery))
       ? Number(searchQuery)
       : null;
-    const viewType = query.view_type === 'consolidated' ? 'consolidated' : 'single';
+    const viewType = query.view_type === 'single' ? 'single' : 'consolidated';
 
     if (!organization) {
       throw new Error('No organization is assigned to the user');
@@ -322,11 +322,10 @@ export class BankReportService {
             },
             {
               key: 'view_type',
-              label: 'View',
+              label: 'Consolidated',
               type: 'select',
               options: [
-                { label: 'Single', value: 'single' },
-                { label: 'Consolidated', value: 'consolidated' },
+                { label: 'Single View', value: 'single' },
               ],
             },
             {
