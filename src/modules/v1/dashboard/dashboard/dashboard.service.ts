@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { formatDate, formatTime, maskCustomerId, toTitleCase } from './dashboard.utils';
+import { formatDate, formatRelativeTime, formatTime, maskCustomerId, toTitleCase } from './dashboard.utils';
 
 export class DashboardService {
   private async getSaleChannelsForBusinessUnit(businessUnitId: number | null) {
@@ -317,16 +317,83 @@ export class DashboardService {
 
     return shifts;
   }
+
+  private async getTerminalData(query: any, user: AuthenticatedRequest['user']) {
+    const { organization, business_unit, location, sub_location } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('User is not assigned to an organization');
+    }
+
+    const activeBuId = query.active_bu_id ? Number(query.active_bu_id) : null;
+    const businessUnitId = query.business_unit_id ? Number(query.business_unit_id) : activeBuId;
+    const locationId = query.location_id ? Number(query.location_id) : null;
+    const subLocationId = query.sub_location_id ? Number(query.sub_location_id) : null;
+
+    const terminals = await prisma.terminal.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        ...(businessUnitId ? { business_unit_id: businessUnitId } : {}),
+        ...(!businessUnitId && business_unit?.length ? { business_unit_id: { in: business_unit } } : {}),
+        ...(locationId ? { location_id: locationId } : {}),
+        ...(!locationId && location?.length ? { location_id: { in: location } } : {}),
+        ...(subLocationId ? { sub_location_id: subLocationId } : {}),
+        ...(!subLocationId && sub_location?.length ? { sub_location_id: { in: sub_location } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        is_alive_at: true,
+      },
+      orderBy: {
+        is_alive_at: 'desc',
+      },
+      take: 5,
+    });
+
+    const activeSessions = await prisma.pos_session.findMany({
+      where: {
+        organization_id: organization,
+        is_deleted: false,
+        is_active: true,
+        terminal_id: {
+          in: terminals.map(terminal => terminal.id).filter((id): id is number => typeof id === 'number'),
+        },
+      },
+      select: {
+        terminal_id: true,
+      },
+    });
+
+    const activeTerminalIds = new Set(
+      activeSessions
+        .map(session => session.terminal_id)
+        .filter((terminalId): terminalId is number => typeof terminalId === 'number'),
+    );
+
+    return terminals.map(terminal => {
+      const lastSync = terminal.is_alive_at;
+
+      return {
+        terminal: terminal.name,
+        status: activeTerminalIds.has(terminal.id),
+        lastSync: formatRelativeTime(lastSync),
+      };
+    });
+  }
   
   async getDashboardData(query: any, user: AuthenticatedRequest['user']) {
-    const [recentBookingsData, activeShiftsData] = await Promise.all([
+    const [recentBookingsData, activeShiftsData, terminalData] = await Promise.all([
       this.getRecentBookings(query, user),
       this.getActiveShifts(query, user),
+      this.getTerminalData(query, user),
     ]);
 
     return {
       recentBookingsData,
       activeShiftsData,
+      terminalData,
     };
   }
 }
