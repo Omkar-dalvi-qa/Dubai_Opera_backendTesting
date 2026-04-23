@@ -2,21 +2,47 @@ import { Router } from 'express';
 
 import { CommonController } from './common.controller';
 import { verifyUserToken } from '@/middleware/authmiddleware';
+import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const commonController = new CommonController();
 
 const router = Router();
 
-router.get('/payment-modes', verifyUserToken, commonController.getPaymentModes);
+router.get(
+  '/payment-modes',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getPaymentModes,
+);
 
-router.get('/currency-details', verifyUserToken, commonController.getCurrencyDetail);
+router.get(
+  '/currency-details',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getCurrencyDetail,
+);
 
-router.get('/categories', verifyUserToken, commonController.getCategories);
+router.get('/categories', verifyUserToken, requireActivePosSession, commonController.getCategories);
 
-router.get('/cash-register-details', verifyUserToken, commonController.getCashRegisterDetails);
+router.get(
+  '/cash-register-details',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getCashRegisterDetails,
+);
 
-router.get('/today-sales', verifyUserToken, commonController.getTodaySales);
+router.get(
+  '/today-sales',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getTodaySales,
+);
 
-router.get('/last-transaction-id', verifyUserToken, commonController.getLastTransactionId);
+router.get(
+  '/last-transaction-id',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getLastTransactionId,
+);
 
 export default router;

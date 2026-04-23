@@ -2,19 +2,20 @@ import { Router } from 'express';
 
 import { ScheduleController } from './schedule.controller';
 import { verifyUserToken } from '@/middleware/authmiddleware';
+import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const scheduleController = new ScheduleController();
 
 const router = Router();
 
-router.get('/', verifyUserToken, scheduleController.getAllSchedules);
+router.get('/', verifyUserToken,requireActivePosSession, scheduleController.getAllSchedules);
 
-router.get('/time-slots', verifyUserToken, scheduleController.getProductTimeSlots);
+router.get('/time-slots', verifyUserToken,requireActivePosSession, scheduleController.getProductTimeSlots);
 
-router.get('/event-occurrences', verifyUserToken, scheduleController.getEventOccurrences);
+router.get('/event-occurrences', verifyUserToken,requireActivePosSession, scheduleController.getEventOccurrences);
 
-router.post('/seat-prices', verifyUserToken, scheduleController.getSeatPrices);
+router.post('/seat-prices', verifyUserToken,requireActivePosSession, scheduleController.getSeatPrices);
 
-router.get('/price-card-classes', verifyUserToken, scheduleController.getPriceCardClasses);
+router.get('/price-card-classes', verifyUserToken,requireActivePosSession, scheduleController.getPriceCardClasses);
 
 export default router;

@@ -16,6 +16,17 @@ export class SessionController {
     }
   }
 
+  async existingSessionCheck(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = req.user;
+      const result = await sessionService.existingSessionCheck(user);
+      res.success(result, 'Existing active sessions checked');
+    } catch (error) {
+      console.log('existingSessionCheck error:', error);
+      next(error);
+    }
+  }
+
   async startSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body;
