@@ -1363,8 +1363,8 @@ export class ExternalService {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
       },
       select: { id: true },
     });
