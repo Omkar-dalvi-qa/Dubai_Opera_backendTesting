@@ -1356,7 +1356,7 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const distributorId = Number(req.distributor.id);
+    // const distributorId = Number(req.distributor.id);
 
     const reservation = await prisma.reservation.findFirst({
       where: {
