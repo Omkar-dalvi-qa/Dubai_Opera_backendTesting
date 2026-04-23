@@ -1303,9 +1303,9 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         reservation: {
-          external_distributor_id: distributorId,
           is_deleted: false,
           is_active: true,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
         },
       },
       select: { id: true },
@@ -1915,12 +1915,13 @@ export class ExternalService {
         end_date: endDate,
         screens: screens,
         price,
-        images: row.images.map((image: any) => ({
-          imageUrl: image.imageUrl,
-          name: image.image_set.name,
-          height: image.image_set.height,
-          width: image.image_set.width,
-        })) ?? [],
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
       };
     });
 
@@ -2305,12 +2306,13 @@ export class ExternalService {
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
       min_price: price,
-      images: product.images.map((image: any) => ({
-        imageUrl: image.imageUrl,
-        name: image.image_set.name,
-        height: image.image_set.height,
-        width: image.image_set.width,
-      })) ?? [],
+      images:
+        product.images.map((image: any) => ({
+          imageUrl: image.imageUrl,
+          name: image.image_set.name,
+          height: image.image_set.height,
+          width: image.image_set.width,
+        })) ?? [],
     };
 
     return transformedProduct;
