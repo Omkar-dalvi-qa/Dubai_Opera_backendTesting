@@ -1768,6 +1768,18 @@ export class ExternalService {
       short_description: true,
       status: true,
       event_thumbnail_url: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
       eventConfigs: {
         where: eventConfigWhere,
         select: {
@@ -1903,6 +1915,12 @@ export class ExternalService {
         end_date: endDate,
         screens: screens,
         price,
+        images: row.images.map((image: any) => ({
+          imageUrl: image.imageUrl,
+          name: image.image_set.name,
+          height: image.image_set.height,
+          width: image.image_set.width,
+        })) ?? [],
       };
     });
 
@@ -1932,11 +1950,7 @@ export class ExternalService {
         ? String((req.body as { password?: string }).password).trim()
         : '';
     const hasDraftPassword = passwordFromBody.length > 0;
-    const statusFilter = [
-      product_status.PUBLISHED,
-      product_status.PRIVATE,
-      product_status.DRAFT,
-    ];
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
 
     const eventBySlugSelect: any = {
       id: true,
@@ -1958,6 +1972,18 @@ export class ExternalService {
       event_seo_keywords: true,
       event_seo_image_url: true,
       event_seo_image_alt_text: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
       base_price_card: {
         select: {
           priceCardClasses: {
@@ -2279,6 +2305,12 @@ export class ExternalService {
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
       min_price: price,
+      images: product.images.map((image: any) => ({
+        imageUrl: image.imageUrl,
+        name: image.image_set.name,
+        height: image.image_set.height,
+        width: image.image_set.width,
+      })) ?? [],
     };
 
     return transformedProduct;
