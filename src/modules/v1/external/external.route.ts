@@ -145,7 +145,7 @@ router.get(
 );
 
 router.get(
-  'events/reservation/:reservation_id',
+  '/events/reservation/:reservation_id',
   validateRequest({
     params: reservationIdParamsSchema,
   }),
