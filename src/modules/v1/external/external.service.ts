@@ -1303,9 +1303,9 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         reservation: {
-          external_distributor_id: distributorId,
           is_deleted: false,
           is_active: true,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
         },
       },
       select: { id: true },
@@ -1336,8 +1336,8 @@ export class ExternalService {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
       },
       select: { id: true },
     });
@@ -1356,20 +1356,18 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    // const distributorId = Number(req.distributor.id);
+    const distributorId = Number(req.distributor.id);
 
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
         is_deleted: false,
         is_active: true,
-        // external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
       },
       select: { id: true },
     });
-
-    console.log('reservation', reservation);
 
     if (!reservation) {
       throw new Error(
@@ -1917,12 +1915,13 @@ export class ExternalService {
         end_date: endDate,
         screens: screens,
         price,
-        images: row.images.map((image: any) => ({
-          imageUrl: image.imageUrl,
-          name: image.image_set.name,
-          height: image.image_set.height,
-          width: image.image_set.width,
-        })) ?? [],
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
       };
     });
 
@@ -2307,12 +2306,13 @@ export class ExternalService {
         })
         .sort((a: any, b: any) => a.date.localeCompare(b.date)),
       min_price: price,
-      images: product.images.map((image: any) => ({
-        imageUrl: image.imageUrl,
-        name: image.image_set.name,
-        height: image.image_set.height,
-        width: image.image_set.width,
-      })) ?? [],
+      images:
+        product.images.map((image: any) => ({
+          imageUrl: image.imageUrl,
+          name: image.image_set.name,
+          height: image.image_set.height,
+          width: image.image_set.width,
+        })) ?? [],
     };
 
     return transformedProduct;
@@ -2867,8 +2867,8 @@ export class ExternalService {
         id: payload.reservation_id,
         is_deleted: false,
         is_active: true,
-        external_distributor_id: distributorId,
         expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
       },
     });
 
