@@ -14,6 +14,7 @@ export interface BusinessUnit {
   has_event: boolean;
   is_paylater_allowed: boolean;
   paymentlink_expire_in_hours: number;
+  allow_product_grouping: boolean;
   interval?: number;
   opening_hours?: Date | string | null;
   closing_hours?: Date | string | null;
@@ -46,6 +47,7 @@ export interface CreateBusinessUnitPayload {
   has_event?: boolean;
   is_paylater_allowed?: boolean;
   paymentlink_expire_in_hours?: number;
+  allow_product_grouping?: boolean;
   interval?: number;
   opening_hours?: string | null;
   closing_hours?: string | null;
@@ -86,6 +88,7 @@ export interface UpdateBusinessUnitPayload {
   has_event?: boolean;
   is_paylater_allowed?: boolean;
   paymentlink_expire_in_hours?: number;
+  allow_product_grouping?: boolean;
   interval?: number;
   opening_hours?: string | null;
   closing_hours?: string | null;

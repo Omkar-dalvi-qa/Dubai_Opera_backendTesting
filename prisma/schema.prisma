@@ -854,6 +854,8 @@ model business_unit {
   is_paylater_allowed       Boolean @default(false)
   paymentlink_expire_in_hours Int     @default(24)
 
+  allow_product_grouping Boolean @default(false)
+
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
   is_deleted   Boolean    @default(false)

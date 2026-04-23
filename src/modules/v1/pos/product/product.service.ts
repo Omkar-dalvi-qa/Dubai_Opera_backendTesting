@@ -79,6 +79,11 @@ export class ProductService {
         description: true,
         short_description: true,
         business_unit_id: true,
+        business_unit: {
+          select: {
+            allow_product_grouping: true,
+          },
+        },
         location_id: true,
         sub_location_id: true,
         event_thumbnail_url: true,
@@ -313,6 +318,7 @@ export class ProductService {
       name: string;
       description: string | null;
       short_description: string | null;
+      allow_product_grouping: boolean;
       category: { id: number | null; name: string | null };
       images: string[];
       currency: any;
@@ -446,6 +452,7 @@ export class ProductService {
         name,
         description: description ?? null,
         short_description: short_description ?? null,
+        allow_product_grouping: product.business_unit?.allow_product_grouping ?? false,
         category: {
           id: product.category?.id ?? null,
           name: product.category?.name ?? null,
