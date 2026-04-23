@@ -27,4 +27,15 @@ export class CustomerController {
       next(error);
     }
   }
+
+  async createCustomer(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body;
+      const customer = await customerService.createCustomer(req.user, payload);
+      res.created(customer, 'Customer created successfully');
+    } catch (error) {
+      console.log('createCustomer error:', error);
+      next(error);
+    }
+  }
 }

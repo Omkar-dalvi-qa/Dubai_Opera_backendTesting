@@ -374,6 +374,7 @@ export class BusinessUnitService {
       has_event,
       is_paylater_allowed,
       paymentlink_expire_in_hours,
+      allow_product_grouping,
       interval,
       opening_hours,
       closing_hours,
@@ -507,6 +508,7 @@ export class BusinessUnitService {
       has_event: has_event ?? false,
       is_paylater_allowed: is_paylater_allowed ?? false,
       paymentlink_expire_in_hours: paymentlink_expire_in_hours ?? 24,
+      allow_product_grouping: allow_product_grouping ?? false,
       interval: interval ?? 15,
       opening_hours: toTimeDateTime(opening_hours ?? undefined),
       closing_hours: toTimeDateTime(closing_hours ?? undefined),
@@ -591,6 +593,7 @@ export class BusinessUnitService {
       has_event,
       is_paylater_allowed,
       paymentlink_expire_in_hours,
+      allow_product_grouping,
       interval,
       opening_hours,
       closing_hours,
@@ -790,6 +793,10 @@ export class BusinessUnitService {
 
     if (paymentlink_expire_in_hours !== undefined) {
       updateData.paymentlink_expire_in_hours = paymentlink_expire_in_hours;
+    }
+
+    if (allow_product_grouping !== undefined) {
+      updateData.allow_product_grouping = allow_product_grouping;
     }
 
     if (interval !== undefined) {

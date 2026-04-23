@@ -61,5 +61,41 @@ export class CustomerService {
 
     return customers;
   }
-}
 
+  async createCustomer(
+    _user: AuthenticatedRequest['user'],
+    payload: { name: string; email: string; phone: string },
+  ) {
+    const existingCustomer = await prisma.customer.findFirst({
+      where: {
+        email: payload.email,
+        phone: payload.phone,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    if (existingCustomer) {
+      const updatedCustomer = await prisma.customer.update({
+        where: { id: existingCustomer.id },
+        data: payload,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+        },
+      });
+      return updatedCustomer;
+    }
+    const newCustomer = await prisma.customer.create({
+      data: payload,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+      },
+    });
+    return newCustomer;
+  }
+}

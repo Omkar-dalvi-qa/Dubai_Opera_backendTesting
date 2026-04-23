@@ -16,6 +16,8 @@ export interface GetAllCategoriesParams {
   sort: string;
   is_limited: boolean;
   is_active?: boolean | null;
+  /** When set, returns only categories with this product_type (excludes null). */
+  product_type?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | null;
 }
 
 export interface CreateCategoryPayload {

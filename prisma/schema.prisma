@@ -100,7 +100,7 @@ model country_denomination {
   id         Int      @id @default(autoincrement())
   country_id Int
   country    country  @relation(fields: [country_id], references: [id])
-  value      Int
+  value      Decimal  @db.Decimal(10, 2)
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
   created_at DateTime @default(now())
@@ -853,6 +853,8 @@ model business_unit {
   has_event    Boolean @default(false)
   is_paylater_allowed       Boolean @default(false)
   paymentlink_expire_in_hours Int     @default(24)
+
+  allow_product_grouping Boolean @default(false)
 
   is_franchise Boolean    @default(false)
   is_active    Boolean    @default(true)
@@ -4119,7 +4121,7 @@ model pos_session_balance {
   pos_session_id Int
   pos_session    pos_session @relation(fields: [pos_session_id], references: [id])
 
-  denomination_value Int
+  denomination_value Decimal @db.Decimal(10, 2)
   quantity           Int
   total_amount       Decimal? @db.Decimal(10, 2)
 

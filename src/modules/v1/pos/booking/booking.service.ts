@@ -348,10 +348,7 @@ function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
       continue;
     }
     const first = group[0];
-    const totalQty = group.reduce(
-      (s: number, i: any) => s + Number(i.quantity ?? 0),
-      0,
-    );
+    const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
     const qtyDen = totalQty > 0 ? totalQty : 1;
     const weightedUnitPrice = roundMoney(
       group.reduce(
@@ -1068,19 +1065,39 @@ export class BookingService {
 
           switch (productRecord?.product_type) {
             case 'COURSE':
-              const courseTaxesSummary = await this.processCourseItem(tx, item, productRecord, data, final_reservation_id);
+              const courseTaxesSummary = await this.processCourseItem(
+                tx,
+                item,
+                productRecord,
+                data,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...courseTaxesSummary);
               break;
             case 'EVENT':
-              const eventTaxesSummary = await this.processEventItem(tx, item, selectedSeatsGlobal, final_reservation_id);
+              const eventTaxesSummary = await this.processEventItem(
+                tx,
+                item,
+                selectedSeatsGlobal,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...eventTaxesSummary);
               break;
             case 'PRIVATE_SESSION':
-              const privateSessionTaxesSummary = await this.processPrivateSessionItem(tx, item, final_reservation_id);
+              const privateSessionTaxesSummary = await this.processPrivateSessionItem(
+                tx,
+                item,
+                final_reservation_id,
+              );
               taxesSummaryFinalList.push(...privateSessionTaxesSummary);
               break;
             default:
-              const singleItemTaxesSummary = await this.processSingleItem(tx, item, final_reservation_id, productRecord);
+              const singleItemTaxesSummary = await this.processSingleItem(
+                tx,
+                item,
+                final_reservation_id,
+                productRecord,
+              );
               taxesSummaryFinalList.push(...singleItemTaxesSummary);
               break;
           }
@@ -2821,6 +2838,29 @@ export class BookingService {
           createData.linked_product = { connect: { id: (item as any).linked_product_id } };
         }
 
+        if (item.schedule_id > 0) {
+          createData.schedule = {
+            connect: { id: item.schedule_id },
+          };
+        } else {
+          const firstScheduleId =
+            (item as any).course_schedule_ids &&
+            Array.isArray((item as any).course_schedule_ids) &&
+            (item as any).course_schedule_ids.length > 0
+              ? (item as any).course_schedule_ids[0]
+              : null;
+
+          if (firstScheduleId && firstScheduleId > 0) {
+            createData.schedule = {
+              connect: { id: firstScheduleId },
+            };
+          } else {
+            throw new Error(
+              'Schedule is required for this reservation item. For date-based courses, ensure course schedule IDs contain valid schedule IDs',
+            );
+          }
+        }
+
         return createData;
       })(),
       select: { id: true },
@@ -3529,6 +3569,7 @@ export class BookingService {
       const existingCustomer = await tx.customer.findFirst({
         where: {
           email: payload.email,
+          phone: payload.phone,
           is_deleted: false,
           is_active: true,
         },
@@ -7001,6 +7042,76 @@ export class BookingService {
     return transformedTransaction;
   }
 
+  async getTransactionById(
+    user: AuthenticatedRequest['user'],
+    transaction_id: number,
+  ): Promise<any> {
+    const user_id = user.id;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
+
+    const transactionIdNumber = Number(transaction_id);
+    if (Number.isNaN(transactionIdNumber)) {
+      throw new Error('Invalid transaction ID');
+    }
+
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        user_id: user_id,
+        terminal_id: currentTerminalId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!session) throw new Error('Session not found');
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionIdNumber,
+        is_deleted: false,
+        is_active: true,
+        payment_status: 'PAID',
+      },
+      select: {
+        id: true,
+        user: {
+          select: {
+            first_name: true,
+            last_name: true,
+          },
+        },
+        customer: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        payment_status: true,
+        payment_date: true,
+      },
+    });
+
+    if (!transaction) throw new AppError('Transaction not found', 404);
+
+    const transformedTransaction = {
+      id: transaction.id,
+      pos_user_name:
+        transaction.user != null
+          ? `${transaction.user.first_name ?? ''} ${transaction.user.last_name ?? ''}`.trim() ||
+            null
+          : null,
+      customer_name: transaction.customer?.name,
+      customer_email: transaction.customer?.email,
+      customer_phone: transaction.customer?.phone,
+      status: transaction.payment_status,
+      payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
+    };
+
+    return transformedTransaction;
+  }
+
   async getAddons(reservation_id: number): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
@@ -7210,6 +7321,9 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
+    const sessionDayStart = moment(session.start_time).startOf('day').toDate();
+    const sessionDayEnd = moment(session.start_time).endOf('day').toDate();
+
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
@@ -7262,16 +7376,15 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(hasSearch ? {} : { terminal_id: session.terminal_id }),
       ...(hasSearch
         ? {}
         : {
+            user_id: user_id,
             payment_date: {
-              gte: session.start_time,
-              lte: session.end_time ?? new Date(),
+              gte: sessionDayStart,
+              lte: sessionDayEnd,
             },
           }),
-      ...(hasSearch ? {} : { user_id: user_id }),
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
@@ -7570,8 +7683,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const mergedReservationItems =
-      mergeEventReservationItemsForApiResponse(rawReservationItems);
+    const mergedReservationItems = mergeEventReservationItemsForApiResponse(rawReservationItems);
 
     const globalEventSeatTimeSlotLabel =
       buildGlobalEventReservationSeatTimeSlotLabel(rawReservationItems);
@@ -7655,17 +7767,16 @@ export class BookingService {
         discount: [],
         grand_total: Number(existingReservation.grand_total),
       },
-      selected_seats:
-        buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
+      selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
     };
 
     return transformedReservation;
   }
 
-  async getReservationDetailsForExternal(reservationId: number): Promise<any> {
-    return this.getReservationById(reservationId);
-  }
+  // async getReservationDetailsForExternal(reservationId: number): Promise<any> {
+  //   return this.getReservationById(reservationId);
+  // }
 
   async voidTransactionBak(transactionId: number): Promise<any> {
     const existingTransaction = await prisma.transaction_master.findFirst({

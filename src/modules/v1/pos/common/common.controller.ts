@@ -35,12 +35,14 @@ export class CommonController {
   }
 
   async getCategories(
-    _req: AuthenticatedRequest,
+    req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      const categories = await commonService.getCategories();
+      const productType = req.query['product_type'] as "PRODUCT" | "COURSE" | "EVENT" | "CASH_CARD" | undefined;
+      const date = req.query['date'] as string | undefined;
+      const categories = await commonService.getCategories(productType,date  );
       res.success(categories, 'Categories fetched successfully');
     } catch (error) {
       console.log('getCategories error:', error);

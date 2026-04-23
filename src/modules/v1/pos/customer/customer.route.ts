@@ -8,6 +8,7 @@ const customerController = new CustomerController();
 const router = Router();
 
 router.get('/search', verifyUserToken, customerController.search);
+router.post('/create', verifyUserToken, customerController.createCustomer);
 
 export default router;
 

@@ -51,6 +51,13 @@ export const getAllCategoriesQuerySchema = Joi.object({
   is_active: Joi.boolean().allow(null, '').optional().messages({
     'boolean.base': 'Is active must be a boolean',
   }),
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .optional()
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+    }),
 }).options({ abortEarly: false });
 
 export const categoryIdParamsSchema = Joi.object({

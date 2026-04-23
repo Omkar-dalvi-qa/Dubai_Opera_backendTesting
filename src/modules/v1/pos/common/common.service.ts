@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { product_status } from '@prisma/client';
+import { product_status, product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class CommonService {
@@ -44,17 +44,38 @@ export class CommonService {
     return paymentModes;
   }
 
-  async getCategories(): Promise<any> {
+  async getCategories(
+    productType: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | undefined,
+    date: string | undefined,
+  ): Promise<any> {
+
+    const start = new Date(date + 'T00:00:00.000Z');
+    const end = new Date(date + 'T23:59:59.999Z');
+    
+    const productTypeMap = {
+      PRODUCT: [product_type.SINGLE],
+      COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+      EVENT: [product_type.EVENT],
+      CASH_CARD: [],
+    };
     const categories = await prisma.category.findMany({
       where: {
         is_deleted: false,
         is_active: true,
-        products: {
-          some: {
-            is_deleted: false,
-            status: product_status.PUBLISHED,
+        ...(productType && {
+          product_type: {
+            in: productTypeMap[productType],
           },
-        },
+        }),
+        ...(date && {
+          products: {
+            some: {
+              schedules: {
+                some: { date: { gte: start, lte: end } },
+              },
+            },
+          },
+        }),
       },
       select: {
         id: true,
@@ -145,10 +166,7 @@ export class CommonService {
 
     /* ---------------- FINAL ---------------- */
 
-    const totalCash =
-      openingCash +
-      cashPayment -
-      totalSaleReturn
+    const totalCash = openingCash + cashPayment - totalSaleReturn;
 
     return {
       currency: currencyDetails,
@@ -194,10 +212,7 @@ export class CommonService {
     });
 
     /* ---------------- INIT PAYMENT MAP ---------------- */
-    const paymentMap = new Map<
-      number,
-      { code: string; name: string; total: number }
-    >();
+    const paymentMap = new Map<number, { code: string; name: string; total: number }>();
 
     for (const mode of paymentModes) {
       paymentMap.set(mode.id, {
@@ -250,19 +265,14 @@ export class CommonService {
 
     /* ---------------- FINAL PAYMENT SUMMARY ---------------- */
     const paymentSummary = Array.from(paymentMap.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
 
     /* ---------------- TOTAL PAYMENT ---------------- */
-    const totalPayment = paymentSummary.reduce(
-      (sum, p) => sum + p.total,
-      0
-    );
+    const totalPayment = paymentSummary.reduce((sum, p) => sum + p.total, 0);
 
     /* ---------------- CASH PAYMENT ---------------- */
-    const cashPayment =
-      paymentSummary.find(p => p.code === 'CASH')?.total || 0;
-
+    const cashPayment = paymentSummary.find(p => p.code === 'CASH')?.total || 0;
 
     const paymentFlat: Record<string, number> = {};
 

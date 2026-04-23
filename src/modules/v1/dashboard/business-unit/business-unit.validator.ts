@@ -160,6 +160,9 @@ export const createBusinessUnitBodySchema = Joi.object({
     'number.min': 'Payment link expire in hours must be at least 1',
     'number.max': 'Payment link expire in hours must not exceed 720',
   }),
+  allow_product_grouping: Joi.boolean().default(false).messages({
+    'boolean.base': 'Allow product grouping must be a boolean',
+  }),
   interval: Joi.number().integer().min(1).max(1440).default(15).optional().messages({
     'number.base': 'interval must be a number',
     'number.integer': 'interval must be an integer (minutes)',
@@ -312,6 +315,9 @@ export const updateBusinessUnitBodySchema = Joi.object({
     'number.integer': 'Payment link expire in hours must be an integer',
     'number.min': 'Payment link expire in hours must be at least 1',
     'number.max': 'Payment link expire in hours must not exceed 720',
+  }),
+  allow_product_grouping: Joi.boolean().optional().messages({
+    'boolean.base': 'Allow product grouping must be a boolean',
   }),
   interval: Joi.number().integer().min(1).max(1440).optional().messages({
     'number.base': 'interval must be a number',
