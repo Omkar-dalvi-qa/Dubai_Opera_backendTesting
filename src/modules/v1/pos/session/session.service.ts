@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+
 import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';

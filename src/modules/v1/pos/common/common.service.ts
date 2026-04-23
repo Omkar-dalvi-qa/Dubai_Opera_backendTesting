@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { product_status, product_type } from '@prisma/client';
+import {  product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class CommonService {

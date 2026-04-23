@@ -1,6 +1,6 @@
-import { NextFunction, Response, Router } from 'express';
+import { NextFunction, Response } from 'express';
 
-import { AuthenticatedRequest, verifyUserToken } from '@/middleware/authmiddleware';
+import { AuthenticatedRequest} from '@/middleware/authmiddleware';
 import { SessionService } from '@/modules/v1/pos/session/session.service';
 
 const sessionService = new SessionService();
