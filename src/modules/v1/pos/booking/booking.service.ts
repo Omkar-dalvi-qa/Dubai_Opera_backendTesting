@@ -3376,7 +3376,7 @@ export class BookingService {
           is_deleted: false,
           is_active: true,
 
-          status: reservation_status.ACTIVE,
+          // status: reservation_status.ACTIVE,
           expires_at: {
             gte: currentDate,
           },
