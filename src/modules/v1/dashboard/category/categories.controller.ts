@@ -1,7 +1,11 @@
 import { NextFunction, Response } from 'express';
 
 import { CategoryService } from './categories.service';
-import { CreateCategoryPayload, UpdateCategoryPayload } from './categories.types';
+import {
+  CreateCategoryPayload,
+  GetAllCategoriesParams,
+  UpdateCategoryPayload,
+} from './categories.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   deleteDetailAndInvalidateList,
@@ -43,19 +47,28 @@ export class CategoryController {
         sort = 'created_at:desc',
         is_limited,
         is_active,
+        product_type,
       } = req.query;
       const { data: result } = await getOrSetListCache<{ categories: any; total: number }>(
         CATEGORY_LIST_CACHE_PREFIX,
         req.query as Record<string, unknown>,
-        () => categoryService.getAllCategories({
-        page: Number(page),
-        limit: Number(limit),
-        search: String(search),
-        is_all: Boolean(is_all),
-        sort: String(sort),
-        is_limited: Boolean(is_limited),
-        is_active: is_active !== undefined && is_active !== null ? Boolean(is_active) : null,
-      }),
+        () =>
+          categoryService.getAllCategories({
+            page: Number(page),
+            limit: Number(limit),
+            search: String(search),
+            is_all: Boolean(is_all),
+            sort: String(sort),
+            is_limited: Boolean(is_limited),
+            is_active:
+              is_active !== undefined && is_active !== null ? Boolean(is_active) : null,
+            product_type:
+              product_type !== undefined &&
+              product_type !== null &&
+              String(product_type).trim() !== ''
+                ? (String(product_type) as GetAllCategoriesParams['product_type'])
+                : null,
+          }),
       );
 
       if (is_all) {

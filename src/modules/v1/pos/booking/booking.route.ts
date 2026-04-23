@@ -26,6 +26,11 @@ router.get(
   bookingController.getAllTransactionDetails,
 );
 router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
+router.get(
+  '/transaction/:transaction_id/summary',
+  verifyUserToken,
+  bookingController.getTransactionByIdSummary,
+);
 router.get('/transaction/:transaction_id', verifyUserToken, bookingController.getBookingDetails);
 router.post(
   '/transaction/:transaction_id/swap-seats/preview',

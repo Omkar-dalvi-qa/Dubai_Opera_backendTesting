@@ -32,7 +32,7 @@ export class CategoryService {
   }
 
   async getAllCategories(params: GetAllCategoriesParams) {
-    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
+    const { page, limit, search, sort, is_all, is_limited, is_active, product_type } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
@@ -61,6 +61,13 @@ export class CategoryService {
 
     if (is_active !== undefined && is_active !== null) {
       where.is_active = is_active;
+    }
+
+    if (product_type) {
+      if (!where.AND) {
+        where.AND = [];
+      }
+      where.AND.push({ product_type });
     }
 
     const selectFields = is_limited

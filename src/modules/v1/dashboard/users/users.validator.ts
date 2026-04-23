@@ -85,11 +85,21 @@ const mobileSchema = Joi.string()
     'string.pattern.base': 'Must be a valid phone number',
   });
 
-const passwordSchema = Joi.string().min(8).max(128).messages({
-  'string.min': 'Password must be at least 8 characters',
-  'string.max': 'Password must not exceed 128 characters',
-  'string.empty': 'Password is required',
-});
+/** Uppercase, lowercase, digit, and non-alphanumeric (special) character; 8–128 chars */
+const STRONG_PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])[\S]{8,128}$/;
+
+const passwordSchema = Joi.string()
+  .min(8)
+  .max(128)
+  .pattern(STRONG_PASSWORD_REGEX)
+  .messages({
+    'string.min': 'Password must be at least 8 characters',
+    'string.max': 'Password must not exceed 128 characters',
+    'string.empty': 'Password is required',
+    'string.pattern.base':
+      'Password must include at least one uppercase letter, one lowercase letter, one number, one special character, and no spaces',
+  });
 
 export const getAllUsersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({

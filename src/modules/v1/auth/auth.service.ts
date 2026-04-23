@@ -22,9 +22,11 @@ export class AuthService {
   async login(payload: LoginPayload, terminal_code: string | null): Promise<LoginResponse> {
     const { username, password } = payload;
 
+    const lowerUsername = username.toLowerCase();
+
     const user = await prisma.users.findFirst({
       where: {
-        username,
+        username: lowerUsername,
         is_deleted: false,
       },
       select: {

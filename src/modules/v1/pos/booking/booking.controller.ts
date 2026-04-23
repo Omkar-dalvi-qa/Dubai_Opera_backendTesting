@@ -86,6 +86,24 @@ export class BookingController {
     }
   }
 
+  async getTransactionByIdSummary(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { transaction_id } = req.params;
+      const transaction = await bookingService.getTransactionById(
+        req.user,
+        Number(transaction_id),
+      );
+      res.success(transaction, 'Transaction summary fetched successfully');
+    } catch (error) {
+      console.log('getTransactionByIdSummary error:', error);
+      next(error);
+    }
+  }
+
   async previewEventSeatSwap(
     req: AuthenticatedRequest,
     res: Response,
