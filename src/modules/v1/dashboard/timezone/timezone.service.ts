@@ -4,6 +4,24 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TimezoneService {
+  timezoneSelectFields = {
+    id: true,
+    name: true,
+    country_id: true,
+    country: {
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+    },
+    abbreviation: true,
+    is_dst: true,
+    is_active: true,
+    created_at: true,
+    updated_at: true,
+  };
+
   async getAllTimezones(query: any) {
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -13,6 +31,7 @@ export class TimezoneService {
       filterFields: [
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'is_dst', field: 'is_dst', type: 'boolean' },
+        { key: 'country_id', field: 'country_id', type: 'string' },
         { key: 'created_at_min', field: 'created_at', type: 'date' },
         { key: 'created_at_max', field: 'created_at', type: 'date' },
       ],
@@ -38,8 +57,16 @@ export class TimezoneService {
           id: true,
           name: true,
           abbreviation: true,
+          country_id: true,
+          country: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
         }
-      : undefined;
+      : this.timezoneSelectFields;
 
     const [timezones, total] = await Promise.all([
       prisma.timezone.findMany({
@@ -51,6 +78,19 @@ export class TimezoneService {
       }),
       prisma.timezone.count({ where }),
     ]);
+
+    const countryOptions = await prisma.country.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    const transform = timezones.map(t => ({ ...t, country: t.country?.name || null }));
 
     const dataToSend = {
       pageHeader: {
@@ -92,6 +132,15 @@ export class TimezoneService {
               },
             ],
           },
+          {
+            key: 'country_id',
+            label: 'Country',
+            type: 'select',
+            options: countryOptions.map(c => ({
+              label: c.name,
+              value: c.id,
+            })),
+          },
         ],
       },
       tableHeader: [
@@ -108,6 +157,13 @@ export class TimezoneService {
           type: 'text',
           width: 120,
           sortable: true,
+        },
+        {
+          key: 'country',
+          title: 'Country',
+          type: 'text',
+          width: 150,
+          sortable: false,
         },
         {
           key: 'is_dst',
@@ -138,7 +194,7 @@ export class TimezoneService {
           sortable: true,
         },
       ],
-      data: timezones,
+      data: transform,
     };
 
     return { timezones: dataToSend, total };
@@ -147,6 +203,15 @@ export class TimezoneService {
   async getTimezoneById(id: number) {
     const timezoneData = await prisma.timezone.findFirst({
       where: { id, is_deleted: false },
+      include: {
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
+      },
     });
 
     if (!timezoneData) {
@@ -154,19 +219,39 @@ export class TimezoneService {
     }
 
     const timezone = {
+      id: timezoneData.id,
       name: timezoneData.name,
+      country_id: timezoneData.country_id,
       abbreviation: timezoneData.abbreviation,
       is_dst: timezoneData.is_dst,
       is_active: timezoneData.is_active,
       created_at: timezoneData.created_at,
       updated_at: timezoneData.updated_at,
+      country: timezoneData.country ? {
+            id: timezoneData.country.id,
+            name: timezoneData.country.name,
+            code: timezoneData.country.code,
+      } : null,
     };
 
     return timezone;
   }
 
   async createTimezone(payload: CreateTimezonePayload) {
-    const { name, abbreviation, is_dst, is_active } = payload;
+    const { name, country_id, abbreviation, is_dst, is_active } = payload;
+
+    if (country_id) {
+      const country = await prisma.country.findFirst({
+        where: {
+          id: country_id,
+          is_deleted: false,
+        },
+      });
+
+      if (!country) {
+        throw new Error('Country was not found');
+      }
+    }
 
     const existingTimezone = await prisma.timezone.findFirst({
       where: {
@@ -182,10 +267,20 @@ export class TimezoneService {
     const newTimezone = await prisma.timezone.create({
       data: {
         name,
+        country_id,
         abbreviation,
         is_dst: is_dst ?? false,
         is_active: is_active ?? true,
         is_deleted: false,
+      },
+      include: {
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
       },
     });
 
@@ -193,7 +288,7 @@ export class TimezoneService {
   }
 
   async updateTimezone(id: number, payload: UpdateTimezonePayload) {
-    const { name, abbreviation, is_dst, is_active } = payload;
+    const { name, country_id, abbreviation, is_dst, is_active } = payload;
 
     const existingTimezone = await prisma.timezone.findFirst({
       where: {
@@ -204,6 +299,19 @@ export class TimezoneService {
 
     if (!existingTimezone) {
       throw new Error('Timezone was not found');
+    }
+
+    if (country_id && country_id !== existingTimezone.country_id) {
+      const country = await prisma.country.findFirst({
+        where: {
+          id: country_id,
+          is_deleted: false,
+        },
+      });
+
+      if (!country) {
+        throw new Error('Country was not found');
+      }
     }
 
     if (name && name !== existingTimezone.name) {
@@ -226,6 +334,10 @@ export class TimezoneService {
       updateData.name = name;
     }
 
+    if (country_id !== undefined) {
+      updateData.country_id = country_id;
+    }
+
     if (abbreviation !== undefined) {
       updateData.abbreviation = abbreviation;
     }
@@ -241,6 +353,15 @@ export class TimezoneService {
     const updatedTimezone = await prisma.timezone.update({
       where: { id },
       data: updateData,
+      include: {
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
+      },
     });
 
     const { is_deleted, ...timezoneResponse } = updatedTimezone;
@@ -260,6 +381,15 @@ export class TimezoneService {
     const deletedTimezone = await prisma.timezone.update({
       where: { id },
       data: { is_deleted: true, is_active: false },
+      include: {
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
+      },
     });
 
     const { is_deleted, ...timezoneResponse } = deletedTimezone;

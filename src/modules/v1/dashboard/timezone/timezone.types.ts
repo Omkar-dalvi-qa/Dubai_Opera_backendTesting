@@ -1,6 +1,7 @@
 export interface Timezone {
   id: number;
   name: string;
+  country_id: number | null;
   abbreviation: string;
   is_dst: boolean;
   is_active: boolean;
@@ -11,6 +12,7 @@ export interface Timezone {
 
 export interface CreateTimezonePayload {
   name: string;
+  country_id?: number;
   abbreviation: string;
   is_dst: boolean;
   is_active?: boolean;
@@ -18,6 +20,7 @@ export interface CreateTimezonePayload {
 
 export interface UpdateTimezonePayload {
   name?: string;
+  country_id?: number;
   abbreviation?: string;
   is_dst?: boolean;
   is_active?: boolean;
