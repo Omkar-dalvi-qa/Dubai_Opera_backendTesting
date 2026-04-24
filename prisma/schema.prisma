@@ -2869,6 +2869,7 @@ model booking_record {
 
   event_organiser_id   Int[]
   event_organiser_name String[]
+  event_thumbnail_url        String?
 
   // Seat information (arrays - if applicable)
   seat_id     Int?
