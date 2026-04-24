@@ -94,6 +94,8 @@ model country {
   locations            location[]
   countryDenominations country_denomination[]
   tokens               token[]
+
+  timezones timezone[]
 }
 
 model country_denomination {
@@ -488,6 +490,8 @@ model organization {
 model timezone {
   id            Int             @id @default(autoincrement())
   name          String          @unique
+  country_id    Int?
+  country       country?        @relation(fields: [country_id], references: [id])
   abbreviation  String
   is_dst        Boolean
   is_active     Boolean         @default(true)

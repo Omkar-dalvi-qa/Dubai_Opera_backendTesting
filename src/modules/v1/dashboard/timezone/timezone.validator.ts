@@ -52,6 +52,9 @@ export const getAllTimezonesQuerySchema = Joi.object({
     }),
   is_active: Joi.string().optional(),
   is_dst: Joi.string().optional(),
+  country_id: numberSchema.optional().messages({
+    'number.base': 'Country ID must be a number',
+  }),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),
 });
@@ -82,6 +85,11 @@ export const createTimezoneBodySchema = Joi.object({
     'any.required': 'Abbreviation is required',
     'string.empty': 'Abbreviation cannot be empty',
   }),
+  country_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Country ID must be a number',
+    'number.integer': 'Country ID must be an integer',
+    'number.positive': 'Country ID must be positive',
+  }),
   is_dst: Joi.boolean().required().messages({
     'boolean.base': 'DST must be true or false',
     'any.required': 'DST is required',
@@ -101,6 +109,11 @@ export const updateTimezoneBodySchema = Joi.object({
     'string.base': 'Abbreviation must be a string',
     'string.min': 'Abbreviation must be at least 1 character',
     'string.max': 'Abbreviation must not exceed 10 characters',
+  }),
+  country_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Country ID must be a number',
+    'number.integer': 'Country ID must be an integer',
+    'number.positive': 'Country ID must be positive',
   }),
   is_dst: Joi.boolean().optional().messages({
     'boolean.base': 'DST must be true or false',
