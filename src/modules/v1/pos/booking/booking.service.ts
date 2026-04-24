@@ -1134,6 +1134,41 @@ export class BookingService {
     };
   }
 
+  private async getEventOrganiserArrays(
+    tx: Prisma.TransactionClient,
+    productId: number,
+  ): Promise<{ eventOrganiserIds: number[]; eventOrganiserNames: string[] }> {
+    const organisers = await tx.event_organiser.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      orderBy: { id: 'asc' },
+      include: {
+        organiser: {
+          select: {
+            first_name: true,
+            last_name: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const organiserIds = organisers.map(organiser => organiser.organiser_id);
+    const organiserNames = organisers
+      .map(organiser => {
+        const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+        return fullName || organiser.organiser?.username || null;
+      })
+      .filter((name): name is string => Boolean(name));
+
+    return {
+      eventOrganiserIds: organiserIds,
+      eventOrganiserNames: organiserNames,
+    };
+  }
+
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
@@ -1639,6 +1674,8 @@ export class BookingService {
       },
     });
 
+    const eventOrganiserArrays = await this.getEventOrganiserArrays(tx, item.product_id);
+
     const leafVenue = getLeafVenue(
       product?.business_unit_id ?? null,
       product?.location_id ?? null,
@@ -1943,6 +1980,10 @@ export class BookingService {
           total_price: totalPrice,
           tax_amount: totalTaxAmount,
           addon_amount: lineAddon,
+          ...( {
+            event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+            event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+          } as any),
           date: scheduleDate,
           start_time: scheduleStartTime,
           end_time: scheduleEndTime,
@@ -1982,6 +2023,10 @@ export class BookingService {
             total_price: totalPrice,
             tax_amount: totalTaxAmount,
             addon_amount: lineAddon,
+            ...( {
+              event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+              event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+            } as any),
             date: scheduleDate,
             start_time: scheduleStartTime,
             end_time: scheduleEndTime,
@@ -5594,6 +5639,19 @@ export class BookingService {
                       location: true,
                       sub_location: true,
                       base_price_card: true,
+                      eventOrganisers: {
+                        where: { is_deleted: false },
+                        orderBy: { id: 'asc' },
+                        include: {
+                          organiser: {
+                            select: {
+                              first_name: true,
+                              last_name: true,
+                              username: true,
+                            },
+                          },
+                        },
+                      },
                       // det_performance_code: true,
                     },
                   },
@@ -5714,6 +5772,24 @@ export class BookingService {
           paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
         }
 
+        const fallbackOrganiserIds: number[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => organiser.organiser_id)
+          .filter((id: any) => typeof id === 'number' && Number.isFinite(id));
+
+        const fallbackOrganiserNames: string[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => {
+            const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+            return fullName || organiser.organiser?.username || null;
+          })
+          .filter((name: any) => typeof name === 'string' && name.trim().length > 0);
+
+        const eventOrganiserId = Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
+          ? item.event_organiser_id
+          : fallbackOrganiserIds;
+        const eventOrganiserName = Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
+          ? item.event_organiser_name
+          : fallbackOrganiserNames;
+
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         const record = await tx.booking_record.create({
           data: {
@@ -5779,6 +5855,8 @@ export class BookingService {
             ticket_class_name: item.ticket_class?.name ?? null,
             ticket_type_id: item.ticket_type?.id ?? null,
             ticket_type_name: item.ticket_type?.name ?? null,
+            event_organiser_id: eventOrganiserId,
+            event_organiser_name: eventOrganiserName,
 
             /* SEAT */
             seat_name: item.seat_row_name || null,
