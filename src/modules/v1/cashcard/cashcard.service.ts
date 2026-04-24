@@ -3,19 +3,19 @@ import {
   CreateCashCardPayload,
   UpdateCashCardPayload,
   RechargeCardPayload,
-  SwipeCardPayload,
-  CreateVendingMachinePayload,
-  UpdateVendingMachinePayload,
-  CreateVendingMachineConfigPayload,
-  UpdateVendingMachineConfigPayload,
-  EndPlaySessionPayload,
+  // SwipeCardPayload,
+  // CreateVendingMachinePayload,
+  // UpdateVendingMachinePayload,
+  // CreateVendingMachineConfigPayload,
+  // UpdateVendingMachineConfigPayload,
+  // EndPlaySessionPayload,
 } from './cashcard.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import {
   CashCardTransactionType,
   CashCardTransactionStatus,
-  PlaySessionStatus,
+  // PlaySessionStatus,
 } from '@prisma/client';
 
 export class CashCardService {
@@ -323,9 +323,7 @@ export class CashCardService {
       where: {
         is_deleted: false,
         is_active: true,
-        ...(payload.card_id
-          ? { id: payload.card_id }
-          : { card_number: payload.card_number }),
+        ...(payload.card_id ? { id: payload.card_id } : { card_number: payload.card_number }),
       },
     });
 
@@ -487,786 +485,786 @@ export class CashCardService {
     return updatedCard;
   }
 
-  async swipeCard(payload: SwipeCardPayload, userId?: number) {
-    // Find card by any identifier
-    const card = await prisma.cash_card.findFirst({
-      where: {
-        OR: [
-          payload.card_number ? { card_number: payload.card_number } : {},
-          payload.card_serial ? { card_serial: payload.card_serial } : {},
-          payload.rfid_tag ? { rfid_tag: payload.rfid_tag } : {},
-          payload.barcode ? { barcode: payload.barcode } : {},
-        ],
-        is_deleted: false,
-        is_active: true,
-        status: 'active',
-      },
-    });
+  // async swipeCard(payload: SwipeCardPayload, userId?: number) {
+  //   // Find card by any identifier
+  //   const card = await prisma.cash_card.findFirst({
+  //     where: {
+  //       OR: [
+  //         payload.card_number ? { card_number: payload.card_number } : {},
+  //         payload.card_serial ? { card_serial: payload.card_serial } : {},
+  //         payload.rfid_tag ? { rfid_tag: payload.rfid_tag } : {},
+  //         payload.barcode ? { barcode: payload.barcode } : {},
+  //       ],
+  //       is_deleted: false,
+  //       is_active: true,
+  //       status: 'active',
+  //     },
+  //   });
 
-    if (!card) {
-      throw new Error('Cash card not found or inactive');
-    }
+  //   if (!card) {
+  //     throw new Error('Cash card not found or inactive');
+  //   }
 
-    // Check if card has active session
-    const activeSession = await prisma.play_session.findFirst({
-      where: {
-        cash_card_id: card.id,
-        status: PlaySessionStatus.ACTIVE,
-        is_deleted: false,
-      },
-    });
+  //   // Check if card has active session
+  //   const activeSession = await prisma.play_session.findFirst({
+  //     where: {
+  //       cash_card_id: card.id,
+  //       status: PlaySessionStatus.ACTIVE,
+  //       is_deleted: false,
+  //     },
+  //   });
 
-    if (activeSession) {
-      throw new Error('Card already has an active play session');
-    }
+  //   if (activeSession) {
+  //     throw new Error('Card already has an active play session');
+  //   }
 
-    // Get vending machine and its configs
-    const vendingMachine = await prisma.vending_machine.findFirst({
-      where: {
-        id: payload.vending_machine_id,
-        is_deleted: false,
-        is_active: true,
-        status: 'active',
-      },
-      include: {
-        machine_configs: {
-          where: {
-            is_active: true,
-            is_deleted: false,
-            valid_from: { lte: new Date() },
-            OR: [{ valid_until: null }, { valid_until: { gte: new Date() } }],
-          },
-          orderBy: { created_at: 'desc' },
-        },
-      },
-    });
+  //   // Get vending machine and its configs
+  //   const vendingMachine = await prisma.vending_machine.findFirst({
+  //     where: {
+  //       id: payload.vending_machine_id,
+  //       is_deleted: false,
+  //       is_active: true,
+  //       status: 'active',
+  //     },
+  //     include: {
+  //       machine_configs: {
+  //         where: {
+  //           is_active: true,
+  //           is_deleted: false,
+  //           valid_from: { lte: new Date() },
+  //           OR: [{ valid_until: null }, { valid_until: { gte: new Date() } }],
+  //         },
+  //         orderBy: { created_at: 'desc' },
+  //       },
+  //     },
+  //   });
 
-    if (!vendingMachine) {
-      throw new Error('Vending machine not found or inactive');
-    }
+  //   if (!vendingMachine) {
+  //     throw new Error('Vending machine not found or inactive');
+  //   }
 
-    const activeConfigs = vendingMachine.machine_configs;
-    if (!activeConfigs || activeConfigs.length === 0) {
-      throw new Error('No active configuration found for this vending machine');
-    }
+  //   const activeConfigs = vendingMachine.machine_configs;
+  //   if (!activeConfigs || activeConfigs.length === 0) {
+  //     throw new Error('No active configuration found for this vending machine');
+  //   }
 
-    // If multiple configs exist and no config_id is provided, return configs for selection
-    if (activeConfigs.length > 1 && !payload.machine_config_id) {
-      return {
-        requires_selection: true,
-        configs: activeConfigs.map(c => ({
-          id: c.id,
-          time_limit_minutes: c.time_limit_minutes,
-          pricing_type: c.pricing_type,
-          price_per_minute: c.price_per_minute,
-          total_price: c.total_price,
-          min_card_balance: c.min_card_balance,
-        })),
-      };
-    }
+  //   // If multiple configs exist and no config_id is provided, return configs for selection
+  //   if (activeConfigs.length > 1 && !payload.machine_config_id) {
+  //     return {
+  //       requires_selection: true,
+  //       configs: activeConfigs.map(c => ({
+  //         id: c.id,
+  //         time_limit_minutes: c.time_limit_minutes,
+  //         pricing_type: c.pricing_type,
+  //         price_per_minute: c.price_per_minute,
+  //         total_price: c.total_price,
+  //         min_card_balance: c.min_card_balance,
+  //       })),
+  //     };
+  //   }
 
-    // Get the selected config - MUST use the one specified in payload
-    // If multiple configs exist, machine_config_id must be provided
-    let config: (typeof activeConfigs)[0];
-    if (payload.machine_config_id) {
-      const selectedConfig = activeConfigs.find(c => c.id === payload.machine_config_id);
-      if (!selectedConfig) {
-        throw new Error('Selected configuration not found or inactive');
-      }
-      config = selectedConfig;
-    } else {
-      // If no config_id provided and multiple configs exist, this should have been caught above
-      // But as fallback, use the first one (though this shouldn't happen)
-      if (activeConfigs.length > 1) {
-        throw new Error('Multiple configurations available. Please select a configuration.');
-      }
-      config = activeConfigs[0] as (typeof activeConfigs)[0];
-    }
+  //   // Get the selected config - MUST use the one specified in payload
+  //   // If multiple configs exist, machine_config_id must be provided
+  //   let config: (typeof activeConfigs)[0];
+  //   if (payload.machine_config_id) {
+  //     const selectedConfig = activeConfigs.find(c => c.id === payload.machine_config_id);
+  //     if (!selectedConfig) {
+  //       throw new Error('Selected configuration not found or inactive');
+  //     }
+  //     config = selectedConfig;
+  //   } else {
+  //     // If no config_id provided and multiple configs exist, this should have been caught above
+  //     // But as fallback, use the first one (though this shouldn't happen)
+  //     if (activeConfigs.length > 1) {
+  //       throw new Error('Multiple configurations available. Please select a configuration.');
+  //     }
+  //     config = activeConfigs[0] as (typeof activeConfigs)[0];
+  //   }
 
-    // Check minimum balance
-    if (config.min_card_balance && Number(card.balance) < Number(config.min_card_balance)) {
-      throw new Error(`Insufficient balance. Minimum required: ${config.min_card_balance}`);
-    }
+  //   // Check minimum balance
+  //   if (config.min_card_balance && Number(card.balance) < Number(config.min_card_balance)) {
+  //     throw new Error(`Insufficient balance. Minimum required: ${config.min_card_balance}`);
+  //   }
 
-    // Check balance based on pricing type
-    if (
-      config.pricing_type === 'PER_MINUTE' &&
-      config.price_per_minute &&
-      Number(config.price_per_minute) > 0
-    ) {
-      // For per-minute pricing, ensure user has at least 1 minute worth of balance
-      if (Number(card.balance) < Number(config.price_per_minute)) {
-        throw new Error(
-          `Insufficient balance. Minimum required: $${config.price_per_minute} for 1 minute of play`,
-        );
-      }
-    } else if (config.pricing_type === 'TOTAL_PRICE' && config.total_price) {
-      // For total price, ensure user has enough balance for the full amount
-      if (Number(card.balance) < Number(config.total_price)) {
-        throw new Error(
-          `Insufficient balance. Required: $${config.total_price} for ${config.time_limit_minutes} minutes`,
-        );
-      }
-    }
+  //   // Check balance based on pricing type
+  //   if (
+  //     config.pricing_type === 'PER_MINUTE' &&
+  //     config.price_per_minute &&
+  //     Number(config.price_per_minute) > 0
+  //   ) {
+  //     // For per-minute pricing, ensure user has at least 1 minute worth of balance
+  //     if (Number(card.balance) < Number(config.price_per_minute)) {
+  //       throw new Error(
+  //         `Insufficient balance. Minimum required: $${config.price_per_minute} for 1 minute of play`,
+  //       );
+  //     }
+  //   } else if (config.pricing_type === 'TOTAL_PRICE' && config.total_price) {
+  //     // For total price, ensure user has enough balance for the full amount
+  //     if (Number(card.balance) < Number(config.total_price)) {
+  //       throw new Error(
+  //         `Insufficient balance. Required: $${config.total_price} for ${config.time_limit_minutes} minutes`,
+  //       );
+  //     }
+  //   }
 
-    // Allocated time is always exactly the selected config's time_limit_minutes
-    // This is what the user selected (e.g., if they selected 15 minutes, it's 15 minutes = 900 seconds)
-    // Balance calculations and min/max limits should not modify this - user gets exactly what they selected
-    const allocatedTimeSeconds = config.time_limit_minutes * 60;
+  //   // Allocated time is always exactly the selected config's time_limit_minutes
+  //   // This is what the user selected (e.g., if they selected 15 minutes, it's 15 minutes = 900 seconds)
+  //   // Balance calculations and min/max limits should not modify this - user gets exactly what they selected
+  //   const allocatedTimeSeconds = config.time_limit_minutes * 60;
 
-    const balanceBefore = Number(card.balance);
-    let amountToDeduct = 0;
-    let balanceAfter = balanceBefore;
+  //   const balanceBefore = Number(card.balance);
+  //   let amountToDeduct = 0;
+  //   let balanceAfter = balanceBefore;
 
-    // Always deduct amount on swipe - game starts after deduction
-    if (config.pricing_type === 'TOTAL_PRICE' && config.total_price) {
-      // Total price is deducted upfront
-      amountToDeduct = Number(config.total_price);
-      balanceAfter = balanceBefore - amountToDeduct;
+  //   // Always deduct amount on swipe - game starts after deduction
+  //   if (config.pricing_type === 'TOTAL_PRICE' && config.total_price) {
+  //     // Total price is deducted upfront
+  //     amountToDeduct = Number(config.total_price);
+  //     balanceAfter = balanceBefore - amountToDeduct;
 
-      if (balanceAfter < 0) {
-        throw new Error('Insufficient balance for this play session');
-      }
-    } else if (config.pricing_type === 'PER_MINUTE' && config.price_per_minute) {
-      // For per-minute pricing, deduct for the full time limit upfront
-      // This ensures game can start immediately after swipe
-      const costForFullTime = config.time_limit_minutes * Number(config.price_per_minute);
-      amountToDeduct = costForFullTime;
-      balanceAfter = balanceBefore - amountToDeduct;
+  //     if (balanceAfter < 0) {
+  //       throw new Error('Insufficient balance for this play session');
+  //     }
+  //   } else if (config.pricing_type === 'PER_MINUTE' && config.price_per_minute) {
+  //     // For per-minute pricing, deduct for the full time limit upfront
+  //     // This ensures game can start immediately after swipe
+  //     const costForFullTime = config.time_limit_minutes * Number(config.price_per_minute);
+  //     amountToDeduct = costForFullTime;
+  //     balanceAfter = balanceBefore - amountToDeduct;
 
-      if (balanceAfter < 0) {
-        throw new Error('Insufficient balance for this play session');
-      }
-    }
+  //     if (balanceAfter < 0) {
+  //       throw new Error('Insufficient balance for this play session');
+  //     }
+  //   }
 
-    const now = new Date();
-    const expectedEndTime = new Date(now.getTime() + allocatedTimeSeconds * 1000);
+  //   const now = new Date();
+  //   const expectedEndTime = new Date(now.getTime() + allocatedTimeSeconds * 1000);
 
-    // Store config details in metadata so session always uses original config values
-    // even if config is changed later
-    const sessionMetadata = {
-      machine_config_id: config.id,
-      time_limit_minutes: config.time_limit_minutes,
-      pricing_type: config.pricing_type,
-      price_per_minute: config.price_per_minute ? Number(config.price_per_minute) : null,
-      total_price: config.total_price ? Number(config.total_price) : null,
-    };
+  //   // Store config details in metadata so session always uses original config values
+  //   // even if config is changed later
+  //   const sessionMetadata = {
+  //     machine_config_id: config.id,
+  //     time_limit_minutes: config.time_limit_minutes,
+  //     pricing_type: config.pricing_type,
+  //     price_per_minute: config.price_per_minute ? Number(config.price_per_minute) : null,
+  //     total_price: config.total_price ? Number(config.total_price) : null,
+  //   };
 
-    // Create play session
-    const playSession = await prisma.play_session.create({
-      data: {
-        cash_card_id: card.id,
-        vending_machine_id: payload.vending_machine_id,
-        swipe_time: now,
-        start_time: now,
-        expected_end_time: expectedEndTime,
-        allocated_time: allocatedTimeSeconds,
-        status: PlaySessionStatus.ACTIVE,
-        balance_before: balanceBefore,
-        balance_after: balanceAfter,
-        amount_deducted: amountToDeduct > 0 ? amountToDeduct : null,
-        auto_extend: payload.auto_extend || false,
-        metadata: sessionMetadata,
-      },
-    });
+  //   // Create play session
+  //   const playSession = await prisma.play_session.create({
+  //     data: {
+  //       cash_card_id: card.id,
+  //       vending_machine_id: payload.vending_machine_id,
+  //       swipe_time: now,
+  //       start_time: now,
+  //       expected_end_time: expectedEndTime,
+  //       allocated_time: allocatedTimeSeconds,
+  //       status: PlaySessionStatus.ACTIVE,
+  //       balance_before: balanceBefore,
+  //       balance_after: balanceAfter,
+  //       amount_deducted: amountToDeduct > 0 ? amountToDeduct : null,
+  //       auto_extend: payload.auto_extend || false,
+  //       metadata: sessionMetadata,
+  //     },
+  //   });
 
-    // Update card balance and last used
-    await prisma.cash_card.update({
-      where: { id: card.id },
-      data: {
-        balance: balanceAfter,
-        total_spent: Number(card.total_spent) + amountToDeduct,
-        last_used_at: now,
-      },
-    });
+  //   // Update card balance and last used
+  //   await prisma.cash_card.update({
+  //     where: { id: card.id },
+  //     data: {
+  //       balance: balanceAfter,
+  //       total_spent: Number(card.total_spent) + amountToDeduct,
+  //       last_used_at: now,
+  //     },
+  //   });
 
-    // Create swipe transaction
-    const resolvedCustomerName = card.holder_name ?? undefined;
-    const resolvedCustomerEmail = card.holder_email ?? undefined;
-    const resolvedCustomerPhone = card.holder_phone ?? undefined;
-    await prisma.cash_card_transaction.create({
-      data: {
-        cash_card_id: card.id,
-        vending_machine_id: payload.vending_machine_id,
-        play_session_id: playSession.id,
-        transaction_type: CashCardTransactionType.SWIPE,
-        status: CashCardTransactionStatus.COMPLETED,
-        amount: amountToDeduct,
-        balance_before: balanceBefore,
-        balance_after: balanceAfter,
-        customer_name: resolvedCustomerName,
-        customer_email: resolvedCustomerEmail,
-        customer_phone: resolvedCustomerPhone,
-        description: `Card swiped at ${vendingMachine.name}`,
-        processed_by: userId,
-      },
-    });
+  //   // Create swipe transaction
+  //   const resolvedCustomerName = card.holder_name ?? undefined;
+  //   const resolvedCustomerEmail = card.holder_email ?? undefined;
+  //   const resolvedCustomerPhone = card.holder_phone ?? undefined;
+  //   await prisma.cash_card_transaction.create({
+  //     data: {
+  //       cash_card_id: card.id,
+  //       vending_machine_id: payload.vending_machine_id,
+  //       play_session_id: playSession.id,
+  //       transaction_type: CashCardTransactionType.SWIPE,
+  //       status: CashCardTransactionStatus.COMPLETED,
+  //       amount: amountToDeduct,
+  //       balance_before: balanceBefore,
+  //       balance_after: balanceAfter,
+  //       customer_name: resolvedCustomerName,
+  //       customer_email: resolvedCustomerEmail,
+  //       customer_phone: resolvedCustomerPhone,
+  //       description: `Card swiped at ${vendingMachine.name}`,
+  //       processed_by: userId,
+  //     },
+  //   });
 
-    return {
-      play_session: playSession,
-      card: {
-        ...card,
-        balance: balanceAfter,
-      },
-      allocated_time_seconds: allocatedTimeSeconds,
-      expected_end_time: expectedEndTime,
-      start_game: true, // Game starts after successful deduction
-    };
-  }
+  //   return {
+  //     play_session: playSession,
+  //     card: {
+  //       ...card,
+  //       balance: balanceAfter,
+  //     },
+  //     allocated_time_seconds: allocatedTimeSeconds,
+  //     expected_end_time: expectedEndTime,
+  //     start_game: true, // Game starts after successful deduction
+  //   };
+  // }
 
   // =======================================================
   // VENDING MACHINE METHODS
   // =======================================================
 
-  async getAllVendingMachines(query: any) {
-    const { skip, take } = getPaginationOptions(query, 10);
+  // async getAllVendingMachines(query: any) {
+  //   const { skip, take } = getPaginationOptions(query, 10);
 
-    const { where, orderBy } = buildPrismaQuery({
-      query,
-      searchFields: [
-        { field: 'name' },
-        { field: 'code' },
-        { field: 'manufacturer' },
-        { field: 'model' },
-      ],
-      filterFields: [
-        { key: 'is_active', field: 'is_active', type: 'boolean' },
-        { key: 'status', field: 'status', type: 'string' },
-        { key: 'machine_type', field: 'machine_type', type: 'string' },
-        { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
-      ],
-      sortFields: [
-        { key: 'created_at', field: 'created_at' },
-        { key: 'updated_at', field: 'updated_at' },
-        { key: 'name', field: 'name' },
-        { key: 'code', field: 'code' },
-      ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
-      modelWhereType: prisma.vending_machine,
-    });
+  //   const { where, orderBy } = buildPrismaQuery({
+  //     query,
+  //     searchFields: [
+  //       { field: 'name' },
+  //       { field: 'code' },
+  //       { field: 'manufacturer' },
+  //       { field: 'model' },
+  //     ],
+  //     filterFields: [
+  //       { key: 'is_active', field: 'is_active', type: 'boolean' },
+  //       { key: 'status', field: 'status', type: 'string' },
+  //       { key: 'machine_type', field: 'machine_type', type: 'string' },
+  //       { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
+  //     ],
+  //     sortFields: [
+  //       { key: 'created_at', field: 'created_at' },
+  //       { key: 'updated_at', field: 'updated_at' },
+  //       { key: 'name', field: 'name' },
+  //       { key: 'code', field: 'code' },
+  //     ],
+  //     defaultSort: { key: 'created_at', sortOrder: 'desc' },
+  //     modelWhereType: prisma.vending_machine,
+  //   });
 
-    const isAll = query.is_all === 'true' || query.is_all === true;
-    const [machines, total] = await Promise.all([
-      prisma.vending_machine.findMany({
-        skip: isAll ? undefined : skip,
-        take: isAll ? undefined : take,
-        where,
-        orderBy,
-      }),
-      prisma.vending_machine.count({ where }),
-    ]);
+  //   const isAll = query.is_all === 'true' || query.is_all === true;
+  //   const [machines, total] = await Promise.all([
+  //     prisma.vending_machine.findMany({
+  //       skip: isAll ? undefined : skip,
+  //       take: isAll ? undefined : take,
+  //       where,
+  //       orderBy,
+  //     }),
+  //     prisma.vending_machine.count({ where }),
+  //   ]);
 
-    return { machines, total };
-  }
+  //   return { machines, total };
+  // }
 
-  async getVendingMachineById(id: number) {
-    const machine = await prisma.vending_machine.findFirst({
-      where: { id, is_deleted: false },
-      include: {
-        machine_configs: {
-          where: { is_deleted: false },
-          orderBy: { created_at: 'desc' },
-        },
-      },
-    });
+  // async getVendingMachineById(id: number) {
+  //   const machine = await prisma.vending_machine.findFirst({
+  //     where: { id, is_deleted: false },
+  //     include: {
+  //       machine_configs: {
+  //         where: { is_deleted: false },
+  //         orderBy: { created_at: 'desc' },
+  //       },
+  //     },
+  //   });
 
-    if (!machine) {
-      throw new Error('Vending machine not found');
-    }
+  //   if (!machine) {
+  //     throw new Error('Vending machine not found');
+  //   }
 
-    return machine;
-  }
+  //   return machine;
+  // }
 
-  async createVendingMachine(payload: CreateVendingMachinePayload) {
-    const existingMachine = await prisma.vending_machine.findFirst({
-      where: {
-        code: payload.code,
-        is_deleted: false,
-      },
-    });
+  // async createVendingMachine(payload: CreateVendingMachinePayload) {
+  //   const existingMachine = await prisma.vending_machine.findFirst({
+  //     where: {
+  //       code: payload.code,
+  //       is_deleted: false,
+  //     },
+  //   });
 
-    if (existingMachine) {
-      throw new Error('Vending machine with this code already exists');
-    }
+  //   if (existingMachine) {
+  //     throw new Error('Vending machine with this code already exists');
+  //   }
 
-    const machine = await prisma.vending_machine.create({
-      data: {
-        business_unit_id: payload.business_unit_id,
-        location_id: payload.location_id,
-        sub_location_id: payload.sub_location_id,
-        name: payload.name,
-        code: payload.code,
-        description: payload.description,
-        machine_type: payload.machine_type,
-        manufacturer: payload.manufacturer,
-        model: payload.model,
-        serial_number: payload.serial_number,
-        status: payload.status || 'active',
-        installation_date: payload.installation_date,
-        notes: payload.notes,
-      },
-    });
+  //   const machine = await prisma.vending_machine.create({
+  //     data: {
+  //       business_unit_id: payload.business_unit_id,
+  //       location_id: payload.location_id,
+  //       sub_location_id: payload.sub_location_id,
+  //       name: payload.name,
+  //       code: payload.code,
+  //       description: payload.description,
+  //       machine_type: payload.machine_type,
+  //       manufacturer: payload.manufacturer,
+  //       model: payload.model,
+  //       serial_number: payload.serial_number,
+  //       status: payload.status || 'active',
+  //       installation_date: payload.installation_date,
+  //       notes: payload.notes,
+  //     },
+  //   });
 
-    return machine;
-  }
+  //   return machine;
+  // }
 
-  async updateVendingMachine(id: number, payload: UpdateVendingMachinePayload) {
-    const existingMachine = await prisma.vending_machine.findFirst({
-      where: { id, is_deleted: false },
-    });
+  // async updateVendingMachine(id: number, payload: UpdateVendingMachinePayload) {
+  //   const existingMachine = await prisma.vending_machine.findFirst({
+  //     where: { id, is_deleted: false },
+  //   });
 
-    if (!existingMachine) {
-      throw new Error('Vending machine not found');
-    }
+  //   if (!existingMachine) {
+  //     throw new Error('Vending machine not found');
+  //   }
 
-    if (payload.code && payload.code !== existingMachine.code) {
-      const duplicateCode = await prisma.vending_machine.findFirst({
-        where: {
-          id: { not: id },
-          code: payload.code,
-          is_deleted: false,
-        },
-      });
+  //   if (payload.code && payload.code !== existingMachine.code) {
+  //     const duplicateCode = await prisma.vending_machine.findFirst({
+  //       where: {
+  //         id: { not: id },
+  //         code: payload.code,
+  //         is_deleted: false,
+  //       },
+  //     });
 
-      if (duplicateCode) {
-        throw new Error('Vending machine with this code already exists');
-      }
-    }
+  //     if (duplicateCode) {
+  //       throw new Error('Vending machine with this code already exists');
+  //     }
+  //   }
 
-    const updatedMachine = await prisma.vending_machine.update({
-      where: { id },
-      data: payload,
-    });
+  //   const updatedMachine = await prisma.vending_machine.update({
+  //     where: { id },
+  //     data: payload,
+  //   });
 
-    return updatedMachine;
-  }
+  //   return updatedMachine;
+  // }
 
-  async deleteVendingMachine(id: number) {
-    const existingMachine = await prisma.vending_machine.findFirst({
-      where: { id, is_deleted: false },
-    });
+  // async deleteVendingMachine(id: number) {
+  //   const existingMachine = await prisma.vending_machine.findFirst({
+  //     where: { id, is_deleted: false },
+  //   });
 
-    if (!existingMachine) {
-      throw new Error('Vending machine not found');
-    }
+  //   if (!existingMachine) {
+  //     throw new Error('Vending machine not found');
+  //   }
 
-    const deletedMachine = await prisma.vending_machine.update({
-      where: { id },
-      data: { is_deleted: true, is_active: false },
-    });
+  //   const deletedMachine = await prisma.vending_machine.update({
+  //     where: { id },
+  //     data: { is_deleted: true, is_active: false },
+  //   });
 
-    return deletedMachine;
-  }
+  //   return deletedMachine;
+  // }
 
   // =======================================================
   // VENDING MACHINE CONFIG METHODS
   // =======================================================
 
-  async createVendingMachineConfig(payload: CreateVendingMachineConfigPayload) {
-    const machine = await prisma.vending_machine.findFirst({
-      where: { id: payload.vending_machine_id, is_deleted: false },
-    });
+  // async createVendingMachineConfig(payload: CreateVendingMachineConfigPayload) {
+  //   const machine = await prisma.vending_machine.findFirst({
+  //     where: { id: payload.vending_machine_id, is_deleted: false },
+  //   });
 
-    if (!machine) {
-      throw new Error('Vending machine not found');
-    }
+  //   if (!machine) {
+  //     throw new Error('Vending machine not found');
+  //   }
 
-    const config = await prisma.vending_machine_config.create({
-      data: {
-        vending_machine_id: payload.vending_machine_id,
-        time_limit_minutes: payload.time_limit_minutes,
-        pricing_type: payload.pricing_type,
-        price_per_minute: payload.price_per_minute,
-        total_price: payload.total_price,
-        min_card_balance: payload.min_card_balance,
-        valid_from: payload.valid_from || new Date(),
-        valid_until: payload.valid_until,
-      },
-    });
+  //   const config = await prisma.vending_machine_config.create({
+  //     data: {
+  //       vending_machine_id: payload.vending_machine_id,
+  //       time_limit_minutes: payload.time_limit_minutes,
+  //       pricing_type: payload.pricing_type,
+  //       price_per_minute: payload.price_per_minute,
+  //       total_price: payload.total_price,
+  //       min_card_balance: payload.min_card_balance,
+  //       valid_from: payload.valid_from || new Date(),
+  //       valid_until: payload.valid_until,
+  //     },
+  //   });
 
-    return config;
-  }
+  //   return config;
+  // }
 
-  async updateVendingMachineConfig(id: number, payload: UpdateVendingMachineConfigPayload) {
-    const existingConfig = await prisma.vending_machine_config.findFirst({
-      where: { id, is_deleted: false },
-    });
+  // async updateVendingMachineConfig(id: number, payload: UpdateVendingMachineConfigPayload) {
+  //   const existingConfig = await prisma.vending_machine_config.findFirst({
+  //     where: { id, is_deleted: false },
+  //   });
 
-    if (!existingConfig) {
-      throw new Error('Vending machine configuration not found');
-    }
+  //   if (!existingConfig) {
+  //     throw new Error('Vending machine configuration not found');
+  //   }
 
-    const updatedConfig = await prisma.vending_machine_config.update({
-      where: { id },
-      data: payload,
-    });
+  //   const updatedConfig = await prisma.vending_machine_config.update({
+  //     where: { id },
+  //     data: payload,
+  //   });
 
-    return updatedConfig;
-  }
+  //   return updatedConfig;
+  // }
 
-  async deleteVendingMachineConfig(id: number) {
-    const existingConfig = await prisma.vending_machine_config.findFirst({
-      where: { id, is_deleted: false },
-    });
+  // async deleteVendingMachineConfig(id: number) {
+  //   const existingConfig = await prisma.vending_machine_config.findFirst({
+  //     where: { id, is_deleted: false },
+  //   });
 
-    if (!existingConfig) {
-      throw new Error('Vending machine configuration not found');
-    }
+  //   if (!existingConfig) {
+  //     throw new Error('Vending machine configuration not found');
+  //   }
 
-    const deletedConfig = await prisma.vending_machine_config.update({
-      where: { id },
-      data: {
-        is_deleted: true,
-        is_active: false,
-      },
-    });
+  //   const deletedConfig = await prisma.vending_machine_config.update({
+  //     where: { id },
+  //     data: {
+  //       is_deleted: true,
+  //       is_active: false,
+  //     },
+  //   });
 
-    return deletedConfig;
-  }
+  //   return deletedConfig;
+  // }
 
   // =======================================================
   // PLAY SESSION METHODS
   // =======================================================
 
-  async getAllPlaySessions(query: any) {
-    const { skip, take } = getPaginationOptions(query, 10);
+  // async getAllPlaySessions(query: any) {
+  //   const { skip, take } = getPaginationOptions(query, 10);
 
-    const { where, orderBy } = buildPrismaQuery({
-      query,
-      searchFields: [],
-      filterFields: [
-        { key: 'status', field: 'status', type: 'string' },
-        { key: 'cash_card_id', field: 'cash_card_id', type: 'number' },
-        { key: 'vending_machine_id', field: 'vending_machine_id', type: 'number' },
-      ],
-      sortFields: [
-        { key: 'created_at', field: 'created_at' },
-        { key: 'swipe_time', field: 'swipe_time' },
-      ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
-      modelWhereType: prisma.play_session,
-    });
+  //   const { where, orderBy } = buildPrismaQuery({
+  //     query,
+  //     searchFields: [],
+  //     filterFields: [
+  //       { key: 'status', field: 'status', type: 'string' },
+  //       { key: 'cash_card_id', field: 'cash_card_id', type: 'number' },
+  //       { key: 'vending_machine_id', field: 'vending_machine_id', type: 'number' },
+  //     ],
+  //     sortFields: [
+  //       { key: 'created_at', field: 'created_at' },
+  //       { key: 'swipe_time', field: 'swipe_time' },
+  //     ],
+  //     defaultSort: { key: 'created_at', sortOrder: 'desc' },
+  //     modelWhereType: prisma.play_session,
+  //   });
 
-    const [sessions, total] = await Promise.all([
-      prisma.play_session.findMany({
-        skip,
-        take,
-        where,
-        orderBy,
-        include: {
-          cash_card: {
-            select: {
-              id: true,
-              card_number: true,
-              holder_name: true,
-            },
-          },
-          vending_machine: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
-          },
-        },
-      }),
-      prisma.play_session.count({ where }),
-    ]);
+  //   const [sessions, total] = await Promise.all([
+  //     prisma.play_session.findMany({
+  //       skip,
+  //       take,
+  //       where,
+  //       orderBy,
+  //       include: {
+  //         cash_card: {
+  //           select: {
+  //             id: true,
+  //             card_number: true,
+  //             holder_name: true,
+  //           },
+  //         },
+  //         vending_machine: {
+  //           select: {
+  //             id: true,
+  //             name: true,
+  //             code: true,
+  //           },
+  //         },
+  //       },
+  //     }),
+  //     prisma.play_session.count({ where }),
+  //   ]);
 
-    return { sessions, total };
-  }
+  //   return { sessions, total };
+  // }
 
-  async endPlaySession(payload: EndPlaySessionPayload, userId?: number) {
-    const session = await prisma.play_session.findFirst({
-      where: {
-        id: payload.play_session_id,
-        is_deleted: false,
-      },
-      include: {
-        cash_card: true,
-      },
-    });
+  // async endPlaySession(payload: EndPlaySessionPayload, userId?: number) {
+  //   const session = await prisma.play_session.findFirst({
+  //     where: {
+  //       id: payload.play_session_id,
+  //       is_deleted: false,
+  //     },
+  //     include: {
+  //       cash_card: true,
+  //     },
+  //   });
 
-    if (!session) {
-      throw new Error('Play session not found');
-    }
+  //   if (!session) {
+  //     throw new Error('Play session not found');
+  //   }
 
-    // If session is already completed, return it without error (idempotent operation)
-    if (session.status === PlaySessionStatus.COMPLETED) {
-      return {
-        play_session: session,
-        card: session.cash_card,
-      };
-    }
+  //   // If session is already completed, return it without error (idempotent operation)
+  //   if (session.status === PlaySessionStatus.COMPLETED) {
+  //     return {
+  //       play_session: session,
+  //       card: session.cash_card,
+  //     };
+  //   }
 
-    if (session.status !== PlaySessionStatus.ACTIVE) {
-      throw new Error(`Cannot end session with status: ${session.status}`);
-    }
+  //   if (session.status !== PlaySessionStatus.ACTIVE) {
+  //     throw new Error(`Cannot end session with status: ${session.status}`);
+  //   }
 
-    const now = new Date();
-    const startTime = session.start_time || session.swipe_time;
-    const actualDuration = Math.floor((now.getTime() - startTime.getTime()) / 1000);
-    const allocatedTime = session.allocated_time;
+  //   const now = new Date();
+  //   const startTime = session.start_time || session.swipe_time;
+  //   const actualDuration = Math.floor((now.getTime() - startTime.getTime()) / 1000);
+  //   const allocatedTime = session.allocated_time;
 
-    // Use the original config stored in session metadata
-    // This ensures we always use the config values from when the session started
-    // even if the config has been changed or deleted
-    const sessionMetadata = (session.metadata as any) || {};
-    const originalConfig = {
-      id: sessionMetadata.machine_config_id,
-      time_limit_minutes: sessionMetadata.time_limit_minutes || allocatedTime / 60,
-      pricing_type: sessionMetadata.pricing_type || 'PER_MINUTE',
-      price_per_minute: sessionMetadata.price_per_minute,
-      total_price: sessionMetadata.total_price,
-    };
+  //   // Use the original config stored in session metadata
+  //   // This ensures we always use the config values from when the session started
+  //   // even if the config has been changed or deleted
+  //   const sessionMetadata = (session.metadata as any) || {};
+  //   const originalConfig = {
+  //     id: sessionMetadata.machine_config_id,
+  //     time_limit_minutes: sessionMetadata.time_limit_minutes || allocatedTime / 60,
+  //     pricing_type: sessionMetadata.pricing_type || 'PER_MINUTE',
+  //     price_per_minute: sessionMetadata.price_per_minute,
+  //     total_price: sessionMetadata.total_price,
+  //   };
 
-    // If metadata doesn't have config info (for old sessions), try to find the config
-    // But prefer using stored metadata
-    // let config = originalConfig as typeof originalConfig;
-    if (!originalConfig.id || !originalConfig.pricing_type) {
-      const allocatedTimeMinutes = allocatedTime / 60;
-      const machine = await prisma.vending_machine.findFirst({
-        where: { id: session.vending_machine_id },
-        include: {
-          machine_configs: {
-            where: {
-              is_active: true,
-              is_deleted: false,
-              time_limit_minutes: allocatedTimeMinutes,
-              valid_from: { lte: session.swipe_time },
-              OR: [{ valid_until: null }, { valid_until: { gte: session.swipe_time } }],
-            },
-            orderBy: { created_at: 'desc' },
-            take: 1,
-          },
-        },
-      });
-      const foundConfig = machine?.machine_configs[0];
-      if (foundConfig) {
-        // Update originalConfig with found config for fallback
-        originalConfig.id = foundConfig.id;
-        originalConfig.time_limit_minutes = foundConfig.time_limit_minutes;
-        originalConfig.pricing_type = foundConfig.pricing_type;
-        originalConfig.price_per_minute = foundConfig.price_per_minute
-          ? Number(foundConfig.price_per_minute)
-          : null;
-        originalConfig.total_price = foundConfig.total_price
-          ? Number(foundConfig.total_price)
-          : null;
-      }
-    }
-    const currentBalance = Number(session.cash_card.balance);
-    let amountToCharge = 0;
-    let finalBalance = currentBalance;
+  //   // If metadata doesn't have config info (for old sessions), try to find the config
+  //   // But prefer using stored metadata
+  //   // let config = originalConfig as typeof originalConfig;
+  //   if (!originalConfig.id || !originalConfig.pricing_type) {
+  //     const allocatedTimeMinutes = allocatedTime / 60;
+  //     const machine = await prisma.vending_machine.findFirst({
+  //       where: { id: session.vending_machine_id },
+  //       include: {
+  //         machine_configs: {
+  //           where: {
+  //             is_active: true,
+  //             is_deleted: false,
+  //             time_limit_minutes: allocatedTimeMinutes,
+  //             valid_from: { lte: session.swipe_time },
+  //             OR: [{ valid_until: null }, { valid_until: { gte: session.swipe_time } }],
+  //           },
+  //           orderBy: { created_at: 'desc' },
+  //           take: 1,
+  //         },
+  //       },
+  //     });
+  //     const foundConfig = machine?.machine_configs[0];
+  //     if (foundConfig) {
+  //       // Update originalConfig with found config for fallback
+  //       originalConfig.id = foundConfig.id;
+  //       originalConfig.time_limit_minutes = foundConfig.time_limit_minutes;
+  //       originalConfig.pricing_type = foundConfig.pricing_type;
+  //       originalConfig.price_per_minute = foundConfig.price_per_minute
+  //         ? Number(foundConfig.price_per_minute)
+  //         : null;
+  //       originalConfig.total_price = foundConfig.total_price
+  //         ? Number(foundConfig.total_price)
+  //         : null;
+  //     }
+  //   }
+  //   const currentBalance = Number(session.cash_card.balance);
+  //   let amountToCharge = 0;
+  //   let finalBalance = currentBalance;
 
-    // Calculate charge based on actual play time using original config from metadata
-    // This ensures we always use the config values from when the session started
-    if (originalConfig && originalConfig.pricing_type) {
-      if (
-        originalConfig.pricing_type === 'PER_MINUTE' &&
-        originalConfig.price_per_minute &&
-        Number(originalConfig.price_per_minute) > 0
-      ) {
-        // Charge based on actual play time, rounded up to nearest minute
-        // 30 seconds = 1 minute, 90 seconds = 2 minutes, etc.
-        const minutesPlayed = Math.ceil(actualDuration / 60); // Round up to nearest minute
-        amountToCharge = minutesPlayed * Number(originalConfig.price_per_minute);
-      } else if (originalConfig.pricing_type === 'TOTAL_PRICE' && originalConfig.total_price) {
-        if (!session.amount_deducted) {
-          // If total_price was not deducted on swipe, charge it now
-          amountToCharge = Number(originalConfig.total_price);
-        } else {
-          // Total price was already deducted on swipe, no additional charge
-          amountToCharge = 0;
-        }
-      }
+  //   // Calculate charge based on actual play time using original config from metadata
+  //   // This ensures we always use the config values from when the session started
+  //   if (originalConfig && originalConfig.pricing_type) {
+  //     if (
+  //       originalConfig.pricing_type === 'PER_MINUTE' &&
+  //       originalConfig.price_per_minute &&
+  //       Number(originalConfig.price_per_minute) > 0
+  //     ) {
+  //       // Charge based on actual play time, rounded up to nearest minute
+  //       // 30 seconds = 1 minute, 90 seconds = 2 minutes, etc.
+  //       const minutesPlayed = Math.ceil(actualDuration / 60); // Round up to nearest minute
+  //       amountToCharge = minutesPlayed * Number(originalConfig.price_per_minute);
+  //     } else if (originalConfig.pricing_type === 'TOTAL_PRICE' && originalConfig.total_price) {
+  //       if (!session.amount_deducted) {
+  //         // If total_price was not deducted on swipe, charge it now
+  //         amountToCharge = Number(originalConfig.total_price);
+  //       } else {
+  //         // Total price was already deducted on swipe, no additional charge
+  //         amountToCharge = 0;
+  //       }
+  //     }
 
-      // Calculate refund if requested and applicable (only for TOTAL_PRICE)
-      if (
-        payload.refund_unused_time &&
-        session.amount_deducted &&
-        originalConfig.pricing_type === 'TOTAL_PRICE' &&
-        originalConfig.total_price
-      ) {
-        const unusedTime = Math.max(0, allocatedTime - actualDuration);
-        if (unusedTime > 0 && actualDuration < allocatedTime * 0.5) {
-          // Refund 50% if less than half time used (only for total_price)
-          const refundAmount = Number(session.amount_deducted) * 0.5;
-          finalBalance = currentBalance + refundAmount;
+  //     // Calculate refund if requested and applicable (only for TOTAL_PRICE)
+  //     if (
+  //       payload.refund_unused_time &&
+  //       session.amount_deducted &&
+  //       originalConfig.pricing_type === 'TOTAL_PRICE' &&
+  //       originalConfig.total_price
+  //     ) {
+  //       const unusedTime = Math.max(0, allocatedTime - actualDuration);
+  //       if (unusedTime > 0 && actualDuration < allocatedTime * 0.5) {
+  //         // Refund 50% if less than half time used (only for total_price)
+  //         const refundAmount = Number(session.amount_deducted) * 0.5;
+  //         finalBalance = currentBalance + refundAmount;
 
-          // Create refund transaction
-          await prisma.cash_card_transaction.create({
-            data: {
-              cash_card_id: session.cash_card_id,
-              vending_machine_id: session.vending_machine_id,
-              play_session_id: session.id,
-              transaction_type: CashCardTransactionType.REFUND,
-              status: CashCardTransactionStatus.COMPLETED,
-              amount: refundAmount,
-              balance_before: currentBalance,
-              balance_after: finalBalance,
-              customer_name: session.cash_card.holder_name ?? undefined,
-              customer_email: session.cash_card.holder_email ?? undefined,
-              customer_phone: session.cash_card.holder_phone ?? undefined,
-              description: 'Refund for unused play time',
-              notes: payload.notes,
-              processed_by: userId,
-            },
-          });
-        }
-      }
-    }
+  //         // Create refund transaction
+  //         await prisma.cash_card_transaction.create({
+  //           data: {
+  //             cash_card_id: session.cash_card_id,
+  //             vending_machine_id: session.vending_machine_id,
+  //             play_session_id: session.id,
+  //             transaction_type: CashCardTransactionType.REFUND,
+  //             status: CashCardTransactionStatus.COMPLETED,
+  //             amount: refundAmount,
+  //             balance_before: currentBalance,
+  //             balance_after: finalBalance,
+  //             customer_name: session.cash_card.holder_name ?? undefined,
+  //             customer_email: session.cash_card.holder_email ?? undefined,
+  //             customer_phone: session.cash_card.holder_phone ?? undefined,
+  //             description: 'Refund for unused play time',
+  //             notes: payload.notes,
+  //             processed_by: userId,
+  //           },
+  //         });
+  //       }
+  //     }
+  //   }
 
-    // Deduct charge for time-based pricing
-    if (amountToCharge > 0) {
-      finalBalance = currentBalance - amountToCharge;
+  //   // Deduct charge for time-based pricing
+  //   if (amountToCharge > 0) {
+  //     finalBalance = currentBalance - amountToCharge;
 
-      if (finalBalance < 0) {
-        throw new Error('Insufficient balance to complete this session');
-      }
+  //     if (finalBalance < 0) {
+  //       throw new Error('Insufficient balance to complete this session');
+  //     }
 
-      // Update card balance
-      await prisma.cash_card.update({
-        where: { id: session.cash_card_id },
-        data: {
-          balance: finalBalance,
-          total_spent: Number(session.cash_card.total_spent) + amountToCharge,
-        },
-      });
+  //     // Update card balance
+  //     await prisma.cash_card.update({
+  //       where: { id: session.cash_card_id },
+  //       data: {
+  //         balance: finalBalance,
+  //         total_spent: Number(session.cash_card.total_spent) + amountToCharge,
+  //       },
+  //     });
 
-      // Create charge transaction
-      await prisma.cash_card_transaction.create({
-        data: {
-          cash_card_id: session.cash_card_id,
-          vending_machine_id: session.vending_machine_id,
-          play_session_id: session.id,
-          transaction_type: CashCardTransactionType.SWIPE,
-          status: CashCardTransactionStatus.COMPLETED,
-          amount: amountToCharge,
-          balance_before: currentBalance,
-          balance_after: finalBalance,
-          customer_name: session.cash_card.holder_name ?? undefined,
-          customer_email: session.cash_card.holder_email ?? undefined,
-          customer_phone: session.cash_card.holder_phone ?? undefined,
-          description:
-            originalConfig.pricing_type === 'PER_MINUTE'
-              ? `Play session charge: ${Math.ceil(actualDuration / 60)} minute(s) at $${originalConfig.price_per_minute} per minute`
-              : `Play session charge: $${originalConfig.total_price} for ${originalConfig.time_limit_minutes} minutes`,
-          notes: payload.notes,
-          processed_by: userId,
-        },
-      });
-    } else if (amountToCharge === 0 && session.amount_deducted) {
-      // Total price was already deducted, no additional charge needed
-      finalBalance = currentBalance;
-    }
+  //     // Create charge transaction
+  //     await prisma.cash_card_transaction.create({
+  //       data: {
+  //         cash_card_id: session.cash_card_id,
+  //         vending_machine_id: session.vending_machine_id,
+  //         play_session_id: session.id,
+  //         transaction_type: CashCardTransactionType.SWIPE,
+  //         status: CashCardTransactionStatus.COMPLETED,
+  //         amount: amountToCharge,
+  //         balance_before: currentBalance,
+  //         balance_after: finalBalance,
+  //         customer_name: session.cash_card.holder_name ?? undefined,
+  //         customer_email: session.cash_card.holder_email ?? undefined,
+  //         customer_phone: session.cash_card.holder_phone ?? undefined,
+  //         description:
+  //           originalConfig.pricing_type === 'PER_MINUTE'
+  //             ? `Play session charge: ${Math.ceil(actualDuration / 60)} minute(s) at $${originalConfig.price_per_minute} per minute`
+  //             : `Play session charge: $${originalConfig.total_price} for ${originalConfig.time_limit_minutes} minutes`,
+  //         notes: payload.notes,
+  //         processed_by: userId,
+  //       },
+  //     });
+  //   } else if (amountToCharge === 0 && session.amount_deducted) {
+  //     // Total price was already deducted, no additional charge needed
+  //     finalBalance = currentBalance;
+  //   }
 
-    // Update session
-    const updatedSession = await prisma.play_session.update({
-      where: { id: session.id },
-      data: {
-        end_time: now,
-        actual_play_duration: actualDuration,
-        status: PlaySessionStatus.COMPLETED,
-        amount_deducted: amountToCharge > 0 ? amountToCharge : session.amount_deducted,
-        balance_after: finalBalance,
-      },
-      include: {
-        cash_card: true,
-      },
-    });
+  //   // Update session
+  //   const updatedSession = await prisma.play_session.update({
+  //     where: { id: session.id },
+  //     data: {
+  //       end_time: now,
+  //       actual_play_duration: actualDuration,
+  //       status: PlaySessionStatus.COMPLETED,
+  //       amount_deducted: amountToCharge > 0 ? amountToCharge : session.amount_deducted,
+  //       balance_after: finalBalance,
+  //     },
+  //     include: {
+  //       cash_card: true,
+  //     },
+  //   });
 
-    return {
-      play_session: updatedSession,
-      card: updatedSession.cash_card,
-    };
-  }
+  //   return {
+  //     play_session: updatedSession,
+  //     card: updatedSession.cash_card,
+  //   };
+  // }
 
-  async getPlaySessionRemainingTime(sessionId: number) {
-    const session = await prisma.play_session.findFirst({
-      where: {
-        id: sessionId,
-        is_deleted: false,
-        status: PlaySessionStatus.ACTIVE,
-      },
-    });
+  // async getPlaySessionRemainingTime(sessionId: number) {
+  //   const session = await prisma.play_session.findFirst({
+  //     where: {
+  //       id: sessionId,
+  //       is_deleted: false,
+  //       status: PlaySessionStatus.ACTIVE,
+  //     },
+  //   });
 
-    if (!session) {
-      throw new Error('Play session not found or not active');
-    }
+  //   if (!session) {
+  //     throw new Error('Play session not found or not active');
+  //   }
 
-    const now = new Date();
-    const startTime = session.start_time || session.swipe_time;
-    const elapsedSeconds = Math.floor((now.getTime() - startTime.getTime()) / 1000);
-    const allocatedTime = session.allocated_time;
-    const remainingSeconds = Math.max(0, allocatedTime - elapsedSeconds);
-    const expectedEndTime =
-      session.expected_end_time || new Date(startTime.getTime() + allocatedTime * 1000);
+  //   const now = new Date();
+  //   const startTime = session.start_time || session.swipe_time;
+  //   const elapsedSeconds = Math.floor((now.getTime() - startTime.getTime()) / 1000);
+  //   const allocatedTime = session.allocated_time;
+  //   const remainingSeconds = Math.max(0, allocatedTime - elapsedSeconds);
+  //   const expectedEndTime =
+  //     session.expected_end_time || new Date(startTime.getTime() + allocatedTime * 1000);
 
-    return {
-      session_id: session.id,
-      remaining_seconds: remainingSeconds,
-      elapsed_seconds: elapsedSeconds,
-      allocated_seconds: allocatedTime,
-      expected_end_time: expectedEndTime,
-      is_expired: remainingSeconds <= 0,
-    };
-  }
+  //   return {
+  //     session_id: session.id,
+  //     remaining_seconds: remainingSeconds,
+  //     elapsed_seconds: elapsedSeconds,
+  //     allocated_seconds: allocatedTime,
+  //     expected_end_time: expectedEndTime,
+  //     is_expired: remainingSeconds <= 0,
+  //   };
+  // }
 
-  async markPlaySessionCompleted(sessionId: number, notes?: string) {
-    const session = await prisma.play_session.findFirst({
-      where: {
-        id: sessionId,
-        is_deleted: false,
-      },
-      include: {
-        cash_card: true,
-      },
-    });
+  // async markPlaySessionCompleted(sessionId: number, notes?: string) {
+  //   const session = await prisma.play_session.findFirst({
+  //     where: {
+  //       id: sessionId,
+  //       is_deleted: false,
+  //     },
+  //     include: {
+  //       cash_card: true,
+  //     },
+  //   });
 
-    if (!session) {
-      throw new Error('Play session not found');
-    }
+  //   if (!session) {
+  //     throw new Error('Play session not found');
+  //   }
 
-    // If session is already completed, return it without error (idempotent operation)
-    if (session.status === PlaySessionStatus.COMPLETED) {
-      return {
-        play_session: session,
-        card: session.cash_card,
-      };
-    }
+  //   // If session is already completed, return it without error (idempotent operation)
+  //   if (session.status === PlaySessionStatus.COMPLETED) {
+  //     return {
+  //       play_session: session,
+  //       card: session.cash_card,
+  //     };
+  //   }
 
-    // Only allow marking ACTIVE or EXPIRED sessions as completed
-    if (
-      session.status !== PlaySessionStatus.ACTIVE &&
-      session.status !== PlaySessionStatus.EXPIRED
-    ) {
-      throw new Error(`Cannot mark session as completed. Current status: ${session.status}`);
-    }
+  //   // Only allow marking ACTIVE or EXPIRED sessions as completed
+  //   if (
+  //     session.status !== PlaySessionStatus.ACTIVE &&
+  //     session.status !== PlaySessionStatus.EXPIRED
+  //   ) {
+  //     throw new Error(`Cannot mark session as completed. Current status: ${session.status}`);
+  //   }
 
-    const now = new Date();
-    const startTime = session.start_time || session.swipe_time;
-    const actualDuration = Math.floor((now.getTime() - startTime.getTime()) / 1000);
+  //   const now = new Date();
+  //   const startTime = session.start_time || session.swipe_time;
+  //   const actualDuration = Math.floor((now.getTime() - startTime.getTime()) / 1000);
 
-    // Update session status to COMPLETED
-    const updatedSession = await prisma.play_session.update({
-      where: { id: session.id },
-      data: {
-        end_time: now,
-        actual_play_duration: actualDuration,
-        status: PlaySessionStatus.COMPLETED,
-        session_notes: notes || session.session_notes,
-      },
-      include: {
-        cash_card: true,
-      },
-    });
+  //   // Update session status to COMPLETED
+  //   const updatedSession = await prisma.play_session.update({
+  //     where: { id: session.id },
+  //     data: {
+  //       end_time: now,
+  //       actual_play_duration: actualDuration,
+  //       status: PlaySessionStatus.COMPLETED,
+  //       session_notes: notes || session.session_notes,
+  //     },
+  //     include: {
+  //       cash_card: true,
+  //     },
+  //   });
 
-    return {
-      play_session: updatedSession,
-      card: updatedSession.cash_card,
-    };
-  }
+  //   return {
+  //     play_session: updatedSession,
+  //     card: updatedSession.cash_card,
+  //   };
+  // }
 
   // =======================================================
   // HELPER METHODS

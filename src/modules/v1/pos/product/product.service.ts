@@ -335,6 +335,7 @@ export class ProductService {
       name: string;
       description: string | null;
       short_description: string | null;
+      base_price_card_id: number | null;
       allow_product_grouping: boolean;
       category: { id: number | null; name: string | null };
       images: string[];
