@@ -1042,6 +1042,7 @@ export class BookingService {
     customerName: string;
     bookingRef: string;
     amount: string;
+    tax: string;
     currency: string;
     paymentDate: string;
     showTitle?: string;
@@ -1067,6 +1068,7 @@ export class BookingService {
             customerName: args.customerName,
             bookingRef: args.bookingRef,
             amount: args.amount,
+            tax: args.tax,
             currency: args.currency,
             paymentDate: args.paymentDate,
             showTitle: args.showTitle ?? 'Booking Confirmed',
@@ -1097,6 +1099,7 @@ export class BookingService {
             <p style="margin: 0 0 10px;">Your booking has been confirmed successfully.</p>
             <p style="margin: 0 0 6px;"><strong>Booking Ref:</strong> ${args.bookingRef}</p>
             <p style="margin: 0 0 6px;"><strong>Amount Paid:</strong> ${args.currency} ${args.amount}</p>
+            <p style="margin: 0 0 6px;"><strong>Total Tax:</strong> ${args.currency} ${args.tax}</p>
             <p style="margin: 0 0 16px;"><strong>Payment Date:</strong> ${args.paymentDate}</p>
           </div>
         </body>
@@ -3824,6 +3827,7 @@ export class BookingService {
             currency: bookingRecord[0]?.currency_code ?? '-',
             paymentDate: bookingRecord[0]?.payment_date.toISOString().split('T')[0] ?? '',
             product_info: productInfo,
+            tax: Number(transaction.tax_amount ?? 0).toFixed(2),
           }
         : null;
 
@@ -3838,6 +3842,7 @@ export class BookingService {
           customerName: emailPayload.customerName,
           bookingRef: emailPayload.bookingRef,
           amount: emailPayload.amount,
+          tax: Number(transaction.tax_amount ?? 0).toFixed(2),
           currency: emailPayload.currency,
           paymentDate: emailPayload.paymentDate,
           productInfo: emailPayload.product_info,
