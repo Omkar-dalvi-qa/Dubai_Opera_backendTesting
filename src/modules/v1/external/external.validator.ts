@@ -430,6 +430,23 @@ export const getEventBySlugBodySchema = Joi.object({
   .options({ abortEarly: false })
   .default({});
 
+/** POST /events/valid-offers — server time; optional customer; optional card_first6 + card_last4 for bank BIN check. */
+export const getValidOffersBodySchema = Joi.object({
+  slug: Joi.string().trim().min(1).required().messages({
+    'string.base': 'slug must be a string',
+    'any.required': 'slug is required',
+    'string.empty': 'slug is required',
+  }),
+  customer_email: Joi.string().trim().email().max(320).optional().allow('', null).messages({
+    'string.email': 'customer_email must be a valid email address',
+  }),
+  customer_phone: Joi.string().trim().max(64).optional().allow('', null),
+  card_first6: Joi.string().trim().max(6).optional().allow('', null),
+  card_last4: Joi.string().trim().max(4).optional().allow('', null),
+})
+  .options({ abortEarly: false })
+  .default({});
+
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });

@@ -27,6 +27,7 @@ import {
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
+  getValidOffersBodySchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -271,6 +272,14 @@ router.get(
     params: eventReservationAddonsParamsSchema,
   }),
   externalController.getEventReservationAddons.bind(externalController),
+);
+
+router.post(
+  '/events/valid-offers',
+  validateRequest({
+    body: getValidOffersBodySchema,
+  }),
+  externalController.getValidOffers.bind(externalController),
 );
 
 router.get(

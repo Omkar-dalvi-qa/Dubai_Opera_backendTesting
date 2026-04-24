@@ -506,6 +506,16 @@ export class ExternalController {
     }
   }
 
+  async getValidOffers(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getValidOffers(req);
+      res.success(data, 'Valid offers fetched successfully');
+    } catch (error) {
+      console.log('getValidOffers error:', error);
+      next(error);
+    }
+  }
+
   async createEventReservation(
     req: ExternalRequest,
     res: Response,
