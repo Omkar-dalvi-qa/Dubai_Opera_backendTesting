@@ -849,9 +849,9 @@ model business_unit {
   opening_hours DateTime?
   closing_hours DateTime?
 
-  has_cashcard Boolean @default(false)
-  has_event    Boolean @default(false)
-  is_paylater_allowed       Boolean @default(false)
+  has_cashcard                Boolean @default(false)
+  has_event                   Boolean @default(false)
+  is_paylater_allowed         Boolean @default(false)
   paymentlink_expire_in_hours Int     @default(24)
 
   allow_product_grouping Boolean @default(false)
@@ -2564,7 +2564,7 @@ enum WeekDay {
 // RESERVATIONS & CUSTOMERS
 // =======================================================
 model customer {
-  id              Int      @id @default(autoincrement())
+  id              Int     @id @default(autoincrement())
   det_customer_id Int?
   name            String
   email           String?
@@ -2574,12 +2574,17 @@ model customer {
   state           String?
   zip             String?
   country         String?
-  is_active       Boolean  @default(true)
-  is_deleted      Boolean  @default(false)
-  created_by      String?
-  created_at      DateTime @default(now())
-  updated_by      String?
-  updated_at      DateTime @updatedAt
+  nationality     String?
+  areaCode        String?
+  countryCode     String?
+  dateOfBirth     String?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_by String?
+  created_at DateTime @default(now())
+  updated_by String?
+  updated_at DateTime @updatedAt
 
   // reservations                  reservation[]
   voucherRedemptions            voucher_redemption[]
@@ -3712,7 +3717,7 @@ enum NotificationStatus {
 
 model voucher {
   id               Int           @id @default(autoincrement())
-  code             String        
+  code             String
   name             String
   description      String?
   voucher_type     VoucherType
@@ -4121,7 +4126,7 @@ model pos_session_balance {
   pos_session_id Int
   pos_session    pos_session @relation(fields: [pos_session_id], references: [id])
 
-  denomination_value Decimal @db.Decimal(10, 2)
+  denomination_value Decimal  @db.Decimal(10, 2)
   quantity           Int
   total_amount       Decimal? @db.Decimal(10, 2)
 

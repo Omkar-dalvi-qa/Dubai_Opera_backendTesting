@@ -59,14 +59,13 @@ export async function syncDetPerformanceData(): Promise<void> {
             firstName: name[0],
             lastName: name.length > 1 ? name[1] : name[0],
             email: bookingRecord.customer_email,
-            dateOfBirth: '',
-            // phone:bookingRecord.customer_phone,
-            nationality: 'IN',
-            phoneNumber: bookingRecord.customer_phone,
-            areaCode: '',
-            city: '',
-            state: '',
-            countryCode: 'IN',
+            dateOfBirth: customerDetails?.dateOfBirth || '',
+            nationality: customerDetails?.nationality || '',
+            phoneNumber: bookingRecord.customer_phone || '',
+            areaCode: customerDetails?.areaCode || '',
+            city: customerDetails?.city || '',
+            state: customerDetails?.state || '',
+            countryCode: customerDetails?.countryCode || '',
           };
           const responseData = await detService.createCustomer(custPayload);
 
