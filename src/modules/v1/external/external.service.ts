@@ -371,10 +371,15 @@ function voucherAppliesToEventProduct(
   const orgApps = apps.filter((a: any) => a.organization_id === organizationId);
   if (orgApps.length === 0) return false;
 
+  console.log("seatTicketContext===>",seatTicketContext)
+
   const productIds = [productId];
   const ticketClassIds = seatTicketContext?.ticketClassIds ?? [];
   const ticketTypeIds = seatTicketContext?.ticketTypeIds ?? [];
   const skipPriceCardMatch = Boolean(voucher.is_price_card_based);
+
+  console.log("apps===>",apps)
+  console.log("skipPriceCardMatch===>",skipPriceCardMatch)
 
   return orgApps.some((app: any) => {
     const allNull =
@@ -386,10 +391,15 @@ function voucherAppliesToEventProduct(
     if (allNull) return true;
 
     if (app.product_id != null && !productIds.includes(app.product_id)) return false;
+    console.log("hit===>1",)
     if (app.ticket_class_id != null && !ticketClassIds.includes(app.ticket_class_id)) return false;
+    console.log("hit===>2",)
     if (app.ticket_type_id != null && !ticketTypeIds.includes(app.ticket_type_id)) return false;
-    if (app.sale_channel_id != null) return false;
+    console.log("hit===>3",)
+    // if (app.sale_channel_id != null) return false;
+    console.log("hit===>4",)
     if (app.price_card_id != null && !skipPriceCardMatch) return false;
+    console.log("hit===>5",)
     return true;
   });
 }
@@ -4117,6 +4127,8 @@ export class ExternalService {
       },
     });
 
+    console.log('vouchers===>', vouchers);
+
     const customerEmail =
       typeof body.customer_email === 'string' && body.customer_email.trim() !== ''
         ? body.customer_email.trim()
@@ -4129,12 +4141,14 @@ export class ExternalService {
     const valid = [] as typeof vouchers;
     for (const v of vouchers) {
       if (!isVoucherTemporallyEligibleAt(v, at, dayOfWeek)) continue;
+      console.log('v===>', v.name);
       if (!voucherAppliesToEventProduct(v, organizationId, product.id, seatTicketContext)) continue;
-
+      console.log('voucherAppliesToEventProduct===>', v.name);
       if (v.max_redemptions != null) {
         const used = await countDistinctReservationRedemptionsFromBookingRecords(v.id, product.id);
         if (used >= v.max_redemptions) continue;
       }
+      console.log('max_redemptions===>', v.name);
 
       if (v.max_redemptions_per_user != null && (customerEmail != null || customerPhone != null)) {
         const userWhere: Prisma.booking_recordWhereInput =
@@ -4150,7 +4164,7 @@ export class ExternalService {
         );
         if (usedUser >= v.max_redemptions_per_user) continue;
       }
-
+      console.log('max_redemptions_per_user===>', v.name);
       if (v.max_redemptions_per_day != null) {
         const dayStart = new Date(at);
         dayStart.setHours(0, 0, 0, 0);
@@ -4165,7 +4179,7 @@ export class ExternalService {
         );
         if (usedDay >= v.max_redemptions_per_day) continue;
       }
-
+      console.log('max_redemptions_per_day===>', v.name);
       if (v.max_redemptions_per_week != null) {
         const weekStart = new Date(at);
         weekStart.setDate(weekStart.getDate() - weekStart.getDay());
@@ -4180,7 +4194,7 @@ export class ExternalService {
         );
         if (usedWeek >= v.max_redemptions_per_week) continue;
       }
-
+      console.log('max_redemptions_per_week===>', v.name);
       if (v.max_redemptions_per_month != null) {
         const monthStart = new Date(at.getFullYear(), at.getMonth(), 1);
         const monthEnd = new Date(at.getFullYear(), at.getMonth() + 1, 0);
@@ -4192,7 +4206,7 @@ export class ExternalService {
         );
         if (usedMonth >= v.max_redemptions_per_month) continue;
       }
-
+      console.log('max_redemptions_per_month===>', v.name);
       if (v.max_redemptions_per_year != null) {
         const yearStart = new Date(at.getFullYear(), 0, 1);
         const yearEnd = new Date(at.getFullYear(), 11, 31);
@@ -4204,7 +4218,7 @@ export class ExternalService {
         );
         if (usedYear >= v.max_redemptions_per_year) continue;
       }
-
+      console.log('max_redemptions_per_year===>', v.name);
       if (v.voucher_type === 'BANK_OFFER' && hasCardDetails) {
         const bankRows = (v.voucherBankOffers ?? []) as any[];
         const activeBankRows = bankRows.map((offer: any) => ({
@@ -4225,9 +4239,11 @@ export class ExternalService {
           continue;
         }
       }
-
+      console.log('hasCardDetails===>', v.name);
       valid.push(v);
     }
+
+    console.log('valid===>', valid);
 
     return {
       product: { id: product.id, name: product.name, slug: product.slug },
