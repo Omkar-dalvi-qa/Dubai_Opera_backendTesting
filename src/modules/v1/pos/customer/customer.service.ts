@@ -39,6 +39,7 @@ export class CustomerService {
         phone: true,
         country: true,
         countryCode: true,
+        dateOfBirth: true,
       },
       take: limit,
       skip: (page - 1) * limit,
@@ -56,6 +57,7 @@ export class CustomerService {
       phone: string;
       country?: string | null;
       countryCode?: string | null;
+      dateOfBirth?: string | null;
     },
   ) {
     const data = {
@@ -64,6 +66,8 @@ export class CustomerService {
       phone: payload.phone || null,
       country: payload.country?.trim() ? payload.country.trim() : null,
       countryCode: payload.countryCode?.trim() ? payload.countryCode.trim() : null,
+      nationality: payload.country?.trim() ? payload.country.trim() : null,
+      dateOfBirth: payload.dateOfBirth?.trim() ? payload.dateOfBirth.trim() : null,
     };
 
     const existingCustomer = await prisma.customer.findFirst({
@@ -85,6 +89,7 @@ export class CustomerService {
           phone: true,
           country: true,
           countryCode: true,
+          dateOfBirth: true,
         },
       });
       return updatedCustomer;
@@ -98,6 +103,7 @@ export class CustomerService {
         phone: true,
         country: true,
         countryCode: true,
+        dateOfBirth: true,
       },
     });
     return newCustomer;
