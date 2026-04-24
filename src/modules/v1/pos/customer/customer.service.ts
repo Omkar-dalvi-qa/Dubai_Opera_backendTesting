@@ -37,35 +37,39 @@ export class CustomerService {
         name: true,
         email: true,
         phone: true,
+        country: true,
+        countryCode: true,
+        dateOfBirth: true,
       },
       take: limit,
       skip: (page - 1) * limit,
       orderBy: { created_at: 'desc' },
     });
 
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/c0d7e484-b94d-4736-a83b-0990c7724119', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'debug-session',
-        runId: 'pre-fix',
-        hypothesisId: 'H1',
-        location: 'customer.service.ts:searchCustomers:afterQuery',
-        message: 'Search customers fetched',
-        data: { count: customers.length },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-
     return customers;
   }
 
   async createCustomer(
     _user: AuthenticatedRequest['user'],
-    payload: { name: string; email: string; phone: string },
+    payload: {
+      name: string;
+      email: string;
+      phone: string;
+      country?: string | null;
+      countryCode?: string | null;
+      dateOfBirth?: string | null;
+    },
   ) {
+    const data = {
+      name: payload.name,
+      email: payload.email || null,
+      phone: payload.phone || null,
+      country: payload.country?.trim() ? payload.country.trim() : null,
+      countryCode: payload.countryCode?.trim() ? payload.countryCode.trim() : null,
+      nationality: payload.country?.trim() ? payload.country.trim() : null,
+      dateOfBirth: payload.dateOfBirth?.trim() ? payload.dateOfBirth.trim() : null,
+    };
+
     const existingCustomer = await prisma.customer.findFirst({
       where: {
         email: payload.email,
@@ -77,23 +81,29 @@ export class CustomerService {
     if (existingCustomer) {
       const updatedCustomer = await prisma.customer.update({
         where: { id: existingCustomer.id },
-        data: payload,
+        data,
         select: {
           id: true,
           name: true,
           email: true,
           phone: true,
+          country: true,
+          countryCode: true,
+          dateOfBirth: true,
         },
       });
       return updatedCustomer;
     }
     const newCustomer = await prisma.customer.create({
-      data: payload,
+      data,
       select: {
         id: true,
         name: true,
         email: true,
         phone: true,
+        country: true,
+        countryCode: true,
+        dateOfBirth: true,
       },
     });
     return newCustomer;
