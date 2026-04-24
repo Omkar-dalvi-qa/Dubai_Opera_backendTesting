@@ -3823,9 +3823,9 @@ export class BookingService {
             to: customerEmail,
             customerName: String(bookingRecord[0]?.customer_name ?? '').trim() || 'Customer',
             bookingRef: `${reservationId}`,
-            amount: Number(existingReservation.grand_total ?? 0).toFixed(2),
+            amount: Number(transaction.grand_total ?? 0).toFixed(2),
             currency: bookingRecord[0]?.currency_code ?? '-',
-            paymentDate: bookingRecord[0]?.payment_date.toISOString().split('T')[0] ?? '',
+            paymentDate: (transaction.payment_date).toISOString().split('T')[0] ?? '',
             product_info: productInfo,
             tax: Number(transaction.tax_amount ?? 0).toFixed(2),
           }
