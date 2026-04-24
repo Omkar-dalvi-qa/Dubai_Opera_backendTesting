@@ -225,17 +225,42 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
   const schedules =
     scheduleIds.length > 0
       ? await prisma.schedule.findMany({
-          where: { id: { in: scheduleIds }, is_deleted: false },
+          where: { id: { in: scheduleIds }, product_id: params.productId, is_deleted: false },
           select: {
             id: true,
             date: true,
             days_of_week: true,
             sale_channel_id: true,
             price_card_id: true,
+            price_card: {
+              select: {
+                priceCardClasses: {
+                  orderBy: { ticket_class_id: 'asc' },
+                  select: {
+                    ticket_class_id: true,
+                    priceCardTicketTypes: {
+                      orderBy: { ticket_type_id: 'asc' },
+                      select: { ticket_type_id: true },
+                    },
+                  },
+                },
+              },
+            },
           },
         })
       : [];
   const scheduleById = new Map(schedules.map(s => [s.id, s]));
+  /** `scheduleId` + `ticket_class_id` → first `ticket_type_id` on that schedule’s price card (by `ticket_type_id` order). */
+  const firstTicketTypeByScheduleAndClass = new Map<string, number>();
+  for (const sch of schedules) {
+    for (const row of sch.price_card?.priceCardClasses ?? []) {
+      const classId = row.ticket_class_id;
+      const firstTt = row.priceCardTicketTypes?.[0]?.ticket_type_id;
+      if (classId != null && firstTt != null) {
+        firstTicketTypeByScheduleAndClass.set(`${sch.id}:${classId}`, firstTt);
+      }
+    }
+  }
 
   let lineId = 1;
   for (const raw of filtered) {
@@ -244,23 +269,27 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
     const ticketClass = s['ticket_class'];
     const ticketType = s['ticket_type'];
     const tc = parseExternalPositiveIntId(
-      s['pos_hold_ticket_class_id'] ??
+      s['screen_seat_type_id'] ??
+        s['pos_hold_ticket_class_id'] ??
         s['category'] ??
         s['ticket_class_id'] ??
         (typeof ticketClass === 'object' && ticketClass !== null
           ? (ticketClass as Record<string, unknown>)['id']
           : undefined),
     );
-    const tt = parseExternalPositiveIntId(
+    let tt = parseExternalPositiveIntId(
       s['pos_hold_ticket_type_id'] ??
         s['ticket_type_id'] ??
         (typeof ticketType === 'object' && ticketType !== null
           ? (ticketType as Record<string, unknown>)['id']
           : undefined),
     );
+    if (tt == null && tc != null && Number.isFinite(scheduleId) && scheduleId > 0) {
+      tt = firstTicketTypeByScheduleAndClass.get(`${scheduleId}:${tc}`) ?? null;
+    }
     if (tc == null || tt == null) {
       throw new AppError(
-        'Each selected seat must include ticket class and type (pos_hold_* or nested)',
+        'Each selected seat must include ticket class; ticket type (pos_hold_ticket_type_id or nested) or a matching price-card type for the class on pos_hold_schedule_id',
         400,
       );
     }
@@ -337,7 +366,7 @@ async function buildSeatTicketContextForProduct(
     }
 
     const ticketClass = s['ticket_class'];
-    const ticketType = s['ticket_type'];
+    // const ticketType = s['ticket_type'];
     const tcRaw =
       s['screen_seat_type_id'] ??
       s['pos_hold_ticket_class_id'] ??
@@ -346,17 +375,12 @@ async function buildSeatTicketContextForProduct(
       (typeof ticketClass === 'object' && ticketClass !== null
         ? (ticketClass as Record<string, unknown>)['id']
         : undefined);
-    const ttRaw =
-      s['pos_hold_ticket_type_id'] ??
-      s['ticket_type_id'] ??
-      (typeof ticketType === 'object' && ticketType !== null
-        ? (ticketType as Record<string, unknown>)['id']
-        : undefined);
+    
 
     const tc = parseExternalPositiveIntId(tcRaw);
-    const tt = parseExternalPositiveIntId(ttRaw);
+    // const tt = parseExternalPositiveIntId(ttRaw);
     if (tc != null) classSet.add(tc);
-    if (tt != null) typeSet.add(tt);
+    // if (tt != null) typeSet.add(tt);
   }
 
   if (scheduleId != null && Number.isFinite(scheduleId) && scheduleId > 0) {
