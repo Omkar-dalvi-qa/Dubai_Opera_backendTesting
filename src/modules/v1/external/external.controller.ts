@@ -516,6 +516,34 @@ export class ExternalController {
     }
   }
 
+  async applyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.applyOffer(req);
+      const message =
+        data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
+          ? 'Offer pricing preview generated successfully'
+          : 'Offer applied successfully';
+      res.success(data, message);
+    } catch (error) {
+      console.log('applyOffer error:', error);
+      next(error);
+    }
+  }
+
+  async removeVoucher(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.removeVoucher(req);
+      const message =
+        data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
+          ? 'Offer removal preview (base pricing) generated successfully'
+          : 'Voucher removed successfully';
+      res.success(data, message);
+    } catch (error) {
+      console.log('removeVoucher error:', error);
+      next(error);
+    }
+  }
+
   async createEventReservation(
     req: ExternalRequest,
     res: Response,

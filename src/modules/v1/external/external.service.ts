@@ -28,6 +28,7 @@ import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '@/config/env';
+import { externalOfferApplyEngine } from './external-offer-apply.engine';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -149,6 +150,161 @@ function parseExternalPositiveIntId(value: unknown): number | null {
   const n = typeof value === 'number' ? value : Number(String(value).trim());
   if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return null;
   return n;
+}
+
+function parseExternalOptionalMoney(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+async function externalResolveScheduleTicketUnitPrice(
+  scheduleId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+): Promise<number | null> {
+  if (!scheduleId || !ticketClassId || !ticketTypeId) return null;
+  const schedule = await prisma.schedule.findFirst({
+    where: { id: scheduleId, is_active: true, is_deleted: false },
+    select: {
+      price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              ticket_class_id: true,
+              priceCardTicketTypes: {
+                select: { ticket_type_id: true, price: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const unitPrice = Number(
+    schedule?.price_card?.priceCardClasses
+      ?.find(card => card.ticket_class_id === ticketClassId)
+      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
+  );
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return null;
+  return unitPrice;
+}
+
+/** Builds synthetic reservation lines from POS `selected_seats` for voucher preview (one line per seat). */
+async function buildSyntheticReservationItemsForOfferPreview(params: {
+  selectedSeats: unknown[];
+  productId: number;
+  businessUnitId: number;
+}): Promise<any[]> {
+  const rows: any[] = [];
+  const filtered: unknown[] = [];
+  for (const raw of params.selectedSeats) {
+    if (raw == null || typeof raw !== 'object') continue;
+    const s = raw as Record<string, unknown>;
+    const holdPid = s['pos_hold_product_id'];
+    if (holdPid !== undefined && holdPid !== null && String(holdPid) !== String(params.productId)) {
+      continue;
+    }
+    filtered.push(raw);
+  }
+  if (filtered.length === 0) {
+    throw new AppError('No selected_seats matched this event product', 400);
+  }
+
+  const scheduleIds = [
+    ...new Set(
+      filtered
+        .map(seat => {
+          const sid = Number((seat as Record<string, unknown>)['pos_hold_schedule_id']);
+          return Number.isFinite(sid) && sid > 0 ? sid : null;
+        })
+        .filter((x): x is number => x != null),
+    ),
+  ];
+  const schedules =
+    scheduleIds.length > 0
+      ? await prisma.schedule.findMany({
+          where: { id: { in: scheduleIds }, is_deleted: false },
+          select: {
+            id: true,
+            date: true,
+            days_of_week: true,
+            sale_channel_id: true,
+            price_card_id: true,
+          },
+        })
+      : [];
+  const scheduleById = new Map(schedules.map(s => [s.id, s]));
+
+  let lineId = 1;
+  for (const raw of filtered) {
+    const s = raw as Record<string, unknown>;
+    const scheduleId = Number(s['pos_hold_schedule_id']);
+    const ticketClass = s['ticket_class'];
+    const ticketType = s['ticket_type'];
+    const tc = parseExternalPositiveIntId(
+      s['pos_hold_ticket_class_id'] ?? s['category'] ?? s['ticket_class_id'] ??
+        (typeof ticketClass === 'object' && ticketClass !== null
+          ? (ticketClass as Record<string, unknown>)['id']
+          : undefined),
+    );
+    const tt = parseExternalPositiveIntId(
+      s['pos_hold_ticket_type_id'] ??
+        s['ticket_type_id'] ??
+        (typeof ticketType === 'object' && ticketType !== null
+          ? (ticketType as Record<string, unknown>)['id']
+          : undefined),
+    );
+    if (tc == null || tt == null) {
+      throw new AppError('Each selected seat must include ticket class and type (pos_hold_* or nested)', 400);
+    }
+    if (!Number.isFinite(scheduleId) || scheduleId <= 0) {
+      throw new AppError('Each selected seat must include pos_hold_schedule_id', 400);
+    }
+
+    let unit = parseExternalOptionalMoney(s['unit_price'] ?? s['price']);
+    if (unit == null) {
+      unit = await externalResolveScheduleTicketUnitPrice(scheduleId, tc, tt);
+    }
+    if (unit == null) {
+      throw new AppError(
+        `Could not resolve price for seat (schedule ${scheduleId}, class ${tc}, type ${tt}). Send unit_price on the seat or ensure schedule price card has a rate.`,
+        400,
+      );
+    }
+
+    const qty = Math.max(1, parseExternalPositiveIntId(s['quantity']) ?? 1);
+    const sch = scheduleById.get(scheduleId);
+      rows.push({
+      id: lineId++,
+      product_id: params.productId,
+      schedule_id: scheduleId,
+      ticket_class_id: tc,
+      ticket_type_id: tt,
+      quantity: qty,
+      unit_price: unit,
+      total_price: unit * qty,
+      addon_amount: 0,
+      schedule: sch
+        ? {
+            date: sch.date,
+            days_of_week: sch.days_of_week,
+            sale_channel_id: sch.sale_channel_id,
+            price_card_id: sch.price_card_id,
+          }
+        : {
+            date: null,
+            days_of_week: '',
+            sale_channel_id: null,
+            price_card_id: null,
+          },
+      product: { id: params.productId, business_unit_id: params.businessUnitId },
+      ticket_class: { id: tc },
+      ticket_type: { id: tt },
+    });
+  }
+  return rows;
 }
 
 /**
@@ -4102,7 +4258,7 @@ export class ExternalService {
     };
   }
 
-  async applyOffer(req: ExternalRequest, body: any): Promise<any> {
+  async applyOffer(req: ExternalRequest): Promise<any> {
     const { distributor } = req;
     if (!distributor) {
       throw new Error('The distributor is not authenticated');
@@ -4110,5 +4266,252 @@ export class ExternalService {
     const { settings } = distributor;
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const body = req.body as Record<string, unknown>;
+    const slug = typeof body['slug'] === 'string' ? body['slug'].trim() : '';
+    if (!slug) {
+      throw new AppError('slug is required', 400);
+    }
+    const voucherIdRaw = body['voucher_id'];
+    const voucher_id =
+      typeof voucherIdRaw === 'number' ? voucherIdRaw : Number(voucherIdRaw);
+    if (!Number.isFinite(voucher_id) || voucher_id <= 0 || !Number.isInteger(voucher_id)) {
+      throw new AppError('voucher_id must be a positive integer', 400);
+    }
+
+    const reservationIdRaw = body['reservation_id'];
+    const reservation_id =
+      reservationIdRaw !== undefined && reservationIdRaw !== null && reservationIdRaw !== ''
+        ? Number(reservationIdRaw)
+        : undefined;
+    const selected_seats = body['selected_seats'];
+    const hasReservation =
+      reservation_id !== undefined && Number.isFinite(reservation_id) && reservation_id > 0;
+    const hasSeats = Array.isArray(selected_seats) && selected_seats.length > 0;
+    if (hasReservation === hasSeats) {
+      throw new AppError(
+        'Provide exactly one of: reservation_id (positive integer) or selected_seats (non-empty array)',
+        400,
+      );
+    }
+
+    const bank_id =
+      body['bank_id'] !== undefined && body['bank_id'] !== null && body['bank_id'] !== ''
+        ? Number(body['bank_id'])
+        : undefined;
+    const card_first6 =
+      typeof body['card_first6'] === 'string' ? body['card_first6'].trim() : undefined;
+    const card_last4 = typeof body['card_last4'] === 'string' ? body['card_last4'].trim() : undefined;
+    const card_number =
+      typeof body['card_number'] === 'string' ? body['card_number'].trim() : undefined;
+
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { in: [product_status.PUBLISHED, product_status.PRIVATE] },
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        business_unit_id: true,
+        business_unit: { select: { organization_id: true } },
+      },
+    });
+
+    if (!product?.business_unit_id || !product.business_unit?.organization_id) {
+      throw new AppError('Event not found', 404);
+    }
+
+    const organizationId = product.business_unit.organization_id;
+
+    if (hasReservation) {
+      const res = await prisma.reservation.findFirst({
+        where: { id: reservation_id!, is_deleted: false },
+        include: {
+          reservation_items: {
+            where: { is_deleted: false, is_active: true },
+            include: {
+              product: { select: { id: true, business_unit_id: true } },
+            },
+          },
+        },
+      });
+      if (!res?.reservation_items?.length) {
+        throw new AppError('Reservation not found or has no active items', 404);
+      }
+      for (const it of res.reservation_items) {
+        if (Number(it.product_id) !== Number(product.id)) {
+          throw new AppError('Reservation must only contain the event from slug', 400);
+        }
+        if (!allowedProductIds.includes(it.product_id)) {
+          throw new AppError('Access denied for this reservation product', 403);
+        }
+        const bu = it.product?.business_unit_id;
+        if (bu == null || !allowedBusinessUnitIds.includes(bu)) {
+          throw new AppError('Access denied for this reservation business unit', 403);
+        }
+      }
+
+      return externalOfferApplyEngine.applyVoucher(
+        {
+          reservation_id: reservation_id!,
+          voucher_id,
+          bank_id:
+            bank_id !== undefined && Number.isFinite(bank_id) && bank_id > 0
+              ? bank_id
+              : undefined,
+          card_first6,
+          card_last4,
+          card_number,
+        },
+        organizationId,
+      );
+    }
+
+    const preview = await externalOfferApplyEngine.previewVoucherOnSyntheticReservationItems({
+      voucher_id,
+      organizationId,
+      reservationItems: await buildSyntheticReservationItemsForOfferPreview({
+        selectedSeats: selected_seats as unknown[],
+        productId: product.id,
+        businessUnitId: product.business_unit_id,
+      }),
+      bank_id:
+        bank_id !== undefined && Number.isFinite(bank_id) && bank_id > 0 ? bank_id : undefined,
+      card_first6,
+      card_last4,
+      card_number,
+    });
+
+    return {
+      mode: 'preview',
+      product: { id: product.id, name: product.name, slug: product.slug },
+      ...preview,
+    };
+  }
+
+  /**
+   * Remove applied voucher on a real reservation, or preview base pricing on synthetic `selected_seats`
+   * (XOR: exactly one of `reservation_id` or non-empty `selected_seats`, same as `applyOffer`).
+   */
+  async removeVoucher(req: ExternalRequest): Promise<any> {
+    const { distributor } = req;
+    if (!distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const { settings } = distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const body = req.body as Record<string, unknown>;
+    const slug = typeof body['slug'] === 'string' ? body['slug'].trim() : '';
+    if (!slug) {
+      throw new AppError('slug is required', 400);
+    }
+
+    const reservationIdRaw = body['reservation_id'];
+    const reservation_id =
+      reservationIdRaw !== undefined && reservationIdRaw !== null && reservationIdRaw !== ''
+        ? Number(reservationIdRaw)
+        : undefined;
+    const selected_seats = body['selected_seats'];
+    const hasReservation =
+      reservation_id !== undefined && Number.isFinite(reservation_id) && reservation_id > 0;
+    const hasSeats = Array.isArray(selected_seats) && selected_seats.length > 0;
+    if (hasReservation === hasSeats) {
+      throw new AppError(
+        'Provide exactly one of: reservation_id (positive integer) or selected_seats (non-empty array)',
+        400,
+      );
+    }
+
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { in: [product_status.PUBLISHED, product_status.PRIVATE] },
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        business_unit_id: true,
+        business_unit: { select: { organization_id: true } },
+      },
+    });
+
+    if (!product?.business_unit_id || !product.business_unit?.organization_id) {
+      throw new AppError('Event not found', 404);
+    }
+
+    const organizationId = product.business_unit.organization_id;
+
+    if (hasReservation) {
+      const res = await prisma.reservation.findFirst({
+        where: { id: reservation_id!, is_deleted: false },
+        include: {
+          reservation_items: {
+            where: { is_deleted: false, is_active: true },
+            include: {
+              product: { select: { id: true, business_unit_id: true } },
+            },
+          },
+        },
+      });
+      if (!res?.reservation_items?.length) {
+        throw new AppError('Reservation not found or has no active items', 404);
+      }
+      for (const it of res.reservation_items) {
+        if (Number(it.product_id) !== Number(product.id)) {
+          throw new AppError('Reservation must only contain the event from slug', 400);
+        }
+        if (!allowedProductIds.includes(it.product_id)) {
+          throw new AppError('Access denied for this reservation product', 403);
+        }
+        const bu = it.product?.business_unit_id;
+        if (bu == null || !allowedBusinessUnitIds.includes(bu)) {
+          throw new AppError('Access denied for this reservation business unit', 403);
+        }
+      }
+
+      try {
+        return await externalOfferApplyEngine.removeVoucherForExternal(
+          { reservation_id: reservation_id! },
+          organizationId,
+        );
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes('Reservation was not found')) {
+          throw new AppError('Reservation was not found', 404);
+        }
+        if (msg.includes('No voucher is currently applied')) {
+          throw new AppError('No voucher is currently applied to this reservation', 400);
+        }
+        throw e;
+      }
+    }
+
+    const preview = await externalOfferApplyEngine.previewRemoveVoucherOnSyntheticReservationItems({
+      organizationId,
+      reservationItems: await buildSyntheticReservationItemsForOfferPreview({
+        selectedSeats: selected_seats as unknown[],
+        productId: product.id,
+        businessUnitId: product.business_unit_id,
+      }),
+    });
+
+    return {
+      mode: 'preview',
+      product: { id: product.id, name: product.name, slug: product.slug },
+      ...preview,
+    };
   }
 }

@@ -449,6 +449,25 @@ export const getValidOffersBodySchema = Joi.object({
   .options({ abortEarly: false })
   .default({});
 
+/** POST /events/apply-offer — XOR validated in service: `reservation_id` (apply) or non-empty `selected_seats` (preview). */
+export const applyOfferBodySchema = Joi.object({
+  slug: Joi.string().trim().min(1).required(),
+  voucher_id: Joi.number().integer().positive().required(),
+  reservation_id: Joi.number().integer().positive().optional(),
+  selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional(),
+  bank_id: Joi.number().integer().positive().optional(),
+  card_first6: Joi.string().trim().max(6).optional().allow('', null),
+  card_last4: Joi.string().trim().max(4).optional().allow('', null),
+  card_number: Joi.string().trim().max(32).optional().allow('', null),
+}).options({ abortEarly: false });
+
+/** POST /events/remove-offer — XOR validated in service: `reservation_id` (remove) or `selected_seats` (base-price preview). */
+export const removeOfferBodySchema = Joi.object({
+  slug: Joi.string().trim().min(1).required(),
+  reservation_id: Joi.number().integer().positive().optional(),
+  selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional(),
+}).options({ abortEarly: false });
+
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });
