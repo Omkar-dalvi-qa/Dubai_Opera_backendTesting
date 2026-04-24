@@ -5,12 +5,12 @@ import {
   UpdateCashCardPayload,
   RechargeCardPayload,
   VerifyCardPinPayload,
-  SwipeCardPayload,
-  CreateVendingMachinePayload,
-  UpdateVendingMachinePayload,
-  CreateVendingMachineConfigPayload,
-  UpdateVendingMachineConfigPayload,
-  EndPlaySessionPayload,
+  // SwipeCardPayload,
+  // CreateVendingMachinePayload,
+  // UpdateVendingMachinePayload,
+  // CreateVendingMachineConfigPayload,
+  // UpdateVendingMachineConfigPayload,
+  // EndPlaySessionPayload,
 } from './cashcard.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -119,7 +119,7 @@ export class CashCardController {
   async verifyCardPin(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload = req.body as VerifyCardPinPayload;
-      const card = await cashCardService.verifyCardPin(payload, req.user);
+      const card = await cashCardService.verifyCardPin(payload);
       res.success(card, 'Gift card PIN verified successfully');
     } catch (error) {
       console.log('verifyCardPin error:', error);
@@ -127,184 +127,184 @@ export class CashCardController {
     }
   }
 
-  async swipeCard(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const payload = req.body as SwipeCardPayload;
-      const userId = req.user?.id;
-      const result = await cashCardService.swipeCard(payload, userId);
-      res.success(result, 'Card swiped successfully');
-    } catch (error) {
-      console.log('swipeCard error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async swipeCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+  //   try {
+  //     const payload = req.body as SwipeCardPayload;
+  //     const userId = req.user?.id;
+  //     const result = await cashCardService.swipeCard(payload, userId);
+  //     res.success(result, 'Card swiped successfully');
+  //   } catch (error) {
+  //     console.log('swipeCard error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
   // =======================================================
   // VENDING MACHINE ENDPOINTS
   // =======================================================
 
-  async getAllVendingMachines(req: Request, res: Response): Promise<void> {
-    try {
-      const { machines, total } = await cashCardService.getAllVendingMachines(req.query);
-      const { page, limit, is_all } = req.query;
+  // async getAllVendingMachines(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { machines, total } = await cashCardService.getAllVendingMachines(req.query);
+  //     const { page, limit, is_all } = req.query;
 
-      const isAll = String(is_all) === 'true';
-      if (isAll) {
-        res.success(machines, 'Vending machines fetched successfully');
-      } else {
-        res.paginated(
-          machines,
-          Number(page),
-          Number(limit),
-          Number(total),
-          'Vending machines fetched successfully',
-        );
-      }
-    } catch (error) {
-      console.log('getAllVendingMachines error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  //     const isAll = String(is_all) === 'true';
+  //     if (isAll) {
+  //       res.success(machines, 'Vending machines fetched successfully');
+  //     } else {
+  //       res.paginated(
+  //         machines,
+  //         Number(page),
+  //         Number(limit),
+  //         Number(total),
+  //         'Vending machines fetched successfully',
+  //       );
+  //     }
+  //   } catch (error) {
+  //     console.log('getAllVendingMachines error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async getVendingMachineById(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const machine = await cashCardService.getVendingMachineById(Number(id));
-      res.success(machine, 'Vending machine found successfully');
-    } catch (error) {
-      console.log('getVendingMachineById error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async getVendingMachineById(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const machine = await cashCardService.getVendingMachineById(Number(id));
+  //     res.success(machine, 'Vending machine found successfully');
+  //   } catch (error) {
+  //     console.log('getVendingMachineById error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async createVendingMachine(req: Request, res: Response): Promise<void> {
-    try {
-      const payload = req.body as CreateVendingMachinePayload;
-      const machine = await cashCardService.createVendingMachine(payload);
-      res.success(machine, 'Vending machine created successfully');
-    } catch (error) {
-      console.log('createVendingMachine error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async createVendingMachine(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const payload = req.body as CreateVendingMachinePayload;
+  //     const machine = await cashCardService.createVendingMachine(payload);
+  //     res.success(machine, 'Vending machine created successfully');
+  //   } catch (error) {
+  //     console.log('createVendingMachine error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async updateVendingMachine(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const payload = req.body as UpdateVendingMachinePayload;
-      const machine = await cashCardService.updateVendingMachine(Number(id), payload);
-      res.success(machine, 'Vending machine updated successfully');
-    } catch (error) {
-      console.log('updateVendingMachine error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async updateVendingMachine(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const payload = req.body as UpdateVendingMachinePayload;
+  //     const machine = await cashCardService.updateVendingMachine(Number(id), payload);
+  //     res.success(machine, 'Vending machine updated successfully');
+  //   } catch (error) {
+  //     console.log('updateVendingMachine error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async deleteVendingMachine(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const machine = await cashCardService.deleteVendingMachine(Number(id));
-      res.success(machine, 'Vending machine deleted successfully');
-    } catch (error) {
-      console.log('deleteVendingMachine error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async deleteVendingMachine(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const machine = await cashCardService.deleteVendingMachine(Number(id));
+  //     res.success(machine, 'Vending machine deleted successfully');
+  //   } catch (error) {
+  //     console.log('deleteVendingMachine error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
   // =======================================================
   // VENDING MACHINE CONFIG ENDPOINTS
   // =======================================================
 
-  async createVendingMachineConfig(req: Request, res: Response): Promise<void> {
-    try {
-      const payload = req.body as CreateVendingMachineConfigPayload;
-      const config = await cashCardService.createVendingMachineConfig(payload);
-      res.success(config, 'Vending machine configuration created successfully');
-    } catch (error) {
-      console.log('createVendingMachineConfig error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async createVendingMachineConfig(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const payload = req.body as CreateVendingMachineConfigPayload;
+  //     const config = await cashCardService.createVendingMachineConfig(payload);
+  //     res.success(config, 'Vending machine configuration created successfully');
+  //   } catch (error) {
+  //     console.log('createVendingMachineConfig error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async updateVendingMachineConfig(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const payload = req.body as UpdateVendingMachineConfigPayload;
-      const config = await cashCardService.updateVendingMachineConfig(Number(id), payload);
-      res.success(config, 'Vending machine configuration updated successfully');
-    } catch (error) {
-      console.log('updateVendingMachineConfig error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async updateVendingMachineConfig(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const payload = req.body as UpdateVendingMachineConfigPayload;
+  //     const config = await cashCardService.updateVendingMachineConfig(Number(id), payload);
+  //     res.success(config, 'Vending machine configuration updated successfully');
+  //   } catch (error) {
+  //     console.log('updateVendingMachineConfig error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async deleteVendingMachineConfig(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      await cashCardService.deleteVendingMachineConfig(Number(id));
-      res.success(null, 'Vending machine configuration deleted successfully');
-    } catch (error) {
-      console.log('deleteVendingMachineConfig error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async deleteVendingMachineConfig(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     await cashCardService.deleteVendingMachineConfig(Number(id));
+  //     res.success(null, 'Vending machine configuration deleted successfully');
+  //   } catch (error) {
+  //     console.log('deleteVendingMachineConfig error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
   // =======================================================
   // PLAY SESSION ENDPOINTS
   // =======================================================
 
-  async getAllPlaySessions(req: Request, res: Response): Promise<void> {
-    try {
-      const { sessions, total } = await cashCardService.getAllPlaySessions(req.query);
-      const { page, limit } = req.query;
+  // async getAllPlaySessions(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { sessions, total } = await cashCardService.getAllPlaySessions(req.query);
+  //     const { page, limit } = req.query;
 
-      res.paginated(
-        sessions,
-        Number(page),
-        Number(limit),
-        Number(total),
-        'Play sessions fetched successfully',
-      );
-    } catch (error) {
-      console.log('getAllPlaySessions error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  //     res.paginated(
+  //       sessions,
+  //       Number(page),
+  //       Number(limit),
+  //       Number(total),
+  //       'Play sessions fetched successfully',
+  //     );
+  //   } catch (error) {
+  //     console.log('getAllPlaySessions error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async endPlaySession(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const payload = req.body as EndPlaySessionPayload;
-      const userId = req.user?.id;
-      const result = await cashCardService.endPlaySession(payload, userId);
-      res.success(result, 'Play session ended successfully');
-    } catch (error) {
-      console.log('endPlaySession error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async endPlaySession(req: AuthenticatedRequest, res: Response): Promise<void> {
+  //   try {
+  //     const payload = req.body as EndPlaySessionPayload;
+  //     const userId = req.user?.id;
+  //     const result = await cashCardService.endPlaySession(payload, userId);
+  //     res.success(result, 'Play session ended successfully');
+  //   } catch (error) {
+  //     console.log('endPlaySession error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async getPlaySessionRemainingTime(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const result = await cashCardService.getPlaySessionRemainingTime(Number(id));
-      res.success(result, 'Remaining time fetched successfully');
-    } catch (error) {
-      console.log('getPlaySessionRemainingTime error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async getPlaySessionRemainingTime(req: Request, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const result = await cashCardService.getPlaySessionRemainingTime(Number(id));
+  //     res.success(result, 'Remaining time fetched successfully');
+  //   } catch (error) {
+  //     console.log('getPlaySessionRemainingTime error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
-  async markPlaySessionCompleted(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const { notes } = req.body;
-      const result = await cashCardService.markPlaySessionCompleted(Number(id), notes);
-      res.success(result, 'Play session marked as completed successfully');
-    } catch (error) {
-      console.log('markPlaySessionCompleted error:', error);
-      res.fail((error as Error).message || 'Internal server error');
-    }
-  }
+  // async markPlaySessionCompleted(req: AuthenticatedRequest, res: Response): Promise<void> {
+  //   try {
+  //     const { id } = req.params;
+  //     const { notes } = req.body;
+  //     const result = await cashCardService.markPlaySessionCompleted(Number(id), notes);
+  //     res.success(result, 'Play session marked as completed successfully');
+  //   } catch (error) {
+  //     console.log('markPlaySessionCompleted error:', error);
+  //     res.fail((error as Error).message || 'Internal server error');
+  //   }
+  // }
 
   // =======================================================
   // CASH CARD PRODUCTS ENDPOINTS
