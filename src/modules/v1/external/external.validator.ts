@@ -443,6 +443,8 @@ export const getValidOffersBodySchema = Joi.object({
   customer_phone: Joi.string().trim().max(64).optional().allow('', null),
   card_first6: Joi.string().trim().max(6).optional().allow('', null),
   card_last4: Joi.string().trim().max(4).optional().allow('', null),
+  /** When ticket types are omitted, load all ticket classes and the first ticket type per class from this schedule’s price card (must belong to the event). */
+  schedule_id: Joi.number().integer().positive().optional(),
   /** Same shape as POS `reservationSelectedSeats` (e.g. `pos_hold_ticket_class_id`, `pos_hold_ticket_type_id`, `pos_hold_product_id`). */
   selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional(),
 })

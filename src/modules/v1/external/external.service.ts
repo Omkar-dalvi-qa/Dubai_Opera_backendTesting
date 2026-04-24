@@ -244,7 +244,9 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
     const ticketClass = s['ticket_class'];
     const ticketType = s['ticket_type'];
     const tc = parseExternalPositiveIntId(
-      s['pos_hold_ticket_class_id'] ?? s['category'] ?? s['ticket_class_id'] ??
+      s['pos_hold_ticket_class_id'] ??
+        s['category'] ??
+        s['ticket_class_id'] ??
         (typeof ticketClass === 'object' && ticketClass !== null
           ? (ticketClass as Record<string, unknown>)['id']
           : undefined),
@@ -257,7 +259,10 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
           : undefined),
     );
     if (tc == null || tt == null) {
-      throw new AppError('Each selected seat must include ticket class and type (pos_hold_* or nested)', 400);
+      throw new AppError(
+        'Each selected seat must include ticket class and type (pos_hold_* or nested)',
+        400,
+      );
     }
     if (!Number.isFinite(scheduleId) || scheduleId <= 0) {
       throw new AppError('Each selected seat must include pos_hold_schedule_id', 400);
@@ -276,7 +281,7 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
 
     const qty = Math.max(1, parseExternalPositiveIntId(s['quantity']) ?? 1);
     const sch = scheduleById.get(scheduleId);
-      rows.push({
+    rows.push({
       id: lineId++,
       product_id: params.productId,
       schedule_id: scheduleId,
@@ -311,10 +316,15 @@ async function buildSyntheticReservationItemsForOfferPreview(params: {
  * Derives distinct ticket class / type ids from POS `selected_seats` payloads for this event product.
  * Aligns with `seatMatchesReservationLine` / ticket grid `pos_hold_*` fields.
  */
-function buildSeatTicketContextForProduct(
+/**
+ * Merges ticket class/type ids from `selected_seats` with those implied by the schedule’s price card
+ * (every class on the card, plus the first ticket type per class by `ticket_type_id` order).
+ */
+async function buildSeatTicketContextForProduct(
   selectedSeats: unknown[],
   productId: number,
-): { ticketClassIds: number[]; ticketTypeIds: number[] } {
+  scheduleId?: number,
+): Promise<{ ticketClassIds: number[]; ticketTypeIds: number[] }> {
   const classSet = new Set<number>();
   const typeSet = new Set<number>();
 
@@ -329,6 +339,7 @@ function buildSeatTicketContextForProduct(
     const ticketClass = s['ticket_class'];
     const ticketType = s['ticket_type'];
     const tcRaw =
+      s['screen_seat_type_id'] ??
       s['pos_hold_ticket_class_id'] ??
       s['category'] ??
       s['ticket_class_id'] ??
@@ -346,6 +357,53 @@ function buildSeatTicketContextForProduct(
     const tt = parseExternalPositiveIntId(ttRaw);
     if (tc != null) classSet.add(tc);
     if (tt != null) typeSet.add(tt);
+  }
+
+  if (scheduleId != null && Number.isFinite(scheduleId) && scheduleId > 0) {
+    const schedule = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        product_id: productId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        price_card_id: true,
+        price_card: {
+          select: {
+            priceCardClasses: {
+              orderBy: { ticket_class_id: 'asc' },
+              select: {
+                ticket_class_id: true,
+                priceCardTicketTypes: {
+                  orderBy: { ticket_type_id: 'asc' },
+                  select: { ticket_type_id: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!schedule) {
+      throw new AppError('Schedule not found for this event', 404);
+    }
+    if (schedule.price_card_id == null || !schedule.price_card?.priceCardClasses?.length) {
+      throw new AppError('Schedule has no price card or no ticket classes for this event', 400);
+    }
+
+    for (const row of schedule.price_card.priceCardClasses) {
+      const tclass = row.ticket_class_id;
+      if (tclass != null && Number.isFinite(tclass) && tclass > 0) {
+        classSet.add(tclass);
+        const firstType = row.priceCardTicketTypes?.[0]?.ticket_type_id;
+        if (firstType != null && Number.isFinite(firstType) && firstType > 0) {
+          typeSet.add(firstType);
+        }
+      }
+    }
   }
 
   return { ticketClassIds: [...classSet], ticketTypeIds: [...typeSet] };
@@ -371,15 +429,15 @@ function voucherAppliesToEventProduct(
   const orgApps = apps.filter((a: any) => a.organization_id === organizationId);
   if (orgApps.length === 0) return false;
 
-  console.log("seatTicketContext===>",seatTicketContext)
+  console.log('seatTicketContext===>', seatTicketContext);
 
   const productIds = [productId];
   const ticketClassIds = seatTicketContext?.ticketClassIds ?? [];
   const ticketTypeIds = seatTicketContext?.ticketTypeIds ?? [];
   const skipPriceCardMatch = Boolean(voucher.is_price_card_based);
 
-  console.log("apps===>",apps)
-  console.log("skipPriceCardMatch===>",skipPriceCardMatch)
+  console.log('apps===>', apps);
+  console.log('skipPriceCardMatch===>', skipPriceCardMatch);
 
   return orgApps.some((app: any) => {
     const allNull =
@@ -391,15 +449,15 @@ function voucherAppliesToEventProduct(
     if (allNull) return true;
 
     if (app.product_id != null && !productIds.includes(app.product_id)) return false;
-    console.log("hit===>1",)
+    console.log('hit===>1');
     if (app.ticket_class_id != null && !ticketClassIds.includes(app.ticket_class_id)) return false;
-    console.log("hit===>2",)
+    console.log('hit===>2');
     if (app.ticket_type_id != null && !ticketTypeIds.includes(app.ticket_type_id)) return false;
-    console.log("hit===>3",)
+    console.log('hit===>3');
     // if (app.sale_channel_id != null) return false;
-    console.log("hit===>4",)
+    console.log('hit===>4');
     if (app.price_card_id != null && !skipPriceCardMatch) return false;
-    console.log("hit===>5",)
+    console.log('hit===>5');
     return true;
   });
 }
@@ -3991,6 +4049,7 @@ export class ExternalService {
       card_first6?: string | null;
       card_last4?: string | null;
       selected_seats?: unknown;
+      schedule_id?: number;
     };
     const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
     if (!slug) {
@@ -4045,9 +4104,22 @@ export class ExternalService {
       }
     }
 
-    const seatTicketContext = Array.isArray(body.selected_seats)
-      ? buildSeatTicketContextForProduct(body.selected_seats, product.id)
-      : undefined;
+    const scheduleIdRaw = body.schedule_id;
+    const schedule_id =
+      scheduleIdRaw !== undefined && scheduleIdRaw !== null && (scheduleIdRaw as unknown) !== ''
+        ? Number(scheduleIdRaw)
+        : undefined;
+    const hasScheduleId =
+      schedule_id !== undefined && Number.isFinite(schedule_id) && schedule_id > 0;
+
+    const seatTicketContext =
+      Array.isArray(body.selected_seats) || hasScheduleId
+        ? await buildSeatTicketContextForProduct(
+            Array.isArray(body.selected_seats) ? body.selected_seats : [],
+            product.id,
+            hasScheduleId ? schedule_id : undefined,
+          )
+        : undefined;
 
     const organizationId = product.business_unit.organization_id;
     const businessUnitId = product.business_unit_id;
@@ -4289,8 +4361,7 @@ export class ExternalService {
       throw new AppError('slug is required', 400);
     }
     const voucherIdRaw = body['voucher_id'];
-    const voucher_id =
-      typeof voucherIdRaw === 'number' ? voucherIdRaw : Number(voucherIdRaw);
+    const voucher_id = typeof voucherIdRaw === 'number' ? voucherIdRaw : Number(voucherIdRaw);
     if (!Number.isFinite(voucher_id) || voucher_id <= 0 || !Number.isInteger(voucher_id)) {
       throw new AppError('voucher_id must be a positive integer', 400);
     }
@@ -4317,7 +4388,8 @@ export class ExternalService {
         : undefined;
     const card_first6 =
       typeof body['card_first6'] === 'string' ? body['card_first6'].trim() : undefined;
-    const card_last4 = typeof body['card_last4'] === 'string' ? body['card_last4'].trim() : undefined;
+    const card_last4 =
+      typeof body['card_last4'] === 'string' ? body['card_last4'].trim() : undefined;
     const card_number =
       typeof body['card_number'] === 'string' ? body['card_number'].trim() : undefined;
 
@@ -4378,9 +4450,7 @@ export class ExternalService {
           reservation_id: reservation_id!,
           voucher_id,
           bank_id:
-            bank_id !== undefined && Number.isFinite(bank_id) && bank_id > 0
-              ? bank_id
-              : undefined,
+            bank_id !== undefined && Number.isFinite(bank_id) && bank_id > 0 ? bank_id : undefined,
           card_first6,
           card_last4,
           card_number,
