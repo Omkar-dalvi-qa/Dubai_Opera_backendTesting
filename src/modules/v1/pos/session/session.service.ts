@@ -1,3 +1,4 @@
+
 import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -29,6 +30,70 @@ export class SessionService {
       },
     });
     return session;
+  }
+
+  /**
+   * Returns active sessions that would be closed when starting a new session
+   * (same predicate as `startSession` → `updateMany` where).
+   */
+  async existingSessionCheck(user: AuthenticatedRequest['user']): Promise<{
+    has_other_active_sessions: boolean;
+    count: number;
+    sessions: Array<{
+      id: number;
+      terminal_id: number | null;
+      terminal_name: string | null;
+      terminal_code: string | null;
+      start_time: Date;
+    }>;
+  }> {
+    const { organization } = user.data_scope;
+    const token_record = user.token_record;
+    const currentTerminalId = token_record.terminal_id;
+
+    const where = {
+      organization_id: organization,
+      user_id: user.id,
+      is_deleted: false,
+      is_active: true,
+      ...(currentTerminalId !== null && currentTerminalId !== undefined
+        ? {
+            terminal_id: {
+              not: currentTerminalId,
+            },
+          }
+        : {}),
+    }
+
+    const sessions = await prisma.pos_session.findMany({
+      where,
+      select: {
+        id: true,
+        terminal_id: true,
+        start_time: true,
+        terminal: {
+          select: {
+            name: true,
+            code: true,
+          },
+        },
+      },
+      orderBy: { start_time: 'desc' },
+    });
+
+    const mapped = sessions.map(s => ({
+      id: s.id,
+      terminal_id: s.terminal_id,
+      terminal_name: s.terminal?.name ?? null,
+      terminal_code: s.terminal?.code ?? null,
+      start_time: s.start_time,
+    }));
+
+    return {
+      has_other_active_sessions: mapped.length > 0,
+      count: mapped.length,
+      sessions: mapped,
+    };
   }
 
   async startSession(

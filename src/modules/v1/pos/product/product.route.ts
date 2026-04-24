@@ -8,6 +8,7 @@ import {
 } from './product.validator';
 import { verifyUserToken } from '@/middleware/authmiddleware';
 import { validateRequest } from '@/middleware/validateRequest';
+import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const productController = new ProductController();
 
@@ -16,6 +17,7 @@ const router = Router();
 router.get(
   '/',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({ query: getAllProductsQuerySchema }),
   productController.getAllProducts,
 );
@@ -23,6 +25,7 @@ router.get(
 router.get(
   '/search/:product_type',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({ params: getProductsSearchParamsSchema, query: getProductsSearchQuerySchema }),
   productController.getProductsSearch,
 );

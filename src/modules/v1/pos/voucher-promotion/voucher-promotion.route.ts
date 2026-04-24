@@ -7,16 +7,18 @@ import {
   getOffersByBankCardBodySchema,
   applyVoucherSchema,
 } from './voucher-promotion.validator';
+import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const voucherPromotionController = new VoucherPromotionController();
 
 const router = Router();
 
-router.get('/banks', verifyUserToken, voucherPromotionController.listBanks);
+router.get('/banks', verifyUserToken,requireActivePosSession, voucherPromotionController.listBanks);
 
 router.post(
   '/offers/by-bank-card',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({
     body: getOffersByBankCardBodySchema,
   }),
@@ -26,6 +28,7 @@ router.post(
 router.get(
   '/offers/:reservation_id',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({
     params: getOffersParamsSchema,
   }),
@@ -35,6 +38,7 @@ router.get(
 router.post(
   '/apply/:reservation_id',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({
     params: getOffersParamsSchema,
     body: applyVoucherSchema,
@@ -45,6 +49,7 @@ router.post(
 router.delete(
   '/remove/:reservation_id',
   verifyUserToken,
+  requireActivePosSession,
   validateRequest({
     params: getOffersParamsSchema,
   }),

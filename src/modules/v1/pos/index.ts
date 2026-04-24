@@ -11,19 +11,24 @@ import CustomerRoute from './customer/customer.route';
 import TerminalRoute from './terminal/terminal.route';
 import PrintEngineRoute from './print-engine/print-engine.route';
 import AppRoute from './app/app.route';
+// import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const router = Router();
 
 router.use('/session', SessionRoute);
 router.use('/denomination', DenominationRoute);
+router.use('/terminal-apps', AppRoute);
+router.use('/terminal', TerminalRoute);
+
+// router.use(requireActivePosSession);
+
 router.use('/common', CommonRoute);
 router.use('/schedule', ScheduleRoute);
 router.use('/product', ProductRoute);
 router.use('/booking', BookingRoute);
 router.use('/voucher-promotion', VoucherPromotionRoute);
 router.use('/customer', CustomerRoute);
-router.use('/terminal', TerminalRoute);
-router.use('/terminal-apps', AppRoute);
 router.use('/print-engine', PrintEngineRoute);
+
 
 export default router;
