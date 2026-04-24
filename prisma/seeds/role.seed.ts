@@ -70,6 +70,13 @@ const roles = [
     is_active: true,
     is_deleted: false,
   },
+  {
+    name: 'Organiser',
+    description:
+      'Organiser role with permissions to manage events, view reports, and oversee event-related activities within their organization',
+    is_active: true,
+    is_deleted: false,
+  },
   // {
   //   name: 'Finance & Reporting',
   //   description:
