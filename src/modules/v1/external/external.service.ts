@@ -3833,8 +3833,7 @@ export class ExternalService {
 
     const at = new Date();
 
-    const cardFirst6Trim =
-      typeof body.card_first6 === 'string' ? body.card_first6.trim() : '';
+    const cardFirst6Trim = typeof body.card_first6 === 'string' ? body.card_first6.trim() : '';
     const cardLast4Trim = typeof body.card_last4 === 'string' ? body.card_last4.trim() : '';
     const hasCardFirst6 = cardFirst6Trim.length > 0;
     const hasCardLast4 = cardLast4Trim.length > 0;
@@ -3846,7 +3845,10 @@ export class ExternalService {
     }
     const hasCardDetails = hasCardFirst6 && hasCardLast4;
     if (hasCardDetails && (!/^\d{6}$/.test(cardFirst6Trim) || !/^\d{4}$/.test(cardLast4Trim))) {
-      throw new AppError('card_first6 must be exactly 6 digits and card_last4 exactly 4 digits', 400);
+      throw new AppError(
+        'card_first6 must be exactly 6 digits and card_last4 exactly 4 digits',
+        400,
+      );
     }
 
     const product = await prisma.product.findFirst({
@@ -3978,10 +3980,7 @@ export class ExternalService {
         if (used >= v.max_redemptions) continue;
       }
 
-      if (
-        v.max_redemptions_per_user != null &&
-        (customerEmail != null || customerPhone != null)
-      ) {
+      if (v.max_redemptions_per_user != null && (customerEmail != null || customerPhone != null)) {
         const userWhere: Prisma.booking_recordWhereInput =
           customerEmail != null && customerPhone != null
             ? { OR: [{ customer_email: customerEmail }, { customer_phone: customerPhone }] }
@@ -4001,9 +4000,13 @@ export class ExternalService {
         dayStart.setHours(0, 0, 0, 0);
         const dayEnd = new Date(at);
         dayEnd.setHours(23, 59, 59, 999);
-        const usedDay = await countDistinctReservationRedemptionsFromBookingRecords(v.id, product.id, {
-          booking_date: { gte: dayStart, lte: dayEnd },
-        });
+        const usedDay = await countDistinctReservationRedemptionsFromBookingRecords(
+          v.id,
+          product.id,
+          {
+            booking_date: { gte: dayStart, lte: dayEnd },
+          },
+        );
         if (usedDay >= v.max_redemptions_per_day) continue;
       }
 
@@ -4085,8 +4088,7 @@ export class ExternalService {
         min_transaction_amount:
           v.min_transaction_amount != null ? Number(v.min_transaction_amount) : null,
         min_cart_items: v.min_cart_items,
-        max_discount_amount:
-          v.max_discount_amount != null ? Number(v.max_discount_amount) : null,
+        max_discount_amount: v.max_discount_amount != null ? Number(v.max_discount_amount) : null,
         buy_quantity: v.buy_quantity,
         bxgy_type: v.bxgy_type,
         get_quantity: v.get_quantity,
@@ -4100,5 +4102,13 @@ export class ExternalService {
     };
   }
 
-  
+  async applyOffer(req: ExternalRequest, body: any): Promise<any> {
+    const { distributor } = req;
+    if (!distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const { settings } = distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+  }
 }
