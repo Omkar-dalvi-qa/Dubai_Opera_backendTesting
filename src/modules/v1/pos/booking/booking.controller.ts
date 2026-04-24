@@ -71,6 +71,21 @@ export class BookingController {
     }
   }
 
+  async updateReservationGiftCardAdjustment(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const result = await bookingService.updateReservationGiftCardAdjustment(Number(id), req.body);
+      res.success(result, 'Reservation gift card adjustment updated');
+    } catch (error) {
+      console.log('updateReservationGiftCardAdjustment error:', error);
+      next(error);
+    }
+  }
+
   async getBookingDetails(
     req: AuthenticatedRequest,
     res: Response,

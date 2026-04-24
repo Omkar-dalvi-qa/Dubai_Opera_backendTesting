@@ -3,6 +3,8 @@ import {
   Prisma,
   course_schedule_transaction_status,
   event_seat_status,
+  CashCardTransactionStatus,
+  CashCardTransactionType,
   payment_status,
   product_type,
   reservation_item_seat_status,
@@ -18,6 +20,7 @@ import { CreateTransactionPayload, UpsertReservationPayload } from './booking.ty
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
+import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -134,6 +137,8 @@ function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
   if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
   return reservation_seat_zone_type.SEAT;
 }
+
+const cashCardService = new CashCardService();
 
 /** Rehydrate client `selected_seats` shape from DB when payload omits seats (e.g. complimentary upsert). */
 function syntheticSeatFromDbReservationLine(
@@ -873,7 +878,8 @@ const shouldValidateCapacityForItem = (item: {
   if (
     type === product_type.COURSE ||
     type === product_type.PRIVATE_SESSION ||
-    type === product_type.EVENT
+    type === product_type.EVENT ||
+    type === product_type.CASH_CARD
   ) {
     return false;
   }
@@ -1060,7 +1066,7 @@ export class BookingService {
         for (const item of data.reservation_items) {
           const productRecord = await tx.product.findFirst({
             where: { id: item.product_id, is_deleted: false },
-            select: { product_type: true, course_type: true },
+            select: { product_type: true, course_type: true, base_price_card_id: true },
           });
 
           switch (productRecord?.product_type) {
@@ -1090,6 +1096,15 @@ export class BookingService {
                 final_reservation_id,
               );
               taxesSummaryFinalList.push(...privateSessionTaxesSummary);
+              break;
+            case 'CASH_CARD':
+              const cashCardTaxesSummary = await this.processCashCardItem(
+                tx,
+                item,
+                final_reservation_id,
+                productRecord,
+              );
+              taxesSummaryFinalList.push(...cashCardTaxesSummary);
               break;
             default:
               const singleItemTaxesSummary = await this.processSingleItem(
@@ -2931,6 +2946,245 @@ export class BookingService {
     return taxesSummary;
   }
 
+  async processCashCardItem(
+    tx: Prisma.TransactionClient,
+    item: any,
+    final_reservation_id: number,
+    productRecord: any,
+  ): Promise<any> {
+    let addonAmount = 0;
+    const taxesSummary: {
+      reservation_item_tax_id: number;
+      tax_name: string;
+      tax_amount: number;
+    }[] = [];
+
+    const basePriceCardId = productRecord?.base_price_card_id ?? null;
+    if (!basePriceCardId) {
+      throw new Error('Price card was not found for this gift card product');
+    }
+
+    const priceResult = await getPriceFromPriceCard(
+      basePriceCardId,
+      item.product_id,
+      item.ticket_class.id,
+      item.ticket_type.id,
+    );
+
+    const unit_price = priceResult.unit_price ?? null;
+    let venue = priceResult.venue;
+    let is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+
+    if (unit_price === null || unit_price === 0) {
+      throw new Error('Price was not found for this product with the selected price card');
+    }
+
+    let effectiveScheduleId = item.schedule_id ?? 0;
+    if (effectiveScheduleId <= 0) {
+      effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
+    }
+
+    const schedule = await tx.schedule.findFirst({
+      where: { id: effectiveScheduleId, is_active: true },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: { start_time: true, end_time: true },
+            },
+          },
+        },
+      },
+    });
+
+    const scheduleDate = schedule?.date ?? null;
+    const scheduleStartTime = schedule?.product_time_slot?.time_slot_range?.start_time ?? null;
+    const scheduleEndTime = schedule?.product_time_slot?.time_slot_range?.end_time ?? null;
+
+    const product = await tx.product.findFirst({
+      where: { id: item.product_id, is_deleted: false },
+      select: {
+        is_tax_inclusive: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+    const leafVenue = getLeafVenue(
+      product?.business_unit_id ?? null,
+      product?.location_id ?? null,
+      product?.sub_location_id ?? null,
+    );
+    if (leafVenue.id && leafVenue.type) {
+      venue = leafVenue;
+      is_tax_inclusive = product?.is_tax_inclusive ?? null;
+    }
+
+    if (!venue?.id || !venue?.type) {
+      throw new Error('Product venue was not found');
+    }
+
+    const taxDefs = await this.getTaxRateByLeafVenue(tx, venue);
+
+    if (item.selected_addons?.length) {
+      const addons = await tx.addon.findMany({
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+      });
+      addonAmount = addons.reduce((sum: any, addon: any) => {
+        const qty = item.selected_addons.find((a: any) => a.id === addon.id)?.quantity ?? 0;
+        return sum + Number(addon.price) * qty;
+      }, 0);
+    }
+
+    const taxesArrLine = taxDefs.map((t: any) => ({
+      ...t,
+      tax_amount: undefined as number | undefined,
+    }));
+
+    const baseItemPrice = Number(unit_price) * item.quantity;
+    let taxableAmount = baseItemPrice + addonAmount;
+    let totalTaxAmount = 0;
+    let totalPrice = 0;
+
+    if (is_tax_inclusive) {
+      const percentageTaxes = taxesArrLine.filter((t: any) => t.tax_type === TaxType.PERCENTAGE);
+      const fixedTaxes = taxesArrLine.filter((t: any) => t.tax_type === TaxType.FIXED);
+      const totalPercent = percentageTaxes.reduce((a: any, t: any) => a + t.tax_value, 0);
+      const totalFixed = fixedTaxes.reduce((a: any, t: any) => a + t.tax_value, 0);
+      const baseAmount =
+        totalPercent > 0
+          ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+          : taxableAmount - totalFixed;
+
+      taxableAmount = baseAmount;
+      for (const tax of taxesArrLine) {
+        tax.tax_amount =
+          tax.tax_type === TaxType.PERCENTAGE ? (tax.tax_value / 100) * baseAmount : tax.tax_value;
+      }
+      totalTaxAmount = taxesArrLine.reduce((a: any, t: any) => a + (t.tax_amount ?? 0), 0);
+      totalPrice = baseAmount + totalTaxAmount;
+    } else {
+      for (const tax of taxesArrLine) {
+        tax.tax_amount =
+          tax.tax_type === TaxType.PERCENTAGE
+            ? (tax.tax_value / 100) * taxableAmount
+            : tax.tax_value;
+      }
+      totalTaxAmount = taxesArrLine.reduce((a: any, t: any) => a + (t.tax_amount ?? 0), 0);
+      totalPrice = taxableAmount + totalTaxAmount;
+    }
+
+    const reservationItem = await tx.reservation_item.upsert({
+      where: {
+        reservation_item_unique: {
+          reservation_id: final_reservation_id,
+          schedule_id: effectiveScheduleId,
+          product_id: item.product_id,
+          ticket_class_id: item.ticket_class.id,
+          ticket_type_id: item.ticket_type.id,
+          seat_slot_key: '',
+        },
+      },
+      update: {
+        quantity: item.quantity,
+        unit_price: unit_price ?? 0,
+        total_price: totalPrice,
+        tax_amount: totalTaxAmount,
+        addon_amount: addonAmount,
+        date: scheduleDate,
+        start_time: scheduleStartTime,
+        end_time: scheduleEndTime,
+        is_deleted: (item as any).is_deleted ?? false,
+        is_tax_exclusive: !is_tax_inclusive,
+        linked_product_id: (item as any).linked_product_id ?? undefined,
+        product_type: productRecord?.product_type ?? null,
+      },
+      create: {
+        reservation: { connect: { id: final_reservation_id } },
+        schedule: { connect: { id: effectiveScheduleId } },
+        product: { connect: { id: item.product_id } },
+        ticket_class: { connect: { id: item.ticket_class.id } },
+        ticket_type: { connect: { id: item.ticket_type.id } },
+        quantity: item.quantity,
+        unit_price: unit_price ?? 0,
+        total_price: totalPrice,
+        tax_amount: totalTaxAmount,
+        addon_amount: addonAmount,
+        date: scheduleDate,
+        start_time: scheduleStartTime,
+        end_time: scheduleEndTime,
+        is_deleted: (item as any).is_deleted ?? false,
+        is_tax_exclusive: !is_tax_inclusive,
+        product_type: productRecord?.product_type ?? undefined,
+      },
+      select: { id: true },
+    });
+
+    for (const tax of taxesArrLine) {
+      const savedTax = await tx.reservation_item_tax.upsert({
+        where: {
+          reservation_item_tax_unique: {
+            reservation_item_id: reservationItem.id,
+            tax_type_id: tax.tax_type_id,
+          },
+        },
+        create: {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          tax_type_id: tax.tax_type_id,
+          tax_nature: tax.tax_type,
+          tax_value: tax.tax_value,
+          tax_amount: tax.tax_amount,
+        },
+        update: {
+          tax_value: tax.tax_value,
+          tax_amount: tax.tax_amount,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+      taxesSummary.push({
+        reservation_item_tax_id: savedTax.id,
+        tax_name:
+          tax.tax_name + ' ' + tax.tax_value + (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
+        tax_amount: Number(savedTax.tax_amount ?? 0),
+      });
+    }
+
+    if (item.selected_addons?.length > 0) {
+      for (const addon of item.selected_addons) {
+        await tx.reservation_item_addons.upsert({
+          where: {
+            reservation_item_addons_unique: {
+              reservation_item_id: reservationItem.id,
+              addon_id: addon.id,
+            },
+          },
+          update: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: addon.id,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: addon.price * addon.quantity,
+          },
+          create: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: addon.id,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: addon.price * addon.quantity,
+            product_id: item.product_id,
+          },
+        });
+      }
+    }
+
+    return taxesSummary;
+  }
+
   private async ensureInstructorAvailable(
     tx: any,
     productId: number,
@@ -3391,7 +3645,7 @@ export class BookingService {
       throw new Error('No terminal is assigned to the user');
     }
 
-    return prisma.$transaction(async tx => {
+    const transactionResult = await prisma.$transaction(async tx => {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
@@ -3590,6 +3844,12 @@ export class BookingService {
         customerData = existingCustomer;
       }
 
+      const giftCardDeduction = await this.applyGiftCardPayments(
+        tx,
+        payload.gift_card_payments,
+        user?.id,
+      );
+
       const transaction = await tx.transaction_master.create({
         data: {
           reservation_id: reservationId,
@@ -3650,13 +3910,314 @@ export class BookingService {
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
-      return transaction;
+      const cashCardItems = reservationItems.filter(
+        item => item.product?.product_type === product_type.CASH_CARD,
+      );
+
+      return {
+        transaction,
+        cashCardItems,
+        customerData,
+        appliedGiftCards: giftCardDeduction.applied_cards,
+        giftCardDeductedAmount: giftCardDeduction.total_deducted,
+      };
+    });
+
+    const createdCashCards = await this.createCashCardsFromReservationItems(
+      transactionResult.cashCardItems,
+      transactionResult.customerData,
+      user,
+        payload.cash_card_recharges,
+    );
+
+    return {
+      ...transactionResult.transaction,
+      created_cash_cards: createdCashCards.created_cards,
+      recharged_cash_cards: createdCashCards.recharged_cards,
+      applied_gift_cards: transactionResult.appliedGiftCards,
+      gift_card_amount_deducted: transactionResult.giftCardDeductedAmount,
+    };
+  }
+
+  private async applyGiftCardPayments(
+    tx: Prisma.TransactionClient,
+    giftCardPayments:
+      | Array<{ card_id: number; pin_code: string; amount?: number }>
+      | undefined,
+    processedBy?: number,
+  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+    if (!Array.isArray(giftCardPayments) || giftCardPayments.length === 0) {
+      return { total_deducted: 0, applied_cards: [] };
+    }
+
+    let totalDeducted = 0;
+    const requestedTotal = giftCardPayments.reduce((sum, row) => {
+      const value = Number(row.amount ?? 0);
+      return sum + (value > 0 ? value : 0);
+    }, 0);
+    let remainingRequested = Math.max(requestedTotal, 0);
+    const appliedCards: Array<{ card_id: number; amount: number }> = [];
+    const seen = new Set<number>();
+
+    for (const item of giftCardPayments) {
+      const cardId = Number(item.card_id);
+      if (!cardId || seen.has(cardId)) {
+        continue;
+      }
+      seen.add(cardId);
+
+      if (remainingRequested <= 0) {
+        break;
+      }
+
+      const card = await tx.cash_card.findFirst({
+        where: {
+          id: cardId,
+          is_deleted: false,
+          is_active: true,
+          status: 'active',
+        },
+      });
+      if (!card) {
+        throw new Error(`Gift card ${cardId} was not found`);
+      }
+      const cardAny = card as any;
+      if (String(cardAny.pin_code) !== String(item.pin_code)) {
+        throw new Error(`Invalid PIN for gift card ${card.card_number}`);
+      }
+
+      const requestedAmount =
+        item.amount != null && Number(item.amount) > 0 ? Number(item.amount) : remainingRequested;
+      const availableBalance = Number(card.balance || 0);
+      const deductionAmount = Math.min(remainingRequested, requestedAmount, availableBalance);
+
+      if (deductionAmount <= 0) {
+        continue;
+      }
+
+      const balanceBefore = Number(card.balance || 0);
+      const balanceAfter = Math.max(balanceBefore - deductionAmount, 0);
+
+      await tx.cash_card.update({
+        where: { id: card.id },
+        data: {
+          balance: balanceAfter,
+          total_spent: Number(card.total_spent || 0) + deductionAmount,
+          last_used_at: new Date(),
+        },
+      });
+
+      await tx.cash_card_transaction.create({
+        data: {
+          cash_card_id: card.id,
+          transaction_type: CashCardTransactionType.SWIPE,
+          status: CashCardTransactionStatus.COMPLETED,
+          amount: deductionAmount,
+          balance_before: balanceBefore,
+          balance_after: balanceAfter,
+          customer_name: card.holder_name ?? undefined,
+          customer_email: card.holder_email ?? undefined,
+          customer_phone: card.holder_phone ?? undefined,
+          description: 'Gift card applied on POS checkout',
+          processed_by: processedBy,
+        },
+      });
+
+      totalDeducted += deductionAmount;
+      remainingRequested = Math.max(remainingRequested - deductionAmount, 0);
+      appliedCards.push({ card_id: card.id, amount: deductionAmount });
+    }
+
+    return { total_deducted: totalDeducted, applied_cards: appliedCards };
+  }
+
+  async updateReservationGiftCardAdjustment(
+    reservationId: number,
+    payload: { gift_card_ids?: number[] },
+  ): Promise<any> {
+    return prisma.$transaction(async tx => {
+      const reservation = await tx.reservation.findFirst({
+        where: {
+          id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          status: reservation_status.ACTIVE,
+        },
+        select: {
+          id: true,
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+        },
+      });
+
+      if (!reservation) {
+        throw new Error('Reservation was not found');
+      }
+
+      const baseTotal =
+        Number(reservation.sub_total || 0) +
+        Number(reservation.tax_amount || 0) -
+        Number(reservation.discount_amount || 0);
+      const cardIds = Array.isArray(payload.gift_card_ids)
+        ? [...new Set(payload.gift_card_ids.map(id => Number(id)).filter(id => id > 0))]
+        : [];
+      const cards = cardIds.length
+        ? await tx.cash_card.findMany({
+            where: {
+              id: { in: cardIds },
+              is_deleted: false,
+              is_active: true,
+              status: 'active',
+            },
+            select: { id: true, balance: true },
+          })
+        : [];
+      const availableAmount = cards.reduce((sum, card) => sum + Number(card.balance || 0), 0);
+      const applied = Math.max(0, Math.min(baseTotal, availableAmount));
+      const grandTotal = Math.max(baseTotal - applied, 0);
+
+      await tx.reservation.update({
+        where: { id: reservation.id },
+        data: { grand_total: grandTotal },
+      });
+
+      const taxes = await tx.reservation_item_tax.findMany({
+        where: { reservation_id: reservation.id, is_deleted: false, is_active: true },
+        include: {
+          tax_type: { select: { name: true, type: true, value: true } },
+        },
+      });
+
+      return {
+        reservation_id: reservation.id,
+        summary: {
+          sub_total: Number(reservation.sub_total || 0),
+          taxes: taxes.map(tax => ({
+            reservation_item_tax_id: tax.id,
+            tax_name:
+              (tax.tax_type?.name ?? 'Tax') +
+              ' ' +
+              Number(tax.tax_type?.value ?? tax.tax_value ?? 0) +
+              ((tax.tax_nature ?? tax.tax_type?.type) === TaxType.PERCENTAGE ? '%' : ''),
+            tax_amount: Number(tax.tax_amount ?? 0),
+          })),
+          discounts: [],
+          gift_card_applied_amount: applied,
+          gift_card_ids: cards.map(card => card.id),
+          grand_total: grandTotal,
+        },
+      };
     });
   }
 
   private getDayOfWeek(date: Date): string {
     const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
     return dayNames[date.getDay()] || 'MON';
+  }
+
+  private async createCashCardsFromReservationItems(
+    reservationItems: Array<{
+      product_id: number;
+      quantity: number;
+      product?: { product_type?: string } | null;
+    }>,
+    customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
+    user: AuthenticatedRequest['user'],
+    rechargeIntents?: Array<{
+      product_id: number;
+      quantity?: number;
+      card_id?: number;
+      card_number?: string;
+      card_serial?: string;
+      rfid_tag?: string;
+      barcode?: string;
+    }>,
+  ): Promise<{ created_cards: any[]; recharged_cards: any[] }> {
+    if (!Array.isArray(reservationItems) || reservationItems.length === 0) {
+      return { created_cards: [], recharged_cards: [] };
+    }
+
+    const cashCardProductIds = [...new Set(reservationItems.map(item => Number(item.product_id)))];
+    const products = await prisma.product.findMany({
+      where: {
+        id: { in: cashCardProductIds },
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+    const productMap = new Map(products.map(product => [product.id, product]));
+
+    const createdCards: any[] = [];
+    const rechargedCards: any[] = [];
+    const rechargeQueue = (rechargeIntents || [])
+      .map(item => ({
+        ...item,
+        product_id: Number(item.product_id),
+        remaining: Math.max(Number(item.quantity || 0), 0),
+      }))
+      .filter(item => item.product_id > 0 && item.remaining > 0);
+
+    const takeRechargeIntent = (productId: number) => {
+      const idx = rechargeQueue.findIndex(
+        item => Number(item.product_id) === Number(productId) && item.remaining > 0,
+      );
+      if (idx < 0) return null;
+      const intent = rechargeQueue[idx];
+      if (!intent) return null;
+      intent.remaining -= 1;
+      return intent;
+    };
+
+    for (const item of reservationItems) {
+      const qty = Math.max(Number(item.quantity || 0), 0);
+      if (qty === 0) {
+        continue;
+      }
+
+      const product = productMap.get(Number(item.product_id));
+      const createPayload = {
+        card_type: 'standard',
+        business_unit_id: product?.business_unit_id ?? undefined,
+        location_id: product?.location_id ?? undefined,
+        sub_location_id: product?.sub_location_id ?? undefined,
+        holder_name: customerData?.name ?? undefined,
+        holder_email: customerData?.email ?? undefined,
+        holder_phone: customerData?.phone ?? undefined,
+        product_ids: [Number(item.product_id)],
+      };
+
+      for (let i = 0; i < qty; i += 1) {
+        const rechargeIntent = takeRechargeIntent(Number(item.product_id));
+        if (rechargeIntent) {
+          const recharged = await cashCardService.rechargeCard(
+            {
+              card_id: rechargeIntent.card_id ? Number(rechargeIntent.card_id) : undefined,
+              card_number: rechargeIntent.card_number,
+              card_serial: rechargeIntent.card_serial,
+              rfid_tag: rechargeIntent.rfid_tag,
+              barcode: rechargeIntent.barcode,
+              product_ids: [Number(item.product_id)],
+              customer_name: customerData?.name ?? undefined,
+              customer_email: customerData?.email ?? undefined,
+              customer_phone: customerData?.phone ?? undefined,
+            },
+            user,
+          );
+          rechargedCards.push(recharged);
+        } else {
+          const card = await cashCardService.createCashCard(createPayload, user);
+          createdCards.push(card);
+        }
+      }
+    }
+
+    return { created_cards: createdCards, recharged_cards: rechargedCards };
   }
 
   private async createScheduleAndMapper(

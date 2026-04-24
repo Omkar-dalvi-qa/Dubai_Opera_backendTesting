@@ -1,0 +1,1 @@
+ALTER TYPE "product_type" ADD VALUE 'CASH_CARD';

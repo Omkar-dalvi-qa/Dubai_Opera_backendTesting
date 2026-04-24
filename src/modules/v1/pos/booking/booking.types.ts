@@ -10,6 +10,20 @@ export interface CreateTransactionPayload {
   staff_notes: string;
   /** Complimentary checkout: event partner attribution (also stored on reservation from upsert). */
   partner_id?: number | null;
+  cash_card_recharges?: Array<{
+    product_id: number;
+    quantity?: number;
+    card_id?: number;
+    card_number?: string;
+    card_serial?: string;
+    rfid_tag?: string;
+    barcode?: string;
+  }>;
+  gift_card_payments?: Array<{
+    card_id: number;
+    pin_code: string;
+    amount?: number;
+  }>;
 }
 
 export interface UpsertReservationPayload {

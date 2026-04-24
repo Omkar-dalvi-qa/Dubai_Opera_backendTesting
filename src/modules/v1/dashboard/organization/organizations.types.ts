@@ -43,7 +43,7 @@ export interface OrganizationPayload {
   has_event?: boolean;
   /** Organization-level courses product / scheduling. */
   has_course?: boolean;
-  /** Organization-level cash card features. */
+  /** Organization-level gift card features. */
   has_cashcard?: boolean;
 }
 
