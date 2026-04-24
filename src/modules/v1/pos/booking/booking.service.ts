@@ -25,6 +25,8 @@ import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
 import path from 'path';
+import { UploadService } from '../upload/upload.service';
+import { generateTicketPDFOpera } from '../../../../templates/ticket-pdf';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
@@ -976,6 +978,8 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
 };
 
 export class BookingService {
+  private readonly uploadService = new UploadService();
+
   private groupBookingProductInfo(
     bookingRecords: Array<{
       product_name?: string | null;
@@ -1105,6 +1109,29 @@ export class BookingService {
         </body>
       </html>
     `;
+  }
+
+  private async uploadTicketPdf(args: {
+    buffer: Buffer;
+    filename: string;
+  }): Promise<{ url: string; path: string }> {
+    const uploaded = await this.uploadService.processUploadedFile({
+      fieldname: 'ticket_pdf',
+      originalname: args.filename,
+      encoding: '7bit',
+      mimetype: 'application/pdf',
+      size: args.buffer.length,
+      buffer: args.buffer,
+      destination: '',
+      filename: args.filename,
+      path: '',
+      stream: undefined as never,
+    } as Express.Multer.File);
+
+    return {
+      url: uploaded.url,
+      path: uploaded.path,
+    };
   }
 
   async upsertReservation(
@@ -3838,6 +3865,27 @@ export class BookingService {
     const emailPayload = result.emailPayload;
     if (emailPayload && emailPayload.to) {
       try {
+        const ticketPdfBuffer = await generateTicketPDFOpera({
+          customerName: emailPayload.customerName,
+          bookingRef: emailPayload.bookingRef,
+          amount: emailPayload.amount,
+          currency: emailPayload.currency,
+          paymentDate: emailPayload.paymentDate,
+          productInfo: emailPayload.product_info,
+        });
+        const ticketPdfFilename = `ticket-${emailPayload.bookingRef}.pdf`;
+        let ticketPdfUrl: string | null = null;
+
+        try {
+          const uploadedTicketPdf = await this.uploadTicketPdf({
+            buffer: ticketPdfBuffer,
+            filename: ticketPdfFilename,
+          });
+          ticketPdfUrl = uploadedTicketPdf.url;
+        } catch (uploadError) {
+          console.warn('[booking/createTransaction] ticket pdf upload failed', uploadError);
+        }
+
         const html = await this.buildBookingConfirmEmailHtml({
           customerName: emailPayload.customerName,
           bookingRef: emailPayload.bookingRef,
@@ -3852,7 +3900,18 @@ export class BookingService {
           to: emailPayload.to,
           subject: `Booking Confirmed - ${emailPayload.bookingRef}`,
           html,
+          attachments: [
+            {
+              filename: ticketPdfFilename,
+              content: ticketPdfBuffer,
+              contentType: 'application/pdf',
+            },
+          ],
         });
+
+        if (ticketPdfUrl) {
+          console.log('[booking/createTransaction] ticket pdf uploaded', ticketPdfUrl);
+        }
       } catch (emailError) {
         console.warn('[booking/createTransaction] booking confirmation email failed', emailError);
       }
