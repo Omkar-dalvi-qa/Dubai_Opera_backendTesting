@@ -29,6 +29,22 @@ export class CommonService {
     };
   }
 
+  /** Active countries from `country` — `name` / `code` align with `customer.country` / `customer.countryCode`. */
+  async getCountries(): Promise<{ code: string; name: string }[]> {
+    const rows = await prisma.country.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        name: true,
+        code: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map((r) => ({ code: r.code, name: r.name }));
+  }
+
   async getPaymentModes(): Promise<any> {
     const paymentModes = await prisma.payment_mode.findMany({
       where: {

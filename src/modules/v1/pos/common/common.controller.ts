@@ -19,6 +19,20 @@ export class CommonController {
     }
   }
 
+  async getCountries(
+    _req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const countries = await commonService.getCountries();
+      res.success(countries, 'Countries fetched successfully');
+    } catch (error) {
+      console.log('getCountries error:', error);
+      next(error);
+    }
+  }
+
   async getCurrencyDetail(
     req: AuthenticatedRequest,
     res: Response,

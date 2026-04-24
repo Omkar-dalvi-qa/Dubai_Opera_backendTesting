@@ -45,4 +45,11 @@ router.get(
   commonController.getLastTransactionId,
 );
 
+router.get(
+  '/countries',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.getCountries,
+);
+
 export default router;
