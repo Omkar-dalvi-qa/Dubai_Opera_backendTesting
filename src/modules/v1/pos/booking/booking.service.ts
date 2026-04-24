@@ -18,9 +18,13 @@ import { CreateTransactionPayload, UpsertReservationPayload } from './booking.ty
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
+import { emailService } from '@/utils/email.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
+import ejs from 'ejs';
 import moment from 'moment';
+import { readFile } from 'fs/promises';
+import path from 'path';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
@@ -28,6 +32,37 @@ function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean 
   const raw = seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
   if (raw == null || raw === '') return false;
   return Number(raw) === Number(ticketClassId);
+}
+
+function toPositiveNumberOrNull(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function eventSeatMatchesReservationItem(
+  seat: any,
+  item: { schedule_id?: number | null; product_id?: number | null; ticket_class?: { id?: number | null } },
+): boolean {
+  const ticketClassId = toPositiveNumberOrNull(item?.ticket_class?.id);
+  if (!ticketClassId || !eventSeatMatchesTicketClass(seat, ticketClassId)) {
+    return false;
+  }
+
+  const itemScheduleId = toPositiveNumberOrNull(item?.schedule_id);
+  const seatScheduleId = toPositiveNumberOrNull(seat?.schedule_id ?? seat?.scheduleId);
+  if (itemScheduleId && seatScheduleId && itemScheduleId !== seatScheduleId) {
+    return false;
+  }
+
+  const itemProductId = toPositiveNumberOrNull(item?.product_id);
+  const seatProductId = toPositiveNumberOrNull(
+    seat?.product_id ?? seat?.productId ?? seat?.event_product_id,
+  );
+  if (itemProductId && seatProductId && itemProductId !== seatProductId) {
+    return false;
+  }
+
+  return true;
 }
 
 function ticketClassIdFromSwapSeat(seat: any): number {
@@ -941,6 +976,134 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
 };
 
 export class BookingService {
+  private groupBookingProductInfo(
+    bookingRecords: Array<{
+      product_name?: string | null;
+      ticket_class_name?: string | null;
+      schedule_date?: Date | string | null;
+      schedule_start?: Date | string | null;
+      seat_name?: string | null;
+      seat_number?: string | null;
+    }>,
+  ): Array<{
+    product_name: string;
+    product_class: string;
+    event_date: string;
+    event_start_time: string;
+    seats: string[];
+  }> {
+    const grouped = new Map<
+      string,
+      {
+        product_name: string;
+        product_class: string;
+        event_date: string;
+        event_start_time: string;
+        seats: string[];
+      }
+    >();
+
+    for (const record of bookingRecords) {
+      const productName = String(record.product_name ?? '').trim() || 'Product';
+      const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+      const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
+      const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
+      const eventDate =
+        eventDateValue && !Number.isNaN(eventDateValue.getTime())
+          ? moment(eventDateValue).format('DD/MMMM/YYYY')
+          : '-';
+      const eventStartTime =
+        eventStartValue && !Number.isNaN(eventStartValue.getTime())
+          ? moment(eventStartValue).format('hh:mm A')
+          : '-';
+      const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+
+      const groupKey = [productName, productClass, eventDate, eventStartTime].join('|');
+      const existing = grouped.get(groupKey);
+
+      if (existing) {
+        if (seatLabel) existing.seats.push(seatLabel);
+        continue;
+      }
+
+      grouped.set(groupKey, {
+        product_name: productName,
+        product_class: productClass,
+        event_date: eventDate,
+        event_start_time: eventStartTime,
+        seats: seatLabel ? [seatLabel] : [],
+      });
+    }
+
+    return Array.from(grouped.values());
+  }
+
+  private async buildBookingConfirmEmailHtml(args: {
+    customerName: string;
+    bookingRef: string;
+    amount: string;
+    currency: string;
+    paymentDate: string;
+    showTitle?: string;
+    showDateTime?: string;
+    ticketSummary?: string;
+    seats?: string;
+    productInfo?: Array<{
+      product_name: string;
+      product_class: string;
+      event_date: string;
+      event_start_time: string;
+      seats: string[];
+    }>;
+  }): Promise<string> {
+    const templatePath = path.join(process.cwd(), 'src', 'templates', 'booking-confirm-email.ejs');
+
+    try {
+      const template = await readFile(templatePath, 'utf8');
+      if (template.trim().length > 0) {
+        return ejs.render(
+          template,
+          {
+            customerName: args.customerName,
+            bookingRef: args.bookingRef,
+            amount: args.amount,
+            currency: args.currency,
+            paymentDate: args.paymentDate,
+            showTitle: args.showTitle ?? 'Booking Confirmed',
+            showDateTime: args.showDateTime ?? args.paymentDate,
+            ticketSummary: args.ticketSummary ?? 'Tickets',
+            seats: args.seats ?? '-',
+            productInfo: args.productInfo ?? [],
+          },
+          { filename: templatePath },
+        );
+      }
+    } catch {
+      // Fallback below when template is missing/unreadable.
+    }
+
+    return `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Booking Confirmed</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 640px; margin: 0 auto; padding: 20px;">
+          <div style="background-color: #f7f7f7; border-radius: 8px; padding: 24px;">
+            <h2 style="margin: 0 0 12px;">Booking Confirmed</h2>
+            <p style="margin: 0 0 16px;">Hi ${args.customerName || 'Customer'},</p>
+            <p style="margin: 0 0 10px;">Your booking has been confirmed successfully.</p>
+            <p style="margin: 0 0 6px;"><strong>Booking Ref:</strong> ${args.bookingRef}</p>
+            <p style="margin: 0 0 6px;"><strong>Amount Paid:</strong> ${args.currency} ${args.amount}</p>
+            <p style="margin: 0 0 16px;"><strong>Payment Date:</strong> ${args.paymentDate}</p>
+          </div>
+        </body>
+      </html>
+    `;
+  }
+
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
@@ -1499,7 +1662,7 @@ export class BookingService {
     let effectiveScheduleId = item.schedule_id ?? 0;
     const matchingEventSeats =
       effectiveScheduleId > 0
-        ? selectedSeatsGlobal.filter(s => eventSeatMatchesTicketClass(s, item.ticket_class.id))
+        ? selectedSeatsGlobal.filter(s => eventSeatMatchesReservationItem(s, item))
         : [];
 
     let effectiveMatchingEventSeats: any[] = matchingEventSeats;
@@ -3391,7 +3554,7 @@ export class BookingService {
       throw new Error('No terminal is assigned to the user');
     }
 
-    return prisma.$transaction(async tx => {
+    const result = await prisma.$transaction(async tx => {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
@@ -3646,12 +3809,51 @@ export class BookingService {
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
       // Create booking record
-      await this.createBookingRecord(tx, transaction.id, reservationId);
+      const bookingRecord = await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
-      return transaction;
+      const customerEmail = String(customerData?.email ?? '').trim();
+      const productInfo = this.groupBookingProductInfo(bookingRecord);
+      const emailPayload = customerEmail
+        ? {
+            to: customerEmail,
+            customerName: String(bookingRecord[0]?.customer_name ?? '').trim() || 'Customer',
+            bookingRef: `${reservationId}`,
+            amount: Number(existingReservation.grand_total ?? 0).toFixed(2),
+            currency: bookingRecord[0]?.currency_code ?? '-',
+            paymentDate: bookingRecord[0]?.payment_date.toISOString().split('T')[0] ?? '',
+            product_info: productInfo,
+          }
+        : null;
+
+      return { transaction, emailPayload };
     });
+
+    const transaction = result.transaction;
+    const emailPayload = result.emailPayload;
+    if (emailPayload && emailPayload.to) {
+      try {
+        const html = await this.buildBookingConfirmEmailHtml({
+          customerName: emailPayload.customerName,
+          bookingRef: emailPayload.bookingRef,
+          amount: emailPayload.amount,
+          currency: emailPayload.currency,
+          paymentDate: emailPayload.paymentDate,
+          productInfo: emailPayload.product_info,
+        });
+
+        await emailService.sendEmail({
+          to: emailPayload.to,
+          subject: `Booking Confirmed - ${emailPayload.bookingRef}`,
+          html,
+        });
+      } catch (emailError) {
+        console.warn('[booking/createTransaction] booking confirmation email failed', emailError);
+      }
+    }
+
+    return transaction;
   }
 
   private getDayOfWeek(date: Date): string {
@@ -5308,7 +5510,8 @@ export class BookingService {
    * to avoid joins when generating reports
    */
 
-  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<void> {
+  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<any[]> {
+    let bookingRecords: any[] = [];
     try {
       const transaction = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false },
@@ -5371,7 +5574,7 @@ export class BookingService {
         },
       });
 
-      if (!transaction || !transaction.reservation) return;
+      if (!transaction || !transaction.reservation) return [];
 
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
@@ -5448,7 +5651,7 @@ export class BookingService {
         }
 
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
-        await tx.booking_record.create({
+        const record = await tx.booking_record.create({
           data: {
             det_status: item.product?.det_performance_code !== null ? '1' : null,
             reservation_id: reservationId,
@@ -5598,9 +5801,12 @@ export class BookingService {
             meta: transaction.meta as any,
           },
         });
+        bookingRecords.push(record);
       }
+      return bookingRecords;
     } catch (error) {
       console.error('Error creating per-product booking records:', error);
+      return [];
     }
   }
 
