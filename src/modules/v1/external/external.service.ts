@@ -144,13 +144,70 @@ function isVoucherTemporallyEligibleAt(
   return true;
 }
 
+function parseExternalPositiveIntId(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return null;
+  return n;
+}
+
 /**
- * POS-style applicability fallback for a single event product (no ticket / channel / price-card context).
+ * Derives distinct ticket class / type ids from POS `selected_seats` payloads for this event product.
+ * Aligns with `seatMatchesReservationLine` / ticket grid `pos_hold_*` fields.
+ */
+function buildSeatTicketContextForProduct(
+  selectedSeats: unknown[],
+  productId: number,
+): { ticketClassIds: number[]; ticketTypeIds: number[] } {
+  const classSet = new Set<number>();
+  const typeSet = new Set<number>();
+
+  for (const raw of selectedSeats) {
+    if (raw == null || typeof raw !== 'object') continue;
+    const s = raw as Record<string, unknown>;
+    const holdPid = s['pos_hold_product_id'];
+    if (holdPid !== undefined && holdPid !== null && String(holdPid) !== String(productId)) {
+      continue;
+    }
+
+    const ticketClass = s['ticket_class'];
+    const ticketType = s['ticket_type'];
+    const tcRaw =
+      s['pos_hold_ticket_class_id'] ??
+      s['category'] ??
+      s['ticket_class_id'] ??
+      (typeof ticketClass === 'object' && ticketClass !== null
+        ? (ticketClass as Record<string, unknown>)['id']
+        : undefined);
+    const ttRaw =
+      s['pos_hold_ticket_type_id'] ??
+      s['ticket_type_id'] ??
+      (typeof ticketType === 'object' && ticketType !== null
+        ? (ticketType as Record<string, unknown>)['id']
+        : undefined);
+
+    const tc = parseExternalPositiveIntId(tcRaw);
+    const tt = parseExternalPositiveIntId(ttRaw);
+    if (tc != null) classSet.add(tc);
+    if (tt != null) typeSet.add(tt);
+  }
+
+  return { ticketClassIds: [...classSet], ticketTypeIds: [...typeSet] };
+}
+
+type ExternalSeatTicketContext = {
+  ticketClassIds: number[];
+  ticketTypeIds: number[];
+};
+
+/**
+ * POS-style applicability for a single event product; optional ticket class/type from `selected_seats`.
  */
 function voucherAppliesToEventProduct(
   voucher: { voucherApplicabilities?: any[]; is_price_card_based?: boolean | null },
   organizationId: number,
   productId: number,
+  seatTicketContext?: ExternalSeatTicketContext | null,
 ): boolean {
   const apps = voucher.voucherApplicabilities ?? [];
   if (apps.length === 0) return true;
@@ -159,8 +216,8 @@ function voucherAppliesToEventProduct(
   if (orgApps.length === 0) return false;
 
   const productIds = [productId];
-  const ticketClassIds: number[] = [];
-  const ticketTypeIds: number[] = [];
+  const ticketClassIds = seatTicketContext?.ticketClassIds ?? [];
+  const ticketTypeIds = seatTicketContext?.ticketTypeIds ?? [];
   const skipPriceCardMatch = Boolean(voucher.is_price_card_based);
 
   return orgApps.some((app: any) => {
@@ -3767,6 +3824,7 @@ export class ExternalService {
       customer_phone?: string | null;
       card_first6?: string | null;
       card_last4?: string | null;
+      selected_seats?: unknown;
     };
     const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
     if (!slug) {
@@ -3812,6 +3870,16 @@ export class ExternalService {
     if (!product || product.business_unit_id == null || !product.business_unit?.organization_id) {
       throw new AppError('Event not found', 404);
     }
+
+    if (body.selected_seats !== undefined && body.selected_seats !== null) {
+      if (!Array.isArray(body.selected_seats)) {
+        throw new AppError('selected_seats must be an array when provided', 400);
+      }
+    }
+
+    const seatTicketContext = Array.isArray(body.selected_seats)
+      ? buildSeatTicketContextForProduct(body.selected_seats, product.id)
+      : undefined;
 
     const organizationId = product.business_unit.organization_id;
     const businessUnitId = product.business_unit_id;
@@ -3903,7 +3971,7 @@ export class ExternalService {
     const valid = [] as typeof vouchers;
     for (const v of vouchers) {
       if (!isVoucherTemporallyEligibleAt(v, at, dayOfWeek)) continue;
-      if (!voucherAppliesToEventProduct(v, organizationId, product.id)) continue;
+      if (!voucherAppliesToEventProduct(v, organizationId, product.id, seatTicketContext)) continue;
 
       if (v.max_redemptions != null) {
         const used = await countDistinctReservationRedemptionsFromBookingRecords(v.id, product.id);
@@ -4031,4 +4099,6 @@ export class ExternalService {
       })),
     };
   }
+
+  
 }
