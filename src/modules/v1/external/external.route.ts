@@ -28,8 +28,6 @@ import {
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
   getValidOffersBodySchema,
-  applyOfferBodySchema,
-  removeOfferBodySchema,
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -274,30 +272,6 @@ router.get(
     params: eventReservationAddonsParamsSchema,
   }),
   externalController.getEventReservationAddons.bind(externalController),
-);
-
-router.post(
-  '/events/valid-offers',
-  validateRequest({
-    body: getValidOffersBodySchema,
-  }),
-  externalController.getValidOffers.bind(externalController),
-);
-
-router.post(
-  '/events/apply-offer',
-  validateRequest({
-    body: applyOfferBodySchema,
-  }),
-  externalController.applyOffer.bind(externalController),
-);
-
-router.post(
-  '/events/remove-offer',
-  validateRequest({
-    body: removeOfferBodySchema,
-  }),
-  externalController.removeVoucher.bind(externalController),
 );
 
 router.get(
