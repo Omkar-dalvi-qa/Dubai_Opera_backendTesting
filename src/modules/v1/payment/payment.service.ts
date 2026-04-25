@@ -57,14 +57,25 @@ async function fetchJsonWithTimeout(
   }
 }
 
-/** `order_id` for reservations is `DO` + numeric id (see `upgPaymentForReservation`). */
+/** Reservation id is always `DO` + digits at the start (e.g. `DO123`, `DO123Xabc` for split legs). */
 function parseReservationIdFromUpgOrderId(orderId: string): number {
-  const trimmed = orderId.trim();
-  if (/^DO\d+$/i.test(trimmed)) {
-    return parseInt(trimmed.slice(2), 10);
-  }
-  const digits = trimmed.replace(/\D/g, '');
+  const m = String(orderId).trim().match(/^DO(\d+)/i);
+  const digits = m?.[1];
   return digits ? parseInt(digits, 10) : Number.NaN;
+}
+
+function roundMoneyPay(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function isPosSplitUpgPendingMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return false;
+  return (meta as Record<string, unknown>)['pos_split_upg_pending'] === true;
+}
+
+function isPosSplitPaymentMetaPay(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return false;
+  return (meta as Record<string, unknown>)['pos_split_payment'] === true;
 }
 
 // function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
@@ -324,6 +335,13 @@ export class PaymentService {
       user_id: number;
       encrypted_card?: string;
       channel?: 'pos' | 'web';
+      /** When set, charge this amount (split leg) and return to POS split flow after gateway success. */
+      split_leg_amount?: number;
+      receiver_notes?: string;
+      payment_notes?: string;
+      sale_notes?: string;
+      staff_notes?: string;
+      currency_id?: number | null;
     },
   ): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
@@ -370,8 +388,53 @@ export class PaymentService {
       throw new AppError('channel must be either pos or web', 400);
     }
 
-    const order_id = `PO${reservationId}`;
-    const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
+    const splitLegRaw = body?.split_leg_amount;
+    const splitLeg =
+      splitLegRaw != null &&
+      String(splitLegRaw).trim() !== '' &&
+      Number.isFinite(Number(splitLegRaw)) &&
+      Number(splitLegRaw) > 0
+        ? roundMoneyPay(Number(splitLegRaw))
+        : null;
+
+    if (splitLeg != null && channel !== 'pos') {
+      throw new AppError('Split card payments are only supported for the POS channel', 400);
+    }
+
+    if (splitLeg != null) {
+      const resGrandCap = roundMoneyPay(Number(reservation.grand_total ?? 0));
+      if (splitLeg > resGrandCap + 0.02) {
+        throw new AppError('Split leg amount cannot exceed reservation grand total', 400);
+      }
+      const paidRows = await prisma.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { grand_total: true, meta: true },
+      });
+      const paidSplits = paidRows
+        .filter(r => isPosSplitPaymentMetaPay(r.meta))
+        .reduce((s, r) => s + Number(r.grand_total ?? 0), 0);
+      const remaining = roundMoneyPay(resGrandCap - paidSplits);
+      if (splitLeg > remaining + 0.02) {
+        throw new AppError(
+          `Split leg exceeds remaining balance (remaining ${remaining.toFixed(2)})`,
+          400,
+        );
+      }
+    }
+
+    const order_id =
+      splitLeg != null
+        ? `DO${reservationId}X${Date.now().toString(36)}${randomBytes(4).toString('hex')}`
+        : `DO${reservationId}`;
+    const total_amount =
+      splitLeg != null
+        ? splitLeg.toFixed(2)
+        : Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
     const dbName = String((reservation as any)?.customer_name ?? '').trim();
@@ -429,8 +492,14 @@ export class PaymentService {
       if (!posUrl) {
         throw new AppError('FRONTEND_URL is required for pos channel', 400);
       }
-      payload['SuccessURL'] = `${posUrl}/pos/success`;
-      payload['FailureURL'] = `${posUrl}/pos/fail`;
+      const posBase = posUrl.replace(/\/+$/, '');
+      if (splitLeg != null) {
+        payload['SuccessURL'] = `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${reservationId}`;
+        payload['FailureURL'] = `${posBase}/pos/fail`;
+      } else {
+        payload['SuccessURL'] = `${posBase}/pos/success`;
+        payload['FailureURL'] = `${posBase}/pos/fail`;
+      }
     }
 
     payload['channel'] = channel;
@@ -438,25 +507,77 @@ export class PaymentService {
     const { jwt_token } = await this.createJwtToken();
     const resp = await this.initiatePayment({ ...payload, jwt_token });
     console.log('resp', resp);
+
+    let customerId: number | null = null;
+    if (splitLeg != null) {
+      const existingCustomer = await prisma.customer.findFirst({
+        where: {
+          email,
+          phone,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      if (!existingCustomer) {
+        const created = await prisma.customer.create({
+          data: {
+            email,
+            phone,
+            name: customer_name ?? '',
+          },
+        });
+        customerId = created.id;
+      } else {
+        customerId = existingCustomer.id;
+      }
+    }
+
+    const resGrandNum = Number(reservation.grand_total ?? 0);
+    const ratio =
+      splitLeg != null && resGrandNum > 0 ? splitLeg / resGrandNum : splitLeg != null ? 1 : 1;
+    const lineSub =
+      splitLeg != null
+        ? roundMoneyPay(Number(reservation.sub_total ?? 0) * ratio)
+        : Number(reservation.sub_total ?? 0);
+    const lineTax =
+      splitLeg != null
+        ? roundMoneyPay(Number(reservation.tax_amount ?? 0) * ratio)
+        : Number(reservation.tax_amount ?? 0);
+    const lineDisc =
+      splitLeg != null
+        ? roundMoneyPay(Number(reservation.discount_amount ?? 0) * ratio)
+        : Number(reservation.discount_amount ?? 0);
+    const lineGrand = splitLeg != null ? splitLeg : Number(reservation.grand_total ?? 0);
+
     await prisma.transaction_master.create({
       data: {
         reservation_id: reservationId,
         user_id: body?.user_id,
-        customer_id: null,
+        customer_id: customerId,
         payment_mode_id: body?.payment_mode_id,
         terminal_id: reservation.terminal_id,
         partner_id: reservation.partner_id,
-        sub_total: reservation.sub_total,
-        tax_amount: reservation.tax_amount,
-        discount_amount: reservation.discount_amount,
-        grand_total: reservation.grand_total,
+        currency_id:
+          body.currency_id != null && Number(body.currency_id) > 0
+            ? Number(body.currency_id)
+            : undefined,
+        sub_total: lineSub,
+        tax_amount: lineTax,
+        discount_amount: lineDisc,
+        grand_total: lineGrand,
         payment_date: new Date(),
-        payment_notes: null,
-        receiver_notes: null,
-        sale_notes: null,
-        staff_notes: null,
+        payment_notes: splitLeg != null ? String(body.payment_notes ?? '').trim() || null : null,
+        receiver_notes: splitLeg != null ? String(body.receiver_notes ?? '').trim() || null : null,
+        sale_notes: splitLeg != null ? String(body.sale_notes ?? '').trim() || null : null,
+        staff_notes: splitLeg != null ? String(body.staff_notes ?? '').trim() || null : null,
         payment_status: payment_status.INITIATED,
-        meta: { pg: { order_id: order_id, status: payment_status.INITIATED, raw: resp } } as any,
+        meta: (splitLeg != null
+          ? {
+              pos_split_upg_pending: true,
+              split_amount: splitLeg,
+              pg: { order_id, status: payment_status.INITIATED, raw: resp },
+            }
+          : { pg: { order_id, status: payment_status.INITIATED, raw: resp } }) as any,
         request: {
           request: payload as any,
           jwt_token: jwt_token,
@@ -620,19 +741,24 @@ export class PaymentService {
 
   /**
    * Handles PG callback URL hit:
-   * - validates OrderId & reservation
-   * - creates transaction_master + transaction_payment on FAILURE for audit
-   * - on SUCCESS uses BookingService.createTransaction and redirects to POS success page
+   * - Finds INITIATED transaction where stored `request.order_id` matches callback OrderId
+   * - Split leg (meta.pos_split_upg_pending): marks PAID split line, redirects to POS split UI (no booking)
+   * - Full pay: converts reservation + booking_record as before
    */
   async handleUpgCallback(req: Request, res: Response): Promise<void> {
     const q = req.query as Record<string, unknown>;
     const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
+    const orderIdNorm = String(orderId).trim();
     let transactionId = '';
     let successRedirectUrl = '';
     let failBase = '';
 
     try {
-      const reservationId = parseReservationIdFromUpgOrderId(orderId);
+      const reservationId = parseReservationIdFromUpgOrderId(orderIdNorm);
+      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+        throw new AppError('Invalid OrderId', 400);
+      }
+
       const existingReservation = await prisma.reservation.findFirst({
         where: { id: reservationId, is_deleted: false, is_active: true },
       });
@@ -640,18 +766,28 @@ export class PaymentService {
         throw new AppError('Reservation not found', 404);
       }
 
-      const transaction = await prisma.transaction_master.findFirst({
-        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
-        select: {
-          id: true,
-          reservation_id: true,
-          request: true,
+      const initiatedRows = await prisma.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.INITIATED,
         },
+        orderBy: { id: 'desc' },
+        take: 40,
+        select: { id: true, reservation_id: true, request: true, meta: true, payment_notes: true },
+      });
+
+      const transaction = initiatedRows.find(r => {
+        const req = (r.request as any)?.request;
+        const oid = req && String(req.order_id ?? '').trim();
+        return oid === orderIdNorm;
       });
 
       if (!transaction) {
         throw new AppError('Transaction not found', 404);
       }
+
       transactionId = String(transaction.id);
       const requestPayload = ((transaction.request as any)?.request ?? {}) as Record<
         string,
@@ -670,6 +806,12 @@ export class PaymentService {
           ? String(requestPayload['channel']).trim().toLowerCase()
           : '';
       failBase = rawFailureUrl;
+
+      const isSplitReturnUrl =
+        channel === 'pos' &&
+        typeof rawSuccessUrl === 'string' &&
+        rawSuccessUrl.includes('is_split_payment=true');
+
       if (rawSuccessUrl) {
         if (channel === 'web') {
           if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
@@ -681,7 +823,9 @@ export class PaymentService {
             successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
           }
         } else if (channel === 'pos') {
-          if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
+          if (isSplitReturnUrl) {
+            successRedirectUrl = rawSuccessUrl;
+          } else if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /\{transactionId\}|:transactionId/gi,
               encodeURIComponent(String(transaction.id)),
@@ -695,11 +839,21 @@ export class PaymentService {
       }
 
       const cfg = this.getUpgConfigFromEnv();
+      const splitPending = isPosSplitUpgPendingMeta(transaction.meta);
+      const metaObj =
+        transaction.meta && typeof transaction.meta === 'object' && !Array.isArray(transaction.meta)
+          ? (transaction.meta as Record<string, unknown>)
+          : {};
+      const expectedSplitAmount = splitPending
+        ? roundMoneyPay(Number(metaObj['split_amount'] ?? 0))
+        : null;
 
       const callbackAmountRaw = typeof q['Amount'] === 'string' ? q['Amount'].trim() : '';
       const callbackCurrencyRaw = typeof q['Currency'] === 'string' ? q['Currency'].trim() : '';
       const callbackAmount = Number(callbackAmountRaw.replace(/,/g, ''));
-      const expectedAmount = Number(existingReservation.grand_total ?? 0);
+      const expectedAmount = splitPending
+        ? Number(expectedSplitAmount ?? 0)
+        : Number(existingReservation.grand_total ?? 0);
       const expectedAmountFixed = expectedAmount.toFixed(2);
       const expectedCurrency = String(cfg.currency ?? 'AED')
         .trim()
@@ -740,7 +894,7 @@ export class PaymentService {
           transaction_id: String(transaction.id),
           message: 'Payment callback mismatch: amount/currency validation failed',
           status: 'mismatch',
-          order_id: String(orderId),
+          order_id: String(orderIdNorm),
         });
         if (!failBase) {
           throw new AppError('FailureURL is required for callback redirects', 500);
@@ -752,7 +906,7 @@ export class PaymentService {
       const { jwt_token } = await this.createJwtToken();
 
       const verified = await this.getPaymentStatusWithRetries(
-        orderId,
+        orderIdNorm,
         jwt_token as string,
         cfg.appKey,
         5,
@@ -766,28 +920,46 @@ export class PaymentService {
         ? (verified['paymentStatus'] ?? verified['PaymentStatus'])
         : '';
       if (paymentStatus === 'SUCCESS' || paymentStatus === 'success') {
-        await prisma.transaction_master.update({
-          where: { id: transaction.id, is_deleted: false, is_active: true },
-          data: {
-            payment_status: payment_status.PAID,
-            response: { response: verified } as any,
-          },
-        });
+        if (splitPending) {
+          const prevNotes = String((transaction as { payment_notes?: string | null }).payment_notes ?? '').trim();
+          await prisma.transaction_master.update({
+            where: { id: transaction.id, is_deleted: false, is_active: true },
+            data: {
+              payment_status: payment_status.PAID,
+              response: { response: verified } as any,
+              payment_notes: prevNotes ? `${prevNotes} | UPG split leg` : 'UPG split leg',
+              meta: {
+                ...metaObj,
+                pos_split_upg_pending: false,
+                pos_split_payment: true,
+                reservation_grand_total_snapshot: Number(existingReservation.grand_total ?? 0),
+              } as any,
+            },
+          });
+        } else {
+          await prisma.transaction_master.update({
+            where: { id: transaction.id, is_deleted: false, is_active: true },
+            data: {
+              payment_status: payment_status.PAID,
+              response: { response: verified } as any,
+            },
+          });
 
-        await prisma.reservation.update({
-          where: { id: reservationId },
-          data: {
-            status: reservation_status.CONVERTED,
-          },
-        });
+          await prisma.reservation.update({
+            where: { id: reservationId },
+            data: {
+              status: reservation_status.CONVERTED,
+            },
+          });
 
-        await prisma.reservation_item.updateMany({
-          where: { reservation_id: reservationId, is_deleted: false, is_active: true },
-          data: { seat_status: reservation_item_seat_status.SOLD },
-        });
+          await prisma.reservation_item.updateMany({
+            where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+            data: { seat_status: reservation_item_seat_status.SOLD },
+          });
 
-        await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
-        await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
+          await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
+          await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
+        }
 
         if (!successRedirectUrl) {
           throw new AppError('SuccessURL is required for callback redirects', 500);
@@ -811,7 +983,7 @@ export class PaymentService {
           verified?.['statusMessage'] ?? verified?.['StatusMessage'] ?? 'Payment failed',
         ),
         status: String(verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed'),
-        order_id: String(orderId),
+        order_id: String(orderIdNorm),
       });
       if (!failBase) {
         throw new AppError('FailureURL is required for callback redirects', 500);
