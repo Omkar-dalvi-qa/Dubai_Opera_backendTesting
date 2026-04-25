@@ -6,8 +6,10 @@ import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
 import type {
+  ExternalApplyOfferPayload,
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
+  ExternalRemoveVoucherPayload,
   ExternalScheduleDetail,
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
@@ -506,18 +508,22 @@ export class ExternalController {
     }
   }
 
-  async getValidOffers(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async validateApplyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const data = await externalService.getValidOffers(req);
-      res.success(data, 'Valid offers fetched successfully');
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
+      const data = await externalService.validateApplyOffer(req);
+      res.success(data, data.valid ? 'Offer validation passed' : 'Offer validation failed');
     } catch (error) {
-      console.log('getValidOffers error:', error);
+      console.log('validateApplyOffer error:', error);
       next(error);
     }
   }
 
   async applyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
       const data = await externalService.applyOffer(req);
       const message =
         data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
@@ -532,6 +538,8 @@ export class ExternalController {
 
   async removeVoucher(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      const body = req.body as ExternalRemoveVoucherPayload;
+      req.body = body;
       const data = await externalService.removeVoucher(req);
       const message =
         data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'

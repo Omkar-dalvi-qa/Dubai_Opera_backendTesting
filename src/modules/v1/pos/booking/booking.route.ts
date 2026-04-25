@@ -36,6 +36,21 @@ router.get(
 );
 router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
 router.get(
+  '/reservation/:reservation_id/split-payments',
+  verifyUserToken,
+  bookingController.listSplitPayments,
+);
+router.post(
+  '/reservation/:reservation_id/split-payments',
+  verifyUserToken,
+  bookingController.registerSplitPayment,
+);
+router.post(
+  '/reservation/:reservation_id/split-payments/finalize',
+  verifyUserToken,
+  bookingController.finalizeSplitCheckout,
+);
+router.get(
   '/transaction/:transaction_id/summary',
 
   bookingController.getTransactionByIdSummary,

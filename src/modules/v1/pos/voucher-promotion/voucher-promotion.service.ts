@@ -37,7 +37,7 @@ interface PriceCardVoucherRollback {
   }>;
 }
 
-interface VoucherValidationParams {
+export interface VoucherValidationParams {
   voucher: any;
   reservationDate: Date;
   dayOfWeek: DayOfWeek | null;
@@ -631,6 +631,24 @@ export class VoucherPromotionService {
         },
       };
     });
+  }
+
+  /**
+   * External preview: same validation as POS apply, without `offers_log` redemption checks
+   * when `reservationId` / `prismaClient` are omitted (see `validateVoucherForReservation`).
+   */
+  async validateVoucherAgainstSyntheticCart(params: VoucherValidationParams): Promise<void> {
+    await this.validateVoucherForReservation(params);
+  }
+
+  /** External preview: discount amount on in-memory lines (same rules as apply; price-card-based → 0). */
+  computeDiscountOnSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): number {
+    return this.computeDiscountAmount(voucher, reservationItems, organizationId);
+  }
+
+  /** External preview: reservation lines that receive the voucher discount. */
+  getEligibleSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): any[] {
+    return this.getEligibleReservationItemsForVoucher(voucher, reservationItems, organizationId);
   }
 
   async removeVoucher(
