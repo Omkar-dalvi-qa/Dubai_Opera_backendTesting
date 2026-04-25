@@ -370,7 +370,7 @@ export class PaymentService {
       throw new AppError('channel must be either pos or web', 400);
     }
 
-    const order_id = `DO${reservationId}`;
+    const order_id = `PO${reservationId}`;
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
