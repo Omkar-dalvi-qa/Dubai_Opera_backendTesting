@@ -71,6 +71,62 @@ export class BookingController {
     }
   }
 
+  async listSplitPayments(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const rows = await bookingService.listSplitPaymentsForReservation(
+        req.user,
+        Number(reservation_id),
+      );
+      res.success(rows, 'Split payments fetched successfully');
+    } catch (error) {
+      console.log('listSplitPayments error:', error);
+      next(error);
+    }
+  }
+
+  async registerSplitPayment(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const transaction = await bookingService.registerSplitPayment(
+        req.user,
+        Number(reservation_id),
+        req.body,
+      );
+      res.success(transaction, 'Split payment recorded successfully');
+    } catch (error) {
+      console.log('registerSplitPayment error:', error);
+      next(error);
+    }
+  }
+
+  async finalizeSplitCheckout(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const result = await bookingService.finalizeSplitCheckout(
+        req.user,
+        Number(reservation_id),
+        req.body,
+      );
+      res.success(result, 'Split checkout completed successfully');
+    } catch (error) {
+      console.log('finalizeSplitCheckout error:', error);
+      next(error);
+    }
+  }
+
   async updateReservationGiftCardAdjustment(
     req: AuthenticatedRequest,
     res: Response,
