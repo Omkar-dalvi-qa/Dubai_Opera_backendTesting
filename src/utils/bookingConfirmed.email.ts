@@ -131,7 +131,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 	paymentDate: string;
 	productInfo: GroupedProductInfo[];
 }): Promise<string> {
-	const templatePath = path.join(process.cwd(), 'src', 'templates', 'booking-confirm-email.ejs');
+	const templatePath = path.join(process.cwd(), 'src', 'templates', 'booked-email.event.ejs');
 
 	try {
 		const template = await readFile(templatePath, 'utf8');
