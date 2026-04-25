@@ -12,8 +12,10 @@ type TicketProductInfo = {
   seats: string[];
   gate_name: string;              
   zone_name: string;              
+  screen_name: string;
   total_price: number;           
   event_organiser_name: string;
+  ticket_count: number;
   event_thumbnail_url?: string | null;
 };
 
@@ -82,6 +84,13 @@ async function drawTicketBody(
   const grey = '#666';
 
   const showDateTime = formatTicketDateTime(product.event_date, product.event_start_time);
+  const organiserName = String(product.event_organiser_name ?? '').trim();
+  const hasOrganiserName = organiserName !== '' && organiserName !== '-';
+  const eventTitleY = topSectionY + 50;
+  const eventLabelY = topSectionY + 75;
+  const eventDateY = topSectionY + 100;
+  const atLabelY = topSectionY + 125;
+  const screenNameY = topSectionY + 150;
 
   doc.save();
 
@@ -123,20 +132,28 @@ async function drawTicketBody(
   doc.font('Helvetica').fontSize(12).fillColor(dark)
     .text('IS GOING TO', marginX, topSectionY + 25);
 
+  if (hasOrganiserName) {
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+      .text(organiserName, marginX, topSectionY + 16);
+
+    doc.font('Helvetica').fontSize(12).fillColor('#000')
+      .text('Presents', marginX, topSectionY + 36);
+  }
+
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text(product.product_name || '-', marginX, topSectionY + 50);
+    .text(product.product_name || '-', marginX, eventTitleY);
 
   doc.font('Helvetica').fontSize(12).fillColor(dark)
-    .text('ON', marginX, topSectionY + 75);
+    .text('ON', marginX, eventLabelY);
 
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text(showDateTime, marginX, topSectionY + 100);
+    .text(showDateTime, marginX, eventDateY);
 
   doc.font('Helvetica').fontSize(12).fillColor(dark)
-    .text('AT', marginX, topSectionY + 125);
+    .text('AT', marginX, atLabelY);
 
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text('DUBAI OPERA AUDITORIUM', marginX, topSectionY + 150);
+    .text(product.screen_name || '-', marginX, screenNameY);
 
   /* ---------- TICKET BOX (ROUNDED RESTORED) ---------- */
 
@@ -226,11 +243,13 @@ async function drawTicketBody(
   const centreWidth = 240;
   const centreLeft = centerX - centreWidth / 2;
 
-  doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
-    .text(product.event_organiser_name || '-', centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
+  if (hasOrganiserName) {
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+      .text(organiserName, centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
 
-  doc.font('Helvetica').fontSize(12).fillColor('#000')
-    .text('Presents', centreLeft, ticketY + 36, { width: centreWidth, align: 'center' });
+    doc.font('Helvetica').fontSize(12).fillColor('#000')
+      .text('Presents', centreLeft, ticketY + 36, { width: centreWidth, align: 'center' });
+  }
 
   doc.font('Helvetica-Bold').fontSize(11).fillColor(maroon)
     .text(product.product_name || '-', centreLeft, ticketY + 56, { width: centreWidth, align: 'center' });
@@ -285,7 +304,7 @@ async function drawTicketBody(
     .text(`Booking No: ${bookingRef || '-'}`, 26, metaY);
 
   doc.text(`Purchased: ${product.event_date || '-'}`, 26, metaY + 10);
-  doc.text('PAX: 1', 26, metaY + 20);
+  doc.text(`PAX: ${Math.max(1, Number(product.ticket_count) || 1)}`, 26, metaY + 20);
 
   /* ---------- POSTER ---------- */
 
@@ -356,8 +375,10 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
           seats: [],
           gate_name: '-',
           zone_name: '-',
+          screen_name: '-',
           total_price: 0,
           event_organiser_name: '-',
+          ticket_count: 1,
           event_thumbnail_url: null,
         },
         qrBuffer,

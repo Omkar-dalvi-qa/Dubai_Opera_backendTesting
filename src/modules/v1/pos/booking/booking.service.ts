@@ -6128,6 +6128,21 @@ export class BookingService {
         const eventOrganiserName = Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
           ? item.event_organiser_name
           : fallbackOrganiserNames;
+        const eventConfig = item.schedule?.id
+          ? await tx.event_config.findFirst({
+              where: {
+                schedule_id: item.schedule.id,
+                is_deleted: false,
+              },
+              select: {
+                screen: {
+                  select: {
+                    name: true,
+                  },
+                },
+              },
+            })
+          : null;
 
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         const record = await tx.booking_record.create({
@@ -6177,6 +6192,7 @@ export class BookingService {
             product_sub_location_name: item.product?.sub_location?.name ?? null,
             price_card_id: item.product?.base_price_card_id ?? null,
             price_card_name: item.product?.base_price_card?.name ?? null,
+            event_thumbnail_url: item.product?.event_thumbnail_url ?? null,
 
             /* SCHEDULE */
             schedule_id: item.schedule?.id ?? null,
@@ -6196,6 +6212,7 @@ export class BookingService {
             ticket_type_name: item.ticket_type?.name ?? null,
             event_organiser_id: eventOrganiserId,
             event_organiser_name: eventOrganiserName,
+            screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
             seat_name: item.seat_row_name || null,

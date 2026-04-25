@@ -17,6 +17,7 @@ type BookingRecordEmailRow = {
 	product_name: string;
 	product_type: string | null;
 	event_organiser_name: string[];
+	screen_name: string | null;
 	event_thumbnail_url: string | null;
 	quantity: number;
 	unit_price: unknown;
@@ -34,7 +35,9 @@ type GroupedProductInfo = {
 	product_name: string;
 	product_type: string;
 	event_organiser_name: string;
+	screen_name: string;
 	event_thumbnail_url: string | null;
+	ticket_count: number;
 	product_class: string;
 	event_date: string;
 	event_start_time: string;
@@ -91,14 +94,14 @@ function toFileSafeProductName(name: string): string {
 
 function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
 	const grouped = new Map<string, GroupedProductInfo>();
-	function formatOrganiserNames(value: string[] | string | null): string | null {
-		if (!value) return null;
+	function formatOrganiserNames(value: string[] | string | null): string {
+		if (!value) return '-';
 
 		const arr = Array.isArray(value) ? value.filter(Boolean) : [value];
 
-		if (arr.length === 0) return null;
-		if (arr.length === 1) return arr[0];
-		if (arr.length === 2) return `${arr[0]} and ${arr[1]}`;
+		if (arr.length === 0) return '-';
+		if (arr.length === 1) return arr[0] ?? '-';
+		if (arr.length === 2) return `${arr[0] ?? '-'} and ${arr[1] ?? '-'}`;
 
 		const last = arr[arr.length - 1]!;
 		return `${arr.slice(0, -1).join(', ')} and ${last}`;
@@ -109,6 +112,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 		const productClass = String(record.ticket_class_name ?? '').trim() || '-';
 		const productType = normalizeProductType(record.product_type) || 'EVENT';
 		const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
+		const screenName = String(record.screen_name ?? '').trim() || '-';
 		const eventThumbnailUrl = String(record.event_thumbnail_url ?? '').trim() || null;
 		const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
 		const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
@@ -122,6 +126,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 				: '-';
 
 		const totalPrice = Number(record.total_price ?? 0);
+		const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
 
 		const gateName = String(record.gate_name ?? '').trim() || '-';
 		const zoneName = String(record.zone_name ?? '').trim() || '-';
@@ -144,6 +149,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 		if (existing) {
 			if (seatLabel) existing.seats.push(seatLabel);
 			existing.total_price += totalPrice;
+			existing.ticket_count += ticketCount;
 			continue;
 		}
 
@@ -151,7 +157,9 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 			product_name: productName,
 			product_type: productType,
 			event_organiser_name: eventOrganiserName,
+			screen_name: screenName,
 			event_thumbnail_url: eventThumbnailUrl,
+			ticket_count: ticketCount,
 			product_class: productClass,
 			event_date: eventDate,
 			event_start_time: eventStartTime,
@@ -319,6 +327,7 @@ export async function sendBookingConfirmedEmail(
 			event_organiser_name: true,
 			zone_name: true,
 			gate_name: true,
+			screen_name: true,
 			event_thumbnail_url: true,
 			total_price: true,
 			quantity: true,
