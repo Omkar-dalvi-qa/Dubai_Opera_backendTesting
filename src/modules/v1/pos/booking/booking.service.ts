@@ -7723,6 +7723,7 @@ export class BookingService {
         tax_amount: true,
         discount_amount: true,
         grand_total: true,
+        meta: true,
         payment_status: true,
         is_swapped: true,
         is_refunded: true,
@@ -7829,15 +7830,88 @@ export class BookingService {
       throw new Error('Transaction was not found');
     }
 
+    let txnSubTotal = Number(existingTransaction.sub_total ?? 0);
+    let txnTaxAmount = Number(existingTransaction.tax_amount ?? 0);
+    let txnDiscountAmount = Number(existingTransaction.discount_amount ?? 0);
+    let txnGrandTotal = Number(existingTransaction.grand_total ?? 0);
+
+    const splitMeta = existingTransaction.meta;
+    if (isPosSplitFinalizeMeta(splitMeta)) {
+      const metaObj =
+        splitMeta && typeof splitMeta === 'object' && !Array.isArray(splitMeta)
+          ? (splitMeta as Record<string, unknown>)
+          : null;
+      const childIdsRaw = metaObj?.['pos_split_child_transaction_ids'];
+      const childIds = Array.isArray(childIdsRaw)
+        ? childIdsRaw.map(x => Number(x)).filter(x => Number.isFinite(x) && x > 0)
+        : [];
+
+      let splitRows: Array<{
+        sub_total: unknown;
+        tax_amount: unknown;
+        discount_amount: unknown;
+        grand_total: unknown;
+      }> = [];
+
+      if (childIds.length > 0) {
+        splitRows = await prisma.transaction_master.findMany({
+          where: { id: { in: childIds }, is_deleted: false, is_active: true },
+          select: {
+            sub_total: true,
+            tax_amount: true,
+            discount_amount: true,
+            grand_total: true,
+          },
+        });
+      }
+
+      const resId = existingTransaction.reservation?.id;
+      if (splitRows.length === 0 && resId != null) {
+        const paidOnReservation = await prisma.transaction_master.findMany({
+          where: {
+            reservation_id: resId,
+            is_deleted: false,
+            is_active: true,
+            payment_status: payment_status.PAID,
+            id: { not: transaction_id },
+          },
+          select: {
+            sub_total: true,
+            tax_amount: true,
+            discount_amount: true,
+            grand_total: true,
+            meta: true,
+          },
+        });
+        splitRows = paidOnReservation.filter(r => isPosSplitPaymentMeta(r.meta));
+      }
+
+      txnSubTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.sub_total ?? 0), 0));
+      txnTaxAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.tax_amount ?? 0), 0));
+      txnDiscountAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.discount_amount ?? 0), 0));
+      txnGrandTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.grand_total ?? 0), 0));
+
+      const snapRaw = metaObj?.['reservation_grand_total'];
+      const snapGrand =
+        typeof snapRaw === 'number'
+          ? snapRaw
+          : typeof snapRaw === 'string'
+            ? Number(snapRaw)
+            : NaN;
+      if (Number.isFinite(snapGrand) && snapGrand > 0 && Math.abs(txnGrandTotal - snapGrand) > 0.05) {
+        txnGrandTotal = roundMoney(snapGrand);
+      }
+    }
+
     const transformedTransaction = {
       transaction_id: existingTransaction.id,
       customer: existingTransaction.customer,
       payment_mode: existingTransaction.payment_mode?.name,
       payment_status: existingTransaction.payment_status,
-      sub_total: existingTransaction.sub_total,
-      tax_amount: existingTransaction.tax_amount,
-      discount_amount: existingTransaction.discount_amount,
-      grand_total: existingTransaction.grand_total,
+      sub_total: txnSubTotal,
+      tax_amount: txnTaxAmount,
+      discount_amount: txnDiscountAmount,
+      grand_total: txnGrandTotal,
       is_swapped: existingTransaction.is_swapped,
       is_refunded: existingTransaction.is_refunded,
       reservation_id: existingTransaction.reservation?.id ?? null,
