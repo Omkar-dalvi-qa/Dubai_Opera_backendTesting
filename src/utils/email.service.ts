@@ -45,7 +45,6 @@ class EmailService {
       };
 
       const info = await this.transporter.sendMail(mailOptions);
-      console.log('info:', info);
       // Log email to database
       await prisma.email_log.create({
         data: {

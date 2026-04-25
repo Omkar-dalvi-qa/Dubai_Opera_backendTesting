@@ -18,15 +18,9 @@ import { CreateTransactionPayload, UpsertReservationPayload } from './booking.ty
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
-import { emailService } from '@/utils/email.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
-import ejs from 'ejs';
 import moment from 'moment';
-import { readFile } from 'fs/promises';
-import path from 'path';
-import { UploadService } from '../upload/upload.service';
-import { generateTicketPDFOpera } from '../../../../templates/ticket-pdf';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
@@ -978,162 +972,6 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
 };
 
 export class BookingService {
-  private readonly uploadService = new UploadService();
-
-  private groupBookingProductInfo(
-    bookingRecords: Array<{
-      product_name?: string | null;
-      ticket_class_name?: string | null;
-      schedule_date?: Date | string | null;
-      schedule_start?: Date | string | null;
-      seat_name?: string | null;
-      seat_number?: string | null;
-    }>,
-  ): Array<{
-    product_name: string;
-    product_class: string;
-    event_date: string;
-    event_start_time: string;
-    seats: string[];
-  }> {
-    const grouped = new Map<
-      string,
-      {
-        product_name: string;
-        product_class: string;
-        event_date: string;
-        event_start_time: string;
-        seats: string[];
-      }
-    >();
-
-    for (const record of bookingRecords) {
-      const productName = String(record.product_name ?? '').trim() || 'Product';
-      const productClass = String(record.ticket_class_name ?? '').trim() || '-';
-      const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
-      const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
-      const eventDate =
-        eventDateValue && !Number.isNaN(eventDateValue.getTime())
-          ? moment(eventDateValue).format('DD/MMMM/YYYY')
-          : '-';
-      const eventStartTime =
-        eventStartValue && !Number.isNaN(eventStartValue.getTime())
-          ? moment(eventStartValue).format('hh:mm A')
-          : '-';
-      const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
-
-      const groupKey = [productName, productClass, eventDate, eventStartTime].join('|');
-      const existing = grouped.get(groupKey);
-
-      if (existing) {
-        if (seatLabel) existing.seats.push(seatLabel);
-        continue;
-      }
-
-      grouped.set(groupKey, {
-        product_name: productName,
-        product_class: productClass,
-        event_date: eventDate,
-        event_start_time: eventStartTime,
-        seats: seatLabel ? [seatLabel] : [],
-      });
-    }
-
-    return Array.from(grouped.values());
-  }
-
-  private async buildBookingConfirmEmailHtml(args: {
-    customerName: string;
-    bookingRef: string;
-    amount: string;
-    tax: string;
-    currency: string;
-    paymentDate: string;
-    showTitle?: string;
-    showDateTime?: string;
-    ticketSummary?: string;
-    seats?: string;
-    productInfo?: Array<{
-      product_name: string;
-      product_class: string;
-      event_date: string;
-      event_start_time: string;
-      seats: string[];
-    }>;
-  }): Promise<string> {
-    const templatePath = path.join(process.cwd(), 'src', 'templates', 'booking-confirm-email.ejs');
-
-    try {
-      const template = await readFile(templatePath, 'utf8');
-      if (template.trim().length > 0) {
-        return ejs.render(
-          template,
-          {
-            customerName: args.customerName,
-            bookingRef: args.bookingRef,
-            amount: args.amount,
-            tax: args.tax,
-            currency: args.currency,
-            paymentDate: args.paymentDate,
-            showTitle: args.showTitle ?? 'Booking Confirmed',
-            showDateTime: args.showDateTime ?? args.paymentDate,
-            ticketSummary: args.ticketSummary ?? 'Tickets',
-            seats: args.seats ?? '-',
-            productInfo: args.productInfo ?? [],
-          },
-          { filename: templatePath },
-        );
-      }
-    } catch {
-      // Fallback below when template is missing/unreadable.
-    }
-
-    return `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Booking Confirmed</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 640px; margin: 0 auto; padding: 20px;">
-          <div style="background-color: #f7f7f7; border-radius: 8px; padding: 24px;">
-            <h2 style="margin: 0 0 12px;">Booking Confirmed</h2>
-            <p style="margin: 0 0 16px;">Hi ${args.customerName || 'Customer'},</p>
-            <p style="margin: 0 0 10px;">Your booking has been confirmed successfully.</p>
-            <p style="margin: 0 0 6px;"><strong>Booking Ref:</strong> ${args.bookingRef}</p>
-            <p style="margin: 0 0 6px;"><strong>Amount Paid:</strong> ${args.currency} ${args.amount}</p>
-            <p style="margin: 0 0 6px;"><strong>Total Tax:</strong> ${args.currency} ${args.tax}</p>
-            <p style="margin: 0 0 16px;"><strong>Payment Date:</strong> ${args.paymentDate}</p>
-          </div>
-        </body>
-      </html>
-    `;
-  }
-
-  private async uploadTicketPdf(args: {
-    buffer: Buffer;
-    filename: string;
-  }): Promise<{ url: string; path: string }> {
-    const uploaded = await this.uploadService.processUploadedFile({
-      fieldname: 'ticket_pdf',
-      originalname: args.filename,
-      encoding: '7bit',
-      mimetype: 'application/pdf',
-      size: args.buffer.length,
-      buffer: args.buffer,
-      destination: '',
-      filename: args.filename,
-      path: '',
-      stream: undefined as never,
-    } as Express.Multer.File);
-
-    return {
-      url: uploaded.url,
-      path: uploaded.path,
-    };
-  }
-
   private async getEventOrganiserArrays(
     tx: Prisma.TransactionClient,
     productId: number,
@@ -3884,85 +3722,14 @@ export class BookingService {
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
       // Create booking record
-      const bookingRecord = await this.createBookingRecord(tx, transaction.id, reservationId);
+      await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
-      const customerEmail = String(customerData?.email ?? '').trim();
-      const productInfo = this.groupBookingProductInfo(bookingRecord);
-      const emailPayload = customerEmail
-        ? {
-            to: customerEmail,
-            customerName: String(bookingRecord[0]?.customer_name ?? '').trim() || 'Customer',
-            bookingRef: `${reservationId}`,
-            amount: Number(transaction.grand_total ?? 0).toFixed(2),
-            currency: bookingRecord[0]?.currency_code ?? '-',
-            paymentDate: (transaction.payment_date).toISOString().split('T')[0] ?? '',
-            product_info: productInfo,
-            tax: Number(transaction.tax_amount ?? 0).toFixed(2),
-          }
-        : null;
-
-      return { transaction, emailPayload };
+      return transaction;
     });
 
-    const transaction = result.transaction;
-    const emailPayload = result.emailPayload;
-    if (emailPayload && emailPayload.to) {
-      try {
-        const ticketPdfBuffer = await generateTicketPDFOpera({
-          customerName: emailPayload.customerName,
-          bookingRef: emailPayload.bookingRef,
-          amount: emailPayload.amount,
-          currency: emailPayload.currency,
-          paymentDate: emailPayload.paymentDate,
-          productInfo: emailPayload.product_info,
-        });
-        const ticketPdfFilename = `ticket-${emailPayload.bookingRef}.pdf`;
-        let ticketPdfUrl: string | null = null;
-
-        try {
-          const uploadedTicketPdf = await this.uploadTicketPdf({
-            buffer: ticketPdfBuffer,
-            filename: ticketPdfFilename,
-          });
-          ticketPdfUrl = uploadedTicketPdf.url;
-        } catch (uploadError) {
-          console.warn('[booking/createTransaction] ticket pdf upload failed', uploadError);
-        }
-
-        const html = await this.buildBookingConfirmEmailHtml({
-          customerName: emailPayload.customerName,
-          bookingRef: emailPayload.bookingRef,
-          amount: emailPayload.amount,
-          tax: Number(transaction.tax_amount ?? 0).toFixed(2),
-          currency: emailPayload.currency,
-          paymentDate: emailPayload.paymentDate,
-          productInfo: emailPayload.product_info,
-        });
-
-        await emailService.sendEmail({
-          to: emailPayload.to,
-          subject: `Booking Confirmed - ${emailPayload.bookingRef}`,
-          html,
-          attachments: [
-            {
-              filename: ticketPdfFilename,
-              content: ticketPdfBuffer,
-              contentType: 'application/pdf',
-            },
-          ],
-        });
-
-        if (ticketPdfUrl) {
-          console.log('[booking/createTransaction] ticket pdf uploaded', ticketPdfUrl);
-        }
-      } catch (emailError) {
-        console.warn('[booking/createTransaction] booking confirmation email failed', emailError);
-      }
-    }
-
-    return transaction;
+    return result;
   }
 
   private getDayOfWeek(date: Date): string {

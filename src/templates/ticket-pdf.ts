@@ -63,138 +63,270 @@ function drawTicketBody(
   const pageWidth = doc.page.width;
   const pageHeight = doc.page.height;
   const marginX = 22;
-  const topSectionY = 100;
-  const ticketY = 270;
-  const ticketX = 20;
+
+  // ── Layout constants (tuned to match reference) ──────────────────────────
+  const topSectionY = 100;   // Y where customer name starts
+  const ticketY     = 290;   // Y where the bordered ticket box starts
+  const ticketX     = 20;
   const ticketWidth = pageWidth - 40;
   const ticketHeight = 230;
+
   const maroon = '#8b2f2c';
-  const dark = '#1a1a1a';
+  const dark   = '#1a1a1a';
+  const grey   = '#666666';
+
   const showDateTime = formatTicketDateTime(product.event_date, product.event_start_time);
 
   doc.save();
-  doc.font('Helvetica');
 
+  // ── 1. LOGOS ─────────────────────────────────────────────────────────────
   const logoPath = assetPath('Dubai_Opera_Logo.png');
   if (fs.existsSync(logoPath)) {
-    doc.image(logoPath, 20, 18, { width: 78 });
+    doc.image(logoPath, 20, 18, { width: 90 });
   }
 
   const seasonPath = assetPath('season_25-26.png');
   if (fs.existsSync(seasonPath)) {
-    doc.image(seasonPath, pageWidth - 95, 10, { width: 70 });
+    doc.image(seasonPath, pageWidth - 95, 10, { width: 78 });
   }
 
-  doc
-    .fontSize(12)
-    .fillColor(maroon)
-    .text(customerName || 'Customer', marginX, topSectionY, { width: 220 });
-
-  doc.fontSize(12).fillColor(dark).text('IS GOING TO', marginX, topSectionY + 32, { width: 220 });
-
-  doc
-    .fontSize(12)
-    .fillColor(maroon)
-    .text(product.product_name || 'Booking Confirmed', marginX, topSectionY + 58, { width: 240 });
-
-  doc.fontSize(12).fillColor(dark).text('ON', marginX, topSectionY + 84, { width: 220 });
-
-  doc
-    .fontSize(12)
-    .fillColor(maroon)
-    .text(showDateTime, marginX, topSectionY + 108, {
-      width: 250,
-    });
-
-  doc.fontSize(12).fillColor(dark).text('AT', marginX, topSectionY + 134, { width: 220 });
-
-  doc
-    .fontSize(12)
-    .fillColor(maroon)
-    .text('DUBAI OPERA AUDITORIUM', marginX, topSectionY + 158, { width: 250 });
-
+  // ── 2. BACKGROUND decorative image (circular pattern behind top section) ─
   const bgPath = assetPath('ticket-bg.png');
   if (fs.existsSync(bgPath)) {
-    doc.image(bgPath, 130, 95, { width: pageWidth - 150 });
+    // Place it behind the top-right area (circles pattern from reference)
+    doc.image(bgPath, 130, 90, { width: pageWidth - 145 });
   }
 
+  // ── 3. TOP SECTION – "Toney George IS GOING TO …" ───────────────────────
+  // Customer name – Bold + Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text(customerName || 'Customer', marginX, topSectionY, { width: 240 });
+
+  // IS GOING TO – Normal + Dark
+  doc
+    .font('Helvetica')
+    .fontSize(12)
+    .fillColor(dark)
+    .text('IS GOING TO', marginX, topSectionY + 22, { width: 240 });
+
+  // Show name – Bold + Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text(product.product_name || 'Booking Confirmed', marginX, topSectionY + 44, { width: 240 });
+
+  // ON – Normal + Dark
+  doc
+    .font('Helvetica')
+    .fontSize(12)
+    .fillColor(dark)
+    .text('ON', marginX, topSectionY + 70, { width: 240 });
+
+  // Date/Time – Bold + Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text(showDateTime, marginX, topSectionY + 90, { width: 250 });
+
+  // AT – Normal + Dark
+  doc
+    .font('Helvetica')
+    .fontSize(12)
+    .fillColor(dark)
+    .text('AT', marginX, topSectionY + 114, { width: 240 });
+
+  // Venue – Bold + Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text('DUBAI OPERA AUDITORIUM', marginX, topSectionY + 134, { width: 280 });
+
+  // ── 4. TICKET BOX ────────────────────────────────────────────────────────
   doc
     .lineWidth(2)
     .strokeColor('#2b2b2b')
     .roundedRect(ticketX, ticketY, ticketWidth, ticketHeight, 10)
     .stroke();
 
-  const centerX = ticketX + ticketWidth / 2;
+  // Vertical wavy dividers (bezier curves)
+  const centerX        = ticketX + ticketWidth / 2;
   const leftSectionEnd = centerX - 80;
   const rightSectionStart = centerX + 80;
 
   doc
     .moveTo(leftSectionEnd, ticketY)
-    .bezierCurveTo(leftSectionEnd + 50, ticketY + ticketHeight / 3, leftSectionEnd + 50, ticketY + (2 * ticketHeight) / 3, leftSectionEnd, ticketY + ticketHeight)
+    .bezierCurveTo(
+      leftSectionEnd + 50, ticketY + ticketHeight / 3,
+      leftSectionEnd + 50, ticketY + (2 * ticketHeight) / 3,
+      leftSectionEnd, ticketY + ticketHeight,
+    )
     .stroke();
 
   doc
     .moveTo(rightSectionStart, ticketY)
-    .bezierCurveTo(rightSectionStart - 50, ticketY + ticketHeight / 3, rightSectionStart - 50, ticketY + (2 * ticketHeight) / 3, rightSectionStart, ticketY + ticketHeight)
+    .bezierCurveTo(
+      rightSectionStart - 50, ticketY + ticketHeight / 3,
+      rightSectionStart - 50, ticketY + (2 * ticketHeight) / 3,
+      rightSectionStart, ticketY + ticketHeight,
+    )
     .stroke();
 
+  // ── 4a. LEFT PANEL – Door / Section / Seat ───────────────────────────────
+  const leftPad = ticketX + 20;
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text('DOOR', leftPad, ticketY + 20);
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon).text('DOOR 5', leftPad, ticketY + 38);
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text('SECTION', leftPad, ticketY + 70);
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon).text('ROYAL', leftPad, ticketY + 88, { width: 120 });
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon).text('CIRCLE VIP', leftPad, ticketY + 104, { width: 120 });
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text('SEAT', leftPad, ticketY + 140);
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon).text(
+    formatSeats(product.seats),
+    leftPad,
+    ticketY + 158,
+    { width: 120 },
+  );
+
+  // ── 4b. CENTRE PANEL ─────────────────────────────────────────────────────
+  const centreW = 200;
+  const centreLeft = centerX - centreW / 2;
+
+  // "Seregama FZE" – Bold Maroon
   doc
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .fillColor(maroon)
+    .text('Seregama FZE', centreLeft, ticketY + 16, { width: centreW, align: 'center' });
+
+  // "Presents" – Normal Black
+  doc
+    .font('Helvetica')
+    .fontSize(12)
+    .fillColor('#000000')
+    .text('Presents', centreLeft, ticketY + 36, { width: centreW, align: 'center' });
+
+  // Show name – Bold Maroon
+  doc
+    .font('Helvetica-Bold')
     .fontSize(11)
-    .fillColor('#666')
-    .text('DOOR', ticketX + 28, ticketY + 24);
-  doc.fontSize(12).fillColor(maroon).text('DOOR 5', ticketX + 28, ticketY + 46);
-  doc.fontSize(11).fillColor('#666').text('SECTION', ticketX + 28, ticketY + 74);
-  doc.fontSize(12).fillColor(maroon).text('ROYAL', ticketX + 28, ticketY + 96, { width: 120 });
-  doc.fontSize(12).fillColor(maroon).text('CIRCLE VIP', ticketX + 28, ticketY + 112, { width: 120 });
-  doc.fontSize(11).fillColor('#666').text('SEAT', ticketX + 28, ticketY + 146);
-  doc.fontSize(12).fillColor(maroon).text(formatSeats(product.seats), ticketX + 28, ticketY + 168, { width: 120 });
+    .fillColor(maroon)
+    .text(product.product_name || '-', centreLeft, ticketY + 56, { width: centreW, align: 'center' });
 
-  doc.fontSize(11).fillColor(maroon).text('Saregama FZE', centerX - 70, ticketY + 18, { width: 140, align: 'center' });
-  doc.fontSize(11).fillColor('#000').text('Presents', centerX - 70, ticketY + 36, { width: 140, align: 'center' });
-  doc.fontSize(10).fillColor(maroon).text(product.product_name || '-', centerX - 100, ticketY + 58, {
-    width: 200,
-    align: 'center',
-  });
-  doc.fontSize(10).fillColor('#000').text('Show Start Time', centerX - 70, ticketY + 90, { width: 140, align: 'center' });
-  doc.fontSize(10).fillColor(maroon).text(showDateTime, centerX - 90, ticketY + 112, {
-    width: 140,
-    align: 'center',
-  });
-  doc.fontSize(7).fillColor('#000').text('The doors will open 30 minutes prior to the show start time', centerX - 92, ticketY + 132, {
-    width: 184,
-    align: 'center',
-  });
-  doc.fontSize(7).fillColor('#ff0000').text('Late comers will not be allowed in after the show has begun', centerX - 92, ticketY + 144, {
-    width: 184,
-    align: 'center',
-  });
-  doc.fontSize(10).fillColor('#000').text('OUR DEAR GUEST', centerX - 70, ticketY + 162, { width: 140, align: 'center' });
-  doc.fontSize(10).fillColor(maroon).text(customerName || 'Customer', centerX - 70, ticketY + 182, {
-    width: 140,
-    align: 'center',
-  });
+  // "Show Start Time" – Bold Black
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor('#000000')
+    .text('Show Start Time', centreLeft, ticketY + 84, { width: centreW, align: 'center' });
 
-  doc.fontSize(11).fillColor('#666').text('TICKET TYPE', rightSectionStart + 22, ticketY + 24);
-  doc.fontSize(12).fillColor(maroon).text(product.product_class || '-', rightSectionStart + 22, ticketY + 46, {
-    width: 110,
-  });
+  // DateTime – Bold Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor(maroon)
+    .text(showDateTime, centreLeft, ticketY + 104, { width: centreW, align: 'center' });
 
+  // Door open notice – Normal Black small
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor('#000000')
+    .text(
+      'The doors will open 30 minutes prior to the show start time',
+      centreLeft - 10,
+      ticketY + 128,
+      { width: centreW + 20, align: 'center' },
+    );
+
+  // Late comers – Normal Red small
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor('#ff0000')
+    .text(
+      'Late comers will not be allowed in after the show has begun',
+      centreLeft - 10,
+      ticketY + 140,
+      { width: centreW + 20, align: 'center' },
+    );
+
+  // "OUR DEAR GUEST" – Bold Black
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor('#000000')
+    .text('OUR DEAR GUEST', centreLeft, ticketY + 160, { width: centreW, align: 'center' });
+
+  // Customer name – Bold Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .fillColor(maroon)
+    .text(customerName || 'Customer', centreLeft, ticketY + 178, { width: centreW, align: 'center' });
+
+  // ── 4c. RIGHT PANEL – Ticket type / QR / AED ─────────────────────────────
+  const rightPad = rightSectionStart + 18;
+  const rightW   = ticketX + ticketWidth - rightPad - 10;
+
+  // "TICKET TYPE" label – Bold Dark
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor(dark)
+    .text('TICKET TYPE', rightPad, ticketY + 20, { width: rightW });
+
+  // Ticket class value – Bold Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text(product.product_class || '-', rightPad, ticketY + 38, { width: rightW });
+
+  // QR code
+  const qrX = rightSectionStart + 14;
+  const qrY = ticketY + 72;
   if (qrBuffer) {
-    doc.image(qrBuffer, rightSectionStart + 12, ticketY + 70, { width: 84, height: 84 });
+    doc.image(qrBuffer, qrX, qrY, { width: 84, height: 84 });
   } else {
-    doc.rect(rightSectionStart + 12, ticketY + 70, 84, 84).stroke();
+    doc.rect(qrX, qrY, 84, 84).stroke();
   }
 
-  doc.fontSize(11).fillColor('#666').text('AED', rightSectionStart + 48, ticketY + 162, { width: 60, align: 'center' });
-  doc.fontSize(12).fillColor(maroon).text('0.00', rightSectionStart + 48, ticketY + 180, { width: 60, align: 'center' });
+  // AED label – Bold Grey
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor(grey)
+    .text('AED', rightPad, ticketY + 164, { width: rightW, align: 'center' });
 
-  doc.fontSize(7).fillColor('#000').text(`Booking No: ${bookingRef || '-'}`, 26, ticketY + ticketHeight + 6);
-  doc.fontSize(7).fillColor('#000').text(`Purchased: ${product.event_date || '-'}`, 26, ticketY + ticketHeight + 14);
-  doc.fontSize(7).fillColor('#000').text('PAX: 1', 26, ticketY + ticketHeight + 22);
+  // Amount – Bold Maroon
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor(maroon)
+    .text('0.00', rightPad, ticketY + 182, { width: rightW, align: 'center' });
 
+  // ── 5. FOOTER META (below ticket box) ────────────────────────────────────
+  const metaY = ticketY + ticketHeight + 8;
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor('#000000')
+    .text(`Booking No: ${bookingRef || '-'}`, 26, metaY);
+  doc.fontSize(7).text(`Purchased: ${product.event_date || '-'}`, 26, metaY + 10);
+  doc.fontSize(7).text('PAX: 1', 26, metaY + 20);
+
+  // ── 6. BOTTOM POSTER ─────────────────────────────────────────────────────
   const posterPath = assetPath('ticket-poster.png');
   if (fs.existsSync(posterPath)) {
-    doc.image(posterPath, 20, pageHeight - 140, { width: pageWidth - 40 });
+    doc.image(posterPath, 20, pageHeight - 145, { width: pageWidth - 40 });
   }
 
   doc.restore();
@@ -202,14 +334,15 @@ function drawTicketBody(
 
 export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promise<Buffer> {
   const products = Array.isArray(ticketData?.productInfo) ? ticketData.productInfo : [];
-  const qrText = [ticketData?.bookingRef, ticketData?.customerName].filter(Boolean).join(' | ') || 'ticket';
+  const qrText =
+    [ticketData?.bookingRef, ticketData?.customerName].filter(Boolean).join(' | ') || 'ticket';
   const qrBuffer = await loadQrBuffer(qrText);
 
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 0 });
     const chunks: Buffer[] = [];
 
-    doc.on('data', chunk => chunks.push(chunk));
+    doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 

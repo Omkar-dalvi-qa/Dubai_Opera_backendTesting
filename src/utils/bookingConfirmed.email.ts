@@ -1,0 +1,218 @@
+import { prisma } from '@/config/prisma';
+import { emailService } from '@/utils/email.service';
+import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
+import ejs from 'ejs';
+import moment from 'moment';
+import { readFile } from 'fs/promises';
+import path from 'path';
+
+type BookingRecordEmailRow = {
+	customer_name: string | null;
+	customer_email: string | null;
+	currency_code: string | null;
+	schedule_date: Date | null;
+	schedule_start: Date | null;
+	product_name: string;
+	ticket_class_name: string | null;
+	seat_name: string | null;
+	seat_number: string | null;
+};
+
+type GroupedProductInfo = {
+	product_name: string;
+	product_class: string;
+	event_date: string;
+	event_start_time: string;
+	seats: string[];
+};
+
+function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
+	const grouped = new Map<string, GroupedProductInfo>();
+
+	for (const record of bookingRecords) {
+		const productName = String(record.product_name ?? '').trim() || 'Product';
+		const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+		const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
+		const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
+		const eventDate =
+			eventDateValue && !Number.isNaN(eventDateValue.getTime())
+				? moment(eventDateValue).format('DD/MMMM/YYYY')
+				: '-';
+		const eventStartTime =
+			eventStartValue && !Number.isNaN(eventStartValue.getTime())
+				? moment(eventStartValue).format('hh:mm A')
+				: '-';
+		const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+
+		const groupKey = [productName, productClass, eventDate, eventStartTime].join('|');
+		const existing = grouped.get(groupKey);
+
+		if (existing) {
+			if (seatLabel) existing.seats.push(seatLabel);
+			continue;
+		}
+
+		grouped.set(groupKey, {
+			product_name: productName,
+			product_class: productClass,
+			event_date: eventDate,
+			event_start_time: eventStartTime,
+			seats: seatLabel ? [seatLabel] : [],
+		});
+	}
+
+	return Array.from(grouped.values());
+}
+
+async function buildBookingConfirmedEmailHtml(args: {
+	customerName: string;
+	bookingRef: string;
+	amount: string;
+	tax: string;
+	currency: string;
+	paymentDate: string;
+	productInfo: GroupedProductInfo[];
+}): Promise<string> {
+	const templatePath = path.join(process.cwd(), 'src', 'templates', 'booking-confirm-email.ejs');
+
+	try {
+		const template = await readFile(templatePath, 'utf8');
+		if (template.trim().length > 0) {
+			return ejs.render(
+				template,
+				{
+					customerName: args.customerName,
+					bookingRef: args.bookingRef,
+					amount: args.amount,
+					tax: args.tax,
+					currency: args.currency,
+					paymentDate: args.paymentDate,
+					showTitle: 'Booking Confirmed',
+					showDateTime: args.paymentDate,
+					ticketSummary: 'Tickets',
+					seats: '-',
+					productInfo: args.productInfo,
+				},
+				{ filename: templatePath },
+			);
+		}
+	} catch {
+		// Fallback below when template is missing/unreadable.
+	}
+
+	return `
+		<!DOCTYPE html>
+		<html>
+			<head>
+				<meta charset="utf-8">
+				<meta name="viewport" content="width=device-width, initial-scale=1.0">
+				<title>Booking Confirmed</title>
+			</head>
+			<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 640px; margin: 0 auto; padding: 20px;">
+				<div style="background-color: #f7f7f7; border-radius: 8px; padding: 24px;">
+					<h2 style="margin: 0 0 12px;">Booking Confirmed</h2>
+					<p style="margin: 0 0 16px;">Hi ${args.customerName || 'Customer'},</p>
+					<p style="margin: 0 0 10px;">Your booking has been confirmed successfully.</p>
+					<p style="margin: 0 0 6px;"><strong>Booking Ref:</strong> ${args.bookingRef}</p>
+					<p style="margin: 0 0 6px;"><strong>Amount Paid:</strong> ${args.currency} ${args.amount}</p>
+					<p style="margin: 0 0 6px;"><strong>Total Tax:</strong> ${args.currency} ${args.tax}</p>
+					<p style="margin: 0 0 16px;"><strong>Payment Date:</strong> ${args.paymentDate}</p>
+				</div>
+			</body>
+		</html>
+	`;
+}
+
+export async function sendBookingConfirmedEmail(
+	transactionId: number,
+): Promise<void> {
+	const transaction = await prisma.transaction_master.findFirst({
+		where: { id: transactionId, is_deleted: false },
+		include: {
+			customer: { select: { email: true } },
+			reservation: { select: { id: true, email: true } },
+		},
+	});
+
+	if (!transaction || transaction.email_sent) {
+		return;
+	}
+
+	const bookingRecords = await prisma.booking_record.findMany({
+		where: {
+			transaction_id: transactionId,
+			is_deleted: false,
+			is_active: true,
+		},
+		orderBy: { id: 'asc' },
+		select: {
+			customer_name: true,
+			customer_email: true,
+			currency_code: true,
+			schedule_date: true,
+			schedule_start: true,
+			product_name: true,
+			ticket_class_name: true,
+			seat_name: true,
+			seat_number: true,
+		},
+	});
+
+	if (bookingRecords.length === 0) {
+		return;
+	}
+
+	const toEmail =
+		String(bookingRecords[0]?.customer_email ?? '').trim() ||
+		String(transaction.customer?.email ?? '').trim() ||
+		String(transaction.reservation?.email ?? '').trim();
+
+	if (!toEmail) {
+		return;
+	}
+
+	const bookingRef = String(transaction.reservation_id ?? transaction.id);
+	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
+	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
+	const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+	const tax = Number(transaction.tax_amount ?? 0).toFixed(2);
+	const currency = bookingRecords[0]?.currency_code ?? '-';
+	const paymentDate = new Date(transaction.payment_date).toISOString().split('T')[0] ?? '';
+
+	const ticketPdfBuffer = await generateTicketPDFOpera({
+		customerName,
+		bookingRef,
+		amount,
+		currency,
+		paymentDate,
+		productInfo,
+	});
+
+	const html = await buildBookingConfirmedEmailHtml({
+		customerName,
+		bookingRef,
+		amount,
+		tax,
+		currency,
+		paymentDate,
+		productInfo,
+	});
+
+	await emailService.sendEmail({
+		to: toEmail,
+		subject: `Booking Confirmed - ${bookingRef}`,
+		html,
+		attachments: [
+			{
+				filename: `ticket-${bookingRef}.pdf`,
+				content: ticketPdfBuffer,
+				contentType: 'application/pdf',
+			},
+		],
+	});
+
+	await prisma.transaction_master.update({
+		where: { id: transactionId },
+		data: { email_sent: true },
+	});
+}

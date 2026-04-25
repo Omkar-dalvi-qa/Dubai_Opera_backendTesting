@@ -3095,6 +3095,7 @@ model transaction_master {
   request  Json?
   response Json?
 
+  email_sent  Boolean  @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
 
