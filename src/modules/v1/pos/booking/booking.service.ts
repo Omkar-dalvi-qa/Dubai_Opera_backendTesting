@@ -28,7 +28,12 @@ import moment from 'moment';
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
-  const raw = seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
+  const raw =
+    seat?.seat_class_id ??
+    seat?.ticket_class_id ??
+    seat?.screen_seat_type_id ??
+    seat?.pos_hold_ticket_class_id ??
+    seat?.category;
   if (raw == null || raw === '') return false;
   return Number(raw) === Number(ticketClassId);
 }
@@ -48,16 +53,20 @@ function eventSeatMatchesReservationItem(
   }
 
   const itemScheduleId = toPositiveNumberOrNull(item?.schedule_id);
-  const seatScheduleId = toPositiveNumberOrNull(seat?.schedule_id ?? seat?.scheduleId);
-  if (itemScheduleId && seatScheduleId && itemScheduleId !== seatScheduleId) {
+  const seatScheduleId = toPositiveNumberOrNull(
+    seat?.schedule_id ?? seat?.scheduleId ?? seat?.pos_hold_schedule_id,
+  );
+  // Strict: if reservation item has schedule, seat must carry and match it.
+  if (itemScheduleId && seatScheduleId !== itemScheduleId) {
     return false;
   }
 
   const itemProductId = toPositiveNumberOrNull(item?.product_id);
   const seatProductId = toPositiveNumberOrNull(
-    seat?.product_id ?? seat?.productId ?? seat?.event_product_id,
+    seat?.product_id ?? seat?.productId ?? seat?.event_product_id ?? seat?.pos_hold_product_id,
   );
-  if (itemProductId && seatProductId && itemProductId !== seatProductId) {
+  // Strict: if reservation item has product, seat must carry and match it.
+  if (itemProductId && seatProductId !== itemProductId) {
     return false;
   }
 
@@ -1038,7 +1047,8 @@ export class BookingService {
 
       /* ------------------------------------------------------------------ */
       /* RESERVATION CREATE / FETCH                                          */
-      /* ------------------------------------------------------------------ */
+      /* ----------------
+      -------------------------------------------------- */
 
       if (data.reservation_id) {
         const existingReservation = await tx.reservation.findFirst({
