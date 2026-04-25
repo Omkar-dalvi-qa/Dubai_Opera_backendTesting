@@ -44,6 +44,14 @@ type GroupedProductInfo = {
 	zone_name: string;
 };
 
+type CashCardEmailInfo = {
+	cardNumber: string;
+	balance: string;
+	pin: string;
+	expiryDate: string;
+	name: string;
+};
+
 const uploadService = new UploadService();
 const BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE: Record<string, string> = {
 	EVENT: 'booked-email.event.ejs',
@@ -92,7 +100,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 		if (arr.length === 1) return arr[0];
 		if (arr.length === 2) return `${arr[0]} and ${arr[1]}`;
 
-		const last = arr[arr.length - 1]!; // ✅ safe
+		const last = arr[arr.length - 1]!;
 		return `${arr.slice(0, -1).join(', ')} and ${last}`;
 	}
 
@@ -206,31 +214,50 @@ async function buildBookingConfirmedEmailHtml(args: {
 	currency: string;
 	paymentDate: string;
 	productInfo: GroupedProductInfo[];
+	/** Populated only when the transaction is a CASH_CARD purchase (supports multiple cards). */
+	cashCards?: CashCardEmailInfo[];
 }): Promise<string> {
 	const productTypes = [...new Set(args.productInfo.map((p) => normalizeProductType(p.product_type)).filter(Boolean))];
+	const primaryProductType = productTypes[0] ?? 'EVENT';
 	const templateFileName = resolveBookedEmailTemplateFile(productTypes);
 	const templatePath = path.join(process.cwd(), 'src', 'templates', templateFileName);
+
+	// Build the EJS data object based on product type
+	let templateData: Record<string, unknown>;
+
+	if (primaryProductType === 'CASH_CARD' && args.cashCards && args.cashCards.length > 0) {
+		// Cash-card template variables — pass the full array for multi-card support
+		templateData = {
+			name: args.cashCards[0]?.name || args.customerName,
+			cards: args.cashCards,
+			currency: args.currency,
+			bookingRef: args.bookingRef,
+			brandName: undefined,      // resolved inside the template via default
+			bannerUrl: undefined,      // resolved inside the template via default
+			supportEmail: undefined,   // resolved inside the template via default
+			supportPhone: undefined,   // resolved inside the template via default
+		};
+	} else {
+		// Event template variables
+		templateData = {
+			customerName: args.customerName,
+			bookingRef: args.bookingRef,
+			amount: args.amount,
+			tax: args.tax,
+			currency: args.currency,
+			paymentDate: args.paymentDate,
+			showTitle: 'Booking Confirmed',
+			showDateTime: args.paymentDate,
+			ticketSummary: 'Tickets',
+			seats: '-',
+			productInfo: args.productInfo,
+		};
+	}
 
 	try {
 		const template = await readFile(templatePath, 'utf8');
 		if (template.trim().length > 0) {
-			return ejs.render(
-				template,
-				{
-					customerName: args.customerName,
-					bookingRef: args.bookingRef,
-					amount: args.amount,
-					tax: args.tax,
-					currency: args.currency,
-					paymentDate: args.paymentDate,
-					showTitle: 'Booking Confirmed',
-					showDateTime: args.paymentDate,
-					ticketSummary: 'Tickets',
-					seats: '-',
-					productInfo: args.productInfo,
-				},
-				{ filename: templatePath },
-			);
+			return ejs.render(template, templateData, { filename: templatePath });
 		}
 	} catch {
 		// Fallback below when template is missing/unreadable.
@@ -317,6 +344,12 @@ export async function sendBookingConfirmedEmail(
 		return;
 	}
 
+	const productTypes = [
+		...new Set(bookingRecords.map(r => normalizeProductType(r.product_type)))
+	];
+
+	const primaryProductType = productTypes[0] ?? 'EVENT';
+
 	const bookingRef = String(transaction.reservation_id ?? transaction.id);
 	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
 	const receiptLines = buildReceiptLines(bookingRecords as BookingRecordEmailRow[]);
@@ -325,6 +358,49 @@ export async function sendBookingConfirmedEmail(
 	const tax = Number(transaction.tax_amount ?? 0).toFixed(2);
 	const currency = bookingRecords[0]?.currency_code ?? '-';
 	const paymentDate = new Date(transaction.payment_date).toISOString().split('T')[0] ?? '';
+
+	// ----------------------------------------------------------------
+	// For CASH_CARD transactions: resolve ALL issued card details so the
+	// cashcard email template can render multiple cards.
+	// ----------------------------------------------------------------
+	let cashCards: CashCardEmailInfo[] = [];
+	if (primaryProductType === 'CASH_CARD') {
+		const ccTxRows = await prisma.cash_card_transaction.findMany({
+			where: {
+				transaction_id: transactionId,
+				is_deleted: false,
+			},
+			select: { cash_card_id: true },
+			orderBy: { id: 'asc' },
+		});
+
+		const cardIds = [...new Set(ccTxRows.map((r) => r.cash_card_id).filter(Boolean))];
+
+		if (cardIds.length > 0) {
+			const cards = await prisma.cash_card.findMany({
+				where: { id: { in: cardIds }, is_deleted: false },
+				select: {
+					id: true,
+					card_number: true,
+					balance: true,
+					pin_code: true,
+					expires_at: true,
+					holder_name: true,
+				},
+				orderBy: { id: 'asc' },
+			});
+
+			cashCards = cards.map((card) => ({
+				cardNumber: card.card_number,
+				balance: Number(card.balance ?? 0).toFixed(2),
+				pin: card.pin_code,
+				expiryDate: card.expires_at
+					? moment(card.expires_at).format('DD MMMM YYYY')
+					: '-',
+				name: String(card.holder_name ?? '').trim() || customerName,
+			}));
+		}
+	}
 
 	const productBuckets = new Map<string, GroupedProductInfo[]>();
 	for (const product of productInfo) {
@@ -373,6 +449,7 @@ export async function sendBookingConfirmedEmail(
 		currency,
 		paymentDate,
 		productInfo,
+		cashCards,
 	});
 
 	const receiptPdfBuffer = await generateReceiptPDF({
