@@ -9,6 +9,7 @@ import loyaltyRoutes from '@/modules/v1/loyalty/index';
 import externalRoutes from '@/modules/v1/external/external.route';
 import courseRoutes from '@/modules/v1/course/course.route';
 import paymentRoutes from '@/modules/v1/payment/payment.route';
+import cashCardRoutes from '@/modules/v1/cashcard/cashcard.route';
 import { createPerMinuteRateLimiter } from '@/middleware/security';
 
 const router = Router();
@@ -26,6 +27,7 @@ router.use('/pos', posRoutes);
 router.use('/external', externalRateLimit, externalRoutes);
 router.use('/courses', courseRoutes);
 router.use('/payment', paymentRateLimit, paymentRoutes);
+router.use('/cashcard', cashCardRoutes);
 router.use('/', loyaltyRateLimit, loyaltyRoutes);
 
 export default router;

@@ -1,4 +1,4 @@
-export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT';
+export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
