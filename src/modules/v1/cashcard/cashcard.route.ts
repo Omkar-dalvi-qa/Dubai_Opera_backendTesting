@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { CashCardController } from './cashcard.controller';
 import {
-  // getAllCashCardsQuerySchema,
+  getAllCashCardsQuerySchema,
   // cashCardIdParamsSchema,
   createCashCardBodySchema,
   // updateCashCardBodySchema,
@@ -60,14 +60,14 @@ router.post(
   cashCardController.verifyCardPin,
 );
 
-// router.get(
-//   '/cards',
-//   verifyUserToken,
-//   validateRequest({
-//     query: getAllCashCardsQuerySchema,
-//   }),
-//   cashCardController.getAllCashCards,
-// );
+router.get(
+  '/cards',
+  verifyUserToken,
+  validateRequest({
+    query: getAllCashCardsQuerySchema,
+  }),
+  cashCardController.getAllCashCards,
+);
 
 // router.get(
 //   '/cards/:id',

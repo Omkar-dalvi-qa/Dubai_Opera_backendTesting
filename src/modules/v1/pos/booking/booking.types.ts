@@ -1,3 +1,18 @@
+/** POS line-item split: records a partial payment against a reservation before finalize checkout. */
+export interface RegisterSplitPaymentPayload {
+  customer_name: string;
+  email: string;
+  phone: string;
+  payment_mode_id: number;
+  /** Amount collected for this split leg (must not exceed remaining reservation balance). */
+  amount: number;
+  payment_notes?: string;
+  receiver_notes?: string;
+  sale_notes?: string;
+  staff_notes?: string;
+  partner_id?: number | null;
+}
+
 export interface CreateTransactionPayload {
   customer_name: string;
   email: string;
