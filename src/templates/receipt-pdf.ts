@@ -1,0 +1,412 @@
+import fs from 'fs';
+import path from 'path';
+import PDFDocument from 'pdfkit';
+
+type ReceiptLineItem = {
+	description: string;
+	quantity: number;
+	unitPrice: number;
+	amount: number;
+	vatAmount: number;
+	lineTotal: number;
+};
+
+type ReceiptPdfInput = {
+	invoiceNumber: string;
+	invoiceDate: string;
+	customerName: string;
+	customerAccountNumber?: string;
+	quotationNumber?: string;
+	customerPoNumber?: string;
+	currency: string;
+	lines: ReceiptLineItem[];
+	subtotal: number;
+	vatTotal: number;
+	grandTotal: number;
+	paymentReceived?: number;
+	// Optional address fields (shown in header if provided)
+	address?: string;
+	poBox?: string;
+	city?: string;
+	country?: string;
+	phone?: string;
+	website?: string;
+	trn?: string;
+};
+
+function assetPath(filename: string): string {
+	return path.join(process.cwd(), 'public', 'assets', filename);
+}
+
+function money(value: number): string {
+	return Number(value || 0).toFixed(2);
+}
+
+/**
+ * Draws a bordered table cell with text inside.
+ * Border color matches the actual receipt: light grey (#cfcfcf).
+ */
+function drawCell(
+	doc: PDFKit.PDFDocument,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	text: string,
+	align: 'left' | 'center' | 'right' = 'left',
+	bold = false,
+	fontSize = 8,
+	fillColor = '#1a1a1a',
+	backgroundColor?: string,
+): void {
+	if (backgroundColor) {
+		doc.save();
+		doc.rect(x, y, w, h).fillAndStroke(backgroundColor, '#cfcfcf');
+		doc.restore();
+	} else {
+		doc.rect(x, y, w, h).stroke('#cfcfcf');
+	}
+	doc
+		.font(bold ? 'Helvetica-Bold' : 'Helvetica')
+		.fontSize(fontSize)
+		.fillColor(fillColor)
+		.text(text, x + 8, y + (h - fontSize) / 2 - 1, {
+			width: w - 16,
+			align,
+			ellipsis: true,
+			lineBreak: false,
+		});
+}
+
+function drawHeaderCell(
+	doc: PDFKit.PDFDocument,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	text: string,
+	fontSize = 8,
+	backgroundColor = '#f1f1f1',
+	textColor = '#7a7a7a',
+): void {
+	const countWrappedLines = (value: string, width: number): number => {
+		const paragraphs = String(value ?? '').split('\n');
+		let lines = 0;
+
+		for (const paragraph of paragraphs) {
+			const words = paragraph.split(/\s+/).filter(Boolean);
+			if (words.length === 0) {
+				lines += 1;
+				continue;
+			}
+
+			let current = '';
+			for (const word of words) {
+				const candidate = current ? `${current} ${word}` : word;
+				if (!current || doc.widthOfString(candidate) <= width) {
+					current = candidate;
+					continue;
+				}
+				lines += 1;
+				current = word;
+			}
+
+			if (current) {
+				lines += 1;
+			}
+		}
+
+		return Math.max(1, lines);
+	};
+
+	const paddingX = 8;
+	doc.save();
+	doc.rect(x, y, w, h).fillAndStroke(backgroundColor, '#cfcfcf');
+	doc.restore();
+
+	doc.font('Helvetica-Bold').fontSize(fontSize).fillColor(textColor);
+	const textWidth = Math.max(0, w - paddingX * 2);
+	const lineCount = countWrappedLines(text, textWidth);
+	const textHeight = lineCount * doc.currentLineHeight();
+	const textY = y + Math.max(0, (h - textHeight) / 2);
+
+	doc.text(text, x + paddingX, textY, {
+		width: textWidth,
+		align: 'center',
+		lineBreak: true,
+		lineGap: 0,
+		ellipsis: true,
+	});
+}
+
+export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer> {
+	return new Promise<Buffer>((resolve, reject) => {
+		const doc = new PDFDocument({ size: 'A4', margin: 0 });
+		const chunks: Buffer[] = [];
+
+		doc.on('data', (chunk) => chunks.push(chunk));
+		doc.on('end', () => resolve(Buffer.concat(chunks)));
+		doc.on('error', reject);
+
+		// ── Page geometry ──────────────────────────────────────────────────
+		const pageW = doc.page.width;   // 595.28
+		const margin = 36;
+		const contentW = pageW - margin * 2; // 523.28
+
+		// ── HEADER SECTION ─────────────────────────────────────────────────
+		// Logo (top-left)
+		const logoPath = assetPath('Dubai_Opera_Logo.png');
+		let logoBottomY = margin;
+		const logoX = Math.max(24, margin - 10);
+		if (fs.existsSync(logoPath)) {
+			doc.image(logoPath, logoX, margin, { width: 110 });
+			logoBottomY = margin + 78; // keep address clear of the logo block
+		}
+
+		// Address block below logo (left column)
+		const addrLines: string[] = [];
+		if (input.address)  addrLines.push(input.address);
+		if (input.poBox)    addrLines.push(input.poBox);
+		if (input.city)     addrLines.push(input.city);
+		if (input.country)  addrLines.push(input.country);
+		if (input.phone)    addrLines.push(input.phone);
+		if (input.website)  addrLines.push(input.website);
+		if (input.trn)      addrLines.push(`TRN: ${input.trn}`);
+
+		// Fallback defaults matching Dubai Opera
+		const displayAddr = addrLines.length > 0 ? addrLines : [
+			'Sheikh Mohammed bin Rashid Blvd - Downtown Dubai',
+			'P.O. Box 8229',
+			'Dubai',
+			'United Arab Emirates',
+			'T. 00 971 04 440 8888',
+			'www.dubaiopera.com',
+			'TRN: 100027517000003',
+		];
+
+		let addrY = logoBottomY + 10;
+		for (const line of displayAddr) {
+			const isWebsite = line.startsWith('www.');
+			const isTrn = line.startsWith('TRN:');
+			doc
+				.font(isTrn ? 'Helvetica-BoldOblique' : 'Helvetica')
+				.fontSize(isTrn ? 9 : 8)
+				.fillColor(isWebsite ? '#ef5c5c' : '#2b2b2b')
+				.text(line, margin, addrY, {
+					width: 260,
+					underline: isWebsite,
+				});
+			addrY += isTrn ? 12 : 9;
+		}
+
+		// "TAX Invoice" title — centered below the address block
+		const titleY = addrY + 14;
+		doc
+			.font('Helvetica-Bold')
+			.fontSize(22)
+			.fillColor('#111111')
+			.text('TAX Invoice', 0, titleY, { align: 'center', width: pageW });
+
+		// ── META INFO TABLE ────────────────────────────────────────────────
+		// Starts below the header block. Use max of addrY and a minimum top.
+		let y = titleY + 36;
+
+		// 6 columns that exactly fill contentW (523)
+		// Proportional to original intent but scaled to fit:
+		// Original ratios: 110,90,130,110,105,105 = 650 → scale to 523
+		const metaTotal = contentW;
+		const metaCols = [
+			Math.round(metaTotal * 110 / 650),  // 88  → Invoice Number
+			Math.round(metaTotal * 90 / 650),   // 72  → Invoice Date
+			Math.round(metaTotal * 130 / 650),  // 104 → Customer Name
+			Math.round(metaTotal * 110 / 650),  // 88  → Customer AC Number
+			Math.round(metaTotal * 105 / 650),  // 84  → Quotation Number
+			0,                                   // filled below
+		];
+		// Last col absorbs rounding remainder so cols sum exactly to contentW
+		metaCols[5] = metaTotal - metaCols.slice(0, 5).reduce((a, b) => a + b, 0);
+
+		const metaHeaders = [
+			'Invoice Number',
+			'Invoice Date',
+			'Customer Name',
+			'Customer A/C\nNumber',
+			'Quotation Number',
+			'Customer PO Number',
+		];
+		const metaValues = [
+			input.invoiceNumber || '-',
+			input.invoiceDate || '-',
+			input.customerName || '-',
+			input.customerAccountNumber || '-',
+			input.quotationNumber || '-',
+			input.customerPoNumber || '-',
+		];
+
+		const metaHeaderH = 22;
+		const metaValueH = 20;
+		let x = margin;
+		for (let i = 0; i < metaCols.length; i++) {
+			const colW = metaCols[i] as number;
+			const header = metaHeaders[i] as string;
+			drawHeaderCell(doc, x, y, colW, metaHeaderH, header, 7.5);
+			x += colW;
+		}
+
+		y += metaHeaderH;
+		x = margin;
+		for (let i = 0; i < metaCols.length; i++) {
+			const colW = metaCols[i] as number;
+			const value = metaValues[i] as string;
+			doc.rect(x, y, colW, metaValueH).fillAndStroke('#ffffff', '#cfcfcf');
+			doc
+				.font('Helvetica')
+				.fontSize(8)
+				.fillColor('#1a1a1a')
+				.text(value, x + 8, y + 6, { width: colW - 16, lineBreak: true, ellipsis: true });
+			x += colW;
+		}
+
+		y += metaValueH + 16;
+
+		// ── LINE ITEMS TABLE ───────────────────────────────────────────────
+		// 6 columns: Description, Quantity, Unit Price, Amount, VAT/TAX, Line Total
+		// Must sum to contentW (523)
+		// Proportional to original: 210,58,95,95,86,95 = 639 → scale to 523
+		const tableTotal = contentW;
+		const rawCols   = [190, 70, 95, 95, 90, 95];
+		const rawSum    = rawCols.reduce((a, b) => a + b, 0);
+		const tableCols = rawCols.map((c, i) =>
+			i < rawCols.length - 1
+				? Math.round((c / rawSum) * tableTotal)
+				: 0
+		);
+		tableCols[tableCols.length - 1] =
+			tableTotal - tableCols.slice(0, -1).reduce((a, b) => a + b, 0);
+
+		const tableHeaders = [
+			'Description',
+			'Quantity',
+			'Unit Price - ' + input.currency,
+			'Amount - ' + input.currency,
+			'VAT/TAX - ' + input.currency,
+			'Line Total - ' + input.currency,
+		];
+		const rowH = 26;
+
+		// Header row
+		x = margin;
+		for (let i = 0; i < tableCols.length; i++) {
+			const colW  = tableCols[i] as number;
+			const label = tableHeaders[i] as string;
+			drawHeaderCell(doc, x, y, colW, rowH, label, 8);
+			x += colW;
+		}
+		y += rowH;
+
+		// Data rows
+		const lines = Array.isArray(input.lines) && input.lines.length > 0 ? input.lines : [];
+		for (const line of lines) {
+			x = margin;
+			const values = [
+				line.description || '-',
+				String(line.quantity || 0),
+				money(line.unitPrice),
+				money(line.amount),
+				money(line.vatAmount),
+				money(line.lineTotal),
+			];
+			for (let i = 0; i < tableCols.length; i++) {
+				const colW = tableCols[i] as number;
+				const val  = values[i]    as string;
+				drawCell(doc, x, y, colW, rowH, val, i === 0 ? 'left' : 'right', false, 8);
+				x += colW;
+			}
+			y += rowH;
+		}
+
+		// "Total (AED)" subtotal row inside table (matches actual receipt)
+		// Layout: [Description + Qty + Unit Price merged label] [Amount] [VAT] [Line Total]
+		if (lines.length > 0) {
+			x = margin;
+			// Merge first 3 cols (Description, Quantity, Unit Price) into a label span
+			const col0 = tableCols[0] as number;
+			const col1 = tableCols[1] as number;
+			const col2 = tableCols[2] as number;
+			const labelSpanW = col0 + col1 + col2;
+			doc.rect(x, y, labelSpanW, rowH).stroke('#cfcfcf');
+			doc
+				.font('Helvetica-Bold')
+				.fontSize(8)
+				.fillColor('#1a1a1a')
+				.text(`Total (${input.currency || 'AED'})`, x + 8, y + (rowH - 8) / 2 - 1, {
+					width: labelSpanW - 16,
+					align: 'right',
+				});
+			x += labelSpanW;
+			// Remaining 3 cols: Amount (idx 3), VAT/TAX (idx 4), Line Total (idx 5)
+			const totals = [money(input.subtotal), money(input.vatTotal), money(input.grandTotal)];
+			for (let i = 0; i < 3; i++) {
+				const colW = tableCols[3 + i] as number;
+				const val  = totals[i]        as string;
+				drawCell(doc, x, y, colW, rowH, val, 'right', true, 8);
+				x += colW;
+			}
+			y += rowH;
+		}
+
+		// ── SUMMARY BOX (right-aligned) ───────────────────────────────────
+		const summaryW = 220;
+		const summaryX = margin + contentW - summaryW;
+		const labelW   = 114;
+		const valueW   = summaryW - labelW;
+		const sumRowH  = 24;
+		const summaryGap = 8;
+
+		y += 16;
+
+		const summaryRows: Array<{ label: string; value: number; bold?: boolean }> = [
+			{ label: 'Subtotal',          value: input.subtotal },
+			{ label: 'VAT',               value: input.vatTotal },
+			{ label: 'Total',             value: input.grandTotal,                                      bold: true },
+			{ label: 'Payment Received',  value: input.paymentReceived ?? input.grandTotal },
+			{
+				label: 'Balance',
+				value: Number(input.grandTotal) - Number(input.paymentReceived ?? input.grandTotal),
+				bold: true,
+			},
+		];
+
+		for (const row of summaryRows) {
+			// Label (no border, right-aligned text)
+			doc
+				.font(row.bold ? 'Helvetica-Bold' : 'Helvetica')
+				.fontSize(9)
+				.fillColor('#555555')
+				.text(row.label, summaryX, y + (sumRowH - 9) / 2, { width: labelW, align: 'right' });
+
+			// Value cell with border
+			const displayValue = row.label === 'Payment Received'
+				? `(${money(Math.abs(row.value))})`
+				: money(row.value);
+
+			drawCell(doc, summaryX + labelW + summaryGap, y, valueW - summaryGap, sumRowH, displayValue, 'right', !!row.bold, 9);
+			y += sumRowH;
+		}
+
+		// ── FOOTER NOTE ───────────────────────────────────────────────────
+		y += 10;
+		doc
+			.font('Helvetica')
+			.fontSize(8)
+			.fillColor('#4a4a4a')
+			.text(
+				'Note: This is auto Invoice/Receipt and no signature or stamp required.',
+				margin,
+				y,
+				{ width: contentW, align: 'left' },
+			);
+
+		doc.end();
+	});
+}

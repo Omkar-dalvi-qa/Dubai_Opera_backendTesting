@@ -54,13 +54,13 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 }
 
 export function startBookingConfirmedEmailRetryCron(): cron.ScheduledTask | null {
-  logger.info('Starting booking confirmation email retry cron job (runs every 30 seconds)');
+  logger.info('Starting booking confirmation email retry cron job (runs every 10 seconds)');
 
   // Run immediately on startup.
   retryPendingBookingConfirmationEmails();
 
   const task = cron.schedule(
-    '*/30 * * * * *',
+    '*/10 * * * * *',
     () => {
       retryPendingBookingConfirmationEmails();
     },
