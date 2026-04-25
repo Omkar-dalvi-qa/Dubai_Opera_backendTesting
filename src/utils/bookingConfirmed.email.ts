@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { emailService } from '@/utils/email.service';
 import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
+import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
@@ -25,6 +26,16 @@ type GroupedProductInfo = {
 	event_start_time: string;
 	seats: string[];
 };
+
+const uploadService = new UploadService();
+
+function toFileSafeProductName(name: string): string {
+	return name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, 50) || 'product';
+}
 
 function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
 	const grouped = new Map<string, GroupedProductInfo>();
@@ -179,14 +190,40 @@ export async function sendBookingConfirmedEmail(
 	const currency = bookingRecords[0]?.currency_code ?? '-';
 	const paymentDate = new Date(transaction.payment_date).toISOString().split('T')[0] ?? '';
 
-	const ticketPdfBuffer = await generateTicketPDFOpera({
-		customerName,
-		bookingRef,
-		amount,
-		currency,
-		paymentDate,
-		productInfo,
-	});
+	const productBuckets = new Map<string, GroupedProductInfo[]>();
+	for (const product of productInfo) {
+		const bucket = productBuckets.get(product.product_name) ?? [];
+		bucket.push(product);
+		productBuckets.set(product.product_name, bucket);
+	}
+
+	const attachments = await Promise.all(
+		Array.from(productBuckets.entries()).map(async ([productName, productItems], index) => {
+			const ticketPdfBuffer = await generateTicketPDFOpera({
+				customerName,
+				bookingRef,
+				amount,
+				currency,
+				paymentDate,
+				productInfo: productItems,
+			});
+
+			const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
+			const uploaded = await uploadService.processUploadedFile({
+				originalname: filename,
+				mimetype: 'application/pdf',
+				size: ticketPdfBuffer.length,
+				buffer: ticketPdfBuffer,
+			} as Express.Multer.File);
+
+			return {
+				filename,
+				content: ticketPdfBuffer,
+				contentType: 'application/pdf',
+				url: uploaded.url,
+			};
+		}),
+	);
 
 	const html = await buildBookingConfirmedEmailHtml({
 		customerName,
@@ -198,21 +235,28 @@ export async function sendBookingConfirmedEmail(
 		productInfo,
 	});
 
+	await prisma.transaction_master.update({
+		where: { id: transactionId },
+		data: {
+			ticket_pdf_url: attachments.map((item) => item.url),
+		},
+	});
+
 	await emailService.sendEmail({
 		to: toEmail,
 		subject: `Booking Confirmed - ${bookingRef}`,
 		html,
-		attachments: [
-			{
-				filename: `ticket-${bookingRef}.pdf`,
-				content: ticketPdfBuffer,
-				contentType: 'application/pdf',
-			},
-		],
+		attachments: attachments.map(({ filename, content, contentType }) => ({
+			filename,
+			content,
+			contentType,
+		})),
 	});
 
 	await prisma.transaction_master.update({
 		where: { id: transactionId },
-		data: { email_sent: true },
+		data: {
+			email_sent: true,
+		},
 	});
 }
