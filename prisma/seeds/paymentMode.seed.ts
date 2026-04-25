@@ -83,11 +83,15 @@ export async function seedPaymentModes(): Promise<void> {
     console.log(`  ✅ Payment mode seeded: ${created.name} (${created.code})`);
   }
 
-  await prisma.payment_mode.deleteMany({
+  await prisma.payment_mode.updateMany({
     where: {
       code: {
         notIn: paymentModes.map(pm => pm.code),
       },
+    },
+    data: {
+      is_active: false,
+      is_deleted: true,
     },
   });
 
