@@ -27,7 +27,7 @@ import {
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
-  getValidOffersBodySchema,
+
   getEventSeasonListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
@@ -44,6 +44,8 @@ import {
   organiserEventDetailIdParamsSchema,
   getEventListForBlogCMSQuerySchema,
   getEventCategoriesQuerySchema,
+  externalApplyOfferBodySchema,
+  externalRemoveVoucherBodySchema,
   // upgPaymentParamsSchema,
   // upgPaymentBodySchema,
 } from './external.validator';
@@ -246,6 +248,22 @@ router.post(
     body: getEventSeatPriceBodySchema,
   }),
   externalController.getEventSeatPrice.bind(externalController),
+);
+
+router.post(
+  '/events/apply-offer',
+  validateRequest({
+    body: externalApplyOfferBodySchema,
+  }),
+  externalController.applyOffer.bind(externalController),
+);
+
+router.post(
+  '/events/remove-voucher',
+  validateRequest({
+    body: externalRemoveVoucherBodySchema,
+  }),
+  externalController.removeVoucher.bind(externalController),
 );
 
 router.post(

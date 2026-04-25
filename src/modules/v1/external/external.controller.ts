@@ -6,8 +6,10 @@ import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
 import type {
+  ExternalApplyOfferPayload,
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
+  ExternalRemoveVoucherPayload,
   ExternalScheduleDetail,
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
@@ -508,6 +510,8 @@ export class ExternalController {
 
   async applyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
       const data = await externalService.applyOffer(req);
       const message =
         data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
@@ -522,6 +526,8 @@ export class ExternalController {
 
   async removeVoucher(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      const body = req.body as ExternalRemoveVoucherPayload;
+      req.body = body;
       const data = await externalService.removeVoucher(req);
       const message =
         data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'

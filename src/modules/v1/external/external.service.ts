@@ -1,4 +1,5 @@
 import { prisma } from '@/config/prisma';
+import type { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type {
   ExternalBusinessUnitsResponse,
@@ -23,6 +24,7 @@ import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
 import { DayOfWeek, Prisma, product_status, product_type } from '@prisma/client';
+import { VoucherPromotionService } from '@/modules/v1/pos/voucher-promotion/voucher-promotion.service';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
@@ -33,6 +35,7 @@ const bookingService = new BookingService();
 const courseService = new CourseService();
 const posProductService = new ProductService();
 const scheduleService = new ScheduleService();
+const voucherPromotionService = new VoucherPromotionService();
 
 /** Same display format as transaction-report-opera for booking_record dates. */
 const formatOrganiserBookingDateTime = (value: Date | null | undefined): string => {
@@ -151,194 +154,6 @@ function parseExternalPositiveIntId(value: unknown): number | null {
   return n;
 }
 
-function parseExternalOptionalMoney(value: unknown): number | null {
-  if (value === undefined || value === null || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(String(value).trim());
-  if (!Number.isFinite(n) || n < 0) return null;
-  return n;
-}
-
-async function externalResolveScheduleTicketUnitPrice(
-  scheduleId: number,
-  ticketClassId: number,
-  ticketTypeId: number,
-): Promise<number | null> {
-  if (!scheduleId || !ticketClassId || !ticketTypeId) return null;
-  const schedule = await prisma.schedule.findFirst({
-    where: { id: scheduleId, is_active: true, is_deleted: false },
-    select: {
-      price_card: {
-        select: {
-          priceCardClasses: {
-            select: {
-              ticket_class_id: true,
-              priceCardTicketTypes: {
-                select: { ticket_type_id: true, price: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-  const unitPrice = Number(
-    schedule?.price_card?.priceCardClasses
-      ?.find(card => card.ticket_class_id === ticketClassId)
-      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
-  );
-  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return null;
-  return unitPrice;
-}
-
-/** Builds synthetic reservation lines from POS `selected_seats` for voucher preview (one line per seat). */
-async function buildSyntheticReservationItemsForOfferPreview(params: {
-  selectedSeats: unknown[];
-  productId: number;
-  businessUnitId: number;
-}): Promise<any[]> {
-  const rows: any[] = [];
-  const filtered: unknown[] = [];
-  for (const raw of params.selectedSeats) {
-    if (raw == null || typeof raw !== 'object') continue;
-    const s = raw as Record<string, unknown>;
-    const holdPid = s['pos_hold_product_id'];
-    if (holdPid !== undefined && holdPid !== null && String(holdPid) !== String(params.productId)) {
-      continue;
-    }
-    filtered.push(raw);
-  }
-  if (filtered.length === 0) {
-    throw new AppError('No selected_seats matched this event product', 400);
-  }
-
-  const scheduleIds = [
-    ...new Set(
-      filtered
-        .map(seat => {
-          const sid = Number((seat as Record<string, unknown>)['pos_hold_schedule_id']);
-          return Number.isFinite(sid) && sid > 0 ? sid : null;
-        })
-        .filter((x): x is number => x != null),
-    ),
-  ];
-  const schedules =
-    scheduleIds.length > 0
-      ? await prisma.schedule.findMany({
-          where: { id: { in: scheduleIds }, product_id: params.productId, is_deleted: false },
-          select: {
-            id: true,
-            date: true,
-            days_of_week: true,
-            sale_channel_id: true,
-            price_card_id: true,
-            price_card: {
-              select: {
-                priceCardClasses: {
-                  orderBy: { ticket_class_id: 'asc' },
-                  select: {
-                    ticket_class_id: true,
-                    priceCardTicketTypes: {
-                      orderBy: { ticket_type_id: 'asc' },
-                      select: { ticket_type_id: true },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        })
-      : [];
-  const scheduleById = new Map(schedules.map(s => [s.id, s]));
-  /** `scheduleId` + `ticket_class_id` → first `ticket_type_id` on that schedule’s price card (by `ticket_type_id` order). */
-  const firstTicketTypeByScheduleAndClass = new Map<string, number>();
-  for (const sch of schedules) {
-    for (const row of sch.price_card?.priceCardClasses ?? []) {
-      const classId = row.ticket_class_id;
-      const firstTt = row.priceCardTicketTypes?.[0]?.ticket_type_id;
-      if (classId != null && firstTt != null) {
-        firstTicketTypeByScheduleAndClass.set(`${sch.id}:${classId}`, firstTt);
-      }
-    }
-  }
-
-  let lineId = 1;
-  for (const raw of filtered) {
-    const s = raw as Record<string, unknown>;
-    const scheduleId = Number(s['pos_hold_schedule_id']);
-    const ticketClass = s['ticket_class'];
-    const ticketType = s['ticket_type'];
-    const tc = parseExternalPositiveIntId(
-      s['screen_seat_type_id'] ??
-        s['pos_hold_ticket_class_id'] ??
-        s['category'] ??
-        s['ticket_class_id'] ??
-        (typeof ticketClass === 'object' && ticketClass !== null
-          ? (ticketClass as Record<string, unknown>)['id']
-          : undefined),
-    );
-    let tt = parseExternalPositiveIntId(
-      s['pos_hold_ticket_type_id'] ??
-        s['ticket_type_id'] ??
-        (typeof ticketType === 'object' && ticketType !== null
-          ? (ticketType as Record<string, unknown>)['id']
-          : undefined),
-    );
-    if (tt == null && tc != null && Number.isFinite(scheduleId) && scheduleId > 0) {
-      tt = firstTicketTypeByScheduleAndClass.get(`${scheduleId}:${tc}`) ?? null;
-    }
-    if (tc == null || tt == null) {
-      throw new AppError(
-        'Each selected seat must include ticket class; ticket type (pos_hold_ticket_type_id or nested) or a matching price-card type for the class on pos_hold_schedule_id',
-        400,
-      );
-    }
-    if (!Number.isFinite(scheduleId) || scheduleId <= 0) {
-      throw new AppError('Each selected seat must include pos_hold_schedule_id', 400);
-    }
-
-    let unit = parseExternalOptionalMoney(s['unit_price'] ?? s['price']);
-    if (unit == null) {
-      unit = await externalResolveScheduleTicketUnitPrice(scheduleId, tc, tt);
-    }
-    if (unit == null) {
-      throw new AppError(
-        `Could not resolve price for seat (schedule ${scheduleId}, class ${tc}, type ${tt}). Send unit_price on the seat or ensure schedule price card has a rate.`,
-        400,
-      );
-    }
-
-    const qty = Math.max(1, parseExternalPositiveIntId(s['quantity']) ?? 1);
-    const sch = scheduleById.get(scheduleId);
-    rows.push({
-      id: lineId++,
-      product_id: params.productId,
-      schedule_id: scheduleId,
-      ticket_class_id: tc,
-      ticket_type_id: tt,
-      quantity: qty,
-      unit_price: unit,
-      total_price: unit * qty,
-      addon_amount: 0,
-      schedule: sch
-        ? {
-            date: sch.date,
-            days_of_week: sch.days_of_week,
-            sale_channel_id: sch.sale_channel_id,
-            price_card_id: sch.price_card_id,
-          }
-        : {
-            date: null,
-            days_of_week: '',
-            sale_channel_id: null,
-            price_card_id: null,
-          },
-      product: { id: params.productId, business_unit_id: params.businessUnitId },
-      ticket_class: { id: tc },
-      ticket_type: { id: tt },
-    });
-  }
-  return rows;
-}
 
 /**
  * Derives distinct ticket class / type ids from POS `selected_seats` payloads for this event product.
@@ -525,6 +340,388 @@ function externalCardMatchesBankBins(
     }
   }
   return false;
+}
+
+function externalRoundMoneyPreview(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+async function resolveExternalVoucherApplyUserId(organizationId: number): Promise<number> {
+  const u = await prisma.users.findFirst({
+    where: {
+      organization_id: organizationId,
+      is_active: true,
+      is_deleted: false,
+      is_pos_user: true,
+    },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  if (u) return u.id;
+  const u2 = await prisma.users.findFirst({
+    where: { organization_id: organizationId, is_active: true, is_deleted: false },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  if (!u2) {
+    throw new AppError('No system user available to attribute external voucher application', 500);
+  }
+  return u2.id;
+}
+
+function buildExternalSyntheticPosUser(
+  userId: number,
+  organizationId: number,
+  businessUnitId: number,
+  first_name?: string | null,
+  last_name?: string | null,
+): AuthenticatedRequest['user'] {
+  return {
+    id: userId,
+    first_name: first_name ?? 'External',
+    last_name: last_name ?? 'API',
+    data_scope: {
+      organization: organizationId,
+      business_unit: [businessUnitId],
+      location: [],
+      sub_location: [],
+      properties: [],
+    },
+  } as AuthenticatedRequest['user'];
+}
+
+/**
+ * Preview-only: mirrors POS `offers_log` redemption counters (COMPLETED) using server time `at`.
+ * `max_redemptions_per_user` runs only when both email and phone are non-empty (external rule).
+ */
+async function externalPreviewOffersLogRedemptionLimits(params: {
+  voucherId: number;
+  max_redemptions: number | null;
+  max_redemptions_per_user: number | null;
+  max_redemptions_per_day: number | null;
+  max_redemptions_per_week: number | null;
+  max_redemptions_per_month: number | null;
+  max_redemptions_per_year: number | null;
+  at: Date;
+  customerEmail: string | null;
+  customerPhone: string | null;
+}): Promise<void> {
+  const {
+    voucherId,
+    max_redemptions,
+    max_redemptions_per_user,
+    max_redemptions_per_day,
+    max_redemptions_per_week,
+    max_redemptions_per_month,
+    max_redemptions_per_year,
+    at,
+    customerEmail,
+    customerPhone,
+  } = params;
+
+  if (max_redemptions != null) {
+    const count = await prisma.offers_log.count({
+      where: { voucher_id: voucherId, booking_status: 'COMPLETED', is_deleted: false },
+    });
+    if (count >= max_redemptions) {
+      throw new AppError(`Voucher has reached maximum redemptions limit (${max_redemptions})`, 400);
+    }
+  }
+
+  const emailTrim = customerEmail?.trim() ?? '';
+  const phoneTrim = customerPhone?.trim() ?? '';
+  if (
+    max_redemptions_per_user != null &&
+    emailTrim.length > 0 &&
+    phoneTrim.length > 0
+  ) {
+    const count = await prisma.offers_log.count({
+      where: {
+        voucher_id: voucherId,
+        booking_status: 'COMPLETED',
+        is_deleted: false,
+        email: emailTrim,
+        phone: phoneTrim,
+      },
+    });
+    if (count >= max_redemptions_per_user) {
+      throw new AppError(
+        `Maximum redemptions per user (${max_redemptions_per_user}) reached for this voucher`,
+        400,
+      );
+    }
+  }
+
+  if (max_redemptions_per_day != null) {
+    const dayStart = new Date(at);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(at);
+    dayEnd.setHours(23, 59, 59, 999);
+    const count = await prisma.offers_log.count({
+      where: {
+        voucher_id: voucherId,
+        booking_status: 'COMPLETED',
+        is_deleted: false,
+        created_at: { gte: dayStart, lte: dayEnd },
+      },
+    });
+    if (count >= max_redemptions_per_day) {
+      throw new AppError(
+        `Voucher has reached maximum redemptions per day (${max_redemptions_per_day})`,
+        400,
+      );
+    }
+  }
+
+  if (max_redemptions_per_week != null) {
+    const weekStart = new Date(at);
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+    weekStart.setHours(0, 0, 0, 0);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    weekEnd.setHours(23, 59, 59, 999);
+    const count = await prisma.offers_log.count({
+      where: {
+        voucher_id: voucherId,
+        booking_status: 'COMPLETED',
+        is_deleted: false,
+        created_at: { gte: weekStart, lte: weekEnd },
+      },
+    });
+    if (count >= max_redemptions_per_week) {
+      throw new AppError(
+        `Voucher has reached maximum redemptions per week (${max_redemptions_per_week})`,
+        400,
+      );
+    }
+  }
+
+  if (max_redemptions_per_month != null) {
+    const monthStart = new Date(at.getFullYear(), at.getMonth(), 1);
+    const monthEnd = new Date(at.getFullYear(), at.getMonth() + 1, 0);
+    monthEnd.setHours(23, 59, 59, 999);
+    const count = await prisma.offers_log.count({
+      where: {
+        voucher_id: voucherId,
+        booking_status: 'COMPLETED',
+        is_deleted: false,
+        created_at: { gte: monthStart, lte: monthEnd },
+      },
+    });
+    if (count >= max_redemptions_per_month) {
+      throw new AppError(
+        `Voucher has reached maximum redemptions per month (${max_redemptions_per_month})`,
+        400,
+      );
+    }
+  }
+
+  if (max_redemptions_per_year != null) {
+    const yearStart = new Date(at.getFullYear(), 0, 1);
+    const yearEnd = new Date(at.getFullYear(), 11, 31);
+    yearEnd.setHours(23, 59, 59, 999);
+    const count = await prisma.offers_log.count({
+      where: {
+        voucher_id: voucherId,
+        booking_status: 'COMPLETED',
+        is_deleted: false,
+        created_at: { gte: yearStart, lte: yearEnd },
+      },
+    });
+    if (count >= max_redemptions_per_year) {
+      throw new AppError(
+        `Voucher has reached maximum redemptions per year (${max_redemptions_per_year})`,
+        400,
+      );
+    }
+  }
+}
+
+function externalExtractSeatClassIdFromSeatPayload(raw: unknown, productId: number): number | null {
+  if (raw == null || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  const holdPid = s['pos_hold_product_id'];
+  if (holdPid !== undefined && holdPid !== null && String(holdPid) !== String(productId)) {
+    return null;
+  }
+  const ticketClass = s['ticket_class'];
+  const tcRaw =
+    s['screen_seat_type_id'] ??
+    s['pos_hold_ticket_class_id'] ??
+    s['category'] ??
+    s['ticket_class_id'] ??
+    (typeof ticketClass === 'object' && ticketClass !== null
+      ? (ticketClass as Record<string, unknown>)['id']
+      : undefined);
+  return parseExternalPositiveIntId(tcRaw);
+}
+
+function allocateExternalPreviewDiscountToSeatIndices(args: {
+  voucher: any;
+  seatLines: any[];
+  organizationId: number;
+  discountTotal: number;
+}): Map<number, number> {
+  const { voucher, seatLines, organizationId, discountTotal } = args;
+  const eligible = voucherPromotionService.getEligibleSyntheticLines(
+    voucher,
+    seatLines,
+    organizationId,
+  );
+  const eligibleSet = new Set(eligible.map((e: any) => e._seatIndex as number));
+  const map = new Map<number, number>();
+  for (let i = 0; i < seatLines.length; i++) map.set(i, 0);
+
+  if (discountTotal <= 0) return map;
+
+  const eligibleLines = seatLines
+    .map((line: any, idx: number) => ({ line, idx }))
+    .filter(
+      ({ line }) =>
+        eligibleSet.has(line._seatIndex) &&
+        (Number(line.unit_price) > 0 || Number(line.total_price) > 0),
+    );
+
+  if (!eligibleLines.length) return map;
+
+  const bxgyQuantity =
+    voucher.voucher_type === 'BXGY' && voucher.bxgy_type !== 'AMOUNT';
+
+  if (bxgyQuantity) {
+    let minP = Infinity;
+    let minIdx = -1;
+    for (const { line, idx } of eligibleLines) {
+      const p = Number(line.total_price ?? line.unit_price ?? 0);
+      if (Number.isFinite(p) && p < minP) {
+        minP = p;
+        minIdx = idx;
+      }
+    }
+    if (minIdx >= 0 && Number.isFinite(minP)) {
+      map.set(minIdx, externalRoundMoneyPreview(Math.min(discountTotal, minP)));
+    }
+    return map;
+  }
+
+  const eligibleSubtotal = eligibleLines.reduce(
+    (s, { line }) => s + Number(line.total_price ?? line.unit_price ?? 0),
+    0,
+  );
+  if (eligibleSubtotal <= 0) return map;
+
+  let allocated = 0;
+  eligibleLines.forEach(({ line, idx }, i) => {
+    const lineTotal = Number(line.total_price ?? line.unit_price ?? 0);
+    let share: number;
+    if (i === eligibleLines.length - 1) {
+      share = externalRoundMoneyPreview(discountTotal - allocated);
+    } else {
+      share = externalRoundMoneyPreview((discountTotal * lineTotal) / eligibleSubtotal);
+      allocated += share;
+    }
+    map.set(idx, share);
+  });
+  return map;
+}
+
+/**
+ * First `price_card_ticket_types` row per ticket class (by `id` asc) on the schedule’s price card.
+ * Used by external apply-offer preview and remove-voucher preview (natural / post-remove seat prices).
+ */
+async function externalLoadSchedulePriceByClassMap(params: {
+  productId: number;
+  scheduleId: number;
+  selected_seats: unknown[];
+}): Promise<{
+  schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+  priceByClass: Map<number, { price: number; ticket_type_id: number | null }>;
+}> {
+  const { productId, scheduleId, selected_seats } = params;
+
+  const schedule = await prisma.schedule.findFirst({
+    where: {
+      id: scheduleId,
+      product_id: productId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      id: true,
+      sale_channel_id: true,
+      price_card_id: true,
+    },
+  });
+  if (!schedule?.price_card_id) {
+    throw new AppError('Schedule has no price card for preview pricing', 400);
+  }
+
+  const priceCardId = schedule.price_card_id;
+
+  const distinctClassIds: number[] = [];
+  for (let i = 0; i < selected_seats.length; i++) {
+    const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], productId);
+    if (classId == null) {
+      throw new AppError(
+        `selected_seats[${i}] is missing a ticket class (e.g. screen_seat_type_id)`,
+        400,
+      );
+    }
+    if (!distinctClassIds.includes(classId)) distinctClassIds.push(classId);
+  }
+
+  const priceByClass = new Map<number, { price: number; ticket_type_id: number | null }>();
+  for (const cid of distinctClassIds) {
+    const firstRow = await prisma.price_card_ticket_types.findFirst({
+      where: {
+        price_card_class: {
+          price_card_id: priceCardId,
+          ticket_class_id: cid,
+        },
+      },
+      orderBy: { id: 'asc' },
+      select: { price: true, ticket_type_id: true },
+    });
+    if (!firstRow) {
+      throw new AppError(
+        `No price_card_ticket_types row for ticket class ${cid} on this schedule`,
+        400,
+      );
+    }
+    let ticketTypeId =
+      firstRow.ticket_type_id != null && Number.isFinite(Number(firstRow.ticket_type_id))
+        ? Number(firstRow.ticket_type_id)
+        : null;
+    if (ticketTypeId == null) {
+      const withType = await prisma.price_card_ticket_types.findFirst({
+        where: {
+          ticket_type_id: { not: null },
+          price_card_class: {
+            price_card_id: priceCardId,
+            ticket_class_id: cid,
+          },
+        },
+        orderBy: { id: 'asc' },
+        select: { ticket_type_id: true },
+      });
+      ticketTypeId =
+        withType?.ticket_type_id != null && Number.isFinite(Number(withType.ticket_type_id))
+          ? Number(withType.ticket_type_id)
+          : null;
+    }
+    priceByClass.set(cid, {
+      price: Number(firstRow.price),
+      ticket_type_id: ticketTypeId,
+    });
+  }
+
+  return {
+    schedule: {
+      id: schedule.id,
+      sale_channel_id: schedule.sale_channel_id,
+      price_card_id: schedule.price_card_id,
+    },
+    priceByClass,
+  };
 }
 
 // const REDEEMTION_TIME = 60;
@@ -4377,61 +4574,376 @@ export class ExternalService {
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
-    const { slug, voucher_code, reservation_id, card_first6, card_last4, selected_seats } =
-      req.body;
+    const body = req.body as Record<string, unknown>;
+    const slug = typeof body['slug'] === 'string' ? body['slug'].trim() : '';
+    const voucher_code =
+      typeof body['voucher_code'] === 'string' ? body['voucher_code'].trim() : '';
+    if (!slug || !voucher_code) {
+      throw new AppError('slug and voucher_code are required', 400);
+    }
 
-    // ----------------------------------------------------------
-    // Validate product
-    // ----------------------------------------------------------
+    const reservationIdParsed = parseExternalPositiveIntId(body['reservation_id']);
+    const hasReservationId = reservationIdParsed != null;
+
+    const scheduleIdParsed = parseExternalPositiveIntId(body['schedule_id']);
+    const selectedSeatsRaw = body['selected_seats'];
+    const selected_seats = Array.isArray(selectedSeatsRaw) ? selectedSeatsRaw : [];
+
+    const customer_email =
+      typeof body['customer_email'] === 'string' && body['customer_email'].trim() !== ''
+        ? body['customer_email'].trim()
+        : null;
+    const customer_phone =
+      typeof body['customer_phone'] === 'string' && body['customer_phone'].trim() !== ''
+        ? body['customer_phone'].trim()
+        : null;
+
+    const card_first6 = typeof body['card_first6'] === 'string' ? body['card_first6'].trim() : '';
+    const card_last4 = typeof body['card_last4'] === 'string' ? body['card_last4'].trim() : '';
+    const bank_id = parseExternalPositiveIntId(body['bank_id']);
+
     const product = await prisma.product.findFirst({
       where: {
         slug,
         is_deleted: false,
+        id: { in: allowedProductIds },
         status: { in: [product_status.PUBLISHED, product_status.PRIVATE] },
         product_type: product_type.EVENT,
         business_unit_id: { in: allowedBusinessUnitIds },
       },
+      include: {
+        business_unit: { select: { organization_id: true } },
+      },
     });
-    if (!product) {
-      throw new Error('Product not found');
-    }
-    if (!allowedProductIds.includes(product.id)) {
-      throw new Error('Product not allowed for this distributor');
+    if (!product || product.business_unit?.organization_id == null) {
+      throw new AppError('Event not found', 404);
     }
 
-    // ----------------------------------------------------------
-    // Validate voucher
-    // ----------------------------------------------------------
-    const voucher = await prisma.voucher.findFirst({
+    const organizationId = product.business_unit.organization_id;
+    const businessUnitId = product.business_unit_id as number;
+
+    const voucherFull = await prisma.voucher.findFirst({
       where: {
         code: voucher_code,
         is_deleted: false,
         is_active: true,
+        voucher_status: 'ACTIVE',
+        business_unit_id: businessUnitId,
+        OR: [
+          { voucherApplicabilities: { some: { organization_id: organizationId } } },
+          { voucherApplicabilities: { none: {} } },
+        ],
+      },
+      include: {
+        voucherApplicabilities: { where: { organization_id: organizationId } },
+        voucherBankOffers: {
+          include: {
+            bin_ranges: {
+              where: { is_active: true, is_deleted: false },
+              include: { bin_range: true },
+            },
+          },
+        },
       },
     });
-    if (!voucher) {
-      throw new Error('Voucher not found');
+    if (!voucherFull) {
+      throw new AppError('Voucher not found or not available for this event', 404);
     }
 
-    // ----------------------------------------------------------
-    // Validate reservation
-    // ----------------------------------------------------------
-    if (reservation_id && Number.isFinite(reservation_id) && reservation_id > 0) {
+    if (hasReservationId) {
       const reservation = await prisma.reservation.findFirst({
         where: {
-          id: reservation_id,
+          id: reservationIdParsed!,
           is_deleted: false,
           is_active: true,
+        },
+        include: {
+          reservation_items: { where: { is_deleted: false }, select: { product_id: true } },
+        },
+      });
+      if (!reservation) {
+        throw new AppError('Reservation not found', 404);
+      }
+      for (const item of reservation.reservation_items ?? []) {
+        if (Number(item.product_id) !== Number(product.id)) {
+          throw new AppError('Reservation does not match this event product', 400);
+        }
+      }
+
+      if (voucherFull.voucher_type === 'BANK_OFFER') {
+        if (bank_id == null || card_first6.length !== 6 || card_last4.length !== 4) {
+          throw new AppError(
+            'bank_id, card_first6 (6 digits), and card_last4 (4 digits) are required for bank offers',
+            400,
+          );
+        }
+        if (!/^\d{6}$/.test(card_first6) || !/^\d{4}$/.test(card_last4)) {
+          throw new AppError('Invalid card_first6 or card_last4', 400);
+        }
+      }
+
+      const posUserId = await resolveExternalVoucherApplyUserId(organizationId);
+      const posUserRow = await prisma.users.findUnique({
+        where: { id: posUserId },
+        select: { first_name: true, last_name: true },
+      });
+      const syntheticUser = buildExternalSyntheticPosUser(
+        posUserId,
+        organizationId,
+        businessUnitId,
+        posUserRow?.first_name,
+        posUserRow?.last_name,
+      );
+
+      try {
+        const result = await voucherPromotionService.applyVoucher(
+          {
+            reservation_id: reservationIdParsed!,
+            voucher_id: voucherFull.id,
+            card_number:
+              voucherFull.voucher_type === 'BANK_OFFER'
+                ? `${card_first6}xxxx${card_last4}`
+                : undefined,
+            bank_id: voucherFull.voucher_type === 'BANK_OFFER' ? bank_id ?? undefined : undefined,
+            card_first6: voucherFull.voucher_type === 'BANK_OFFER' ? card_first6 : undefined,
+            card_last4: voucherFull.voucher_type === 'BANK_OFFER' ? card_last4 : undefined,
+          },
+          syntheticUser,
+        );
+        return { mode: 'applied', ...result };
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : 'Offer could not be applied';
+        throw new AppError(msg, 400);
+      }
+    }
+
+    // --- Preview mode (no reservation): synthetic seat pricing ---
+    if (scheduleIdParsed == null) {
+      throw new AppError(
+        'schedule_id is required for offer preview when reservation_id is omitted',
+        400,
+      );
+    }
+    if (!selected_seats.length) {
+      throw new AppError(
+        'selected_seats is required for offer preview when reservation_id is omitted',
+        400,
+      );
+    }
+
+    const at = new Date();
+    const dayOfWeek = externalDateToDayOfWeek(at);
+    if (!dayOfWeek) {
+      throw new AppError('Unable to resolve day of week for voucher preview', 400);
+    }
+
+    if (!isVoucherTemporallyEligibleAt(voucherFull, at, dayOfWeek)) {
+      throw new AppError('This voucher is not valid at the current date or time', 400);
+    }
+
+    const hasCardFirst6 = card_first6.length > 0;
+    const hasCardLast4 = card_last4.length > 0;
+    if (hasCardFirst6 !== hasCardLast4) {
+      throw new AppError(
+        'card_first6 and card_last4 must both be provided together for bank-offer BIN checks',
+        400,
+      );
+    }
+
+    if (voucherFull.voucher_type === 'BANK_OFFER') {
+      if (bank_id == null) {
+        throw new AppError('bank_id is required for bank-offer preview', 400);
+      }
+      if (!hasCardFirst6 || !hasCardLast4) {
+        throw new AppError('card_first6 and card_last4 are required for bank-offer preview', 400);
+      }
+      if (!/^\d{6}$/.test(card_first6) || !/^\d{4}$/.test(card_last4)) {
+        throw new AppError('card_first6 must be 6 digits and card_last4 4 digits', 400);
+      }
+      const activeBankRows = (voucherFull.voucherBankOffers ?? []).map((offer: any) => ({
+        ...offer,
+        bin_ranges: (offer.bin_ranges ?? []).filter(
+          (br: any) =>
+            br.is_active &&
+            !br.is_deleted &&
+            br.bin_range?.is_active &&
+            !br.bin_range?.is_deleted,
+        ),
+      }));
+      const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
+      if (
+        hasBinRanges &&
+        !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
+      ) {
+        throw new AppError('This bank offer is not valid for the provided card details', 400);
+      }
+      const previewUser = buildExternalSyntheticPosUser(
+        await resolveExternalVoucherApplyUserId(organizationId),
+        organizationId,
+        businessUnitId,
+        null,
+        null,
+      );
+      const grouped = await voucherPromotionService.getOffersByBankAndCard(
+        { bank_id: bank_id!, card_first6, card_last4 },
+        previewUser,
+      );
+      const eligibleBank = [...grouped.bank_offers, ...grouped.other_offers].some(
+        o => o.voucher_id === voucherFull.id,
+      );
+      if (!eligibleBank) {
+        throw new AppError('This bank offer is not valid for the selected bank and card', 400);
+      }
+    }
+
+    await externalPreviewOffersLogRedemptionLimits({
+      voucherId: voucherFull.id,
+      max_redemptions: voucherFull.max_redemptions,
+      max_redemptions_per_user: voucherFull.max_redemptions_per_user,
+      max_redemptions_per_day: voucherFull.max_redemptions_per_day,
+      max_redemptions_per_week: voucherFull.max_redemptions_per_week,
+      max_redemptions_per_month: voucherFull.max_redemptions_per_month,
+      max_redemptions_per_year: voucherFull.max_redemptions_per_year,
+      at,
+      customerEmail: customer_email,
+      customerPhone: customer_phone,
+    });
+
+    const { schedule, priceByClass } = await externalLoadSchedulePriceByClassMap({
+      productId: product.id,
+      scheduleId: scheduleIdParsed!,
+      selected_seats,
+    });
+
+    const seatLines: any[] = [];
+    for (let i = 0; i < selected_seats.length; i++) {
+      const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], product.id)!;
+      const row = priceByClass.get(classId)!;
+      const base = row.price;
+      seatLines.push({
+        _seatIndex: i,
+        quantity: 1,
+        unit_price: base,
+        total_price: base,
+        addon_amount: 0,
+        product_id: product.id,
+        ticket_class_id: classId,
+        ticket_type_id: row.ticket_type_id,
+        schedule: {
+          sale_channel_id: schedule.sale_channel_id,
+          price_card_id: schedule.price_card_id,
+          date: null,
+          days_of_week: null,
         },
       });
     }
 
-    return {};
+    const seatTicketContext = await buildSeatTicketContextForProduct(
+      selected_seats,
+      product.id,
+      scheduleIdParsed,
+    );
+    if (
+      !voucherAppliesToEventProduct(
+        voucherFull,
+        organizationId,
+        product.id,
+        seatTicketContext,
+      )
+    ) {
+      throw new AppError('This voucher is not applicable for the selected seats / schedule', 400);
+    }
+
+    const subTotalPreview = seatLines.reduce(
+      (s, l) => s + Number(l.total_price ?? l.unit_price ?? 0),
+      0,
+    );
+
+    const ticketTypeIdsForValidate = [
+      ...new Set(
+        seatLines
+          .map(l => l.ticket_type_id)
+          .filter((t): t is number => t != null && Number.isFinite(Number(t)) && Number(t) > 0),
+      ),
+    ];
+
+    try {
+      await voucherPromotionService.validateVoucherAgainstSyntheticCart({
+        voucher: voucherFull,
+        reservationDate: at,
+        dayOfWeek,
+        dayOfWeekString: String(dayOfWeek),
+        productIds: [product.id],
+        ticketClassIds: [...new Set(seatLines.map(l => l.ticket_class_id))],
+        ticketTypeIds: ticketTypeIdsForValidate,
+        organizationId,
+        reservationItems: seatLines,
+        reservationSubTotal: subTotalPreview,
+        reservationId: undefined,
+        customerEmail: null,
+        customerPhone: null,
+        prismaClient: undefined,
+      });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Voucher validation failed';
+      throw new AppError(msg, 400);
+    }
+
+    const discountTotal = voucherPromotionService.computeDiscountOnSyntheticLines(
+      voucherFull,
+      seatLines,
+      organizationId,
+    );
+
+    const perSeatDiscount = allocateExternalPreviewDiscountToSeatIndices({
+      voucher: voucherFull,
+      seatLines,
+      organizationId,
+      discountTotal,
+    });
+
+    const enrichedSeats = selected_seats.map((seat, i) => {
+      const line = seatLines[i];
+      const original = Number(line?.unit_price ?? 0);
+      const disc = perSeatDiscount.get(i) ?? 0;
+      const after = externalRoundMoneyPreview(Math.max(0, original - disc));
+      return {
+        ...(typeof seat === 'object' && seat !== null ? (seat as Record<string, unknown>) : {}),
+        screen_seat_type_id:
+          line?.ticket_class_id ?? externalExtractSeatClassIdFromSeatPayload(seat, product.id),
+        original_price: original,
+        discount_allocated: disc,
+        discounted_price: after,
+      };
+    });
+
+    const grandAfter = externalRoundMoneyPreview(
+      enrichedSeats.reduce((s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0), 0),
+    );
+
+    return {
+      mode: 'preview',
+      product: { id: product.id, name: product.name, slug: product.slug },
+      schedule_id: scheduleIdParsed,
+      voucher: {
+        id: voucherFull.id,
+        code: voucherFull.code,
+        name: voucherFull.name,
+        voucher_type: voucherFull.voucher_type,
+        is_price_card_based: voucherFull.is_price_card_based,
+      },
+      summary: {
+        sub_total: externalRoundMoneyPreview(subTotalPreview),
+        discount_amount: externalRoundMoneyPreview(discountTotal),
+        grand_total: grandAfter,
+      },
+      selected_seats: enrichedSeats,
+    };
   }
 
   /**
-   * Remove applied voucher on a real reservation, or preview base pricing on synthetic `selected_seats`
-   * (XOR: exactly one of `reservation_id` or non-empty `selected_seats`, same as `applyOffer`).
+   * Remove applied voucher on a real reservation (`VoucherPromotionService.removeVoucher`), or preview
+   * natural seat prices (first `price_card_ticket_types` row per class) as after a remove when there is no cart.
    */
   async removeVoucher(req: ExternalRequest): Promise<any> {
     const { distributor } = req;
@@ -4442,6 +4954,176 @@ export class ExternalService {
     const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
     const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
 
-    return {};
+    const body = req.body as Record<string, unknown>;
+    const slug = typeof body['slug'] === 'string' ? body['slug'].trim() : '';
+    const voucher_code =
+      typeof body['voucher_code'] === 'string' ? body['voucher_code'].trim() : '';
+    if (!slug || !voucher_code) {
+      throw new AppError('slug and voucher_code are required', 400);
+    }
+
+    const reservationIdParsed = parseExternalPositiveIntId(body['reservation_id']);
+    const hasReservationId = reservationIdParsed != null;
+    const scheduleIdParsed = parseExternalPositiveIntId(body['schedule_id']);
+    const selectedSeatsRaw = body['selected_seats'];
+    const selected_seats = Array.isArray(selectedSeatsRaw) ? selectedSeatsRaw : [];
+
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { in: [product_status.PUBLISHED, product_status.PRIVATE] },
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      include: {
+        business_unit: { select: { organization_id: true } },
+      },
+    });
+    if (!product || product.business_unit?.organization_id == null) {
+      throw new AppError('Event not found', 404);
+    }
+
+    const organizationId = product.business_unit.organization_id;
+    const businessUnitId = product.business_unit_id as number;
+
+    const voucherRow = await prisma.voucher.findFirst({
+      where: {
+        code: voucher_code,
+        is_deleted: false,
+        is_active: true,
+        voucher_status: 'ACTIVE',
+        business_unit_id: businessUnitId,
+        OR: [
+          { voucherApplicabilities: { some: { organization_id: organizationId } } },
+          { voucherApplicabilities: { none: {} } },
+        ],
+      },
+      select: { id: true, code: true, name: true },
+    });
+    if (!voucherRow) {
+      throw new AppError('Voucher not found or not available for this event', 404);
+    }
+
+    if (hasReservationId) {
+      const reservation = await prisma.reservation.findFirst({
+        where: {
+          id: reservationIdParsed!,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          reservation_items: { where: { is_deleted: false }, select: { product_id: true } },
+        },
+      });
+      if (!reservation) {
+        throw new AppError('Reservation not found', 404);
+      }
+      for (const item of reservation.reservation_items ?? []) {
+        if (Number(item.product_id) !== Number(product.id)) {
+          throw new AppError('Reservation does not match this event product', 400);
+        }
+      }
+
+      const appliedOffer = await prisma.offers_log.findFirst({
+        where: {
+          reservation_id: reservationIdParsed!,
+          booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
+          is_deleted: false,
+        },
+        select: { voucher_id: true },
+      });
+      if (!appliedOffer) {
+        throw new AppError('No voucher is currently applied to this reservation', 400);
+      }
+      if (Number(appliedOffer.voucher_id) !== Number(voucherRow.id)) {
+        throw new AppError(
+          'voucher_code does not match the voucher applied on this reservation',
+          400,
+        );
+      }
+
+      const posUserId = await resolveExternalVoucherApplyUserId(organizationId);
+      const posUserRow = await prisma.users.findUnique({
+        where: { id: posUserId },
+        select: { first_name: true, last_name: true },
+      });
+      const syntheticUser = buildExternalSyntheticPosUser(
+        posUserId,
+        organizationId,
+        businessUnitId,
+        posUserRow?.first_name,
+        posUserRow?.last_name,
+      );
+
+      try {
+        const result = await voucherPromotionService.removeVoucher(
+          { reservation_id: reservationIdParsed! },
+          syntheticUser,
+        );
+        return { mode: 'removed', ...result };
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : 'Voucher could not be removed';
+        throw new AppError(msg, 400);
+      }
+    }
+
+    if (scheduleIdParsed == null) {
+      throw new AppError(
+        'schedule_id is required for remove preview when reservation_id is omitted',
+        400,
+      );
+    }
+    if (!selected_seats.length) {
+      throw new AppError(
+        'selected_seats is required for remove preview when reservation_id is omitted',
+        400,
+      );
+    }
+
+    const { schedule, priceByClass } = await externalLoadSchedulePriceByClassMap({
+      productId: product.id,
+      scheduleId: scheduleIdParsed!,
+      selected_seats,
+    });
+
+    const enrichedSeats = selected_seats.map(seat => {
+      const classId = externalExtractSeatClassIdFromSeatPayload(seat, product.id)!;
+      const row = priceByClass.get(classId)!;
+      const actual = externalRoundMoneyPreview(row.price);
+      return {
+        ...(typeof seat === 'object' && seat !== null ? (seat as Record<string, unknown>) : {}),
+        screen_seat_type_id: classId,
+        actual_price: actual,
+      };
+    });
+
+    const subTotal = externalRoundMoneyPreview(
+      enrichedSeats.reduce((s, r: { actual_price?: number }) => s + Number(r.actual_price ?? 0), 0),
+    );
+
+    return {
+      mode: 'preview',
+      product: { id: product.id, name: product.name, slug: product.slug },
+      schedule_id: scheduleIdParsed,
+      voucher: {
+        id: voucherRow.id,
+        code: voucherRow.code,
+        name: voucherRow.name,
+      },
+      summary: {
+        sub_total: subTotal,
+        discount_amount: 0,
+        grand_total: subTotal,
+      },
+      selected_seats: enrichedSeats,
+      /** Same schedule context used for price resolution (sale channel + price card). */
+      schedule: {
+        id: schedule.id,
+        sale_channel_id: schedule.sale_channel_id,
+        price_card_id: schedule.price_card_id,
+      },
+    };
   }
 }

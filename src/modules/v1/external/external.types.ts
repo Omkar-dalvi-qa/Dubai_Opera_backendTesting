@@ -313,3 +313,49 @@ export interface ExternalLoginOrganiserPayload {
   username: string;
   password: string;
 }
+
+/** POST /external/events/apply-offer (validated by `externalApplyOfferBodySchema`). */
+export interface ExternalApplyOfferPayload {
+  slug: string;
+  voucher_code: string;
+  /** When set, runs POS `applyVoucher` on this reservation. */
+  reservation_id?: number;
+  /** Required with non-empty `selected_seats` when `reservation_id` is omitted (preview mode). */
+  schedule_id?: number;
+  /** Seat payloads (e.g. `screen_seat_type_id`); required in preview mode. */
+  selected_seats?: unknown[];
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  card_first6?: string | null;
+  card_last4?: string | null;
+  bank_id?: number | null;
+}
+
+/** POST /external/events/remove-voucher (validated by `externalRemoveVoucherBodySchema`). */
+export interface ExternalRemoveVoucherPayload {
+  slug: string;
+  voucher_code: string;
+  reservation_id?: number;
+  schedule_id?: number;
+  selected_seats?: unknown[];
+}
+
+/** Seat row returned by apply-offer preview (`mode: 'preview'`). */
+export interface ExternalApplyOfferPreviewSeat extends Record<string, unknown> {
+  screen_seat_type_id?: number;
+  original_price: number;
+  discount_allocated: number;
+  discounted_price: number;
+}
+
+/** Seat row returned by remove-voucher preview (`mode: 'preview'`). */
+export interface ExternalRemoveVoucherPreviewSeat extends Record<string, unknown> {
+  screen_seat_type_id?: number;
+  actual_price: number;
+}
+
+export interface ExternalOfferPriceSummary {
+  sub_total: number;
+  discount_amount: number;
+  grand_total: number;
+}
