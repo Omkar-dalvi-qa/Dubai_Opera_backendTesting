@@ -132,14 +132,6 @@ async function drawTicketBody(
   doc.font('Helvetica').fontSize(12).fillColor(dark)
     .text('IS GOING TO', marginX, topSectionY + 25);
 
-  if (hasOrganiserName) {
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
-      .text(organiserName, marginX, topSectionY + 16);
-
-    doc.font('Helvetica').fontSize(12).fillColor('#000')
-      .text('Presents', marginX, topSectionY + 36);
-  }
-
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
     .text(product.product_name || '-', marginX, eventTitleY);
 
