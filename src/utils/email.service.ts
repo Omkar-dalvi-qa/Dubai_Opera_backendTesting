@@ -38,7 +38,7 @@ class EmailService {
       const mailOptions = {
         from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
         to: options.to,
-        bcc: 'farhaad.khwaja@enpointe.to',
+        bcc: 'farhaad.khwaja@enpointe.io',
         subject: options.subject,
         html: options.html,
         text: options.text || options.html.replace(/<[^>]*>/g, ''),
