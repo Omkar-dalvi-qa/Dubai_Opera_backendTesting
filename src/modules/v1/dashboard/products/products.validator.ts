@@ -76,12 +76,12 @@ export const getAllProductsQuerySchema = Joi.object({
       'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at',
     }),
   product_type: Joi.string()
-    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .allow(null, '')
     .optional()
     .messages({
       'string.base': 'Product type must be a string',
-      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
     .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
@@ -427,7 +427,7 @@ export const createProductBodySchema = Joi.object({
   }),
   is_tax_inclusive: Joi.boolean().default(true),
   product_type: Joi.string()
-    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional(),
 
   status: Joi.string()
@@ -862,10 +862,10 @@ export const updateProductBodySchema = Joi.object({
   }),
   is_tax_inclusive: Joi.boolean().optional(),
   product_type: Joi.string()
-    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT')
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional()
     .messages({
-      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT',
+      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
     .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')

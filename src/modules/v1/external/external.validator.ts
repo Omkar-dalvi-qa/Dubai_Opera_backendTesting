@@ -443,11 +443,110 @@ export const getValidOffersBodySchema = Joi.object({
   customer_phone: Joi.string().trim().max(64).optional().allow('', null),
   card_first6: Joi.string().trim().max(6).optional().allow('', null),
   card_last4: Joi.string().trim().max(4).optional().allow('', null),
+  /** When ticket types are omitted, load all ticket classes and the first ticket type per class from this schedule’s price card (must belong to the event). */
+  schedule_id: Joi.number().integer().positive().optional(),
   /** Same shape as POS `reservationSelectedSeats` (e.g. `pos_hold_ticket_class_id`, `pos_hold_ticket_type_id`, `pos_hold_product_id`). */
   selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional(),
 })
   .options({ abortEarly: false })
   .default({});
+
+/** POST /external/events/apply-offer — apply voucher to reservation or preview pricing on synthetic seats. */
+export const externalApplyOfferBodySchema = Joi.object({
+  slug: Joi.string().trim().min(1).required().messages({
+    'string.empty': 'slug is required',
+    'any.required': 'slug is required',
+  }),
+  voucher_code: Joi.string().trim().min(1).required().messages({
+    'string.empty': 'voucher_code is required',
+    'any.required': 'voucher_code is required',
+  }),
+  reservation_id: Joi.number().integer().positive().optional(),
+  schedule_id: Joi.number().integer().positive().optional(),
+  customer_email: Joi.string().trim().email().max(320).optional().allow('', null),
+  customer_phone: Joi.string().trim().max(64).optional().allow('', null),
+  card_first6: Joi.string().trim().max(6).optional().allow('', null),
+  card_last4: Joi.string().trim().max(4).optional().allow('', null),
+  bank_id: Joi.number().integer().positive().optional(),
+  selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional().default([]),
+})
+  .options({ abortEarly: false })
+  .custom((value, helpers) => {
+    const rid = value.reservation_id;
+    const hasReservation =
+      rid !== undefined &&
+      rid !== null &&
+      typeof rid === 'number' &&
+      Number.isInteger(rid) &&
+      rid > 0;
+    if (!hasReservation) {
+      if (value.schedule_id === undefined || value.schedule_id === null || value.schedule_id <= 0) {
+        return helpers.message({
+          custom: 'schedule_id is required when reservation_id is omitted',
+        });
+      }
+      const seats = value.selected_seats;
+      if (!Array.isArray(seats) || seats.length === 0) {
+        return helpers.message({
+          custom: 'selected_seats must be a non-empty array when reservation_id is omitted',
+        });
+      }
+    }
+    const c6 = typeof value.card_first6 === 'string' ? value.card_first6 : '';
+    const c4 = typeof value.card_last4 === 'string' ? value.card_last4 : '';
+    const has6 = c6.length > 0;
+    const has4 = c4.length > 0;
+    if (has6 !== has4) {
+      return helpers.message({
+        custom: 'card_first6 and card_last4 must both be provided together or both omitted',
+      });
+    }
+    if (has6 && (!/^\d{6}$/.test(c6) || !/^\d{4}$/.test(c4))) {
+      return helpers.message({
+        custom: 'card_first6 must be exactly 6 digits and card_last4 exactly 4 digits',
+      });
+    }
+    return value;
+  });
+
+/** POST /external/events/remove-voucher — remove voucher from reservation or preview natural seat prices. */
+export const externalRemoveVoucherBodySchema = Joi.object({
+  slug: Joi.string().trim().min(1).required().messages({
+    'string.empty': 'slug is required',
+    'any.required': 'slug is required',
+  }),
+  voucher_code: Joi.string().trim().min(1).required().messages({
+    'string.empty': 'voucher_code is required',
+    'any.required': 'voucher_code is required',
+  }),
+  reservation_id: Joi.number().integer().positive().optional(),
+  schedule_id: Joi.number().integer().positive().optional(),
+  selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional().default([]),
+})
+  .options({ abortEarly: false })
+  .custom((value, helpers) => {
+    const rid = value.reservation_id;
+    const hasReservation =
+      rid !== undefined &&
+      rid !== null &&
+      typeof rid === 'number' &&
+      Number.isInteger(rid) &&
+      rid > 0;
+    if (!hasReservation) {
+      if (value.schedule_id === undefined || value.schedule_id === null || value.schedule_id <= 0) {
+        return helpers.message({
+          custom: 'schedule_id is required when reservation_id is omitted',
+        });
+      }
+      const seats = value.selected_seats;
+      if (!Array.isArray(seats) || seats.length === 0) {
+        return helpers.message({
+          custom: 'selected_seats must be a non-empty array when reservation_id is omitted',
+        });
+      }
+    }
+    return value;
+  });
 
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
