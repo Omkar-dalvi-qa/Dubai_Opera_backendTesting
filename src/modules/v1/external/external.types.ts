@@ -359,3 +359,30 @@ export interface ExternalOfferPriceSummary {
   discount_amount: number;
   grand_total: number;
 }
+
+/** POST /external/events/validate-apply-offer — same body as apply-offer; read-only validation. */
+export interface ExternalValidateApplyOfferResponse {
+  valid: boolean;
+  mode: 'preview' | 'reservation_no_voucher' | 'reservation_voucher_applied';
+  issues?: string[];
+  /** Stable code for UI branching (e.g. DIFFERENT_VOUCHER_APPLIED). */
+  code?: string;
+  /** Present when another voucher is already on the reservation. */
+  applied_voucher?: { id: number; code: string; name: string } | null;
+  /** Client should call remove-voucher (or clear cart) before applying a different offer. */
+  requires_remove_voucher?: boolean;
+  product?: { id: number; name: string; slug: string };
+  schedule_id?: number;
+  voucher?: {
+    id: number;
+    code: string;
+    name: string;
+    voucher_type?: string;
+    is_price_card_based?: boolean;
+  };
+  /** Populated when `mode` is `preview` and validation succeeds. */
+  preview?: {
+    summary: ExternalOfferPriceSummary;
+    selected_seats: ExternalApplyOfferPreviewSeat[];
+  };
+}

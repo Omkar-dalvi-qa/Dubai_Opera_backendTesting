@@ -508,6 +508,18 @@ export class ExternalController {
     }
   }
 
+  async validateApplyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
+      const data = await externalService.validateApplyOffer(req);
+      res.success(data, data.valid ? 'Offer validation passed' : 'Offer validation failed');
+    } catch (error) {
+      console.log('validateApplyOffer error:', error);
+      next(error);
+    }
+  }
+
   async applyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body as ExternalApplyOfferPayload;

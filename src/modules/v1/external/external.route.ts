@@ -251,6 +251,14 @@ router.post(
 );
 
 router.post(
+  '/events/validate-apply-offer',
+  validateRequest({
+    body: externalApplyOfferBodySchema,
+  }),
+  externalController.validateApplyOffer.bind(externalController),
+);
+
+router.post(
   '/events/apply-offer',
   validateRequest({
     body: externalApplyOfferBodySchema,
