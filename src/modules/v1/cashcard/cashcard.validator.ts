@@ -40,6 +40,7 @@ export const getAllCashCardsQuerySchema = Joi.object({
   status: Joi.string().optional(),
   card_type: Joi.string().optional(),
   business_unit_id: Joi.number().integer().optional(),
+  mobile: Joi.string().allow('').optional(),
 });
 
 export const getCashCardProductsQuerySchema = Joi.object({
