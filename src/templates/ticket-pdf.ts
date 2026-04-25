@@ -70,6 +70,7 @@ function drawTicketBody(
   const ticketX     = 20;
   const ticketWidth = pageWidth - 40;
   const ticketHeight = 230;
+  const ticketCornerRadius = 10;
 
   const maroon = '#8b2f2c';
   const dark   = '#1a1a1a';
@@ -95,6 +96,18 @@ function drawTicketBody(
   if (fs.existsSync(bgPath)) {
     // Place it behind the top-right area (circles pattern from reference)
     doc.image(bgPath, 130, 90, { width: pageWidth - 145 });
+  }
+
+  // Background motif behind left heading text block.
+  const arabesquePath = assetPath('arabesque_faded_100.png');
+  if (fs.existsSync(arabesquePath)) {
+    const arabesqueMarginX = 12;
+    doc.save();
+    doc.opacity(0.45);
+    doc.image(arabesquePath, arabesqueMarginX, topSectionY - 12, {
+      width: pageWidth - arabesqueMarginX * 2,
+    });
+    doc.restore();
   }
 
   // ── 3. TOP SECTION – "Toney George IS GOING TO …" ───────────────────────
@@ -151,7 +164,43 @@ function drawTicketBody(
   doc
     .lineWidth(2)
     .strokeColor('#2b2b2b')
-    .roundedRect(ticketX, ticketY, ticketWidth, ticketHeight, 10)
+    .moveTo(ticketX + ticketCornerRadius, ticketY)
+    .lineTo(ticketX + ticketWidth - ticketCornerRadius, ticketY)
+    .arc(
+      ticketX + ticketWidth,
+      ticketY,
+      ticketCornerRadius,
+      Math.PI,
+      Math.PI / 2,
+      false,
+    )
+    .lineTo(ticketX + ticketWidth, ticketY + ticketHeight - ticketCornerRadius)
+    .arc(
+      ticketX + ticketWidth,
+      ticketY + ticketHeight,
+      ticketCornerRadius,
+      -Math.PI / 2,
+      -Math.PI,
+      false,
+    )
+    .lineTo(ticketX + ticketCornerRadius, ticketY + ticketHeight)
+    .arc(
+      ticketX,
+      ticketY + ticketHeight,
+      ticketCornerRadius,
+      0,
+      -Math.PI / 2,
+      false,
+    )
+    .lineTo(ticketX, ticketY + ticketCornerRadius)
+    .arc(
+      ticketX,
+      ticketY,
+      ticketCornerRadius,
+      Math.PI / 2,
+      0,
+      false,
+    )
     .stroke();
 
   // Vertical wavy dividers (bezier curves)
@@ -162,8 +211,8 @@ function drawTicketBody(
   doc
     .moveTo(leftSectionEnd, ticketY)
     .bezierCurveTo(
-      leftSectionEnd + 50, ticketY + ticketHeight / 3,
-      leftSectionEnd + 50, ticketY + (2 * ticketHeight) / 3,
+      leftSectionEnd - 50, ticketY + ticketHeight / 3,
+      leftSectionEnd - 50, ticketY + (2 * ticketHeight) / 3,
       leftSectionEnd, ticketY + ticketHeight,
     )
     .stroke();
@@ -171,8 +220,8 @@ function drawTicketBody(
   doc
     .moveTo(rightSectionStart, ticketY)
     .bezierCurveTo(
-      rightSectionStart - 50, ticketY + ticketHeight / 3,
-      rightSectionStart - 50, ticketY + (2 * ticketHeight) / 3,
+      rightSectionStart + 50, ticketY + ticketHeight / 3,
+      rightSectionStart + 50, ticketY + (2 * ticketHeight) / 3,
       rightSectionStart, ticketY + ticketHeight,
     )
     .stroke();
@@ -273,25 +322,25 @@ function drawTicketBody(
     .text(customerName || 'Customer', centreLeft, ticketY + 178, { width: centreW, align: 'center' });
 
   // ── 4c. RIGHT PANEL – Ticket type / QR / AED ─────────────────────────────
-  const rightPad = rightSectionStart + 18;
-  const rightW   = ticketX + ticketWidth - rightPad - 10;
+  const rightPad = rightSectionStart + 30;
+  const rightW   = ticketX + ticketWidth - rightPad - 14;
 
   // "TICKET TYPE" label – Bold Dark
   doc
     .font('Helvetica-Bold')
     .fontSize(11)
     .fillColor(dark)
-    .text('TICKET TYPE', rightPad, ticketY + 20, { width: rightW });
+    .text('TICKET TYPE', rightPad, ticketY + 20, { width: rightW, align: 'center' });
 
   // Ticket class value – Bold Maroon
   doc
     .font('Helvetica-Bold')
     .fontSize(13)
     .fillColor(maroon)
-    .text(product.product_class || '-', rightPad, ticketY + 38, { width: rightW });
+    .text(product.product_class || '-', rightPad, ticketY + 38, { width: rightW, align: 'center' });
 
   // QR code
-  const qrX = rightSectionStart + 14;
+  const qrX = rightPad + Math.max(0, (rightW - 84) / 2);
   const qrY = ticketY + 72;
   if (qrBuffer) {
     doc.image(qrBuffer, qrX, qrY, { width: 84, height: 84 });
