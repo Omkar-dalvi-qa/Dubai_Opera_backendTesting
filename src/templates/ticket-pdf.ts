@@ -10,6 +10,11 @@ type TicketProductInfo = {
   event_date: string;
   event_start_time: string;
   seats: string[];
+  gate_name: string;              
+  zone_name: string;              
+  total_price: number;           
+  event_organiser_name: string;
+  event_thumbnail_url?: string | null;
 };
 
 type TicketPdfInput = {
@@ -53,13 +58,14 @@ async function loadQrBuffer(text: string): Promise<Buffer> {
   });
 }
 
-function drawTicketBody(
-  doc: PDFKit.PDFDocument,
+async function drawTicketBody(
+  doc: any,
   product: TicketProductInfo,
   qrBuffer: Buffer,
   bookingRef: string,
   customerName: string,
-): void {
+  currencyCode: string
+): Promise<void> {
   const pageWidth = doc.page.width;
   const pageHeight = doc.page.height;
 
@@ -115,55 +121,55 @@ function drawTicketBody(
     .text(customerName || 'Customer', marginX, topSectionY);
 
   doc.font('Helvetica').fontSize(12).fillColor(dark)
-    .text('IS GOING TO', marginX, topSectionY + 22);
+    .text('IS GOING TO', marginX, topSectionY + 25);
 
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text(product.product_name || '-', marginX, topSectionY + 44);
+    .text(product.product_name || '-', marginX, topSectionY + 50);
 
   doc.font('Helvetica').fontSize(12).fillColor(dark)
-    .text('ON', marginX, topSectionY + 70);
+    .text('ON', marginX, topSectionY + 75);
 
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text(showDateTime, marginX, topSectionY + 90);
+    .text(showDateTime, marginX, topSectionY + 100);
 
   doc.font('Helvetica').fontSize(12).fillColor(dark)
-    .text('AT', marginX, topSectionY + 114);
+    .text('AT', marginX, topSectionY + 125);
 
   doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
-    .text('DUBAI OPERA AUDITORIUM', marginX, topSectionY + 134);
+    .text('DUBAI OPERA AUDITORIUM', marginX, topSectionY + 150);
 
   /* ---------- TICKET BOX (ROUNDED RESTORED) ---------- */
 
-  const r = 10;
+  const r = 15;
 
   doc.lineWidth(2).strokeColor('#2b2b2b');
 
   doc
     .moveTo(ticketX + r, ticketY)
 
-    // top
-    .lineTo(ticketX + ticketWidth - r, ticketY)
-
-    // top-right
-    .arc(ticketX + ticketWidth - r, ticketY + r, r, -Math.PI / 2, 0)
-
-    // right
-    .lineTo(ticketX + ticketWidth, ticketY + ticketHeight - r)
-
-    // bottom-right
-    .arc(ticketX + ticketWidth - r, ticketY + ticketHeight - r, r, 0, Math.PI / 2)
-
-    // bottom
-    .lineTo(ticketX + r, ticketY + ticketHeight)
-
-    // bottom-left
-    .arc(ticketX + r, ticketY + ticketHeight - r, r, Math.PI / 2, Math.PI)
+    // top-left (kept exactly as requested)
+    .arc(ticketX, ticketY, r, 0, Math.PI / 2)
 
     // left
-    .lineTo(ticketX, ticketY + r)
+    .lineTo(ticketX, ticketY + ticketHeight - r)
 
-    // top-left
-    .arc(ticketX + r, ticketY + r, r, Math.PI, (3 * Math.PI) / 2)
+    // bottom-left (same style family as top-left, rotated)
+    .arc(ticketX, ticketY + ticketHeight, r, -Math.PI / 2, 0)
+
+    // bottom
+    .lineTo(ticketX + ticketWidth - r, ticketY + ticketHeight)
+
+    // bottom-right (same style family as top-left, rotated)
+    .arc(ticketX + ticketWidth, ticketY + ticketHeight, r, Math.PI, -Math.PI / 2)
+
+    // right
+    .lineTo(ticketX + ticketWidth, ticketY + r)
+
+    // top-right (same style family as top-left, rotated)
+    .arc(ticketX + ticketWidth, ticketY, r, Math.PI / 2, Math.PI)
+
+    // close top edge back to start
+    .lineTo(ticketX + r, ticketY)
 
     .stroke();
 
@@ -203,13 +209,12 @@ function drawTicketBody(
   doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
     .text('DOOR', leftPad, ticketY + 20);
   doc.fontSize(13).fillColor(maroon)
-    .text('DOOR 5', leftPad, ticketY + 38);
+    .text(product.gate_name || '-', leftPad, ticketY + 38);
 
   doc.fontSize(11).fillColor(dark)
     .text('SECTION', leftPad, ticketY + 70);
   doc.fontSize(13).fillColor(maroon)
-    .text('ROYAL', leftPad, ticketY + 88);
-  doc.text('CIRCLE VIP', leftPad, ticketY + 104);
+    .text(product.zone_name || '-', leftPad, ticketY + 88);
 
   doc.fontSize(11).fillColor(dark)
     .text('SEAT', leftPad, ticketY + 140);
@@ -222,7 +227,7 @@ function drawTicketBody(
   const centreLeft = centerX - centreWidth / 2;
 
   doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
-    .text('Saregama FZE', centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
+    .text(product.event_organiser_name || '-', centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
 
   doc.font('Helvetica').fontSize(12).fillColor('#000')
     .text('Presents', centreLeft, ticketY + 36, { width: centreWidth, align: 'center' });
@@ -267,10 +272,10 @@ function drawTicketBody(
   doc.image(qrBuffer, qrX, ticketY + 72, { width: 84 });
 
   doc.fontSize(11).fillColor(grey)
-    .text('AED', rightPad, ticketY + 164, { width: rightWidth, align: 'center' });
+    .text(currencyCode, rightPad, ticketY + 164, { width: rightWidth, align: 'center' });
 
   doc.fontSize(13).fillColor(maroon)
-    .text('0.00', rightPad, ticketY + 182, { width: rightWidth, align: 'center' });
+    .text(product.total_price.toFixed(2), rightPad, ticketY + 182, { width: rightWidth, align: 'center' });
 
   /* ---------- FOOTER ---------- */
 
@@ -284,9 +289,44 @@ function drawTicketBody(
 
   /* ---------- POSTER ---------- */
 
-  const posterPath = assetPath('ticket-poster.png');
-  if (fs.existsSync(posterPath)) {
-    doc.image(posterPath, 20, pageHeight - 145, { width: pageWidth - 40 });
+const posterY = pageHeight - 145;
+const posterWidth = pageWidth - 80; // leave margins
+const posterX = (pageWidth - posterWidth) / 2;
+const thumbnail = product.event_thumbnail_url?.trim();
+
+// PRIORITY: event thumbnail
+if (thumbnail) {
+    try {
+      // If it's a URL (http/https)
+      if (thumbnail.startsWith('http')) {
+        const res = await fetch(thumbnail);
+        const buffer = Buffer.from(await res.arrayBuffer());
+
+        doc.image(buffer, posterX, posterY, {
+          width: posterWidth,
+          align: 'center',
+        });
+      } else {
+        // local path
+        if (fs.existsSync(thumbnail)) {
+          doc.image(thumbnail, posterX, posterY, {
+            width: posterWidth,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Thumbnail load failed, using fallback');
+    }
+  }
+
+  // FALLBACK
+  if (!thumbnail) {
+    const posterPath = assetPath('ticket-poster.png');
+    if (fs.existsSync(posterPath)) {
+      doc.image(posterPath, posterX, posterY, {
+        width: posterWidth,
+      });
+    }
   }
 
   doc.restore();
@@ -294,11 +334,10 @@ function drawTicketBody(
 
 export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promise<Buffer> {
   const products = Array.isArray(ticketData?.productInfo) ? ticketData.productInfo : [];
-  const qrText =
-    [ticketData?.bookingRef, ticketData?.customerName].filter(Boolean).join(' | ') || 'ticket';
+  const qrText = ticketData?.bookingRef || 'ticket';
   const qrBuffer = await loadQrBuffer(qrText);
 
-  return new Promise<Buffer>((resolve, reject) => {
+  return new Promise<Buffer>(async (resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 0 });
     const chunks: Buffer[] = [];
 
@@ -307,7 +346,7 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
     doc.on('error', reject);
 
     if (products.length === 0) {
-      drawTicketBody(
+      await drawTicketBody(
         doc,
         {
           product_name: ticketData?.showTitle || 'Booking Confirmed',
@@ -315,21 +354,37 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
           event_date: ticketData?.paymentDate || '-',
           event_start_time: '-',
           seats: [],
+          gate_name: '-',
+          zone_name: '-',
+          total_price: 0,
+          event_organiser_name: '-',
+          event_thumbnail_url: null,
         },
         qrBuffer,
         ticketData?.bookingRef,
         ticketData?.customerName,
+        ticketData?.currency
       );
       doc.end();
       return;
     }
 
-    products.forEach((product: TicketProductInfo, index: number) => {
+    for (let index = 0; index < products.length; index++) {
+      const product = products[index]!;
+
       if (index > 0) {
         doc.addPage({ size: 'A4', margin: 0 });
       }
-      drawTicketBody(doc, product, qrBuffer, ticketData?.bookingRef, ticketData?.customerName);
-    });
+
+      await drawTicketBody(
+        doc,
+        product,
+        qrBuffer,
+        ticketData?.bookingRef,
+        ticketData?.customerName,
+        ticketData?.currency
+      );
+    }
 
     doc.end();
   });

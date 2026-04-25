@@ -15,6 +15,9 @@ type BookingRecordEmailRow = {
 	schedule_date: Date | null;
 	schedule_start: Date | null;
 	product_name: string;
+	product_type: string | null;
+	event_organiser_name: string[];
+	event_thumbnail_url: string | null;
 	quantity: number;
 	unit_price: unknown;
 	sub_total: unknown;
@@ -23,17 +26,52 @@ type BookingRecordEmailRow = {
 	ticket_class_name: string | null;
 	seat_name: string | null;
 	seat_number: string | null;
+	zone_name: string | null;
+	gate_name: string | null;
 };
 
 type GroupedProductInfo = {
 	product_name: string;
+	product_type: string;
+	event_organiser_name: string;
+	event_thumbnail_url: string | null;
 	product_class: string;
 	event_date: string;
 	event_start_time: string;
 	seats: string[];
+	total_price: number;
+	gate_name: string;
+	zone_name: string;
 };
 
 const uploadService = new UploadService();
+const BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE: Record<string, string> = {
+	EVENT: 'booked-email.event.ejs',
+	CASH_CARD: 'booked-email.cashcard.ejs',
+};
+const PRODUCT_TYPES_WITHOUT_TICKET_PDF = new Set<string>(['CASH_CARD']);
+
+function normalizeProductType(value: string | null | undefined): string {
+	return String(value ?? '')
+		.trim()
+		.toUpperCase();
+}
+
+function resolveBookedEmailTemplateFile(productTypes: string[]): string {
+	const templateTypePreference = [
+		...productTypes.filter((type) => !PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(type)),
+		...productTypes,
+	];
+
+	for (const type of templateTypePreference) {
+		const templateFile = BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE[type];
+		if (templateFile) {
+			return templateFile;
+		}
+	}
+
+	return BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE['EVENT']!;
+}
 
 function toFileSafeProductName(name: string): string {
 	return name
@@ -45,10 +83,25 @@ function toFileSafeProductName(name: string): string {
 
 function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
 	const grouped = new Map<string, GroupedProductInfo>();
+	function formatOrganiserNames(value: string[] | string | null): string | null {
+		if (!value) return null;
+
+		const arr = Array.isArray(value) ? value.filter(Boolean) : [value];
+
+		if (arr.length === 0) return null;
+		if (arr.length === 1) return arr[0];
+		if (arr.length === 2) return `${arr[0]} and ${arr[1]}`;
+
+		const last = arr[arr.length - 1]!; // ✅ safe
+		return `${arr.slice(0, -1).join(', ')} and ${last}`;
+	}
 
 	for (const record of bookingRecords) {
 		const productName = String(record.product_name ?? '').trim() || 'Product';
 		const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+		const productType = normalizeProductType(record.product_type) || 'EVENT';
+		const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
+		const eventThumbnailUrl = String(record.event_thumbnail_url ?? '').trim() || null;
 		const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
 		const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
 		const eventDate =
@@ -59,22 +112,45 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 			eventStartValue && !Number.isNaN(eventStartValue.getTime())
 				? moment(eventStartValue).format('hh:mm A')
 				: '-';
-		const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
 
-		const groupKey = [productName, productClass, eventDate, eventStartTime].join('|');
+		const totalPrice = Number(record.total_price ?? 0);
+
+		const gateName = String(record.gate_name ?? '').trim() || '-';
+		const zoneName = String(record.zone_name ?? '').trim() || '-';
+		const seatName = String(record.seat_name ?? '').trim();
+		const seatNumber = String(record.seat_number ?? '').trim();
+		const seatLabel = seatName && seatNumber
+			? `${seatName}:${seatNumber}`
+			: (seatName || seatNumber || '-').trim();
+
+		const groupKey = [
+			productName,
+			productClass,
+			eventDate,
+			eventStartTime,
+			gateName,
+			zoneName,
+			].join('|');
 		const existing = grouped.get(groupKey);
 
 		if (existing) {
 			if (seatLabel) existing.seats.push(seatLabel);
+			existing.total_price += totalPrice;
 			continue;
 		}
 
 		grouped.set(groupKey, {
 			product_name: productName,
+			product_type: productType,
+			event_organiser_name: eventOrganiserName,
+			event_thumbnail_url: eventThumbnailUrl,
 			product_class: productClass,
 			event_date: eventDate,
 			event_start_time: eventStartTime,
 			seats: seatLabel ? [seatLabel] : [],
+			total_price: totalPrice,
+			gate_name: gateName,
+			zone_name: zoneName,
 		});
 	}
 
@@ -131,7 +207,9 @@ async function buildBookingConfirmedEmailHtml(args: {
 	paymentDate: string;
 	productInfo: GroupedProductInfo[];
 }): Promise<string> {
-	const templatePath = path.join(process.cwd(), 'src', 'templates', 'booked-email.event.ejs');
+	const productTypes = [...new Set(args.productInfo.map((p) => normalizeProductType(p.product_type)).filter(Boolean))];
+	const templateFileName = resolveBookedEmailTemplateFile(productTypes);
+	const templatePath = path.join(process.cwd(), 'src', 'templates', templateFileName);
 
 	try {
 		const template = await readFile(templatePath, 'utf8');
@@ -210,11 +288,16 @@ export async function sendBookingConfirmedEmail(
 			schedule_date: true,
 			schedule_start: true,
 			product_name: true,
+			product_type: true,
+			event_organiser_name: true,
+			zone_name: true,
+			gate_name: true,
+			event_thumbnail_url: true,
+			total_price: true,
 			quantity: true,
 			unit_price: true,
 			sub_total: true,
 			tax_amount: true,
-			total_price: true,
 			ticket_class_name: true,
 			seat_name: true,
 			seat_number: true,
@@ -250,8 +333,12 @@ export async function sendBookingConfirmedEmail(
 		productBuckets.set(product.product_name, bucket);
 	}
 
+	const ticketProductBuckets = Array.from(productBuckets.entries()).filter(([, productItems]) =>
+		productItems.some((item) => !PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(normalizeProductType(item.product_type))),
+	);
+
 	const attachments = await Promise.all(
-		Array.from(productBuckets.entries()).map(async ([productName, productItems], index) => {
+		ticketProductBuckets.map(async ([productName, productItems], index) => {
 			const ticketPdfBuffer = await generateTicketPDFOpera({
 				customerName,
 				bookingRef,

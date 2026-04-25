@@ -4012,6 +4012,7 @@ export class BookingService {
     const createdCashCards = await this.createCashCardsFromReservationItems(
       transactionResult.cashCardItems,
       transactionResult.customerData,
+      transactionResult.transaction.id,
       user,
         payload.cash_card_recharges,
     );
@@ -4209,6 +4210,7 @@ export class BookingService {
       product?: { product_type?: string } | null;
     }>,
     customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
+    transactionId: number,
     user: AuthenticatedRequest['user'],
     rechargeIntents?: Array<{
       product_id: number;
@@ -4276,6 +4278,7 @@ export class BookingService {
         holder_email: customerData?.email ?? undefined,
         holder_phone: customerData?.phone ?? undefined,
         product_ids: [Number(item.product_id)],
+        transaction_id: transactionId,
       };
 
       for (let i = 0; i < qty; i += 1) {

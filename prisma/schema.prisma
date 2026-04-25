@@ -4517,6 +4517,7 @@ model cash_card_transaction {
   id                     Int                       @id @default(autoincrement())
   cash_card_id           Int
   transaction_type       CashCardTransactionType
+  transaction_id         Int?
   status                 CashCardTransactionStatus @default(PENDING)
   amount                 Decimal                   @db.Decimal(12, 2)
   balance_before         Decimal                   @db.Decimal(12, 2)
