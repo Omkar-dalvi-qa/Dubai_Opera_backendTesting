@@ -488,12 +488,13 @@ model organization {
 }
 
 model timezone {
-  id            Int             @id @default(autoincrement())
-  name          String          @unique
-  country_id    Int?
-  country       country?        @relation(fields: [country_id], references: [id])
-  abbreviation  String
-  is_dst        Boolean
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  country_id   Int?
+  country      country? @relation(fields: [country_id], references: [id])
+  abbreviation String
+  is_dst       Boolean
+
   is_active     Boolean         @default(true)
   is_deleted    Boolean         @default(false)
   created_at    DateTime        @default(now())
@@ -3097,7 +3098,7 @@ model transaction_master {
   request  Json?
   response Json?
 
-  email_sent  Boolean  @default(false)
+  email_sent  Boolean @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
 
@@ -3120,6 +3121,8 @@ model transaction_master {
   loyaltyPointLedgers              loyalty_point_ledger[]
   courseScheduleTransactionMappers course_schedule_customer_mapper[]
   courseEnrollments                course_enrollment[]
+
+  detLogs det_logs[]
 }
 
 model transaction_payment {
@@ -4317,6 +4320,26 @@ model event_partner {
 }
 
 //DET 
+model det_logs {
+  id Int @id @default(autoincrement())
+
+  transaction_id Int?
+  transaction    transaction_master? @relation(fields: [transaction_id], references: [id])
+
+  det_performance_code String?
+  create_token         Boolean @default(false)
+  create_customer      Boolean @default(false)
+  create_cart          Boolean @default(false)
+  cart_id              String?
+  purchase_cart        Boolean @default(false)
+  order_id             String?
+
+  error_message String? @db.Text
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+}
+
 model det_venue {
   id Int @id @default(autoincrement())
 
@@ -4472,39 +4495,39 @@ enum PlaySessionStatus {
 }
 
 model cash_card {
-  id                Int      @id @default(autoincrement())
-  card_number       String   @db.VarChar(64)
-  card_type         String   @default("standard") @db.VarChar(64)
-  business_unit_id  Int?
-  location_id       Int?
-  sub_location_id   Int?
-  holder_name       String?  @db.VarChar(255)
-  holder_email      String?  @db.VarChar(255)
-  holder_phone      String?  @db.VarChar(64)
-  pin_code          String   @default("0000") @db.VarChar(4)
-  holder_age        Int?
-  balance           Decimal  @default(0) @db.Decimal(12, 2)
-  total_recharged   Decimal  @default(0) @db.Decimal(12, 2)
-  total_spent       Decimal  @default(0) @db.Decimal(12, 2)
-  status            String   @default("active") @db.VarChar(64)
-  issued_at         DateTime @default(now())
-  issued_by         Int?
-  expires_at        DateTime?
-  last_used_at      DateTime?
-  last_recharged_at DateTime?
-  card_serial       String?  @db.VarChar(128)
-  rfid_tag          String?  @db.VarChar(128)
-  barcode           String?  @db.VarChar(128)
-  auto_recharge     Boolean  @default(false)
-  auto_recharge_amount    Decimal? @db.Decimal(12, 2)
-  auto_recharge_threshold Decimal? @db.Decimal(12, 2)
-  notes             String?  @db.Text
-  is_active         Boolean  @default(true)
-  is_deleted        Boolean  @default(false)
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+  id                      Int       @id @default(autoincrement())
+  card_number             String    @db.VarChar(64)
+  card_type               String    @default("standard") @db.VarChar(64)
+  business_unit_id        Int?
+  location_id             Int?
+  sub_location_id         Int?
+  holder_name             String?   @db.VarChar(255)
+  holder_email            String?   @db.VarChar(255)
+  holder_phone            String?   @db.VarChar(64)
+  pin_code                String    @default("0000") @db.VarChar(4)
+  holder_age              Int?
+  balance                 Decimal   @default(0) @db.Decimal(12, 2)
+  total_recharged         Decimal   @default(0) @db.Decimal(12, 2)
+  total_spent             Decimal   @default(0) @db.Decimal(12, 2)
+  status                  String    @default("active") @db.VarChar(64)
+  issued_at               DateTime  @default(now())
+  issued_by               Int?
+  expires_at              DateTime?
+  last_used_at            DateTime?
+  last_recharged_at       DateTime?
+  card_serial             String?   @db.VarChar(128)
+  rfid_tag                String?   @db.VarChar(128)
+  barcode                 String?   @db.VarChar(128)
+  auto_recharge           Boolean   @default(false)
+  auto_recharge_amount    Decimal?  @db.Decimal(12, 2)
+  auto_recharge_threshold Decimal?  @db.Decimal(12, 2)
+  notes                   String?   @db.Text
+  is_active               Boolean   @default(true)
+  is_deleted              Boolean   @default(false)
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
 
-  transactions  cash_card_transaction[]
+  transactions cash_card_transaction[]
 
   @@unique([card_number])
   @@index([business_unit_id])
@@ -4515,32 +4538,33 @@ model cash_card {
 }
 
 model cash_card_transaction {
-  id                     Int                       @id @default(autoincrement())
-  cash_card_id           Int
-  transaction_type       CashCardTransactionType
-  transaction_id         Int?
-  status                 CashCardTransactionStatus @default(PENDING)
-  amount                 Decimal                   @db.Decimal(12, 2)
-  balance_before         Decimal                   @db.Decimal(12, 2)
-  balance_after          Decimal                   @db.Decimal(12, 2)
-  transaction_date       DateTime                  @default(now())
-  payment_method         String?                   @db.VarChar(128)
-  payment_reference      String?                   @db.VarChar(255)
-  payment_mode_id        Int?
-  customer_name          String?                   @db.VarChar(255)
-  customer_email         String?                   @db.VarChar(255)
-  customer_phone         String?                   @db.VarChar(64)
-  vending_machine_id     Int?
-  play_session_id        Int?
-  description            String?                   @db.Text
-  notes                  String?                   @db.Text
-  processed_by           Int?
-  is_active              Boolean                   @default(true)
-  is_deleted             Boolean                   @default(false)
-  created_at             DateTime                  @default(now())
-  updated_at             DateTime                  @updatedAt
+  id                 Int                       @id @default(autoincrement())
+  cash_card_id       Int
+  transaction_type   CashCardTransactionType
+  transaction_id     Int?
+  status             CashCardTransactionStatus @default(PENDING)
+  amount             Decimal                   @db.Decimal(12, 2)
+  balance_before     Decimal                   @db.Decimal(12, 2)
+  balance_after      Decimal                   @db.Decimal(12, 2)
+  transaction_date   DateTime                  @default(now())
+  payment_method     String?                   @db.VarChar(128)
+  payment_reference  String?                   @db.VarChar(255)
+  payment_mode_id    Int?
+  customer_name      String?                   @db.VarChar(255)
+  customer_email     String?                   @db.VarChar(255)
+  customer_phone     String?                   @db.VarChar(64)
+  vending_machine_id Int?
+  play_session_id    Int?
+  description        String?                   @db.Text
+  notes              String?                   @db.Text
+  processed_by       Int?
+  is_active          Boolean                   @default(true)
+  is_deleted         Boolean                   @default(false)
+  created_at         DateTime                  @default(now())
+  updated_at         DateTime                  @updatedAt
 
-  cash_card       cash_card               @relation(fields: [cash_card_id], references: [id])
+  cash_card cash_card @relation(fields: [cash_card_id], references: [id])
+
   @@index([cash_card_id])
   @@index([transaction_type])
   @@index([status])

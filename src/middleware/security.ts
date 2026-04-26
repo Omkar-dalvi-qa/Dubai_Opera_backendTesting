@@ -15,7 +15,7 @@ export function securityMiddleware(req: Request, _res: Response, next: NextFunct
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https:',"http://localhost:3001"],
+        imgSrc: ["'self'", 'data:', 'https:', "http://localhost:3001"],
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -24,7 +24,7 @@ export function securityMiddleware(req: Request, _res: Response, next: NextFunct
       },
     },
     crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: "cross-origin" }, 
+    crossOriginResourcePolicy: { policy: "cross-origin" },
     hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   })(req, _res, next);
 }
