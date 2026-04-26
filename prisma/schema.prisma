@@ -488,12 +488,13 @@ model organization {
 }
 
 model timezone {
-  id            Int             @id @default(autoincrement())
-  name          String          @unique
-  country_id    Int?
-  country       country?        @relation(fields: [country_id], references: [id])
-  abbreviation  String
-  is_dst        Boolean
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  country_id   Int?
+  country      country? @relation(fields: [country_id], references: [id])
+  abbreviation String
+  is_dst       Boolean
+
   is_active     Boolean         @default(true)
   is_deleted    Boolean         @default(false)
   created_at    DateTime        @default(now())
