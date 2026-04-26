@@ -36,11 +36,11 @@ export function corsMiddleware(req: Request, _res: Response, next: NextFunction)
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
-      // console.log('origin ====>', origin);
-      // console.log('config.CORS_ORIGINS ====>', config.CORS_ORIGINS);
-      // console.log('config.CORS_ORIGINS.includes(origin) ====>', config.CORS_ORIGINS.includes(origin));
+      console.log('origin ====>', origin);
+      console.log('config.CORS_ORIGINS ====>', config.CORS_ORIGINS);
+      console.log('config.CORS_ORIGINS.includes(origin) ====>', config.CORS_ORIGINS.includes(origin));
       if (config.CORS_ORIGINS.includes(origin)) return callback(null, true);
-      // console.log('callback(new Error("Not allowed by CORS"), false) ====>');
+      console.log('callback(new Error("Not allowed by CORS"), false) ====>');
       logger.warn({ origin }, 'CORS blocked request from unauthorized origin');
       return callback(new Error('Not allowed by CORS'), false);
     },
