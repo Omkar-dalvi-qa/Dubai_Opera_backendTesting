@@ -11,6 +11,7 @@ import CustomerRoute from './customer/customer.route';
 import TerminalRoute from './terminal/terminal.route';
 import PrintEngineRoute from './print-engine/print-engine.route';
 import AppRoute from './app/app.route';
+import uploadRoutes from './upload/upload.route';
 // import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const router = Router();
@@ -29,6 +30,7 @@ router.use('/booking', BookingRoute);
 router.use('/voucher-promotion', VoucherPromotionRoute);
 router.use('/customer', CustomerRoute);
 router.use('/print-engine', PrintEngineRoute);
+router.use('/upload', uploadRoutes);
 
 
 export default router;

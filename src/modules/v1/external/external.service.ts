@@ -778,6 +778,61 @@ async function externalLoadSchedulePriceByClassMap(params: {
   };
 }
 
+/**
+ * Preview seat pricing: schedule price card for natural list price; when the voucher is
+ * `is_price_card_based`, per-class unit price comes from `voucher_applicability_scope.price_card_id`
+ * (same row selection as POS `repriceReservationLines`), with `natural_unit_price` kept for UI delta.
+ */
+async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
+  voucher: any;
+  organizationId: number;
+  productId: number;
+  scheduleId: number;
+  selected_seats: unknown[];
+}): Promise<{
+  schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+  priceByClass: Map<
+    number,
+    { price: number; ticket_type_id: number | null; natural_unit_price: number }
+  >;
+}> {
+  const loaded = await externalLoadSchedulePriceByClassMap({
+    productId: params.productId,
+    scheduleId: params.scheduleId,
+    selected_seats: params.selected_seats,
+  });
+  const { schedule, priceByClass: naturalMap } = loaded;
+  const out = new Map<
+    number,
+    { price: number; ticket_type_id: number | null; natural_unit_price: number }
+  >();
+
+  if (!params.voucher?.is_price_card_based) {
+    for (const [cid, row] of naturalMap) {
+      out.set(cid, { ...row, natural_unit_price: row.price });
+    }
+    return { schedule, priceByClass: out };
+  }
+
+  for (const [cid, row] of naturalMap) {
+    const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability({
+      voucher: params.voucher,
+      organizationId: params.organizationId,
+      productId: params.productId,
+      ticketClassId: cid,
+      ticketTypeId: row.ticket_type_id,
+      scheduleSaleChannelId: schedule.sale_channel_id,
+      schedulePriceCardId: schedule.price_card_id,
+    });
+    out.set(cid, {
+      price: resolved.unit_price,
+      ticket_type_id: row.ticket_type_id,
+      natural_unit_price: row.price,
+    });
+  }
+  return { schedule, priceByClass: out };
+}
+
 /** Body overrides win; used for reservation-scoped voucher validation with hypothetical customer. */
 function externalMergeCustomerForVoucherValidate(params: {
   bodyEmail: string | null;
@@ -4915,11 +4970,25 @@ export class ExternalService {
       customerPhone: customer_phone,
     });
 
-    const { schedule, priceByClass } = await externalLoadSchedulePriceByClassMap({
-      productId: product.id,
-      scheduleId: scheduleIdParsed!,
-      selected_seats,
-    });
+    let schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+    let priceByClass: Map<
+      number,
+      { price: number; ticket_type_id: number | null; natural_unit_price: number }
+    >;
+    try {
+      const built = await externalBuildPreviewPriceByClassMapForApplyOffer({
+        voucher: voucherFull,
+        organizationId,
+        productId: product.id,
+        scheduleId: scheduleIdParsed!,
+        selected_seats,
+      });
+      schedule = built.schedule;
+      priceByClass = built.priceByClass;
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Could not resolve preview pricing';
+      throw new AppError(msg, 400);
+    }
 
     const seatLines: any[] = [];
     for (let i = 0; i < selected_seats.length; i++) {
@@ -4931,6 +5000,7 @@ export class ExternalService {
         quantity: 1,
         unit_price: base,
         total_price: base,
+        _natural_unit_price: row.natural_unit_price,
         addon_amount: 0,
         product_id: product.id,
         ticket_class_id: classId,
@@ -4964,6 +5034,10 @@ export class ExternalService {
       (s, l) => s + Number(l.total_price ?? l.unit_price ?? 0),
       0,
     );
+    const subTotalNaturalPreview = seatLines.reduce(
+      (s, l) => s + Number(l._natural_unit_price ?? l.unit_price ?? 0),
+      0,
+    );
 
     const ticketTypeIdsForValidate = [
       ...new Set(
@@ -4995,24 +5069,37 @@ export class ExternalService {
       throw new AppError(msg, 400);
     }
 
-    const discountTotal = voucherPromotionService.computeDiscountOnSyntheticLines(
-      voucherFull,
-      seatLines,
-      organizationId,
-    );
+    const isPcBased = Boolean(voucherFull.is_price_card_based);
+    const discountTotal = isPcBased
+      ? externalRoundMoneyPreview(Math.max(0, subTotalNaturalPreview - subTotalPreview))
+      : voucherPromotionService.computeDiscountOnSyntheticLines(
+          voucherFull,
+          seatLines,
+          organizationId,
+        );
 
-    const perSeatDiscount = allocateExternalPreviewDiscountToSeatIndices({
-      voucher: voucherFull,
-      seatLines,
-      organizationId,
-      discountTotal,
-    });
+    const perSeatDiscount = isPcBased
+      ? new Map<number, number>()
+      : allocateExternalPreviewDiscountToSeatIndices({
+          voucher: voucherFull,
+          seatLines,
+          organizationId,
+          discountTotal,
+        });
 
     const enrichedSeats = selected_seats.map((seat, i) => {
       const line = seatLines[i];
-      const original = Number(line?.unit_price ?? 0);
-      const disc = perSeatDiscount.get(i) ?? 0;
-      const after = externalRoundMoneyPreview(Math.max(0, original - disc));
+      const original = Number(
+        isPcBased ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
+      );
+      const disc = isPcBased
+        ? externalRoundMoneyPreview(
+            Math.max(0, original - Number(line?.unit_price ?? 0)),
+          )
+        : (perSeatDiscount.get(i) ?? 0);
+      const after = isPcBased
+        ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
+        : externalRoundMoneyPreview(Math.max(0, original - disc));
       return {
         ...(typeof seat === 'object' && seat !== null ? (seat as Record<string, unknown>) : {}),
         screen_seat_type_id:
@@ -5039,7 +5126,7 @@ export class ExternalService {
         is_price_card_based: voucherFull.is_price_card_based,
       },
       summary: {
-        sub_total: externalRoundMoneyPreview(subTotalPreview),
+        sub_total: externalRoundMoneyPreview(isPcBased ? subTotalNaturalPreview : subTotalPreview),
         discount_amount: externalRoundMoneyPreview(discountTotal),
         grand_total: grandAfter,
       },
@@ -5623,15 +5710,20 @@ export class ExternalService {
     }
 
     let schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
-    let priceByClass: Map<number, { price: number; ticket_type_id: number | null }>;
+    let priceByClass: Map<
+      number,
+      { price: number; ticket_type_id: number | null; natural_unit_price: number }
+    >;
     try {
-      const loaded = await externalLoadSchedulePriceByClassMap({
+      const built = await externalBuildPreviewPriceByClassMapForApplyOffer({
+        voucher: voucherFull,
+        organizationId,
         productId: product.id,
         scheduleId: scheduleIdParsed!,
         selected_seats,
       });
-      schedule = loaded.schedule;
-      priceByClass = loaded.priceByClass;
+      schedule = built.schedule;
+      priceByClass = built.priceByClass;
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Could not load schedule pricing';
       return {
@@ -5654,6 +5746,7 @@ export class ExternalService {
         quantity: 1,
         unit_price: base,
         total_price: base,
+        _natural_unit_price: row.natural_unit_price,
         addon_amount: 0,
         product_id: product.id,
         ticket_class_id: classId,
@@ -5692,6 +5785,10 @@ export class ExternalService {
 
     const subTotalPreview = seatLines.reduce(
       (s, l) => s + Number(l.total_price ?? l.unit_price ?? 0),
+      0,
+    );
+    const subTotalNaturalPreview = seatLines.reduce(
+      (s, l) => s + Number(l._natural_unit_price ?? l.unit_price ?? 0),
       0,
     );
 
@@ -5739,24 +5836,37 @@ export class ExternalService {
       };
     }
 
-    const discountTotal = voucherPromotionService.computeDiscountOnSyntheticLines(
-      voucherFull,
-      seatLines,
-      organizationId,
-    );
+    const isPcBasedVal = Boolean(voucherFull.is_price_card_based);
+    const discountTotal = isPcBasedVal
+      ? externalRoundMoneyPreview(Math.max(0, subTotalNaturalPreview - subTotalPreview))
+      : voucherPromotionService.computeDiscountOnSyntheticLines(
+          voucherFull,
+          seatLines,
+          organizationId,
+        );
 
-    const perSeatDiscount = allocateExternalPreviewDiscountToSeatIndices({
-      voucher: voucherFull,
-      seatLines,
-      organizationId,
-      discountTotal,
-    });
+    const perSeatDiscountVal = isPcBasedVal
+      ? new Map<number, number>()
+      : allocateExternalPreviewDiscountToSeatIndices({
+          voucher: voucherFull,
+          seatLines,
+          organizationId,
+          discountTotal,
+        });
 
     const enrichedSeats: ExternalApplyOfferPreviewSeat[] = selected_seats.map((seat, i) => {
       const line = seatLines[i];
-      const original = Number(line?.unit_price ?? 0);
-      const disc = perSeatDiscount.get(i) ?? 0;
-      const after = externalRoundMoneyPreview(Math.max(0, original - disc));
+      const original = Number(
+        isPcBasedVal ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
+      );
+      const disc = isPcBasedVal
+        ? externalRoundMoneyPreview(
+            Math.max(0, original - Number(line?.unit_price ?? 0)),
+          )
+        : (perSeatDiscountVal.get(i) ?? 0);
+      const after = isPcBasedVal
+        ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
+        : externalRoundMoneyPreview(Math.max(0, original - disc));
       return {
         ...(typeof seat === 'object' && seat !== null ? (seat as Record<string, unknown>) : {}),
         screen_seat_type_id:
@@ -5785,7 +5895,7 @@ export class ExternalService {
       },
       preview: {
         summary: {
-          sub_total: externalRoundMoneyPreview(subTotalPreview),
+          sub_total: externalRoundMoneyPreview(isPcBasedVal ? subTotalNaturalPreview : subTotalPreview),
           discount_amount: externalRoundMoneyPreview(discountTotal),
           grand_total: grandAfter,
         },

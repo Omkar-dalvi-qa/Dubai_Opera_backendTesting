@@ -488,12 +488,13 @@ model organization {
 }
 
 model timezone {
-  id            Int             @id @default(autoincrement())
-  name          String          @unique
-  country_id    Int?
-  country       country?        @relation(fields: [country_id], references: [id])
-  abbreviation  String
-  is_dst        Boolean
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  country_id   Int?
+  country      country? @relation(fields: [country_id], references: [id])
+  abbreviation String
+  is_dst       Boolean
+
   is_active     Boolean         @default(true)
   is_deleted    Boolean         @default(false)
   created_at    DateTime        @default(now())
@@ -2684,6 +2685,9 @@ model reservation_item {
   ticket_type_id Int
   ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
+  event_organiser_id   Int[]
+  event_organiser_name String[]
+
   is_tax_exclusive Boolean @default(false)
 
   quantity     Int
@@ -2865,12 +2869,17 @@ model booking_record {
   ticket_type_id    Int?
   ticket_type_name  String?
 
+  event_organiser_id   Int[]    @default([])
+  event_organiser_name String[] @default([])
+  event_thumbnail_url  String?
+
   // Seat information (arrays - if applicable)
   seat_id     Int?
   seat_name   String?
   seat_number String?
   zone_name   String?
   gate_name   String?
+  screen_name String?
 
   // Pricing information
   unit_price      Decimal @db.Decimal(10, 2)
@@ -3089,8 +3098,12 @@ model transaction_master {
   request  Json?
   response Json?
 
+  email_sent  Boolean  @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
+
+  ticket_pdf_url  String[] @default([])
+  receipt_pdf_url String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -4506,6 +4519,7 @@ model cash_card_transaction {
   id                     Int                       @id @default(autoincrement())
   cash_card_id           Int
   transaction_type       CashCardTransactionType
+  transaction_id         Int?
   status                 CashCardTransactionStatus @default(PENDING)
   amount                 Decimal                   @db.Decimal(12, 2)
   balance_before         Decimal                   @db.Decimal(12, 2)

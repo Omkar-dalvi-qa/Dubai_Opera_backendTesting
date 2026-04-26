@@ -1,0 +1,404 @@
+import fs from 'fs';
+import path from 'path';
+import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
+import moment from 'moment';
+
+type TicketProductInfo = {
+  product_name: string;
+  product_class: string;
+  event_date: string;
+  event_start_time: string;
+  seats: string[];
+  gate_name: string;              
+  zone_name: string;              
+  screen_name: string;
+  total_price: number;           
+  event_organiser_name: string;
+  ticket_count: number;
+  event_thumbnail_url?: string | null;
+};
+
+type TicketPdfInput = {
+  customerName: string;
+  bookingRef: string;
+  amount: string;
+  currency: string;
+  paymentDate: string;
+  productInfo: TicketProductInfo[];
+  showTitle?: string;
+  ticketSummary?: string;
+};
+
+function assetPath(filename: string): string {
+  return path.join(process.cwd(), 'public', 'assets', filename);
+}
+
+function formatSeats(seats: string[]): string {
+  if (!Array.isArray(seats) || seats.length === 0) return '-';
+  return seats.join(', ');
+}
+
+function formatTicketDateTime(eventDate: string, eventStartTime: string): string {
+  const combined = `${eventDate || ''} ${eventStartTime || ''}`.trim();
+  const parsed = moment(combined, ['DD/MMMM/YYYY hh:mm A', 'YYYY-MM-DD HH:mm', moment.ISO_8601], true);
+  if (parsed.isValid()) {
+    return parsed.format('ddd, DD MMM, YYYY hh:mm A');
+  }
+  return combined || '-';
+}
+
+async function loadQrBuffer(text: string): Promise<Buffer> {
+  return QRCode.toBuffer(text, {
+    type: 'png',
+    margin: 1,
+    width: 120,
+    color: {
+      dark: '#000000',
+      light: '#ffffff',
+    },
+  });
+}
+
+async function drawTicketBody(
+  doc: any,
+  product: TicketProductInfo,
+  qrBuffer: Buffer,
+  bookingRef: string,
+  customerName: string,
+  currencyCode: string
+): Promise<void> {
+  const pageWidth = doc.page.width;
+  const pageHeight = doc.page.height;
+
+  const marginX = 30;
+  const topSectionY = 120;
+
+  const ticketY = 325;
+  const ticketX = 20;
+  const ticketWidth = pageWidth - 40;
+  const ticketHeight = 230;
+
+  const maroon = '#8b2f2c';
+  const dark = '#1a1a1a';
+  const grey = '#666';
+
+  const showDateTime = formatTicketDateTime(product.event_date, product.event_start_time);
+  const organiserName = String(product.event_organiser_name ?? '').trim();
+  const hasOrganiserName = organiserName !== '' && organiserName !== '-';
+  const eventTitleY = topSectionY + 50;
+  const eventLabelY = topSectionY + 75;
+  const eventDateY = topSectionY + 100;
+  const atLabelY = topSectionY + 125;
+  const screenNameY = topSectionY + 150;
+
+  doc.save();
+
+  /* ---------- LOGOS ---------- */
+
+  const logoPath = assetPath('Dubai_Opera_Logo.png');
+  if (fs.existsSync(logoPath)) {
+    doc.image(logoPath, 20, 18, { width: 85 });
+  }
+
+  const seasonPath = assetPath('season_25-26.png');
+  if (fs.existsSync(seasonPath)) {
+    doc.image(seasonPath, pageWidth - 85, 15, { width: 60 });
+  }
+
+  /* ---------- BACKGROUNDS ---------- */
+
+  const bgPath = assetPath('ticket-bg.png');
+  if (fs.existsSync(bgPath)) {
+    doc.image(bgPath, 130, 110, { width: pageWidth - 150 });
+  }
+
+  // ✅ RESTORED ARABESQUE
+  const arabesquePath = assetPath('arabesque_faded_100.png');
+  if (fs.existsSync(arabesquePath)) {
+    doc.save();
+    doc.opacity(0.4);
+    doc.image(arabesquePath, 10, topSectionY - 10, {
+      width: pageWidth - 20,
+    });
+    doc.restore();
+  }
+
+  /* ---------- TOP TEXT ---------- */
+
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
+    .text(customerName || 'Customer', marginX, topSectionY);
+
+  doc.font('Helvetica').fontSize(12).fillColor(dark)
+    .text('IS GOING TO', marginX, topSectionY + 25);
+
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
+    .text(product.product_name || '-', marginX, eventTitleY);
+
+  doc.font('Helvetica').fontSize(12).fillColor(dark)
+    .text('ON', marginX, eventLabelY);
+
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
+    .text(showDateTime, marginX, eventDateY);
+
+  doc.font('Helvetica').fontSize(12).fillColor(dark)
+    .text('AT', marginX, atLabelY);
+
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
+    .text(product.screen_name || '-', marginX, screenNameY);
+
+  /* ---------- TICKET BOX (ROUNDED RESTORED) ---------- */
+
+  const r = 15;
+
+  doc.lineWidth(2).strokeColor('#2b2b2b');
+
+  doc
+    .moveTo(ticketX + r, ticketY)
+
+    // top-left (kept exactly as requested)
+    .arc(ticketX, ticketY, r, 0, Math.PI / 2)
+
+    // left
+    .lineTo(ticketX, ticketY + ticketHeight - r)
+
+    // bottom-left (same style family as top-left, rotated)
+    .arc(ticketX, ticketY + ticketHeight, r, -Math.PI / 2, 0)
+
+    // bottom
+    .lineTo(ticketX + ticketWidth - r, ticketY + ticketHeight)
+
+    // bottom-right (same style family as top-left, rotated)
+    .arc(ticketX + ticketWidth, ticketY + ticketHeight, r, Math.PI, -Math.PI / 2)
+
+    // right
+    .lineTo(ticketX + ticketWidth, ticketY + r)
+
+    // top-right (same style family as top-left, rotated)
+    .arc(ticketX + ticketWidth, ticketY, r, Math.PI / 2, Math.PI)
+
+    // close top edge back to start
+    .lineTo(ticketX + r, ticketY)
+
+    .stroke();
+
+  /* ---------- CURVES (GAP INCREASED) ---------- */
+
+  const centerX = ticketX + ticketWidth / 2;
+
+  const leftSectionEnd = centerX - 110;
+  const rightSectionStart = centerX + 110;
+
+  doc.moveTo(leftSectionEnd, ticketY)
+    .bezierCurveTo(
+      leftSectionEnd - 70,
+      ticketY + ticketHeight / 3,
+      leftSectionEnd - 70,
+      ticketY + (2 * ticketHeight) / 3,
+      leftSectionEnd,
+      ticketY + ticketHeight
+    )
+    .stroke();
+
+  doc.moveTo(rightSectionStart, ticketY)
+    .bezierCurveTo(
+      rightSectionStart + 70,
+      ticketY + ticketHeight / 3,
+      rightSectionStart + 70,
+      ticketY + (2 * ticketHeight) / 3,
+      rightSectionStart,
+      ticketY + ticketHeight
+    )
+    .stroke();
+
+  /* ---------- LEFT SECTION (SHIFTED) ---------- */
+
+  const leftPad = ticketX + 30;
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
+    .text('DOOR', leftPad, ticketY + 20);
+  doc.fontSize(13).fillColor(maroon)
+    .text(product.gate_name || '-', leftPad, ticketY + 38);
+
+  doc.fontSize(11).fillColor(dark)
+    .text('SECTION', leftPad, ticketY + 70);
+  doc.fontSize(13).fillColor(maroon)
+    .text(product.zone_name || '-', leftPad, ticketY + 88);
+
+  doc.fontSize(11).fillColor(dark)
+    .text('SEAT', leftPad, ticketY + 140);
+  doc.fontSize(13).fillColor(maroon)
+    .text(formatSeats(product.seats), leftPad, ticketY + 158);
+
+  /* ---------- CENTER ---------- */
+
+  const centreWidth = 240;
+  const centreLeft = centerX - centreWidth / 2;
+
+  if (hasOrganiserName) {
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+      .text(organiserName, centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
+
+    doc.font('Helvetica').fontSize(12).fillColor('#000')
+      .text('Presents', centreLeft, ticketY + 36, { width: centreWidth, align: 'center' });
+  }
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(maroon)
+    .text(product.product_name || '-', centreLeft, ticketY + 56, { width: centreWidth, align: 'center' });
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#000')
+    .text('Show Start Time', centreLeft, ticketY + 84, { width: centreWidth, align: 'center' });
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(maroon)
+    .text(showDateTime, centreLeft, ticketY + 104, { width: centreWidth, align: 'center' });
+
+  doc.font('Helvetica').fontSize(7).fillColor('#000')
+    .text('The doors will open 30 minutes prior to the show start time',
+      centreLeft - 10, ticketY + 128,
+      { width: centreWidth + 20, align: 'center' });
+
+  doc.font('Helvetica').fontSize(7).fillColor('red')
+    .text('Late comers will not be allowed in after the show has begun',
+      centreLeft - 10, ticketY + 140,
+      { width: centreWidth + 20, align: 'center' });
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#000')
+    .text('OUR DEAR GUEST', centreLeft, ticketY + 160, { width: centreWidth, align: 'center' });
+
+  doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+    .text(customerName || '-', centreLeft, ticketY + 178, { width: centreWidth, align: 'center' });
+
+  /* ---------- RIGHT SECTION (SHIFTED) ---------- */
+
+  const rightPad = rightSectionStart + 45;
+  const rightWidth = ticketX + ticketWidth - rightPad - 10;
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
+    .text('TICKET TYPE', rightPad, ticketY + 20, { width: rightWidth, align: 'center' });
+
+  doc.fontSize(13).fillColor(maroon)
+    .text(product.product_class || '-', rightPad, ticketY + 38, { width: rightWidth, align: 'center' });
+
+  const qrX = rightPad + (rightWidth - 84) / 2;
+  doc.image(qrBuffer, qrX, ticketY + 72, { width: 84 });
+
+  doc.fontSize(11).fillColor(grey)
+    .text(currencyCode, rightPad, ticketY + 164, { width: rightWidth, align: 'center' });
+
+  doc.fontSize(13).fillColor(maroon)
+    .text(product.total_price.toFixed(2), rightPad, ticketY + 182, { width: rightWidth, align: 'center' });
+
+  /* ---------- FOOTER ---------- */
+
+  const metaY = ticketY + ticketHeight + 8;
+
+  doc.font('Helvetica').fontSize(7).fillColor('#000')
+    .text(`Booking No: ${bookingRef || '-'}`, 26, metaY);
+
+  doc.text(`Purchased: ${product.event_date || '-'}`, 26, metaY + 10);
+  doc.text(`PAX: ${Math.max(1, Number(product.ticket_count) || 1)}`, 26, metaY + 20);
+
+  /* ---------- POSTER ---------- */
+
+const posterY = pageHeight - 145;
+const posterWidth = pageWidth - 80; // leave margins
+const posterX = (pageWidth - posterWidth) / 2;
+const thumbnail = product.event_thumbnail_url?.trim();
+
+// PRIORITY: event thumbnail
+if (thumbnail) {
+    try {
+      // If it's a URL (http/https)
+      if (thumbnail.startsWith('http')) {
+        const res = await fetch(thumbnail);
+        const buffer = Buffer.from(await res.arrayBuffer());
+
+        doc.image(buffer, posterX, posterY, {
+          width: posterWidth,
+          align: 'center',
+        });
+      } else {
+        // local path
+        if (fs.existsSync(thumbnail)) {
+          doc.image(thumbnail, posterX, posterY, {
+            width: posterWidth,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Thumbnail load failed, using fallback');
+    }
+  }
+
+  // FALLBACK
+  if (!thumbnail) {
+    const posterPath = assetPath('ticket-poster.png');
+    if (fs.existsSync(posterPath)) {
+      doc.image(posterPath, posterX, posterY, {
+        width: posterWidth,
+      });
+    }
+  }
+
+  doc.restore();
+}
+
+export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promise<Buffer> {
+  const products = Array.isArray(ticketData?.productInfo) ? ticketData.productInfo : [];
+  const qrText = ticketData?.bookingRef || 'ticket';
+  const qrBuffer = await loadQrBuffer(qrText);
+
+  return new Promise<Buffer>(async (resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 0 });
+    const chunks: Buffer[] = [];
+
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    if (products.length === 0) {
+      await drawTicketBody(
+        doc,
+        {
+          product_name: ticketData?.showTitle || 'Booking Confirmed',
+          product_class: ticketData?.ticketSummary || '-',
+          event_date: ticketData?.paymentDate || '-',
+          event_start_time: '-',
+          seats: [],
+          gate_name: '-',
+          zone_name: '-',
+          screen_name: '-',
+          total_price: 0,
+          event_organiser_name: '-',
+          ticket_count: 1,
+          event_thumbnail_url: null,
+        },
+        qrBuffer,
+        ticketData?.bookingRef,
+        ticketData?.customerName,
+        ticketData?.currency
+      );
+      doc.end();
+      return;
+    }
+
+    for (let index = 0; index < products.length; index++) {
+      const product = products[index]!;
+
+      if (index > 0) {
+        doc.addPage({ size: 'A4', margin: 0 });
+      }
+
+      await drawTicketBody(
+        doc,
+        product,
+        qrBuffer,
+        ticketData?.bookingRef,
+        ticketData?.customerName,
+        ticketData?.currency
+      );
+    }
+
+    doc.end();
+  });
+}

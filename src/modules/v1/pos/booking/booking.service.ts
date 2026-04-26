@@ -32,9 +32,49 @@ import moment from 'moment';
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
-  const raw = seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
+  const raw =
+    seat?.seat_class_id ??
+    seat?.ticket_class_id ??
+    seat?.screen_seat_type_id ??
+    seat?.pos_hold_ticket_class_id ??
+    seat?.category;
   if (raw == null || raw === '') return false;
   return Number(raw) === Number(ticketClassId);
+}
+
+function toPositiveNumberOrNull(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function eventSeatMatchesReservationItem(
+  seat: any,
+  item: { schedule_id?: number | null; product_id?: number | null; ticket_class?: { id?: number | null } },
+): boolean {
+  const ticketClassId = toPositiveNumberOrNull(item?.ticket_class?.id);
+  if (!ticketClassId || !eventSeatMatchesTicketClass(seat, ticketClassId)) {
+    return false;
+  }
+
+  const itemScheduleId = toPositiveNumberOrNull(item?.schedule_id);
+  const seatScheduleId = toPositiveNumberOrNull(
+    seat?.schedule_id ?? seat?.scheduleId ?? seat?.pos_hold_schedule_id,
+  );
+  // Strict: if reservation item has schedule, seat must carry and match it.
+  if (itemScheduleId && seatScheduleId !== itemScheduleId) {
+    return false;
+  }
+
+  const itemProductId = toPositiveNumberOrNull(item?.product_id);
+  const seatProductId = toPositiveNumberOrNull(
+    seat?.product_id ?? seat?.productId ?? seat?.event_product_id ?? seat?.pos_hold_product_id,
+  );
+  // Strict: if reservation item has product, seat must carry and match it.
+  if (itemProductId && seatProductId !== itemProductId) {
+    return false;
+  }
+
+  return true;
 }
 
 function ticketClassIdFromSwapSeat(seat: any): number {
@@ -978,6 +1018,41 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
 };
 
 export class BookingService {
+  private async getEventOrganiserArrays(
+    tx: Prisma.TransactionClient,
+    productId: number,
+  ): Promise<{ eventOrganiserIds: number[]; eventOrganiserNames: string[] }> {
+    const organisers = await tx.event_organiser.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      orderBy: { id: 'asc' },
+      include: {
+        organiser: {
+          select: {
+            first_name: true,
+            last_name: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const organiserIds = organisers.map(organiser => organiser.organiser_id);
+    const organiserNames = organisers
+      .map(organiser => {
+        const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+        return fullName || organiser.organiser?.username || null;
+      })
+      .filter((name): name is string => Boolean(name));
+
+    return {
+      eventOrganiserIds: organiserIds,
+      eventOrganiserNames: organiserNames,
+    };
+  }
+
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
@@ -1003,7 +1078,8 @@ export class BookingService {
 
       /* ------------------------------------------------------------------ */
       /* RESERVATION CREATE / FETCH                                          */
-      /* ------------------------------------------------------------------ */
+      /* ----------------
+      -------------------------------------------------- */
 
       if (data.reservation_id) {
         const existingReservation = await tx.reservation.findFirst({
@@ -1492,6 +1568,8 @@ export class BookingService {
       },
     });
 
+    const eventOrganiserArrays = await this.getEventOrganiserArrays(tx, item.product_id);
+
     const leafVenue = getLeafVenue(
       product?.business_unit_id ?? null,
       product?.location_id ?? null,
@@ -1545,7 +1623,7 @@ export class BookingService {
     let effectiveScheduleId = item.schedule_id ?? 0;
     const matchingEventSeats =
       effectiveScheduleId > 0
-        ? selectedSeatsGlobal.filter(s => eventSeatMatchesTicketClass(s, item.ticket_class.id))
+        ? selectedSeatsGlobal.filter(s => eventSeatMatchesReservationItem(s, item))
         : [];
 
     let effectiveMatchingEventSeats: any[] = matchingEventSeats;
@@ -1796,6 +1874,10 @@ export class BookingService {
           total_price: totalPrice,
           tax_amount: totalTaxAmount,
           addon_amount: lineAddon,
+          ...( {
+            event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+            event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+          } as any),
           date: scheduleDate,
           start_time: scheduleStartTime,
           end_time: scheduleEndTime,
@@ -1835,6 +1917,10 @@ export class BookingService {
             total_price: totalPrice,
             tax_amount: totalTaxAmount,
             addon_amount: lineAddon,
+            ...( {
+              event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+              event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+            } as any),
             date: scheduleDate,
             start_time: scheduleStartTime,
             end_time: scheduleEndTime,
@@ -3979,6 +4065,7 @@ export class BookingService {
     const createdCashCards = await this.createCashCardsFromReservationItems(
       transactionResult.cashCardItems,
       transactionResult.customerData,
+      transactionResult.transaction.id,
       user,
         payload.cash_card_recharges,
     );
@@ -4575,6 +4662,7 @@ export class BookingService {
       product?: { product_type?: string } | null;
     }>,
     customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
+    transactionId: number,
     user: AuthenticatedRequest['user'],
     rechargeIntents?: Array<{
       product_id: number;
@@ -4642,6 +4730,7 @@ export class BookingService {
         holder_email: customerData?.email ?? undefined,
         holder_phone: customerData?.phone ?? undefined,
         product_ids: [Number(item.product_id)],
+        transaction_id: transactionId,
       };
 
       for (let i = 0; i < qty; i += 1) {
@@ -6321,7 +6410,8 @@ export class BookingService {
    * to avoid joins when generating reports
    */
 
-  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<void> {
+  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<any[]> {
+    let bookingRecords: any[] = [];
     try {
       const transaction = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false },
@@ -6340,6 +6430,19 @@ export class BookingService {
                       location: true,
                       sub_location: true,
                       base_price_card: true,
+                      eventOrganisers: {
+                        where: { is_deleted: false },
+                        orderBy: { id: 'asc' },
+                        include: {
+                          organiser: {
+                            select: {
+                              first_name: true,
+                              last_name: true,
+                              username: true,
+                            },
+                          },
+                        },
+                      },
                       // det_performance_code: true,
                     },
                   },
@@ -6384,7 +6487,7 @@ export class BookingService {
         },
       });
 
-      if (!transaction || !transaction.reservation) return;
+      if (!transaction || !transaction.reservation) return [];
 
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
@@ -6460,8 +6563,41 @@ export class BookingService {
           paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
         }
 
+        const fallbackOrganiserIds: number[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => organiser.organiser_id)
+          .filter((id: any) => typeof id === 'number' && Number.isFinite(id));
+
+        const fallbackOrganiserNames: string[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => {
+            const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+            return fullName || organiser.organiser?.username || null;
+          })
+          .filter((name: any) => typeof name === 'string' && name.trim().length > 0);
+
+        const eventOrganiserId = Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
+          ? item.event_organiser_id
+          : fallbackOrganiserIds;
+        const eventOrganiserName = Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
+          ? item.event_organiser_name
+          : fallbackOrganiserNames;
+        const eventConfig = item.schedule?.id
+          ? await tx.event_config.findFirst({
+              where: {
+                schedule_id: item.schedule.id,
+                is_deleted: false,
+              },
+              select: {
+                screen: {
+                  select: {
+                    name: true,
+                  },
+                },
+              },
+            })
+          : null;
+
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
-        await tx.booking_record.create({
+        const record = await tx.booking_record.create({
           data: {
             det_status: item.product?.det_performance_code !== null ? '1' : null,
             reservation_id: reservationId,
@@ -6508,6 +6644,7 @@ export class BookingService {
             product_sub_location_name: item.product?.sub_location?.name ?? null,
             price_card_id: item.product?.base_price_card_id ?? null,
             price_card_name: item.product?.base_price_card?.name ?? null,
+            event_thumbnail_url: item.product?.event_thumbnail_url ?? null,
 
             /* SCHEDULE */
             schedule_id: item.schedule?.id ?? null,
@@ -6525,6 +6662,9 @@ export class BookingService {
             ticket_class_name: item.ticket_class?.name ?? null,
             ticket_type_id: item.ticket_type?.id ?? null,
             ticket_type_name: item.ticket_type?.name ?? null,
+            event_organiser_id: eventOrganiserId,
+            event_organiser_name: eventOrganiserName,
+            screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
             seat_name: item.seat_row_name || null,
@@ -6611,9 +6751,12 @@ export class BookingService {
             meta: transaction.meta as any,
           },
         });
+        bookingRecords.push(record);
       }
+      return bookingRecords;
     } catch (error) {
       console.error('Error creating per-product booking records:', error);
+      return [];
     }
   }
 

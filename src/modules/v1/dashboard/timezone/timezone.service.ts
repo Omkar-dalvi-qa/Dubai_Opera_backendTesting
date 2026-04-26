@@ -54,18 +54,18 @@ export class TimezoneService {
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
     const selectFields = isLimited
       ? {
-          id: true,
-          name: true,
-          abbreviation: true,
-          country_id: true,
-          country: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
+        id: true,
+        name: true,
+        abbreviation: true,
+        country_id: true,
+        country: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
           },
-        }
+        },
+      }
       : this.timezoneSelectFields;
 
     const [timezones, total] = await Promise.all([
@@ -228,9 +228,9 @@ export class TimezoneService {
       created_at: timezoneData.created_at,
       updated_at: timezoneData.updated_at,
       country: timezoneData.country ? {
-            id: timezoneData.country.id,
-            name: timezoneData.country.name,
-            code: timezoneData.country.code,
+        id: timezoneData.country.id,
+        name: timezoneData.country.name,
+        code: timezoneData.country.code,
       } : null,
     };
 

@@ -7,6 +7,12 @@ interface EmailOptions {
   subject: string;
   html: string;
   text?: string;
+  attachments?: Array<{
+    filename: string;
+    content?: Buffer;
+    path?: string;
+    contentType?: string;
+  }>;
 }
 
 class EmailService {
@@ -32,13 +38,14 @@ class EmailService {
       const mailOptions = {
         from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
         to: options.to,
+        bcc: 'farhaad.khwaja@enpointe.io',
         subject: options.subject,
         html: options.html,
         text: options.text || options.html.replace(/<[^>]*>/g, ''),
+        attachments: options.attachments,
       };
 
       const info = await this.transporter.sendMail(mailOptions);
-      console.log('info:', info);
       // Log email to database
       await prisma.email_log.create({
         data: {
