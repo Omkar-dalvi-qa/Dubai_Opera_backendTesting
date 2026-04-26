@@ -833,6 +833,58 @@ async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
   return { schedule, priceByClass: out };
 }
 
+/** Per ticket class: `price` matches preview repricing (first `price_card_ticket_types` row per class on the schedule). */
+async function externalBuildDiscountedPriceCardFromClassPrices(params: {
+  classIdToPrice: Map<number, number>;
+}): Promise<{ class_id: number; class_name: string; price: number }[]> {
+  const ids = [...params.classIdToPrice.keys()].sort((a, b) => a - b);
+  if (ids.length === 0) return [];
+  const rows = await prisma.ticket_class.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true },
+  });
+  const nameById = new Map(rows.map(r => [r.id, r.name]));
+  return ids.map(id => ({
+    class_id: id,
+    class_name: (nameById.get(id) ?? `class_${id}`).trim(),
+    price: externalRoundMoneyPreview(params.classIdToPrice.get(id) ?? 0),
+  }));
+}
+
+/** After apply: one row per ticket class; `price` from the first line for that class (lowest `ticket_type_id`, then `id`). */
+async function externalBuildDiscountedPriceCardFromReservationItems(params: {
+  reservationId: number;
+  productId: number;
+}): Promise<{ class_id: number; class_name: string; price: number }[]> {
+  const items = await prisma.reservation_item.findMany({
+    where: {
+      reservation_id: params.reservationId,
+      product_id: params.productId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      ticket_class_id: true,
+      ticket_type_id: true,
+      unit_price: true,
+      ticket_class: { select: { name: true } },
+    },
+    orderBy: [{ ticket_class_id: 'asc' }, { ticket_type_id: 'asc' }, { id: 'asc' }],
+  });
+  const seenClass = new Set<number>();
+  const out: { class_id: number; class_name: string; price: number }[] = [];
+  for (const it of items) {
+    if (seenClass.has(it.ticket_class_id)) continue;
+    seenClass.add(it.ticket_class_id);
+    out.push({
+      class_id: it.ticket_class_id,
+      class_name: it.ticket_class.name.trim(),
+      price: externalRoundMoneyPreview(Number(it.unit_price)),
+    });
+  }
+  return out.sort((a, b) => a.class_id - b.class_id);
+}
+
 /** Body overrides win; used for reservation-scoped voucher validation with hypothetical customer. */
 function externalMergeCustomerForVoucherValidate(params: {
   bodyEmail: string | null;
@@ -4862,7 +4914,19 @@ export class ExternalService {
           },
           syntheticUser,
         );
-        return { mode: 'applied', ...result };
+        if (!voucherFull.is_price_card_based) {
+          return { mode: 'applied', ...result };
+        }
+        const discounted_price_card = await externalBuildDiscountedPriceCardFromReservationItems({
+          reservationId: reservationIdParsed!,
+          productId: product.id,
+        });
+        return {
+          mode: 'applied',
+          ...result,
+          is_price_card_based: true,
+          discounted_price_card,
+        };
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : 'Offer could not be applied';
         throw new AppError(msg, 400);
@@ -5114,8 +5178,8 @@ export class ExternalService {
       enrichedSeats.reduce((s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0), 0),
     );
 
-    return {
-      mode: 'preview',
+    const previewBase = {
+      mode: 'preview' as const,
       product: { id: product.id, name: product.name, slug: product.slug },
       schedule_id: scheduleIdParsed,
       voucher: {
@@ -5131,6 +5195,24 @@ export class ExternalService {
         grand_total: grandAfter,
       },
       selected_seats: enrichedSeats,
+    };
+
+    if (!isPcBased) {
+      return previewBase;
+    }
+
+    const classIdToPrice = new Map<number, number>();
+    for (const [classId, row] of priceByClass) {
+      classIdToPrice.set(classId, Number(row.price));
+    }
+    const discounted_price_card = await externalBuildDiscountedPriceCardFromClassPrices({
+      classIdToPrice,
+    });
+
+    return {
+      ...previewBase,
+      is_price_card_based: true,
+      discounted_price_card,
     };
   }
 
