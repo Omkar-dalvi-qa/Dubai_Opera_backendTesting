@@ -13,141 +13,146 @@ export async function syncDetPerformanceData(): Promise<void> {
   logger.info('Syncing DET performance data');
 
   const allDETSyncBookingRecords = await prisma.booking_record.findMany({
-    where: { det_status: '1' },
+    where: { det_status: '2' },
   });
 
   for (const bookingRecord of allDETSyncBookingRecords) {
-    const product_id = bookingRecord.product_id;
+    try {
+      const product_id = bookingRecord.product_id;
 
-    const productDetail = await prisma.product.findUnique({ where: { id: product_id } });
+      const productDetail = await prisma.product.findUnique({ where: { id: product_id } });
 
-    if (productDetail && productDetail?.det_performance_code) {
-      // console.log("product_id",product_id);
-      const eventDetails = await prisma.det_event.findFirst({
-        where: { performance_code: productDetail?.det_performance_code },
-      });
-
-      const event_id = eventDetails?.id;
-      // console.log('event_id', event_id, bookingRecord.unit_price);
-
-      let unit_price = Number(bookingRecord.unit_price) * 100;
-
-      const detTicketTypeData = await prisma.det_event_ticket_price.findMany({
-        where: { event_id: event_id, price: unit_price },
-      });
-
-      // console.log(detTicketTypeData,detTicketTypeData);
-
-      if (detTicketTypeData && detTicketTypeData.length > 0) {
-        const ticketTypeData = detTicketTypeData[0];
-
-        // console.log('ticketTypeData', ticketTypeData);
-
-        await detService.createToken();
-
-        //check if det customer id exist
-        const customerDetails = await prisma.customer.findFirst({
-          where: { id: Number(bookingRecord.customer_id) },
-        });
-        let det_customer_id = 0;
-        if (customerDetails && customerDetails?.det_customer_id) {
-          det_customer_id = Number(customerDetails?.det_customer_id);
-        } else {
-          const name = bookingRecord.customer_name?.split(' ') ?? [];
-
-          const custPayload = {
-            firstName: name[0],
-            lastName: name.length > 1 ? name[1] : name[0],
-            email: bookingRecord.customer_email,
-            dateOfBirth: customerDetails?.dateOfBirth || '',
-            nationality: customerDetails?.nationality || '',
-            phoneNumber: bookingRecord.customer_phone || '',
-            areaCode: customerDetails?.areaCode || '',
-            city: customerDetails?.city || '',
-            state: customerDetails?.state || '',
-            countryCode: customerDetails?.countryCode || '',
-          };
-          console.log("customer payload", custPayload);
-          const responseData = await detService.createCustomer(custPayload);
-          console.log("customer responseData", responseData);
-
-          if (responseData && responseData['id']) {
-            await prisma.customer.update({
-              where: { id: Number(bookingRecord.customer_id) },
-              data: {
-                det_customer_id: responseData['id'],
-              },
-            });
-            det_customer_id = Number(responseData['id']);
-          }
-        }
-
-        let categoryData = await prisma.det_event_category.findFirst({
-          where: { code: ticketTypeData?.category_code?.toString(), event_id: event_id },
+      if (productDetail && productDetail?.det_performance_code) {
+        // console.log("product_id",product_id);
+        const eventDetails = await prisma.det_event.findFirst({
+          where: { performance_code: productDetail?.det_performance_code },
         });
 
-        // console.log(getCategoryData,"getCategoryData")
+        const event_id = eventDetails?.id;
+        // console.log('event_id', event_id, bookingRecord.unit_price);
 
-        const sectionData = await prisma.det_event_section.findFirst({
-          where: { event_id: event_id, det_price_category_id: categoryData?.det_category_id },
+        let unit_price = Number(bookingRecord.unit_price) * 100;
+
+        const detTicketTypeData = await prisma.det_event_ticket_price.findMany({
+          where: { event_id: event_id, price: unit_price },
         });
 
-        // console.log(sectionData, 'sectionData', categoryData?.det_category_id);
+        // console.log(detTicketTypeData,detTicketTypeData);
 
-        if (sectionData) {
-          const createCart = {
-            Channel: '5',
-            Seller: 'AOPRA1',
-            Performancecode: productDetail?.det_performance_code,
-            Area: sectionData?.code,
-            autoReduce: false,
-            holdcode: '',
-            Demand: [
-              {
-                PriceTypeCode: ticketTypeData?.type_code ?? '',
-                Quantity: 1,
-                Admits: 1,
-                offerCode: '',
-                qualifierCode: '',
-                entitlement: '',
-                Customer: {},
-              },
-            ],
-          };
-          console.log('createCart', createCart);
+        if (detTicketTypeData && detTicketTypeData.length > 0) {
+          const ticketTypeData = detTicketTypeData[0];
 
-          const createCartResponse = await detService.createBasket(createCart);
-          // console.log('createCartResponse', createCartResponse);
-          const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
-          if (!basketId) {
-            continue;
-          }
+          // console.log('ticketTypeData', ticketTypeData);
 
-          const purchaseCart = {
-            Seller: 'AOPRA1',
-            customer: {
-              ID: det_customer_id,
-              Account: 0,
-              AFile: 'tel',
-            },
-            Payments: [
-              {
-                Amount: unit_price,
-                MeansOfPayment: 'EXTERNAL',
-              },
-            ],
-          };
-          // console.log(purchaseCart, 'purchaseCart');
-          const responseData = await detService.purchaseBasket(basketId, purchaseCart);
+          await detService.createToken();
 
-          console.log('orderId', responseData);
-
-          await prisma.booking_record.update({
-            where: { id: bookingRecord.id },
-            data: { det_status: responseData['orderId'] as string },
+          //check if det customer id exist
+          const customerDetails = await prisma.customer.findFirst({
+            where: { id: Number(bookingRecord.customer_id) },
           });
+          let det_customer_id = 0;
+          if (customerDetails && customerDetails?.det_customer_id) {
+            det_customer_id = Number(customerDetails?.det_customer_id);
+          } else {
+            const name = bookingRecord.customer_name?.split(' ') ?? [];
+
+            const custPayload = {
+              firstName: name[0],
+              lastName: name.length > 1 ? name[1] : name[0],
+              email: bookingRecord.customer_email,
+              dateOfBirth: customerDetails?.dateOfBirth || '',
+              nationality: customerDetails?.nationality || '',
+              phoneNumber: bookingRecord.customer_phone || '',
+              areaCode: customerDetails?.areaCode || '',
+              city: customerDetails?.city || '',
+              state: customerDetails?.state || '',
+              countryCode: customerDetails?.countryCode || '',
+            };
+            console.log("customer payload", custPayload);
+            const responseData = await detService.createCustomer(custPayload);
+            console.log("customer responseData", responseData);
+
+            if (responseData && responseData['id']) {
+              await prisma.customer.update({
+                where: { id: Number(bookingRecord.customer_id) },
+                data: {
+                  det_customer_id: responseData['id'],
+                },
+              });
+              det_customer_id = Number(responseData['id']);
+            }
+          }
+
+          let categoryData = await prisma.det_event_category.findFirst({
+            where: { code: ticketTypeData?.category_code?.toString(), event_id: event_id },
+          });
+
+          // console.log(getCategoryData,"getCategoryData")
+
+          const sectionData = await prisma.det_event_section.findFirst({
+            where: { event_id: event_id, det_price_category_id: categoryData?.det_category_id },
+          });
+
+          // console.log(sectionData, 'sectionData', categoryData?.det_category_id);
+
+          if (sectionData) {
+            const createCart = {
+              Channel: '5',
+              Seller: 'AOPRA1',
+              Performancecode: productDetail?.det_performance_code,
+              Area: sectionData?.code,
+              autoReduce: false,
+              holdcode: '',
+              Demand: [
+                {
+                  PriceTypeCode: ticketTypeData?.type_code ?? '',
+                  Quantity: 1,
+                  Admits: 1,
+                  offerCode: '',
+                  qualifierCode: '',
+                  entitlement: '',
+                  Customer: {},
+                },
+              ],
+            };
+            console.log('createCart', createCart);
+
+            const createCartResponse = await detService.createBasket(createCart);
+            // console.log('createCartResponse', createCartResponse);
+            const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
+            if (!basketId) {
+              continue;
+            }
+
+            const purchaseCart = {
+              Seller: 'AOPRA1',
+              customer: {
+                ID: det_customer_id,
+                Account: 0,
+                AFile: 'tel',
+              },
+              Payments: [
+                {
+                  Amount: unit_price,
+                  MeansOfPayment: 'EXTERNAL',
+                },
+              ],
+            };
+            // console.log(purchaseCart, 'purchaseCart');
+            const responseData = await detService.purchaseBasket(basketId, purchaseCart);
+
+            console.log('orderId', responseData);
+
+            await prisma.booking_record.update({
+              where: { id: bookingRecord.id },
+              data: { det_status: responseData['orderId'] as string },
+            });
+          }
         }
       }
+    }
+    catch (error) {
+      logger.error('Error syncing DET performance data:', error);
     }
   }
 }
