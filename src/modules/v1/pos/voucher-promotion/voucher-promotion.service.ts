@@ -399,6 +399,7 @@ export class VoucherPromotionService {
       const userMatch: any[] = [];
       if (reservation.email) userMatch.push({ email: reservation.email });
       if (reservation.phone) userMatch.push({ phone: reservation.phone });
+      console.log('userMatch', userMatch);
       if (userMatch.length > 0) {
         const activeUserLock = await tx.offers_log.findFirst({
           where: {
@@ -408,6 +409,8 @@ export class VoucherPromotionService {
             OR: userMatch,
           },
         });
+
+        console.log('activeUserLock', activeUserLock);
         if (activeUserLock) throw new Error('This voucher is already being used by you');
       }
 
