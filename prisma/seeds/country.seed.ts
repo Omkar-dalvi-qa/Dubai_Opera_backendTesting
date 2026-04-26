@@ -861,7 +861,7 @@ export const seedCountries = async () => {
 
     const existingCountry = await prisma.country.findFirst({
       where: {
-        code: c.code,
+        name: c.name,
         is_deleted: false,
         is_active: true,
       },
@@ -872,6 +872,7 @@ export const seedCountries = async () => {
         where: { id: existingCountry.id },
         data: {
           name: c.name,
+          code: c.iso_code,
           iso_code: c.iso_code,
           is_active: true,
           is_deleted: false,
@@ -883,7 +884,7 @@ export const seedCountries = async () => {
       await prisma.country.create({
         data: {
           name: c.name,
-          code: c.code,
+          code: c.iso_code,
           iso_code: c.iso_code,
           currency_id: currencyId,
         },

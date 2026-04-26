@@ -67,7 +67,7 @@ async function runAllSeeds() {
     }
 
     const areCountry = await prisma.country.findFirst({
-      where: { code: 'ARE', is_deleted: false },
+      where: { code: 'AE', is_deleted: false },
     });
 
     const dubaiCity = await prisma.city.findFirst({

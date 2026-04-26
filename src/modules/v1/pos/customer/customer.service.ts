@@ -66,7 +66,7 @@ export class CustomerService {
       phone: payload.phone || null,
       country: payload.country?.trim() ? payload.country.trim() : null,
       countryCode: payload.countryCode?.trim() ? payload.countryCode.trim() : null,
-      nationality: payload.country?.trim() ? payload.country.trim() : null,
+      nationality: payload.countryCode?.trim() ? payload.countryCode.trim() : null,
       dateOfBirth: payload.dateOfBirth?.trim() ? payload.dateOfBirth.trim() : null,
     };
 
