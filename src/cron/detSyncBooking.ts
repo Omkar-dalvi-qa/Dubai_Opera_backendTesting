@@ -67,7 +67,9 @@ export async function syncDetPerformanceData(): Promise<void> {
             state: customerDetails?.state || '',
             countryCode: customerDetails?.countryCode || '',
           };
+          console.log("customer payload", custPayload);
           const responseData = await detService.createCustomer(custPayload);
+          console.log("customer responseData", responseData);
 
           if (responseData && responseData['id']) {
             await prisma.customer.update({
