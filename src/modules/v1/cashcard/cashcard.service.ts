@@ -310,6 +310,7 @@ export class CashCardService {
           customer_phone: resolvedCustomerPhone,
           description: 'Initial balance on card issue',
           processed_by: user?.id, // Set the user who processed this transaction
+          transaction_id: payload.transaction_id,
         },
       });
     }

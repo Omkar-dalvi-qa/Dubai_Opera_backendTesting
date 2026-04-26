@@ -59,7 +59,9 @@ async function fetchJsonWithTimeout(
 
 /** Reservation id is always `DO` + digits at the start (e.g. `DO123`, `DO123Xabc` for split legs). */
 function parseReservationIdFromUpgOrderId(orderId: string): number {
-  const m = String(orderId).trim().match(/^DO(\d+)/i);
+  const m = String(orderId)
+    .trim()
+    .match(/^DO-?(\d+)/i);
   const digits = m?.[1];
   return digits ? parseInt(digits, 10) : Number.NaN;
 }
@@ -98,6 +100,11 @@ function isPosSplitPaymentMetaPay(meta: unknown): boolean {
 
 export class PaymentService {
   private readonly bookingService = new BookingService();
+
+  private createOrderId(reservationId: number): string {
+    const environment = String(process.env['ENVIRONMENT'] ?? 'dev').trim();
+    return `DO-${reservationId}-${environment}`;
+  }
 
   private getPayLaterFrontendUrl(
     reservationId: number,
@@ -427,14 +434,9 @@ export class PaymentService {
       }
     }
 
-    const order_id =
-      splitLeg != null
-        ? `DO${reservationId}X${Date.now().toString(36)}${randomBytes(4).toString('hex')}`
-        : `DO${reservationId}`;
+    const order_id = this.createOrderId(reservationId);
     const total_amount =
-      splitLeg != null
-        ? splitLeg.toFixed(2)
-        : Number(reservation.grand_total ?? 0).toFixed(2);
+      splitLeg != null ? splitLeg.toFixed(2) : Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
     const dbPhone = String((reservation as any)?.phone ?? '').trim();
     const dbName = String((reservation as any)?.customer_name ?? '').trim();
@@ -494,7 +496,8 @@ export class PaymentService {
       }
       const posBase = posUrl.replace(/\/+$/, '');
       if (splitLeg != null) {
-        payload['SuccessURL'] = `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${reservationId}`;
+        payload['SuccessURL'] =
+          `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${reservationId}`;
         payload['FailureURL'] = `${posBase}/pos/fail`;
       } else {
         payload['SuccessURL'] = `${posBase}/pos/success`;
@@ -632,7 +635,7 @@ export class PaymentService {
     const expiryHours = businessUnit.paymentlink_expire_in_hours ?? 24;
     const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
 
-    const order_id = `DO${reservationId}`;
+    const order_id = this.createOrderId(reservationId);
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
 
     const dbEmail = String((reservation as any)?.email ?? '').trim();
@@ -921,7 +924,9 @@ export class PaymentService {
         : '';
       if (paymentStatus === 'SUCCESS' || paymentStatus === 'success') {
         if (splitPending) {
-          const prevNotes = String((transaction as { payment_notes?: string | null }).payment_notes ?? '').trim();
+          const prevNotes = String(
+            (transaction as { payment_notes?: string | null }).payment_notes ?? '',
+          ).trim();
           await prisma.transaction_master.update({
             where: { id: transaction.id, is_deleted: false, is_active: true },
             data: {

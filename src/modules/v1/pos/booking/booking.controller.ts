@@ -1,6 +1,7 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
+import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 import { NextFunction, Response } from 'express';
 
 const bookingService = new BookingService();
@@ -64,6 +65,13 @@ export class BookingController {
         Number(reservation_id),
         payload,
       );
+
+      try {
+        await sendBookingConfirmedEmail(Number(transaction.id));
+      } catch (emailError) {
+        console.warn('[booking/createTransaction] booking confirmation email failed', emailError);
+      }
+
       res.success(transaction, 'Transaction created successfully');
     } catch (error) {
       console.log('createTransaction error:', error);

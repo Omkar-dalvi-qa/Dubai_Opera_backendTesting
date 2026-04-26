@@ -48,6 +48,7 @@ export interface CreateCashCardPayload {
   barcode?: string;
   expires_at?: Date;
   notes?: string;
+  transaction_id: number;
 }
 
 export interface UpdateCashCardPayload {

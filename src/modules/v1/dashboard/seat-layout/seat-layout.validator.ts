@@ -72,6 +72,7 @@ export const patchScreenLayoutBodySchema = Joi.object({
 
 /** Merge `sl_meta_data.seat_status` per canvas seat id (`sl_meta_data.id`) without replacing the full layout. */
 export const patchLayoutSeatStatusesBodySchema = Joi.object({
+  event_config_id: Joi.number().integer().positive().required(),
   seat_status_updates: Joi.object()
     .pattern(
       Joi.string().trim().min(1).max(200),

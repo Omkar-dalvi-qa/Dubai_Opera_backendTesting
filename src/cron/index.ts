@@ -4,3 +4,7 @@
  */
 
 export { startReleaseSeatsCron, releaseExpiredReservations } from './releaseSeats';
+export {
+	startBookingConfirmedEmailRetryCron,
+	retryPendingBookingConfirmationEmails,
+} from './bookingConfirmedEmailRetry';
