@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import moment from 'moment';
@@ -29,10 +28,6 @@ type TicketPdfInput = {
   showTitle?: string;
   ticketSummary?: string;
 };
-
-function assetPath(filename: string): string {
-  return path.join(process.cwd(), 'public', 'assets', filename);
-}
 
 function formatSeats(seats: string[]): string {
   if (!Array.isArray(seats) || seats.length === 0) return '-';
@@ -96,32 +91,38 @@ async function drawTicketBody(
 
   /* ---------- LOGOS ---------- */
 
-  const logoPath = assetPath('Dubai_Opera_Logo.png');
-  if (fs.existsSync(logoPath)) {
-    doc.image(logoPath, 20, 18, { width: 85 });
+  const logoUrl = 'https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/dubai_opera_logo-1777214351541-340571561.png';
+  try {
+    const logoRes = await fetch(logoUrl);
+    const logoBuffer = Buffer.from(await logoRes.arrayBuffer());
+    doc.image(logoBuffer, 20, 18, { width: 85 });
+  } catch (err) {
+    console.error('Failed to load Dubai Opera logo:', err);
   }
 
-  const seasonPath = assetPath('season_25-26.png');
-  if (fs.existsSync(seasonPath)) {
-    doc.image(seasonPath, pageWidth - 85, 15, { width: 60 });
+  const seasonUrl = 'https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/season_25-26-1777214422248-430231773.png';
+  try {
+    const seasonRes = await fetch(seasonUrl);
+    const seasonBuffer = Buffer.from(await seasonRes.arrayBuffer());
+    doc.image(seasonBuffer, pageWidth - 85, 15, { width: 60 });
+  } catch (err) {
+    console.error('Failed to load season image:', err);
   }
 
   /* ---------- BACKGROUNDS ---------- */
 
-  const bgPath = assetPath('ticket-bg.png');
-  if (fs.existsSync(bgPath)) {
-    doc.image(bgPath, 130, 110, { width: pageWidth - 150 });
-  }
-
-  // ✅ RESTORED ARABESQUE
-  const arabesquePath = assetPath('arabesque_faded_100.png');
-  if (fs.existsSync(arabesquePath)) {
+  const arabesqueUrl = 'https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/arabesque_faded_100-1777214692031-758046440.png';
+  try {
+    const arabesqueRes = await fetch(arabesqueUrl);
+    const arabesqueBuffer = Buffer.from(await arabesqueRes.arrayBuffer());
     doc.save();
     doc.opacity(0.4);
-    doc.image(arabesquePath, 10, topSectionY - 10, {
+    doc.image(arabesqueBuffer, 10, topSectionY - 10, {
       width: pageWidth - 20,
     });
     doc.restore();
+  } catch (err) {
+    console.error('Failed to load arabesque image:', err);
   }
 
   /* ---------- TOP TEXT ---------- */
@@ -330,15 +331,7 @@ if (thumbnail) {
     }
   }
 
-  // FALLBACK
-  if (!thumbnail) {
-    const posterPath = assetPath('ticket-poster.png');
-    if (fs.existsSync(posterPath)) {
-      doc.image(posterPath, posterX, posterY, {
-        width: posterWidth,
-      });
-    }
-  }
+
 
   doc.restore();
 }
