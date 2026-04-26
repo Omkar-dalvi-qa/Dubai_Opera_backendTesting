@@ -159,9 +159,13 @@ export class SeatLayoutController {
   async patchLayoutSeatStatuses(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
-      const body = req.body as { seat_status_updates?: Record<string, string | null> };
+      const body = req.body as {
+        event_config_id?: number;
+        seat_status_updates?: Record<string, string | null>;
+      };
       const layout = await seatLayoutService.mergeLayoutSeatStatuses(
         layoutId,
+        Number(body.event_config_id),
         body.seat_status_updates ?? {},
       );
       res.success(layout, 'Seat statuses updated');

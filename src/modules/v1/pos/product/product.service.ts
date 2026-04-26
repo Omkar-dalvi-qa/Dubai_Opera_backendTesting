@@ -31,23 +31,37 @@ export class ProductService {
 
     const formattedDate = moment(date).format('YYYY-MM-DD');
 
-    const schedules = await prisma.$queryRaw<
-      {
-        product_id: number;
-      }[]
-    >`
-      SELECT DISTINCT
-        p.id AS product_id
-      FROM product p
-      LEFT JOIN schedule s
-        ON s.product_id = p.id AND s.is_active = true
-      WHERE
-        p.is_deleted = false
-        AND (
-          p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-          OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
-        )
-    `;
+    const schedules =
+      product_type === 'CASH_CARD'
+        ? await prisma.$queryRaw<
+            {
+              product_id: number;
+            }[]
+          >`
+            SELECT DISTINCT
+              p.id AS product_id
+            FROM product p
+            WHERE
+              p.is_deleted = false
+              AND p.product_type = 'CASH_CARD'
+          `
+        : await prisma.$queryRaw<
+            {
+              product_id: number;
+            }[]
+          >`
+            SELECT DISTINCT
+              p.id AS product_id
+            FROM product p
+            LEFT JOIN schedule s
+              ON s.product_id = p.id AND s.is_active = true
+            WHERE
+              p.is_deleted = false
+              AND (
+                p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
+              )
+          `;
 
     console.log('schedules====>', schedules);
 
@@ -71,6 +85,9 @@ export class ProductService {
         }),
         ...(product_type === 'EVENT' && {
           product_type: 'EVENT',
+        }),
+        ...(product_type === 'CASH_CARD' && {
+          product_type: 'CASH_CARD',
         }),
       },
       select: {
@@ -318,6 +335,7 @@ export class ProductService {
       name: string;
       description: string | null;
       short_description: string | null;
+      base_price_card_id: number | null;
       allow_product_grouping: boolean;
       category: { id: number | null; name: string | null };
       images: string[];
@@ -452,6 +470,7 @@ export class ProductService {
         name,
         description: description ?? null,
         short_description: short_description ?? null,
+        base_price_card_id: product.base_price_card_id ?? null,
         allow_product_grouping: product.business_unit?.allow_product_grouping ?? false,
         category: {
           id: product.category?.id ?? null,
@@ -494,7 +513,9 @@ export class ProductService {
         ? { equals: product_type.EVENT }
         : posTabType === 'COURSE'
           ? { in: [product_type.COURSE, product_type.PRIVATE_SESSION] }
-          : { in: [product_type.SINGLE, product_type.BUNDLE] };
+          : posTabType === 'CASH_CARD'
+            ? { equals: product_type.CASH_CARD }
+            : { in: [product_type.SINGLE, product_type.BUNDLE] };
 
     const products = await prisma.product.findMany({
       where: {

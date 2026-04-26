@@ -1,6 +1,7 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
+import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 import { NextFunction, Response } from 'express';
 
 const bookingService = new BookingService();
@@ -64,9 +65,87 @@ export class BookingController {
         Number(reservation_id),
         payload,
       );
+
+      try {
+        await sendBookingConfirmedEmail(Number(transaction.id));
+      } catch (emailError) {
+        console.warn('[booking/createTransaction] booking confirmation email failed', emailError);
+      }
+
       res.success(transaction, 'Transaction created successfully');
     } catch (error) {
       console.log('createTransaction error:', error);
+      next(error);
+    }
+  }
+
+  async listSplitPayments(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const rows = await bookingService.listSplitPaymentsForReservation(
+        req.user,
+        Number(reservation_id),
+      );
+      res.success(rows, 'Split payments fetched successfully');
+    } catch (error) {
+      console.log('listSplitPayments error:', error);
+      next(error);
+    }
+  }
+
+  async registerSplitPayment(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const transaction = await bookingService.registerSplitPayment(
+        req.user,
+        Number(reservation_id),
+        req.body,
+      );
+      res.success(transaction, 'Split payment recorded successfully');
+    } catch (error) {
+      console.log('registerSplitPayment error:', error);
+      next(error);
+    }
+  }
+
+  async finalizeSplitCheckout(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params;
+      const result = await bookingService.finalizeSplitCheckout(
+        req.user,
+        Number(reservation_id),
+        req.body,
+      );
+      res.success(result, 'Split checkout completed successfully');
+    } catch (error) {
+      console.log('finalizeSplitCheckout error:', error);
+      next(error);
+    }
+  }
+
+  async updateReservationGiftCardAdjustment(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const result = await bookingService.updateReservationGiftCardAdjustment(Number(id), req.body);
+      res.success(result, 'Reservation gift card adjustment updated');
+    } catch (error) {
+      console.log('updateReservationGiftCardAdjustment error:', error);
       next(error);
     }
   }
@@ -278,14 +357,37 @@ export class BookingController {
         res.fail('user_id is required', 400);
         return;
       }
+      const body = req.body as Record<string, unknown>;
+      const pmRaw = body?.['payment_mode_id'];
+      const payment_mode_id = Number(pmRaw);
+      if (!Number.isFinite(payment_mode_id) || payment_mode_id <= 0) {
+        res.fail('payment_mode_id is required', 400);
+        return;
+      }
+      const splitRaw = body?.['split_leg_amount'];
+      const split_leg_amount =
+        splitRaw != null && String(splitRaw).trim() !== '' && Number.isFinite(Number(splitRaw))
+          ? Number(splitRaw)
+          : undefined;
+      const currencyRaw = body?.['currency_id'];
+      const currency_id =
+        currencyRaw != null && String(currencyRaw).trim() !== '' && Number.isFinite(Number(currencyRaw))
+          ? Number(currencyRaw)
+          : undefined;
       const data = await paymentService.upgPaymentForReservation(req, rid, {
-        customer_name: (req.body as any)?.customer_name,
-        email: (req.body as any)?.email,
-        phone: (req.body as any)?.phone,
-        payment_mode_id: req.body?.payment_mode_id,
+        customer_name: body?.['customer_name'] as string | undefined,
+        email: body?.['email'] as string | undefined,
+        phone: body?.['phone'] as string | undefined,
+        payment_mode_id,
         user_id: req.user.id,
-        encrypted_card: (req.body as any)?.encrypted_upg ?? (req.body as any)?.encrypted_card,
+        encrypted_card: (body?.['encrypted_upg'] ?? body?.['encrypted_card']) as string | undefined,
         channel: 'pos',
+        split_leg_amount,
+        receiver_notes: body?.['receiver_notes'] as string | undefined,
+        payment_notes: body?.['payment_notes'] as string | undefined,
+        sale_notes: body?.['sale_notes'] as string | undefined,
+        staff_notes: body?.['staff_notes'] as string | undefined,
+        currency_id: currency_id != null && currency_id > 0 ? currency_id : undefined,
       });
       res.success(data, 'Payment initiated');
     } catch (error) {

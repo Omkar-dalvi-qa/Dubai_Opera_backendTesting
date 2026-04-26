@@ -3,6 +3,8 @@ import {
   Prisma,
   course_schedule_transaction_status,
   event_seat_status,
+  CashCardTransactionStatus,
+  CashCardTransactionType,
   payment_status,
   product_type,
   reservation_item_seat_status,
@@ -14,10 +16,15 @@ import {
   VenueType,
 } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { CreateTransactionPayload, UpsertReservationPayload } from './booking.types';
+import {
+  CreateTransactionPayload,
+  RegisterSplitPaymentPayload,
+  UpsertReservationPayload,
+} from './booking.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
+import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -25,9 +32,49 @@ import moment from 'moment';
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
-  const raw = seat?.seat_class_id ?? seat?.ticket_class_id ?? seat?.screen_seat_type_id;
+  const raw =
+    seat?.seat_class_id ??
+    seat?.ticket_class_id ??
+    seat?.screen_seat_type_id ??
+    seat?.pos_hold_ticket_class_id ??
+    seat?.category;
   if (raw == null || raw === '') return false;
   return Number(raw) === Number(ticketClassId);
+}
+
+function toPositiveNumberOrNull(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function eventSeatMatchesReservationItem(
+  seat: any,
+  item: { schedule_id?: number | null; product_id?: number | null; ticket_class?: { id?: number | null } },
+): boolean {
+  const ticketClassId = toPositiveNumberOrNull(item?.ticket_class?.id);
+  if (!ticketClassId || !eventSeatMatchesTicketClass(seat, ticketClassId)) {
+    return false;
+  }
+
+  const itemScheduleId = toPositiveNumberOrNull(item?.schedule_id);
+  const seatScheduleId = toPositiveNumberOrNull(
+    seat?.schedule_id ?? seat?.scheduleId ?? seat?.pos_hold_schedule_id,
+  );
+  // Strict: if reservation item has schedule, seat must carry and match it.
+  if (itemScheduleId && seatScheduleId !== itemScheduleId) {
+    return false;
+  }
+
+  const itemProductId = toPositiveNumberOrNull(item?.product_id);
+  const seatProductId = toPositiveNumberOrNull(
+    seat?.product_id ?? seat?.productId ?? seat?.event_product_id ?? seat?.pos_hold_product_id,
+  );
+  // Strict: if reservation item has product, seat must carry and match it.
+  if (itemProductId && seatProductId !== itemProductId) {
+    return false;
+  }
+
+  return true;
 }
 
 function ticketClassIdFromSwapSeat(seat: any): number {
@@ -42,6 +89,33 @@ function ticketClassIdFromSwapSeat(seat: any): number {
 
 function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function isPosSplitPaymentMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+    return false;
+  }
+  return (meta as Record<string, unknown>)['pos_split_payment'] === true;
+}
+
+function isPosSplitFinalizeMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+    return false;
+  }
+  return (meta as Record<string, unknown>)['pos_split_finalize'] === true;
+}
+
+function sumPosSplitChildAmountsFromRows(
+  rows: Array<{ grand_total: unknown; meta: unknown }>,
+): number {
+  let sum = 0;
+  for (const r of rows) {
+    if (isPosSplitFinalizeMeta(r.meta)) continue;
+    if (isPosSplitPaymentMeta(r.meta)) {
+      sum += Number(r.grand_total ?? 0);
+    }
+  }
+  return roundMoney(sum);
 }
 
 /** Parsed from `offers_log.metadata.bank_offer_checkout` (set when a BANK_OFFER voucher is applied). */
@@ -134,6 +208,8 @@ function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
   if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
   return reservation_seat_zone_type.SEAT;
 }
+
+const cashCardService = new CashCardService();
 
 /** Rehydrate client `selected_seats` shape from DB when payload omits seats (e.g. complimentary upsert). */
 function syntheticSeatFromDbReservationLine(
@@ -873,7 +949,8 @@ const shouldValidateCapacityForItem = (item: {
   if (
     type === product_type.COURSE ||
     type === product_type.PRIVATE_SESSION ||
-    type === product_type.EVENT
+    type === product_type.EVENT ||
+    type === product_type.CASH_CARD
   ) {
     return false;
   }
@@ -941,6 +1018,41 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
 };
 
 export class BookingService {
+  private async getEventOrganiserArrays(
+    tx: Prisma.TransactionClient,
+    productId: number,
+  ): Promise<{ eventOrganiserIds: number[]; eventOrganiserNames: string[] }> {
+    const organisers = await tx.event_organiser.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      orderBy: { id: 'asc' },
+      include: {
+        organiser: {
+          select: {
+            first_name: true,
+            last_name: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const organiserIds = organisers.map(organiser => organiser.organiser_id);
+    const organiserNames = organisers
+      .map(organiser => {
+        const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+        return fullName || organiser.organiser?.username || null;
+      })
+      .filter((name): name is string => Boolean(name));
+
+    return {
+      eventOrganiserIds: organiserIds,
+      eventOrganiserNames: organiserNames,
+    };
+  }
+
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
@@ -966,7 +1078,8 @@ export class BookingService {
 
       /* ------------------------------------------------------------------ */
       /* RESERVATION CREATE / FETCH                                          */
-      /* ------------------------------------------------------------------ */
+      /* ----------------
+      -------------------------------------------------- */
 
       if (data.reservation_id) {
         const existingReservation = await tx.reservation.findFirst({
@@ -1060,7 +1173,7 @@ export class BookingService {
         for (const item of data.reservation_items) {
           const productRecord = await tx.product.findFirst({
             where: { id: item.product_id, is_deleted: false },
-            select: { product_type: true, course_type: true },
+            select: { product_type: true, course_type: true, base_price_card_id: true },
           });
 
           switch (productRecord?.product_type) {
@@ -1090,6 +1203,15 @@ export class BookingService {
                 final_reservation_id,
               );
               taxesSummaryFinalList.push(...privateSessionTaxesSummary);
+              break;
+            case 'CASH_CARD':
+              const cashCardTaxesSummary = await this.processCashCardItem(
+                tx,
+                item,
+                final_reservation_id,
+                productRecord,
+              );
+              taxesSummaryFinalList.push(...cashCardTaxesSummary);
               break;
             default:
               const singleItemTaxesSummary = await this.processSingleItem(
@@ -1446,6 +1568,8 @@ export class BookingService {
       },
     });
 
+    const eventOrganiserArrays = await this.getEventOrganiserArrays(tx, item.product_id);
+
     const leafVenue = getLeafVenue(
       product?.business_unit_id ?? null,
       product?.location_id ?? null,
@@ -1499,7 +1623,7 @@ export class BookingService {
     let effectiveScheduleId = item.schedule_id ?? 0;
     const matchingEventSeats =
       effectiveScheduleId > 0
-        ? selectedSeatsGlobal.filter(s => eventSeatMatchesTicketClass(s, item.ticket_class.id))
+        ? selectedSeatsGlobal.filter(s => eventSeatMatchesReservationItem(s, item))
         : [];
 
     let effectiveMatchingEventSeats: any[] = matchingEventSeats;
@@ -1750,6 +1874,10 @@ export class BookingService {
           total_price: totalPrice,
           tax_amount: totalTaxAmount,
           addon_amount: lineAddon,
+          ...( {
+            event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+            event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+          } as any),
           date: scheduleDate,
           start_time: scheduleStartTime,
           end_time: scheduleEndTime,
@@ -1789,6 +1917,10 @@ export class BookingService {
             total_price: totalPrice,
             tax_amount: totalTaxAmount,
             addon_amount: lineAddon,
+            ...( {
+              event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
+              event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
+            } as any),
             date: scheduleDate,
             start_time: scheduleStartTime,
             end_time: scheduleEndTime,
@@ -2931,6 +3063,245 @@ export class BookingService {
     return taxesSummary;
   }
 
+  async processCashCardItem(
+    tx: Prisma.TransactionClient,
+    item: any,
+    final_reservation_id: number,
+    productRecord: any,
+  ): Promise<any> {
+    let addonAmount = 0;
+    const taxesSummary: {
+      reservation_item_tax_id: number;
+      tax_name: string;
+      tax_amount: number;
+    }[] = [];
+
+    const basePriceCardId = productRecord?.base_price_card_id ?? null;
+    if (!basePriceCardId) {
+      throw new Error('Price card was not found for this gift card product');
+    }
+
+    const priceResult = await getPriceFromPriceCard(
+      basePriceCardId,
+      item.product_id,
+      item.ticket_class.id,
+      item.ticket_type.id,
+    );
+
+    const unit_price = priceResult.unit_price ?? null;
+    let venue = priceResult.venue;
+    let is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+
+    if (unit_price === null || unit_price === 0) {
+      throw new Error('Price was not found for this product with the selected price card');
+    }
+
+    let effectiveScheduleId = item.schedule_id ?? 0;
+    if (effectiveScheduleId <= 0) {
+      effectiveScheduleId = await getOrCreatePrivateSessionScheduleId(tx, item.product_id);
+    }
+
+    const schedule = await tx.schedule.findFirst({
+      where: { id: effectiveScheduleId, is_active: true },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: { start_time: true, end_time: true },
+            },
+          },
+        },
+      },
+    });
+
+    const scheduleDate = schedule?.date ?? null;
+    const scheduleStartTime = schedule?.product_time_slot?.time_slot_range?.start_time ?? null;
+    const scheduleEndTime = schedule?.product_time_slot?.time_slot_range?.end_time ?? null;
+
+    const product = await tx.product.findFirst({
+      where: { id: item.product_id, is_deleted: false },
+      select: {
+        is_tax_inclusive: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+    const leafVenue = getLeafVenue(
+      product?.business_unit_id ?? null,
+      product?.location_id ?? null,
+      product?.sub_location_id ?? null,
+    );
+    if (leafVenue.id && leafVenue.type) {
+      venue = leafVenue;
+      is_tax_inclusive = product?.is_tax_inclusive ?? null;
+    }
+
+    if (!venue?.id || !venue?.type) {
+      throw new Error('Product venue was not found');
+    }
+
+    const taxDefs = await this.getTaxRateByLeafVenue(tx, venue);
+
+    if (item.selected_addons?.length) {
+      const addons = await tx.addon.findMany({
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+      });
+      addonAmount = addons.reduce((sum: any, addon: any) => {
+        const qty = item.selected_addons.find((a: any) => a.id === addon.id)?.quantity ?? 0;
+        return sum + Number(addon.price) * qty;
+      }, 0);
+    }
+
+    const taxesArrLine = taxDefs.map((t: any) => ({
+      ...t,
+      tax_amount: undefined as number | undefined,
+    }));
+
+    const baseItemPrice = Number(unit_price) * item.quantity;
+    let taxableAmount = baseItemPrice + addonAmount;
+    let totalTaxAmount = 0;
+    let totalPrice = 0;
+
+    if (is_tax_inclusive) {
+      const percentageTaxes = taxesArrLine.filter((t: any) => t.tax_type === TaxType.PERCENTAGE);
+      const fixedTaxes = taxesArrLine.filter((t: any) => t.tax_type === TaxType.FIXED);
+      const totalPercent = percentageTaxes.reduce((a: any, t: any) => a + t.tax_value, 0);
+      const totalFixed = fixedTaxes.reduce((a: any, t: any) => a + t.tax_value, 0);
+      const baseAmount =
+        totalPercent > 0
+          ? (taxableAmount - totalFixed) / (1 + totalPercent / 100)
+          : taxableAmount - totalFixed;
+
+      taxableAmount = baseAmount;
+      for (const tax of taxesArrLine) {
+        tax.tax_amount =
+          tax.tax_type === TaxType.PERCENTAGE ? (tax.tax_value / 100) * baseAmount : tax.tax_value;
+      }
+      totalTaxAmount = taxesArrLine.reduce((a: any, t: any) => a + (t.tax_amount ?? 0), 0);
+      totalPrice = baseAmount + totalTaxAmount;
+    } else {
+      for (const tax of taxesArrLine) {
+        tax.tax_amount =
+          tax.tax_type === TaxType.PERCENTAGE
+            ? (tax.tax_value / 100) * taxableAmount
+            : tax.tax_value;
+      }
+      totalTaxAmount = taxesArrLine.reduce((a: any, t: any) => a + (t.tax_amount ?? 0), 0);
+      totalPrice = taxableAmount + totalTaxAmount;
+    }
+
+    const reservationItem = await tx.reservation_item.upsert({
+      where: {
+        reservation_item_unique: {
+          reservation_id: final_reservation_id,
+          schedule_id: effectiveScheduleId,
+          product_id: item.product_id,
+          ticket_class_id: item.ticket_class.id,
+          ticket_type_id: item.ticket_type.id,
+          seat_slot_key: '',
+        },
+      },
+      update: {
+        quantity: item.quantity,
+        unit_price: unit_price ?? 0,
+        total_price: totalPrice,
+        tax_amount: totalTaxAmount,
+        addon_amount: addonAmount,
+        date: scheduleDate,
+        start_time: scheduleStartTime,
+        end_time: scheduleEndTime,
+        is_deleted: (item as any).is_deleted ?? false,
+        is_tax_exclusive: !is_tax_inclusive,
+        linked_product_id: (item as any).linked_product_id ?? undefined,
+        product_type: productRecord?.product_type ?? null,
+      },
+      create: {
+        reservation: { connect: { id: final_reservation_id } },
+        schedule: { connect: { id: effectiveScheduleId } },
+        product: { connect: { id: item.product_id } },
+        ticket_class: { connect: { id: item.ticket_class.id } },
+        ticket_type: { connect: { id: item.ticket_type.id } },
+        quantity: item.quantity,
+        unit_price: unit_price ?? 0,
+        total_price: totalPrice,
+        tax_amount: totalTaxAmount,
+        addon_amount: addonAmount,
+        date: scheduleDate,
+        start_time: scheduleStartTime,
+        end_time: scheduleEndTime,
+        is_deleted: (item as any).is_deleted ?? false,
+        is_tax_exclusive: !is_tax_inclusive,
+        product_type: productRecord?.product_type ?? undefined,
+      },
+      select: { id: true },
+    });
+
+    for (const tax of taxesArrLine) {
+      const savedTax = await tx.reservation_item_tax.upsert({
+        where: {
+          reservation_item_tax_unique: {
+            reservation_item_id: reservationItem.id,
+            tax_type_id: tax.tax_type_id,
+          },
+        },
+        create: {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          tax_type_id: tax.tax_type_id,
+          tax_nature: tax.tax_type,
+          tax_value: tax.tax_value,
+          tax_amount: tax.tax_amount,
+        },
+        update: {
+          tax_value: tax.tax_value,
+          tax_amount: tax.tax_amount,
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+      taxesSummary.push({
+        reservation_item_tax_id: savedTax.id,
+        tax_name:
+          tax.tax_name + ' ' + tax.tax_value + (tax.tax_type === TaxType.PERCENTAGE ? '%' : ''),
+        tax_amount: Number(savedTax.tax_amount ?? 0),
+      });
+    }
+
+    if (item.selected_addons?.length > 0) {
+      for (const addon of item.selected_addons) {
+        await tx.reservation_item_addons.upsert({
+          where: {
+            reservation_item_addons_unique: {
+              reservation_item_id: reservationItem.id,
+              addon_id: addon.id,
+            },
+          },
+          update: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: addon.id,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: addon.price * addon.quantity,
+          },
+          create: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: addon.id,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: addon.price * addon.quantity,
+            product_id: item.product_id,
+          },
+        });
+      }
+    }
+
+    return taxesSummary;
+  }
+
   private async ensureInstructorAvailable(
     tx: any,
     productId: number,
@@ -3379,6 +3750,112 @@ export class BookingService {
     });
   }
 
+  /**
+   * Loads active reservation items and validates capacity + event seats before checkout.
+   */
+  private async loadReservationItemsWithCheckoutValidation(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+  ): Promise<
+    Array<{
+      id: number;
+      schedule_id: number | null;
+      product_id: number;
+      product: { product_type: product_type } | null;
+      ticket_class_id: number | null;
+      quantity: number;
+    }>
+  > {
+    const reservationItems = await tx.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        schedule_id: true,
+        product_id: true,
+        product: {
+          select: {
+            product_type: true,
+          },
+        },
+        ticket_class_id: true,
+        quantity: true,
+      },
+    });
+
+    if (reservationItems.length === 0) {
+      throw new Error('This reservation has no items');
+    }
+
+    const scheduleIds = reservationItems.map(item => item.schedule_id);
+    const productIds = [...new Set(reservationItems.map(item => item.product_id))];
+    const ticketClassIds = [...new Set(reservationItems.map(item => item.ticket_class_id))];
+
+    const capacityRecords = await tx.schedule_capacity_record.findMany({
+      where: {
+        schedule_id: { in: scheduleIds },
+        product_id: { in: productIds },
+        ticket_class_id: { in: ticketClassIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        schedule_id: true,
+        product_id: true,
+        ticket_class_id: true,
+        remaining_capacity: true,
+        is_flexible: true,
+      },
+    });
+
+    const capacityMap = new Map<string, any>();
+    for (const record of capacityRecords) {
+      const key = `${record.schedule_id}_${record.product_id}_${record.ticket_class_id}`;
+      capacityMap.set(key, record);
+    }
+
+    for (const item of reservationItems) {
+      if (!shouldValidateCapacityForItem(item)) {
+        continue;
+      }
+      const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
+      const capacityRecord = capacityMap.get(key);
+
+      if (!capacityRecord) {
+        throw new Error('Capacity record was not found for this schedule and product');
+      }
+
+      if (capacityRecord.is_flexible) {
+        const flexibleCapacityRecords = capacityRecords.filter(
+          r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
+        );
+
+        const totalRemainingCapacity = flexibleCapacityRecords.reduce(
+          (sum, record) => sum + (record.remaining_capacity ?? 0),
+          0,
+        );
+
+        if (totalRemainingCapacity < item.quantity) {
+          throw new Error(
+            `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
+          );
+        }
+      } else {
+        if (capacityRecord.remaining_capacity < item.quantity) {
+          throw new Error(
+            `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+          );
+        }
+      }
+    }
+
+    await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
+    return reservationItems;
+  }
+
   async createTransaction(
     user: AuthenticatedRequest['user'],
     reservationId: number,
@@ -3391,7 +3868,7 @@ export class BookingService {
       throw new Error('No terminal is assigned to the user');
     }
 
-    return prisma.$transaction(async tx => {
+    const transactionResult = await prisma.$transaction(async tx => {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
@@ -3430,6 +3907,22 @@ export class BookingService {
         );
       }
 
+      const splitCheckpointRows = await tx.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { grand_total: true, meta: true },
+      });
+      const splitPaidRunning = sumPosSplitChildAmountsFromRows(splitCheckpointRows);
+      if (splitPaidRunning > 0.001) {
+        throw new Error(
+          'This reservation has split payments in progress. Complete checkout using Split payment when the paid total matches the grand total.',
+        );
+      }
+
       const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
       const payloadPartnerId =
         payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
@@ -3462,107 +3955,7 @@ export class BookingService {
         throw new Error('Complimentary checkout requires an event partner');
       }
 
-      // Validate capacity for reservation items
-      const reservationItems = await tx.reservation_item.findMany({
-        where: {
-          reservation_id: reservationId,
-          is_deleted: false,
-          is_active: true,
-        },
-        select: {
-          id: true,
-          schedule_id: true,
-          product_id: true,
-          product: {
-            select: {
-              product_type: true,
-            },
-          },
-          ticket_class_id: true,
-          quantity: true,
-        },
-      });
-
-      if (reservationItems.length === 0) {
-        throw new Error('This reservation has no items');
-      }
-
-      // Fetch capacity records for all reservation items
-      const scheduleIds = reservationItems.map(item => item.schedule_id);
-      const productIds = [...new Set(reservationItems.map(item => item.product_id))];
-      const ticketClassIds = [...new Set(reservationItems.map(item => item.ticket_class_id))];
-
-      const capacityRecords = await tx.schedule_capacity_record.findMany({
-        where: {
-          schedule_id: { in: scheduleIds },
-          product_id: { in: productIds },
-          ticket_class_id: { in: ticketClassIds },
-          is_deleted: false,
-          is_active: true,
-        },
-        select: {
-          schedule_id: true,
-          product_id: true,
-          ticket_class_id: true,
-          remaining_capacity: true,
-          is_flexible: true,
-        },
-      });
-
-      // Create a map for quick lookup: key = `${schedule_id}_${product_id}_${ticket_class_id}`
-      const capacityMap = new Map<string, any>();
-      for (const record of capacityRecords) {
-        const key = `${record.schedule_id}_${record.product_id}_${record.ticket_class_id}`;
-        capacityMap.set(key, record);
-      }
-
-      // Validate capacity for each reservation item (skip for COURSE and PRIVATE_SESSION)
-      for (const item of reservationItems) {
-        if (!shouldValidateCapacityForItem(item)) {
-          continue;
-        }
-        const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
-        const capacityRecord = capacityMap.get(key);
-
-        // console.log(
-        //   'hit===>0.1',
-        //   JSON.stringify(item, null, 2),
-        //   JSON.stringify(capacityRecord, null, 2),
-        // );
-
-        if (!capacityRecord) {
-          throw new Error('Capacity record was not found for this schedule and product');
-        }
-
-        // Check if flexible capacity - if so, we need to check all ticket classes for this schedule/product
-        if (capacityRecord.is_flexible) {
-          // For flexible capacity, get all capacity records for this schedule and product
-          const flexibleCapacityRecords = capacityRecords.filter(
-            r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
-          );
-
-          // Sum up remaining capacity across all ticket classes
-          const totalRemainingCapacity = flexibleCapacityRecords.reduce(
-            (sum, record) => sum + (record.remaining_capacity ?? 0),
-            0,
-          );
-
-          if (totalRemainingCapacity < item.quantity) {
-            throw new Error(
-              `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
-            );
-          }
-        } else {
-          // Fixed capacity - check only this ticket class
-          if (capacityRecord.remaining_capacity < item.quantity) {
-            throw new Error(
-              `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
-            );
-          }
-        }
-      }
-
-      await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
+      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(tx, reservationId);
 
       let customerId = null;
       let customerData: any = null;
@@ -3589,6 +3982,12 @@ export class BookingService {
         customerId = existingCustomer.id;
         customerData = existingCustomer;
       }
+
+      const giftCardDeduction = await this.applyGiftCardPayments(
+        tx,
+        payload.gift_card_payments,
+        user?.id,
+      );
 
       const transaction = await tx.transaction_master.create({
         data: {
@@ -3650,13 +4049,716 @@ export class BookingService {
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
-      return transaction;
+      const cashCardItems = reservationItems.filter(
+        item => item.product?.product_type === product_type.CASH_CARD,
+      );
+
+      return {
+        transaction,
+        cashCardItems,
+        customerData,
+        appliedGiftCards: giftCardDeduction.applied_cards,
+        giftCardDeductedAmount: giftCardDeduction.total_deducted,
+      };
+    });
+
+    const createdCashCards = await this.createCashCardsFromReservationItems(
+      transactionResult.cashCardItems,
+      transactionResult.customerData,
+      transactionResult.transaction.id,
+      user,
+        payload.cash_card_recharges,
+    );
+
+    return {
+      ...transactionResult.transaction,
+      created_cash_cards: createdCashCards.created_cards,
+      recharged_cash_cards: createdCashCards.recharged_cards,
+      applied_gift_cards: transactionResult.appliedGiftCards,
+      gift_card_amount_deducted: transactionResult.giftCardDeductedAmount,
+    };
+  }
+
+  async listSplitPaymentsForReservation(
+    user: AuthenticatedRequest['user'],
+    reservationId: number,
+  ): Promise<
+    Array<{
+      id: number;
+      grand_total: number;
+      sub_total: number;
+      tax_amount: number;
+      payment_mode_id: number;
+      payment_mode: { id: number; name: string; code: string | null } | null;
+      payment_date: Date;
+      payment_notes: string | null;
+      created_at: Date;
+    }>
+  > {
+    const { terminal_id } = user.token_record;
+    if (!terminal_id) {
+      throw new Error('No terminal is assigned to the user');
+    }
+    const rows = await prisma.transaction_master.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      include: {
+        payment_mode: { select: { id: true, name: true, code: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+    return rows
+      .filter(r => isPosSplitPaymentMeta(r.meta))
+      .map(r => ({
+        id: r.id,
+        grand_total: Number(r.grand_total ?? 0),
+        sub_total: Number(r.sub_total ?? 0),
+        tax_amount: Number(r.tax_amount ?? 0),
+        payment_mode_id: r.payment_mode_id,
+        payment_mode: r.payment_mode,
+        payment_date: r.payment_date,
+        payment_notes: r.payment_notes ?? null,
+        created_at: r.created_at,
+      }));
+  }
+
+  async registerSplitPayment(
+    user: AuthenticatedRequest['user'],
+    reservationId: number,
+    payload: RegisterSplitPaymentPayload,
+  ): Promise<any> {
+    const currentDate = new Date();
+    const { currency_id, terminal_id } = user.token_record;
+    if (!terminal_id) {
+      throw new Error('No terminal is assigned to the user');
+    }
+    const amount = roundMoney(Number(payload.amount));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Split amount must be greater than zero');
+    }
+
+    return prisma.$transaction(async tx => {
+      const existingReservation = await tx.reservation.findFirst({
+        where: {
+          id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          status: reservation_status.ACTIVE,
+          expires_at: { gte: currentDate },
+        },
+      });
+      if (!existingReservation) {
+        throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const finalizeRows = await tx.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { meta: true },
+      });
+      if (finalizeRows.some(r => isPosSplitFinalizeMeta(r.meta))) {
+        throw new Error('Split checkout is already complete for this reservation');
+      }
+
+      const existingBookingRecord = await tx.booking_record.findFirst({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        select: { id: true },
+      });
+      if (existingBookingRecord) {
+        throw new Error('Booking already exists for this reservation');
+      }
+
+      const pm = await tx.payment_mode.findFirst({
+        where: { id: Number(payload.payment_mode_id), is_deleted: false },
+        select: { code: true },
+      });
+      if (!pm || pm.code === 'SPLIT' || pm.code === 'COMPLIMENTARY') {
+        throw new Error('Invalid payment mode for a split line payment');
+      }
+
+      const paidRows = await tx.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { grand_total: true, meta: true },
+      });
+      const paidSoFar = sumPosSplitChildAmountsFromRows(paidRows);
+      const resGrand = roundMoney(Number(existingReservation.grand_total ?? 0));
+      const remaining = roundMoney(resGrand - paidSoFar);
+      if (amount > remaining + 0.02) {
+        throw new Error(
+          `Split amount exceeds remaining balance (remaining: ${remaining.toFixed(2)})`,
+        );
+      }
+
+      const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
+      const payloadPartnerId =
+        payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
+          ? Number(payloadPartnerIdRaw)
+          : null;
+      const partnerForTransaction = payloadPartnerId
+        ? await tx.event_partner.findFirst({
+            where: { id: payloadPartnerId, is_deleted: false, is_active: true },
+            select: { id: true },
+          })
+        : null;
+      if (payloadPartnerId && !partnerForTransaction) {
+        throw new Error('Event partner was not found or is inactive');
+      }
+
+      let customerId: number | null = null;
+      const existingCustomer = await tx.customer.findFirst({
+        where: {
+          email: payload.email,
+          phone: payload.phone,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      if (!existingCustomer) {
+        const newCustomer = await tx.customer.create({
+          data: {
+            email: payload.email,
+            phone: payload.phone,
+            name: payload.customer_name ?? '',
+          },
+        });
+        customerId = newCustomer.id;
+      } else {
+        customerId = existingCustomer.id;
+      }
+
+      const ratio = resGrand > 0 ? amount / resGrand : 1;
+      const subTotal = roundMoney(Number(existingReservation.sub_total ?? 0) * ratio);
+      const taxAmt = roundMoney(Number(existingReservation.tax_amount ?? 0) * ratio);
+      const discAmt = roundMoney(Number(existingReservation.discount_amount ?? 0) * ratio);
+
+      return tx.transaction_master.create({
+        data: {
+          reservation_id: reservationId,
+          user_id: user.id,
+          customer_id: customerId,
+          payment_mode_id: payload.payment_mode_id,
+          terminal_id: terminal_id,
+          currency_id: currency_id,
+          partner_id: partnerForTransaction?.id ?? null,
+          sub_total: subTotal,
+          tax_amount: taxAmt,
+          discount_amount: discAmt,
+          grand_total: amount,
+          payment_date: currentDate,
+          payment_notes: payload.payment_notes ?? null,
+          receiver_notes: payload.receiver_notes ?? null,
+          sale_notes: payload.sale_notes ?? null,
+          staff_notes: payload.staff_notes ?? null,
+          payment_status: payment_status.PAID,
+          meta: {
+            pos_split_payment: true,
+            reservation_grand_total_snapshot: resGrand,
+          } as Prisma.InputJsonValue,
+        },
+      });
+    });
+  }
+
+  /**
+   * Completes a reservation that was paid via multiple split `transaction_master` rows.
+   * Creates a zero-amount capstone SPLIT transaction for booking_record linkage and converts the reservation.
+   */
+  async finalizeSplitCheckout(
+    user: AuthenticatedRequest['user'],
+    reservationId: number,
+    payload: CreateTransactionPayload,
+  ): Promise<any> {
+    const currentDate = new Date();
+    const { currency_id, terminal_id } = user.token_record;
+    if (!terminal_id) {
+      throw new Error('No terminal is assigned to the user');
+    }
+
+    const transactionResult = await prisma.$transaction(async tx => {
+      const existingReservation = await tx.reservation.findFirst({
+        where: {
+          id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          status: reservation_status.ACTIVE,
+          expires_at: { gte: currentDate },
+        },
+      });
+      if (!existingReservation) {
+        throw new Error('Reservation was not found, has expired, or was already cancelled');
+      }
+
+      const finalizeRows = await tx.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { meta: true },
+      });
+      if (finalizeRows.some(r => isPosSplitFinalizeMeta(r.meta))) {
+        throw new Error('Split checkout is already complete for this reservation');
+      }
+
+      const existingBookingRecord = await tx.booking_record.findFirst({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        select: { id: true },
+      });
+      if (existingBookingRecord) {
+        throw new Error('Booking record already exists for this reservation');
+      }
+
+      const paidRows = await tx.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.PAID,
+        },
+        select: { id: true, grand_total: true, meta: true },
+      });
+      const splitPaid = sumPosSplitChildAmountsFromRows(paidRows);
+      const resGrand = roundMoney(Number(existingReservation.grand_total ?? 0));
+      if (splitPaid <= 0.001) {
+        throw new Error('No split payments were recorded for this reservation');
+      }
+      if (Math.abs(splitPaid - resGrand) > 0.02) {
+        throw new Error(
+          `Paid splits (${splitPaid.toFixed(2)}) must equal reservation grand total (${resGrand.toFixed(2)}) before checkout`,
+        );
+      }
+
+      const splitMode = await tx.payment_mode.findFirst({
+        where: { code: 'SPLIT', is_deleted: false },
+        select: { id: true },
+      });
+      if (!splitMode) {
+        throw new Error('SPLIT payment mode is not configured');
+      }
+
+      const payloadPartnerIdRaw = payload.partner_id ?? existingReservation.partner_id;
+      const payloadPartnerId =
+        payloadPartnerIdRaw != null && Number(payloadPartnerIdRaw) > 0
+          ? Number(payloadPartnerIdRaw)
+          : null;
+      const partnerForTransaction = payloadPartnerId
+        ? await tx.event_partner.findFirst({
+            where: { id: payloadPartnerId, is_deleted: false, is_active: true },
+            select: { id: true, name: true },
+          })
+        : null;
+      if (payloadPartnerId && !partnerForTransaction) {
+        throw new Error('Event partner was not found or is inactive');
+      }
+
+      const childIds = paidRows.filter(r => isPosSplitPaymentMeta(r.meta)).map(r => r.id);
+
+      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(tx, reservationId);
+
+      let customerId: number | null = null;
+      let customerData: any = null;
+      const existingCustomer = await tx.customer.findFirst({
+        where: {
+          email: payload.email,
+          phone: payload.phone,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      if (!existingCustomer) {
+        const newCustomer = await tx.customer.create({
+          data: {
+            email: payload.email,
+            phone: payload.phone,
+            name: payload.customer_name ?? '',
+          },
+        });
+        customerId = newCustomer.id;
+        customerData = newCustomer;
+      } else {
+        customerId = existingCustomer.id;
+        customerData = existingCustomer;
+      }
+
+      const giftCardDeduction = await this.applyGiftCardPayments(
+        tx,
+        payload.gift_card_payments,
+        user?.id,
+      );
+
+      const capstone = await tx.transaction_master.create({
+        data: {
+          reservation_id: reservationId,
+          user_id: user.id,
+          customer_id: customerId,
+          payment_mode_id: splitMode.id,
+          terminal_id: terminal_id,
+          currency_id: currency_id,
+          partner_id: partnerForTransaction?.id ?? null,
+          sub_total: 0,
+          tax_amount: 0,
+          discount_amount: 0,
+          grand_total: 0,
+          payment_date: currentDate,
+          payment_notes: payload.payment_notes ?? null,
+          receiver_notes: payload.receiver_notes ?? null,
+          sale_notes: payload.sale_notes ?? null,
+          staff_notes: payload.staff_notes ?? null,
+          payment_status: payment_status.PAID,
+          meta: {
+            pos_split_finalize: true,
+            pos_split_child_transaction_ids: childIds,
+            reservation_grand_total: resGrand,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: {
+          status: reservation_status.CONVERTED,
+          customer_name: customerData.name,
+          email: customerData.email,
+          phone: customerData.phone,
+          ...(partnerForTransaction?.id != null ? { partner_id: partnerForTransaction.id } : {}),
+        } as Prisma.reservationUncheckedUpdateInput,
+      });
+
+      await tx.reservation_item.updateMany({
+        where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+        data: { seat_status: reservation_item_seat_status.SOLD },
+      });
+
+      await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      await this.createBookingRecord(tx, capstone.id, reservationId);
+      await this.createCourseEnrollment(tx, capstone.id);
+      await this.createPrivateSessionEnrollment(tx, capstone.id);
+
+      const cashCardItems = reservationItems.filter(
+        item => item.product?.product_type === product_type.CASH_CARD,
+      );
+
+      return {
+        transaction: capstone,
+        cashCardItems,
+        customerData,
+        appliedGiftCards: giftCardDeduction.applied_cards,
+        giftCardDeductedAmount: giftCardDeduction.total_deducted,
+      };
+    });
+
+    const createdCashCards = await this.createCashCardsFromReservationItems(
+      transactionResult.cashCardItems,
+      transactionResult.customerData,
+      user,
+      payload.cash_card_recharges,
+    );
+
+    return {
+      ...transactionResult.transaction,
+      created_cash_cards: createdCashCards.created_cards,
+      recharged_cash_cards: createdCashCards.recharged_cards,
+      applied_gift_cards: transactionResult.appliedGiftCards,
+      gift_card_amount_deducted: transactionResult.giftCardDeductedAmount,
+    };
+  }
+
+  private async applyGiftCardPayments(
+    tx: Prisma.TransactionClient,
+    giftCardPayments:
+      | Array<{ card_id: number; pin_code: string; amount?: number }>
+      | undefined,
+    processedBy?: number,
+  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+    if (!Array.isArray(giftCardPayments) || giftCardPayments.length === 0) {
+      return { total_deducted: 0, applied_cards: [] };
+    }
+
+    let totalDeducted = 0;
+    const requestedTotal = giftCardPayments.reduce((sum, row) => {
+      const value = Number(row.amount ?? 0);
+      return sum + (value > 0 ? value : 0);
+    }, 0);
+    let remainingRequested = Math.max(requestedTotal, 0);
+    const appliedCards: Array<{ card_id: number; amount: number }> = [];
+    const seen = new Set<number>();
+
+    for (const item of giftCardPayments) {
+      const cardId = Number(item.card_id);
+      if (!cardId || seen.has(cardId)) {
+        continue;
+      }
+      seen.add(cardId);
+
+      if (remainingRequested <= 0) {
+        break;
+      }
+
+      const card = await tx.cash_card.findFirst({
+        where: {
+          id: cardId,
+          is_deleted: false,
+          is_active: true,
+          status: 'active',
+        },
+      });
+      if (!card) {
+        throw new Error(`Gift card ${cardId} was not found`);
+      }
+      const cardAny = card as any;
+      if (String(cardAny.pin_code) !== String(item.pin_code)) {
+        throw new Error(`Invalid PIN for gift card ${card.card_number}`);
+      }
+
+      const requestedAmount =
+        item.amount != null && Number(item.amount) > 0 ? Number(item.amount) : remainingRequested;
+      const availableBalance = Number(card.balance || 0);
+      const deductionAmount = Math.min(remainingRequested, requestedAmount, availableBalance);
+
+      if (deductionAmount <= 0) {
+        continue;
+      }
+
+      const balanceBefore = Number(card.balance || 0);
+      const balanceAfter = Math.max(balanceBefore - deductionAmount, 0);
+
+      await tx.cash_card.update({
+        where: { id: card.id },
+        data: {
+          balance: balanceAfter,
+          total_spent: Number(card.total_spent || 0) + deductionAmount,
+          last_used_at: new Date(),
+        },
+      });
+
+      await tx.cash_card_transaction.create({
+        data: {
+          cash_card_id: card.id,
+          transaction_type: CashCardTransactionType.SWIPE,
+          status: CashCardTransactionStatus.COMPLETED,
+          amount: deductionAmount,
+          balance_before: balanceBefore,
+          balance_after: balanceAfter,
+          customer_name: card.holder_name ?? undefined,
+          customer_email: card.holder_email ?? undefined,
+          customer_phone: card.holder_phone ?? undefined,
+          description: 'Gift card applied on POS checkout',
+          processed_by: processedBy,
+        },
+      });
+
+      totalDeducted += deductionAmount;
+      remainingRequested = Math.max(remainingRequested - deductionAmount, 0);
+      appliedCards.push({ card_id: card.id, amount: deductionAmount });
+    }
+
+    return { total_deducted: totalDeducted, applied_cards: appliedCards };
+  }
+
+  async updateReservationGiftCardAdjustment(
+    reservationId: number,
+    payload: { gift_card_ids?: number[] },
+  ): Promise<any> {
+    return prisma.$transaction(async tx => {
+      const reservation = await tx.reservation.findFirst({
+        where: {
+          id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          status: reservation_status.ACTIVE,
+        },
+        select: {
+          id: true,
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+        },
+      });
+
+      if (!reservation) {
+        throw new Error('Reservation was not found');
+      }
+
+      const baseTotal =
+        Number(reservation.sub_total || 0) +
+        Number(reservation.tax_amount || 0) -
+        Number(reservation.discount_amount || 0);
+      const cardIds = Array.isArray(payload.gift_card_ids)
+        ? [...new Set(payload.gift_card_ids.map(id => Number(id)).filter(id => id > 0))]
+        : [];
+      const cards = cardIds.length
+        ? await tx.cash_card.findMany({
+            where: {
+              id: { in: cardIds },
+              is_deleted: false,
+              is_active: true,
+              status: 'active',
+            },
+            select: { id: true, balance: true },
+          })
+        : [];
+      const availableAmount = cards.reduce((sum, card) => sum + Number(card.balance || 0), 0);
+      const applied = Math.max(0, Math.min(baseTotal, availableAmount));
+      const grandTotal = Math.max(baseTotal - applied, 0);
+
+      await tx.reservation.update({
+        where: { id: reservation.id },
+        data: { grand_total: grandTotal },
+      });
+
+      const taxes = await tx.reservation_item_tax.findMany({
+        where: { reservation_id: reservation.id, is_deleted: false, is_active: true },
+        include: {
+          tax_type: { select: { name: true, type: true, value: true } },
+        },
+      });
+
+      return {
+        reservation_id: reservation.id,
+        summary: {
+          sub_total: Number(reservation.sub_total || 0),
+          taxes: taxes.map(tax => ({
+            reservation_item_tax_id: tax.id,
+            tax_name:
+              (tax.tax_type?.name ?? 'Tax') +
+              ' ' +
+              Number(tax.tax_type?.value ?? tax.tax_value ?? 0) +
+              ((tax.tax_nature ?? tax.tax_type?.type) === TaxType.PERCENTAGE ? '%' : ''),
+            tax_amount: Number(tax.tax_amount ?? 0),
+          })),
+          discounts: [],
+          gift_card_applied_amount: applied,
+          gift_card_ids: cards.map(card => card.id),
+          grand_total: grandTotal,
+        },
+      };
     });
   }
 
   private getDayOfWeek(date: Date): string {
     const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
     return dayNames[date.getDay()] || 'MON';
+  }
+
+  private async createCashCardsFromReservationItems(
+    reservationItems: Array<{
+      product_id: number;
+      quantity: number;
+      product?: { product_type?: string } | null;
+    }>,
+    customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
+    transactionId: number,
+    user: AuthenticatedRequest['user'],
+    rechargeIntents?: Array<{
+      product_id: number;
+      quantity?: number;
+      card_id?: number;
+      card_number?: string;
+      card_serial?: string;
+      rfid_tag?: string;
+      barcode?: string;
+    }>,
+  ): Promise<{ created_cards: any[]; recharged_cards: any[] }> {
+    if (!Array.isArray(reservationItems) || reservationItems.length === 0) {
+      return { created_cards: [], recharged_cards: [] };
+    }
+
+    const cashCardProductIds = [...new Set(reservationItems.map(item => Number(item.product_id)))];
+    const products = await prisma.product.findMany({
+      where: {
+        id: { in: cashCardProductIds },
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        business_unit_id: true,
+        location_id: true,
+        sub_location_id: true,
+      },
+    });
+    const productMap = new Map(products.map(product => [product.id, product]));
+
+    const createdCards: any[] = [];
+    const rechargedCards: any[] = [];
+    const rechargeQueue = (rechargeIntents || [])
+      .map(item => ({
+        ...item,
+        product_id: Number(item.product_id),
+        remaining: Math.max(Number(item.quantity || 0), 0),
+      }))
+      .filter(item => item.product_id > 0 && item.remaining > 0);
+
+    const takeRechargeIntent = (productId: number) => {
+      const idx = rechargeQueue.findIndex(
+        item => Number(item.product_id) === Number(productId) && item.remaining > 0,
+      );
+      if (idx < 0) return null;
+      const intent = rechargeQueue[idx];
+      if (!intent) return null;
+      intent.remaining -= 1;
+      return intent;
+    };
+
+    for (const item of reservationItems) {
+      const qty = Math.max(Number(item.quantity || 0), 0);
+      if (qty === 0) {
+        continue;
+      }
+
+      const product = productMap.get(Number(item.product_id));
+      const createPayload = {
+        card_type: 'standard',
+        business_unit_id: product?.business_unit_id ?? undefined,
+        location_id: product?.location_id ?? undefined,
+        sub_location_id: product?.sub_location_id ?? undefined,
+        holder_name: customerData?.name ?? undefined,
+        holder_email: customerData?.email ?? undefined,
+        holder_phone: customerData?.phone ?? undefined,
+        product_ids: [Number(item.product_id)],
+        transaction_id: transactionId,
+      };
+
+      for (let i = 0; i < qty; i += 1) {
+        const rechargeIntent = takeRechargeIntent(Number(item.product_id));
+        if (rechargeIntent) {
+          const recharged = await cashCardService.rechargeCard(
+            {
+              card_id: rechargeIntent.card_id ? Number(rechargeIntent.card_id) : undefined,
+              card_number: rechargeIntent.card_number,
+              card_serial: rechargeIntent.card_serial,
+              rfid_tag: rechargeIntent.rfid_tag,
+              barcode: rechargeIntent.barcode,
+              product_ids: [Number(item.product_id)],
+              customer_name: customerData?.name ?? undefined,
+              customer_email: customerData?.email ?? undefined,
+              customer_phone: customerData?.phone ?? undefined,
+            },
+            user,
+          );
+          rechargedCards.push(recharged);
+        } else {
+          const card = await cashCardService.createCashCard(createPayload, user);
+          createdCards.push(card);
+        }
+      }
+    }
+
+    return { created_cards: createdCards, recharged_cards: rechargedCards };
   }
 
   private async createScheduleAndMapper(
@@ -5308,7 +6410,8 @@ export class BookingService {
    * to avoid joins when generating reports
    */
 
-  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<void> {
+  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<any[]> {
+    let bookingRecords: any[] = [];
     try {
       const transaction = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false },
@@ -5327,6 +6430,19 @@ export class BookingService {
                       location: true,
                       sub_location: true,
                       base_price_card: true,
+                      eventOrganisers: {
+                        where: { is_deleted: false },
+                        orderBy: { id: 'asc' },
+                        include: {
+                          organiser: {
+                            select: {
+                              first_name: true,
+                              last_name: true,
+                              username: true,
+                            },
+                          },
+                        },
+                      },
                       // det_performance_code: true,
                     },
                   },
@@ -5371,7 +6487,7 @@ export class BookingService {
         },
       });
 
-      if (!transaction || !transaction.reservation) return;
+      if (!transaction || !transaction.reservation) return [];
 
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
@@ -5447,8 +6563,41 @@ export class BookingService {
           paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
         }
 
+        const fallbackOrganiserIds: number[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => organiser.organiser_id)
+          .filter((id: any) => typeof id === 'number' && Number.isFinite(id));
+
+        const fallbackOrganiserNames: string[] = (item.product?.eventOrganisers ?? [])
+          .map((organiser: any) => {
+            const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+            return fullName || organiser.organiser?.username || null;
+          })
+          .filter((name: any) => typeof name === 'string' && name.trim().length > 0);
+
+        const eventOrganiserId = Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
+          ? item.event_organiser_id
+          : fallbackOrganiserIds;
+        const eventOrganiserName = Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
+          ? item.event_organiser_name
+          : fallbackOrganiserNames;
+        const eventConfig = item.schedule?.id
+          ? await tx.event_config.findFirst({
+              where: {
+                schedule_id: item.schedule.id,
+                is_deleted: false,
+              },
+              select: {
+                screen: {
+                  select: {
+                    name: true,
+                  },
+                },
+              },
+            })
+          : null;
+
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
-        await tx.booking_record.create({
+        const record = await tx.booking_record.create({
           data: {
             det_status: item.product?.det_performance_code !== null ? '1' : null,
             reservation_id: reservationId,
@@ -5495,6 +6644,7 @@ export class BookingService {
             product_sub_location_name: item.product?.sub_location?.name ?? null,
             price_card_id: item.product?.base_price_card_id ?? null,
             price_card_name: item.product?.base_price_card?.name ?? null,
+            event_thumbnail_url: item.product?.event_thumbnail_url ?? null,
 
             /* SCHEDULE */
             schedule_id: item.schedule?.id ?? null,
@@ -5512,6 +6662,9 @@ export class BookingService {
             ticket_class_name: item.ticket_class?.name ?? null,
             ticket_type_id: item.ticket_type?.id ?? null,
             ticket_type_name: item.ticket_type?.name ?? null,
+            event_organiser_id: eventOrganiserId,
+            event_organiser_name: eventOrganiserName,
+            screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
             seat_name: item.seat_row_name || null,
@@ -5598,9 +6751,12 @@ export class BookingService {
             meta: transaction.meta as any,
           },
         });
+        bookingRecords.push(record);
       }
+      return bookingRecords;
     } catch (error) {
       console.error('Error creating per-product booking records:', error);
+      return [];
     }
   }
 
@@ -6710,6 +7866,7 @@ export class BookingService {
         tax_amount: true,
         discount_amount: true,
         grand_total: true,
+        meta: true,
         payment_status: true,
         is_swapped: true,
         is_refunded: true,
@@ -6816,15 +7973,88 @@ export class BookingService {
       throw new Error('Transaction was not found');
     }
 
+    let txnSubTotal = Number(existingTransaction.sub_total ?? 0);
+    let txnTaxAmount = Number(existingTransaction.tax_amount ?? 0);
+    let txnDiscountAmount = Number(existingTransaction.discount_amount ?? 0);
+    let txnGrandTotal = Number(existingTransaction.grand_total ?? 0);
+
+    const splitMeta = existingTransaction.meta;
+    if (isPosSplitFinalizeMeta(splitMeta)) {
+      const metaObj =
+        splitMeta && typeof splitMeta === 'object' && !Array.isArray(splitMeta)
+          ? (splitMeta as Record<string, unknown>)
+          : null;
+      const childIdsRaw = metaObj?.['pos_split_child_transaction_ids'];
+      const childIds = Array.isArray(childIdsRaw)
+        ? childIdsRaw.map(x => Number(x)).filter(x => Number.isFinite(x) && x > 0)
+        : [];
+
+      let splitRows: Array<{
+        sub_total: unknown;
+        tax_amount: unknown;
+        discount_amount: unknown;
+        grand_total: unknown;
+      }> = [];
+
+      if (childIds.length > 0) {
+        splitRows = await prisma.transaction_master.findMany({
+          where: { id: { in: childIds }, is_deleted: false, is_active: true },
+          select: {
+            sub_total: true,
+            tax_amount: true,
+            discount_amount: true,
+            grand_total: true,
+          },
+        });
+      }
+
+      const resId = existingTransaction.reservation?.id;
+      if (splitRows.length === 0 && resId != null) {
+        const paidOnReservation = await prisma.transaction_master.findMany({
+          where: {
+            reservation_id: resId,
+            is_deleted: false,
+            is_active: true,
+            payment_status: payment_status.PAID,
+            id: { not: transaction_id },
+          },
+          select: {
+            sub_total: true,
+            tax_amount: true,
+            discount_amount: true,
+            grand_total: true,
+            meta: true,
+          },
+        });
+        splitRows = paidOnReservation.filter(r => isPosSplitPaymentMeta(r.meta));
+      }
+
+      txnSubTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.sub_total ?? 0), 0));
+      txnTaxAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.tax_amount ?? 0), 0));
+      txnDiscountAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.discount_amount ?? 0), 0));
+      txnGrandTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.grand_total ?? 0), 0));
+
+      const snapRaw = metaObj?.['reservation_grand_total'];
+      const snapGrand =
+        typeof snapRaw === 'number'
+          ? snapRaw
+          : typeof snapRaw === 'string'
+            ? Number(snapRaw)
+            : NaN;
+      if (Number.isFinite(snapGrand) && snapGrand > 0 && Math.abs(txnGrandTotal - snapGrand) > 0.05) {
+        txnGrandTotal = roundMoney(snapGrand);
+      }
+    }
+
     const transformedTransaction = {
       transaction_id: existingTransaction.id,
       customer: existingTransaction.customer,
       payment_mode: existingTransaction.payment_mode?.name,
       payment_status: existingTransaction.payment_status,
-      sub_total: existingTransaction.sub_total,
-      tax_amount: existingTransaction.tax_amount,
-      discount_amount: existingTransaction.discount_amount,
-      grand_total: existingTransaction.grand_total,
+      sub_total: txnSubTotal,
+      tax_amount: txnTaxAmount,
+      discount_amount: txnDiscountAmount,
+      grand_total: txnGrandTotal,
       is_swapped: existingTransaction.is_swapped,
       is_refunded: existingTransaction.is_refunded,
       reservation_id: existingTransaction.reservation?.id ?? null,

@@ -21,6 +21,11 @@ router.get('/reservation/:reservation_id/addons', verifyUserToken, bookingContro
 router.post('/upgPayment/:reservation_id', verifyUserToken, bookingController.upgPayment);
 router.post('/pay-later/:reservation_id', verifyUserToken, bookingController.payLater);
 router.post('/reservation', verifyUserToken, bookingController.upsertReservation);
+router.post(
+  '/reservation/:id/gift-card-adjustment',
+  verifyUserToken,
+  bookingController.updateReservationGiftCardAdjustment,
+);
 router.post('/reservation/:id/hold', verifyUserToken, bookingController.holdReservation);
 router.delete('/reservation/:id', verifyUserToken, bookingController.cancelReservation);
 
@@ -30,6 +35,21 @@ router.get(
   bookingController.getAllTransactionDetails,
 );
 router.post('/transaction/:reservation_id', verifyUserToken, bookingController.createTransaction);
+router.get(
+  '/reservation/:reservation_id/split-payments',
+  verifyUserToken,
+  bookingController.listSplitPayments,
+);
+router.post(
+  '/reservation/:reservation_id/split-payments',
+  verifyUserToken,
+  bookingController.registerSplitPayment,
+);
+router.post(
+  '/reservation/:reservation_id/split-payments/finalize',
+  verifyUserToken,
+  bookingController.finalizeSplitCheckout,
+);
 router.get(
   '/transaction/:transaction_id/summary',
 

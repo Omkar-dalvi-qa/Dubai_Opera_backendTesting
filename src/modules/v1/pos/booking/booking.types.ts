@@ -1,3 +1,18 @@
+/** POS line-item split: records a partial payment against a reservation before finalize checkout. */
+export interface RegisterSplitPaymentPayload {
+  customer_name: string;
+  email: string;
+  phone: string;
+  payment_mode_id: number;
+  /** Amount collected for this split leg (must not exceed remaining reservation balance). */
+  amount: number;
+  payment_notes?: string;
+  receiver_notes?: string;
+  sale_notes?: string;
+  staff_notes?: string;
+  partner_id?: number | null;
+}
+
 export interface CreateTransactionPayload {
   customer_name: string;
   email: string;
@@ -10,6 +25,20 @@ export interface CreateTransactionPayload {
   staff_notes: string;
   /** Complimentary checkout: event partner attribution (also stored on reservation from upsert). */
   partner_id?: number | null;
+  cash_card_recharges?: Array<{
+    product_id: number;
+    quantity?: number;
+    card_id?: number;
+    card_number?: string;
+    card_serial?: string;
+    rfid_tag?: string;
+    barcode?: string;
+  }>;
+  gift_card_payments?: Array<{
+    card_id: number;
+    pin_code: string;
+    amount?: number;
+  }>;
 }
 
 export interface UpsertReservationPayload {

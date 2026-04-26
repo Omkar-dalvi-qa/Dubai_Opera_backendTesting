@@ -37,7 +37,7 @@ interface PriceCardVoucherRollback {
   }>;
 }
 
-interface VoucherValidationParams {
+export interface VoucherValidationParams {
   voucher: any;
   reservationDate: Date;
   dayOfWeek: DayOfWeek | null;
@@ -399,15 +399,19 @@ export class VoucherPromotionService {
       const userMatch: any[] = [];
       if (reservation.email) userMatch.push({ email: reservation.email });
       if (reservation.phone) userMatch.push({ phone: reservation.phone });
+      console.log('userMatch', userMatch);
       if (userMatch.length > 0) {
         const activeUserLock = await tx.offers_log.findFirst({
           where: {
+            reservation_id,
             voucher_id: voucher.id,
             booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
             is_deleted: false,
             OR: userMatch,
           },
         });
+
+        console.log('activeUserLock', activeUserLock);
         if (activeUserLock) throw new Error('This voucher is already being used by you');
       }
 
@@ -631,6 +635,99 @@ export class VoucherPromotionService {
         },
       };
     });
+  }
+
+  /**
+   * External preview: same validation as POS apply, without `offers_log` redemption checks
+   * when `reservationId` / `prismaClient` are omitted (see `validateVoucherForReservation`).
+   */
+  async validateVoucherAgainstSyntheticCart(params: VoucherValidationParams): Promise<void> {
+    await this.validateVoucherForReservation(params);
+  }
+
+  /** External preview: discount amount on in-memory lines (same rules as apply; price-card-based → 0). */
+  computeDiscountOnSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): number {
+    return this.computeDiscountAmount(voucher, reservationItems, organizationId);
+  }
+
+  /**
+   * External apply-offer / validate preview: for `is_price_card_based`, resolve unit price from the same
+   * `voucher_applicability_scope` row POS uses when repricing (most specific scope with `price_card_id`).
+   */
+  async resolveExternalPreviewUnitPriceFromApplicability(params: {
+    voucher: any;
+    organizationId: number;
+    productId: number;
+    ticketClassId: number;
+    ticketTypeId: number | null;
+    scheduleSaleChannelId: number | null;
+    schedulePriceCardId: number | null;
+  }): Promise<{ unit_price: number; applicability_price_card_id: number }> {
+    const v = params.voucher;
+    if (!v?.is_price_card_based) {
+      throw new Error('Voucher is not price-card-based');
+    }
+    const itemForMatch = {
+      product_id: params.productId,
+      ticket_class_id: params.ticketClassId,
+      ticket_type_id: params.ticketTypeId,
+      schedule: {
+        sale_channel_id: params.scheduleSaleChannelId,
+        price_card_id: params.schedulePriceCardId,
+      },
+    };
+    const orgApps = (v.voucherApplicabilities ?? []).filter(
+      (a: any) => a.organization_id === params.organizationId,
+    );
+    const matches = orgApps
+      .filter(
+        (a: any) =>
+          a &&
+          a.price_card_id != null &&
+          Number(a.price_card_id) > 0 &&
+          this.reservationItemMatchesApplicability(itemForMatch, a, {
+            skipSchedulePriceCardMatch: true,
+          }),
+      )
+      .sort((a: any, b: any) => {
+        const aFields = [a?.product_id, a?.ticket_class_id, a?.ticket_type_id, a?.sale_channel_id];
+        const bFields = [b?.product_id, b?.ticket_class_id, b?.ticket_type_id, b?.sale_channel_id];
+        const aMatchLength = aFields.filter(x => x != null).length;
+        const bMatchLength = bFields.filter(x => x != null).length;
+        return bMatchLength - aMatchLength;
+      });
+    const app = matches[0] ?? null;
+    if (!app) {
+      throw new Error(
+        'No voucher applicability scope with a price card matches these seats for this price-card-based offer',
+      );
+    }
+    const priceCardId = Number(app.price_card_id);
+    const tt =
+      params.ticketTypeId != null &&
+      Number.isFinite(Number(params.ticketTypeId)) &&
+      Number(params.ticketTypeId) > 0
+        ? Number(params.ticketTypeId)
+        : 0;
+    const result = await this.getPriceFromPriceCard(
+      prisma,
+      priceCardId,
+      params.productId,
+      params.ticketClassId,
+      tt,
+    );
+    const unit = Number(result.unit_price ?? 0);
+    if (!Number.isFinite(unit) || unit <= 0) {
+      throw new Error(
+        `No unit price found on voucher price card ${priceCardId} for product ${params.productId} (class ${params.ticketClassId}, type ${tt || 'any'})`,
+      );
+    }
+    return { unit_price: unit, applicability_price_card_id: priceCardId };
+  }
+
+  /** External preview: reservation lines that receive the voucher discount. */
+  getEligibleSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): any[] {
+    return this.getEligibleReservationItemsForVoucher(voucher, reservationItems, organizationId);
   }
 
   async removeVoucher(

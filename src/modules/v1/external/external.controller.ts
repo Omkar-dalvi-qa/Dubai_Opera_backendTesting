@@ -6,8 +6,10 @@ import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
 import type {
+  ExternalApplyOfferPayload,
   ExternalBookPayload,
   ExternalCreateEventReservationPayload,
+  ExternalRemoveVoucherPayload,
   ExternalScheduleDetail,
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
@@ -502,6 +504,50 @@ export class ExternalController {
       res.success(data, 'Event seat price fetched successfully');
     } catch (error) {
       console.log('getEventSeatPrice error:', error);
+      next(error);
+    }
+  }
+
+  async validateApplyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
+      const data = await externalService.validateApplyOffer(req);
+      res.success(data, data.valid ? 'Offer validation passed' : 'Offer validation failed');
+    } catch (error) {
+      console.log('validateApplyOffer error:', error);
+      next(error);
+    }
+  }
+
+  async applyOffer(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as ExternalApplyOfferPayload;
+      req.body = body;
+      const data = await externalService.applyOffer(req);
+      const message =
+        data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
+          ? 'Offer pricing preview generated successfully'
+          : 'Offer applied successfully';
+      res.success(data, message);
+    } catch (error) {
+      console.log('applyOffer error:', error);
+      next(error);
+    }
+  }
+
+  async removeVoucher(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as ExternalRemoveVoucherPayload;
+      req.body = body;
+      const data = await externalService.removeVoucher(req);
+      const message =
+        data && typeof data === 'object' && (data as { mode?: string }).mode === 'preview'
+          ? 'Offer removal preview (base pricing) generated successfully'
+          : 'Voucher removed successfully';
+      res.success(data, message);
+    } catch (error) {
+      console.log('removeVoucher error:', error);
       next(error);
     }
   }
