@@ -153,6 +153,11 @@ export async function syncDetPerformanceData(): Promise<void> {
     }
     catch (error) {
       logger.error('Error syncing DET performance data:', error);
+
+      await prisma.booking_record.update({
+        where: { id: bookingRecord.id },
+        data: { det_status: "3" },
+      });
     }
   }
 }
