@@ -13,7 +13,7 @@ export async function syncDetPerformanceData(): Promise<void> {
   logger.info('Syncing DET performance data');
 
   const allDETSyncBookingRecords = await prisma.booking_record.findMany({
-    where: { det_status: '2' },
+    where: { det_status: '1' },
   });
 
   for (const bookingRecord of allDETSyncBookingRecords) {
