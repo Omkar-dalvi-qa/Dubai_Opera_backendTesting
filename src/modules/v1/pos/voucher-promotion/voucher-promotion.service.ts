@@ -403,6 +403,7 @@ export class VoucherPromotionService {
       if (userMatch.length > 0) {
         const activeUserLock = await tx.offers_log.findFirst({
           where: {
+            reservation_id,
             voucher_id: voucher.id,
             booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
             is_deleted: false,
