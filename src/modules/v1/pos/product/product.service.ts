@@ -412,7 +412,7 @@ export class ProductService {
       for (const pc of priceCardClasses) {
         const ticketClass = pc.ticket_class;
         const ticketTypes = pc.priceCardTicketTypes;
-        if (!ticketTypes?.length) continue;
+        // if (!ticketTypes?.length) continue;
 
         // Determine sort order for this ticket class based on venue capacities
         let sortOrder = 0;
