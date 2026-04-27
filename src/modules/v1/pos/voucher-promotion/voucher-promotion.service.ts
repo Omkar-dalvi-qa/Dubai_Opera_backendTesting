@@ -258,6 +258,7 @@ export class VoucherPromotionService {
       await Promise.all(
         vouchers.map(async voucher => {
           try {
+            console.log('hit===>0', voucher);
             await this.validateVoucherForReservation({
               voucher,
               reservationDate,
@@ -268,6 +269,10 @@ export class VoucherPromotionService {
               ticketTypeIds,
               organizationId: organization,
               reservationItems: reservation.reservation_items,
+              reservationId: reservation_id,
+              prismaClient: prisma,
+              customerEmail: reservation.email,
+              customerPhone: reservation.phone ? Number(reservation.phone) : null,
             });
             return voucher;
           } catch {
@@ -1007,6 +1012,8 @@ export class VoucherPromotionService {
       throw new Error(`This voucher is not active. Current status: ${voucher.voucher_status}`);
     }
 
+    console.log('hit===>1');
+
     if (!this.isVoucherTemporallyEligible(voucher, reservationDate, dayOfWeek)) {
       // Provide a more specific message for each sub-condition
       const isSameUTCDate = (a: Date, b: Date) =>
@@ -1050,6 +1057,8 @@ export class VoucherPromotionService {
       }
       throw new Error('This voucher is not valid for the reservation date or time');
     }
+
+    console.log('hit===>2');
 
     // --- Applicability ---
     const applicabilities = voucher.voucherApplicabilities ?? [];
@@ -1109,6 +1118,8 @@ export class VoucherPromotionService {
         );
       }
     }
+
+    console.log('hit===>3');
 
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
@@ -1192,6 +1203,8 @@ export class VoucherPromotionService {
       }
     }
 
+    console.log('hit===>4');
+
     // --- Value configuration completeness ---
     const priceCardBased = Boolean(voucher.is_price_card_based);
     if (!priceCardBased) {
@@ -1202,6 +1215,7 @@ export class VoucherPromotionService {
         throw new Error('Voucher discount configuration is incomplete');
       }
     }
+    console.log('hit===>5');
 
     // --- Minimum transaction amount ---
     if (reservationSubTotal !== undefined && voucher.min_transaction_amount != null) {
@@ -1211,12 +1225,18 @@ export class VoucherPromotionService {
       }
     }
 
+    console.log('hit===>6');
+
     // --- Usage limits (requires DB access) ---
+    // console.log('prismaClient===>', prismaClient);
+    console.log('reservationId===>', reservationId);
     if (prismaClient && reservationId !== undefined) {
       if (voucher.max_redemptions != null) {
-        const count = await prismaClient.offers_log.count({
-          where: { voucher_id: voucher.id, booking_status: 'COMPLETED', is_deleted: false },
+        const count = await prismaClient.booking_record.count({
+          where: { voucher_id: voucher.id, is_deleted: false },
         });
+        console.log('count===>', count);
+        console.log('voucher.max_redemptions===>', voucher.max_redemptions);
         if (count >= voucher.max_redemptions) {
           throw new Error(
             `Voucher has reached maximum redemptions limit (${voucher.max_redemptions})`,
