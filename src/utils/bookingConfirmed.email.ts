@@ -29,6 +29,10 @@ type BookingRecordEmailRow = {
 	seat_number: string | null;
 	zone_name: string | null;
 	gate_name: string | null;
+	tax_type_names: string[];
+	tax_natures: string[];
+	tax_values: unknown[];
+	tax_amounts: unknown[];
 };
 
 type GroupedProductInfo = {
@@ -214,6 +218,43 @@ function buildReceiptLines(bookingRecords: BookingRecordEmailRow[]): Array<{
 	}));
 }
 
+function buildTaxBreakdown(bookingRecords: BookingRecordEmailRow[]): Array<{
+	name: string;
+	nature: string;
+	value: string;
+	amount: string;
+}> {
+	const taxMap = new Map<string, { nature: string; value: number; amount: number }>();
+
+	for (const record of bookingRecords) {
+		const typeNames = Array.isArray(record.tax_type_names) ? record.tax_type_names : [];
+		const natures = Array.isArray(record.tax_natures) ? record.tax_natures : [];
+		const values = Array.isArray(record.tax_values) ? record.tax_values : [];
+		const amounts = Array.isArray(record.tax_amounts) ? record.tax_amounts : [];
+
+		for (let i = 0; i < typeNames.length; i++) {
+			const name = typeNames[i] ?? 'Tax';
+			const nature = natures[i] ?? 'PERCENTAGE';
+			const value = Number(values[i] ?? 0);
+			const amount = Number(amounts[i] ?? 0);
+
+			if (taxMap.has(name)) {
+				const existing = taxMap.get(name)!;
+				existing.amount += amount;
+			} else {
+				taxMap.set(name, { nature, value, amount });
+			}
+		}
+	}
+
+	return Array.from(taxMap.entries()).map(([name, { nature, value, amount }]) => ({
+		name,
+		nature,
+		value: value.toFixed(2),
+		amount: amount.toFixed(2),
+	}));
+}
+
 async function buildBookingConfirmedEmailHtml(args: {
 	customerName: string;
 	bookingRef: string;
@@ -222,6 +263,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 	currency: string;
 	paymentDate: string;
 	productInfo: GroupedProductInfo[];
+	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	/** Populated only when the transaction is a CASH_CARD purchase (supports multiple cards). */
 	cashCards?: CashCardEmailInfo[];
 }): Promise<string> {
@@ -254,6 +296,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 			tax: args.tax,
 			currency: args.currency,
 			paymentDate: args.paymentDate,
+			taxBreakdown: args.taxBreakdown || [],
 			showTitle: 'Booking Confirmed',
 			showDateTime: args.paymentDate,
 			ticketSummary: 'Tickets',
@@ -337,6 +380,10 @@ export async function sendBookingConfirmedEmail(
 			ticket_class_name: true,
 			seat_name: true,
 			seat_number: true,
+			tax_type_names: true,
+			tax_natures: true,
+			tax_values: true,
+			tax_amounts: true,
 		},
 	});
 
@@ -362,6 +409,7 @@ export async function sendBookingConfirmedEmail(
 	const bookingRef = String(transaction.reservation_id ?? transaction.id);
 	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
 	const receiptLines = buildReceiptLines(bookingRecords as BookingRecordEmailRow[]);
+	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordEmailRow[]);
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const amount = Number(transaction.grand_total ?? 0).toFixed(2);
 	const tax = Number(transaction.tax_amount ?? 0).toFixed(2);
@@ -458,6 +506,7 @@ export async function sendBookingConfirmedEmail(
 		currency,
 		paymentDate,
 		productInfo,
+		taxBreakdown,
 		cashCards,
 	});
 
@@ -474,6 +523,7 @@ export async function sendBookingConfirmedEmail(
 		vatTotal: Number(transaction.tax_amount ?? 0),
 		grandTotal: Number(transaction.grand_total ?? 0),
 		paymentReceived: Number(transaction.grand_total ?? 0),
+		taxBreakdown,
 	});
 
 	const receiptFilename = `receipt-${bookingRef}.pdf`;

@@ -29,9 +29,22 @@ type TicketPdfInput = {
   ticketSummary?: string;
 };
 
-function formatSeats(seats: string[]): string {
-  if (!Array.isArray(seats) || seats.length === 0) return '-';
-  return seats.join(', ');
+function formatSeats(seats: string[]): { rows: string[]; hiddenSeatCount: number } {
+  if (!Array.isArray(seats) || seats.length === 0) {
+    return { rows: ['-'], hiddenSeatCount: 0 };
+  }
+
+  const rows: string[] = [];
+  const visibleSeats = seats.slice(0, 8);
+
+  for (let index = 0; index < visibleSeats.length; index += 2) {
+    rows.push(visibleSeats.slice(index, index + 2).join(', '));
+  }
+
+  return {
+    rows,
+    hiddenSeatCount: seats.length - visibleSeats.length,
+  };
 }
 
 function formatTicketDateTime(eventDate: string, eventStartTime: string): string {
@@ -228,8 +241,30 @@ async function drawTicketBody(
 
   doc.fontSize(11).fillColor(dark)
     .text('SEAT', leftPad, ticketY + 140);
-  doc.fontSize(13).fillColor(maroon)
-    .text(formatSeats(product.seats), leftPad, ticketY + 158);
+
+  const seatStartY = ticketY + 158;
+  const seatLineHeight = 16;
+  const seatData = formatSeats(product.seats);
+
+  doc.fontSize(13).fillColor(maroon);
+  seatData.rows.forEach((seatRow, rowIndex) => {
+    doc.text(seatRow, leftPad, seatStartY + rowIndex * seatLineHeight);
+  });
+
+  if (seatData.hiddenSeatCount > 0) {
+    const badgeText = `+${seatData.hiddenSeatCount}`;
+    const lastRowIndex = seatData.rows.length - 1;
+    const badgeY = seatStartY + lastRowIndex * seatLineHeight;
+    const badgeX = leftPad + doc.widthOfString(seatData.rows[lastRowIndex]) + 8;
+    const badgePaddingX = 4;
+    const badgeHeight = 14;
+    const badgeWidth = doc.widthOfString(badgeText) + badgePaddingX * 2;
+
+    doc.save();
+    doc.roundedRect(badgeX - badgePaddingX, badgeY - 1, badgeWidth, badgeHeight, 3).fill(maroon);
+    doc.fillColor('#ffffff').text(badgeText, badgeX, badgeY, { lineBreak: false });
+    doc.restore();
+  }
 
   /* ---------- CENTER ---------- */
 
@@ -237,36 +272,36 @@ async function drawTicketBody(
   const centreLeft = centerX - centreWidth / 2;
 
   if (hasOrganiserName) {
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(maroon)
       .text(organiserName, centreLeft, ticketY + 16, { width: centreWidth, align: 'center' });
 
-    doc.font('Helvetica').fontSize(12).fillColor('#000')
+    doc.font('Helvetica').fontSize(14).fillColor('#000')
       .text('Presents', centreLeft, ticketY + 36, { width: centreWidth, align: 'center' });
   }
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(maroon)
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
     .text(product.product_name || '-', centreLeft, ticketY + 56, { width: centreWidth, align: 'center' });
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#000')
+  doc.font('Helvetica-Bold').fontSize(13).fillColor('#000')
     .text('Show Start Time', centreLeft, ticketY + 84, { width: centreWidth, align: 'center' });
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(maroon)
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(maroon)
     .text(showDateTime, centreLeft, ticketY + 104, { width: centreWidth, align: 'center' });
 
-  doc.font('Helvetica').fontSize(7).fillColor('#000')
+  doc.font('Helvetica').fontSize(9).fillColor('#000')
     .text('The doors will open 30 minutes prior to the show start time',
       centreLeft - 10, ticketY + 128,
       { width: centreWidth + 20, align: 'center' });
 
-  doc.font('Helvetica').fontSize(7).fillColor('red')
+  doc.font('Helvetica').fontSize(9).fillColor('red')
     .text('Late comers will not be allowed in after the show has begun',
       centreLeft - 10, ticketY + 140,
       { width: centreWidth + 20, align: 'center' });
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#000')
+  doc.font('Helvetica-Bold').fontSize(13).fillColor('#000')
     .text('OUR DEAR GUEST', centreLeft, ticketY + 160, { width: centreWidth, align: 'center' });
 
-  doc.font('Helvetica-Bold').fontSize(12).fillColor(maroon)
+  doc.font('Helvetica-Bold').fontSize(14).fillColor(maroon)
     .text(customerName || '-', centreLeft, ticketY + 178, { width: centreWidth, align: 'center' });
 
   /* ---------- RIGHT SECTION (SHIFTED) ---------- */
@@ -293,10 +328,26 @@ async function drawTicketBody(
 
   const metaY = ticketY + ticketHeight + 8;
 
+  // Format purchase date from DD/MMMM/YYYY to DD,MM,YYYY
+  const formatPurchaseDate = (dateStr: string): string => {
+    if (!dateStr) return '-';
+    const monthMap: Record<string, string> = {
+      'January': '01', 'February': '02', 'March': '03', 'April': '04',
+      'May': '05', 'June': '06', 'July': '07', 'August': '08',
+      'September': '09', 'October': '10', 'November': '11', 'December': '12',
+    };
+    const parts = dateStr.split('/');
+    if (parts.length !== 3) return dateStr;
+    const day = parts[0] || '';
+    const month = monthMap[parts[1] || ''] || parts[1] || '';
+    const year = parts[2] || '';
+    return `${day},${month},${year}`;
+  };
+
   doc.font('Helvetica').fontSize(7).fillColor('#000')
     .text(`Booking No: ${bookingRef || '-'}`, 26, metaY);
 
-  doc.text(`Purchased: ${product.event_date || '-'}`, 26, metaY + 10);
+  doc.text(`Purchased: ${formatPurchaseDate(product.event_date)}`, 26, metaY + 10);
   doc.text(`PAX: ${Math.max(1, Number(product.ticket_count) || 1)}`, 26, metaY + 20);
 
   /* ---------- POSTER ---------- */

@@ -445,6 +445,17 @@ export class PaymentService {
     const phone = dbPhone || String(body?.phone ?? '').trim();
     const customer_name = dbName || String(body?.customer_name ?? '').trim();
 
+    const reservationUpdateData: Record<string, unknown> = {};
+    if (!dbName && customer_name) reservationUpdateData['customer_name'] = customer_name;
+    if (!dbEmail && email) reservationUpdateData['email'] = email;
+    if (!dbPhone && phone) reservationUpdateData['phone'] = phone;
+    if (Object.keys(reservationUpdateData).length > 0) {
+      await prisma.reservation.update({
+        where: { id: reservationId },
+        data: reservationUpdateData,
+      });
+    }
+
     const customer_identifier = email;
     if (!customer_identifier) {
       throw new AppError('Missing email (customer_identifier)', 400);
@@ -512,21 +523,28 @@ export class PaymentService {
     console.log('resp', resp);
 
     let customerId: number | null = null;
-    if (splitLeg != null) {
+    const customerWhere =
+      email && phone
+        ? {
+            OR: [{ email }, { phone }],
+            is_deleted: false,
+            is_active: true,
+          }
+        : email
+          ? { email, is_deleted: false, is_active: true }
+          : phone
+            ? { phone, is_deleted: false, is_active: true }
+            : null;
+    if (customerWhere) {
       const existingCustomer = await prisma.customer.findFirst({
-        where: {
-          email,
-          phone,
-          is_deleted: false,
-          is_active: true,
-        },
+        where: customerWhere as any,
       });
       if (!existingCustomer) {
         const created = await prisma.customer.create({
           data: {
-            email,
-            phone,
-            name: customer_name ?? '',
+            email: email || null,
+            phone: phone || null,
+            name: customer_name || '',
           },
         });
         customerId = created.id;

@@ -55,14 +55,26 @@
 								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
 									<strong>Total Order Price</strong>: <%= currency %> <%= amount %>
 								</p>
-								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-									<strong>Total Tax</strong>: <%= currency %> <%= tax %>
-								</p>
-								<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
-									<strong>Payment Date</strong>: <%= paymentDate %>
-								</p>
+							<% 
+								const taxBreakdownList = Array.isArray(taxBreakdown) ? taxBreakdown : [];
+								if (taxBreakdownList.length > 0) {
+									taxBreakdownList.forEach(function(tax) {
+										const taxLabel = tax.nature === 'PERCENTAGE' ? `${tax.name} (${tax.value}%)` : tax.name;
+									%>
+										<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+											<strong><%= taxLabel %> = <%= currency %> <%= tax.amount %></strong>
+										</p>
+									<% });
+								} else { %>
+									<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+										<strong>Total Tax</strong>: <%= currency %> <%= tax %>
+									</p>
+								<% } %>
+							<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
+								<strong>Payment Date</strong>: <%= paymentDate %>
+							</p>
 
-								<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
+							<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
 									<%
 									  const items = Array.isArray(productInfo) ? productInfo : [];
 									%>
@@ -117,7 +129,7 @@
 									<li>Ticket(s) that are duplicated, resold or used for advertising, promotion or other commercial purposes will be subject to immediate cancellation.</li>
 									<li>Lost, stolen or damaged tickets may be re-issued to the original purchaser if their authenticity can be verified (subject to a replacement fee).</li>
 									<li>Dubai Opera reserves the right without refund or compensation to refuse admission/evict any person(s) whose conduct is disorderly/inappropriate or who poses a threat to security or to the enjoyment of the event by others.</li>
-									<li>Valet is available at AED70; however, the valet service will stop 30 minutes before the show starts.</li>
+									<li>Valet is available at AED 70 however, the valet service will stop 30 minutes before the show starts.</li>
 								</ol>
 							</td>
 						</tr>
