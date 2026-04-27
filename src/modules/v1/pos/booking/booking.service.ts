@@ -1312,6 +1312,9 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
+          customer_name: data.customer_name,
+          email: data.email,
+          phone: data.phone,
           ...(data.partner_id !== undefined
             ? {
                 partner_id:
@@ -7889,6 +7892,9 @@ export class BookingService {
         reservation: {
           select: {
             id: true,
+            customer_name: true,
+            email: true,
+            phone: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -8052,7 +8058,15 @@ export class BookingService {
 
     const transformedTransaction = {
       transaction_id: existingTransaction.id,
-      customer: existingTransaction.customer,
+      customer:
+        existingTransaction.customer ??
+        (existingTransaction.reservation
+          ? {
+              name: existingTransaction.reservation.customer_name ?? null,
+              email: existingTransaction.reservation.email ?? null,
+              phone: existingTransaction.reservation.phone ?? null,
+            }
+          : null),
       payment_mode: existingTransaction.payment_mode?.name,
       payment_status: existingTransaction.payment_status,
       sub_total: txnSubTotal,
