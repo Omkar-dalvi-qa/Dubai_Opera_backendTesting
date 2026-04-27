@@ -22,6 +22,8 @@ type ReceiptPdfInput = {
 	vatTotal: number;
 	grandTotal: number;
 	paymentReceived?: number;
+	// Tax breakdown details
+	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	// Optional address fields (shown in header if provided)
 	address?: string;
 	poBox?: string;
@@ -189,10 +191,10 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 			doc
 				.font(isTrn ? 'Helvetica-BoldOblique' : 'Helvetica')
 				.fontSize(isTrn ? 9 : 8)
-				.fillColor(isWebsite ? '#ef5c5c' : '#2b2b2b')
+				.fillColor('#2b2b2b')
 				.text(line, margin, addrY, {
 					width: 260,
-					underline: isWebsite,
+					underline: isWebsite || isTrn,
 				});
 			addrY += isTrn ? 12 : 9;
 		}
@@ -224,6 +226,25 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		// Last col absorbs rounding remainder so cols sum exactly to contentW
 		metaCols[5] = metaTotal - metaCols.slice(0, 5).reduce((a, b) => a + b, 0);
 
+		// Format invoice date to DD-MMM-YYYY
+		const formatInvoiceDate = (dateStr: string): string => {
+			if (!dateStr) return '-';
+			const monthMap: Record<number, string> = {
+				0: 'Jan', 1: 'Feb', 2: 'Mar', 3: 'Apr', 4: 'May', 5: 'Jun',
+				6: 'Jul', 7: 'Aug', 8: 'Sep', 9: 'Oct', 10: 'Nov', 11: 'Dec',
+			};
+			try {
+				const date = new Date(dateStr);
+				if (isNaN(date.getTime())) return dateStr;
+				const day = String(date.getDate()).padStart(2, '0');
+				const month = monthMap[date.getMonth()] || '';
+				const year = date.getFullYear();
+				return `${day}-${month}-${year}`;
+			} catch {
+				return dateStr;
+			}
+		};
+
 		const metaHeaders = [
 			'Invoice Number',
 			'Invoice Date',
@@ -234,7 +255,7 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		];
 		const metaValues = [
 			input.invoiceNumber || '-',
-			input.invoiceDate || '-',
+			formatInvoiceDate(input.invoiceDate),
 			input.customerName || '-',
 			input.customerAccountNumber || '-',
 			input.quotationNumber || '-',
@@ -365,15 +386,26 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 
 		const summaryRows: Array<{ label: string; value: number; bold?: boolean }> = [
 			{ label: 'Subtotal',          value: input.subtotal },
-			{ label: 'VAT',               value: input.vatTotal },
-			{ label: 'Total',             value: input.grandTotal,                                      bold: true },
-			{ label: 'Payment Received',  value: input.paymentReceived ?? input.grandTotal },
-			{
-				label: 'Balance',
-				value: Number(input.grandTotal) - Number(input.paymentReceived ?? input.grandTotal),
-				bold: true,
-			},
 		];
+
+		// Add tax breakdown rows
+		if (input.taxBreakdown && input.taxBreakdown.length > 0) {
+			for (const tax of input.taxBreakdown) {
+				const taxLabel = tax.name;
+				summaryRows.push({ label: taxLabel, value: Number(tax.amount) });
+			}
+		} else {
+			// Fallback to hardcoded VAT label if no breakdown provided
+			summaryRows.push({ label: 'VAT', value: input.vatTotal });
+		}
+
+		summaryRows.push({ label: 'Total', value: input.grandTotal, bold: false });
+		summaryRows.push({ label: 'Payment Received', value: input.paymentReceived ?? input.grandTotal, bold: true });
+		summaryRows.push({
+			label: 'Balance',
+			value: Number(input.grandTotal) - Number(input.paymentReceived ?? input.grandTotal),
+			bold: false,
+		});
 
 		for (const row of summaryRows) {
 			// Label (no border, right-aligned text)
@@ -388,7 +420,7 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 				? `(${money(Math.abs(row.value))})`
 				: money(row.value);
 
-			drawCell(doc, summaryX + labelW + summaryGap, y, valueW - summaryGap, sumRowH, displayValue, 'right', !!row.bold, 9);
+			drawCell(doc, summaryX + labelW + summaryGap, y, valueW - summaryGap, sumRowH, displayValue, 'right', !!row.bold, 9, '#000000');
 			y += sumRowH;
 		}
 

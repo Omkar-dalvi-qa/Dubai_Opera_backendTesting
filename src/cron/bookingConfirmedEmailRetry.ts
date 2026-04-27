@@ -1,10 +1,11 @@
 import * as cron from 'node-cron';
 import { payment_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
+import { Prisma } from '@prisma/client';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 
-const EMAIL_RETRY_BATCH_SIZE = 10;
+const EMAIL_RETRY_BATCH_SIZE = 50;
 let isProcessing = false;
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
@@ -22,6 +23,18 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         customer_id: { not: null },
         email_sent: false,
         payment_status: payment_status.PAID,
+        // for spit transactions, only retry if pos_split_finalize is true or null (to avoid retrying for transactions that are still being processed)
+        OR: [
+          {
+            meta: { equals: Prisma.DbNull },
+          },
+          {
+            meta: {
+              path: ["pos_split_finalize"],
+              equals: true,
+            },
+          },
+        ],
       },
       orderBy: { id: 'asc' },
       take: EMAIL_RETRY_BATCH_SIZE,
