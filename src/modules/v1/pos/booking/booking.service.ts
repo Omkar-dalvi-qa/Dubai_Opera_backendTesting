@@ -729,6 +729,31 @@ const getLeafVenue = (
   };
 };
 
+function resolveUnitPriceFromPriceCardClassRow(
+  priceOnClass: boolean,
+  classRow:
+    | {
+        price: Prisma.Decimal | null;
+        priceCardTicketTypes: { ticket_type_id: number; price: Prisma.Decimal }[];
+      }
+    | undefined,
+  ticketTypeId: number,
+): number {
+  if (!classRow) return 0;
+  if (priceOnClass) {
+    return Number(classRow.price ?? 0);
+  }
+  const byType = classRow.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId);
+  let n = Number(byType?.price ?? 0);
+  if (!Number.isFinite(n) || n <= 0) {
+    const sorted = [...classRow.priceCardTicketTypes].sort(
+      (a, b) => Number(a.price) - Number(b.price),
+    );
+    n = Number(sorted[0]?.price ?? 0);
+  }
+  return Number.isFinite(n) ? n : 0;
+}
+
 const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
   const schedule = await prisma.schedule.findFirst({
     where: {
@@ -746,9 +771,11 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
       },
       price_card: {
         select: {
+          price_on_class: true,
           priceCardClasses: {
             select: {
               ticket_class_id: true,
+              price: true,
               priceCardTicketTypes: {
                 select: {
                   ticket_type_id: true,
@@ -762,11 +789,11 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
     },
   });
 
-  const unitPrice = Number(
-    schedule?.price_card?.priceCardClasses
-      .find(card => card.ticket_class_id === ticketClassId)
-      ?.priceCardTicketTypes.find(tt => tt.ticket_type_id === ticketTypeId)?.price ?? 0,
+  const priceOnClass = schedule?.price_card?.price_on_class !== false;
+  const classRow = schedule?.price_card?.priceCardClasses.find(
+    card => card.ticket_class_id === ticketClassId,
   );
+  const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
 
   const leafVenue = getLeafVenue(
     schedule?.product?.business_unit_id ?? null,
@@ -776,7 +803,7 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 
   if (!leafVenue.id || !leafVenue.type) {
     return {
-      unit_rice: null,
+      unit_price: null,
       venue_type: null,
       is_tax_inclusive: null,
     };
@@ -795,53 +822,30 @@ const getPriceFromPriceCard = async (
   ticketClassId: number,
   ticketTypeId: number,
 ) => {
-  // Prefer exact ticket_type match, but for seat-linked ticket classes we must be able to
-  // fall back to the first/min price inside the class for the given price card.
-  const exact = await prisma.price_card.findFirst({
+  const priceCard = await prisma.price_card.findFirst({
     where: {
       id: priceCardId,
       is_deleted: false,
       is_active: true,
     },
     select: {
+      price_on_class: true,
       priceCardClasses: {
         where: { ticket_class_id: ticketClassId },
         select: {
+          price: true,
+          ticket_class_id: true,
           priceCardTicketTypes: {
-            where: { ticket_type_id: ticketTypeId },
-            select: { price: true },
-            orderBy: [{ price: 'asc' }],
-            take: 1,
+            select: { ticket_type_id: true, price: true },
           },
         },
       },
     },
   });
 
-  let unitPrice = Number(exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
-
-  if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-    const fallback = await prisma.price_card.findFirst({
-      where: {
-        id: priceCardId,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        priceCardClasses: {
-          where: { ticket_class_id: ticketClassId },
-          select: {
-            priceCardTicketTypes: {
-              select: { price: true },
-              orderBy: [{ price: 'asc' }],
-              take: 1,
-            },
-          },
-        },
-      },
-    });
-    unitPrice = Number(fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
-  }
+  const priceOnClass = priceCard?.price_on_class !== false;
+  const classRow = priceCard?.priceCardClasses?.[0];
+  const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
 
   const product = await prisma.product.findFirst({
     where: { id: productId, is_deleted: false },

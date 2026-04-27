@@ -138,7 +138,32 @@ export const createPriceCardBodySchema = Joi.object({
   isCopyMode: Joi.boolean().optional().messages({
     'boolean.base': 'Copy mode must be true or false',
   }),
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    const priceOnClass = value.price_on_class !== false;
+    const classes = value.classes;
+    if (!Array.isArray(classes)) return value;
+    for (let i = 0; i < classes.length; i++) {
+      const c = classes[i];
+      if (priceOnClass) {
+        if (
+          c.class_price === undefined ||
+          c.class_price === null ||
+          Number.isNaN(Number(c.class_price))
+        ) {
+          return helpers.error('any.required', {
+            message: `classes[${i}].class_price is required when price_on_class is true`,
+          });
+        }
+      } else if (!Array.isArray(c.ticket_types) || c.ticket_types.length === 0) {
+        return helpers.error('any.required', {
+          message: `classes[${i}].ticket_types must include at least one ticket type with price when price_on_class is false`,
+        });
+      }
+    }
+    return value;
+  })
+  .options({ abortEarly: false });
 
 export const updatePriceCardBodySchema = Joi.object({
   name: Joi.string().min(3).max(255).optional().messages({

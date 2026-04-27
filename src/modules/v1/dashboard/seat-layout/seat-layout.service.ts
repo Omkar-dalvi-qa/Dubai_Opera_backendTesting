@@ -270,7 +270,8 @@ export class SeatLayoutService {
    *
    * - `layout_chart_id` resolves to a `screen_layout` row via `chart_id`
    * - `event_config_id` is used to pick the `price_card_id` for seat pricing
-   * - `seat_price` is the FIRST/MIN price from the price card for that ticket class
+   * - `seat_price`: if `price_card.price_on_class`, uses `price_card_class.price`; otherwise
+   *   the minimum ticket-type price for that class (`price_card_ticket_types`).
    */
   async getSeatLayoutPublic(
     layoutChartId: string,
@@ -474,9 +475,11 @@ export class SeatLayoutService {
         ? prisma.price_card.findFirst({
             where: { id: priceCardId, is_deleted: false, is_active: true },
             select: {
+              price_on_class: true,
               priceCardClasses: {
                 select: {
                   ticket_class_id: true,
+                  price: true,
                   priceCardTicketTypes: {
                     select: { price: true },
                     orderBy: [{ price: 'asc' }],
@@ -495,10 +498,17 @@ export class SeatLayoutService {
     }
 
     const minPriceByClassId = new Map<number, number>();
-    const pcc = (priceCard as any)?.priceCardClasses ?? [];
-    for (const cls of pcc) {
+    const priceOnClass = (priceCard as { price_on_class?: boolean } | null)?.price_on_class !== false;
+    const pcc = (priceCard as { priceCardClasses?: unknown[] } | null)?.priceCardClasses ?? [];
+    for (const cls of pcc as {
+      ticket_class_id?: number;
+      price?: unknown;
+      priceCardTicketTypes?: { price?: unknown }[];
+    }[]) {
       const classId = Number(cls?.ticket_class_id);
-      const price = Number(cls?.priceCardTicketTypes?.[0]?.price ?? 0);
+      const price = priceOnClass
+        ? Number(cls?.price ?? 0)
+        : Number(cls?.priceCardTicketTypes?.[0]?.price ?? 0);
       if (Number.isFinite(classId) && classId > 0 && Number.isFinite(price)) {
         minPriceByClassId.set(classId, price);
       }

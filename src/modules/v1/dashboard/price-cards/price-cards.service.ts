@@ -51,8 +51,10 @@ export class PriceCardService {
           name: true,
         },
       },
+      price_on_class: true,
       priceCardClasses: {
         select: {
+          price: true,
           ticket_class: {
             select: {
               id: true,
@@ -271,26 +273,29 @@ export class PriceCardService {
       is_active: priceCardData.is_active,
       created_at: priceCardData.created_at,
       updated_at: priceCardData.updated_at,
-      classes: priceCardData.priceCardClasses.map(pc => {
-        const classRow = pc.priceCardTicketTypes.find(pt => pt.ticket_type_id == null);
-        const typeRows = pc.priceCardTicketTypes.filter(pt => pt.ticket_type_id != null);
-        return {
-          ticket_class_id: pc.ticket_class_id,
-          class_price: classRow ? Number(classRow.price) : undefined,
-          ticket_class: pc.ticket_class ? {
-            id: pc.ticket_class.id,
-            name: pc.ticket_class.name,
-          } : null,
-          ticket_types: typeRows.map(pt => ({
-            ticket_type_id: pt.ticket_type_id as number,
-            ticket_type: pt.ticket_type ? {
-              id: pt.ticket_type.id,
-              name: pt.ticket_type.name,
-            } : null,
-            price: pt.price,
-          })),
-        };
-      }),
+      classes: priceCardData.priceCardClasses.map(pc => ({
+        ticket_class_id: pc.ticket_class_id,
+        class_price:
+          priceCardData.price_on_class && pc.price != null
+            ? Number(pc.price)
+            : undefined,
+        ticket_class: pc.ticket_class
+          ? {
+              id: pc.ticket_class.id,
+              name: pc.ticket_class.name,
+            }
+          : null,
+        ticket_types: pc.priceCardTicketTypes.map(pt => ({
+          ticket_type_id: pt.ticket_type_id,
+          ticket_type: pt.ticket_type
+            ? {
+                id: pt.ticket_type.id,
+                name: pt.ticket_type.name,
+              }
+            : null,
+          price: pt.price,
+        })),
+      })),
     };
 
     return transformedPriceCard;
@@ -372,22 +377,26 @@ export class PriceCardService {
         is_active,
         is_deleted: false,
         priceCardClasses: {
-          create: classes.map(cardClass => ({
-            ticket_class_id: cardClass.ticket_class_id,
-            priceCardTicketTypes: {
-              create: price_on_class
-                ? [
-                    {
-                      ticket_type_id: null,
-                      price: new Prisma.Decimal(Number(cardClass.class_price)),
-                    },
-                  ]
-                : (cardClass.ticket_types || []).map(tt => ({
-                    ticket_type_id: tt.ticket_type_id,
-                    price: new Prisma.Decimal(Number(tt.price)),
-                  })),
-            },
-          })),
+          create: classes.map(cardClass => {
+            const base = {
+              ticket_class_id: cardClass.ticket_class_id,
+              price: price_on_class
+                ? new Prisma.Decimal(Number(cardClass.class_price))
+                : null,
+            };
+            if (price_on_class) {
+              return base;
+            }
+            return {
+              ...base,
+              priceCardTicketTypes: {
+                create: (cardClass.ticket_types || []).map(tt => ({
+                  ticket_type_id: tt.ticket_type_id,
+                  price: new Prisma.Decimal(Number(tt.price)),
+                })),
+              },
+            };
+          }),
         },
       },
       include: {
@@ -518,25 +527,28 @@ export class PriceCardService {
 
         if (payload.classes && payload.classes.length > 0) {
           for (const item of payload.classes) {
-            await tx.price_card_class.create({
-              data: {
-                price_card_id: id,
-                ticket_class_id: item.ticket_class_id,
-                priceCardTicketTypes: {
-                  create: price_on_class
-                    ? [
-                        {
-                          ticket_type_id: null,
-                          price: new Prisma.Decimal(Number(item.class_price)),
-                        },
-                      ]
-                    : (item.ticket_types || []).map(tt => ({
-                        ticket_type_id: tt.ticket_type_id,
-                        price: new Prisma.Decimal(Number(tt.price)),
-                      })),
+            const base = {
+              price_card_id: id,
+              ticket_class_id: item.ticket_class_id,
+              price: price_on_class
+                ? new Prisma.Decimal(Number(item.class_price))
+                : null,
+            };
+            if (price_on_class) {
+              await tx.price_card_class.create({ data: base });
+            } else {
+              await tx.price_card_class.create({
+                data: {
+                  ...base,
+                  priceCardTicketTypes: {
+                    create: (item.ticket_types || []).map(tt => ({
+                      ticket_type_id: tt.ticket_type_id,
+                      price: new Prisma.Decimal(Number(tt.price)),
+                    })),
+                  },
                 },
-              },
-            });
+              });
+            }
           }
         }
       });
