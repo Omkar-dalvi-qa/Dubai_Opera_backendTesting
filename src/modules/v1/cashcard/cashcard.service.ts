@@ -65,6 +65,7 @@ export class CashCardService {
         { key: 'status', field: 'status', type: 'string' },
         { key: 'card_type', field: 'card_type', type: 'string' },
         { key: 'business_unit_id', field: 'business_unit_id', type: 'number' },
+        { key: 'mobile', field: 'holder_phone', type: 'string' },
       ],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
