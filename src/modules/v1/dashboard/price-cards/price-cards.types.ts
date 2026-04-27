@@ -45,9 +45,10 @@ export interface GetAllPriceCardsParams {
 
 export interface PriceCardClassPayload {
   ticket_class_id: number;
-  /** When the price card has `price_on_class` true: one price for the whole class (saved with ticket_type_id null). */
+  /** When `price_on_class` is true: stored on `price_card_class.price`. */
   class_price?: number;
-  ticket_types: {
+  /** When `price_on_class` is false: required; each row becomes `price_card_ticket_types` with `ticket_type_id` + `price`. */
+  ticket_types?: {
     ticket_type_id: number;
     price: number;
   }[];
