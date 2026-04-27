@@ -2640,6 +2640,8 @@ model reservation {
   sub_total       Decimal @default(0) @db.Decimal(10, 2)
   tax_amount      Decimal @default(0) @db.Decimal(10, 2)
   discount_amount Decimal @default(0) @db.Decimal(10, 2)
+  gift_card_applied Boolean @default(false)
+  gift_card_amount  Decimal @default(0) @db.Decimal(10, 2)
   grand_total     Decimal @default(0) @db.Decimal(10, 2)
 
   source                  SourceEnum   @default(DIRECT)
