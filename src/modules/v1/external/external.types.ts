@@ -34,6 +34,20 @@ export interface ExternalProductsResponse {
   total: number;
 }
 
+/** Public fields from `event_series` for GET /external/events/event-series */
+export interface ExternalEventSeries {
+  id: number;
+  name: string;
+  short_description: string | null;
+  description: string | null;
+  slug: string;
+  thumbnail_url: string | null;
+  business_unit_id: number;
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
 // Lightweight schedule summary used by GET /external/schedules
 export interface ExternalScheduleSummary {
   id: number;

@@ -24,11 +24,13 @@ import {
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
+  getSeriesBySlugQuerySchema,
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
 
   getEventSeasonListQuerySchema,
+  getEventSeriesListQuerySchema,
   getEventScreensQuerySchema,
   getEventSeatPriceBodySchema,
   createEventReservationBodySchema,
@@ -219,11 +221,28 @@ router.get(
 );
 
 router.get(
+  '/events/series/:slug',
+  validateRequest({
+    params: eventSlugParamsSchema,
+    query: getSeriesBySlugQuerySchema,
+  }),
+  externalController.getSeriesBySlug.bind(externalController),
+);
+
+router.get(
   '/events/seasons',
   validateRequest({
     query: getEventSeasonListQuerySchema,
   }),
   externalController.getEventSeasonList.bind(externalController),
+);
+
+router.get(
+  '/events/event-series',
+  validateRequest({
+    query: getEventSeriesListQuerySchema,
+  }),
+  externalController.getEventSeriesList.bind(externalController),
 );
 
 router.get(

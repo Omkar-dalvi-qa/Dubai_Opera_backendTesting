@@ -402,6 +402,17 @@ export const getEventsQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const getSeriesBySlugQuerySchema = Joi.object({
+  locale: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'locale must be at most 32 characters',
+    }),
+}).options({ abortEarly: false });
+
 export const eventSlugParamsSchema = Joi.object({
   slug: Joi.string().trim().min(1).required().messages({
     'string.base': 'slug must be a string',
@@ -549,6 +560,8 @@ export const externalRemoveVoucherBodySchema = Joi.object({
   });
 
 export const getEventSeasonListQuerySchema = Joi.object({}).options({ abortEarly: false });
+
+export const getEventSeriesListQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const getEventScreensQuerySchema = Joi.object({}).options({ abortEarly: false });
 
