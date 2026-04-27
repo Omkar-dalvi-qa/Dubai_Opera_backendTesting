@@ -61,6 +61,7 @@ import transactionReportRoute from './transaction-report/transaction-report.rout
 import transactionReportOperaRoute from './transaction-report-opera/transaction-report-opera.route';
 import bankReportRoute from './bank-report/bank-report.route';
 import detReportRoute from './det-report/det-report.route';
+import detLogsRoute from '@/modules/v1/dashboard/det-logs/det-logs.route';
 import eventRoutes from '@/modules/v1/dashboard/event/event.route';
 import eventSchedulerRoutes from '@/modules/v1/dashboard/event-scheduler/event-scheduler.route';
 import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.route';
@@ -132,6 +133,7 @@ router.use('/transaction-report', transactionReportRoute);
 router.use('/transaction-report-opera', transactionReportOperaRoute);
 router.use('/bank-report', bankReportRoute);
 router.use('/det-report', detReportRoute);
+router.use('/det-logs', detLogsRoute);
 router.use('/event', eventRoutes);
 router.use('/event-scheduler', eventSchedulerRoutes);
 router.use('/event-series', eventSeriesRoutes);
