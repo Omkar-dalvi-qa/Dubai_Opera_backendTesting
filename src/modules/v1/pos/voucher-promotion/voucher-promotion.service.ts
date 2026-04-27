@@ -258,6 +258,7 @@ export class VoucherPromotionService {
       await Promise.all(
         vouchers.map(async voucher => {
           try {
+            console.log('hit===>0', voucher);
             await this.validateVoucherForReservation({
               voucher,
               reservationDate,
@@ -268,6 +269,10 @@ export class VoucherPromotionService {
               ticketTypeIds,
               organizationId: organization,
               reservationItems: reservation.reservation_items,
+              reservationId: reservation_id,
+              prismaClient: prisma,
+              customerEmail: reservation.email,
+              customerPhone: reservation.phone ? Number(reservation.phone) : null,
             });
             return voucher;
           } catch {
@@ -902,6 +907,9 @@ export class VoucherPromotionService {
       time_start: voucher.time_start,
       time_end: voucher.time_end,
       value_type: voucher.value_type ?? null,
+      bxgy_type: voucher.bxgy_type ?? null,
+      buy_quantity: voucher.buy_quantity ?? null,
+      get_quantity: voucher.get_quantity ?? null,
       is_price_card_based: isPcb,
       is_sponsored: false,
       applicability,
@@ -1004,6 +1012,8 @@ export class VoucherPromotionService {
       throw new Error(`This voucher is not active. Current status: ${voucher.voucher_status}`);
     }
 
+    console.log('hit===>1');
+
     if (!this.isVoucherTemporallyEligible(voucher, reservationDate, dayOfWeek)) {
       // Provide a more specific message for each sub-condition
       const isSameUTCDate = (a: Date, b: Date) =>
@@ -1047,6 +1057,8 @@ export class VoucherPromotionService {
       }
       throw new Error('This voucher is not valid for the reservation date or time');
     }
+
+    console.log('hit===>2');
 
     // --- Applicability ---
     const applicabilities = voucher.voucherApplicabilities ?? [];
@@ -1106,6 +1118,8 @@ export class VoucherPromotionService {
         );
       }
     }
+
+    console.log('hit===>3');
 
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
@@ -1189,6 +1203,8 @@ export class VoucherPromotionService {
       }
     }
 
+    console.log('hit===>4');
+
     // --- Value configuration completeness ---
     const priceCardBased = Boolean(voucher.is_price_card_based);
     if (!priceCardBased) {
@@ -1199,6 +1215,7 @@ export class VoucherPromotionService {
         throw new Error('Voucher discount configuration is incomplete');
       }
     }
+    console.log('hit===>5');
 
     // --- Minimum transaction amount ---
     if (reservationSubTotal !== undefined && voucher.min_transaction_amount != null) {
@@ -1208,26 +1225,29 @@ export class VoucherPromotionService {
       }
     }
 
+    console.log('hit===>6');
+
     // --- Usage limits (requires DB access) ---
+    // console.log('prismaClient===>', prismaClient);
     if (prismaClient && reservationId !== undefined) {
       if (voucher.max_redemptions != null) {
-        const count = await prismaClient.offers_log.count({
-          where: { voucher_id: voucher.id, booking_status: 'COMPLETED', is_deleted: false },
+        const count = await prismaClient.booking_record.count({
+          where: { voucher_id: voucher.id, is_deleted: false },
         });
+        
         if (count >= voucher.max_redemptions) {
           throw new Error(
             `Voucher has reached maximum redemptions limit (${voucher.max_redemptions})`,
           );
         }
       }
-
+console.log('hit===>7',customerEmail, customerPhone);
       if (voucher.max_redemptions_per_user != null && (customerEmail || customerPhone)) {
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            ...(customerEmail ? { email: customerEmail } : { phone: String(customerPhone) }),
+            ...(customerEmail ? { customer_email: customerEmail } : { customer_phone: String(customerPhone) }),
           },
         });
         if (count >= voucher.max_redemptions_per_user) {
@@ -1242,12 +1262,12 @@ export class VoucherPromotionService {
         dayStart.setHours(0, 0, 0, 0);
         const dayEnd = new Date(reservationDate);
         dayEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
+            // booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: dayStart, lte: dayEnd },
+            booking_created_at: { gte: dayStart, lte: dayEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_day) {
@@ -1264,12 +1284,11 @@ export class VoucherPromotionService {
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekEnd.getDate() + 6);
         weekEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: weekStart, lte: weekEnd },
+            booking_created_at: { gte: weekStart, lte: weekEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_week) {
@@ -1283,12 +1302,11 @@ export class VoucherPromotionService {
         const monthStart = new Date(reservationDate.getFullYear(), reservationDate.getMonth(), 1);
         const monthEnd = new Date(reservationDate.getFullYear(), reservationDate.getMonth() + 1, 0);
         monthEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: monthStart, lte: monthEnd },
+            booking_created_at: { gte: monthStart, lte: monthEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_month) {
@@ -1302,12 +1320,11 @@ export class VoucherPromotionService {
         const yearStart = new Date(reservationDate.getFullYear(), 0, 1);
         const yearEnd = new Date(reservationDate.getFullYear(), 11, 31);
         yearEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: yearStart, lte: yearEnd },
+            booking_created_at: { gte: yearStart, lte: yearEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_year) {
@@ -1791,42 +1808,43 @@ export class VoucherPromotionService {
     venue: { id: number; type: VenueType } | null;
     is_tax_inclusive: boolean | null;
   }> {
-    const exact = await tx.price_card.findFirst({
+    const priceCard = await tx.price_card.findFirst({
       where: { id: priceCardId, is_deleted: false, is_active: true },
       select: {
+        price_on_class: true,
         priceCardClasses: {
           where: { ticket_class_id: ticketClassId },
           select: {
+            price: true,
+            ticket_class_id: true,
             priceCardTicketTypes: {
-              where: { ticket_type_id: ticketTypeId },
-              select: { price: true },
-              orderBy: [{ price: 'asc' }],
-              take: 1,
+              select: { ticket_type_id: true, price: true },
             },
           },
         },
       },
     });
 
-    let unitPrice = Number(exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
-
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-      const fallback = await tx.price_card.findFirst({
-        where: { id: priceCardId, is_deleted: false, is_active: true },
-        select: {
-          priceCardClasses: {
-            where: { ticket_class_id: ticketClassId },
-            select: {
-              priceCardTicketTypes: {
-                select: { price: true },
-                orderBy: [{ price: 'asc' }],
-                take: 1,
-              },
-            },
-          },
-        },
-      });
-      unitPrice = Number(fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+    const row = priceCard?.priceCardClasses?.[0];
+    const priceOnClass = priceCard?.price_on_class !== false;
+    let unitPrice = 0;
+    if (row) {
+      if (priceOnClass) {
+        unitPrice = Number(row.price ?? 0);
+      } else {
+        const types = row.priceCardTicketTypes ?? [];
+        const tt =
+          ticketTypeId != null && Number.isFinite(ticketTypeId) && ticketTypeId > 0
+            ? ticketTypeId
+            : 0;
+        if (tt > 0) {
+          unitPrice = Number(types.find(t => t.ticket_type_id === tt)?.price ?? 0);
+        }
+        if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+          const sorted = [...types].sort((a, b) => Number(a.price) - Number(b.price));
+          unitPrice = Number(sorted[0]?.price ?? 0);
+        }
+      }
     }
 
     const product = await tx.product.findFirst({

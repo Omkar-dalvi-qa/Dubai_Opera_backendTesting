@@ -1510,6 +1510,8 @@ model price_card_class {
   ticket_class_id Int
   ticket_class    ticket_class @relation(fields: [ticket_class_id], references: [id])
 
+  price Decimal? @db.Decimal(10, 2)
+
   created_at           DateTime                  @default(now())
   updated_at           DateTime                  @updatedAt
   priceCardTicketTypes price_card_ticket_types[]
@@ -1520,8 +1522,8 @@ model price_card_ticket_types {
   price_card_class_id Int
   price_card_class    price_card_class @relation(fields: [price_card_class_id], references: [id])
 
-  ticket_type_id Int?
-  ticket_type    ticket_type? @relation(fields: [ticket_type_id], references: [id])
+  ticket_type_id Int
+  ticket_type    ticket_type @relation(fields: [ticket_type_id], references: [id])
 
   price Decimal @db.Decimal(10, 2)
 

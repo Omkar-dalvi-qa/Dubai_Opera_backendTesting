@@ -512,6 +512,7 @@ export class VoucherPromotionService {
         priceCardClasses: {
           select: {
             ticket_class_id: true,
+            price: true,
             priceCardTicketTypes: {
               select: { ticket_type_id: true },
             },
@@ -524,9 +525,16 @@ export class VoucherPromotionService {
       throw new Error('Price card was not found');
     }
 
+    const priceOnClass = priceCard.price_on_class !== false;
+
     const classIdToAllowedTypes = new Map<number, Set<number | null>>();
     for (const pcc of priceCard.priceCardClasses) {
       const typeSet = new Set<number | null>();
+      if (priceOnClass) {
+        // Class-priced card: applicability is by class; ticket types are not stored on the card.
+        classIdToAllowedTypes.set(pcc.ticket_class_id, typeSet);
+        continue;
+      }
       for (const pct of pcc.priceCardTicketTypes) {
         typeSet.add(pct.ticket_type_id);
       }
@@ -539,11 +547,19 @@ export class VoucherPromotionService {
           `Ticket class ${cid} is not configured on this price card. Choose classes that exist on the card.`,
         );
       }
+      if (priceOnClass) {
+        const row = priceCard.priceCardClasses.find(p => p.ticket_class_id === cid);
+        if (!row || row.price == null) {
+          throw new Error(
+            `Ticket class ${cid} has no class-level price on this price card. Configure class prices on the card first.`,
+          );
+        }
+      }
     }
 
     const uniqueTypeIds = [...new Set(ticket_type_ids)];
 
-    if (priceCard.price_on_class) {
+    if (priceOnClass) {
       if (uniqueTypeIds.length > 0) {
         throw new Error(
           'This price card prices by ticket class only; remove ticket type selections for applicability.',
@@ -802,7 +818,6 @@ export class VoucherPromotionService {
     organizationId: number,
     payload: CreateVoucherPromotionPayloadForDet,
   ) {
-    console.log("createVoucherPromotionForDet")
     const {
       code,
       name,
@@ -850,6 +865,7 @@ export class VoucherPromotionService {
           select: {
             id: true,
             ticket_class_id: true,
+            price: true,
             priceCardTicketTypes: {
               select: {
                 id: true,
@@ -865,35 +881,45 @@ export class VoucherPromotionService {
       throw new Error('Price card not found');
     }
 
-    console.log("priceCard==>",priceCard)
-
     let payloadApplicability: any[] = [];
 
-    if (priceCard.price_on_class) {
-      payloadApplicability = priceCard.priceCardClasses.map(pc => ({
-        organization_id: organizationId,
-        business_unit_id: business_unit_id ?? null,
-        sale_channel_id: null,
-        product_id: product_id,
-        ticket_type_id: null,
-        ticket_class_id: pc.ticket_class_id,
-        price_card_id: price_card_id,
-      }));
-    } else {
-      payloadApplicability = priceCard.priceCardClasses.flatMap(pc =>
-        pc.priceCardTicketTypes.map(pct => ({
+    const priceOnClass = priceCard.price_on_class !== false;
+
+    if (priceOnClass) {
+      payloadApplicability = priceCard.priceCardClasses
+        .filter(pc => pc.price != null)
+        .map(pc => ({
           organization_id: organizationId,
           business_unit_id: business_unit_id ?? null,
           sale_channel_id: null,
           product_id: product_id,
-          ticket_type_id: pct.ticket_type_id,
+          ticket_type_id: null,
           ticket_class_id: pc.ticket_class_id,
           price_card_id: price_card_id,
-        })),
+        }));
+    } else {
+      payloadApplicability = priceCard.priceCardClasses.flatMap(pc =>
+        (pc.priceCardTicketTypes ?? [])
+          .filter(pct => pct.ticket_type_id != null && Number(pct.ticket_type_id) > 0)
+          .map(pct => ({
+            organization_id: organizationId,
+            business_unit_id: business_unit_id ?? null,
+            sale_channel_id: null,
+            product_id: product_id,
+            ticket_type_id: pct.ticket_type_id,
+            ticket_class_id: pc.ticket_class_id,
+            price_card_id: price_card_id,
+          })),
       );
     }
 
-    console.log("payloadApplicability",payloadApplicability)
+    if (!payloadApplicability.length) {
+      throw new Error(
+        priceOnClass
+          ? 'Price card has no class-level prices configured; add a price per ticket class on the card.'
+          : 'Price card has no ticket-type prices configured; add prices per ticket type on the card.',
+      );
+    }
 
     
       const newVoucher = await detTx.voucher.create({

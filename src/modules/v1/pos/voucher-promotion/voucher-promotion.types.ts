@@ -41,6 +41,12 @@ export interface Offer {
   time_start: Date | null;
   time_end: Date | null;
   value_type: string | null;
+  /** BXGY only — mirrors `voucher.bxgy_type`. */
+  bxgy_type?: string | null;
+  /** BXGY only — buy N. */
+  buy_quantity?: number | null;
+  /** BXGY only — get M. */
+  get_quantity?: number | null;
   /** When true, line pricing comes from the price card; `value` / `value_type` may be null. */
   is_price_card_based?: boolean;
   is_sponsored: boolean;

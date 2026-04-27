@@ -17,7 +17,7 @@ export async function releaseExpiredReservations(): Promise<void> {
     const expiredReservations = await prisma.reservation.findMany({
       where: {
         status: {
-          in: [reservation_status.ACTIVE],
+          in: [reservation_status.ACTIVE, reservation_status.ON_HOLD],
         },
         expires_at: {
           lt: currentDate,
