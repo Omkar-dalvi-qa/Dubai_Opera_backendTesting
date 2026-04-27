@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { Prisma } from '@prisma/client';
 
 export class CustomerService {
   async searchCustomers(
@@ -58,6 +59,8 @@ export class CustomerService {
       country?: string | null;
       countryCode?: string | null;
       dateOfBirth?: string | null;
+      /** When set, syncs `reservation.customer_name`, `email`, and `phone` for this hold (same POS user). */
+      reservation_id?: number | string | null;
     },
   ) {
     const data = {
@@ -70,42 +73,74 @@ export class CustomerService {
       dateOfBirth: payload.dateOfBirth?.trim() ? payload.dateOfBirth.trim() : null,
     };
 
-    const existingCustomer = await prisma.customer.findFirst({
-      where: {
-        email: payload.email,
-        phone: payload.phone,
-        is_deleted: false,
-        is_active: true,
-      },
-    });
-    if (existingCustomer) {
-      const updatedCustomer = await prisma.customer.update({
-        where: { id: existingCustomer.id },
-        data,
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          country: true,
-          countryCode: true,
-          dateOfBirth: true,
+    const rawRid = payload.reservation_id;
+    const reservationId =
+      rawRid !== undefined && rawRid !== null && rawRid !== ''
+        ? Number(rawRid)
+        : NaN;
+    const syncReservation =
+      Number.isFinite(reservationId) && Number.isInteger(reservationId) && reservationId > 0;
+
+    const customerSelect = {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      country: true,
+      countryCode: true,
+      dateOfBirth: true,
+    } satisfies Prisma.customerSelect;
+
+    return prisma.$transaction(async tx => {
+      if (syncReservation) {
+        const hold = await tx.reservation.findFirst({
+          where: {
+            id: reservationId,
+            user_id: _user.id,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+        if (!hold) {
+          throw new Error('Reservation not found or you do not have access to update it');
+        }
+      }
+
+      const existingCustomer = await tx.customer.findFirst({
+        where: {
+          email: payload.email,
+          phone: payload.phone,
+          is_deleted: false,
+          is_active: true,
         },
       });
-      return updatedCustomer;
-    }
-    const newCustomer = await prisma.customer.create({
-      data,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        country: true,
-        countryCode: true,
-        dateOfBirth: true,
-      },
+
+      let customerRow;
+      if (existingCustomer) {
+        customerRow = await tx.customer.update({
+          where: { id: existingCustomer.id },
+          data,
+          select: customerSelect,
+        });
+      } else {
+        customerRow = await tx.customer.create({
+          data,
+          select: customerSelect,
+        });
+      }
+
+      if (syncReservation) {
+        await tx.reservation.update({
+          where: { id: reservationId },
+          data: {
+            customer_name: payload.name?.trim() ? payload.name.trim() : null,
+            email: data.email,
+            phone: data.phone,
+          },
+        });
+      }
+
+      return customerRow;
     });
-    return newCustomer;
   }
 }

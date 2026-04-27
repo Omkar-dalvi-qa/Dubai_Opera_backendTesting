@@ -8442,17 +8442,27 @@ export class BookingService {
 
     const allowedStatuses = ['ON_HOLD', 'EXPIRED'] as const;
 
+    const searchTrim = search != null && search !== '' ? String(search).trim() : '';
+    const searchOr: Record<string, unknown>[] = [];
+    if (searchTrim) {
+      searchOr.push(
+        { customer_name: { contains: searchTrim, mode: 'insensitive' } },
+        { email: { contains: searchTrim, mode: 'insensitive' } },
+        { phone: { contains: searchTrim, mode: 'insensitive' } },
+      );
+      if (/^\d+$/.test(searchTrim)) {
+        const idNum = Number.parseInt(searchTrim, 10);
+        if (Number.isSafeInteger(idNum) && idNum > 0) {
+          searchOr.push({ id: idNum });
+        }
+      }
+    }
+
     const whereClause: any = {
       user_id: user_id,
       is_deleted: false,
       is_active: true,
-      ...(search && {
-        OR: [
-          { customer_name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-          { phone: { contains: search, mode: 'insensitive' } },
-        ],
-      }),
+      ...(searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
     if (status === 'ALL') {
