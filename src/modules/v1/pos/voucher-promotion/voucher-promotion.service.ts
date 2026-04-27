@@ -1229,28 +1229,25 @@ export class VoucherPromotionService {
 
     // --- Usage limits (requires DB access) ---
     // console.log('prismaClient===>', prismaClient);
-    console.log('reservationId===>', reservationId);
     if (prismaClient && reservationId !== undefined) {
       if (voucher.max_redemptions != null) {
         const count = await prismaClient.booking_record.count({
           where: { voucher_id: voucher.id, is_deleted: false },
         });
-        console.log('count===>', count);
-        console.log('voucher.max_redemptions===>', voucher.max_redemptions);
+        
         if (count >= voucher.max_redemptions) {
           throw new Error(
             `Voucher has reached maximum redemptions limit (${voucher.max_redemptions})`,
           );
         }
       }
-
+console.log('hit===>7',customerEmail, customerPhone);
       if (voucher.max_redemptions_per_user != null && (customerEmail || customerPhone)) {
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            ...(customerEmail ? { email: customerEmail } : { phone: String(customerPhone) }),
+            ...(customerEmail ? { customer_email: customerEmail } : { customer_phone: String(customerPhone) }),
           },
         });
         if (count >= voucher.max_redemptions_per_user) {
