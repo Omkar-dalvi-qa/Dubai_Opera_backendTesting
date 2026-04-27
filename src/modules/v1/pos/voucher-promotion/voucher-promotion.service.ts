@@ -1794,42 +1794,43 @@ export class VoucherPromotionService {
     venue: { id: number; type: VenueType } | null;
     is_tax_inclusive: boolean | null;
   }> {
-    const exact = await tx.price_card.findFirst({
+    const priceCard = await tx.price_card.findFirst({
       where: { id: priceCardId, is_deleted: false, is_active: true },
       select: {
+        price_on_class: true,
         priceCardClasses: {
           where: { ticket_class_id: ticketClassId },
           select: {
+            price: true,
+            ticket_class_id: true,
             priceCardTicketTypes: {
-              where: { ticket_type_id: ticketTypeId },
-              select: { price: true },
-              orderBy: [{ price: 'asc' }],
-              take: 1,
+              select: { ticket_type_id: true, price: true },
             },
           },
         },
       },
     });
 
-    let unitPrice = Number(exact?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
-
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-      const fallback = await tx.price_card.findFirst({
-        where: { id: priceCardId, is_deleted: false, is_active: true },
-        select: {
-          priceCardClasses: {
-            where: { ticket_class_id: ticketClassId },
-            select: {
-              priceCardTicketTypes: {
-                select: { price: true },
-                orderBy: [{ price: 'asc' }],
-                take: 1,
-              },
-            },
-          },
-        },
-      });
-      unitPrice = Number(fallback?.priceCardClasses?.[0]?.priceCardTicketTypes?.[0]?.price ?? 0);
+    const row = priceCard?.priceCardClasses?.[0];
+    const priceOnClass = priceCard?.price_on_class !== false;
+    let unitPrice = 0;
+    if (row) {
+      if (priceOnClass) {
+        unitPrice = Number(row.price ?? 0);
+      } else {
+        const types = row.priceCardTicketTypes ?? [];
+        const tt =
+          ticketTypeId != null && Number.isFinite(ticketTypeId) && ticketTypeId > 0
+            ? ticketTypeId
+            : 0;
+        if (tt > 0) {
+          unitPrice = Number(types.find(t => t.ticket_type_id === tt)?.price ?? 0);
+        }
+        if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+          const sorted = [...types].sort((a, b) => Number(a.price) - Number(b.price));
+          unitPrice = Number(sorted[0]?.price ?? 0);
+        }
+      }
     }
 
     const product = await tx.product.findFirst({

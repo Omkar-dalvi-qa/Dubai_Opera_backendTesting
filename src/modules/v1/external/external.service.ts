@@ -182,7 +182,7 @@ async function buildSeatTicketContextForProduct(
     }
 
     const ticketClass = s['ticket_class'];
-    // const ticketType = s['ticket_type'];
+    const ticketType = s['ticket_type'];
     const tcRaw =
       s['screen_seat_type_id'] ??
       s['pos_hold_ticket_class_id'] ??
@@ -192,10 +192,17 @@ async function buildSeatTicketContextForProduct(
         ? (ticketClass as Record<string, unknown>)['id']
         : undefined);
 
+    const ttRaw =
+      s['pos_hold_ticket_type_id'] ??
+      s['ticket_type_id'] ??
+      (typeof ticketType === 'object' && ticketType !== null
+        ? (ticketType as Record<string, unknown>)['id']
+        : undefined);
+
     const tc = parseExternalPositiveIntId(tcRaw);
-    // const tt = parseExternalPositiveIntId(ttRaw);
+    const tt = parseExternalPositiveIntId(ttRaw);
     if (tc != null) classSet.add(tc);
-    // if (tt != null) typeSet.add(tt);
+    if (tt != null) typeSet.add(tt);
   }
 
   if (scheduleId != null && Number.isFinite(scheduleId) && scheduleId > 0) {
@@ -211,6 +218,7 @@ async function buildSeatTicketContextForProduct(
         price_card_id: true,
         price_card: {
           select: {
+            price_on_class: true,
             priceCardClasses: {
               orderBy: { ticket_class_id: 'asc' },
               select: {
@@ -233,13 +241,16 @@ async function buildSeatTicketContextForProduct(
       throw new AppError('Schedule has no price card or no ticket classes for this event', 400);
     }
 
+    const cardPriceOnClass = schedule.price_card.price_on_class !== false;
     for (const row of schedule.price_card.priceCardClasses) {
       const tclass = row.ticket_class_id;
       if (tclass != null && Number.isFinite(tclass) && tclass > 0) {
         classSet.add(tclass);
-        const firstType = row.priceCardTicketTypes?.[0]?.ticket_type_id;
-        if (firstType != null && Number.isFinite(firstType) && firstType > 0) {
-          typeSet.add(firstType);
+        if (!cardPriceOnClass) {
+          const firstType = row.priceCardTicketTypes?.[0]?.ticket_type_id;
+          if (firstType != null && Number.isFinite(firstType) && firstType > 0) {
+            typeSet.add(firstType);
+          }
         }
       }
     }
@@ -610,6 +621,98 @@ function externalExtractSeatClassIdFromSeatPayload(raw: unknown, productId: numb
   return parseExternalPositiveIntId(tcRaw);
 }
 
+function externalExtractSeatTicketTypeIdFromSeatPayload(raw: unknown, productId: number): number | null {
+  if (raw == null || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  const holdPid = s['pos_hold_product_id'];
+  if (holdPid !== undefined && holdPid !== null && String(holdPid) !== String(productId)) {
+    return null;
+  }
+  const ticketType = s['ticket_type'];
+  const ttRaw =
+    s['pos_hold_ticket_type_id'] ??
+    s['ticket_type_id'] ??
+    (typeof ticketType === 'object' && ticketType !== null
+      ? (ticketType as Record<string, unknown>)['id']
+      : undefined);
+  return parseExternalPositiveIntId(ttRaw);
+}
+
+/** Lookup key for schedule natural pricing: class-only vs class+ticket-type. */
+function externalSeatPriceMapKey(
+  priceOnClass: boolean,
+  classId: number,
+  ticketTypeId: number | null,
+): string {
+  if (priceOnClass) return `c:${classId}`;
+  const tt = ticketTypeId != null && ticketTypeId > 0 ? ticketTypeId : '_';
+  return `c:${classId}:t:${tt}`;
+}
+
+type ExternalPriceCardClassRow = {
+  ticket_class_id: number;
+  price: unknown;
+  priceCardTicketTypes: { ticket_type_id: number; price: unknown }[];
+};
+
+function externalResolveNaturalUnitPriceFromPriceCardClass(
+  row: ExternalPriceCardClassRow,
+  priceOnClass: boolean,
+  ticketClassId: number,
+  ticketTypeId: number | null,
+): { price: number; ticket_type_id: number | null } {
+  if (priceOnClass) {
+    if (row.price == null) {
+      throw new AppError(
+        `No class-level price for ticket class ${ticketClassId} on this schedule's price card`,
+        400,
+      );
+    }
+    const p = Number(row.price);
+    if (!Number.isFinite(p)) {
+      throw new AppError(
+        `Invalid class-level price for ticket class ${ticketClassId} on this schedule's price card`,
+        400,
+      );
+    }
+    return { price: p, ticket_type_id: null };
+  }
+  const types = row.priceCardTicketTypes ?? [];
+  if (ticketTypeId != null && ticketTypeId > 0) {
+    const hit = types.find(t => t.ticket_type_id === ticketTypeId);
+    if (!hit) {
+      throw new AppError(
+        `No price for ticket class ${ticketClassId} and ticket type ${ticketTypeId} on this schedule's price card`,
+        400,
+      );
+    }
+    const p = Number(hit.price);
+    if (!Number.isFinite(p)) {
+      throw new AppError(
+        `Invalid price for ticket class ${ticketClassId} and type ${ticketTypeId} on this schedule's price card`,
+        400,
+      );
+    }
+    return { price: p, ticket_type_id: ticketTypeId };
+  }
+  const sorted = [...types].sort((a, b) => Number(a.price) - Number(b.price));
+  const first = sorted[0];
+  if (!first) {
+    throw new AppError(
+      `No ticket-type prices for ticket class ${ticketClassId} on this schedule's price card`,
+      400,
+    );
+  }
+  const p = Number(first.price);
+  return {
+    price: Number.isFinite(p) ? p : 0,
+    ticket_type_id:
+      first.ticket_type_id != null && Number.isFinite(Number(first.ticket_type_id))
+        ? Number(first.ticket_type_id)
+        : null,
+  };
+}
+
 function allocateExternalPreviewDiscountToSeatIndices(args: {
   voucher: any;
   seatLines: any[];
@@ -679,37 +782,28 @@ function allocateExternalPreviewDiscountToSeatIndices(args: {
 }
 
 /**
- * First `price_card_ticket_types` row per ticket class (by `id` asc) on the schedule’s price card.
- * Used by external apply-offer preview and remove-voucher preview (natural / post-remove seat prices).
+ * Natural unit price per seat pricing key from the schedule’s price card.
+ * When `price_card.price_on_class` is true, uses `price_card_class.price` by class.
+ * When false, uses `price_card_ticket_types.price` for the seat’s class + ticket type (min type price if type omitted).
+ * Used by external apply-offer preview and remove-voucher preview.
  */
 async function externalLoadSchedulePriceByClassMap(params: {
   productId: number;
   scheduleId: number;
   selected_seats: unknown[];
 }): Promise<{
-  schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
-  priceByClass: Map<number, { price: number; ticket_type_id: number | null }>;
+  schedule: {
+    id: number;
+    sale_channel_id: number | null;
+    price_card_id: number;
+    price_on_class: boolean;
+  };
+  priceByClass: Map<
+    string,
+    { price: number; ticket_type_id: number | null; ticket_class_id: number }
+  >;
 }> {
   const { productId, scheduleId, selected_seats } = params;
-
-  const schedule = await prisma.schedule.findFirst({
-    where: {
-      id: scheduleId,
-      product_id: productId,
-      is_deleted: false,
-      is_active: true,
-    },
-    select: {
-      id: true,
-      sale_channel_id: true,
-      price_card_id: true,
-    },
-  });
-  if (!schedule?.price_card_id) {
-    throw new AppError('Schedule has no price card for preview pricing', 400);
-  }
-
-  const priceCardId = schedule.price_card_id;
 
   const distinctClassIds: number[] = [];
   for (let i = 0; i < selected_seats.length; i++) {
@@ -723,48 +817,83 @@ async function externalLoadSchedulePriceByClassMap(params: {
     if (!distinctClassIds.includes(classId)) distinctClassIds.push(classId);
   }
 
-  const priceByClass = new Map<number, { price: number; ticket_type_id: number | null }>();
-  for (const cid of distinctClassIds) {
-    const firstRow = await prisma.price_card_ticket_types.findFirst({
-      where: {
-        price_card_class: {
-          price_card_id: priceCardId,
-          ticket_class_id: cid,
+  const schedule = await prisma.schedule.findFirst({
+    where: {
+      id: scheduleId,
+      product_id: productId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      id: true,
+      sale_channel_id: true,
+      price_card_id: true,
+      price_card: {
+        select: {
+          price_on_class: true,
+          priceCardClasses: {
+            where: { ticket_class_id: { in: distinctClassIds } },
+            select: {
+              ticket_class_id: true,
+              price: true,
+              priceCardTicketTypes: {
+                select: { ticket_type_id: true, price: true },
+              },
+            },
+          },
         },
       },
-      orderBy: { id: 'asc' },
-      select: { price: true, ticket_type_id: true },
-    });
-    if (!firstRow) {
+    },
+  });
+  if (!schedule?.price_card_id || !schedule.price_card) {
+    throw new AppError('Schedule has no price card for preview pricing', 400);
+  }
+
+  const priceOnClass = schedule.price_card.price_on_class !== false;
+  const classRowById = new Map<number, ExternalPriceCardClassRow>();
+  for (const row of schedule.price_card.priceCardClasses as ExternalPriceCardClassRow[]) {
+    const cid = Number(row.ticket_class_id);
+    if (Number.isFinite(cid) && cid > 0) classRowById.set(cid, row);
+  }
+
+  const uniqueKeys = new Map<
+    string,
+    { classId: number; ticketTypeId: number | null }
+  >();
+  for (let i = 0; i < selected_seats.length; i++) {
+    const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], productId)!;
+    const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(
+      selected_seats[i],
+      productId,
+    );
+    const key = externalSeatPriceMapKey(priceOnClass, classId, ticketTypeId);
+    if (!uniqueKeys.has(key)) {
+      uniqueKeys.set(key, { classId, ticketTypeId });
+    }
+  }
+
+  const priceByClass = new Map<
+    string,
+    { price: number; ticket_type_id: number | null; ticket_class_id: number }
+  >();
+  for (const [key, { classId, ticketTypeId }] of uniqueKeys) {
+    const row = classRowById.get(classId);
+    if (!row) {
       throw new AppError(
-        `No price_card_ticket_types row for ticket class ${cid} on this schedule`,
+        `Ticket class ${classId} is not on this schedule's price card`,
         400,
       );
     }
-    let ticketTypeId =
-      firstRow.ticket_type_id != null && Number.isFinite(Number(firstRow.ticket_type_id))
-        ? Number(firstRow.ticket_type_id)
-        : null;
-    if (ticketTypeId == null) {
-      const withType = await prisma.price_card_ticket_types.findFirst({
-        where: {
-          ticket_type_id: { not: null },
-          price_card_class: {
-            price_card_id: priceCardId,
-            ticket_class_id: cid,
-          },
-        },
-        orderBy: { id: 'asc' },
-        select: { ticket_type_id: true },
-      });
-      ticketTypeId =
-        withType?.ticket_type_id != null && Number.isFinite(Number(withType.ticket_type_id))
-          ? Number(withType.ticket_type_id)
-          : null;
-    }
-    priceByClass.set(cid, {
-      price: Number(firstRow.price),
-      ticket_type_id: ticketTypeId,
+    const resolved = externalResolveNaturalUnitPriceFromPriceCardClass(
+      row,
+      priceOnClass,
+      classId,
+      ticketTypeId,
+    );
+    priceByClass.set(key, {
+      price: resolved.price,
+      ticket_type_id: resolved.ticket_type_id,
+      ticket_class_id: classId,
     });
   }
 
@@ -773,6 +902,7 @@ async function externalLoadSchedulePriceByClassMap(params: {
       id: schedule.id,
       sale_channel_id: schedule.sale_channel_id,
       price_card_id: schedule.price_card_id,
+      price_on_class: priceOnClass,
     },
     priceByClass,
   };
@@ -790,10 +920,20 @@ async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
   scheduleId: number;
   selected_seats: unknown[];
 }): Promise<{
-  schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+  schedule: {
+    id: number;
+    sale_channel_id: number | null;
+    price_card_id: number;
+    price_on_class: boolean;
+  };
   priceByClass: Map<
-    number,
-    { price: number; ticket_type_id: number | null; natural_unit_price: number }
+    string,
+    {
+      price: number;
+      ticket_type_id: number | null;
+      natural_unit_price: number;
+      ticket_class_id: number;
+    }
   >;
 }> {
   const loaded = await externalLoadSchedulePriceByClassMap({
@@ -803,37 +943,43 @@ async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
   });
   const { schedule, priceByClass: naturalMap } = loaded;
   const out = new Map<
-    number,
-    { price: number; ticket_type_id: number | null; natural_unit_price: number }
+    string,
+    {
+      price: number;
+      ticket_type_id: number | null;
+      natural_unit_price: number;
+      ticket_class_id: number;
+    }
   >();
 
   if (!params.voucher?.is_price_card_based) {
-    for (const [cid, row] of naturalMap) {
-      out.set(cid, { ...row, natural_unit_price: row.price });
+    for (const [key, row] of naturalMap) {
+      out.set(key, { ...row, natural_unit_price: row.price });
     }
     return { schedule, priceByClass: out };
   }
 
-  for (const [cid, row] of naturalMap) {
+  for (const [key, row] of naturalMap) {
     const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability({
       voucher: params.voucher,
       organizationId: params.organizationId,
       productId: params.productId,
-      ticketClassId: cid,
+      ticketClassId: row.ticket_class_id,
       ticketTypeId: row.ticket_type_id,
       scheduleSaleChannelId: schedule.sale_channel_id,
       schedulePriceCardId: schedule.price_card_id,
     });
-    out.set(cid, {
+    out.set(key, {
       price: resolved.unit_price,
       ticket_type_id: row.ticket_type_id,
       natural_unit_price: row.price,
+      ticket_class_id: row.ticket_class_id,
     });
   }
   return { schedule, priceByClass: out };
 }
 
-/** Per ticket class: `price` matches preview repricing (first `price_card_ticket_types` row per class on the schedule). */
+/** Per ticket class: `price` matches preview repricing (schedule price card, class vs class+type). */
 async function externalBuildDiscountedPriceCardFromClassPrices(params: {
   classIdToPrice: Map<number, number>;
 }): Promise<{ class_id: number; class_name: string; price: number }[]> {
@@ -5034,10 +5180,20 @@ export class ExternalService {
       customerPhone: customer_phone,
     });
 
-    let schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+    let schedule: {
+      id: number;
+      sale_channel_id: number | null;
+      price_card_id: number;
+      price_on_class: boolean;
+    };
     let priceByClass: Map<
-      number,
-      { price: number; ticket_type_id: number | null; natural_unit_price: number }
+      string,
+      {
+        price: number;
+        ticket_type_id: number | null;
+        natural_unit_price: number;
+        ticket_class_id: number;
+      }
     >;
     try {
       const built = await externalBuildPreviewPriceByClassMapForApplyOffer({
@@ -5055,9 +5211,13 @@ export class ExternalService {
     }
 
     const seatLines: any[] = [];
+    const priceOnClass = schedule.price_on_class !== false;
     for (let i = 0; i < selected_seats.length; i++) {
-      const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], product.id)!;
-      const row = priceByClass.get(classId)!;
+      const seat = selected_seats[i];
+      const classId = externalExtractSeatClassIdFromSeatPayload(seat, product.id)!;
+      const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(seat, product.id);
+      const mapKey = externalSeatPriceMapKey(priceOnClass, classId, ticketTypeId);
+      const row = priceByClass.get(mapKey)!;
       const base = row.price;
       seatLines.push({
         _seatIndex: i,
@@ -5202,8 +5362,11 @@ export class ExternalService {
     }
 
     const classIdToPrice = new Map<number, number>();
-    for (const [classId, row] of priceByClass) {
-      classIdToPrice.set(classId, Number(row.price));
+    for (const [, row] of priceByClass) {
+      const cid = row.ticket_class_id;
+      const p = Number(row.price);
+      const prev = classIdToPrice.get(cid);
+      if (prev == null || p < prev) classIdToPrice.set(cid, p);
     }
     const discounted_price_card = await externalBuildDiscountedPriceCardFromClassPrices({
       classIdToPrice,
@@ -5791,10 +5954,20 @@ export class ExternalService {
       };
     }
 
-    let schedule: { id: number; sale_channel_id: number | null; price_card_id: number };
+    let schedule: {
+      id: number;
+      sale_channel_id: number | null;
+      price_card_id: number;
+      price_on_class: boolean;
+    };
     let priceByClass: Map<
-      number,
-      { price: number; ticket_type_id: number | null; natural_unit_price: number }
+      string,
+      {
+        price: number;
+        ticket_type_id: number | null;
+        natural_unit_price: number;
+        ticket_class_id: number;
+      }
     >;
     try {
       const built = await externalBuildPreviewPriceByClassMapForApplyOffer({
@@ -5819,9 +5992,13 @@ export class ExternalService {
     }
 
     const seatLines: any[] = [];
+    const priceOnClassValidate = schedule.price_on_class !== false;
     for (let i = 0; i < selected_seats.length; i++) {
-      const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], product.id)!;
-      const row = priceByClass.get(classId)!;
+      const seat = selected_seats[i];
+      const classId = externalExtractSeatClassIdFromSeatPayload(seat, product.id)!;
+      const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(seat, product.id);
+      const mapKey = externalSeatPriceMapKey(priceOnClassValidate, classId, ticketTypeId);
+      const row = priceByClass.get(mapKey)!;
       const base = row.price;
       seatLines.push({
         _seatIndex: i,
@@ -6133,9 +6310,12 @@ export class ExternalService {
       selected_seats,
     });
 
+    const priceOnClassRemove = schedule.price_on_class !== false;
     const enrichedSeats = selected_seats.map(seat => {
       const classId = externalExtractSeatClassIdFromSeatPayload(seat, product.id)!;
-      const row = priceByClass.get(classId)!;
+      const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(seat, product.id);
+      const mapKey = externalSeatPriceMapKey(priceOnClassRemove, classId, ticketTypeId);
+      const row = priceByClass.get(mapKey)!;
       const actual = externalRoundMoneyPreview(row.price);
       return {
         ...(typeof seat === 'object' && seat !== null ? (seat as Record<string, unknown>) : {}),
