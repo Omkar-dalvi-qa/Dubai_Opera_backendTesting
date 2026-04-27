@@ -4619,14 +4619,12 @@ export class BookingService {
             select: { id: true, balance: true },
           })
         : [];
-      const availableAmount = cards.reduce((sum, card) => sum + Number(card.balance || 0), 0);
-      const applied = Math.max(0, Math.min(baseTotal, availableAmount));
-      const grandTotal = Math.max(baseTotal - applied, 0);
-
-      await tx.reservation.update({
-        where: { id: reservation.id },
-        data: { grand_total: grandTotal },
-      });
+      const { appliedAmount, grandTotal } = await this.applyGiftCardAdjustmentToReservation(
+        tx,
+        reservation.id,
+        baseTotal,
+        cards.map(card => ({ id: card.id, balance: card.balance })),
+      );
 
       const taxes = await tx.reservation_item_tax.findMany({
         where: { reservation_id: reservation.id, is_deleted: false, is_active: true },
@@ -4649,12 +4647,36 @@ export class BookingService {
             tax_amount: Number(tax.tax_amount ?? 0),
           })),
           discounts: [],
-          gift_card_applied_amount: applied,
+          gift_card_applied: appliedAmount > 0,
+          gift_card_amount: appliedAmount,
+          gift_card_applied_amount: appliedAmount,
           gift_card_ids: cards.map(card => card.id),
           grand_total: grandTotal,
         },
       };
     });
+  }
+
+  private async applyGiftCardAdjustmentToReservation(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+    baseTotal: number,
+    cards: Array<{ id: number; balance: unknown }>,
+  ): Promise<{ appliedAmount: number; grandTotal: number }> {
+    const availableAmount = cards.reduce((sum, card) => sum + Number(card.balance || 0), 0);
+    const appliedAmount = Math.max(0, Math.min(baseTotal, availableAmount));
+    const grandTotal = Math.max(baseTotal - appliedAmount, 0);
+
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        grand_total: grandTotal,
+        gift_card_applied: appliedAmount > 0,
+        gift_card_amount: appliedAmount,
+      } as any,
+    });
+
+    return { appliedAmount, grandTotal };
   }
 
   private getDayOfWeek(date: Date): string {
