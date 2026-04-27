@@ -1312,6 +1312,9 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
+          customer_name: data.customer_name,
+          email: data.email,
+          phone: data.phone,
           ...(data.partner_id !== undefined
             ? {
                 partner_id:
