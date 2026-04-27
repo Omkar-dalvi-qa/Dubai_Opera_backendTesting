@@ -1262,12 +1262,12 @@ console.log('hit===>7',customerEmail, customerPhone);
         dayStart.setHours(0, 0, 0, 0);
         const dayEnd = new Date(reservationDate);
         dayEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
+            // booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: dayStart, lte: dayEnd },
+            booking_created_at: { gte: dayStart, lte: dayEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_day) {
@@ -1284,12 +1284,11 @@ console.log('hit===>7',customerEmail, customerPhone);
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekEnd.getDate() + 6);
         weekEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: weekStart, lte: weekEnd },
+            booking_created_at: { gte: weekStart, lte: weekEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_week) {
@@ -1303,12 +1302,11 @@ console.log('hit===>7',customerEmail, customerPhone);
         const monthStart = new Date(reservationDate.getFullYear(), reservationDate.getMonth(), 1);
         const monthEnd = new Date(reservationDate.getFullYear(), reservationDate.getMonth() + 1, 0);
         monthEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: monthStart, lte: monthEnd },
+            booking_created_at: { gte: monthStart, lte: monthEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_month) {
@@ -1322,12 +1320,11 @@ console.log('hit===>7',customerEmail, customerPhone);
         const yearStart = new Date(reservationDate.getFullYear(), 0, 1);
         const yearEnd = new Date(reservationDate.getFullYear(), 11, 31);
         yearEnd.setHours(23, 59, 59, 999);
-        const count = await prismaClient.offers_log.count({
+        const count = await prismaClient.booking_record.count({
           where: {
             voucher_id: voucher.id,
-            booking_status: 'COMPLETED',
             is_deleted: false,
-            created_at: { gte: yearStart, lte: yearEnd },
+            booking_created_at: { gte: yearStart, lte: yearEnd },
           },
         });
         if (count >= voucher.max_redemptions_per_year) {
