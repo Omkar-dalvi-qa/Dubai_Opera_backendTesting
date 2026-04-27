@@ -3123,6 +3123,8 @@ model transaction_master {
   loyaltyPointLedgers              loyalty_point_ledger[]
   courseScheduleTransactionMappers course_schedule_customer_mapper[]
   courseEnrollments                course_enrollment[]
+
+  detLogs det_logs[]
 }
 
 model transaction_payment {
@@ -4320,6 +4322,26 @@ model event_partner {
 }
 
 //DET 
+model det_logs {
+  id Int @id @default(autoincrement())
+
+  transaction_id Int?
+  transaction    transaction_master? @relation(fields: [transaction_id], references: [id])
+
+  det_performance_code String?
+  create_token         Boolean @default(false)
+  create_customer      Boolean @default(false)
+  create_cart          Boolean @default(false)
+  cart_id              String?
+  purchase_cart        Boolean @default(false)
+  order_id             String?
+
+  error_message String? @db.Text
+
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
+}
+
 model det_venue {
   id Int @id @default(autoincrement())
 

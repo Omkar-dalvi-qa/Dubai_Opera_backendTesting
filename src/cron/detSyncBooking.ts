@@ -17,10 +17,19 @@ export async function syncDetPerformanceData(): Promise<void> {
   });
 
   for (const bookingRecord of allDETSyncBookingRecords) {
+    let detLogs;
     try {
       const product_id = bookingRecord.product_id;
 
+
       const productDetail = await prisma.product.findUnique({ where: { id: product_id } });
+
+      detLogs = await prisma.det_logs.create({
+        data: {
+          transaction_id: bookingRecord.transaction_id,
+          det_performance_code: productDetail?.det_performance_code
+        }
+      })
 
       if (productDetail && productDetail?.det_performance_code) {
         // console.log("product_id",product_id);
@@ -45,6 +54,13 @@ export async function syncDetPerformanceData(): Promise<void> {
           // console.log('ticketTypeData', ticketTypeData);
 
           await detService.createToken();
+
+          await prisma.det_logs.update({
+            where: { id: detLogs.id },
+            data: {
+              create_token: true,
+            },
+          });
 
           //check if det customer id exist
           const customerDetails = await prisma.customer.findFirst({
@@ -71,6 +87,13 @@ export async function syncDetPerformanceData(): Promise<void> {
             console.log("customer payload", custPayload);
             const responseData = await detService.createCustomer(custPayload);
             console.log("customer responseData", responseData);
+
+            await prisma.det_logs.update({
+              where: { id: detLogs.id },
+              data: {
+                create_customer: true,
+              },
+            });
 
             if (responseData && responseData['id']) {
               await prisma.customer.update({
@@ -115,14 +138,29 @@ export async function syncDetPerformanceData(): Promise<void> {
                 },
               ],
             };
-            console.log('createCart', createCart);
+            // console.log('createCart', createCart);
 
             const createCartResponse = await detService.createBasket(createCart);
             console.log('createCartResponse', createCartResponse);
+
+            await prisma.det_logs.update({
+              where: { id: detLogs.id },
+              data: {
+                create_cart: true,
+              },
+            });
+
             const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
             if (!basketId) {
               continue;
             }
+
+            await prisma.det_logs.update({
+              where: { id: detLogs.id },
+              data: {
+                cart_id: basketId,
+              },
+            });
 
             const purchaseCart = {
               Seller: 'AOPRA1',
@@ -143,6 +181,14 @@ export async function syncDetPerformanceData(): Promise<void> {
 
             console.log('orderId', responseData);
 
+            await prisma.det_logs.update({
+              where: { id: detLogs.id },
+              data: {
+                purchase_cart: true,
+                order_id: responseData['orderId'] as string,
+              },
+            });
+
             await prisma.booking_record.update({
               where: { id: bookingRecord.id },
               data: { det_status: responseData['orderId'] as string },
@@ -153,6 +199,15 @@ export async function syncDetPerformanceData(): Promise<void> {
     }
     catch (error) {
       logger.error('Error syncing DET performance data:', error);
+
+      if (detLogs) {
+        await prisma.det_logs.update({
+          where: { id: detLogs.id },
+          data: {
+            error_message: JSON.stringify(error),
+          },
+        });
+      }
 
       await prisma.booking_record.update({
         where: { id: bookingRecord.id },

@@ -19,6 +19,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     const pendingTransactions = await prisma.transaction_master.findMany({
       where: {
         is_deleted: false,
+        customer_id: { not: null },
         email_sent: false,
         payment_status: payment_status.PAID,
       },

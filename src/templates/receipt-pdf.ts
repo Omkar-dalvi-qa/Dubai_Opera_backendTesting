@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import PDFDocument from 'pdfkit';
 
 type ReceiptLineItem = {
@@ -33,10 +31,6 @@ type ReceiptPdfInput = {
 	website?: string;
 	trn?: string;
 };
-
-function assetPath(filename: string): string {
-	return path.join(process.cwd(), 'public', 'assets', filename);
-}
 
 function money(value: number): string {
 	return Number(value || 0).toFixed(2);
@@ -140,7 +134,7 @@ function drawHeaderCell(
 }
 
 export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer> {
-	return new Promise<Buffer>((resolve, reject) => {
+	return new Promise<Buffer>(async (resolve, reject) => {
 		const doc = new PDFDocument({ size: 'A4', margin: 0 });
 		const chunks: Buffer[] = [];
 
@@ -155,12 +149,16 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 
 		// ── HEADER SECTION ─────────────────────────────────────────────────
 		// Logo (top-left)
-		const logoPath = assetPath('Dubai_Opera_Logo.png');
+		const logoUrl = 'https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/dubai_opera_logo-1777214351541-340571561.png';
 		let logoBottomY = margin;
 		const logoX = Math.max(24, margin - 10);
-		if (fs.existsSync(logoPath)) {
-			doc.image(logoPath, logoX, margin, { width: 110 });
+		try {
+			const logoRes = await fetch(logoUrl);
+			const logoBuffer = Buffer.from(await logoRes.arrayBuffer());
+			doc.image(logoBuffer, logoX, margin, { width: 110 });
 			logoBottomY = margin + 78; // keep address clear of the logo block
+		} catch (err) {
+			console.error('Failed to load Dubai Opera logo:', err);
 		}
 
 		// Address block below logo (left column)
