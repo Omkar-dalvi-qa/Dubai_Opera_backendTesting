@@ -6608,7 +6608,7 @@ export class ExternalService {
         is_deleted: false,
         id: { in: allowedProductIds },
         status: { in: [product_status.PUBLISHED] },
-        product_type: product_type.EVENT,
+        product_type: product_type.SINGLE,
         business_unit_id: { in: allowedBusinessUnitIds },
         schedules: {
           some: {

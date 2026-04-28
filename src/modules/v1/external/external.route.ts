@@ -20,6 +20,7 @@ import {
   getAllSchedulesQuerySchema,
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
+  productSlugParamsSchema,
   transactionIdParamsSchema,
   reservationIdParamsSchema,
   productIdParamsSchema,
@@ -120,6 +121,14 @@ router.get(
     params: businessUnitIdParamsSchema,
   }),
   externalController.getProductsByBusinessUnit.bind(externalController),
+);
+
+router.get(
+  '/products/:slug/schedules',
+  validateRequest({
+    params: productSlugParamsSchema,
+  }),
+  externalController.getProductScheduleBySlug.bind(externalController),
 );
 
 // Get all schedules accessible to the distributor
