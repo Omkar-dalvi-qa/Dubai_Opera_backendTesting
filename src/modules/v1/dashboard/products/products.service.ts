@@ -28,6 +28,38 @@ import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 
 export class ProductService {
+  private async ensureDetPerformanceCodeUnique(
+    organizationId: number,
+    detPerformanceCode: string | null | undefined,
+    excludeProductId?: number,
+  ): Promise<void> {
+    const normalized = String(detPerformanceCode ?? '').trim();
+    if (!normalized) return;
+
+    const duplicate = await prisma.product.findFirst({
+      where: {
+        organization_id: organizationId,
+        product_type: 'EVENT',
+        is_deleted: false,
+        det_performance_code: {
+          equals: normalized,
+          mode: 'insensitive',
+        },
+        ...(excludeProductId ? { id: { not: excludeProductId } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (duplicate) {
+      throw new Error(
+        `DET performance code already exists for event "${duplicate.name}" (ID: ${duplicate.id}).`,
+      );
+    }
+  }
+
   private normalizeEventConfigDate(input: Date | string): Date {
     const d = new Date(input);
     if (Number.isNaN(d.getTime())) {
@@ -2608,6 +2640,10 @@ export class ProductService {
     }
 
     if (product_type === 'EVENT') {
+      await this.ensureDetPerformanceCodeUnique(
+        organization_id,
+        payload.det_performance_code,
+      );
       const seriesId = payload.event_series_id;
       if (seriesId != null) {
         const series = await prisma.event_series.findFirst({
@@ -3041,6 +3077,13 @@ export class ProductService {
     }
 
     if (targetProductType === 'EVENT') {
+      if (payload.det_performance_code !== undefined) {
+        await this.ensureDetPerformanceCodeUnique(
+          organization_id,
+          payload.det_performance_code,
+          productId,
+        );
+      }
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
