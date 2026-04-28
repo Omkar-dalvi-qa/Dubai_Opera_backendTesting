@@ -1439,10 +1439,6 @@ console.log('hit===>7',customerEmail, customerPhone);
   private computeBxgyQuantityDiscount(voucher: any, eligibleItems: any[], eligibleSubtotal: number): number {
     const buyQ = Number(voucher.buy_quantity) || 0;
     const getQ = Number(voucher.get_quantity) || 0;
-    if (getQ <= 0) return 0;
-
-    const groupSize = buyQ + getQ > 0 ? buyQ + getQ : getQ + 1;
-    if (groupSize <= 0) return 0;
 
     // BXGY quantity qualification is same-class; compute discount bundles per class.
     const unitAmountsByClass = new Map<number, number[]>();
@@ -1455,6 +1451,39 @@ console.log('hit===>7',customerEmail, customerPhone);
       existing.push(...units);
       unitAmountsByClass.set(classId, existing);
     }
+
+    const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
+    if (bxgyType === 'AMOUNT') {
+      const groupSize = buyQ > 0 ? buyQ : 1;
+      if (groupSize <= 0) return 0;
+
+      let rawDiscount = 0;
+      for (const unitAmounts of unitAmountsByClass.values()) {
+        if (unitAmounts.length < groupSize) continue;
+        const sortedDesc = [...unitAmounts].sort((a, b) => b - a);
+        const groupCount = Math.floor(sortedDesc.length / groupSize);
+        if (groupCount <= 0) continue;
+        const groupedUnits = sortedDesc.slice(0, groupCount * groupSize);
+
+        for (let i = 0; i < groupedUnits.length; i += groupSize) {
+          const groupTotal = groupedUnits.slice(i, i + groupSize).reduce((s, x) => s + x, 0);
+          if (voucher.value_type === 'PERCENTAGE' && voucher.value != null) {
+            const pct = Number(voucher.value) || 0;
+            rawDiscount += (groupTotal * pct) / 100;
+          } else if (voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null) {
+            const fixed = Number(voucher.value) || 0;
+            rawDiscount += Math.min(fixed, groupTotal);
+          }
+        }
+      }
+
+      const cap = voucher.max_discount_amount ? Number(voucher.max_discount_amount) : Infinity;
+      return Math.min(rawDiscount, cap, eligibleSubtotal);
+    }
+
+    if (getQ <= 0) return 0;
+    const groupSize = buyQ + getQ > 0 ? buyQ + getQ : getQ + 1;
+    if (groupSize <= 0) return 0;
 
     const discountedUnitAmounts: number[] = [];
     for (const unitAmounts of unitAmountsByClass.values()) {
@@ -1522,7 +1551,7 @@ console.log('hit===>7',customerEmail, customerPhone);
         if (!voucher.value_type || voucher.value == null) {
           throw new Error('Voucher discount configuration is incomplete');
         }
-        return applyPercentageOrFixed(voucher.value_type, Number(voucher.value));
+        return this.computeBxgyQuantityDiscount(voucher, eligibleItems, eligibleSubtotal);
       }
       return this.computeBxgyQuantityDiscount(voucher, eligibleItems, eligibleSubtotal);
     }
