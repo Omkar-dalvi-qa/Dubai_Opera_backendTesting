@@ -85,6 +85,8 @@ router.get(
 );
 
 router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
+router.get('/cashcard/cards', externalController.getCashCards.bind(externalController));
+router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
 
 // Get all products accessible to the distributor
 router.get(

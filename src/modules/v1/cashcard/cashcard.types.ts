@@ -88,7 +88,9 @@ export interface RechargeCardPayload {
 export interface VerifyCardPinPayload {
   card_id?: number;
   card_number?: string;
-  pin_code: string;
+  pin_code?: string;
+  reservation_id?: number;
+  gift_card_ids?: number[];
 }
 
 export interface SwipeCardPayload {
@@ -234,4 +236,3 @@ export interface CashCardTransaction {
   description?: string;
   transaction_date: Date;
 }
-
