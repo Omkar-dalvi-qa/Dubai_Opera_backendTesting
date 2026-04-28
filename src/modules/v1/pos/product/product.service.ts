@@ -504,9 +504,7 @@ export class ProductService {
     search: string,
   ): Promise<any> {
     const q = String(search ?? '').trim();
-    if (!q) {
-      return [];
-    }
+    const todayStart = moment().startOf('day').toDate();
 
     const productTypeFilter =
       posTabType === 'EVENT'
@@ -519,12 +517,14 @@ export class ProductService {
 
     const products = await prisma.product.findMany({
       where: {
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { description: { contains: q, mode: 'insensitive' } },
-          { short_description: { contains: q, mode: 'insensitive' } },
-          { sku: { contains: q, mode: 'insensitive' } },
-        ],
+        ...(q && {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { description: { contains: q, mode: 'insensitive' } },
+            { short_description: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+          ],
+        }),
         product_type: productTypeFilter,
         status: product_status.PUBLISHED,
         is_deleted: false,
@@ -533,6 +533,12 @@ export class ProductService {
         id: true,
         name: true,
         schedules: {
+          where: {
+            date: { gte: todayStart },
+          },
+          orderBy: {
+            date: 'asc',
+          },
           select: {
             date: true,
           },
@@ -540,12 +546,14 @@ export class ProductService {
       },
     });
 
-    const transformedProducts = products.map(p => {
-      return {
-        ...p,
-        schedules: p.schedules.map(s => s.date.toISOString().split('T')[0]),
-      };
-    });
+    const transformedProducts = products
+      .map(p => {
+        return {
+          ...p,
+          schedules: [...new Set(p.schedules.map(s => s.date.toISOString().split('T')[0]))],
+        };
+      })
+      .filter(p => p.schedules.length > 0);
 
     return transformedProducts;
   }
