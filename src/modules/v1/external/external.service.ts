@@ -409,6 +409,17 @@ function externalRoundMoneyPreview(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+function mapVoucherValueTypeToReservationDiscountType(
+  valueType: unknown,
+): 'NONE' | 'PERCENT' | 'FIXED' {
+  const vt = String(valueType ?? '')
+    .trim()
+    .toUpperCase();
+  if (vt === 'PERCENTAGE') return 'PERCENT';
+  if (vt === 'FIXED_AMOUNT') return 'FIXED';
+  return 'NONE';
+}
+
 async function resolveExternalVoucherApplyUserId(organizationId: number): Promise<number> {
   const u = await prisma.users.findFirst({
     where: {
@@ -5319,6 +5330,45 @@ export class ExternalService {
           },
           syntheticUser,
         );
+
+        const reservationInfo =
+          result && typeof result === 'object' && 'reservation_info' in result
+            ? (result as { reservation_info?: Record<string, unknown> }).reservation_info
+            : undefined;
+        const discountDetails =
+          result && typeof result === 'object' && 'discount_details' in result
+            ? (result as { discount_details?: Record<string, unknown> }).discount_details
+            : undefined;
+        const resolvedDiscountAmount =
+          Number(
+            reservationInfo?.['discount_amount'] as number ??
+              discountDetails?.['discount_amount'] as number ??
+              0,
+          ) || 0;
+        const resolvedSubTotal = Number(reservationInfo?.['sub_total'] as number ?? NaN);
+        const resolvedTaxAmount = Number(reservationInfo?.['tax_amount'] as number ?? NaN);
+        const resolvedGrandTotal = Number(reservationInfo?.['grand_total'] as number ?? NaN);
+
+        const reservationPatch: Prisma.reservationUpdateInput = {
+          discount_type: mapVoucherValueTypeToReservationDiscountType(voucherFull.value_type),
+          discount_code: voucherFull.code ?? null,
+          discount_amount: new Prisma.Decimal(resolvedDiscountAmount),
+        };
+        if (Number.isFinite(resolvedSubTotal)) {
+          reservationPatch.sub_total = new Prisma.Decimal(resolvedSubTotal);
+        }
+        if (Number.isFinite(resolvedTaxAmount)) {
+          reservationPatch.tax_amount = new Prisma.Decimal(resolvedTaxAmount);
+        }
+        if (Number.isFinite(resolvedGrandTotal)) {
+          reservationPatch.grand_total = new Prisma.Decimal(resolvedGrandTotal);
+        }
+
+        await prisma.reservation.update({
+          where: { id: reservationIdParsed! },
+          data: reservationPatch,
+        });
+
         if (!voucherFull.is_price_card_based) {
           return { mode: 'applied', ...result };
         }
