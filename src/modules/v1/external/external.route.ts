@@ -3,7 +3,10 @@ import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
-import { getCashCardsByUserQuerySchema } from '@/modules/v1/cashcard/cashcard.validator';
+import {
+  getCashCardsByUserQuerySchema,
+  removeGiftCardBodySchema,
+} from '@/modules/v1/cashcard/cashcard.validator';
 import { getSeatLayoutPublicParamsSchema } from '@/modules/v1/dashboard/seat-layout/seat-layout.validator';
 import {
   getCoursesQuerySchema as externalGetCoursesQuerySchema,
@@ -29,7 +32,6 @@ import {
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
-
   getEventSeasonListQuerySchema,
   getEventSeriesListQuerySchema,
   getEventScreensQuerySchema,
@@ -94,6 +96,13 @@ router.get(
   externalController.getCashCards.bind(externalController),
 );
 router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
+router.post(
+  '/cashcard/remove-gift-card',
+  validateRequest({
+    body: removeGiftCardBodySchema,
+  }),
+  externalController.removeGiftCard.bind(externalController),
+);
 
 // Get all products accessible to the distributor
 router.get(

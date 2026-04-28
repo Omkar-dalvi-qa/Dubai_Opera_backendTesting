@@ -4074,7 +4074,10 @@ export class BookingService {
         transaction,
         cashCardItems,
         customerData,
-        appliedGiftCards: [...giftCardDeduction.applied_cards, ...reservationGiftCardDeduction.applied_cards],
+        appliedGiftCards: [
+          ...giftCardDeduction.applied_cards,
+          ...reservationGiftCardDeduction.applied_cards,
+        ],
         giftCardDeductedAmount:
           Number(giftCardDeduction.total_deducted || 0) +
           Number(reservationGiftCardDeduction.total_deducted || 0),
@@ -4682,6 +4685,44 @@ export class BookingService {
     });
   }
 
+  async removeGiftCardFromReservation(
+    reservationId: number,
+    giftCardId: number,
+  ): Promise<any> {
+    const currentRows = await prisma.cash_card_transaction.findMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        status: CashCardTransactionStatus.PENDING,
+      } as any,
+      select: { cash_card_id: true },
+    });
+    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const nextIds = currentIds.filter(id => id !== Number(giftCardId));
+    return this.updateReservationGiftCardAdjustment(reservationId, {
+      gift_card_ids: nextIds,
+    });
+  }
+
+  async addGiftCardToReservation(
+    reservationId: number,
+    giftCardId: number,
+  ): Promise<any> {
+    const currentRows = await prisma.cash_card_transaction.findMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        status: CashCardTransactionStatus.PENDING,
+      } as any,
+      select: { cash_card_id: true },
+    });
+    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const nextIds = [...new Set([...currentIds, Number(giftCardId)].filter(id => id > 0))];
+    return this.updateReservationGiftCardAdjustment(reservationId, {
+      gift_card_ids: nextIds,
+    });
+  }
+
   private async applyGiftCardAdjustmentToReservation(
     tx: Prisma.TransactionClient,
     reservationId: number,
@@ -4776,7 +4817,10 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     reservationId: number,
     processedBy?: number,
-  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+  ): Promise<{
+    total_deducted: number;
+    applied_cards: Array<{ card_id: number; amount: number }>;
+  }> {
     const pendingDebitRows = await tx.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
