@@ -650,8 +650,8 @@ export class PaymentService {
     if (!businessUnit?.is_paylater_allowed) {
       throw new AppError('Pay later is not allowed for this business unit', 400);
     }
-    const expiryHours = businessUnit.paymentlink_expire_in_hours ?? 24;
-    const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
+    const expiryMinutes = businessUnit.paymentlink_expire_in_hours ?? 24;
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
 
     const order_id = this.createOrderId(reservationId);
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
@@ -686,9 +686,22 @@ export class PaymentService {
       }),
     });
 
-    await prisma.reservation.update({
-      where: { id: reservationId },
-      data: { is_pay_later: true, expires_at: expiresAt },
+    await prisma.$transaction(async tx => {
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { is_pay_later: true, expires_at: expiresAt },
+      });
+      await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          seat_status: { in: [reservation_item_seat_status.HOLD, reservation_item_seat_status.RESERVED] },
+        },
+        data: {
+          seat_release_time: expiresAt,
+        },
+      });
     });
 
     return {
@@ -698,7 +711,7 @@ export class PaymentService {
       phone,
       customer_name,
       expires_at: expiresAt,
-      paymentlink_expire_in_hours: expiryHours,
+      paymentlink_expire_in_hours: expiryMinutes,
     };
   }
 
