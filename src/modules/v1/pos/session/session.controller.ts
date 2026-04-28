@@ -41,8 +41,12 @@ export class SessionController {
 
   async endSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { session_id } = req.params;
-      const session = await sessionService.closeSession(Number(session_id));
+      const user = req.user;
+      const activeSession = await sessionService.checkSession(user);
+      if (!activeSession?.id) {
+        throw new Error('No active session was found');
+      }
+      const session = await sessionService.closeSession(Number(activeSession.id));
       res.success(session, 'Session ended successfully');
     } catch (error) {
       console.log('endSession error:', error);
