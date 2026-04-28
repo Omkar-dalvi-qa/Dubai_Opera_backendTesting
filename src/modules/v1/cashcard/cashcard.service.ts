@@ -129,6 +129,42 @@ export class CashCardService {
     return card;
   }
 
+  async getCashCardsByUser(query: any) {
+    const cardNumber = String(query?.card_number ?? '').trim();
+    const mobile = String(query?.mobile ?? '').trim();
+    const email = String(query?.email ?? '').trim();
+
+    const orConditions: any[] = [];
+    if (cardNumber) {
+      orConditions.push(
+        { card_number: { equals: cardNumber, mode: 'insensitive' } },
+        { card_serial: { equals: cardNumber, mode: 'insensitive' } },
+        { rfid_tag: { equals: cardNumber, mode: 'insensitive' } },
+        { barcode: { equals: cardNumber, mode: 'insensitive' } },
+      );
+    }
+    if (mobile) {
+      orConditions.push({ holder_phone: { equals: mobile } });
+    }
+    if (email) {
+      orConditions.push({ holder_email: { equals: email, mode: 'insensitive' } });
+    }
+
+    const where: any = {
+      is_deleted: false,
+      OR: orConditions,
+    };
+
+    if (typeof query?.is_active !== 'undefined') {
+      where.is_active = query.is_active === true || String(query.is_active) === 'true';
+    }
+
+    return prisma.cash_card.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+    });
+  }
+
   /**
    * Calculate total amount from product IDs by fetching prices from price cards
    */

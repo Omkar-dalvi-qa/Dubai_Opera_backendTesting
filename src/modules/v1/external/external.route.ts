@@ -3,6 +3,7 @@ import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
+import { getCashCardsByUserQuerySchema } from '@/modules/v1/cashcard/cashcard.validator';
 import { getSeatLayoutPublicParamsSchema } from '@/modules/v1/dashboard/seat-layout/seat-layout.validator';
 import {
   getCoursesQuerySchema as externalGetCoursesQuerySchema,
@@ -85,7 +86,13 @@ router.get(
 );
 
 router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
-router.get('/cashcard/cards', externalController.getCashCards.bind(externalController));
+router.get(
+  '/cashcard/cards/by-user',
+  validateRequest({
+    query: getCashCardsByUserQuerySchema,
+  }),
+  externalController.getCashCards.bind(externalController),
+);
 router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
 
 // Get all products accessible to the distributor

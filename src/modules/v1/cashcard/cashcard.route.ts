@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { CashCardController } from './cashcard.controller';
 import {
   getAllCashCardsQuerySchema,
+  getCashCardsByUserQuerySchema,
   // cashCardIdParamsSchema,
   createCashCardBodySchema,
   // updateCashCardBodySchema,
@@ -41,6 +42,15 @@ router.post(
 );
 
 router.get('/cards/by-number/:cardNumber', verifyUserToken, cashCardController.getCashCardByNumber);
+
+router.get(
+  '/cards/by-user',
+  verifyUserToken,
+  validateRequest({
+    query: getCashCardsByUserQuerySchema,
+  }),
+  cashCardController.getCashCardsByUser,
+);
 
 router.post(
   '/cards/recharge',

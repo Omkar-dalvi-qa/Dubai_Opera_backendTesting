@@ -12,6 +12,7 @@ import TerminalRoute from './terminal/terminal.route';
 import PrintEngineRoute from './print-engine/print-engine.route';
 import AppRoute from './app/app.route';
 import uploadRoutes from './upload/upload.route';
+import CashCardRoute from '@/modules/v1/cashcard/cashcard.route';
 // import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const router = Router();
@@ -31,6 +32,7 @@ router.use('/voucher-promotion', VoucherPromotionRoute);
 router.use('/customer', CustomerRoute);
 router.use('/print-engine', PrintEngineRoute);
 router.use('/upload', uploadRoutes);
+router.use('/cashcard', CashCardRoute);
 
 
 export default router;
