@@ -32,7 +32,6 @@ import {
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
-
   getEventSeasonListQuerySchema,
   getEventSeriesListQuerySchema,
   getEventScreensQuerySchema,
@@ -98,7 +97,7 @@ router.get(
 );
 router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
 router.post(
-  '/cashcard/cards/remove-gift-card',
+  '/cashcard/remove-gift-card',
   validateRequest({
     body: removeGiftCardBodySchema,
   }),
