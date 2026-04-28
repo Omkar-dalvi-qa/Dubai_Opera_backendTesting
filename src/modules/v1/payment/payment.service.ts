@@ -783,22 +783,10 @@ export class PaymentService {
       const existingReservation = await prisma.reservation.findFirst({
         where: { id: reservationId, is_deleted: false, is_active: true },
       });
+
       if (!existingReservation) {
         throw new AppError('Reservation not found', 404);
       }
-      if (existingReservation.status === reservation_status.CONVERTED) {
-        throw new AppError('Booking already initiated', 409);
-      }
-      if (existingReservation.status === reservation_status.CANCELLED) {
-        throw new AppError('Booking already cancelled', 409);
-      }
-      if (existingReservation.status === reservation_status.EXPIRED) {
-        throw new AppError('Booking already expired', 409);
-      }
-      if (existingReservation.status === reservation_status.ON_HOLD) {
-        throw new AppError('Booking already on hold', 409);
-      }
-
       const initiatedRows = await prisma.transaction_master.findMany({
         where: {
           reservation_id: reservationId,
@@ -839,6 +827,32 @@ export class PaymentService {
           ? String(requestPayload['channel']).trim().toLowerCase()
           : '';
       failBase = rawFailureUrl;
+      if (
+        existingReservation.status === reservation_status.CONVERTED ||
+        existingReservation.status === reservation_status.CANCELLED ||
+        existingReservation.status === reservation_status.EXPIRED ||
+        existingReservation.status === reservation_status.ON_HOLD
+      ) {
+        const statusMessageByReservationStatus: Record<string, string> = {
+          [reservation_status.CONVERTED]: 'Booking already initiated',
+          [reservation_status.CANCELLED]: 'Booking already cancelled',
+          [reservation_status.EXPIRED]: 'Booking already expired',
+          [reservation_status.ON_HOLD]: 'Booking already on hold',
+        };
+        const failParams = new URLSearchParams({
+          transaction_id: String(transaction.id),
+          message:
+            statusMessageByReservationStatus[String(existingReservation.status)] ??
+            'Reservation status does not allow callback processing',
+          status: String(existingReservation.status).toLowerCase(),
+          order_id: String(orderIdNorm),
+        });
+        if (!failBase) {
+          throw new AppError('FailureURL is required for callback redirects', 500);
+        }
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
+        return;
+      }
 
       const isSplitReturnUrl =
         channel === 'pos' &&
