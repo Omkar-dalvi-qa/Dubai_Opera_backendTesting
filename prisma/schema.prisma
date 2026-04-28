@@ -2667,6 +2667,7 @@ model reservation {
   offers_logs           offers_log[]
   reservationItemTaxes  reservation_item_tax[]
   reservationItemAddons reservation_item_addons[]
+  cash_card_transactions cash_card_transaction[]
 }
 
 model reservation_item {
@@ -4482,6 +4483,7 @@ enum CashCardTransactionType {
   ISSUE
   RECHARGE
   SWIPE
+  DEBIT
   REFUND
   ADJUSTMENT
 }
@@ -4546,6 +4548,7 @@ model cash_card {
 model cash_card_transaction {
   id                 Int                       @id @default(autoincrement())
   cash_card_id       Int
+  reservation_id     Int?
   transaction_type   CashCardTransactionType
   transaction_id     Int?
   status             CashCardTransactionStatus @default(PENDING)
@@ -4569,9 +4572,11 @@ model cash_card_transaction {
   created_at         DateTime                  @default(now())
   updated_at         DateTime                  @updatedAt
 
-  cash_card cash_card @relation(fields: [cash_card_id], references: [id])
+  cash_card    cash_card    @relation(fields: [cash_card_id], references: [id])
+  reservation  reservation? @relation(fields: [reservation_id], references: [id])
 
   @@index([cash_card_id])
+  @@index([reservation_id])
   @@index([transaction_type])
   @@index([status])
   @@index([transaction_date])

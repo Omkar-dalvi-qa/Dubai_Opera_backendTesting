@@ -49,7 +49,11 @@ function toPositiveNumberOrNull(value: unknown): number | null {
 
 function eventSeatMatchesReservationItem(
   seat: any,
-  item: { schedule_id?: number | null; product_id?: number | null; ticket_class?: { id?: number | null } },
+  item: {
+    schedule_id?: number | null;
+    product_id?: number | null;
+    ticket_class?: { id?: number | null };
+  },
 ): boolean {
   const ticketClassId = toPositiveNumberOrNull(item?.ticket_class?.id);
   if (!ticketClassId || !eventSeatMatchesTicketClass(seat, ticketClassId)) {
@@ -1046,7 +1050,8 @@ export class BookingService {
     const organiserIds = organisers.map(organiser => organiser.organiser_id);
     const organiserNames = organisers
       .map(organiser => {
-        const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+        const fullName =
+          `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
         return fullName || organiser.organiser?.username || null;
       })
       .filter((name): name is string => Boolean(name));
@@ -1884,7 +1889,7 @@ export class BookingService {
           total_price: totalPrice,
           tax_amount: totalTaxAmount,
           addon_amount: lineAddon,
-          ...( {
+          ...({
             event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
             event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
           } as any),
@@ -1927,7 +1932,7 @@ export class BookingService {
             total_price: totalPrice,
             tax_amount: totalTaxAmount,
             addon_amount: lineAddon,
-            ...( {
+            ...({
               event_organiser_id: eventOrganiserArrays.eventOrganiserIds,
               event_organiser_name: eventOrganiserArrays.eventOrganiserNames,
             } as any),
@@ -3965,7 +3970,10 @@ export class BookingService {
         throw new Error('Complimentary checkout requires an event partner');
       }
 
-      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(tx, reservationId);
+      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(
+        tx,
+        reservationId,
+      );
 
       let customerId = null;
       let customerData: any = null;
@@ -3993,11 +4001,9 @@ export class BookingService {
         customerData = existingCustomer;
       }
 
-      const giftCardDeduction = await this.applyGiftCardPayments(
-        tx,
-        payload.gift_card_payments,
-        user?.id,
-      );
+      const giftCardDeduction = existingReservation.gift_card_applied
+        ? { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> }
+        : await this.applyGiftCardPayments(tx, payload.gift_card_payments, user?.id);
 
       const transaction = await tx.transaction_master.create({
         data: {
@@ -4060,6 +4066,10 @@ export class BookingService {
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
+      const reservationGiftCardDeduction = existingReservation.gift_card_applied
+        ? await this.updateGiftCardBalanceForReservation(tx, reservationId, user?.id)
+        : { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> };
+
       const cashCardItems = reservationItems.filter(
         item => item.product?.product_type === product_type.CASH_CARD,
       );
@@ -4068,8 +4078,10 @@ export class BookingService {
         transaction,
         cashCardItems,
         customerData,
-        appliedGiftCards: giftCardDeduction.applied_cards,
-        giftCardDeductedAmount: giftCardDeduction.total_deducted,
+        appliedGiftCards: [...giftCardDeduction.applied_cards, ...reservationGiftCardDeduction.applied_cards],
+        giftCardDeductedAmount:
+          Number(giftCardDeduction.total_deducted || 0) +
+          Number(reservationGiftCardDeduction.total_deducted || 0),
       };
     });
 
@@ -4078,7 +4090,7 @@ export class BookingService {
       transactionResult.customerData,
       transactionResult.transaction.id,
       user,
-        payload.cash_card_recharges,
+      payload.cash_card_recharges,
     );
 
     return {
@@ -4378,7 +4390,10 @@ export class BookingService {
 
       const childIds = paidRows.filter(r => isPosSplitPaymentMeta(r.meta)).map(r => r.id);
 
-      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(tx, reservationId);
+      const reservationItems = await this.loadReservationItemsWithCheckoutValidation(
+        tx,
+        reservationId,
+      );
 
       let customerId: number | null = null;
       let customerData: any = null;
@@ -4491,11 +4506,12 @@ export class BookingService {
 
   private async applyGiftCardPayments(
     tx: Prisma.TransactionClient,
-    giftCardPayments:
-      | Array<{ card_id: number; pin_code: string; amount?: number }>
-      | undefined,
+    giftCardPayments: Array<{ card_id: number; pin_code: string; amount?: number }> | undefined,
     processedBy?: number,
-  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+  ): Promise<{
+    total_deducted: number;
+    applied_cards: Array<{ card_id: number; amount: number }>;
+  }> {
     if (!Array.isArray(giftCardPayments) || giftCardPayments.length === 0) {
       return { total_deducted: 0, applied_cards: [] };
     }
@@ -4598,6 +4614,9 @@ export class BookingService {
           sub_total: true,
           tax_amount: true,
           discount_amount: true,
+          customer_name: true,
+          email: true,
+          phone: true,
         },
       });
 
@@ -4623,12 +4642,18 @@ export class BookingService {
             select: { id: true, balance: true },
           })
         : [];
-      const { appliedAmount, grandTotal } = await this.applyGiftCardAdjustmentToReservation(
-        tx,
-        reservation.id,
-        baseTotal,
-        cards.map(card => ({ id: card.id, balance: card.balance })),
-      );
+      const { appliedAmount, grandTotal, appliedCardIds } =
+        await this.applyGiftCardAdjustmentToReservation(
+          tx,
+          reservation.id,
+          baseTotal,
+          {
+            name: reservation.customer_name,
+            email: reservation.email,
+            phone: reservation.phone,
+          },
+          cards.map(card => ({ id: card.id, balance: card.balance })),
+        );
 
       const taxes = await tx.reservation_item_tax.findMany({
         where: { reservation_id: reservation.id, is_deleted: false, is_active: true },
@@ -4654,7 +4679,7 @@ export class BookingService {
           gift_card_applied: appliedAmount > 0,
           gift_card_amount: appliedAmount,
           gift_card_applied_amount: appliedAmount,
-          gift_card_ids: cards.map(card => card.id),
+          gift_card_ids: appliedCardIds,
           grand_total: grandTotal,
         },
       };
@@ -4665,10 +4690,39 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     reservationId: number,
     baseTotal: number,
+    customer: { name?: string | null; email?: string | null; phone?: string | null },
     cards: Array<{ id: number; balance: unknown }>,
-  ): Promise<{ appliedAmount: number; grandTotal: number }> {
-    const availableAmount = cards.reduce((sum, card) => sum + Number(card.balance || 0), 0);
-    const appliedAmount = Math.max(0, Math.min(baseTotal, availableAmount));
+  ): Promise<{ appliedAmount: number; grandTotal: number; appliedCardIds: number[] }> {
+    let remaining = Math.max(baseTotal, 0);
+    const debitRows: Array<{
+      cash_card_id: number;
+      amount: number;
+      balance_before: number;
+      balance_after: number;
+    }> = [];
+
+    for (const card of cards) {
+      if (remaining <= 0) {
+        break;
+      }
+      const balance = Math.max(Number(card.balance || 0), 0);
+      if (balance <= 0) {
+        continue;
+      }
+      const amount = Math.min(balance, remaining);
+      if (amount <= 0) {
+        continue;
+      }
+      debitRows.push({
+        cash_card_id: Number(card.id),
+        amount,
+        balance_before: balance,
+        balance_after: Math.max(balance - amount, 0),
+      });
+      remaining -= amount;
+    }
+
+    const appliedAmount = debitRows.reduce((sum, row) => sum + row.amount, 0);
     const grandTotal = Math.max(baseTotal - appliedAmount, 0);
 
     await tx.reservation.update({
@@ -4680,7 +4734,120 @@ export class BookingService {
       } as any,
     });
 
-    return { appliedAmount, grandTotal };
+    const appliedCardIdSet = new Set(debitRows.map(row => Number(row.cash_card_id)));
+    const appliedCardIds = Array.from(appliedCardIdSet);
+
+    if (appliedCardIds.length > 0) {
+      await tx.cash_card_transaction.deleteMany({
+        where: {
+          reservation_id: reservationId,
+          transaction_type: 'DEBIT' as any,
+          cash_card_id: { in: appliedCardIds },
+        } as any,
+      });
+    }
+
+    await tx.cash_card_transaction.deleteMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        ...(appliedCardIds.length > 0 ? { cash_card_id: { notIn: appliedCardIds } } : {}),
+      } as any,
+    });
+
+    if (debitRows.length > 0) {
+      await tx.cash_card_transaction.createMany({
+        data: debitRows.map(row => ({
+          cash_card_id: row.cash_card_id,
+          reservation_id: reservationId,
+          transaction_type: 'DEBIT' as any,
+          status: CashCardTransactionStatus.PENDING,
+          amount: row.amount,
+          balance_before: row.balance_before,
+          balance_after: row.balance_after,
+          customer_name: customer.name ?? undefined,
+          customer_email: customer.email ?? undefined,
+          customer_phone: customer.phone ?? undefined,
+          description: 'Gift card applied on reservation',
+        })) as any,
+      });
+    }
+
+    return { appliedAmount, grandTotal, appliedCardIds };
+  }
+
+  private async updateGiftCardBalanceForReservation(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+    processedBy?: number,
+  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+    const pendingDebitRows = await tx.cash_card_transaction.findMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        status: CashCardTransactionStatus.PENDING,
+      } as any,
+      orderBy: { id: 'asc' },
+    });
+
+    if (!pendingDebitRows.length) {
+      return { total_deducted: 0, applied_cards: [] };
+    }
+
+    const appliedCards: Array<{ card_id: number; amount: number }> = [];
+    let totalDeducted = 0;
+
+    for (const row of pendingDebitRows) {
+      const card = await tx.cash_card.findFirst({
+        where: {
+          id: Number(row.cash_card_id),
+          is_deleted: false,
+          is_active: true,
+          status: 'active',
+        },
+      });
+
+      if (!card) {
+        throw new Error(`Gift card ${row.cash_card_id} was not found`);
+      }
+
+      const balanceBefore = Number(card.balance || 0);
+      const deductionAmount = Number(row.amount || 0);
+
+      if (deductionAmount <= 0) {
+        continue;
+      }
+
+      if (balanceBefore < deductionAmount) {
+        throw new Error(`Insufficient balance for gift card ${card.card_number}`);
+      }
+
+      const balanceAfter = Math.max(balanceBefore - deductionAmount, 0);
+
+      await tx.cash_card.update({
+        where: { id: card.id },
+        data: {
+          balance: balanceAfter,
+          total_spent: Number(card.total_spent || 0) + deductionAmount,
+          last_used_at: new Date(),
+        },
+      });
+
+      await tx.cash_card_transaction.update({
+        where: { id: row.id },
+        data: {
+          status: CashCardTransactionStatus.COMPLETED,
+          balance_before: balanceBefore,
+          balance_after: balanceAfter,
+          processed_by: processedBy ?? row.processed_by ?? undefined,
+        },
+      });
+
+      totalDeducted += deductionAmount;
+      appliedCards.push({ card_id: card.id, amount: deductionAmount });
+    }
+
+    return { total_deducted: totalDeducted, applied_cards: appliedCards };
   }
 
   private getDayOfWeek(date: Date): string {
@@ -6602,17 +6769,20 @@ export class BookingService {
 
         const fallbackOrganiserNames: string[] = (item.product?.eventOrganisers ?? [])
           .map((organiser: any) => {
-            const fullName = `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
+            const fullName =
+              `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
             return fullName || organiser.organiser?.username || null;
           })
           .filter((name: any) => typeof name === 'string' && name.trim().length > 0);
 
-        const eventOrganiserId = Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
-          ? item.event_organiser_id
-          : fallbackOrganiserIds;
-        const eventOrganiserName = Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
-          ? item.event_organiser_name
-          : fallbackOrganiserNames;
+        const eventOrganiserId =
+          Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
+            ? item.event_organiser_id
+            : fallbackOrganiserIds;
+        const eventOrganiserName =
+          Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
+            ? item.event_organiser_name
+            : fallbackOrganiserNames;
         const eventConfig = item.schedule?.id
           ? await tx.event_config.findFirst({
               where: {
@@ -8067,17 +8237,19 @@ export class BookingService {
 
       txnSubTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.sub_total ?? 0), 0));
       txnTaxAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.tax_amount ?? 0), 0));
-      txnDiscountAmount = roundMoney(splitRows.reduce((s, r) => s + Number(r.discount_amount ?? 0), 0));
+      txnDiscountAmount = roundMoney(
+        splitRows.reduce((s, r) => s + Number(r.discount_amount ?? 0), 0),
+      );
       txnGrandTotal = roundMoney(splitRows.reduce((s, r) => s + Number(r.grand_total ?? 0), 0));
 
       const snapRaw = metaObj?.['reservation_grand_total'];
       const snapGrand =
-        typeof snapRaw === 'number'
-          ? snapRaw
-          : typeof snapRaw === 'string'
-            ? Number(snapRaw)
-            : NaN;
-      if (Number.isFinite(snapGrand) && snapGrand > 0 && Math.abs(txnGrandTotal - snapGrand) > 0.05) {
+        typeof snapRaw === 'number' ? snapRaw : typeof snapRaw === 'string' ? Number(snapRaw) : NaN;
+      if (
+        Number.isFinite(snapGrand) &&
+        snapGrand > 0 &&
+        Math.abs(txnGrandTotal - snapGrand) > 0.05
+      ) {
         txnGrandTotal = roundMoney(snapGrand);
       }
     }

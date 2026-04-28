@@ -56,12 +56,7 @@ export const getCashCardTransactionsQuerySchema = Joi.object({
   is_all: Joi.string().default('false'),
   search: Joi.string().allow('').optional(),
   sort: Joi.string()
-    .valid(
-      'transaction_date:asc',
-      'transaction_date:desc',
-      'created_at:asc',
-      'created_at:desc',
-    )
+    .valid('transaction_date:asc', 'transaction_date:desc', 'created_at:asc', 'created_at:desc')
     .default('transaction_date:desc'),
   transaction_type: Joi.string().optional(),
   card_id: Joi.number().integer().optional(),
@@ -125,40 +120,63 @@ export const rechargeCardBodySchema = Joi.object({
   customer_phone: Joi.string().optional(),
   description: Joi.string().optional(),
   notes: Joi.string().optional(),
-}).custom((value, helpers) => {
-  const hasCardIdentifier =
-    Boolean(value.card_id) ||
-    Boolean(value.card_number) ||
-    Boolean(value.card_serial) ||
-    Boolean(value.rfid_tag) ||
-    Boolean(value.barcode);
-  if (!hasCardIdentifier) {
-    return helpers.error('any.required', {
-      message: 'Either card_id or one card identifier is required',
-    });
-  }
-  if (!value.product_ids || value.product_ids.length === 0) {
-    return helpers.error('any.required', {
-      message: 'product_ids is required and must contain at least one product id',
-    });
-  }
-  return value;
-}).options({ abortEarly: false });
+})
+  .custom((value, helpers) => {
+    const hasCardIdentifier =
+      Boolean(value.card_id) ||
+      Boolean(value.card_number) ||
+      Boolean(value.card_serial) ||
+      Boolean(value.rfid_tag) ||
+      Boolean(value.barcode);
+    if (!hasCardIdentifier) {
+      return helpers.error('any.required', {
+        message: 'Either card_id or one card identifier is required',
+      });
+    }
+    if (!value.product_ids || value.product_ids.length === 0) {
+      return helpers.error('any.required', {
+        message: 'product_ids is required and must contain at least one product id',
+      });
+    }
+    return value;
+  })
+  .options({ abortEarly: false });
 
 export const verifyCardPinBodySchema = Joi.object({
   card_id: numberSchema.optional(),
   card_number: Joi.string().optional(),
-  pin_code: Joi.string().pattern(/^\d{4}$/).required().messages({
-    'string.pattern.base': 'pin_code must be a 4 digit number',
-  }),
-}).custom((value, helpers) => {
-  if (!value.card_id && !value.card_number) {
-    return helpers.error('any.required', {
-      message: 'Either card_id or card_number is required',
-    });
-  }
-  return value;
-}).options({ abortEarly: false });
+  pin_code: Joi.string()
+    .pattern(/^\d{4}$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'pin_code must be a 4 digit number',
+    }),
+  reservation_id: numberSchema.optional(),
+  gift_card_ids: Joi.array().items(numberSchema).optional(),
+})
+  .custom((value, helpers) => {
+    const hasCardIdentifier = Boolean(value.card_id) || Boolean(value.card_number);
+    const hasPin = Boolean(value.pin_code);
+    const hasReservationAdjustment = Boolean(value.reservation_id);
+
+    if (hasCardIdentifier && !hasPin) {
+      return helpers.error('any.required', {
+        message: 'pin_code is required when card_id or card_number is provided',
+      });
+    }
+    if (hasPin && !hasCardIdentifier) {
+      return helpers.error('any.required', {
+        message: 'Either card_id or card_number is required when pin_code is provided',
+      });
+    }
+    if (!hasCardIdentifier && !hasReservationAdjustment) {
+      return helpers.error('any.required', {
+        message: 'Provide card verification data or reservation_id for adjustment',
+      });
+    }
+    return value;
+  })
+  .options({ abortEarly: false });
 
 export const swipeCardBodySchema = Joi.object({
   card_number: Joi.string().optional(),

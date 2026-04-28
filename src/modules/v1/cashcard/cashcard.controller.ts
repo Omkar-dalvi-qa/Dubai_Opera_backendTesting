@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { CashCardService } from './cashcard.service';
+import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import {
   CreateCashCardPayload,
   UpdateCashCardPayload,
@@ -15,6 +16,7 @@ import {
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const cashCardService = new CashCardService();
+const bookingService = new BookingService();
 
 export class CashCardController {
   // =======================================================
@@ -119,8 +121,32 @@ export class CashCardController {
   async verifyCardPin(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload = req.body as VerifyCardPinPayload;
-      const card = await cashCardService.verifyCardPin(payload);
-      res.success(card, 'Gift card PIN verified successfully');
+      let card: any = null;
+      if (payload.card_id || payload.card_number || payload.pin_code) {
+        card = await cashCardService.verifyCardPin({
+          card_id: payload.card_id,
+          card_number: payload.card_number,
+          pin_code: String(payload.pin_code ?? ''),
+        });
+      }
+
+      let reservation_adjustment: any = null;
+      if (payload.reservation_id) {
+        reservation_adjustment = await bookingService.updateReservationGiftCardAdjustment(
+          Number(payload.reservation_id),
+          {
+            gift_card_ids: Array.isArray(payload.gift_card_ids) ? payload.gift_card_ids : [],
+          },
+        );
+      }
+
+      res.success(
+        {
+          card,
+          reservation_adjustment,
+        },
+        'Gift card PIN verified successfully',
+      );
     } catch (error) {
       console.log('verifyCardPin error:', error);
       res.fail((error as Error).message || 'Internal server error');
