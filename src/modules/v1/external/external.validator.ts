@@ -154,6 +154,14 @@ export const productIdParamsSchema = Joi.object({
   }),
 });
 
+export const productSlugParamsSchema = Joi.object({
+  slug: Joi.string().trim().min(1).required().messages({
+    'string.base': 'slug must be a string',
+    'any.required': 'slug is required',
+    'string.empty': 'slug is required',
+  }),
+}).options({ abortEarly: false });
+
 /**
  * Query validation for Get Business Units endpoint
  */

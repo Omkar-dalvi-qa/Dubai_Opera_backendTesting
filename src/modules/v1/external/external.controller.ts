@@ -13,6 +13,7 @@ import type {
   ExternalCreateEventReservationPayload,
   ExternalRemoveVoucherPayload,
   ExternalScheduleDetail,
+  ExternalProductScheduleBySlugResponse,
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
 } from './external.types';
@@ -145,6 +146,25 @@ export class ExternalController {
       res.success({ data, total }, 'Products fetched successfully');
     } catch (error) {
       console.log('getProductsByBusinessUnit error:', error);
+      next(error);
+    }
+  }
+
+  /**
+   * GET /external/products/:slug/schedules
+   * Returns today's schedules and ticket pricing for a published SINGLE product slug.
+   */
+  async getProductScheduleBySlug(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data =
+        (await externalService.getProductScheduleBySlug(req)) as ExternalProductScheduleBySlugResponse;
+      res.success(data, 'Product schedules fetched successfully');
+    } catch (error) {
+      console.log('getProductScheduleBySlug error:', error);
       next(error);
     }
   }
