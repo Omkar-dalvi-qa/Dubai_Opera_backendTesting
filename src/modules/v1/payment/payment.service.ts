@@ -786,6 +786,18 @@ export class PaymentService {
       if (!existingReservation) {
         throw new AppError('Reservation not found', 404);
       }
+      if (existingReservation.status === reservation_status.CONVERTED) {
+        throw new AppError('Booking already initiated', 409);
+      }
+      if (existingReservation.status === reservation_status.CANCELLED) {
+        throw new AppError('Booking already cancelled', 409);
+      }
+      if (existingReservation.status === reservation_status.EXPIRED) {
+        throw new AppError('Booking already expired', 409);
+      }
+      if (existingReservation.status === reservation_status.ON_HOLD) {
+        throw new AppError('Booking already on hold', 409);
+      }
 
       const initiatedRows = await prisma.transaction_master.findMany({
         where: {
