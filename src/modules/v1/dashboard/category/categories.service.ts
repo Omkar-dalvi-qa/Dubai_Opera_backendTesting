@@ -22,6 +22,7 @@ export class CategoryService {
     'COURSE',
     'PRIVATE_SESSION',
     'EVENT',
+    'CASH_CARD',
   ] as const;
 
   getCategoryProductTypes() {
