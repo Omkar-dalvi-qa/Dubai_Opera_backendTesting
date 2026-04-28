@@ -1721,7 +1721,11 @@ export class BookingService {
             {
               OR: [
                 { seat_status: reservation_item_seat_status.SOLD },
-                { seat_status: reservation_item_seat_status.RESERVED },
+                // { seat_status: reservation_item_seat_status.RESERVED },
+                {
+                  seat_status: reservation_item_seat_status.RESERVED,
+                  OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+                },
                 {
                   seat_status: reservation_item_seat_status.HOLD,
                   seat_release_time: { gt: new Date() },
@@ -3545,7 +3549,11 @@ export class BookingService {
         {
           OR: [
             { seat_status: reservation_item_seat_status.SOLD },
-            { seat_status: reservation_item_seat_status.RESERVED },
+            // { seat_status: reservation_item_seat_status.RESERVED },
+            {
+              seat_status: reservation_item_seat_status.RESERVED,
+              OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+            },
             {
               seat_status: reservation_item_seat_status.HOLD,
               seat_release_time: { gt: new Date() },
@@ -7293,7 +7301,11 @@ export class BookingService {
           {
             OR: [
               { seat_status: reservation_item_seat_status.SOLD },
-              { seat_status: reservation_item_seat_status.RESERVED },
+              // { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.RESERVED,
+                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+              },
               {
                 seat_status: reservation_item_seat_status.HOLD,
                 seat_release_time: { gt: new Date() },
@@ -7499,7 +7511,11 @@ export class BookingService {
           {
             OR: [
               { seat_status: reservation_item_seat_status.SOLD },
-              { seat_status: reservation_item_seat_status.RESERVED },
+              // { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.RESERVED,
+                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+              },
               {
                 seat_status: reservation_item_seat_status.HOLD,
                 seat_release_time: { gt: new Date() },
