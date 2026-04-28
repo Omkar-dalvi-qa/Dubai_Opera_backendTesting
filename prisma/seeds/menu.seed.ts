@@ -543,6 +543,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      {
+        key: '/det-logs',
+        label: 'DET Logs',
+        icon: 'FileText',
+        sort_order: 6,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation

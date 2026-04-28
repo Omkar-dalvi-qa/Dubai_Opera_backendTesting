@@ -457,6 +457,16 @@ export class ExternalController {
     }
   }
 
+  async getSeriesBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getSeriesBySlug(req);
+      res.success(data, 'Series events fetched successfully');
+    } catch (error) {
+      console.log('getSeriesBySlug error:', error);
+      next(error);
+    }
+  }
+
   async getEventBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { slug } = req.params as { slug: string };
@@ -474,6 +484,16 @@ export class ExternalController {
       res.success(data, 'Event seasons fetched successfully');
     } catch (error) {
       console.log('getEventSeasonList error:', error);
+      next(error);
+    }
+  }
+
+  async getEventSeriesList(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.getEventSeriesList(req);
+      res.success(data, 'Event series fetched successfully');
+    } catch (error) {
+      console.log('getEventSeriesList error:', error);
       next(error);
     }
   }

@@ -4,6 +4,7 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import type {
   ExternalBusinessUnitsResponse,
   ExternalEventScreen,
+  ExternalEventSeries,
   ExternalProduct,
   ExternalProductsResponse,
   ExternalScheduleDetail,
@@ -2906,6 +2907,229 @@ export class ExternalService {
     };
   }
 
+  /**
+   * GET /external/events/series/:slug — all EVENT products in an `event_series` (by series slug),
+   * scoped to the distributor. Each list item matches the event object shape from
+   * `getEventsForDistributor` (same select + transform).
+   */
+  async getSeriesBySlug(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { slug } = req.params as { slug: string };
+    const { locale } = req.query as { locale?: string };
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const seriesSlug = String(slug ?? '').trim();
+    if (!seriesSlug) {
+      throw new AppError('slug is required', 400);
+    }
+
+    const series = await prisma.event_series.findFirst({
+      where: {
+        slug: seriesSlug,
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: { id: true },
+    });
+
+    if (!series) {
+      throw new AppError('Event series not found', 404);
+    }
+
+    const eventConfigWhere: any = {
+      is_deleted: false,
+    };
+
+    const productWhere: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      product_type: 'EVENT',
+      id: { in: allowedProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      event_series_id: series.id,
+      eventConfigs: {
+        some: eventConfigWhere,
+      },
+    };
+
+    const productSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          time_slot_id: true,
+          date: true,
+          screen: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          layout: {
+            select: {
+              id: true,
+              label: true,
+            },
+          },
+          capacity: true,
+        },
+      },
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+        },
+      };
+    }
+
+    const rows = await prisma.product.findMany({
+      where: productWhere,
+      select: productSelect,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+
+    const transformedRows = rows.map((row: any) => {
+      const eventDates = (row.eventConfigs || [])
+        .map((ec: any) => ec?.date)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+
+      const screens = Array.from(
+        new Map(
+          (row.eventConfigs || [])
+            .map((ec: any) => ec?.screen)
+            .filter((s: any) => s?.id != null)
+            .map((s: any) => [s.id, s.name ?? null]),
+        ).values(),
+      );
+
+      const ticketPrices =
+        row.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+        ) ?? [];
+      const numericPrices = ticketPrices
+        .map((p: unknown) => Number(p))
+        .filter((n: number) => !Number.isNaN(n));
+      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
+      return {
+        id: row.id,
+        name,
+        slug: row.slug,
+        description,
+        short_description,
+        status: row.status,
+        category: row.category,
+        thumbnail_url,
+        start_date: startDate,
+        end_date: endDate,
+        screens: screens,
+        price,
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
+      };
+    });
+
+    return {
+      data: transformedRows,
+      total: transformedRows.length,
+    };
+  }
+
   async getEventBySlugForDistributor(req: ExternalRequest, slug: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -3331,6 +3555,52 @@ export class ExternalService {
     }
 
     return Array.from(seasonsSet).sort();
+  }
+
+  /**
+   * List active `event_series` for the distributor's allowed business units (from distributor
+   * settings only; no query params). Each row must have at least one published EVENT product
+   * in the allowed product list.
+   */
+  async getEventSeriesList(req: ExternalRequest): Promise<ExternalEventSeries[]> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const rows = await prisma.event_series.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+        products: {
+          some: {
+            id: { in: allowedProductIds },
+            is_deleted: false,
+            status: product_status.PUBLISHED,
+            product_type: product_type.EVENT,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        short_description: true,
+        description: true,
+        slug: true,
+        thumbnail_url: true,
+        business_unit_id: true,
+        is_active: true,
+        created_at: true,
+        updated_at: true,
+      },
+    });
+
+    return rows;
   }
 
   async getEventCategories(req: ExternalRequest): Promise<any> {
