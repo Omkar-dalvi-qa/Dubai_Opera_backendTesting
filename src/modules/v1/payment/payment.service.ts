@@ -713,10 +713,14 @@ export class PaymentService {
       select: {
         id: true,
         expires_at: true,
+        status: true,
       },
     });
     if (!reservation) {
       throw new AppError('Invalid pay later link', 404);
+    }
+    if (reservation.status === reservation_status.CONVERTED) {
+      throw new AppError('Reservation already converted', 409);
     }
     const expiresAt = new Date(reservation.expires_at);
     if (expiresAt.getTime() < Date.now()) {
