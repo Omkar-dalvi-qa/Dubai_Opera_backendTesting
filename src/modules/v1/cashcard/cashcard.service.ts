@@ -77,7 +77,7 @@ export class CashCardService {
       modelWhereType: prisma.cash_card,
     });
 
-    const isAll = query.is_all === 'true' || query.is_all === true;
+    const isAll = true;
     const finalWhere = {
       ...where,
       is_deleted: false,
