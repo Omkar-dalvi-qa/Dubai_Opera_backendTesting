@@ -71,6 +71,16 @@ export class CashCardController {
     }
   }
 
+  async getCashCardsByUser(req: Request, res: Response): Promise<void> {
+    try {
+      const cards = await cashCardService.getCashCardsByUser(req.query);
+      res.success(cards, 'Cash cards fetched successfully');
+    } catch (error) {
+      console.log('getCashCardsByUser error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
   async createCashCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload = req.body as CreateCashCardPayload;

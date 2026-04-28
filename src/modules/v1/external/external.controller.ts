@@ -219,7 +219,7 @@ export class ExternalController {
 
   async getCashCards(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { cards } = await cashCardService.getAllCashCards(req.query);
+      const cards = await cashCardService.getCashCardsByUser(req.query);
 
       res.success(cards, 'Gift cards fetched successfully');
       return;
