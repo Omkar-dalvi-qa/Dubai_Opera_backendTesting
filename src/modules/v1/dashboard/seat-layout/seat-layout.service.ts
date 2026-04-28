@@ -1170,6 +1170,13 @@ export class SeatLayoutService {
     if (body.screen_id !== layout.screen_id) {
       throw new AppError('screen_id must match this layout’s screen', 400);
     }
+    const incomingMeta = parseScreenMetaValue(body.screen_meta_data);
+    const existingOverrides = getEventSeatStatusOverrides(layout.screen_meta_data);
+    const incomingOverrides = getEventSeatStatusOverrides(body.screen_meta_data);
+    incomingMeta['eventSeatStatusOverrides'] = {
+      ...existingOverrides,
+      ...incomingOverrides,
+    };
 
     const ensureStandingZoneIds = (raw: unknown): PrismaTypes.InputJsonValue => {
       if (!Array.isArray(raw)) return raw as PrismaTypes.InputJsonValue;
@@ -1208,7 +1215,7 @@ export class SeatLayoutService {
       sl_col_num_tot: number;
     } = {
       layout_seats: ensureStandingZoneIds(body.screen_layout) as PrismaTypes.InputJsonValue,
-      screen_meta_data: body.screen_meta_data as PrismaTypes.InputJsonValue,
+      screen_meta_data: incomingMeta as PrismaTypes.InputJsonValue,
       sl_row_num_tot: body.sl_row_num_tot,
       sl_col_num_tot: body.sl_col_num_tot,
     };
