@@ -425,7 +425,7 @@ export class CashCardService {
     const existingCard = await prisma.cash_card.findFirst({
       where: { id, is_deleted: false },
     });
-
+    //
     if (!existingCard) {
       throw new Error('Cash card not found');
     }
