@@ -1064,6 +1064,7 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
+    console.log('Upsert reservation called with data:', data);
 
     return prisma.$transaction(async tx => {
       let final_reservation_id: number;
@@ -1145,6 +1146,7 @@ export class BookingService {
         const newReservation = await tx.reservation.create({
           data: {
             terminal_id,
+            customer_id: data.customer_id,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
@@ -1312,6 +1314,7 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
+          customer_id: data.customer_id,
           customer_name: data.customer_name,
           email: data.email,
           phone: data.phone,
@@ -4037,6 +4040,7 @@ export class BookingService {
         where: { id: reservationId },
         data: {
           status: reservation_status.CONVERTED,
+          customer_id: customerId,
           customer_name: customerData.name,
           email: customerData.email,
           phone: customerData.phone,

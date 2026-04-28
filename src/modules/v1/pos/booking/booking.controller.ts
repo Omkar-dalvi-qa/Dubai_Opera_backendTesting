@@ -2,6 +2,8 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 import { NextFunction, Response } from 'express';
 
 const bookingService = new BookingService();
@@ -65,6 +67,18 @@ export class BookingController {
         Number(reservation_id),
         payload,
       );
+
+      try {
+        await generateTicketPdf(Number(transaction.id));
+      } catch (ticketPdfError) {
+        console.warn('[booking/createTransaction] ticket PDF generation failed', ticketPdfError);
+      }
+
+      try {
+        await generateReceiptPdf(Number(transaction.id));
+      } catch (receiptPdfError) {
+        console.warn('[booking/createTransaction] receipt PDF generation failed', receiptPdfError);
+      }
 
       try {
         await sendBookingConfirmedEmail(Number(transaction.id));

@@ -2594,7 +2594,7 @@ model customer {
   updated_by String?
   updated_at DateTime @updatedAt
 
-  // reservations                  reservation[]
+  reservations                  reservation[]
   voucherRedemptions            voucher_redemption[]
   voucherNotificationRecipients voucher_notification_recipients[]
   transactionMasters            transaction_master[]
@@ -2623,6 +2623,8 @@ model reservation {
   user_id     Int?
   user        users?    @relation(fields: [user_id], references: [id])
 
+  customer_id   Int?
+  customer      customer? @relation(fields: [customer_id], references: [id])
   customer_name String?
   email         String?
   phone         String?
@@ -2653,6 +2655,9 @@ model reservation {
 
   is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
+
+  ticket_pdf_url  String[] @default([])
+  receipt_pdf_url String[] @default([])
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -3105,9 +3110,6 @@ model transaction_master {
   email_sent  Boolean @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
-
-  ticket_pdf_url  String[] @default([])
-  receipt_pdf_url String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
