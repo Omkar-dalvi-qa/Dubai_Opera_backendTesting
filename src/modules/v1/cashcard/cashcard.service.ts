@@ -19,6 +19,15 @@ import {
 } from '@prisma/client';
 
 export class CashCardService {
+  private stripPinCode<T extends Record<string, any>>(card: T): Omit<T, 'pin_code'> {
+    const { pin_code, ...rest } = card;
+    return rest as Omit<T, 'pin_code'>;
+  }
+
+  private stripPinCodeFromList<T extends Record<string, any>>(cards: T[]): Array<Omit<T, 'pin_code'>> {
+    return cards.map(card => this.stripPinCode(card));
+  }
+
   private getUserName(user?: any): string | undefined {
     if (!user) return undefined;
     const first = String(user.first_name ?? '').trim();
@@ -93,7 +102,7 @@ export class CashCardService {
       prisma.cash_card.count({ where: finalWhere }),
     ]);
 
-    return { cards, total };
+    return { cards: this.stripPinCodeFromList(cards as any[]), total };
   }
 
   async getCashCardById(id: number) {
@@ -105,7 +114,7 @@ export class CashCardService {
       throw new Error('Cash card not found');
     }
 
-    return card;
+    return this.stripPinCode(card as any);
   }
 
   async getCashCardByNumber(cardNumber: string) {
@@ -159,10 +168,11 @@ export class CashCardService {
       where.is_active = query.is_active === true || String(query.is_active) === 'true';
     }
 
-    return prisma.cash_card.findMany({
+    const cards = await prisma.cash_card.findMany({
       where,
       orderBy: { created_at: 'desc' },
     });
+    return this.stripPinCodeFromList(cards as any[]);
   }
 
   /**

@@ -86,11 +86,14 @@ export interface RechargeCardPayload {
 }
 
 export interface VerifyCardPinPayload {
-  card_id?: number;
-  card_number?: string;
-  pin_code?: string;
-  reservation_id?: number;
-  gift_card_ids?: number[];
+  card_id: number;
+  pin_code: string;
+  reservation_id: number;
+}
+
+export interface RemoveGiftCardPayload {
+  reservation_id: number;
+  card_id: number;
 }
 
 export interface SwipeCardPayload {

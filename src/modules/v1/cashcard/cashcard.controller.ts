@@ -6,6 +6,7 @@ import {
   UpdateCashCardPayload,
   RechargeCardPayload,
   VerifyCardPinPayload,
+  RemoveGiftCardPayload,
   // SwipeCardPayload,
   // CreateVendingMachinePayload,
   // UpdateVendingMachinePayload,
@@ -131,25 +132,14 @@ export class CashCardController {
   async verifyCardPin(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const payload = req.body as VerifyCardPinPayload;
-      let card: any = null;
-      if (payload.card_id || payload.card_number || payload.pin_code) {
-        card = await cashCardService.verifyCardPin({
-          card_id: payload.card_id,
-          card_number: payload.card_number,
-          pin_code: String(payload.pin_code ?? ''),
-        });
-      }
-
-      let reservation_adjustment: any = null;
-      if (payload.reservation_id) {
-        reservation_adjustment = await bookingService.updateReservationGiftCardAdjustment(
-          Number(payload.reservation_id),
-          {
-            gift_card_ids: Array.isArray(payload.gift_card_ids) ? payload.gift_card_ids : [],
-          },
-        );
-      }
-
+      const card = await cashCardService.verifyCardPin({
+        card_id: payload.card_id,
+        pin_code: String(payload.pin_code ?? ''),
+      });
+      const reservation_adjustment = await bookingService.addGiftCardToReservation(
+        Number(payload.reservation_id),
+        Number(payload.card_id),
+      );
       res.success(
         {
           card,
@@ -159,6 +149,25 @@ export class CashCardController {
       );
     } catch (error) {
       console.log('verifyCardPin error:', error);
+      res.fail((error as Error).message || 'Internal server error');
+    }
+  }
+
+  async removeGiftCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const payload = req.body as RemoveGiftCardPayload;
+      const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
+        Number(payload.reservation_id),
+        Number(payload.card_id),
+      );
+      res.success(
+        {
+          reservation_adjustment,
+        },
+        'Gift card removed successfully',
+      );
+    } catch (error) {
+      console.log('removeGiftCard error:', error);
       res.fail((error as Error).message || 'Internal server error');
     }
   }

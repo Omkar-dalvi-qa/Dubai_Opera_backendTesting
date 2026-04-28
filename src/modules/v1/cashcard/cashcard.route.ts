@@ -7,6 +7,7 @@ import {
   createCashCardBodySchema,
   // updateCashCardBodySchema,
   rechargeCardBodySchema,
+  removeGiftCardBodySchema,
   // swipeCardBodySchema,
   getCashCardProductsQuerySchema,
   // getCashCardTransactionsQuerySchema,
@@ -68,6 +69,15 @@ router.post(
     body: verifyCardPinBodySchema,
   }),
   cashCardController.verifyCardPin,
+);
+
+router.post(
+  '/cards/remove-gift-card',
+  verifyUserToken,
+  validateRequest({
+    body: removeGiftCardBodySchema,
+  }),
+  cashCardController.removeGiftCard,
 );
 
 router.get(

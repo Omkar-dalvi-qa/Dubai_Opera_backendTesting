@@ -163,40 +163,20 @@ export const rechargeCardBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const verifyCardPinBodySchema = Joi.object({
-  card_id: numberSchema.optional(),
-  card_number: Joi.string().optional(),
+  card_id: numberSchema.required(),
   pin_code: Joi.string()
     .pattern(/^\d{4}$/)
-    .optional()
+    .required()
     .messages({
       'string.pattern.base': 'pin_code must be a 4 digit number',
     }),
-  reservation_id: numberSchema.optional(),
-  gift_card_ids: Joi.array().items(numberSchema).optional(),
-})
-  .custom((value, helpers) => {
-    const hasCardIdentifier = Boolean(value.card_id) || Boolean(value.card_number);
-    const hasPin = Boolean(value.pin_code);
-    const hasReservationAdjustment = Boolean(value.reservation_id);
+  reservation_id: numberSchema.required(),
+}).options({ abortEarly: false });
 
-    if (hasCardIdentifier && !hasPin) {
-      return helpers.error('any.required', {
-        message: 'pin_code is required when card_id or card_number is provided',
-      });
-    }
-    if (hasPin && !hasCardIdentifier) {
-      return helpers.error('any.required', {
-        message: 'Either card_id or card_number is required when pin_code is provided',
-      });
-    }
-    if (!hasCardIdentifier && !hasReservationAdjustment) {
-      return helpers.error('any.required', {
-        message: 'Provide card verification data or reservation_id for adjustment',
-      });
-    }
-    return value;
-  })
-  .options({ abortEarly: false });
+export const removeGiftCardBodySchema = Joi.object({
+  reservation_id: numberSchema.required(),
+  card_id: numberSchema.required(),
+}).options({ abortEarly: false });
 
 export const swipeCardBodySchema = Joi.object({
   card_number: Joi.string().optional(),

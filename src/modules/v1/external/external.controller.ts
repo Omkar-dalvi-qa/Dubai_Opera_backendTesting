@@ -5,6 +5,7 @@ import { SeatLayoutService } from '@/modules/v1/dashboard/seat-layout/seat-layou
 import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit/business-unit-setting.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { AppError } from '@/middleware/errorHandler';
 import type {
   ExternalApplyOfferPayload,
@@ -21,6 +22,7 @@ const seatLayoutService = new SeatLayoutService();
 const businessUnitSettingService = new BusinessUnitSettingService();
 const paymentService = new PaymentService();
 const cashCardService = new CashCardService();
+const bookingService = new BookingService();
 
 export class ExternalController {
   async getSeatLayoutPublic(
@@ -250,6 +252,24 @@ export class ExternalController {
         pin_code: pinCode,
       });
       res.success(card, 'Gift card PIN verified successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeGiftCard(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as { reservation_id: number; card_id: number };
+      const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
+        Number(payload.reservation_id),
+        Number(payload.card_id),
+      );
+      res.success(
+        {
+          reservation_adjustment,
+        },
+        'Gift card removed successfully',
+      );
     } catch (error) {
       next(error);
     }
