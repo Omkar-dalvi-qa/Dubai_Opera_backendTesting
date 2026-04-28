@@ -6671,15 +6671,21 @@ export class ExternalService {
       },
     });
 
+    if (!product) {
+      throw new AppError('Product not found', 404);
+    }
+
     const schedules =
       product?.schedules?.map(schedule => {
+        const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+        const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
           id: schedule.id,
-          date: schedule.date,
+          date: moment(schedule.date).format('YYYY-MM-DD'),
           time_slot: {
             id: schedule.product_time_slot?.time_slot_range?.id,
-            start_time: schedule.product_time_slot?.time_slot_range?.start_time,
-            end_time: schedule.product_time_slot?.time_slot_range?.end_time,
+            start_time: startTime ? moment(startTime).format('HH:mm') : null,
+            end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
           tickets:
             schedule.price_card?.priceCardClasses?.map(pc => {
@@ -6698,6 +6704,6 @@ export class ExternalService {
         };
       }) ?? [];
 
-    return { schedules };
+    return schedules;
   }
 }
