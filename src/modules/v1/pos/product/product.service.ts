@@ -147,8 +147,10 @@ export class ProductService {
         base_price_card_id: true,
         base_price_card: {
           select: {
+            price_on_class: true,
             priceCardClasses: {
               select: {
+                price: true,
                 ticket_class: {
                   select: {
                     id: true,
@@ -404,6 +406,7 @@ export class ProductService {
         })) ?? [];
 
       const hasTimeSlots = Boolean(product.productTimeSlots?.length);
+      const usesClassPricing = Boolean(product.base_price_card?.price_on_class);
 
       const priceCardClasses = product.base_price_card?.priceCardClasses;
       if (!priceCardClasses?.length) continue;
@@ -412,7 +415,6 @@ export class ProductService {
       for (const pc of priceCardClasses) {
         const ticketClass = pc.ticket_class;
         const ticketTypes = pc.priceCardTicketTypes;
-        // if (!ticketTypes?.length) continue;
 
         // Determine sort order for this ticket class based on venue capacities
         let sortOrder = 0;
@@ -429,6 +431,23 @@ export class ProductService {
           sortOrder = m?.get(ticketClass.id) ?? sortOrder;
         }
 
+        if (usesClassPricing) {
+          if (pc.price == null) continue;
+          tickets.push({
+            date: formattedDate,
+            ticket_class: {
+              id: ticketClass.id,
+              name: ticketClass.name,
+              sort_order: sortOrder,
+            },
+            price: pc.price,
+            addons,
+            has_time_slots: hasTimeSlots,
+          });
+          continue;
+        }
+
+        if (!ticketTypes?.length) continue;
         for (const tt of ticketTypes) {
           tickets.push({
             date: formattedDate,
@@ -457,7 +476,9 @@ export class ProductService {
         if (a.ticket_class.id !== b.ticket_class.id) {
           return a.ticket_class.id - b.ticket_class.id;
         }
-        return a.ticket_type.id - b.ticket_type.id;
+        const aTicketTypeId = a.ticket_type?.id ?? 0;
+        const bTicketTypeId = b.ticket_type?.id ?? 0;
+        return aTicketTypeId - bTicketTypeId;
       });
 
       const baseView = options?.tickets_view ?? 'separate';
