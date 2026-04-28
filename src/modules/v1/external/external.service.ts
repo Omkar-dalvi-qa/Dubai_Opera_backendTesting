@@ -33,6 +33,7 @@ import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '@/config/env';
+import moment from 'moment';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -156,7 +157,6 @@ function parseExternalPositiveIntId(value: unknown): number | null {
   if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return null;
   return n;
 }
-
 
 /**
  * Derives distinct ticket class / type ids from POS `selected_seats` payloads for this event product.
@@ -385,10 +385,7 @@ function externalResolveBankIdForBankOfferVoucher(params: {
     ...offer,
     bin_ranges: (offer.bin_ranges ?? []).filter(
       (br: any) =>
-        br.is_active &&
-        !br.is_deleted &&
-        br.bin_range?.is_active &&
-        !br.bin_range?.is_deleted,
+        br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
     ),
   }));
   activeBankRows.sort((a: any, b: any) => Number(a.id ?? 0) - Number(b.id ?? 0));
@@ -496,11 +493,7 @@ async function externalPreviewOffersLogRedemptionLimits(params: {
 
   const emailTrim = customerEmail?.trim() ?? '';
   const phoneTrim = customerPhone?.trim() ?? '';
-  if (
-    max_redemptions_per_user != null &&
-    emailTrim.length > 0 &&
-    phoneTrim.length > 0
-  ) {
+  if (max_redemptions_per_user != null && emailTrim.length > 0 && phoneTrim.length > 0) {
     const count = await prisma.offers_log.count({
       where: {
         voucher_id: voucherId,
@@ -622,7 +615,10 @@ function externalExtractSeatClassIdFromSeatPayload(raw: unknown, productId: numb
   return parseExternalPositiveIntId(tcRaw);
 }
 
-function externalExtractSeatTicketTypeIdFromSeatPayload(raw: unknown, productId: number): number | null {
+function externalExtractSeatTicketTypeIdFromSeatPayload(
+  raw: unknown,
+  productId: number,
+): number | null {
   if (raw == null || typeof raw !== 'object') return null;
   const s = raw as Record<string, unknown>;
   const holdPid = s['pos_hold_product_id'];
@@ -742,8 +738,7 @@ function allocateExternalPreviewDiscountToSeatIndices(args: {
 
   if (!eligibleLines.length) return map;
 
-  const bxgyQuantity =
-    voucher.voucher_type === 'BXGY' && voucher.bxgy_type !== 'AMOUNT';
+  const bxgyQuantity = voucher.voucher_type === 'BXGY' && voucher.bxgy_type !== 'AMOUNT';
 
   if (bxgyQuantity) {
     let minP = Infinity;
@@ -857,10 +852,7 @@ async function externalLoadSchedulePriceByClassMap(params: {
     if (Number.isFinite(cid) && cid > 0) classRowById.set(cid, row);
   }
 
-  const uniqueKeys = new Map<
-    string,
-    { classId: number; ticketTypeId: number | null }
-  >();
+  const uniqueKeys = new Map<string, { classId: number; ticketTypeId: number | null }>();
   for (let i = 0; i < selected_seats.length; i++) {
     const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], productId)!;
     const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(
@@ -880,10 +872,7 @@ async function externalLoadSchedulePriceByClassMap(params: {
   for (const [key, { classId, ticketTypeId }] of uniqueKeys) {
     const row = classRowById.get(classId);
     if (!row) {
-      throw new AppError(
-        `Ticket class ${classId} is not on this schedule's price card`,
-        400,
-      );
+      throw new AppError(`Ticket class ${classId} is not on this schedule's price card`, 400);
     }
     const resolved = externalResolveNaturalUnitPriceFromPriceCardClass(
       row,
@@ -961,15 +950,17 @@ async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
   }
 
   for (const [key, row] of naturalMap) {
-    const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability({
-      voucher: params.voucher,
-      organizationId: params.organizationId,
-      productId: params.productId,
-      ticketClassId: row.ticket_class_id,
-      ticketTypeId: row.ticket_type_id,
-      scheduleSaleChannelId: schedule.sale_channel_id,
-      schedulePriceCardId: schedule.price_card_id,
-    });
+    const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability(
+      {
+        voucher: params.voucher,
+        organizationId: params.organizationId,
+        productId: params.productId,
+        ticketClassId: row.ticket_class_id,
+        ticketTypeId: row.ticket_type_id,
+        scheduleSaleChannelId: schedule.sale_channel_id,
+        schedulePriceCardId: schedule.price_card_id,
+      },
+    );
     out.set(key, {
       price: resolved.unit_price,
       ticket_type_id: row.ticket_type_id,
@@ -5322,9 +5313,7 @@ export class ExternalService {
                 ? `${card_first6}xxxx${card_last4}`
                 : undefined,
             bank_id:
-              voucherFull.voucher_type === 'BANK_OFFER'
-                ? bankIdForBankOfferApply
-                : undefined,
+              voucherFull.voucher_type === 'BANK_OFFER' ? bankIdForBankOfferApply : undefined,
             card_first6: voucherFull.voucher_type === 'BANK_OFFER' ? card_first6 : undefined,
             card_last4: voucherFull.voucher_type === 'BANK_OFFER' ? card_last4 : undefined,
           },
@@ -5393,17 +5382,11 @@ export class ExternalService {
         ...offer,
         bin_ranges: (offer.bin_ranges ?? []).filter(
           (br: any) =>
-            br.is_active &&
-            !br.is_deleted &&
-            br.bin_range?.is_active &&
-            !br.bin_range?.is_deleted,
+            br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
         ),
       }));
       const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-      if (
-        hasBinRanges &&
-        !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-      ) {
+      if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
         throw new AppError('This bank offer is not valid for the provided card details', 400);
       }
       const resolvedBankIdPreview = externalResolveBankIdForBankOfferVoucher({
@@ -5513,14 +5496,7 @@ export class ExternalService {
       product.id,
       scheduleIdParsed,
     );
-    if (
-      !voucherAppliesToEventProduct(
-        voucherFull,
-        organizationId,
-        product.id,
-        seatTicketContext,
-      )
-    ) {
+    if (!voucherAppliesToEventProduct(voucherFull, organizationId, product.id, seatTicketContext)) {
       throw new AppError('This voucher is not applicable for the selected seats / schedule', 400);
     }
 
@@ -5587,9 +5563,7 @@ export class ExternalService {
         isPcBased ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
       );
       const disc = isPcBased
-        ? externalRoundMoneyPreview(
-            Math.max(0, original - Number(line?.unit_price ?? 0)),
-          )
+        ? externalRoundMoneyPreview(Math.max(0, original - Number(line?.unit_price ?? 0)))
         : (perSeatDiscount.get(i) ?? 0);
       const after = isPcBased
         ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
@@ -5605,7 +5579,10 @@ export class ExternalService {
     });
 
     const grandAfter = externalRoundMoneyPreview(
-      enrichedSeats.reduce((s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0), 0),
+      enrichedSeats.reduce(
+        (s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0),
+        0,
+      ),
     );
 
     const previewBase = {
@@ -5897,10 +5874,7 @@ export class ExternalService {
           ),
         }));
         const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-        if (
-          hasBinRanges &&
-          !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-        ) {
+        if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
           return {
             valid: false,
             mode: appliedOffer ? 'reservation_voucher_applied' : 'reservation_no_voucher',
@@ -6135,17 +6109,11 @@ export class ExternalService {
         ...offer,
         bin_ranges: (offer.bin_ranges ?? []).filter(
           (br: any) =>
-            br.is_active &&
-            !br.is_deleted &&
-            br.bin_range?.is_active &&
-            !br.bin_range?.is_deleted,
+            br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
         ),
       }));
       const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-      if (
-        hasBinRanges &&
-        !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-      ) {
+      if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
         return {
           valid: false,
           mode: 'preview',
@@ -6294,14 +6262,7 @@ export class ExternalService {
       product.id,
       scheduleIdParsed,
     );
-    if (
-      !voucherAppliesToEventProduct(
-        voucherFull,
-        organizationId,
-        product.id,
-        seatTicketContext,
-      )
-    ) {
+    if (!voucherAppliesToEventProduct(voucherFull, organizationId, product.id, seatTicketContext)) {
       return {
         valid: false,
         mode: 'preview',
@@ -6386,12 +6347,12 @@ export class ExternalService {
     const enrichedSeats: ExternalApplyOfferPreviewSeat[] = selected_seats.map((seat, i) => {
       const line = seatLines[i];
       const original = Number(
-        isPcBasedVal ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
+        isPcBasedVal
+          ? (line?._natural_unit_price ?? line?.unit_price ?? 0)
+          : (line?.unit_price ?? 0),
       );
       const disc = isPcBasedVal
-        ? externalRoundMoneyPreview(
-            Math.max(0, original - Number(line?.unit_price ?? 0)),
-          )
+        ? externalRoundMoneyPreview(Math.max(0, original - Number(line?.unit_price ?? 0)))
         : (perSeatDiscountVal.get(i) ?? 0);
       const after = isPcBasedVal
         ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
@@ -6424,7 +6385,9 @@ export class ExternalService {
       },
       preview: {
         summary: {
-          sub_total: externalRoundMoneyPreview(isPcBasedVal ? subTotalNaturalPreview : subTotalPreview),
+          sub_total: externalRoundMoneyPreview(
+            isPcBasedVal ? subTotalNaturalPreview : subTotalPreview,
+          ),
           discount_amount: externalRoundMoneyPreview(discountTotal),
           grand_total: grandAfter,
         },
@@ -6620,5 +6583,121 @@ export class ExternalService {
         price_card_id: schedule.price_card_id,
       },
     };
+  }
+
+  async getProductScheduleBySlug(req: ExternalRequest): Promise<any> {
+    const { distributor } = req;
+    if (!distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const { settings } = distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const slug = (req.params as { slug: string }).slug;
+    if (!slug) {
+      throw new AppError('slug is required', 400);
+    }
+
+    const start = moment().startOf('day').toDate();
+    const end = moment().endOf('day').toDate();
+
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { in: [product_status.PUBLISHED] },
+        product_type: product_type.EVENT,
+        business_unit_id: { in: allowedBusinessUnitIds },
+        schedules: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            date: {
+              gte: start,
+              lte: end,
+            },
+          },
+        },
+      },
+      select: {
+        schedules: {
+          select: {
+            id: true,
+            date: true,
+            product_time_slot: {
+              select: {
+                id: true,
+                time_slot_range: {
+                  select: {
+                    id: true,
+
+                    start_time: true,
+                    end_time: true,
+                  },
+                },
+              },
+            },
+            price_card: {
+              select: {
+                priceCardClasses: {
+                  select: {
+                    ticket_class_id: true,
+                    ticket_class: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    priceCardTicketTypes: {
+                      select: {
+                        ticket_type_id: true,
+                        ticket_type: {
+                          select: {
+                            id: true,
+                            name: true,
+                          },
+                        },
+                        price: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const schedules =
+      product?.schedules?.map(schedule => {
+        return {
+          id: schedule.id,
+          date: schedule.date,
+          time_slot: {
+            id: schedule.product_time_slot?.time_slot_range?.id,
+            start_time: schedule.product_time_slot?.time_slot_range?.start_time,
+            end_time: schedule.product_time_slot?.time_slot_range?.end_time,
+          },
+          tickets:
+            schedule.price_card?.priceCardClasses?.map(pc => {
+              return {
+                class_id: pc.ticket_class_id,
+                class_name: pc.ticket_class?.name,
+                types: pc.priceCardTicketTypes?.map(ptt => {
+                  return {
+                    type_id: ptt.ticket_type_id,
+                    type_name: ptt.ticket_type?.name,
+                    price: ptt.price,
+                  };
+                }),
+              };
+            }) ?? [],
+        };
+      }) ?? [];
+
+    return { schedules };
   }
 }
