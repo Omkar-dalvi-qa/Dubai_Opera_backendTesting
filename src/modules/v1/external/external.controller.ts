@@ -252,26 +252,32 @@ export class ExternalController {
 
   async verifyCashCardPin(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const payload = req.body as { card_id?: number; card_number?: string; pin_code?: string };
+      const payload = req.body as {
+        reservation_id: number;
+        card_id?: number;
+        card_number?: string;
+        pin_code: string;
+      };
       const hasCardId = payload.card_id != null && Number(payload.card_id) > 0;
       const cardNumber = String(payload.card_number ?? '').trim();
       const pinCode = String(payload.pin_code ?? '').trim();
-
-      if (!hasCardId && !cardNumber) {
-        res.fail('card_id or card_number is required');
-        return;
-      }
-      if (!pinCode) {
-        res.fail('pin_code is required');
-        return;
-      }
 
       const card = await cashCardService.verifyCardPin({
         card_id: hasCardId ? Number(payload.card_id) : undefined,
         card_number: hasCardId ? undefined : cardNumber,
         pin_code: pinCode,
       });
-      res.success(card, 'Gift card PIN verified successfully');
+      const reservation_adjustment = await bookingService.addGiftCardToReservation(
+        Number(payload.reservation_id),
+        Number(card.id),
+      );
+      res.success(
+        {
+          card,
+          reservation_adjustment,
+        },
+        'Gift card PIN verified successfully',
+      );
     } catch (error) {
       next(error);
     }

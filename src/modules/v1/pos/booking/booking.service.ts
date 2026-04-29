@@ -1748,11 +1748,64 @@ export class BookingService {
         if (compositeOr.length > 0) {
           const hit = await tx.reservation_item.findFirst({
             where: { OR: compositeOr },
-            select: { id: true },
+            select: {
+              id: true,
+              seat_row_name: true,
+              seat_number: true,
+              layout_seat_id: true,
+              seat_status: true,
+              seat_release_time: true,
+            },
           });
           if (hit) {
+            const hitRow = strSeat(hit.seat_row_name);
+            const hitNumber = strSeat(hit.seat_number);
+            const hitLayoutId = strSeat((hit as any).layout_seat_id);
+            let payloadSeatLabel = '';
+            for (const selectedSeat of effectiveMatchingEventSeats) {
+              const mappedSeat = mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
+              const mappedLayoutId = strSeat(mappedSeat.layout_seat_id);
+              const mappedRow = strSeat(mappedSeat.seat_row_name);
+              const mappedNumber = strSeat(mappedSeat.seat_number);
+              if (
+                (hitLayoutId && mappedLayoutId && hitLayoutId === mappedLayoutId) ||
+                (hitRow && hitNumber && mappedRow === hitRow && mappedNumber === hitNumber)
+              ) {
+                payloadSeatLabel = strSeat(selectedSeat?.sl_seat_name ?? selectedSeat?.label);
+                if (payloadSeatLabel) break;
+              }
+            }
+            const preferredSubmittedSeatLabel =
+              effectiveMatchingEventSeats
+                .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
+                .find(label => label.length > 0 && /[A-Za-z]/.test(label)) ||
+              effectiveMatchingEventSeats
+                .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
+                .find(label => label.length > 0) ||
+              '';
+            const isUsefulSeatLabel = (label: string): boolean => {
+              const v = strSeat(label);
+              if (!v) return false;
+              if (/[A-Za-z]/.test(v)) return true;
+              if (v.includes('-') && /[A-Za-z]/.test(v)) return true;
+              return false;
+            };
+            const blockedSeatCandidate =
+              payloadSeatLabel ||
+              preferredSubmittedSeatLabel ||
+              (hitRow && hitNumber ? `${hitRow}-${hitNumber}` : '');
+            const blockedSeat = isUsefulSeatLabel(blockedSeatCandidate) ? blockedSeatCandidate : '';
+            const statusText = String(hit.seat_status ?? '').toUpperCase();
+            const releaseAt =
+              (statusText === reservation_item_seat_status.RESERVED ||
+                statusText === reservation_item_seat_status.HOLD) &&
+              hit.seat_release_time
+                ? ` until ${new Date(hit.seat_release_time).toISOString()}`
+                : '';
             throw new AppError(
-              `One or more selected seats are already reserved for this schedule`,
+              blockedSeat
+                ? `Selected seat ${blockedSeat} is ${String(hit.seat_status).toLowerCase()}${releaseAt}`
+                : `One or more selected seats are already reserved for this schedule`,
               409,
             );
           }
@@ -9049,6 +9102,8 @@ export class BookingService {
         expires_at: true,
         sub_total: true,
         tax_amount: true,
+        gift_card_applied: true,
+        gift_card_amount: true,
         grand_total: true,
         terminal: {
           select: {
@@ -9205,6 +9260,8 @@ export class BookingService {
       customer_name: existingReservation.customer_name,
       email: existingReservation.email,
       phone: existingReservation.phone,
+      is_gift_card: Boolean(existingReservation.gift_card_applied),
+      gift_card_amount: Number(existingReservation.gift_card_amount ?? 0),
       expiry_time: existingReservation.expires_at,
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
