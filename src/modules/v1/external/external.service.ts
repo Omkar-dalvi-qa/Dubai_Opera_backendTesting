@@ -2649,8 +2649,8 @@ export class ExternalService {
         throw new Error('Invalid season value');
       }
 
-      seasonStart = new Date(Date.UTC(startYear, 0, 1, 0, 0, 0, 0));
-      seasonEnd = new Date(Date.UTC(endYear, 11, 31, 23, 59, 59, 999));
+      seasonStart = moment.utc({ year: startYear, month: 3, day: 1 }).startOf('day').toDate();
+      seasonEnd = moment.utc({ year: endYear, month: 2, day: 31 }).endOf('day').toDate();
       eventConfigWhere.date = {
         gte: seasonStart,
         lte: seasonEnd,
