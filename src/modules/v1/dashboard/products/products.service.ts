@@ -4676,6 +4676,7 @@ export class ProductService {
   async getProductsByDistributionChannel(
     businessUnitId: number,
     user: AuthenticatedRequest['user'],
+    productType?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD',
   ) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 
@@ -4695,6 +4696,7 @@ export class ProductService {
     const products = await prisma.product.findMany({
       where: {
         ...baseWhere,
+        ...(productType ? { product_type: productType } : {}),
         OR: [
           // Default distribution channel
           { business_unit_id: businessUnitId },

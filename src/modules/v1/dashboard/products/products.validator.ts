@@ -93,6 +93,23 @@ export const getAllProductsQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const getProductsByDistributionChannelQuerySchema = Joi.object({
+  business_unit_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Business unit ID must be a number',
+    'number.integer': 'Business unit ID must be an integer',
+    'number.positive': 'Business unit ID must be a positive number',
+    'any.required': 'business_unit_id is required',
+  }),
+  product_type: Joi.string()
+    .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
+    .optional()
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only':
+        'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
+    }),
+}).options({ abortEarly: false });
+
 const bundleItemSchema = Joi.object({
   product_id: Joi.number().integer().positive().optional().messages({
     'number.base': 'Product ID must be a number',

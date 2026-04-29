@@ -5,6 +5,7 @@ import {
   createProductBodySchema,
   detSyncBodySchema,
   getAllProductsQuerySchema,
+  getProductsByDistributionChannelQuerySchema,
   productIdParamsSchema,
   updateProductBodySchema,
   deleteBulkProductQuerySchema,
@@ -44,6 +45,9 @@ router.get(
 router.get(
   '/by-distribution-channel',
   verifyUserToken,
+  validateRequest({
+    query: getProductsByDistributionChannelQuerySchema,
+  }),
   productController.getProductsByDistributionChannel,
 );
 
