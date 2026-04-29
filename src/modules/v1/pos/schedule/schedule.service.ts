@@ -896,6 +896,9 @@ WHERE s.product_id = ${product_id}
       seat_type: { id: number; name: string | null };
     }>
   > {
+
+    console.log('price_card_id====>', price_card_id);
+    console.log('ticket_class_ids====>', ticket_class_ids);
     // Use same auth + selection rules as map method, but return structured rows.
     const priceCard = await prisma.price_card.findFirst({
       where: { id: price_card_id, is_deleted: false },
@@ -911,8 +914,10 @@ WHERE s.product_id = ${product_id}
 
     const where: any = { price_card_id };
     if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0) {
-      where.OR = [{ ticket_class_id: { in: ticket_class_ids } }, { id: { in: ticket_class_ids } }];
+      where.OR = [{ ticket_class_id: { in: ticket_class_ids } }];
     }
+
+    console.log('where====>', JSON.stringify(where, null, 2));
 
     let rows = await prisma.price_card_class.findMany({
       where,
@@ -929,6 +934,8 @@ WHERE s.product_id = ${product_id}
         },
       },
     });
+
+    console.log('rows====>1', rows);
 
     if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0 && rows.length === 0) {
       rows = await prisma.price_card_class.findMany({
@@ -947,6 +954,8 @@ WHERE s.product_id = ${product_id}
         },
       });
     }
+
+    console.log('rows====>2', rows);
 
     const out: Array<{
       price: number;
