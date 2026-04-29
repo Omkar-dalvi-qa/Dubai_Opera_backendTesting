@@ -12,15 +12,15 @@ import { seedCountries, seedCities } from './country.seed';
 import { seedLanguages } from './language.seed';
 import { seedCurrencies } from './currency.seed';
 import { seedTimezone } from './timezone.seed';
-import { seedTicketClasses } from './ticketClass.seed';
-import { seedTicketTypes } from './ticketType.seed';
+// import { seedTicketClasses } from './ticketClass.seed';
+// import { seedTicketTypes } from './ticketType.seed';
 import { seedTaxTypes } from './taxType.seed';
 import { seedPaymentModes } from './paymentMode.seed';
 import { seedSaleChannels } from './saleChannel.seed';
 
 // import { seedLocations } from './location.seed';
 // import { seedSubLocations } from './subLocation.seed';
-import { seedPriceCards } from './priceCard.seed';
+// import { seedPriceCards } from './priceCard.seed';
 // import { seedAddons } from './addon.seed';
 // import { seedAttributes } from './attribute.seed';
 
@@ -33,7 +33,7 @@ import { seedDenominations } from './denomination.seed';
 import { seedCategories } from './category.seed';
 import { seedCardNetworks } from './cardNetwork.seed';
 import { seedBanks } from './bank.seed';
-import { seedTimeSlots } from './timeSlot.seed';
+// import { seedTimeSlots } from './timeSlot.seed';
 import { seedPrintFormatBuilder } from './printFormatBuilder.seed';
 // import { seedEvents } from './event.seed';
 
@@ -106,10 +106,10 @@ async function runAllSeeds() {
       [dubaiCity.id],
     );
 
-    await seedTicketClasses(organization_id);
-    await seedTicketTypes(organization_id);
+    // await seedTicketClasses(organization_id);
+    // await seedTicketTypes(organization_id);
 
-    await seedPriceCards(organization_id);
+    // await seedPriceCards(organization_id);
 
     const superadmin_role_id = await seedSuperAdminRole(organization_id);
     const roles_ids = await seedRoles(organization_id);
@@ -131,7 +131,7 @@ async function runAllSeeds() {
     // );
 
     // await seedSubLocations(location_ids);
-    await seedTimeSlots(organization_id);
+    // await seedTimeSlots(organization_id);
     // await seedProducts(organization_id, business_unit_ids);
     // await seedEvents(organization_id);
     // await seedPricingRules();
