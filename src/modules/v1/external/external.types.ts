@@ -246,6 +246,37 @@ export interface EventSlugParams {
   slug: string;
 }
 
+export interface ProductSlugParams {
+  slug: string;
+}
+
+export interface ExternalProductScheduleTicketType {
+  type_id: number;
+  type_name: string | null;
+  price: number;
+}
+
+export interface ExternalProductScheduleTicketClass {
+  class_id: number;
+  class_name: string | null;
+  types: ExternalProductScheduleTicketType[];
+}
+
+export interface ExternalProductSchedule {
+  id: number;
+  date: Date;
+  time_slot: {
+    id: number | undefined;
+    start_time: Date | undefined;
+    end_time: Date | undefined;
+  };
+  tickets: ExternalProductScheduleTicketClass[];
+}
+
+export interface ExternalProductScheduleBySlugResponse {
+  schedules: ExternalProductSchedule[];
+}
+
 export interface ExternalEventScreen {
   id: number;
   name: string;

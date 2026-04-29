@@ -26,8 +26,51 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
+import moment from 'moment';
 
 export class ProductService {
+  private minutesOfDayUtc(date: Date): number {
+    return date.getUTCHours() * 60 + date.getUTCMinutes();
+  }
+
+  private formatMinutesAsHHmm(minutes: number): string {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  private async ensureDetPerformanceCodeUnique(
+    organizationId: number,
+    detPerformanceCode: string | null | undefined,
+    excludeProductId?: number,
+  ): Promise<void> {
+    const normalized = String(detPerformanceCode ?? '').trim();
+    if (!normalized) return;
+
+    const duplicate = await prisma.product.findFirst({
+      where: {
+        organization_id: organizationId,
+        product_type: 'EVENT',
+        is_deleted: false,
+        det_performance_code: {
+          equals: normalized,
+          mode: 'insensitive',
+        },
+        ...(excludeProductId ? { id: { not: excludeProductId } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (duplicate) {
+      throw new Error(
+        `DET performance code already exists for event "${duplicate.name}" (ID: ${duplicate.id}).`,
+      );
+    }
+  }
+
   private normalizeEventConfigDate(input: Date | string): Date {
     const d = new Date(input);
     if (Number.isNaN(d.getTime())) {
@@ -291,6 +334,70 @@ export class ProductService {
         throw new Error(
           `Add time slot range ${ec.time_slot_id} to this product (product time slots) before saving this event occurrence.`,
         );
+      }
+
+      const incomingTimeSlot = await tx.time_slot_range.findFirst({
+        where: {
+          id: ec.time_slot_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: {
+          start_time: true,
+          end_time: true,
+        },
+      });
+      if (!incomingTimeSlot) {
+        throw new Error(`Time slot ${ec.time_slot_id} was not found`);
+      }
+
+      const incomingStart = this.minutesOfDayUtc(incomingTimeSlot.start_time);
+      const incomingEnd = this.minutesOfDayUtc(incomingTimeSlot.end_time);
+      if (incomingEnd <= incomingStart) {
+        throw new Error(
+          `Invalid time slot ${ec.time_slot_id}: end time must be after start time`,
+        );
+      }
+
+      if (screen_id != null) {
+        const sameScreenConfigs = await tx.event_config.findMany({
+          where: {
+            is_deleted: false,
+            screen_id,
+            date,
+            product_id: { not: productId },
+            ...(ec.id ? { id: { not: ec.id } } : {}),
+          },
+          select: {
+            id: true,
+            product_id: true,
+            product: { select: { name: true } },
+            time_slot: {
+              select: {
+                start_time: true,
+                end_time: true,
+              },
+            },
+          },
+        });
+
+        const clashing = sameScreenConfigs.find((conf: any) => {
+          if (!conf.time_slot?.start_time || !conf.time_slot?.end_time) return false;
+          const existingStart = this.minutesOfDayUtc(conf.time_slot.start_time);
+          const existingEnd = this.minutesOfDayUtc(conf.time_slot.end_time);
+          return incomingStart < existingEnd && incomingEnd > existingStart;
+        });
+
+        if (clashing) {
+          const productLabel =
+            (clashing.product?.name && String(clashing.product.name).trim()) ||
+            `Product #${clashing.product_id}`;
+          throw new Error(
+            `Schedule conflict on this screen for ${moment(date).format('YYYY-MM-DD')}: ` +
+              `${this.formatMinutesAsHHmm(incomingStart)}-${this.formatMinutesAsHHmm(incomingEnd)} ` +
+              `overlaps with ${productLabel}.`,
+          );
+        }
       }
 
       const scheduleData = {
@@ -2608,6 +2715,10 @@ export class ProductService {
     }
 
     if (product_type === 'EVENT') {
+      await this.ensureDetPerformanceCodeUnique(
+        organization_id,
+        payload.det_performance_code,
+      );
       const seriesId = payload.event_series_id;
       if (seriesId != null) {
         const series = await prisma.event_series.findFirst({
@@ -3041,6 +3152,13 @@ export class ProductService {
     }
 
     if (targetProductType === 'EVENT') {
+      if (payload.det_performance_code !== undefined) {
+        await this.ensureDetPerformanceCodeUnique(
+          organization_id,
+          payload.det_performance_code,
+          productId,
+        );
+      }
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
@@ -4558,6 +4676,7 @@ export class ProductService {
   async getProductsByDistributionChannel(
     businessUnitId: number,
     user: AuthenticatedRequest['user'],
+    productType?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD',
   ) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 
@@ -4577,6 +4696,7 @@ export class ProductService {
     const products = await prisma.product.findMany({
       where: {
         ...baseWhere,
+        ...(productType ? { product_type: productType } : {}),
         OR: [
           // Default distribution channel
           { business_unit_id: businessUnitId },

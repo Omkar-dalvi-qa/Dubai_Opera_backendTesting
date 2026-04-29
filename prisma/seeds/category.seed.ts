@@ -1,3 +1,4 @@
+import { product_type } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
 
 export async function seedCategories(): Promise<void> {
@@ -9,67 +10,65 @@ export async function seedCategories(): Promise<void> {
       slug: 'opera',
       description: 'World-class opera performances featuring international casts',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Ballet & Dance',
       slug: 'ballet-dance',
       description: 'Classical ballet, contemporary dance, and choreography showcases',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Classical Music',
       slug: 'classical-music',
       description: 'Orchestral concerts, symphonies, and classical recitals',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Concerts',
       slug: 'concerts',
       description: 'Live music performances across genres from global artists',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Theatre & Musicals',
       slug: 'theatre-musicals',
       description: 'Broadway-style shows, plays, and musical productions',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Comedy Shows',
       slug: 'comedy-shows',
       description: 'Stand-up comedy and live entertainment performances',
       is_active: true,
-    },
-    {
-      name: 'Family Shows',
-      slug: 'family-shows',
-      description: 'Family-friendly performances and kids entertainment shows',
-      is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Cultural Performances',
       slug: 'cultural-performances',
       description: 'Traditional and international cultural showcases',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Special Performances',
       slug: 'special-performances',
       description: 'Limited-run events, guest appearances, and unique productions',
       is_active: true,
+      product_type: product_type.EVENT,
     },
     {
       name: 'Festivals & Series',
       slug: 'festivals-series',
       description: 'Curated event series, seasonal festivals, and themed programs',
       is_active: true,
+      product_type: product_type.EVENT,
     },
-    {
-      name: 'Corporate & Private Events',
-      slug: 'corporate-private-events',
-      description: 'Private bookings, corporate functions, and exclusive gatherings',
-      is_active: true,
-    },
+    
   ];
 
   let createdCount = 0;

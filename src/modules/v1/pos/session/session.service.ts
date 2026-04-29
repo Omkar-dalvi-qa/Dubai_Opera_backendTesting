@@ -195,6 +195,7 @@ export class SessionService {
       },
       data: {
         end_time: new Date(),
+        is_active: false,
       },
     });
     return updatedSession;

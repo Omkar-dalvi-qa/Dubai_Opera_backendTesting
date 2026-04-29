@@ -19,6 +19,15 @@ import {
 } from '@prisma/client';
 
 export class CashCardService {
+  private stripPinCode<T extends Record<string, any>>(card: T): Omit<T, 'pin_code'> {
+    const { pin_code, ...rest } = card;
+    return rest as Omit<T, 'pin_code'>;
+  }
+
+  private stripPinCodeFromList<T extends Record<string, any>>(cards: T[]): Array<Omit<T, 'pin_code'>> {
+    return cards.map(card => this.stripPinCode(card));
+  }
+
   private getUserName(user?: any): string | undefined {
     if (!user) return undefined;
     const first = String(user.first_name ?? '').trim();
@@ -93,7 +102,7 @@ export class CashCardService {
       prisma.cash_card.count({ where: finalWhere }),
     ]);
 
-    return { cards, total };
+    return { cards: this.stripPinCodeFromList(cards as any[]), total };
   }
 
   async getCashCardById(id: number) {
@@ -105,7 +114,7 @@ export class CashCardService {
       throw new Error('Cash card not found');
     }
 
-    return card;
+    return this.stripPinCode(card as any);
   }
 
   async getCashCardByNumber(cardNumber: string) {
@@ -127,6 +136,43 @@ export class CashCardService {
     }
 
     return card;
+  }
+
+  async getCashCardsByUser(query: any) {
+    const cardNumber = String(query?.card_number ?? '').trim();
+    const mobile = String(query?.mobile ?? '').trim();
+    const email = String(query?.email ?? '').trim();
+
+    const orConditions: any[] = [];
+    if (cardNumber) {
+      orConditions.push(
+        { card_number: { equals: cardNumber, mode: 'insensitive' } },
+        { card_serial: { equals: cardNumber, mode: 'insensitive' } },
+        { rfid_tag: { equals: cardNumber, mode: 'insensitive' } },
+        { barcode: { equals: cardNumber, mode: 'insensitive' } },
+      );
+    }
+    if (mobile) {
+      orConditions.push({ holder_phone: { equals: mobile } });
+    }
+    if (email) {
+      orConditions.push({ holder_email: { equals: email, mode: 'insensitive' } });
+    }
+
+    const where: any = {
+      is_deleted: false,
+      OR: orConditions,
+    };
+
+    if (typeof query?.is_active !== 'undefined') {
+      where.is_active = query.is_active === true || String(query.is_active) === 'true';
+    }
+
+    const cards = await prisma.cash_card.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+    });
+    return this.stripPinCodeFromList(cards as any[]);
   }
 
   /**
@@ -389,7 +435,7 @@ export class CashCardService {
     const existingCard = await prisma.cash_card.findFirst({
       where: { id, is_deleted: false },
     });
-
+    //
     if (!existingCard) {
       throw new Error('Cash card not found');
     }

@@ -60,6 +60,12 @@ export async function seedPaymentModes(): Promise<void> {
       description: 'Payment via split payment',
       is_active: true,
     },
+    {
+      name: 'Pay By Link',
+      code: 'PAY_BY_LINK',
+      description: 'Payment through a generated payment link',
+      is_active: true,
+    },
   ];
 
   for (const paymentMode of paymentModes) {

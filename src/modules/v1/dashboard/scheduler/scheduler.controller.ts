@@ -12,6 +12,7 @@ import {
   BuildDateRangeConfigurationsPayload,
 } from './scheduler.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { product_type } from '@prisma/client';
 
 const schedulerService = new SchedulerService();
 
@@ -30,6 +31,10 @@ export class SchedulerController {
         business_unit: {
           is_deleted: false,
           is_active: true,
+        },
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
         },
       };
 
@@ -255,7 +260,7 @@ export class SchedulerController {
       let productName = 'All Products';
       if (productId) {
         const product = await prisma.product.findFirst({
-          where: { id: productId },
+          where: { id: productId, is_deleted: false, product_type: product_type.SINGLE },
           select: { name: true },
         });
         productName = product?.name || '';

@@ -303,163 +303,163 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
   return out;
 }
 
-function normalizeSeatLabelForDisplay(label: string): string {
-  const v = String(label ?? '').trim();
-  if (!v) return '';
-  return v.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
-}
+// function normalizeSeatLabelForDisplay(label: string): string {
+//   const v = String(label ?? '').trim();
+//   if (!v) return '';
+//   return v.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
+// }
 
 /** Single-line seat label for API (zone + seat), aligned with POS cart seat summaries. */
-function formatDbReservationSeatHumanLabel(item: {
-  zone_name?: string | null;
-  zone_id?: string | null;
-  seat_row_name?: string | null;
-  seat_number?: string | null;
-}): string | null {
-  const zone = strSeat(item.zone_name);
-  const zid = strSeat(item.zone_id);
-  const row = strSeat(item.seat_row_name);
-  const num = strSeat(item.seat_number);
-  if (!row && !num && !zone && !zid) return null;
+// function formatDbReservationSeatHumanLabel(item: {
+//   zone_name?: string | null;
+//   zone_id?: string | null;
+//   seat_row_name?: string | null;
+//   seat_number?: string | null;
+// }): string | null {
+//   const zone = strSeat(item.zone_name);
+//   const zid = strSeat(item.zone_id);
+//   const row = strSeat(item.seat_row_name);
+//   const num = strSeat(item.seat_number);
+//   if (!row && !num && !zone && !zid) return null;
 
-  let seatPart = '';
-  if (row && num) {
-    seatPart = normalizeSeatLabelForDisplay(`${row}-${num}`);
-  } else {
-    seatPart = normalizeSeatLabelForDisplay(`${row}${num}`);
-  }
+//   let seatPart = '';
+//   if (row && num) {
+//     seatPart = normalizeSeatLabelForDisplay(`${row}-${num}`);
+//   } else {
+//     seatPart = normalizeSeatLabelForDisplay(`${row}${num}`);
+//   }
 
-  if (!seatPart && zone) return zone;
-  if (!seatPart && zid) return zid;
-  if (!seatPart) return null;
-  if (zone) return `${seatPart}`;
-  if (zid) return `${seatPart}`;
-  return seatPart;
-}
+//   if (!seatPart && zone) return zone;
+//   if (!seatPart && zid) return zid;
+//   if (!seatPart) return null;
+//   if (zone) return `${seatPart}`;
+//   if (zid) return `${seatPart}`;
+//   return seatPart;
+// }
 
 /**
  * One shared `time_slot_label` for every EVENT line: all seated holds in the reservation,
  * comma-separated (deduped, sorted). Returns null if no seat labels could be built.
  */
-function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | null {
-  const labels: string[] = [];
-  for (const item of items) {
-    if (item?.is_deleted) continue;
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) continue;
-    if (!reservationLineLooksLikeSeatHold(item)) continue;
+// function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | null {
+//   const labels: string[] = [];
+//   for (const item of items) {
+//     if (item?.is_deleted) continue;
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) continue;
+//     if (!reservationLineLooksLikeSeatHold(item)) continue;
 
-    const one = formatDbReservationSeatHumanLabel(item);
-    if (!one) continue;
-    const q = Math.max(1, Number(item.quantity) || 1);
-    for (let i = 0; i < q; i++) {
-      labels.push(one);
-    }
-  }
-  if (labels.length === 0) return null;
+//     const one = formatDbReservationSeatHumanLabel(item);
+//     if (!one) continue;
+//     const q = Math.max(1, Number(item.quantity) || 1);
+//     for (let i = 0; i < q; i++) {
+//       labels.push(one);
+//     }
+//   }
+//   if (labels.length === 0) return null;
 
-  const uniqueSorted = [...new Set(labels)].sort((a, b) => a.localeCompare(b));
-  return `Seats: ${uniqueSorted.join(', ')}`;
-}
+//   const uniqueSorted = [...new Set(labels)].sort((a, b) => a.localeCompare(b));
+//   return `Seats: ${uniqueSorted.join(', ')}`;
+// }
 
-function eventReservationItemsMergeKey(item: {
-  product_id?: unknown;
-  ticket_class_id?: unknown;
-  ticket_type_id?: unknown;
-  schedule_id?: unknown;
-}): string {
-  return [
-    String(item.product_id ?? ''),
-    String(item.ticket_class_id ?? ''),
-    String(item.ticket_type_id ?? ''),
-    item.schedule_id == null ? '' : String(item.schedule_id),
-  ].join('|');
-}
+// function eventReservationItemsMergeKey(item: {
+//   product_id?: unknown;
+//   ticket_class_id?: unknown;
+//   ticket_type_id?: unknown;
+//   schedule_id?: unknown;
+// }): string {
+//   return [
+//     String(item.product_id ?? ''),
+//     String(item.ticket_class_id ?? ''),
+//     String(item.ticket_type_id ?? ''),
+//     item.schedule_id == null ? '' : String(item.schedule_id),
+//   ].join('|');
+// }
 
-function mergeReservationItemAddonsRows(group: any[]): any[] {
-  const byAddonId = new Map<number, any>();
-  for (const row of group) {
-    const addons = row?.reservationItemAddons ?? [];
-    for (const ra of addons) {
-      const id = Number(ra?.addon?.id);
-      if (!Number.isFinite(id)) continue;
-      const q = Number(ra.quantity ?? 0);
-      const prev = byAddonId.get(id);
-      if (!prev) {
-        byAddonId.set(id, {
-          quantity: q,
-          unit_price: ra.unit_price,
-          addon: ra.addon,
-        });
-      } else {
-        prev.quantity = Number(prev.quantity ?? 0) + q;
-      }
-    }
-  }
-  return [...byAddonId.values()].map(v => ({
-    quantity: v.quantity,
-    unit_price: v.unit_price,
-    addon: v.addon,
-  }));
-}
+// function mergeReservationItemAddonsRows(group: any[]): any[] {
+//   const byAddonId = new Map<number, any>();
+//   for (const row of group) {
+//     const addons = row?.reservationItemAddons ?? [];
+//     for (const ra of addons) {
+//       const id = Number(ra?.addon?.id);
+//       if (!Number.isFinite(id)) continue;
+//       const q = Number(ra.quantity ?? 0);
+//       const prev = byAddonId.get(id);
+//       if (!prev) {
+//         byAddonId.set(id, {
+//           quantity: q,
+//           unit_price: ra.unit_price,
+//           addon: ra.addon,
+//         });
+//       } else {
+//         prev.quantity = Number(prev.quantity ?? 0) + q;
+//       }
+//     }
+//   }
+//   return [...byAddonId.values()].map(v => ({
+//     quantity: v.quantity,
+//     unit_price: v.unit_price,
+//     addon: v.addon,
+//   }));
+// }
 
 /**
  * Collapse multiple EVENT `reservation_item` rows that share product / class / type / schedule
  * into one row with summed quantity (API response shape before client transform).
  */
-function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
-  const mergedByKey = new Map<string, any>();
-  for (const item of items) {
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) continue;
-    const key = eventReservationItemsMergeKey(item);
-    const prev = mergedByKey.get(key);
-    if (!prev) {
-      mergedByKey.set(key, [item]);
-    } else {
-      prev.push(item);
-    }
-  }
+// function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
+//   const mergedByKey = new Map<string, any>();
+//   for (const item of items) {
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) continue;
+//     const key = eventReservationItemsMergeKey(item);
+//     const prev = mergedByKey.get(key);
+//     if (!prev) {
+//       mergedByKey.set(key, [item]);
+//     } else {
+//       prev.push(item);
+//     }
+//   }
 
-  const mergedRows = new Map<string, any>();
-  for (const [key, group] of mergedByKey) {
-    if (group.length === 1) {
-      mergedRows.set(key, group[0]);
-      continue;
-    }
-    const first = group[0];
-    const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
-    const qtyDen = totalQty > 0 ? totalQty : 1;
-    const weightedUnitPrice = roundMoney(
-      group.reduce(
-        (s: number, i: any) => s + Number(i.unit_price ?? 0) * Number(i.quantity ?? 0),
-        0,
-      ) / qtyDen,
-    );
-    mergedRows.set(key, {
-      ...first,
-      quantity: totalQty || first.quantity,
-      unit_price: weightedUnitPrice,
-      is_deleted: group.every((i: any) => i.is_deleted),
-      reservationItemAddons: mergeReservationItemAddonsRows(group),
-    });
-  }
+//   const mergedRows = new Map<string, any>();
+//   for (const [key, group] of mergedByKey) {
+//     if (group.length === 1) {
+//       mergedRows.set(key, group[0]);
+//       continue;
+//     }
+//     const first = group[0];
+//     const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
+//     const qtyDen = totalQty > 0 ? totalQty : 1;
+//     const weightedUnitPrice = roundMoney(
+//       group.reduce(
+//         (s: number, i: any) => s + Number(i.unit_price ?? 0) * Number(i.quantity ?? 0),
+//         0,
+//       ) / qtyDen,
+//     );
+//     mergedRows.set(key, {
+//       ...first,
+//       quantity: totalQty || first.quantity,
+//       unit_price: weightedUnitPrice,
+//       is_deleted: group.every((i: any) => i.is_deleted),
+//       reservationItemAddons: mergeReservationItemAddonsRows(group),
+//     });
+//   }
 
-  const emitted = new Set<string>();
-  const out: any[] = [];
-  for (const item of items) {
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) {
-      out.push(item);
-      continue;
-    }
-    const key = eventReservationItemsMergeKey(item);
-    if (emitted.has(key)) continue;
-    emitted.add(key);
-    out.push(mergedRows.get(key) ?? item);
-  }
-  return out;
-}
+//   const emitted = new Set<string>();
+//   const out: any[] = [];
+//   for (const item of items) {
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) {
+//       out.push(item);
+//       continue;
+//     }
+//     const key = eventReservationItemsMergeKey(item);
+//     if (emitted.has(key)) continue;
+//     emitted.add(key);
+//     out.push(mergedRows.get(key) ?? item);
+//   }
+//   return out;
+// }
 
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
@@ -1257,6 +1257,24 @@ export class BookingService {
         }
       }
 
+      // Ensure tax/addon rows for deleted reservation lines are excluded from
+      // totals and tax breakdown (covers per-item `is_deleted: true` updates).
+      const deletedLineRows = await tx.reservation_item.findMany({
+        where: { reservation_id: final_reservation_id, is_deleted: true },
+        select: { id: true },
+      });
+      const deletedLineIds = deletedLineRows.map(r => r.id);
+      if (deletedLineIds.length > 0) {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item_addons.updateMany({
+          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+      }
+
       /* ------------------------------------------------------------------ */
       /* FINAL TOTALS                                                        */
       /* ------------------------------------------------------------------ */
@@ -1333,6 +1351,45 @@ export class BookingService {
             : {}),
         } as Prisma.reservationUncheckedUpdateInput,
       });
+
+      // Build final tax breakdown from persisted active tax rows so summary
+      // stays accurate for multi-line / multi-tax tax-exclusive reservations.
+      const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+        where: {
+          reservation_id: final_reservation_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          tax_type: { select: { id: true, name: true, type: true, value: true } },
+        },
+      });
+      const taxSummaryMap = new Map<
+        string,
+        { reservation_item_tax_id: number; tax_name: string; tax_amount: number }
+      >();
+      for (const row of refreshedTaxRows) {
+        const nature = row.tax_nature ?? row.tax_type?.type;
+        const labelValue =
+          row.tax_type?.value != null && row.tax_type?.value !== undefined
+            ? Number(row.tax_type.value)
+            : Number(row.tax_value ?? 0);
+        const taxNameBase = row.tax_type?.name ?? 'Tax';
+        const taxName =
+          taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : '');
+        const taxKey = `${row.tax_type_id}:${labelValue}:${String(nature ?? '')}`;
+        const existingTax = taxSummaryMap.get(taxKey);
+        if (existingTax) {
+          existingTax.tax_amount += Number(row.tax_amount ?? 0);
+        } else {
+          taxSummaryMap.set(taxKey, {
+            reservation_item_tax_id: row.id,
+            tax_name: taxName,
+            tax_amount: Number(row.tax_amount ?? 0),
+          });
+        }
+      }
+      taxesSummaryFinalList = Array.from(taxSummaryMap.values());
 
       /* ------------------------------------------------------------------ */
       /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
@@ -1724,7 +1781,11 @@ export class BookingService {
             {
               OR: [
                 { seat_status: reservation_item_seat_status.SOLD },
-                { seat_status: reservation_item_seat_status.RESERVED },
+                // { seat_status: reservation_item_seat_status.RESERVED },
+                {
+                  seat_status: reservation_item_seat_status.RESERVED,
+                  OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+                },
                 {
                   seat_status: reservation_item_seat_status.HOLD,
                   seat_release_time: { gt: new Date() },
@@ -1747,11 +1808,64 @@ export class BookingService {
         if (compositeOr.length > 0) {
           const hit = await tx.reservation_item.findFirst({
             where: { OR: compositeOr },
-            select: { id: true },
+            select: {
+              id: true,
+              seat_row_name: true,
+              seat_number: true,
+              layout_seat_id: true,
+              seat_status: true,
+              seat_release_time: true,
+            },
           });
           if (hit) {
+            const hitRow = strSeat(hit.seat_row_name);
+            const hitNumber = strSeat(hit.seat_number);
+            const hitLayoutId = strSeat((hit as any).layout_seat_id);
+            let payloadSeatLabel = '';
+            for (const selectedSeat of effectiveMatchingEventSeats) {
+              const mappedSeat = mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
+              const mappedLayoutId = strSeat(mappedSeat.layout_seat_id);
+              const mappedRow = strSeat(mappedSeat.seat_row_name);
+              const mappedNumber = strSeat(mappedSeat.seat_number);
+              if (
+                (hitLayoutId && mappedLayoutId && hitLayoutId === mappedLayoutId) ||
+                (hitRow && hitNumber && mappedRow === hitRow && mappedNumber === hitNumber)
+              ) {
+                payloadSeatLabel = strSeat(selectedSeat?.sl_seat_name ?? selectedSeat?.label);
+                if (payloadSeatLabel) break;
+              }
+            }
+            const preferredSubmittedSeatLabel =
+              effectiveMatchingEventSeats
+                .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
+                .find(label => label.length > 0 && /[A-Za-z]/.test(label)) ||
+              effectiveMatchingEventSeats
+                .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
+                .find(label => label.length > 0) ||
+              '';
+            const isUsefulSeatLabel = (label: string): boolean => {
+              const v = strSeat(label);
+              if (!v) return false;
+              if (/[A-Za-z]/.test(v)) return true;
+              if (v.includes('-') && /[A-Za-z]/.test(v)) return true;
+              return false;
+            };
+            const blockedSeatCandidate =
+              payloadSeatLabel ||
+              preferredSubmittedSeatLabel ||
+              (hitRow && hitNumber ? `${hitRow}-${hitNumber}` : '');
+            const blockedSeat = isUsefulSeatLabel(blockedSeatCandidate) ? blockedSeatCandidate : '';
+            const statusText = String(hit.seat_status ?? '').toUpperCase();
+            const releaseAt =
+              (statusText === reservation_item_seat_status.RESERVED ||
+                statusText === reservation_item_seat_status.HOLD) &&
+              hit.seat_release_time
+                ? ` until ${new Date(hit.seat_release_time).toISOString()}`
+                : '';
             throw new AppError(
-              `One or more selected seats are already reserved for this schedule`,
+              blockedSeat
+                ? `Selected seat ${blockedSeat} is ${String(hit.seat_status).toLowerCase()}${releaseAt}`
+                : `One or more selected seats are already reserved for this schedule`,
               409,
             );
           }
@@ -3548,7 +3662,11 @@ export class BookingService {
         {
           OR: [
             { seat_status: reservation_item_seat_status.SOLD },
-            { seat_status: reservation_item_seat_status.RESERVED },
+            // { seat_status: reservation_item_seat_status.RESERVED },
+            {
+              seat_status: reservation_item_seat_status.RESERVED,
+              OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+            },
             {
               seat_status: reservation_item_seat_status.HOLD,
               seat_release_time: { gt: new Date() },
@@ -4078,7 +4196,10 @@ export class BookingService {
         transaction,
         cashCardItems,
         customerData,
-        appliedGiftCards: [...giftCardDeduction.applied_cards, ...reservationGiftCardDeduction.applied_cards],
+        appliedGiftCards: [
+          ...giftCardDeduction.applied_cards,
+          ...reservationGiftCardDeduction.applied_cards,
+        ],
         giftCardDeductedAmount:
           Number(giftCardDeduction.total_deducted || 0) +
           Number(reservationGiftCardDeduction.total_deducted || 0),
@@ -4686,6 +4807,44 @@ export class BookingService {
     });
   }
 
+  async removeGiftCardFromReservation(
+    reservationId: number,
+    giftCardId: number,
+  ): Promise<any> {
+    const currentRows = await prisma.cash_card_transaction.findMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        status: CashCardTransactionStatus.PENDING,
+      } as any,
+      select: { cash_card_id: true },
+    });
+    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const nextIds = currentIds.filter(id => id !== Number(giftCardId));
+    return this.updateReservationGiftCardAdjustment(reservationId, {
+      gift_card_ids: nextIds,
+    });
+  }
+
+  async addGiftCardToReservation(
+    reservationId: number,
+    giftCardId: number,
+  ): Promise<any> {
+    const currentRows = await prisma.cash_card_transaction.findMany({
+      where: {
+        reservation_id: reservationId,
+        transaction_type: 'DEBIT' as any,
+        status: CashCardTransactionStatus.PENDING,
+      } as any,
+      select: { cash_card_id: true },
+    });
+    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const nextIds = [...new Set([...currentIds, Number(giftCardId)].filter(id => id > 0))];
+    return this.updateReservationGiftCardAdjustment(reservationId, {
+      gift_card_ids: nextIds,
+    });
+  }
+
   private async applyGiftCardAdjustmentToReservation(
     tx: Prisma.TransactionClient,
     reservationId: number,
@@ -4780,7 +4939,10 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     reservationId: number,
     processedBy?: number,
-  ): Promise<{ total_deducted: number; applied_cards: Array<{ card_id: number; amount: number }> }> {
+  ): Promise<{
+    total_deducted: number;
+    applied_cards: Array<{ card_id: number; amount: number }>;
+  }> {
     const pendingDebitRows = await tx.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
@@ -7249,7 +7411,11 @@ export class BookingService {
           {
             OR: [
               { seat_status: reservation_item_seat_status.SOLD },
-              { seat_status: reservation_item_seat_status.RESERVED },
+              // { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.RESERVED,
+                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+              },
               {
                 seat_status: reservation_item_seat_status.HOLD,
                 seat_release_time: { gt: new Date() },
@@ -7455,7 +7621,11 @@ export class BookingService {
           {
             OR: [
               { seat_status: reservation_item_seat_status.SOLD },
-              { seat_status: reservation_item_seat_status.RESERVED },
+              // { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.RESERVED,
+                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+              },
               {
                 seat_status: reservation_item_seat_status.HOLD,
                 seat_release_time: { gt: new Date() },
@@ -8989,6 +9159,8 @@ export class BookingService {
         expires_at: true,
         sub_total: true,
         tax_amount: true,
+        gift_card_applied: true,
+        gift_card_amount: true,
         grand_total: true,
         terminal: {
           select: {
@@ -8996,6 +9168,18 @@ export class BookingService {
               select: {
                 is_paylater_allowed: true,
                 paymentlink_expire_in_hours: true,
+                country: {
+                  select: {
+                    currency: {
+                      select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        symbol: true,
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -9135,41 +9319,41 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const mergedReservationItems = mergeEventReservationItemsForApiResponse(rawReservationItems);
-
-    const globalEventSeatTimeSlotLabel =
-      buildGlobalEventReservationSeatTimeSlotLabel(rawReservationItems);
+    const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
       email: existingReservation.email,
       phone: existingReservation.phone,
+      is_gift_card: Boolean(existingReservation.gift_card_applied),
+      gift_card_amount: Number(existingReservation.gift_card_amount ?? 0),
       expiry_time: existingReservation.expires_at,
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
-      reservation_items: mergedReservationItems.map(item => {
+      reservation_items: rawReservationItems.map(item => {
         const pt = item.product_type ?? item.product?.product_type;
         const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
         const fallbackTimeSlotLabel =
           scheduleRange?.start_time != null && scheduleRange?.end_time != null
             ? `${String(scheduleRange.start_time)} - ${String(scheduleRange.end_time)}`
             : '';
-
-        const time_slot_label =
-          pt === product_type.EVENT && globalEventSeatTimeSlotLabel
-            ? globalEventSeatTimeSlotLabel
-            : fallbackTimeSlotLabel;
+        const seatRow = String(item.seat_row_name ?? '').trim();
+        const seatNo = String(item.seat_number ?? '').trim();
+        const seatDisplayLabel =
+          pt === product_type.EVENT && (seatRow || seatNo)
+            ? `Seat Number: ${seatRow}${seatNo}`
+            : undefined;
 
         return {
           product_id: item.product_id,
           product_type: pt ?? null,
           product_name: item.product?.name ?? null,
           schedule_id: item.schedule_id,
-          name: item.private_session_display_name ?? item.product.name,
-          description: item.product.description,
-          short_description: item.product.short_description,
+          name: item.private_session_display_name ?? item.product?.name ?? '',
+          description: item.product?.description ?? null,
+          short_description: item.product?.short_description ?? null,
           linked_product_id: item.linked_product_id ?? null,
           linked_product_name: item.linked_product?.name ?? null,
           private_session_config_id: item.private_session_config_id ?? null,
@@ -9192,11 +9376,22 @@ export class BookingService {
             id: item.ticket_type_id,
             name: item.ticket_type.name,
           },
+          currency: reservationCurrency
+            ? {
+                id: reservationCurrency.id,
+                name: reservationCurrency.name,
+                code: reservationCurrency.code,
+                symbol: reservationCurrency.symbol,
+              }
+            : null,
           price: Number(item.unit_price ?? 0),
-          images: item.product.images.map((image: any) => image.imageUrl),
+          images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
           quantity: item.quantity,
           is_deleted: (item as any).is_deleted ?? false,
-          time_slot_label,
+          time_slot_label: fallbackTimeSlotLabel,
+          seat_row_name: seatRow || null,
+          seat_number: seatNo || null,
+          seat_display_label: seatDisplayLabel,
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')

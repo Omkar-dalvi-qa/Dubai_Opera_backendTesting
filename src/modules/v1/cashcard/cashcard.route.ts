@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { CashCardController } from './cashcard.controller';
 import {
   getAllCashCardsQuerySchema,
+  getCashCardsByUserQuerySchema,
   // cashCardIdParamsSchema,
   createCashCardBodySchema,
   // updateCashCardBodySchema,
   rechargeCardBodySchema,
+  removeGiftCardBodySchema,
   // swipeCardBodySchema,
   getCashCardProductsQuerySchema,
   // getCashCardTransactionsQuerySchema,
@@ -42,6 +44,15 @@ router.post(
 
 router.get('/cards/by-number/:cardNumber', verifyUserToken, cashCardController.getCashCardByNumber);
 
+router.get(
+  '/cards/by-user',
+  verifyUserToken,
+  validateRequest({
+    query: getCashCardsByUserQuerySchema,
+  }),
+  cashCardController.getCashCardsByUser,
+);
+
 router.post(
   '/cards/recharge',
   verifyUserToken,
@@ -58,6 +69,15 @@ router.post(
     body: verifyCardPinBodySchema,
   }),
   cashCardController.verifyCardPin,
+);
+
+router.post(
+  '/cards/remove-gift-card',
+  verifyUserToken,
+  validateRequest({
+    body: removeGiftCardBodySchema,
+  }),
+  cashCardController.removeGiftCard,
 );
 
 router.get(

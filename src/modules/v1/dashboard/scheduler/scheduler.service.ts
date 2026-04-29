@@ -14,6 +14,7 @@ import {
 } from './scheduler.types';
 
 import { DateTime } from 'luxon';
+import { product_type } from '@prisma/client';
 
 const normalize = (d: Date | string) => DateTime.fromJSDate(new Date(d)).startOf('day');
 
@@ -208,6 +209,10 @@ export class SchedulerService {
         is_deleted: false,
         is_active: true,
       },
+      product: {
+        is_deleted: false,
+        product_type: product_type.SINGLE,
+      },
     };
 
     // Add optional filters
@@ -296,6 +301,7 @@ export class SchedulerService {
         where: {
           id: { in: Array.from(productIds) },
           is_deleted: false,
+          product_type: product_type.SINGLE,
         },
         select: {
           id: true,
@@ -421,6 +427,7 @@ export class SchedulerService {
       where: {
         id: productId,
         is_deleted: false,
+        product_type: product_type.SINGLE,
       },
       select: {
         id: true,
@@ -527,6 +534,7 @@ export class SchedulerService {
       where: {
         id: product_id,
         is_deleted: false,
+        product_type: product_type.SINGLE,
       },
       select: {
         id: true,
@@ -779,6 +787,7 @@ export class SchedulerService {
       where: {
         id: product_id,
         is_deleted: false,
+        product_type: product_type.SINGLE,
       },
       select: {
         id: true,
@@ -1039,6 +1048,7 @@ export class SchedulerService {
       where: {
         id: productId,
         is_deleted: false,
+        product_type: product_type.SINGLE,
       },
     });
 
@@ -1202,6 +1212,7 @@ export class SchedulerService {
       where: {
         id: productId,
         is_deleted: false,
+        product_type: product_type.SINGLE,
       },
       select: {
         id: true,
@@ -1331,6 +1342,10 @@ export class SchedulerService {
         lte: endOfDay,
       },
       days_of_week: dayOfWeek,
+      product: {
+        is_deleted: false,
+        product_type: product_type.SINGLE,
+      },
     };
 
     if (sale_channel_id) {
@@ -1409,6 +1424,7 @@ export class SchedulerService {
         where: {
           id: { in: Array.from(productIds) },
           is_deleted: false,
+          product_type: product_type.SINGLE,
         },
         select: {
           id: true,
@@ -1526,6 +1542,10 @@ export class SchedulerService {
     const schedules = await prisma.schedule.findMany({
       where: {
         business_unit_id: businessUnitId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
         date: {
           gte: today,
           lte: endDate,
@@ -1573,6 +1593,10 @@ export class SchedulerService {
         product_id: options.productId,
         days_of_week: options.daysOfWeek,
         time_slots: options.timeSlotId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
       };
 
       // Handle null sale_channel_id (schedules without sale channel)
@@ -1620,8 +1644,22 @@ export class SchedulerService {
     }
 
     // Otherwise, update only the specific schedule
+    const singleProductSchedule = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
+      },
+      select: { id: true },
+    });
+    if (!singleProductSchedule) {
+      throw new Error('Schedule was not found for SINGLE product');
+    }
+
     const schedule = await prisma.schedule.update({
-      where: { id: scheduleId },
+      where: { id: singleProductSchedule.id },
       data: { is_active: isActive },
       select: {
         id: true,
@@ -1637,8 +1675,14 @@ export class SchedulerService {
    * This is used for the scheduler page to get the current price card for a specific schedule
    */
   async getSchedulePriceCard(scheduleId: number) {
-    const schedule = await prisma.schedule.findUnique({
-      where: { id: scheduleId },
+    const schedule = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
+      },
       include: {
         price_card: {
           select: {
@@ -1651,6 +1695,7 @@ export class SchedulerService {
           select: {
             id: true,
             base_price_card_id: true,
+            product_type: true,
           },
         },
       },
@@ -1747,11 +1792,23 @@ export class SchedulerService {
           time_slots: true,
           price_card_id: true,
           date: true,
+          product: {
+            select: {
+              product_type: true,
+              is_deleted: true,
+            },
+          },
         },
       });
 
       if (!clickedSchedule) {
         throw new Error('Schedule was not found');
+      }
+      if (
+        clickedSchedule.product?.is_deleted ||
+        clickedSchedule.product?.product_type !== product_type.SINGLE
+      ) {
+        throw new Error('Schedule was not found for SINGLE product');
       }
 
       const combinationWhere: any = {
@@ -1931,8 +1988,22 @@ export class SchedulerService {
     }
 
     // Update the schedule's price card
+    const scheduleForSingleProduct = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
+      },
+      select: { id: true },
+    });
+    if (!scheduleForSingleProduct) {
+      throw new Error('Schedule was not found for SINGLE product');
+    }
+
     const updatedSchedule = await prisma.schedule.update({
-      where: { id: scheduleId },
+      where: { id: scheduleForSingleProduct.id },
       data: { price_card_id: priceCardId },
       select: {
         id: true,
@@ -2435,8 +2506,14 @@ export class SchedulerService {
    */
   async getScheduleDateRange(scheduleId: number): Promise<ScheduleDateRangeResponse | null> {
     // Find the clicked schedule
-    const clickedSchedule = await prisma.schedule.findUnique({
-      where: { id: scheduleId },
+    const clickedSchedule = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
+      },
     });
 
     if (!clickedSchedule) {
@@ -2458,6 +2535,10 @@ export class SchedulerService {
         sale_channel_id: clickedSchedule.sale_channel_id || null,
         days_of_week: clickedSchedule.days_of_week,
         time_slots: clickedSchedule.time_slots,
+        product: {
+          is_deleted: false,
+          product_type: product_type.SINGLE,
+        },
         date: {
           gte: today, // Only include current or future dates
         },

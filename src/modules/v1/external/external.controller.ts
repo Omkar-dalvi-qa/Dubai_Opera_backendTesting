@@ -5,6 +5,7 @@ import { SeatLayoutService } from '@/modules/v1/dashboard/seat-layout/seat-layou
 import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit/business-unit-setting.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { AppError } from '@/middleware/errorHandler';
 import type {
   ExternalApplyOfferPayload,
@@ -12,6 +13,7 @@ import type {
   ExternalCreateEventReservationPayload,
   ExternalRemoveVoucherPayload,
   ExternalScheduleDetail,
+  ExternalProductScheduleBySlugResponse,
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
 } from './external.types';
@@ -21,6 +23,7 @@ const seatLayoutService = new SeatLayoutService();
 const businessUnitSettingService = new BusinessUnitSettingService();
 const paymentService = new PaymentService();
 const cashCardService = new CashCardService();
+const bookingService = new BookingService();
 
 export class ExternalController {
   async getSeatLayoutPublic(
@@ -148,6 +151,25 @@ export class ExternalController {
   }
 
   /**
+   * GET /external/products/:slug/schedules
+   * Returns today's schedules and ticket pricing for a published SINGLE product slug.
+   */
+  async getProductScheduleBySlug(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data =
+        (await externalService.getProductScheduleBySlug(req)) as ExternalProductScheduleBySlugResponse;
+      res.success(data, 'Product schedules fetched successfully');
+    } catch (error) {
+      console.log('getProductScheduleBySlug error:', error);
+      next(error);
+    }
+  }
+
+  /**
    * Get all schedules accessible to the distributor
    * Filtered by distributor settings (business_unit_id, product_id, sale_channel_id)
    * If product_id and date are provided as query params, returns detailed schedule with nested structure
@@ -219,7 +241,7 @@ export class ExternalController {
 
   async getCashCards(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { cards } = await cashCardService.getAllCashCards(req.query);
+      const cards = await cashCardService.getCashCardsByUser(req.query);
 
       res.success(cards, 'Gift cards fetched successfully');
       return;
@@ -230,26 +252,50 @@ export class ExternalController {
 
   async verifyCashCardPin(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const payload = req.body as { card_id?: number; card_number?: string; pin_code?: string };
+      const payload = req.body as {
+        reservation_id: number;
+        card_id?: number;
+        card_number?: string;
+        pin_code: string;
+      };
       const hasCardId = payload.card_id != null && Number(payload.card_id) > 0;
       const cardNumber = String(payload.card_number ?? '').trim();
       const pinCode = String(payload.pin_code ?? '').trim();
-
-      if (!hasCardId && !cardNumber) {
-        res.fail('card_id or card_number is required');
-        return;
-      }
-      if (!pinCode) {
-        res.fail('pin_code is required');
-        return;
-      }
 
       const card = await cashCardService.verifyCardPin({
         card_id: hasCardId ? Number(payload.card_id) : undefined,
         card_number: hasCardId ? undefined : cardNumber,
         pin_code: pinCode,
       });
-      res.success(card, 'Gift card PIN verified successfully');
+      const reservation_adjustment = await bookingService.addGiftCardToReservation(
+        Number(payload.reservation_id),
+        Number(card.id),
+      );
+      res.success(
+        {
+          card,
+          reservation_adjustment,
+        },
+        'Gift card PIN verified successfully',
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeGiftCard(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as { reservation_id: number; card_id: number };
+      const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
+        Number(payload.reservation_id),
+        Number(payload.card_id),
+      );
+      res.success(
+        {
+          reservation_adjustment,
+        },
+        'Gift card removed successfully',
+      );
     } catch (error) {
       next(error);
     }
@@ -493,6 +539,20 @@ export class ExternalController {
       res.success(data, 'Events fetched successfully');
     } catch (error) {
       console.log('getEvents error:', error);
+      next(error);
+    }
+  }
+
+  async getEventsByProductIds(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await externalService.getEventsByProductIdsForDistributor(req);
+      res.success(data, 'Events fetched successfully');
+    } catch (error) {
+      console.log('getEventsByProductIds error:', error);
       next(error);
     }
   }

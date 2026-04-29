@@ -28,6 +28,37 @@ function dateToTimeString(d: Date | null): string | null {
 }
 
 export class BusinessUnitService {
+  async getHeaderBusinessUnits(user: AuthenticatedRequest['user']) {
+    const { organization, business_unit } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('User is not assigned to any organization');
+    }
+
+    const where: any = {
+      is_deleted: false,
+      is_active: true,
+      organization_id: organization,
+    };
+
+    if (isBusinessUnitUser(user.data_scope)) {
+      where.id = { in: business_unit };
+    }
+
+    if (isLocationUser(user.data_scope) || isSubLocationUser(user.data_scope)) {
+      where.id = { in: ['__NO_VALUE__'] };
+    }
+
+    return prisma.business_unit.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async getAllBusinessUnits(query: any, user: AuthenticatedRequest['user']) {
     const { skip, take } = getPaginationOptions(query, 10);
 

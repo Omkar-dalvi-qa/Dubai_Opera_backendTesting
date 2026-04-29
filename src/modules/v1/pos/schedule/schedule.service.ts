@@ -101,9 +101,11 @@ export class ScheduleService {
           price_card: {
             select: {
               id: true,
+              price_on_class: true,
               priceCardClasses: {
                 where: { ticket_class_id: class_id },
                 select: {
+                  price: true,
                   priceCardTicketTypes: {
                     where: { ticket_type_id: type_id },
                     select: { price: true },
@@ -154,7 +156,9 @@ export class ScheduleService {
       const privateSessionConfigs: PrivateSessionConfigItem[] = configs.map(c => {
         const priceCardClass = c.price_card?.priceCardClasses?.[0];
         const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
-        const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
+        const price = c.price_card?.price_on_class
+          ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
+          : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
         return {
           id: c.id,
           linked_product_id: c.linked_product_id,
@@ -277,11 +281,13 @@ export class ScheduleService {
           price_card_id: true,
           price_card: {
             select: {
+              price_on_class: true,
               priceCardClasses: {
                 where: {
                   ticket_class_id: class_id,
                 },
                 select: {
+                  price: true,
                   priceCardTicketTypes: {
                     where: {
                       ticket_type_id: type_id,
@@ -379,7 +385,9 @@ export class ScheduleService {
           coursePricing: coursePricing.map(cp => {
             const priceCardClass = cp.price_card?.priceCardClasses?.[0];
             const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
-            const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
+            const price = cp.price_card?.price_on_class
+              ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
+              : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
 
             return {
               id: cp.id,
@@ -433,10 +441,19 @@ SELECT DISTINCT
   tc.id AS ticket_class_id,
   tc.name AS ticket_class_name,
 
-  tt.id AS ticket_type_id,
-  tt.name AS ticket_type_name,
+  CASE
+    WHEN pc.price_on_class = true THEN ${type_id}
+    ELSE tt.id
+  END AS ticket_type_id,
+  CASE
+    WHEN pc.price_on_class = true THEN COALESCE(tt_input.name, '')
+    ELSE tt.name
+  END AS ticket_type_name,
 
-  pctt.price
+  CASE
+    WHEN pc.price_on_class = true THEN pcc.price
+    ELSE pctt.price
+  END AS price
 FROM schedule s
 JOIN product p
   ON p.id = s.product_id
@@ -446,10 +463,13 @@ JOIN price_card_class pcc
   ON pcc.price_card_id = pc.id
 JOIN ticket_class tc
   ON tc.id = pcc.ticket_class_id
-JOIN price_card_ticket_types pctt
+LEFT JOIN price_card_ticket_types pctt
   ON pctt.price_card_class_id = pcc.id
-JOIN ticket_type tt
+  AND pctt.ticket_type_id = ${type_id}
+LEFT JOIN ticket_type tt
   ON tt.id = pctt.ticket_type_id
+LEFT JOIN ticket_type tt_input
+  ON tt_input.id = ${type_id}
 JOIN product_time_slot pts
   ON pts.id = s.time_slots
 JOIN time_slot_range tsr
@@ -457,7 +477,10 @@ JOIN time_slot_range tsr
 WHERE s.product_id = ${product_id}
   AND s.is_active = true
   AND pcc.ticket_class_id = ${class_id}
-  AND pctt.ticket_type_id = ${type_id}
+  AND (
+        (pc.price_on_class = true AND pcc.price IS NOT NULL)
+        OR (pc.price_on_class = false AND pctt.id IS NOT NULL)
+      )
   AND (
         p.product_type = 'COURSE'
         OR DATE(s.date) = ${formatted}
@@ -540,9 +563,11 @@ WHERE s.product_id = ${product_id}
           price_card: {
             select: {
               id: true,
+              price_on_class: true,
               priceCardClasses: {
                 where: { ticket_class_id: class_id },
                 select: {
+                  price: true,
                   priceCardTicketTypes: {
                     where: { ticket_type_id: type_id },
                     select: { price: true },
@@ -591,7 +616,9 @@ WHERE s.product_id = ${product_id}
       privateSessionConfigsFinal = configs.map(c => {
         const priceCardClass = c.price_card?.priceCardClasses?.[0];
         const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
-        const price = priceCardTicketType?.price ? Number(priceCardTicketType.price) : null;
+        const price = c.price_card?.price_on_class
+          ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
+          : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
         return {
           id: c.id,
           linked_product_id: c.linked_product_id,
@@ -869,6 +896,9 @@ WHERE s.product_id = ${product_id}
       seat_type: { id: number; name: string | null };
     }>
   > {
+
+    console.log('price_card_id====>', price_card_id);
+    console.log('ticket_class_ids====>', ticket_class_ids);
     // Use same auth + selection rules as map method, but return structured rows.
     const priceCard = await prisma.price_card.findFirst({
       where: { id: price_card_id, is_deleted: false },
@@ -884,8 +914,10 @@ WHERE s.product_id = ${product_id}
 
     const where: any = { price_card_id };
     if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0) {
-      where.OR = [{ ticket_class_id: { in: ticket_class_ids } }, { id: { in: ticket_class_ids } }];
+      where.OR = [{ ticket_class_id: { in: ticket_class_ids } }];
     }
+
+    console.log('where====>', JSON.stringify(where, null, 2));
 
     let rows = await prisma.price_card_class.findMany({
       where,
@@ -902,6 +934,8 @@ WHERE s.product_id = ${product_id}
         },
       },
     });
+
+    console.log('rows====>1', rows);
 
     if (Array.isArray(ticket_class_ids) && ticket_class_ids.length > 0 && rows.length === 0) {
       rows = await prisma.price_card_class.findMany({
@@ -920,6 +954,8 @@ WHERE s.product_id = ${product_id}
         },
       });
     }
+
+    console.log('rows====>2', rows);
 
     const out: Array<{
       price: number;

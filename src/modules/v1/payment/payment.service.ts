@@ -650,8 +650,8 @@ export class PaymentService {
     if (!businessUnit?.is_paylater_allowed) {
       throw new AppError('Pay later is not allowed for this business unit', 400);
     }
-    const expiryHours = businessUnit.paymentlink_expire_in_hours ?? 24;
-    const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
+    const expiryMinutes = businessUnit.paymentlink_expire_in_hours ?? 24;
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
 
     const order_id = this.createOrderId(reservationId);
     const total_amount = Number(reservation.grand_total ?? 0).toFixed(2);
@@ -686,9 +686,22 @@ export class PaymentService {
       }),
     });
 
-    await prisma.reservation.update({
-      where: { id: reservationId },
-      data: { is_pay_later: true, expires_at: expiresAt },
+    await prisma.$transaction(async tx => {
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { is_pay_later: true, expires_at: expiresAt },
+      });
+      await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          seat_status: { in: [reservation_item_seat_status.HOLD, reservation_item_seat_status.RESERVED] },
+        },
+        data: {
+          seat_release_time: expiresAt,
+        },
+      });
     });
 
     return {
@@ -698,7 +711,7 @@ export class PaymentService {
       phone,
       customer_name,
       expires_at: expiresAt,
-      paymentlink_expire_in_hours: expiryHours,
+      paymentlink_expire_in_hours: expiryMinutes,
     };
   }
 
@@ -713,10 +726,14 @@ export class PaymentService {
       select: {
         id: true,
         expires_at: true,
+        status: true,
       },
     });
     if (!reservation) {
       throw new AppError('Invalid pay later link', 404);
+    }
+    if (reservation.status === reservation_status.CONVERTED) {
+      throw new AppError('Reservation already converted', 409);
     }
     const expiresAt = new Date(reservation.expires_at);
     if (expiresAt.getTime() < Date.now()) {
@@ -783,10 +800,10 @@ export class PaymentService {
       const existingReservation = await prisma.reservation.findFirst({
         where: { id: reservationId, is_deleted: false, is_active: true },
       });
+
       if (!existingReservation) {
         throw new AppError('Reservation not found', 404);
       }
-
       const initiatedRows = await prisma.transaction_master.findMany({
         where: {
           reservation_id: reservationId,
@@ -827,6 +844,32 @@ export class PaymentService {
           ? String(requestPayload['channel']).trim().toLowerCase()
           : '';
       failBase = rawFailureUrl;
+      if (
+        existingReservation.status === reservation_status.CONVERTED ||
+        existingReservation.status === reservation_status.CANCELLED ||
+        existingReservation.status === reservation_status.EXPIRED ||
+        existingReservation.status === reservation_status.ON_HOLD
+      ) {
+        const statusMessageByReservationStatus: Record<string, string> = {
+          [reservation_status.CONVERTED]: 'Booking already initiated',
+          [reservation_status.CANCELLED]: 'Booking already cancelled',
+          [reservation_status.EXPIRED]: 'Booking already expired',
+          [reservation_status.ON_HOLD]: 'Booking already on hold',
+        };
+        const failParams = new URLSearchParams({
+          transaction_id: String(transaction.id),
+          message:
+            statusMessageByReservationStatus[String(existingReservation.status)] ??
+            'Reservation status does not allow callback processing',
+          status: String(existingReservation.status).toLowerCase(),
+          order_id: String(orderIdNorm),
+        });
+        if (!failBase) {
+          throw new AppError('FailureURL is required for callback redirects', 500);
+        }
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
+        return;
+      }
 
       const isSplitReturnUrl =
         channel === 'pos' &&

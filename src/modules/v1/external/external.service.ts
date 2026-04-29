@@ -33,6 +33,7 @@ import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '@/config/env';
+import moment from 'moment';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -156,7 +157,6 @@ function parseExternalPositiveIntId(value: unknown): number | null {
   if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return null;
   return n;
 }
-
 
 /**
  * Derives distinct ticket class / type ids from POS `selected_seats` payloads for this event product.
@@ -385,10 +385,7 @@ function externalResolveBankIdForBankOfferVoucher(params: {
     ...offer,
     bin_ranges: (offer.bin_ranges ?? []).filter(
       (br: any) =>
-        br.is_active &&
-        !br.is_deleted &&
-        br.bin_range?.is_active &&
-        !br.bin_range?.is_deleted,
+        br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
     ),
   }));
   activeBankRows.sort((a: any, b: any) => Number(a.id ?? 0) - Number(b.id ?? 0));
@@ -410,6 +407,17 @@ function externalResolveBankIdForBankOfferVoucher(params: {
 
 function externalRoundMoneyPreview(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function mapVoucherValueTypeToReservationDiscountType(
+  valueType: unknown,
+): 'NONE' | 'PERCENT' | 'FIXED' {
+  const vt = String(valueType ?? '')
+    .trim()
+    .toUpperCase();
+  if (vt === 'PERCENTAGE') return 'PERCENT';
+  if (vt === 'FIXED_AMOUNT') return 'FIXED';
+  return 'NONE';
 }
 
 async function resolveExternalVoucherApplyUserId(organizationId: number): Promise<number> {
@@ -496,11 +504,7 @@ async function externalPreviewOffersLogRedemptionLimits(params: {
 
   const emailTrim = customerEmail?.trim() ?? '';
   const phoneTrim = customerPhone?.trim() ?? '';
-  if (
-    max_redemptions_per_user != null &&
-    emailTrim.length > 0 &&
-    phoneTrim.length > 0
-  ) {
+  if (max_redemptions_per_user != null && emailTrim.length > 0 && phoneTrim.length > 0) {
     const count = await prisma.offers_log.count({
       where: {
         voucher_id: voucherId,
@@ -622,7 +626,10 @@ function externalExtractSeatClassIdFromSeatPayload(raw: unknown, productId: numb
   return parseExternalPositiveIntId(tcRaw);
 }
 
-function externalExtractSeatTicketTypeIdFromSeatPayload(raw: unknown, productId: number): number | null {
+function externalExtractSeatTicketTypeIdFromSeatPayload(
+  raw: unknown,
+  productId: number,
+): number | null {
   if (raw == null || typeof raw !== 'object') return null;
   const s = raw as Record<string, unknown>;
   const holdPid = s['pos_hold_product_id'];
@@ -742,8 +749,7 @@ function allocateExternalPreviewDiscountToSeatIndices(args: {
 
   if (!eligibleLines.length) return map;
 
-  const bxgyQuantity =
-    voucher.voucher_type === 'BXGY' && voucher.bxgy_type !== 'AMOUNT';
+  const bxgyQuantity = voucher.voucher_type === 'BXGY' && voucher.bxgy_type !== 'AMOUNT';
 
   if (bxgyQuantity) {
     let minP = Infinity;
@@ -857,10 +863,7 @@ async function externalLoadSchedulePriceByClassMap(params: {
     if (Number.isFinite(cid) && cid > 0) classRowById.set(cid, row);
   }
 
-  const uniqueKeys = new Map<
-    string,
-    { classId: number; ticketTypeId: number | null }
-  >();
+  const uniqueKeys = new Map<string, { classId: number; ticketTypeId: number | null }>();
   for (let i = 0; i < selected_seats.length; i++) {
     const classId = externalExtractSeatClassIdFromSeatPayload(selected_seats[i], productId)!;
     const ticketTypeId = externalExtractSeatTicketTypeIdFromSeatPayload(
@@ -880,10 +883,7 @@ async function externalLoadSchedulePriceByClassMap(params: {
   for (const [key, { classId, ticketTypeId }] of uniqueKeys) {
     const row = classRowById.get(classId);
     if (!row) {
-      throw new AppError(
-        `Ticket class ${classId} is not on this schedule's price card`,
-        400,
-      );
+      throw new AppError(`Ticket class ${classId} is not on this schedule's price card`, 400);
     }
     const resolved = externalResolveNaturalUnitPriceFromPriceCardClass(
       row,
@@ -961,15 +961,17 @@ async function externalBuildPreviewPriceByClassMapForApplyOffer(params: {
   }
 
   for (const [key, row] of naturalMap) {
-    const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability({
-      voucher: params.voucher,
-      organizationId: params.organizationId,
-      productId: params.productId,
-      ticketClassId: row.ticket_class_id,
-      ticketTypeId: row.ticket_type_id,
-      scheduleSaleChannelId: schedule.sale_channel_id,
-      schedulePriceCardId: schedule.price_card_id,
-    });
+    const resolved = await voucherPromotionService.resolveExternalPreviewUnitPriceFromApplicability(
+      {
+        voucher: params.voucher,
+        organizationId: params.organizationId,
+        productId: params.productId,
+        ticketClassId: row.ticket_class_id,
+        ticketTypeId: row.ticket_type_id,
+        scheduleSaleChannelId: schedule.sale_channel_id,
+        schedulePriceCardId: schedule.price_card_id,
+      },
+    );
     out.set(key, {
       price: resolved.unit_price,
       ticket_type_id: row.ticket_type_id,
@@ -2647,8 +2649,8 @@ export class ExternalService {
         throw new Error('Invalid season value');
       }
 
-      seasonStart = new Date(Date.UTC(startYear, 0, 1, 0, 0, 0, 0));
-      seasonEnd = new Date(Date.UTC(endYear, 11, 31, 23, 59, 59, 999));
+      seasonStart = moment.utc({ year: startYear, month: 3, day: 1 }).startOf('day').toDate();
+      seasonEnd = moment.utc({ year: endYear, month: 2, day: 31 }).endOf('day').toDate();
       eventConfigWhere.date = {
         gte: seasonStart,
         lte: seasonEnd,
@@ -2822,12 +2824,15 @@ export class ExternalService {
       prisma.product.count({ where: productWhere }),
     ]);
 
+    const now = new Date();
+
     const transformedRows = rows.map((row: any) => {
       const eventDates = (row.eventConfigs || [])
         .map((ec: any) => ec?.date)
         .filter((d: any) => d != null)
         .map((d: any) => new Date(d))
         .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
 
       const startDate =
         eventDates.length > 0
@@ -2836,6 +2841,266 @@ export class ExternalService {
       const endDate =
         eventDates.length > 0
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
+          : null;
+      
+
+      const screens = Array.from(
+        new Map(
+          (row.eventConfigs || [])
+            .map((ec: any) => ec?.screen)
+            .filter((s: any) => s?.id != null)
+            .map((s: any) => [s.id, s.name ?? null]),
+        ).values(),
+      );
+
+      const ticketPrices =
+        row.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+        ) ?? [];
+      const numericPrices = ticketPrices
+        .map((p: unknown) => Number(p))
+        .filter((n: number) => !Number.isNaN(n));
+      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
+      return {
+        id: row.id,
+        name,
+        slug: row.slug,
+        description,
+        short_description,
+        status: row.status,
+        category: row.category,
+        thumbnail_url,
+        start_date: startDate,
+        end_date: endDate,
+        season_label: seasonLabel,
+        is_schedule_upcoming: isScheduleUpcoming,
+        screens: screens,
+        price,
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
+      };
+    });
+
+    return {
+      data: transformedRows,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+    };
+  }
+
+  async getEventsByProductIdsForDistributor(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { product_ids, locale } = req.query as {
+      product_ids: string;
+      locale?: string;
+    };
+
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
+
+    const requestedProductIds = String(product_ids ?? '')
+      .split(',')
+      .map(id => Number(id))
+      .filter(id => Number.isFinite(id) && id > 0);
+
+    if (!requestedProductIds.length) {
+      throw new Error('product_ids must contain valid product IDs');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const filteredProductIds = requestedProductIds.filter(id => allowedProductIds.includes(id));
+    if (!filteredProductIds.length) {
+      return {
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 0,
+        total_pages: 0,
+      };
+    }
+
+    const eventConfigWhere: any = {
+      is_deleted: false,
+    };
+
+    const productWhere: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      product_type: 'EVENT',
+      id: { in: filteredProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      eventConfigs: {
+        some: eventConfigWhere,
+      },
+    };
+
+    const productSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          time_slot_id: true,
+          date: true,
+          screen: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          layout: {
+            select: {
+              id: true,
+              label: true,
+            },
+          },
+          capacity: true,
+        },
+      },
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+        },
+      };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: productSelect,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.product.count({ where: productWhere }),
+    ]);
+
+    const now = new Date();
+
+    const transformedRows = rows.map((row: any) => {
+      const eventDates = (row.eventConfigs || [])
+        .map((ec: any) => ec?.date)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+
+          const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
           : null;
 
       const screens = Array.from(
@@ -2886,6 +3151,8 @@ export class ExternalService {
         thumbnail_url,
         start_date: startDate,
         end_date: endDate,
+        season_label: seasonLabel,
+        is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
         images:
@@ -2901,9 +3168,9 @@ export class ExternalService {
     return {
       data: transformedRows,
       total,
-      page: pageNum,
-      limit: limitNum,
-      total_pages: Math.ceil(total / limitNum),
+      page: 1,
+      limit: transformedRows.length,
+      total_pages: total > 0 ? 1 : 0,
     };
   }
 
@@ -3469,6 +3736,23 @@ export class ExternalService {
       },
       media_url,
       schedules: (schedules || [])
+        .filter((schedule: any) => {
+          const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+          if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
+
+          const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
+            ? new Date(schedule.product_time_slot.time_slot_range.start_time)
+            : null;
+
+          const startDateTime = new Date(scheduleDate);
+          if (startTime && !Number.isNaN(startTime.getTime())) {
+            startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+          } else {
+            startDateTime.setUTCHours(23, 59, 59, 999);
+          }
+
+          return startDateTime >= new Date();
+        })
         .map((schedule: any) => {
           const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
           const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
@@ -3545,11 +3829,12 @@ export class ExternalService {
 
     for (const s of schedule) {
       const date = new Date(s.date);
-      const year = date.getFullYear();
+      const month = date.getUTCMonth();
+      const year = date.getUTCFullYear();
 
-      // Dubai financial year = calendar year
-      const startYear = year;
-      const endYearShort = (year + 1).toString().slice(-2);
+      // Financial year: Apr (month 3) to Mar (month 2)
+      const startYear = month >= 3 ? year : year - 1;
+      const endYearShort = String(startYear + 1).slice(-2);
 
       seasonsSet.add(`${startYear}-${endYearShort}`);
     }
@@ -5322,14 +5607,51 @@ export class ExternalService {
                 ? `${card_first6}xxxx${card_last4}`
                 : undefined,
             bank_id:
-              voucherFull.voucher_type === 'BANK_OFFER'
-                ? bankIdForBankOfferApply
-                : undefined,
+              voucherFull.voucher_type === 'BANK_OFFER' ? bankIdForBankOfferApply : undefined,
             card_first6: voucherFull.voucher_type === 'BANK_OFFER' ? card_first6 : undefined,
             card_last4: voucherFull.voucher_type === 'BANK_OFFER' ? card_last4 : undefined,
           },
           syntheticUser,
         );
+
+        const reservationInfo =
+          result && typeof result === 'object' && 'reservation_info' in result
+            ? (result as { reservation_info?: Record<string, unknown> }).reservation_info
+            : undefined;
+        const discountDetails =
+          result && typeof result === 'object' && 'discount_details' in result
+            ? (result as { discount_details?: Record<string, unknown> }).discount_details
+            : undefined;
+        const resolvedDiscountAmount =
+          Number(
+            reservationInfo?.['discount_amount'] as number ??
+              discountDetails?.['discount_amount'] as number ??
+              0,
+          ) || 0;
+        const resolvedSubTotal = Number(reservationInfo?.['sub_total'] as number ?? NaN);
+        const resolvedTaxAmount = Number(reservationInfo?.['tax_amount'] as number ?? NaN);
+        const resolvedGrandTotal = Number(reservationInfo?.['grand_total'] as number ?? NaN);
+
+        const reservationPatch: Prisma.reservationUpdateInput = {
+          discount_type: mapVoucherValueTypeToReservationDiscountType(voucherFull.value_type),
+          discount_code: voucherFull.code ?? null,
+          discount_amount: new Prisma.Decimal(resolvedDiscountAmount),
+        };
+        if (Number.isFinite(resolvedSubTotal)) {
+          reservationPatch.sub_total = new Prisma.Decimal(resolvedSubTotal);
+        }
+        if (Number.isFinite(resolvedTaxAmount)) {
+          reservationPatch.tax_amount = new Prisma.Decimal(resolvedTaxAmount);
+        }
+        if (Number.isFinite(resolvedGrandTotal)) {
+          reservationPatch.grand_total = new Prisma.Decimal(resolvedGrandTotal);
+        }
+
+        await prisma.reservation.update({
+          where: { id: reservationIdParsed! },
+          data: reservationPatch,
+        });
+
         if (!voucherFull.is_price_card_based) {
           return { mode: 'applied', ...result };
         }
@@ -5393,17 +5715,11 @@ export class ExternalService {
         ...offer,
         bin_ranges: (offer.bin_ranges ?? []).filter(
           (br: any) =>
-            br.is_active &&
-            !br.is_deleted &&
-            br.bin_range?.is_active &&
-            !br.bin_range?.is_deleted,
+            br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
         ),
       }));
       const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-      if (
-        hasBinRanges &&
-        !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-      ) {
+      if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
         throw new AppError('This bank offer is not valid for the provided card details', 400);
       }
       const resolvedBankIdPreview = externalResolveBankIdForBankOfferVoucher({
@@ -5513,14 +5829,7 @@ export class ExternalService {
       product.id,
       scheduleIdParsed,
     );
-    if (
-      !voucherAppliesToEventProduct(
-        voucherFull,
-        organizationId,
-        product.id,
-        seatTicketContext,
-      )
-    ) {
+    if (!voucherAppliesToEventProduct(voucherFull, organizationId, product.id, seatTicketContext)) {
       throw new AppError('This voucher is not applicable for the selected seats / schedule', 400);
     }
 
@@ -5587,9 +5896,7 @@ export class ExternalService {
         isPcBased ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
       );
       const disc = isPcBased
-        ? externalRoundMoneyPreview(
-            Math.max(0, original - Number(line?.unit_price ?? 0)),
-          )
+        ? externalRoundMoneyPreview(Math.max(0, original - Number(line?.unit_price ?? 0)))
         : (perSeatDiscount.get(i) ?? 0);
       const after = isPcBased
         ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
@@ -5605,7 +5912,10 @@ export class ExternalService {
     });
 
     const grandAfter = externalRoundMoneyPreview(
-      enrichedSeats.reduce((s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0), 0),
+      enrichedSeats.reduce(
+        (s, r: { discounted_price?: number }) => s + Number(r.discounted_price ?? 0),
+        0,
+      ),
     );
 
     const previewBase = {
@@ -5897,10 +6207,7 @@ export class ExternalService {
           ),
         }));
         const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-        if (
-          hasBinRanges &&
-          !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-        ) {
+        if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
           return {
             valid: false,
             mode: appliedOffer ? 'reservation_voucher_applied' : 'reservation_no_voucher',
@@ -6135,17 +6442,11 @@ export class ExternalService {
         ...offer,
         bin_ranges: (offer.bin_ranges ?? []).filter(
           (br: any) =>
-            br.is_active &&
-            !br.is_deleted &&
-            br.bin_range?.is_active &&
-            !br.bin_range?.is_deleted,
+            br.is_active && !br.is_deleted && br.bin_range?.is_active && !br.bin_range?.is_deleted,
         ),
       }));
       const hasBinRanges = activeBankRows.some((o: any) => o.bin_ranges.length > 0);
-      if (
-        hasBinRanges &&
-        !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)
-      ) {
+      if (hasBinRanges && !externalCardMatchesBankBins(card_first6, card_last4, activeBankRows)) {
         return {
           valid: false,
           mode: 'preview',
@@ -6294,14 +6595,7 @@ export class ExternalService {
       product.id,
       scheduleIdParsed,
     );
-    if (
-      !voucherAppliesToEventProduct(
-        voucherFull,
-        organizationId,
-        product.id,
-        seatTicketContext,
-      )
-    ) {
+    if (!voucherAppliesToEventProduct(voucherFull, organizationId, product.id, seatTicketContext)) {
       return {
         valid: false,
         mode: 'preview',
@@ -6386,12 +6680,12 @@ export class ExternalService {
     const enrichedSeats: ExternalApplyOfferPreviewSeat[] = selected_seats.map((seat, i) => {
       const line = seatLines[i];
       const original = Number(
-        isPcBasedVal ? (line?._natural_unit_price ?? line?.unit_price ?? 0) : (line?.unit_price ?? 0),
+        isPcBasedVal
+          ? (line?._natural_unit_price ?? line?.unit_price ?? 0)
+          : (line?.unit_price ?? 0),
       );
       const disc = isPcBasedVal
-        ? externalRoundMoneyPreview(
-            Math.max(0, original - Number(line?.unit_price ?? 0)),
-          )
+        ? externalRoundMoneyPreview(Math.max(0, original - Number(line?.unit_price ?? 0)))
         : (perSeatDiscountVal.get(i) ?? 0);
       const after = isPcBasedVal
         ? externalRoundMoneyPreview(Number(line?.unit_price ?? 0))
@@ -6424,7 +6718,9 @@ export class ExternalService {
       },
       preview: {
         summary: {
-          sub_total: externalRoundMoneyPreview(isPcBasedVal ? subTotalNaturalPreview : subTotalPreview),
+          sub_total: externalRoundMoneyPreview(
+            isPcBasedVal ? subTotalNaturalPreview : subTotalPreview,
+          ),
           discount_amount: externalRoundMoneyPreview(discountTotal),
           grand_total: grandAfter,
         },
@@ -6620,5 +6916,127 @@ export class ExternalService {
         price_card_id: schedule.price_card_id,
       },
     };
+  }
+
+  async getProductScheduleBySlug(req: ExternalRequest): Promise<any> {
+    const { distributor } = req;
+    if (!distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const { settings } = distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const slug = (req.params as { slug: string }).slug;
+    if (!slug) {
+      throw new AppError('slug is required', 400);
+    }
+
+    const start = moment().startOf('day').toDate();
+    const end = moment().endOf('day').toDate();
+
+    const product = await prisma.product.findFirst({
+      where: {
+        slug,
+        is_deleted: false,
+        id: { in: allowedProductIds },
+        status: { in: [product_status.PUBLISHED] },
+        product_type: product_type.SINGLE,
+        business_unit_id: { in: allowedBusinessUnitIds },
+        schedules: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            date: {
+              gte: start,
+              lte: end,
+            },
+          },
+        },
+      },
+      select: {
+        schedules: {
+          select: {
+            id: true,
+            date: true,
+            product_time_slot: {
+              select: {
+                id: true,
+                time_slot_range: {
+                  select: {
+                    id: true,
+
+                    start_time: true,
+                    end_time: true,
+                  },
+                },
+              },
+            },
+            price_card: {
+              select: {
+                priceCardClasses: {
+                  select: {
+                    ticket_class_id: true,
+                    ticket_class: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    priceCardTicketTypes: {
+                      select: {
+                        ticket_type_id: true,
+                        ticket_type: {
+                          select: {
+                            id: true,
+                            name: true,
+                          },
+                        },
+                        price: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!product) {
+      throw new AppError('Product not found', 404);
+    }
+
+    const schedules =
+      product?.schedules?.map(schedule => {
+        const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+        const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+        return {
+          id: schedule.id,
+          date: moment(schedule.date).format('YYYY-MM-DD'),
+          time_slot: {
+            id: schedule.product_time_slot?.time_slot_range?.id,
+            start_time: startTime ? moment(startTime).format('HH:mm') : null,
+            end_time: endTime ? moment(endTime).format('HH:mm') : null,
+          },
+          tickets:
+            schedule.price_card?.priceCardClasses?.map(pc => {
+              return {
+                class_id: pc.ticket_class_id,
+                class_name: pc.ticket_class?.name,
+                types: pc.priceCardTicketTypes?.map(ptt => {
+                  return {
+                    type_id: ptt.ticket_type_id,
+                    type_name: ptt.ticket_type?.name,
+                    price: ptt.price,
+                  };
+                }),
+              };
+            }) ?? [],
+        };
+      }) ?? [];
+
+    return schedules;
   }
 }

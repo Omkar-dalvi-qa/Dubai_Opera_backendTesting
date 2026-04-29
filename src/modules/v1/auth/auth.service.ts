@@ -41,6 +41,7 @@ export class AuthService {
         is_verified: true,
         is_pos_user: true,
         is_instructor: true,
+        is_super_admin: true,
         role: {
           select: {
             id: true,
@@ -143,6 +144,7 @@ export class AuthService {
       user: {
         ...userResponse,
         is_pos_user: user.is_pos_user,
+        is_super_admin: user.is_super_admin,
         properties: properties as UserProperty[],
       },
       mode: config.NODE_ENV,

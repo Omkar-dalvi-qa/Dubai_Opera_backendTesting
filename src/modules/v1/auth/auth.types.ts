@@ -13,6 +13,7 @@ export interface LoginResponse {
     first_name: string | null;
     last_name: string | null;
     is_pos_user: boolean;
+    is_super_admin: boolean;
     role: {
       id: number;
       name: string;

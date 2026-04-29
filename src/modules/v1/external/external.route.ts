@@ -3,6 +3,11 @@ import { ExternalController } from './external.controller';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
+import {
+  getCashCardsByUserQuerySchema,
+  removeGiftCardBodySchema,
+  verifyCashCardPinExternalBodySchema,
+} from '@/modules/v1/cashcard/cashcard.validator';
 import { getSeatLayoutPublicParamsSchema } from '@/modules/v1/dashboard/seat-layout/seat-layout.validator';
 import {
   getCoursesQuerySchema as externalGetCoursesQuerySchema,
@@ -16,6 +21,7 @@ import {
   getAllSchedulesQuerySchema,
   getBusinessUnitsQuerySchema,
   scheduleDateProductIdParamsSchema,
+  productSlugParamsSchema,
   transactionIdParamsSchema,
   reservationIdParamsSchema,
   productIdParamsSchema,
@@ -24,11 +30,11 @@ import {
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
+  getEventsByProductIdsQuerySchema,
   getSeriesBySlugQuerySchema,
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
   getEventBySlugBodySchema,
-
   getEventSeasonListQuerySchema,
   getEventSeriesListQuerySchema,
   getEventScreensQuerySchema,
@@ -85,8 +91,27 @@ router.get(
 );
 
 router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
-router.get('/cashcard/cards', externalController.getCashCards.bind(externalController));
-router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
+router.get(
+  '/cashcard/cards/by-user',
+  validateRequest({
+    query: getCashCardsByUserQuerySchema,
+  }),
+  externalController.getCashCards.bind(externalController),
+);
+router.post(
+  '/cashcard/verify-pin',
+  validateRequest({
+    body: verifyCashCardPinExternalBodySchema,
+  }),
+  externalController.verifyCashCardPin.bind(externalController),
+);
+router.post(
+  '/cashcard/remove-gift-card',
+  validateRequest({
+    body: removeGiftCardBodySchema,
+  }),
+  externalController.removeGiftCard.bind(externalController),
+);
 
 // Get all products accessible to the distributor
 router.get(
@@ -104,6 +129,14 @@ router.get(
     params: businessUnitIdParamsSchema,
   }),
   externalController.getProductsByBusinessUnit.bind(externalController),
+);
+
+router.get(
+  '/products/:slug/schedules',
+  validateRequest({
+    params: productSlugParamsSchema,
+  }),
+  externalController.getProductScheduleBySlug.bind(externalController),
 );
 
 // Get all schedules accessible to the distributor
@@ -220,6 +253,14 @@ router.get(
     query: getEventsQuerySchema,
   }),
   externalController.getEvents.bind(externalController),
+);
+
+router.get(
+  '/events/by-event-ids',
+  validateRequest({
+    query: getEventsByProductIdsQuerySchema,
+  }),
+  externalController.getEventsByProductIds.bind(externalController),
 );
 
 router.get(

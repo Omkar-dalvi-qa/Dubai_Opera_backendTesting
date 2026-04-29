@@ -18,6 +18,12 @@ const businessUnitController = new BusinessUnitController();
 const router = Router();
 
 router.get(
+  '/header-list',
+  verifyUserToken,
+  businessUnitController.getHeaderBusinessUnits,
+);
+
+router.get(
   '/',
   verifyUserToken,
   validateRequest({
