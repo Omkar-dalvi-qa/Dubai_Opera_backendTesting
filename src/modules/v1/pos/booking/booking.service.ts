@@ -1783,10 +1783,18 @@ export class BookingService {
                 .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
                 .find(label => label.length > 0) ||
               '';
-            const blockedSeat =
+            const isUsefulSeatLabel = (label: string): boolean => {
+              const v = strSeat(label);
+              if (!v) return false;
+              if (/[A-Za-z]/.test(v)) return true;
+              if (v.includes('-') && /[A-Za-z]/.test(v)) return true;
+              return false;
+            };
+            const blockedSeatCandidate =
               payloadSeatLabel ||
               preferredSubmittedSeatLabel ||
               (hitRow && hitNumber ? `${hitRow}-${hitNumber}` : '');
+            const blockedSeat = isUsefulSeatLabel(blockedSeatCandidate) ? blockedSeatCandidate : '';
             const statusText = String(hit.seat_status ?? '').toUpperCase();
             const releaseAt =
               (statusText === reservation_item_seat_status.RESERVED ||
