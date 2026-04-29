@@ -9049,6 +9049,8 @@ export class BookingService {
         expires_at: true,
         sub_total: true,
         tax_amount: true,
+        gift_card_applied: true,
+        gift_card_amount: true,
         grand_total: true,
         terminal: {
           select: {
@@ -9205,6 +9207,8 @@ export class BookingService {
       customer_name: existingReservation.customer_name,
       email: existingReservation.email,
       phone: existingReservation.phone,
+      is_gift_card: Boolean(existingReservation.gift_card_applied),
+      gift_card_amount: Number(existingReservation.gift_card_amount ?? 0),
       expiry_time: existingReservation.expires_at,
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
