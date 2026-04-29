@@ -1752,20 +1752,41 @@ export class BookingService {
               id: true,
               seat_row_name: true,
               seat_number: true,
+              layout_seat_id: true,
               seat_status: true,
               seat_release_time: true,
             },
           });
           if (hit) {
-            const blockedSeat =
-              hit.seat_row_name && hit.seat_number
-                ? `${hit.seat_row_name}-${hit.seat_number}`
-                : `reservation_item:${hit.id}`;
-            const releaseAt = hit.seat_release_time
-              ? ` until ${new Date(hit.seat_release_time).toISOString()}`
-              : '';
+            const hitRow = strSeat(hit.seat_row_name);
+            const hitNumber = strSeat(hit.seat_number);
+            const hitLayoutId = strSeat((hit as any).layout_seat_id);
+            let payloadSeatLabel = '';
+            for (const selectedSeat of effectiveMatchingEventSeats) {
+              const mappedSeat = mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
+              const mappedLayoutId = strSeat(mappedSeat.layout_seat_id);
+              const mappedRow = strSeat(mappedSeat.seat_row_name);
+              const mappedNumber = strSeat(mappedSeat.seat_number);
+              if (
+                (hitLayoutId && mappedLayoutId && hitLayoutId === mappedLayoutId) ||
+                (hitRow && hitNumber && mappedRow === hitRow && mappedNumber === hitNumber)
+              ) {
+                payloadSeatLabel = strSeat(selectedSeat?.sl_seat_name ?? selectedSeat?.label);
+                if (payloadSeatLabel) break;
+              }
+            }
+            const blockedSeat = payloadSeatLabel || (hitRow && hitNumber ? `${hitRow}-${hitNumber}` : '');
+            const statusText = String(hit.seat_status ?? '').toUpperCase();
+            const releaseAt =
+              (statusText === reservation_item_seat_status.RESERVED ||
+                statusText === reservation_item_seat_status.HOLD) &&
+              hit.seat_release_time
+                ? ` until ${new Date(hit.seat_release_time).toISOString()}`
+                : '';
             throw new AppError(
-              `Selected seat ${blockedSeat} is ${String(hit.seat_status).toLowerCase()}${releaseAt}`,
+              blockedSeat
+                ? `Selected seat ${blockedSeat} is ${String(hit.seat_status).toLowerCase()}${releaseAt}`
+                : `One or more selected seats are already reserved for this schedule`,
               409,
             );
           }
