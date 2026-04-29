@@ -3736,6 +3736,23 @@ export class ExternalService {
       },
       media_url,
       schedules: (schedules || [])
+        .filter((schedule: any) => {
+          const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+          if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
+
+          const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
+            ? new Date(schedule.product_time_slot.time_slot_range.start_time)
+            : null;
+
+          const startDateTime = new Date(scheduleDate);
+          if (startTime && !Number.isNaN(startTime.getTime())) {
+            startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+          } else {
+            startDateTime.setUTCHours(23, 59, 59, 999);
+          }
+
+          return startDateTime >= new Date();
+        })
         .map((schedule: any) => {
           const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
           const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
