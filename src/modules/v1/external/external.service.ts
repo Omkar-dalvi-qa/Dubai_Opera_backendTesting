@@ -2842,6 +2842,19 @@ export class ExternalService {
         eventDates.length > 0
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
           : null;
+      const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
+          : null;
 
       const screens = Array.from(
         new Map(
@@ -2891,6 +2904,7 @@ export class ExternalService {
         thumbnail_url,
         start_date: startDate,
         end_date: endDate,
+        season_label: seasonLabel,
         is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
@@ -3782,11 +3796,12 @@ export class ExternalService {
 
     for (const s of schedule) {
       const date = new Date(s.date);
-      const year = date.getFullYear();
+      const month = date.getUTCMonth();
+      const year = date.getUTCFullYear();
 
-      // Dubai financial year = calendar year
-      const startYear = year;
-      const endYearShort = (year + 1).toString().slice(-2);
+      // Financial year: Apr (month 3) to Mar (month 2)
+      const startYear = month >= 3 ? year : year - 1;
+      const endYearShort = String(startYear + 1).slice(-2);
 
       seasonsSet.add(`${startYear}-${endYearShort}`);
     }
