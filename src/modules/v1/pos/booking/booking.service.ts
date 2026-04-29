@@ -6818,8 +6818,6 @@ export class BookingService {
         }
 
         const currentOfferLog = shouldApplyOffer ? offerLog : null;
-        const currentVoucher = shouldApplyOffer ? voucher : null;
-        const currentBankOfferSnap = shouldApplyOffer ? bankOfferSnap : null;
         const currentDiscountAmount = currentOfferLog ? Number(currentOfferLog.discount_amount ?? 0) : 0;
 
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
@@ -6943,22 +6941,22 @@ export class BookingService {
             currency_symbol: transaction.currency?.symbol ?? null,
 
             /* VOUCHER */
-            voucher_id: currentVoucher?.id ?? null,
-            voucher_code: currentVoucher?.code ?? null,
-            voucher_name: currentVoucher?.name ?? null,
-            voucher_type: currentVoucher?.voucher_type ?? null,
+            voucher_id: voucher?.id ?? null,
+            voucher_code: voucher?.code ?? null,
+            voucher_name: voucher?.name ?? null,
+            voucher_type: voucher?.voucher_type ?? null,
             offer_applied: !!currentOfferLog,
             offer_discount_amount: currentOfferLog?.discount_amount ?? null,
-            ...(currentVoucher?.voucher_type === 'BANK_OFFER'
+            ...(voucher?.voucher_type === 'BANK_OFFER'
               ? {
-                  bank_id: currentBankOfferSnap?.bank_id ?? null,
-                  bank_name: currentBankOfferSnap?.bank_name ?? null,
-                  card_network_id: currentBankOfferSnap?.card_network_id ?? null,
-                  card_network_name: currentBankOfferSnap?.card_network_name ?? null,
-                  bin_range_id: currentBankOfferSnap?.bin_range_id ?? null,
-                  bin_range_name: currentBankOfferSnap?.bin_range_name ?? null,
-                  bin_range_start: currentBankOfferSnap?.bin_range_start ?? null,
-                  bin_range_end: currentBankOfferSnap?.bin_range_end ?? null,
+                  bank_id: bankOfferSnap?.bank_id ?? null,
+                  bank_name: bankOfferSnap?.bank_name ?? null,
+                  card_network_id: bankOfferSnap?.card_network_id ?? null,
+                  card_network_name: bankOfferSnap?.card_network_name ?? null,
+                  bin_range_id: bankOfferSnap?.bin_range_id ?? null,
+                  bin_range_name: bankOfferSnap?.bin_range_name ?? null,
+                  bin_range_start: bankOfferSnap?.bin_range_start ?? null,
+                  bin_range_end: bankOfferSnap?.bin_range_end ?? null,
                   amount_collectable_from_bank: currentOfferLog?.discount_amount ?? null,
                 }
               : {}),
