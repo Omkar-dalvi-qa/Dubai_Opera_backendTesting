@@ -30,6 +30,7 @@ import {
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
+  getEventsByProductIdsQuerySchema,
   getSeriesBySlugQuerySchema,
   eventSlugParamsSchema,
   getEventBySlugQuerySchema,
@@ -252,6 +253,14 @@ router.get(
     query: getEventsQuerySchema,
   }),
   externalController.getEvents.bind(externalController),
+);
+
+router.get(
+  '/events/by-event-ids',
+  validateRequest({
+    query: getEventsByProductIdsQuerySchema,
+  }),
+  externalController.getEventsByProductIds.bind(externalController),
 );
 
 router.get(

@@ -2913,6 +2913,237 @@ export class ExternalService {
     };
   }
 
+  async getEventsByProductIdsForDistributor(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { product_ids, locale } = req.query as {
+      product_ids: string;
+      locale?: string;
+    };
+
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
+
+    const requestedProductIds = String(product_ids ?? '')
+      .split(',')
+      .map(id => Number(id))
+      .filter(id => Number.isFinite(id) && id > 0);
+
+    if (!requestedProductIds.length) {
+      throw new Error('product_ids must contain valid product IDs');
+    }
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const filteredProductIds = requestedProductIds.filter(id => allowedProductIds.includes(id));
+    if (!filteredProductIds.length) {
+      return {
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 0,
+        total_pages: 0,
+      };
+    }
+
+    const eventConfigWhere: any = {
+      is_deleted: false,
+    };
+
+    const productWhere: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      product_type: 'EVENT',
+      id: { in: filteredProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      eventConfigs: {
+        some: eventConfigWhere,
+      },
+    };
+
+    const productSelect: any = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          time_slot_id: true,
+          date: true,
+          screen: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          layout: {
+            select: {
+              id: true,
+              label: true,
+            },
+          },
+          capacity: true,
+        },
+      },
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: {
+                  price: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+        },
+      };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: productSelect,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.product.count({ where: productWhere }),
+    ]);
+
+    const now = new Date();
+
+    const transformedRows = rows.map((row: any) => {
+      const eventDates = (row.eventConfigs || [])
+        .map((ec: any) => ec?.date)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+
+      const screens = Array.from(
+        new Map(
+          (row.eventConfigs || [])
+            .map((ec: any) => ec?.screen)
+            .filter((s: any) => s?.id != null)
+            .map((s: any) => [s.id, s.name ?? null]),
+        ).values(),
+      );
+
+      const ticketPrices =
+        row.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+        ) ?? [];
+      const numericPrices = ticketPrices
+        .map((p: unknown) => Number(p))
+        .filter((n: number) => !Number.isNaN(n));
+      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
+      return {
+        id: row.id,
+        name,
+        slug: row.slug,
+        description,
+        short_description,
+        status: row.status,
+        category: row.category,
+        thumbnail_url,
+        start_date: startDate,
+        end_date: endDate,
+        is_schedule_upcoming: isScheduleUpcoming,
+        screens: screens,
+        price,
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
+      };
+    });
+
+    return {
+      data: transformedRows,
+      total,
+      page: 1,
+      limit: transformedRows.length,
+      total_pages: total > 0 ? 1 : 0,
+    };
+  }
+
   /**
    * GET /external/events/series/:slug — all EVENT products in an `event_series` (by series slug),
    * scoped to the distributor. Each list item matches the event object shape from

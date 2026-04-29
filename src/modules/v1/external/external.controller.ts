@@ -543,6 +543,20 @@ export class ExternalController {
     }
   }
 
+  async getEventsByProductIds(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await externalService.getEventsByProductIdsForDistributor(req);
+      res.success(data, 'Events fetched successfully');
+    } catch (error) {
+      console.log('getEventsByProductIds error:', error);
+      next(error);
+    }
+  }
+
   async getSeriesBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await externalService.getSeriesBySlug(req);
