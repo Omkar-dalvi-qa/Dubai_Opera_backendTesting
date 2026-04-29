@@ -303,39 +303,39 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
   return out;
 }
 
-function normalizeSeatLabelForDisplay(label: string): string {
-  const v = String(label ?? '').trim();
-  if (!v) return '';
-  return v.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
-}
+// function normalizeSeatLabelForDisplay(label: string): string {
+//   const v = String(label ?? '').trim();
+//   if (!v) return '';
+//   return v.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
+// }
 
 /** Single-line seat label for API (zone + seat), aligned with POS cart seat summaries. */
-function formatDbReservationSeatHumanLabel(item: {
-  zone_name?: string | null;
-  zone_id?: string | null;
-  seat_row_name?: string | null;
-  seat_number?: string | null;
-}): string | null {
-  const zone = strSeat(item.zone_name);
-  const zid = strSeat(item.zone_id);
-  const row = strSeat(item.seat_row_name);
-  const num = strSeat(item.seat_number);
-  if (!row && !num && !zone && !zid) return null;
+// function formatDbReservationSeatHumanLabel(item: {
+//   zone_name?: string | null;
+//   zone_id?: string | null;
+//   seat_row_name?: string | null;
+//   seat_number?: string | null;
+// }): string | null {
+//   const zone = strSeat(item.zone_name);
+//   const zid = strSeat(item.zone_id);
+//   const row = strSeat(item.seat_row_name);
+//   const num = strSeat(item.seat_number);
+//   if (!row && !num && !zone && !zid) return null;
 
-  let seatPart = '';
-  if (row && num) {
-    seatPart = normalizeSeatLabelForDisplay(`${row}-${num}`);
-  } else {
-    seatPart = normalizeSeatLabelForDisplay(`${row}${num}`);
-  }
+//   let seatPart = '';
+//   if (row && num) {
+//     seatPart = normalizeSeatLabelForDisplay(`${row}-${num}`);
+//   } else {
+//     seatPart = normalizeSeatLabelForDisplay(`${row}${num}`);
+//   }
 
-  if (!seatPart && zone) return zone;
-  if (!seatPart && zid) return zid;
-  if (!seatPart) return null;
-  if (zone) return `${seatPart}`;
-  if (zid) return `${seatPart}`;
-  return seatPart;
-}
+//   if (!seatPart && zone) return zone;
+//   if (!seatPart && zid) return zid;
+//   if (!seatPart) return null;
+//   if (zone) return `${seatPart}`;
+//   if (zid) return `${seatPart}`;
+//   return seatPart;
+// }
 
 /**
  * One shared `time_slot_label` for every EVENT line: all seated holds in the reservation,
