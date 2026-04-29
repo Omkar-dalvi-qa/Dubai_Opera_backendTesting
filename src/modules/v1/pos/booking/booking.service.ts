@@ -341,125 +341,125 @@ function formatDbReservationSeatHumanLabel(item: {
  * One shared `time_slot_label` for every EVENT line: all seated holds in the reservation,
  * comma-separated (deduped, sorted). Returns null if no seat labels could be built.
  */
-function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | null {
-  const labels: string[] = [];
-  for (const item of items) {
-    if (item?.is_deleted) continue;
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) continue;
-    if (!reservationLineLooksLikeSeatHold(item)) continue;
+// function buildGlobalEventReservationSeatTimeSlotLabel(items: any[]): string | null {
+//   const labels: string[] = [];
+//   for (const item of items) {
+//     if (item?.is_deleted) continue;
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) continue;
+//     if (!reservationLineLooksLikeSeatHold(item)) continue;
 
-    const one = formatDbReservationSeatHumanLabel(item);
-    if (!one) continue;
-    const q = Math.max(1, Number(item.quantity) || 1);
-    for (let i = 0; i < q; i++) {
-      labels.push(one);
-    }
-  }
-  if (labels.length === 0) return null;
+//     const one = formatDbReservationSeatHumanLabel(item);
+//     if (!one) continue;
+//     const q = Math.max(1, Number(item.quantity) || 1);
+//     for (let i = 0; i < q; i++) {
+//       labels.push(one);
+//     }
+//   }
+//   if (labels.length === 0) return null;
 
-  const uniqueSorted = [...new Set(labels)].sort((a, b) => a.localeCompare(b));
-  return `Seats: ${uniqueSorted.join(', ')}`;
-}
+//   const uniqueSorted = [...new Set(labels)].sort((a, b) => a.localeCompare(b));
+//   return `Seats: ${uniqueSorted.join(', ')}`;
+// }
 
-function eventReservationItemsMergeKey(item: {
-  product_id?: unknown;
-  ticket_class_id?: unknown;
-  ticket_type_id?: unknown;
-  schedule_id?: unknown;
-}): string {
-  return [
-    String(item.product_id ?? ''),
-    String(item.ticket_class_id ?? ''),
-    String(item.ticket_type_id ?? ''),
-    item.schedule_id == null ? '' : String(item.schedule_id),
-  ].join('|');
-}
+// function eventReservationItemsMergeKey(item: {
+//   product_id?: unknown;
+//   ticket_class_id?: unknown;
+//   ticket_type_id?: unknown;
+//   schedule_id?: unknown;
+// }): string {
+//   return [
+//     String(item.product_id ?? ''),
+//     String(item.ticket_class_id ?? ''),
+//     String(item.ticket_type_id ?? ''),
+//     item.schedule_id == null ? '' : String(item.schedule_id),
+//   ].join('|');
+// }
 
-function mergeReservationItemAddonsRows(group: any[]): any[] {
-  const byAddonId = new Map<number, any>();
-  for (const row of group) {
-    const addons = row?.reservationItemAddons ?? [];
-    for (const ra of addons) {
-      const id = Number(ra?.addon?.id);
-      if (!Number.isFinite(id)) continue;
-      const q = Number(ra.quantity ?? 0);
-      const prev = byAddonId.get(id);
-      if (!prev) {
-        byAddonId.set(id, {
-          quantity: q,
-          unit_price: ra.unit_price,
-          addon: ra.addon,
-        });
-      } else {
-        prev.quantity = Number(prev.quantity ?? 0) + q;
-      }
-    }
-  }
-  return [...byAddonId.values()].map(v => ({
-    quantity: v.quantity,
-    unit_price: v.unit_price,
-    addon: v.addon,
-  }));
-}
+// function mergeReservationItemAddonsRows(group: any[]): any[] {
+//   const byAddonId = new Map<number, any>();
+//   for (const row of group) {
+//     const addons = row?.reservationItemAddons ?? [];
+//     for (const ra of addons) {
+//       const id = Number(ra?.addon?.id);
+//       if (!Number.isFinite(id)) continue;
+//       const q = Number(ra.quantity ?? 0);
+//       const prev = byAddonId.get(id);
+//       if (!prev) {
+//         byAddonId.set(id, {
+//           quantity: q,
+//           unit_price: ra.unit_price,
+//           addon: ra.addon,
+//         });
+//       } else {
+//         prev.quantity = Number(prev.quantity ?? 0) + q;
+//       }
+//     }
+//   }
+//   return [...byAddonId.values()].map(v => ({
+//     quantity: v.quantity,
+//     unit_price: v.unit_price,
+//     addon: v.addon,
+//   }));
+// }
 
 /**
  * Collapse multiple EVENT `reservation_item` rows that share product / class / type / schedule
  * into one row with summed quantity (API response shape before client transform).
  */
-function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
-  const mergedByKey = new Map<string, any>();
-  for (const item of items) {
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) continue;
-    const key = eventReservationItemsMergeKey(item);
-    const prev = mergedByKey.get(key);
-    if (!prev) {
-      mergedByKey.set(key, [item]);
-    } else {
-      prev.push(item);
-    }
-  }
+// function mergeEventReservationItemsForApiResponse(items: any[]): any[] {
+//   const mergedByKey = new Map<string, any>();
+//   for (const item of items) {
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) continue;
+//     const key = eventReservationItemsMergeKey(item);
+//     const prev = mergedByKey.get(key);
+//     if (!prev) {
+//       mergedByKey.set(key, [item]);
+//     } else {
+//       prev.push(item);
+//     }
+//   }
 
-  const mergedRows = new Map<string, any>();
-  for (const [key, group] of mergedByKey) {
-    if (group.length === 1) {
-      mergedRows.set(key, group[0]);
-      continue;
-    }
-    const first = group[0];
-    const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
-    const qtyDen = totalQty > 0 ? totalQty : 1;
-    const weightedUnitPrice = roundMoney(
-      group.reduce(
-        (s: number, i: any) => s + Number(i.unit_price ?? 0) * Number(i.quantity ?? 0),
-        0,
-      ) / qtyDen,
-    );
-    mergedRows.set(key, {
-      ...first,
-      quantity: totalQty || first.quantity,
-      unit_price: weightedUnitPrice,
-      is_deleted: group.every((i: any) => i.is_deleted),
-      reservationItemAddons: mergeReservationItemAddonsRows(group),
-    });
-  }
+//   const mergedRows = new Map<string, any>();
+//   for (const [key, group] of mergedByKey) {
+//     if (group.length === 1) {
+//       mergedRows.set(key, group[0]);
+//       continue;
+//     }
+//     const first = group[0];
+//     const totalQty = group.reduce((s: number, i: any) => s + Number(i.quantity ?? 0), 0);
+//     const qtyDen = totalQty > 0 ? totalQty : 1;
+//     const weightedUnitPrice = roundMoney(
+//       group.reduce(
+//         (s: number, i: any) => s + Number(i.unit_price ?? 0) * Number(i.quantity ?? 0),
+//         0,
+//       ) / qtyDen,
+//     );
+//     mergedRows.set(key, {
+//       ...first,
+//       quantity: totalQty || first.quantity,
+//       unit_price: weightedUnitPrice,
+//       is_deleted: group.every((i: any) => i.is_deleted),
+//       reservationItemAddons: mergeReservationItemAddonsRows(group),
+//     });
+//   }
 
-  const emitted = new Set<string>();
-  const out: any[] = [];
-  for (const item of items) {
-    const pt = item.product_type ?? item.product?.product_type;
-    if (pt !== product_type.EVENT) {
-      out.push(item);
-      continue;
-    }
-    const key = eventReservationItemsMergeKey(item);
-    if (emitted.has(key)) continue;
-    emitted.add(key);
-    out.push(mergedRows.get(key) ?? item);
-  }
-  return out;
-}
+//   const emitted = new Set<string>();
+//   const out: any[] = [];
+//   for (const item of items) {
+//     const pt = item.product_type ?? item.product?.product_type;
+//     if (pt !== product_type.EVENT) {
+//       out.push(item);
+//       continue;
+//     }
+//     const key = eventReservationItemsMergeKey(item);
+//     if (emitted.has(key)) continue;
+//     emitted.add(key);
+//     out.push(mergedRows.get(key) ?? item);
+//   }
+//   return out;
+// }
 
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
