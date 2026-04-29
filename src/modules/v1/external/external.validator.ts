@@ -410,6 +410,24 @@ export const getEventsQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const getEventsByProductIdsQuerySchema = Joi.object({
+  product_ids: Joi.string()
+    .pattern(/^\d+(,\d+)*$/)
+    .required()
+    .messages({
+      'any.required': 'product_ids is required',
+      'string.pattern.base': 'product_ids must be comma-separated numbers',
+    }),
+  locale: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'locale must be at most 32 characters',
+    }),
+}).options({ abortEarly: false });
+
 export const getSeriesBySlugQuerySchema = Joi.object({
   locale: Joi.string()
     .trim()
