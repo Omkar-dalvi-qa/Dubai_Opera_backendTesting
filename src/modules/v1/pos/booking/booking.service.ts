@@ -1331,6 +1331,45 @@ export class BookingService {
         } as Prisma.reservationUncheckedUpdateInput,
       });
 
+      // Build final tax breakdown from persisted active tax rows so summary
+      // stays accurate for multi-line / multi-tax tax-exclusive reservations.
+      const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+        where: {
+          reservation_id: final_reservation_id,
+          is_deleted: false,
+          is_active: true,
+        },
+        include: {
+          tax_type: { select: { id: true, name: true, type: true, value: true } },
+        },
+      });
+      const taxSummaryMap = new Map<
+        string,
+        { reservation_item_tax_id: number; tax_name: string; tax_amount: number }
+      >();
+      for (const row of refreshedTaxRows) {
+        const nature = row.tax_nature ?? row.tax_type?.type;
+        const labelValue =
+          row.tax_type?.value != null && row.tax_type?.value !== undefined
+            ? Number(row.tax_type.value)
+            : Number(row.tax_value ?? 0);
+        const taxNameBase = row.tax_type?.name ?? 'Tax';
+        const taxName =
+          taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : '');
+        const taxKey = `${row.tax_type_id}:${labelValue}:${String(nature ?? '')}`;
+        const existingTax = taxSummaryMap.get(taxKey);
+        if (existingTax) {
+          existingTax.tax_amount += Number(row.tax_amount ?? 0);
+        } else {
+          taxSummaryMap.set(taxKey, {
+            reservation_item_tax_id: row.id,
+            tax_name: taxName,
+            tax_amount: Number(row.tax_amount ?? 0),
+          });
+        }
+      }
+      taxesSummaryFinalList = Array.from(taxSummaryMap.values());
+
       /* ------------------------------------------------------------------ */
       /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
       /* ------------------------------------------------------------------ */
