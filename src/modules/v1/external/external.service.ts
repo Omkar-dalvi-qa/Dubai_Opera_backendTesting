@@ -2855,6 +2855,7 @@ export class ExternalService {
               return `${startYear}-${endYearShort}`;
             })()
           : null;
+      
 
       const screens = Array.from(
         new Map(
@@ -3088,6 +3089,20 @@ export class ExternalService {
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
           : null;
 
+          const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
+          : null;
+
       const screens = Array.from(
         new Map(
           (row.eventConfigs || [])
@@ -3136,6 +3151,7 @@ export class ExternalService {
         thumbnail_url,
         start_date: startDate,
         end_date: endDate,
+        season_label: seasonLabel,
         is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,

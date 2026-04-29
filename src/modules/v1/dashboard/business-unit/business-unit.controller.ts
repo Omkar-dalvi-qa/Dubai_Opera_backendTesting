@@ -10,6 +10,19 @@ const businessUnitService = new BusinessUnitService();
 const businessUnitSettingService = new BusinessUnitSettingService();
 
 export class BusinessUnitController {
+  async getHeaderBusinessUnits(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const businessUnits = await businessUnitService.getHeaderBusinessUnits(req.user);
+      res.success(businessUnits, 'Business units fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getAllBusinessUnits(
     req: AuthenticatedRequest,
     res: Response,
