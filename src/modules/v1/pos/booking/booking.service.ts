@@ -1748,11 +1748,24 @@ export class BookingService {
         if (compositeOr.length > 0) {
           const hit = await tx.reservation_item.findFirst({
             where: { OR: compositeOr },
-            select: { id: true },
+            select: {
+              id: true,
+              seat_row_name: true,
+              seat_number: true,
+              seat_status: true,
+              seat_release_time: true,
+            },
           });
           if (hit) {
+            const blockedSeat =
+              hit.seat_row_name && hit.seat_number
+                ? `${hit.seat_row_name}-${hit.seat_number}`
+                : `reservation_item:${hit.id}`;
+            const releaseAt = hit.seat_release_time
+              ? ` until ${new Date(hit.seat_release_time).toISOString()}`
+              : '';
             throw new AppError(
-              `One or more selected seats are already reserved for this schedule`,
+              `Selected seat ${blockedSeat} is ${String(hit.seat_status).toLowerCase()}${releaseAt}`,
               409,
             );
           }
