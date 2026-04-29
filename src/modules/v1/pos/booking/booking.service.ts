@@ -1255,6 +1255,24 @@ export class BookingService {
         }
       }
 
+      // Ensure tax/addon rows for deleted reservation lines are excluded from
+      // totals and tax breakdown (covers per-item `is_deleted: true` updates).
+      const deletedLineRows = await tx.reservation_item.findMany({
+        where: { reservation_id: final_reservation_id, is_deleted: true },
+        select: { id: true },
+      });
+      const deletedLineIds = deletedLineRows.map(r => r.id);
+      if (deletedLineIds.length > 0) {
+        await tx.reservation_item_tax.updateMany({
+          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+        await tx.reservation_item_addons.updateMany({
+          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+          data: { is_deleted: true, is_active: false },
+        });
+      }
+
       /* ------------------------------------------------------------------ */
       /* FINAL TOTALS                                                        */
       /* ------------------------------------------------------------------ */
