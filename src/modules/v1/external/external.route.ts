@@ -6,6 +6,7 @@ import { validateRequest } from '@/middleware/validateRequest';
 import {
   getCashCardsByUserQuerySchema,
   removeGiftCardBodySchema,
+  verifyCashCardPinExternalBodySchema,
 } from '@/modules/v1/cashcard/cashcard.validator';
 import { getSeatLayoutPublicParamsSchema } from '@/modules/v1/dashboard/seat-layout/seat-layout.validator';
 import {
@@ -96,7 +97,13 @@ router.get(
   }),
   externalController.getCashCards.bind(externalController),
 );
-router.post('/cashcard/verify-pin', externalController.verifyCashCardPin.bind(externalController));
+router.post(
+  '/cashcard/verify-pin',
+  validateRequest({
+    body: verifyCashCardPinExternalBodySchema,
+  }),
+  externalController.verifyCashCardPin.bind(externalController),
+);
 router.post(
   '/cashcard/remove-gift-card',
   validateRequest({

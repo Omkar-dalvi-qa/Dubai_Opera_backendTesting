@@ -173,6 +173,27 @@ export const verifyCardPinBodySchema = Joi.object({
   reservation_id: numberSchema.required(),
 }).options({ abortEarly: false });
 
+export const verifyCashCardPinExternalBodySchema = Joi.object({
+  reservation_id: numberSchema.required(),
+  pin_code: Joi.string()
+    .pattern(/^\d{4}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'pin_code must be a 4 digit number',
+    }),
+  card_id: numberSchema.optional(),
+  card_number: Joi.string().trim().optional(),
+})
+  .custom((value, helpers) => {
+    const hasId = value.card_id != null && Number(value.card_id) > 0;
+    const hasNum = String(value.card_number ?? '').trim().length > 0;
+    if (!hasId && !hasNum) {
+      return helpers.message({ custom: 'card_id or card_number is required' });
+    }
+    return value;
+  })
+  .options({ abortEarly: false });
+
 export const removeGiftCardBodySchema = Joi.object({
   reservation_id: numberSchema.required(),
   card_id: numberSchema.required(),
