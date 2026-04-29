@@ -9111,6 +9111,18 @@ export class BookingService {
               select: {
                 is_paylater_allowed: true,
                 paymentlink_expire_in_hours: true,
+                country: {
+                  select: {
+                    currency: {
+                      select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        symbol: true,
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -9250,10 +9262,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const mergedReservationItems = mergeEventReservationItemsForApiResponse(rawReservationItems);
-
-    const globalEventSeatTimeSlotLabel =
-      buildGlobalEventReservationSeatTimeSlotLabel(rawReservationItems);
+    const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -9266,27 +9275,28 @@ export class BookingService {
       is_paylater_allowed: isPayLaterAllowed,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
-      reservation_items: mergedReservationItems.map(item => {
+      reservation_items: rawReservationItems.map(item => {
         const pt = item.product_type ?? item.product?.product_type;
         const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
         const fallbackTimeSlotLabel =
           scheduleRange?.start_time != null && scheduleRange?.end_time != null
             ? `${String(scheduleRange.start_time)} - ${String(scheduleRange.end_time)}`
             : '';
-
-        const time_slot_label =
-          pt === product_type.EVENT && globalEventSeatTimeSlotLabel
-            ? globalEventSeatTimeSlotLabel
-            : fallbackTimeSlotLabel;
+        const seatRow = String(item.seat_row_name ?? '').trim();
+        const seatNo = String(item.seat_number ?? '').trim();
+        const seatDisplayLabel =
+          pt === product_type.EVENT && (seatRow || seatNo)
+            ? `Seat Number: ${seatRow}${seatNo}`
+            : undefined;
 
         return {
           product_id: item.product_id,
           product_type: pt ?? null,
           product_name: item.product?.name ?? null,
           schedule_id: item.schedule_id,
-          name: item.private_session_display_name ?? item.product.name,
-          description: item.product.description,
-          short_description: item.product.short_description,
+          name: item.private_session_display_name ?? item.product?.name ?? '',
+          description: item.product?.description ?? null,
+          short_description: item.product?.short_description ?? null,
           linked_product_id: item.linked_product_id ?? null,
           linked_product_name: item.linked_product?.name ?? null,
           private_session_config_id: item.private_session_config_id ?? null,
@@ -9309,11 +9319,22 @@ export class BookingService {
             id: item.ticket_type_id,
             name: item.ticket_type.name,
           },
+          currency: reservationCurrency
+            ? {
+                id: reservationCurrency.id,
+                name: reservationCurrency.name,
+                code: reservationCurrency.code,
+                symbol: reservationCurrency.symbol,
+              }
+            : null,
           price: Number(item.unit_price ?? 0),
-          images: item.product.images.map((image: any) => image.imageUrl),
+          images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
           quantity: item.quantity,
           is_deleted: (item as any).is_deleted ?? false,
-          time_slot_label,
+          time_slot_label: fallbackTimeSlotLabel,
+          seat_row_name: seatRow || null,
+          seat_number: seatNo || null,
+          seat_display_label: seatDisplayLabel,
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
