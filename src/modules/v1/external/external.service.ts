@@ -2824,12 +2824,15 @@ export class ExternalService {
       prisma.product.count({ where: productWhere }),
     ]);
 
+    const now = new Date();
+
     const transformedRows = rows.map((row: any) => {
       const eventDates = (row.eventConfigs || [])
         .map((ec: any) => ec?.date)
         .filter((d: any) => d != null)
         .map((d: any) => new Date(d))
         .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
 
       const startDate =
         eventDates.length > 0
@@ -2888,6 +2891,7 @@ export class ExternalService {
         thumbnail_url,
         start_date: startDate,
         end_date: endDate,
+        is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
         images:
