@@ -208,7 +208,7 @@ export interface ExternalReserveItem {
   price: number;
   selcted_addons?: ExternalReserveAddon[]; // note: external field name (typo kept for compatibility)
   quantity: number;
-  schedule_id: number;
+  schedule_id?: number | null;
 }
 
 export interface ExternalReservePayload {

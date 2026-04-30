@@ -2197,25 +2197,38 @@ export class ExternalService {
       throw new Error('No active business unit was found for this distributor');
     }
 
-    // Security: ensure all reservation items are within distributor's allowed products / schedules
+    const normalizedItems = [];
     for (const item of payload.reservation_items) {
-      if (!allowedProductIds.includes(item.product_id)) {
+      const pid = Number(item.product_id);
+      if (!allowedProductIds.includes(pid)) {
         throw new Error('This product is not allowed for this distributor');
       }
 
+      const sidRaw = item.schedule_id;
+      const scheduleId =
+        sidRaw != null && Number.isFinite(Number(sidRaw)) && Number(sidRaw) > 0 ? Number(sidRaw) : null;
+
       const schedule = await prisma.schedule.findFirst({
         where: {
-          id: item.schedule_id,
-          product_id: item.product_id,
+          ...(scheduleId != null ? { id: scheduleId } : {}),
+          product_id: pid,
           business_unit_id: { in: allowedBusinessUnitIds },
           sale_channel_id: { in: allowedSaleChannelIds },
           is_active: true,
         },
+        orderBy: { id: 'asc' },
+        select: { id: true },
       });
 
       if (!schedule) {
         throw new Error('Schedule was not found or is not allowed for this product');
       }
+
+      normalizedItems.push({
+        ...item,
+        product_id: pid,
+        schedule_id: Number(schedule.id),
+      });
     }
 
     // Map external payload to UpsertReservationPayload expected by BookingService
@@ -2227,7 +2240,7 @@ export class ExternalService {
       // Mark as external distributor reservation
       source: 'EXTERNAL',
       external_distributor_id: Number(req.distributor.id),
-      reservation_items: payload.reservation_items.map(item => ({
+      reservation_items: normalizedItems.map(item => ({
         product_id: Number(item.product_id),
         schedule_id: item.schedule_id,
         name: '',
