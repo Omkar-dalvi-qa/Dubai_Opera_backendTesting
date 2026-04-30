@@ -737,7 +737,7 @@ WHERE s.product_id = ${product_id}
           },
         },
         eventConfigs: {
-          where: { is_deleted: false, is_active: true },
+          where: { is_deleted: false, is_active: true , layout_id: { not: null }},
           select: {
             id: true,
             name: true,

@@ -61,4 +61,13 @@ router.patch(
   controller.updateOccurrence.bind(controller),
 );
 
+router.delete(
+  '/occurrences/:id',
+  verifyUserToken,
+  validateRequest({
+    params: updateSchedulerOccurrenceParamsSchema,
+  }),
+  controller.deleteOccurrence.bind(controller),
+);
+
 export default router;

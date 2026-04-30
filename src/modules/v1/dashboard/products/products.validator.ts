@@ -64,11 +64,16 @@ export const getAllProductsQuerySchema = Joi.object({
   }),
   sort: Joi.string()
     .valid(
-      'id:asc', 'id:desc',
-      'name:asc', 'name:desc',
-      'sku:asc', 'sku:desc',
-      'created_at:asc', 'created_at:desc',
-      'updated_at:asc', 'updated_at:desc',
+      'id:asc',
+      'id:desc',
+      'name:asc',
+      'name:desc',
+      'sku:asc',
+      'sku:desc',
+      'created_at:asc',
+      'created_at:desc',
+      'updated_at:asc',
+      'updated_at:desc',
     )
     .default('created_at')
     .messages({
@@ -81,7 +86,8 @@ export const getAllProductsQuerySchema = Joi.object({
     .optional()
     .messages({
       'string.base': 'Product type must be a string',
-      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
+      'any.only':
+        'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
     .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
@@ -191,10 +197,7 @@ const courseSessionSchema = Joi.object({
   }),
   dates: Joi.array()
     .items(
-      Joi.alternatives().try(
-        Joi.string().isoDate(),
-        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
-      )
+      Joi.alternatives().try(Joi.string().isoDate(), Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)),
     )
     .min(0)
     .optional()
@@ -216,10 +219,7 @@ const courseSessionSchema = Joi.object({
     }),
   excluded_dates: Joi.array()
     .items(
-      Joi.alternatives().try(
-        Joi.string().isoDate(),
-        Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
-      )
+      Joi.alternatives().try(Joi.string().isoDate(), Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)),
     )
     .min(0)
     .optional()
@@ -290,6 +290,14 @@ const privateSessionConfigSchema = Joi.object({
     'number.integer': 'Attribute ID must be an integer',
     'number.positive': 'Attribute ID must be a positive number',
   }),
+}).options({ allowUnknown: false });
+
+const cashCardConfigSchema = Joi.object({
+  id: Joi.number().integer().positive().optional(),
+  cash_card_id: Joi.number().integer().positive().allow(null).optional(),
+  validity_days: Joi.number().integer().min(1).allow(null).optional(),
+  terms_and_conditions: stringOrNull(50000).optional(),
+  max_cards_per_transaction: Joi.number().integer().min(1).allow(null).optional(),
 }).options({ allowUnknown: false });
 
 const eventConfigSchema = Joi.object({
@@ -447,17 +455,10 @@ export const createProductBodySchema = Joi.object({
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional(),
 
-  status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
-    .default('DRAFT'),
-  draft_password: Joi.string()
-    .trim()
-    .max(128)
-    .allow(null, '')
-    .optional()
-    .messages({
-      'string.max': 'Draft password must not exceed 128 characters',
-    }),
+  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').default('DRAFT'),
+  draft_password: Joi.string().trim().max(128).allow(null, '').optional().messages({
+    'string.max': 'Draft password must not exceed 128 characters',
+  }),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
     .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))
@@ -655,9 +656,13 @@ export const createProductBodySchema = Joi.object({
           'number.integer': 'Session count must be an integer',
           'number.min': 'Session count must be at least 1',
         }),
-        pricing_type: Joi.string().valid('WEEKLY', 'SESSION_BASED').allow(null).optional().messages({
-          'any.only': 'Pricing type must be either WEEKLY or SESSION_BASED',
-        }),
+        pricing_type: Joi.string()
+          .valid('WEEKLY', 'SESSION_BASED')
+          .allow(null)
+          .optional()
+          .messages({
+            'any.only': 'Pricing type must be either WEEKLY or SESSION_BASED',
+          }),
         price_card_id: Joi.number().integer().positive().required().messages({
           'number.base': 'Price card ID must be a number',
           'number.integer': 'Price card ID must be an integer',
@@ -668,8 +673,14 @@ export const createProductBodySchema = Joi.object({
           'boolean.base': 'Active status must be true or false',
         }),
       }).custom((value, helpers) => {
-        const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);
-        
+        const pricingType =
+          value.pricing_type ||
+          (value.session_count && !value.days_per_week
+            ? 'SESSION_BASED'
+            : value.days_per_week
+              ? 'WEEKLY'
+              : null);
+
         if (pricingType === 'SESSION_BASED') {
           if (value.days_per_week !== null && value.days_per_week !== undefined) {
             return helpers.error('any.custom', {
@@ -683,7 +694,7 @@ export const createProductBodySchema = Joi.object({
             });
           }
         }
-        
+
         return value;
       }),
     )
@@ -708,6 +719,7 @@ export const createProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
+  cash_card_config: cashCardConfigSchema.allow(null).optional(),
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
   }),
@@ -728,20 +740,21 @@ export const createProductBodySchema = Joi.object({
     .messages({
       'array.base': 'Event organisers must be an array',
     }),
-  event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
-    'number.base': 'Event default duration must be a number',
-    'number.integer': 'Event default duration must be an integer',
-    'number.min': 'Event default duration must be at least 0',
-    'number.max': 'Event default duration is too large',
-  }),
-  event_configs: Joi.array()
-    .items(eventConfigSchema)
+  event_default_duration: Joi.number()
+    .integer()
     .min(0)
-    .optional()
+    .max(100000)
     .allow(null)
+    .optional()
     .messages({
-      'array.base': 'Event configs must be an array',
+      'number.base': 'Event default duration must be a number',
+      'number.integer': 'Event default duration must be an integer',
+      'number.min': 'Event default duration must be at least 0',
+      'number.max': 'Event default duration is too large',
     }),
+  event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
+    'array.base': 'Event configs must be an array',
+  }),
   event_terms_and_conditions: stringOrNull(50000).optional(),
   event_dress_code_description: stringOrNull(50000).optional(),
   event_dress_code_image_url: stringOrNull(2000).optional(),
@@ -817,7 +830,12 @@ export const createProductBodySchema = Joi.object({
             errors.push('Registration end is required when course type is FIXED');
           }
           // Validate date order for FIXED courses
-          if (value.start_date && value.end_date && value.registration_start && value.registration_end) {
+          if (
+            value.start_date &&
+            value.end_date &&
+            value.registration_start &&
+            value.registration_end
+          ) {
             const startDate = new Date(value.start_date);
             const endDate = new Date(value.end_date);
             const regStart = new Date(value.registration_start);
@@ -838,7 +856,9 @@ export const createProductBodySchema = Joi.object({
           }
         } else if (value.course_type === 'FLEXIBLE') {
           if (!value.total_days || value.total_days < 1) {
-            errors.push('Total days is required and must be at least 1 when course type is FLEXIBLE');
+            errors.push(
+              'Total days is required and must be at least 1 when course type is FLEXIBLE',
+            );
           }
           if (!value.registration_start) {
             errors.push('Registration start is required when course type is FLEXIBLE');
@@ -882,22 +902,16 @@ export const updateProductBodySchema = Joi.object({
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional()
     .messages({
-      'any.only': 'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
+      'any.only':
+        'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
-    .optional(),
+  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',
   }),
-  draft_password: Joi.string()
-    .trim()
-    .max(128)
-    .allow(null, '')
-    .optional()
-    .messages({
-      'string.max': 'Draft password must not exceed 128 characters',
-    }),
+  draft_password: Joi.string().trim().max(128).allow(null, '').optional().messages({
+    'string.max': 'Draft password must not exceed 128 characters',
+  }),
   // Backward compatible: previously accepted string URLs; now supports structured product images
   images: Joi.array()
     .items(Joi.alternatives().try(Joi.string().allow(''), productImageSchema))
@@ -1098,9 +1112,13 @@ export const updateProductBodySchema = Joi.object({
           'number.integer': 'Session count must be an integer',
           'number.min': 'Session count must be at least 1',
         }),
-        pricing_type: Joi.string().valid('WEEKLY', 'SESSION_BASED').allow(null).optional().messages({
-          'any.only': 'Pricing type must be either WEEKLY or SESSION_BASED',
-        }),
+        pricing_type: Joi.string()
+          .valid('WEEKLY', 'SESSION_BASED')
+          .allow(null)
+          .optional()
+          .messages({
+            'any.only': 'Pricing type must be either WEEKLY or SESSION_BASED',
+          }),
         price_card_id: Joi.number().integer().positive().required().messages({
           'number.base': 'Price card ID must be a number',
           'number.integer': 'Price card ID must be an integer',
@@ -1111,8 +1129,14 @@ export const updateProductBodySchema = Joi.object({
           'boolean.base': 'Active status must be true or false',
         }),
       }).custom((value, helpers) => {
-        const pricingType = value.pricing_type || (value.session_count && !value.days_per_week ? 'SESSION_BASED' : value.days_per_week ? 'WEEKLY' : null);
-        
+        const pricingType =
+          value.pricing_type ||
+          (value.session_count && !value.days_per_week
+            ? 'SESSION_BASED'
+            : value.days_per_week
+              ? 'WEEKLY'
+              : null);
+
         if (pricingType === 'SESSION_BASED') {
           if (value.days_per_week !== null && value.days_per_week !== undefined) {
             return helpers.error('any.custom', {
@@ -1126,7 +1150,7 @@ export const updateProductBodySchema = Joi.object({
             });
           }
         }
-        
+
         return value;
       }),
     )
@@ -1147,6 +1171,7 @@ export const updateProductBodySchema = Joi.object({
       'array.base': 'Private session configs must be an array',
       'array.min': 'Private session configs must have at least 0 items',
     }),
+  cash_card_config: cashCardConfigSchema.allow(null).optional(),
   is_grouping: Joi.boolean().optional().messages({
     'boolean.base': 'Grouping must be true or false',
   }),
@@ -1167,20 +1192,21 @@ export const updateProductBodySchema = Joi.object({
     .messages({
       'array.base': 'Event organisers must be an array',
     }),
-  event_default_duration: Joi.number().integer().min(0).max(100000).allow(null).optional().messages({
-    'number.base': 'Event default duration must be a number',
-    'number.integer': 'Event default duration must be an integer',
-    'number.min': 'Event default duration must be at least 0',
-    'number.max': 'Event default duration is too large',
-  }),
-  event_configs: Joi.array()
-    .items(eventConfigSchema)
+  event_default_duration: Joi.number()
+    .integer()
     .min(0)
-    .optional()
+    .max(100000)
     .allow(null)
+    .optional()
     .messages({
-      'array.base': 'Event configs must be an array',
+      'number.base': 'Event default duration must be a number',
+      'number.integer': 'Event default duration must be an integer',
+      'number.min': 'Event default duration must be at least 0',
+      'number.max': 'Event default duration is too large',
     }),
+  event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
+    'array.base': 'Event configs must be an array',
+  }),
   event_terms_and_conditions: stringOrNull(50000).optional(),
   event_dress_code_description: stringOrNull(50000).optional(),
   event_dress_code_image_url: stringOrNull(2000).optional(),

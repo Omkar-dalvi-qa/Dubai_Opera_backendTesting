@@ -7,6 +7,7 @@ import type {
   CopySchedulerScheduleResult,
   CreateSchedulerOccurrenceBody,
   CreateSchedulerOccurrenceResult,
+  DeleteSchedulerOccurrenceResult,
   EventSchedulerConfigRow,
   EventSchedulerEventProductRow,
   UpdateSchedulerOccurrenceBody,
@@ -95,7 +96,7 @@ function mergeUpdateSchedulerOccurrenceBody(
     name: body.name !== undefined ? body.name : existing.name,
     description: body.description !== undefined ? body.description : existing.description,
     price_card_id: body.price_card_id ?? existing.price_card_id,
-    layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id,
+    layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id ?? 0,
     capacity: body.capacity !== undefined ? body.capacity : existing.capacity,
     is_seat_booking_enabled:
       body.is_seat_booking_enabled ?? existing.is_seat_booking_enabled,
@@ -113,6 +114,34 @@ function mergeUpdateSchedulerOccurrenceBody(
           : null,
     is_active: body.is_active ?? existing.is_active,
   };
+}
+
+function extractLayoutTicketClassIds(layoutSeats: unknown): number[] {
+  if (!Array.isArray(layoutSeats)) return [];
+  const out = new Set<number>();
+  for (const rawSeat of layoutSeats) {
+    if (!rawSeat || typeof rawSeat !== 'object') continue;
+    const seat = rawSeat as Record<string, unknown>;
+    const meta =
+      seat['sl_meta_data'] && typeof seat['sl_meta_data'] === 'object'
+        ? (seat['sl_meta_data'] as Record<string, unknown>)
+        : null;
+
+    const rawClass =
+      seat['screen_seat_type_id'] ??
+      seat['ticket_class_id'] ??
+      seat['seat_class_id'] ??
+      seat['category'] ??
+      meta?.['screen_seat_type_id'] ??
+      meta?.['ticket_class_id'] ??
+      meta?.['seat_class_id'] ??
+      meta?.['category'];
+    const classId = Number(rawClass);
+    if (Number.isFinite(classId) && classId > 0) {
+      out.add(classId);
+    }
+  }
+  return Array.from(out);
 }
 
 async function findOrCreateTimeSlotRangeForBusinessUnit(
@@ -348,7 +377,13 @@ export class EventSchedulerService {
         name: true,
         description: true,
         price_card_id: true,
+        price_card: {
+          select: { name: true },
+        },
         layout_id: true,
+        layout: {
+          select: { label: true },
+        },
         date: true,
         capacity: true,
         is_seat_booking_enabled: true,
@@ -382,9 +417,11 @@ export class EventSchedulerService {
         name: ec.name ?? null,
         description: ec.description ?? null,
         price_card_id: ec.price_card_id,
+        price_card_name: ec.price_card?.name ?? null,
         start_time: timeDateToHHmmUTC(ts.start_time),
         end_time: timeDateToHHmmUTC(ts.end_time),
         layout_id: ec.layout_id ?? null,
+        layout_name: ec.layout?.label ?? null,
         date: dateStr,
         capacity: ec.capacity ?? null,
         is_seat_booking_enabled: ec.is_seat_booking_enabled,
@@ -690,7 +727,8 @@ export class EventSchedulerService {
     if (layout_id != null) {
       const layout = await prisma.screen_layout.findFirst({
         where: { id: layout_id, is_deleted: false },
-        include: {
+        select: {
+          layout_seats: true,
           screen: {
             select: { id: true, business_unit_id: true, is_deleted: true },
           },
@@ -710,6 +748,37 @@ export class EventSchedulerService {
         );
       }
       screen_id = layout.screen.id;
+
+      const layoutTicketClassIds = extractLayoutTicketClassIds(layout.layout_seats);
+      if (layoutTicketClassIds.length > 0) {
+        const rows = await prisma.price_card_class.findMany({
+          where: {
+            price_card_id: body.price_card_id,
+            ticket_class_id: { in: layoutTicketClassIds },
+          },
+          select: { ticket_class_id: true },
+        });
+        const covered = new Set(
+          rows
+            .map(r => Number(r.ticket_class_id))
+            .filter(id => Number.isFinite(id) && id > 0),
+        );
+        const missingClassIds = layoutTicketClassIds.filter(id => !covered.has(id));
+        if (missingClassIds.length > 0) {
+          const missingClasses = await prisma.ticket_class.findMany({
+            where: { id: { in: missingClassIds }, is_deleted: false },
+            select: { id: true, name: true },
+            orderBy: { id: 'asc' },
+          });
+          const missingLabel =
+            missingClasses.length > 0
+              ? missingClasses.map(tc => tc.name?.trim() || `#${tc.id}`).join(', ')
+              : missingClassIds.join(', ');
+          throw new Error(
+            `Selected price card does not include all layout seat classes. Missing classes: ${missingLabel}.`,
+          );
+        }
+      }
     }
 
     const eventDate = utcMidnightFromYmd(body.date);
@@ -1067,6 +1136,121 @@ export class EventSchedulerService {
       return {
         id: eventConfigId,
         time_slot_range_id: timeSlotRangeId,
+        schedule_id: scheduleId,
+      };
+    });
+  }
+
+  async deleteSchedulerOccurrence(
+    eventConfigId: number,
+    user: AuthenticatedRequest['user'],
+  ): Promise<DeleteSchedulerOccurrenceResult> {
+    const existingEc = await prisma.event_config.findFirst({
+      where: {
+        id: eventConfigId,
+        is_deleted: false,
+        product: {
+          is_deleted: false,
+          product_type: product_type.EVENT,
+        },
+      },
+      select: {
+        id: true,
+        date: true,
+        schedule_id: true,
+        time_slot: {
+          select: {
+            start_time: true,
+          },
+        },
+        product: {
+          select: {
+            business_unit_id: true,
+          },
+        },
+      },
+    });
+    if (!existingEc) {
+      throw new Error('Event occurrence was not found');
+    }
+
+    const buId = existingEc.product.business_unit_id;
+    if (
+      isBusinessUnitUser(user.data_scope) &&
+      buId != null &&
+      !user.data_scope.business_unit.includes(buId)
+    ) {
+      throw new Error('You do not have access to this business unit');
+    }
+
+    const startDateTime = new Date(existingEc.date);
+    const startTime = existingEc.time_slot?.start_time
+      ? new Date(existingEc.time_slot.start_time)
+      : null;
+    if (startTime && !Number.isNaN(startTime.getTime())) {
+      startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+    } else {
+      startDateTime.setUTCHours(23, 59, 59, 999);
+    }
+    if (startDateTime < new Date()) {
+      throw new Error('Past events cannot be deleted');
+    }
+
+    const scheduleId = existingEc.schedule_id;
+    if (!scheduleId) {
+      throw new Error('This occurrence has no linked schedule record');
+    }
+
+    const [bookingExists, ticketExists] = await Promise.all([
+      prisma.reservation_item.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+          reservation: {
+            is_deleted: false,
+          },
+        },
+        select: { id: true },
+      }),
+      prisma.ticket.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (bookingExists || ticketExists) {
+      throw new Error('Event occurrence with bookings cannot be deleted');
+    }
+
+    return await prisma.$transaction(async tx => {
+      await tx.event_config.update({
+        where: { id: eventConfigId },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      const otherActiveConfigs = await tx.event_config.count({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+        },
+      });
+      if (otherActiveConfigs === 0) {
+        await tx.schedule.update({
+          where: { id: scheduleId },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+
+      return {
+        id: eventConfigId,
         schedule_id: scheduleId,
       };
     });

@@ -1,4 +1,5 @@
 import { prisma } from '@/config/prisma';
+import { Prisma } from '@prisma/client';
 import {
   GetAllTicketClassesParams,
   TicketClassPayload,
@@ -8,6 +9,84 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 
 export class TicketClassService {
+  private async assertTicketClassNotUsedInUpcomingSchedule(
+    tx: Prisma.TransactionClient | typeof prisma,
+    ticketClassId: number,
+  ) {
+    const now = new Date();
+    const startOfTodayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+    );
+    const startOfTomorrowUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
+
+    const hasFutureScheduleUsage = await tx.schedule.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTomorrowUtc },
+        price_card: {
+          is: {
+            priceCardClasses: {
+              some: { ticket_class_id: ticketClassId },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (hasFutureScheduleUsage) {
+      throw new Error(
+        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule',
+      );
+    }
+
+    const todayScheduleRows = await tx.schedule.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        price_card: {
+          is: {
+            priceCardClasses: {
+              some: { ticket_class_id: ticketClassId },
+            },
+          },
+        },
+      },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                start_time: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    const hasTodayUpcomingScheduleUsage = todayScheduleRows.some(schedule => {
+      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
+      const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
+        ? new Date(schedule.product_time_slot.time_slot_range.start_time)
+        : null;
+      const startDateTime = new Date(scheduleDate);
+      if (startTime && !Number.isNaN(startTime.getTime())) {
+        startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+      } else {
+        startDateTime.setUTCHours(23, 59, 59, 999);
+      }
+      return startDateTime >= now;
+    });
+    if (hasTodayUpcomingScheduleUsage) {
+      throw new Error(
+        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule',
+      );
+    }
+  }
+
   async getAllTicketClasses(params: GetAllTicketClassesParams, organization_id: number) {
     const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
@@ -278,6 +357,8 @@ export class TicketClassService {
       throw new Error('Ticket class was not found');
     }
 
+    await this.assertTicketClassNotUsedInUpcomingSchedule(prisma, id);
+
     const deletedTicketClass = await prisma.ticket_class.update({
       where: { id },
       data: {
@@ -294,16 +375,29 @@ export class TicketClassService {
       return { count: 0 };
     }
 
-    const result = await prisma.ticket_class.updateMany({
-      where: {
-        id: { in: ids },
-        organization_id,
-        is_deleted: false,
-      },
-      data: { is_deleted: true, is_active: false },
+    let count = 0;
+    await prisma.$transaction(async tx => {
+      for (const id of ids) {
+        const existingTicketClass = await tx.ticket_class.findFirst({
+          where: {
+            id,
+            organization_id,
+            is_deleted: false,
+          },
+        });
+        if (!existingTicketClass) continue;
+
+        await this.assertTicketClassNotUsedInUpcomingSchedule(tx, id);
+
+        await tx.ticket_class.update({
+          where: { id },
+          data: { is_deleted: true, is_active: false },
+        });
+        count += 1;
+      }
     });
 
-    return { count: result.count };
+    return { count };
   }
 
   /**

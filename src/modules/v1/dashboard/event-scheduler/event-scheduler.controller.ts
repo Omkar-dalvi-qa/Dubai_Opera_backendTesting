@@ -96,4 +96,19 @@ export class EventSchedulerController {
       next(error);
     }
   }
+
+  async deleteOccurrence(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const id = Number(req.params['id']);
+      const result = await eventSchedulerService.deleteSchedulerOccurrence(id, req.user);
+      res.success(result, 'Event occurrence deleted successfully');
+    } catch (error) {
+      console.log('deleteOccurrence (event-scheduler) error:', error);
+      next(error);
+    }
+  }
 }

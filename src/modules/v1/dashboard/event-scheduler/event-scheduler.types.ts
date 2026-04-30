@@ -16,9 +16,11 @@ export type EventSchedulerConfigRow = {
   name: string | null;
   description: string | null;
   price_card_id: number;
+  price_card_name: string | null;
   start_time: string;
   end_time: string;
   layout_id: number | null;
+  layout_name: string | null;
   date: string;
   capacity: number | null;
   is_seat_booking_enabled: boolean;
@@ -40,7 +42,7 @@ export type CreateSchedulerOccurrenceBody = {
   name?: string | null;
   description?: string | null;
   price_card_id: number;
-  layout_id?: number | null;
+  layout_id: number;
   capacity?: number | null;
   is_seat_booking_enabled?: boolean;
   /** `YYYY-MM-DD` or null */
@@ -52,6 +54,11 @@ export type CreateSchedulerOccurrenceBody = {
 export type CreateSchedulerOccurrenceResult = {
   id: number;
   time_slot_range_id: number;
+  schedule_id: number;
+};
+
+export type DeleteSchedulerOccurrenceResult = {
+  id: number;
   schedule_id: number;
 };
 

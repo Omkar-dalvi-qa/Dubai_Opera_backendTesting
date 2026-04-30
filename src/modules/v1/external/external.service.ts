@@ -1343,6 +1343,143 @@ export class ExternalService {
     };
   }
 
+  async getCashCardProductsForDistributor(req: ExternalRequest): Promise<any[]> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { settings } = req.distributor;
+
+    const allowedBusinessUnitIds = [
+      ...new Set(settings.map(s => Number(s.business_unit_id))),
+    ].filter(id => Number.isFinite(id) && id > 0);
+    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
+      id => Number.isFinite(id) && id > 0,
+    );
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      return [];
+    }
+
+    const where: Prisma.productWhereInput = {
+      is_deleted: false,
+      status: product_status.PUBLISHED,
+      product_type: 'CASH_CARD',
+      business_unit_id: { in: allowedBusinessUnitIds },
+      id: { in: allowedProductIds },
+      OR: [
+        { cashCardConfig: { is: null } },
+        {
+          cashCardConfig: {
+            is: {
+              is_active: true,
+              is_deleted: false,
+            },
+          },
+        },
+      ],
+    };
+
+    const products = await prisma.product.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        product_type: true,
+        status: true,
+        description: true,
+        short_description: true,
+        base_price_card_id: true,
+        business_unit_id: true,
+        schedules: {
+          select: {
+            id: true,
+          },
+          orderBy: {
+            id: 'asc',
+          },
+          take: 1,
+        },
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                ticket_class_id: true,
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    ticket_type_id: true,
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    price: true,
+                  },
+                  orderBy: {
+                    ticket_type_id: 'asc',
+                  },
+                },
+              },
+              orderBy: {
+                ticket_class_id: 'asc',
+              },
+            },
+          },
+        },
+        cashCardConfig: {
+          select: {
+            validity_days: true,
+            terms_and_conditions: true,
+          },
+        },
+        created_at: true,
+        updated_at: true,
+      },
+      orderBy: {
+        created_at: 'desc',
+      },
+    });
+
+    const minPriceByCardId = await this.getMinPriceByPriceCardIds(
+      products
+        .map(p => p.base_price_card_id)
+        .filter((id): id is number => typeof id === 'number' && id > 0),
+    );
+
+    return products.map(product => {
+      const { cashCardConfig, base_price_card, schedules, ...productData } = product;
+      return {
+        ...productData,
+        schedule_id: schedules?.[0]?.id ?? null,
+        validity: cashCardConfig?.validity_days ?? null,
+        tnc: cashCardConfig?.terms_and_conditions ?? null,
+        tickets:
+          base_price_card?.priceCardClasses?.map(pc => ({
+            class_id: pc.ticket_class_id,
+            class_name: pc.ticket_class?.name ?? null,
+            types:
+              pc.priceCardTicketTypes?.map(ptt => ({
+                type_id: ptt.ticket_type_id,
+                type_name: ptt.ticket_type?.name ?? null,
+                price: Number(ptt.price),
+              })) ?? [],
+          })) ?? [],
+        price:
+          typeof product.base_price_card_id === 'number'
+            ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
+            : 0,
+      };
+    });
+  }
+
   async getAllSchedulesForDistributor(
     req: ExternalRequest,
   ): Promise<{ data: ExternalScheduleDetailNoPrice[]; total: number }> {
@@ -2074,6 +2211,7 @@ export class ExternalService {
 
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
+      customer_id: null,
       // External API does not currently send customer info; set as empty strings
       customer_name: '',
       email: '',
@@ -2524,7 +2662,47 @@ export class ExternalService {
       allowedProductIds.has(Number(p.product_id)),
     );
 
-    return filteredProducts;
+    const productIds = filteredProducts
+      .map((p: any) => Number(p.product_id))
+      .filter((id: number) => Number.isFinite(id) && id > 0);
+
+    if (!productIds.length) {
+      return filteredProducts;
+    }
+
+    const dayStart = moment(date).startOf('day').toDate();
+    const dayEnd = moment(date).endOf('day').toDate();
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: { in: productIds },
+        business_unit_id: businessUnitId,
+        is_active: true,
+        is_deleted: false,
+        date: {
+          gte: dayStart,
+          lte: dayEnd,
+        },
+      },
+      select: {
+        id: true,
+        product_id: true,
+      },
+      orderBy: [{ product_id: 'asc' }, { id: 'asc' }],
+    });
+
+    const scheduleIdByProductId = new Map<number, number>();
+    for (const row of schedules) {
+      const pid = Number(row.product_id);
+      if (!scheduleIdByProductId.has(pid)) {
+        scheduleIdByProductId.set(pid, Number(row.id));
+      }
+    }
+
+    return filteredProducts.map((product: any) => ({
+      ...product,
+      schedule_id: scheduleIdByProductId.get(Number(product.product_id)) ?? null,
+    }));
   }
 
   async getTimeSlotsForDistributor(
@@ -2855,7 +3033,6 @@ export class ExternalService {
               return `${startYear}-${endYearShort}`;
             })()
           : null;
-      
 
       const screens = Array.from(
         new Map(
@@ -3089,7 +3266,7 @@ export class ExternalService {
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
           : null;
 
-          const seasonLabel =
+      const seasonLabel =
         eventDates.length > 0
           ? (() => {
               const firstEventDate = new Date(
@@ -3509,6 +3686,11 @@ export class ExternalService {
           name: true,
         },
       },
+      product_addon: {
+        where: { addon: { is_deleted: false, is_active: true } },
+        take: 1,
+        select: { addon_id: true },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3735,6 +3917,7 @@ export class ExternalService {
         image_alt_text: seoImageAlt,
       },
       media_url,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       schedules: (schedules || [])
         .filter((schedule: any) => {
           const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
@@ -4187,9 +4370,7 @@ export class ExternalService {
     });
 
     const reservation_payload: UpsertReservationPayload = {
-      ...(data.reservation_id != null && data.reservation_id > 0
-        ? { reservation_id: Number(data.reservation_id) }
-        : {}),
+      customer_id: null,
       customer_name: data.customer_name,
       email: data.email,
       phone: data.phone,
@@ -4198,6 +4379,10 @@ export class ExternalService {
       external_distributor_id: distributorId,
       selected_seats: data.selected_seats,
     };
+
+    if (data.reservation_id != null && data.reservation_id > 0) {
+      reservation_payload.reservation_id = Number(data.reservation_id);
+    }
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload);
 
@@ -5624,13 +5809,13 @@ export class ExternalService {
             : undefined;
         const resolvedDiscountAmount =
           Number(
-            reservationInfo?.['discount_amount'] as number ??
-              discountDetails?.['discount_amount'] as number ??
+            (reservationInfo?.['discount_amount'] as number) ??
+              (discountDetails?.['discount_amount'] as number) ??
               0,
           ) || 0;
-        const resolvedSubTotal = Number(reservationInfo?.['sub_total'] as number ?? NaN);
-        const resolvedTaxAmount = Number(reservationInfo?.['tax_amount'] as number ?? NaN);
-        const resolvedGrandTotal = Number(reservationInfo?.['grand_total'] as number ?? NaN);
+        const resolvedSubTotal = Number((reservationInfo?.['sub_total'] as number) ?? NaN);
+        const resolvedTaxAmount = Number((reservationInfo?.['tax_amount'] as number) ?? NaN);
+        const resolvedGrandTotal = Number((reservationInfo?.['grand_total'] as number) ?? NaN);
 
         const reservationPatch: Prisma.reservationUpdateInput = {
           discount_type: mapVoucherValueTypeToReservationDiscountType(voucherFull.value_type),

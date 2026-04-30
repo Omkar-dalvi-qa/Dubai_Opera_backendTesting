@@ -4,6 +4,7 @@ import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
 import {
+  getCashCardProductsQuerySchema,
   getCashCardsByUserQuerySchema,
   removeGiftCardBodySchema,
   verifyCashCardPinExternalBodySchema,
@@ -91,27 +92,6 @@ router.get(
 );
 
 router.get('/payment-modes', externalController.getPaymentModes.bind(externalController));
-router.get(
-  '/cashcard/cards/by-user',
-  validateRequest({
-    query: getCashCardsByUserQuerySchema,
-  }),
-  externalController.getCashCards.bind(externalController),
-);
-router.post(
-  '/cashcard/verify-pin',
-  validateRequest({
-    body: verifyCashCardPinExternalBodySchema,
-  }),
-  externalController.verifyCashCardPin.bind(externalController),
-);
-router.post(
-  '/cashcard/remove-gift-card',
-  validateRequest({
-    body: removeGiftCardBodySchema,
-  }),
-  externalController.removeGiftCard.bind(externalController),
-);
 
 // Get all products accessible to the distributor
 router.get(
@@ -241,6 +221,14 @@ router.get(
     query: getTimeSlotsQuerySchema,
   }),
   externalController.getTimeSlots.bind(externalController),
+);
+
+router.post(
+  '/giftcard/reserve',
+  validateRequest({
+    body: externalReserveBodySchema,
+  }),
+  externalController.createCashCardReservation.bind(externalController),
 );
 
 //----------------------------------
@@ -447,6 +435,44 @@ router.get(
 router.post(
   '/events/upg-payment/:reservation_id',
   externalController.upgPayment.bind(externalController),
+);
+
+// Gift Card Routes
+router.get(
+  '/cashcard/products',
+  validateRequest({
+    query: getCashCardProductsQuerySchema,
+  }),
+  externalController.getCashCardProducts.bind(externalController),
+);
+router.get(
+  '/cashcard/cards/by-user',
+  validateRequest({
+    query: getCashCardsByUserQuerySchema,
+  }),
+  externalController.getCashCards.bind(externalController),
+);
+router.post(
+  '/cashcard/verify-pin',
+  validateRequest({
+    body: verifyCashCardPinExternalBodySchema,
+  }),
+  externalController.verifyCashCardPin.bind(externalController),
+);
+router.post(
+  '/cashcard/remove-gift-card',
+  validateRequest({
+    body: removeGiftCardBodySchema,
+  }),
+  externalController.removeGiftCard.bind(externalController),
+);
+
+router.post(
+  '/cashcard/reservation',
+  validateRequest({
+    body: createEventReservationBodySchema,
+  }),
+  externalController.createEventReservation.bind(externalController),
 );
 
 export default router;

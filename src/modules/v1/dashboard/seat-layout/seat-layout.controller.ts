@@ -11,6 +11,10 @@ export class SeatLayoutController {
       const layoutChartId = String(p.layout_chart_id ?? '').trim();
       const eventConfigId = Number(p.event_config_id);
       const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.setHeader('Surrogate-Control', 'no-store');
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);
@@ -174,6 +178,24 @@ export class SeatLayoutController {
     }
   }
 
+  async patchLayoutSeatTicketClasses(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const body = req.body as {
+        event_config_id?: number;
+        seat_ticket_class_updates?: Record<string, number | null>;
+      };
+      const layout = await seatLayoutService.mergeLayoutSeatTicketClasses(
+        layoutId,
+        Number(body.event_config_id),
+        body.seat_ticket_class_updates ?? {},
+      );
+      res.success(layout, 'Seat ticket classes updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async saveLayoutByLayoutId(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
@@ -189,6 +211,19 @@ export class SeatLayoutController {
     try {
       const screenId = Number(req.params['screenId']);
       const Records = await seatLayoutService.getSeatTypesForScreen(screenId);
+      res.success({ Records }, 'Seat types fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatTypesByLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const q = (req.query as { event_config_id?: string })['event_config_id'];
+      const parsed = q != null && String(q).trim() !== '' ? Number(String(q).trim()) : NaN;
+      const eventConfigId = Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+      const Records = await seatLayoutService.getSeatTypesForLayout(layoutId, eventConfigId);
       res.success({ Records }, 'Seat types fetched successfully');
     } catch (error) {
       next(error);
