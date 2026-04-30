@@ -1448,7 +1448,6 @@ export class ExternalService {
     const scheduleRows = await prisma.schedule.findMany({
       where: {
         product_id: { in: products.map(p => p.id) },
-        is_active: true,
         is_deleted: false,
       },
       select: {
