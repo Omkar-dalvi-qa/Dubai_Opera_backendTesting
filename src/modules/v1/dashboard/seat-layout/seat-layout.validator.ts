@@ -84,3 +84,21 @@ export const patchLayoutSeatStatusesBodySchema = Joi.object({
     .min(1)
     .required(),
 }).options({ abortEarly: false, stripUnknown: true });
+
+export const patchLayoutSeatTicketClassesBodySchema = Joi.object({
+  event_config_id: Joi.number().integer().positive().required(),
+  seat_ticket_class_updates: Joi.object()
+    .pattern(
+      Joi.string().trim().min(1).max(200),
+      Joi.alternatives().try(
+        Joi.number().integer().positive(),
+        Joi.valid(null),
+      ),
+    )
+    .min(1)
+    .required(),
+}).options({ abortEarly: false, stripUnknown: true });
+
+export const seatLayoutSeatTypesQuerySchema = Joi.object({
+  event_config_id: Joi.number().integer().positive().optional(),
+}).options({ abortEarly: false, stripUnknown: true });

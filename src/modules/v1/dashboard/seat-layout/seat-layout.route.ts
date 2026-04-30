@@ -11,6 +11,8 @@ import {
   setActiveScreenLayoutBodySchema,
   getSeatLayoutPublicParamsSchema,
   patchLayoutSeatStatusesBodySchema,
+  patchLayoutSeatTicketClassesBodySchema,
+  seatLayoutSeatTypesQuerySchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 
@@ -116,6 +118,15 @@ router.get(
   controller.listEventSchedulesForLayout.bind(controller),
 );
 
+router.get(
+  '/layouts/:layoutId/seat-types',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    query: seatLayoutSeatTypesQuerySchema,
+  }),
+  controller.getSeatTypesByLayout.bind(controller),
+);
+
 router.patch(
   '/layouts/:layoutId/seat-statuses',
   validateRequest({
@@ -123,6 +134,15 @@ router.patch(
     body: patchLayoutSeatStatusesBodySchema,
   }),
   controller.patchLayoutSeatStatuses.bind(controller),
+);
+
+router.patch(
+  '/layouts/:layoutId/seat-ticket-classes',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    body: patchLayoutSeatTicketClassesBodySchema,
+  }),
+  controller.patchLayoutSeatTicketClasses.bind(controller),
 );
 
 router.get(
