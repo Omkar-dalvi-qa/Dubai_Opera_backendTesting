@@ -1356,8 +1356,15 @@ export class ExternalService {
     const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
       id => Number.isFinite(id) && id > 0,
     );
+    const allowedSaleChannelIds = [...new Set(settings.map(s => Number(s.sale_channel_id)))].filter(
+      id => Number.isFinite(id) && id > 0,
+    );
 
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+    if (
+      !allowedBusinessUnitIds.length ||
+      !allowedProductIds.length ||
+      !allowedSaleChannelIds.length
+    ) {
       return [];
     }
 
@@ -1393,6 +1400,12 @@ export class ExternalService {
         base_price_card_id: true,
         business_unit_id: true,
         schedules: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+            business_unit_id: { in: allowedBusinessUnitIds },
+            sale_channel_id: { in: allowedSaleChannelIds },
+          },
           select: {
             id: true,
           },
@@ -2188,29 +2201,81 @@ export class ExternalService {
       throw new Error('No active business unit was found for this distributor');
     }
 
-    // Security: ensure all reservation items are within distributor's allowed products / schedules
+    const normalizedItems = [];
+    const distinctProductIds = [
+      ...new Set(payload.reservation_items.map(i => Number(i.product_id)).filter(id => id > 0)),
+    ];
+    const productRows = distinctProductIds.length
+      ? await prisma.product.findMany({
+          where: { id: { in: distinctProductIds }, is_deleted: false },
+          select: { id: true, product_type: true, business_unit_id: true },
+        })
+      : [];
+    const productById = new Map<number, { product_type: any; business_unit_id: number }>(
+      productRows.map(p => [
+        Number(p.id),
+        { product_type: p.product_type, business_unit_id: Number(p.business_unit_id) },
+      ]),
+    );
+
     for (const item of payload.reservation_items) {
-      if (!allowedProductIds.includes(item.product_id)) {
+      const pid = Number(item.product_id);
+      if (!allowedProductIds.includes(pid)) {
         throw new Error('This product is not allowed for this distributor');
+      }
+
+      const product = productById.get(pid);
+      if (!product || !allowedBusinessUnitIds.includes(Number(product.business_unit_id))) {
+        throw new Error('This product is not allowed for this distributor');
+      }
+
+      const sidRaw = item.schedule_id;
+      const scheduleId =
+        sidRaw != null && Number.isFinite(Number(sidRaw)) && Number(sidRaw) > 0
+          ? Number(sidRaw)
+          : null;
+
+      const isCashCard = String(product.product_type) === 'CASH_CARD';
+
+      if (isCashCard && scheduleId == null) {
+        normalizedItems.push({
+          ...item,
+          product_id: pid,
+          schedule_id: null,
+        });
+        continue;
       }
 
       const schedule = await prisma.schedule.findFirst({
         where: {
-          id: item.schedule_id,
-          product_id: item.product_id,
+          ...(scheduleId != null ? { id: scheduleId } : {}),
+          product_id: pid,
           business_unit_id: { in: allowedBusinessUnitIds },
-          sale_channel_id: { in: allowedSaleChannelIds },
+          is_deleted: false,
+          OR: [{ sale_channel_id: { in: allowedSaleChannelIds } }, { sale_channel_id: null }],
           is_active: true,
         },
+        orderBy: { id: 'asc' },
+        select: { id: true },
       });
 
       if (!schedule) {
         throw new Error('Schedule was not found or is not allowed for this product');
       }
+
+      normalizedItems.push({
+        ...item,
+        product_id: pid,
+        schedule_id: Number(schedule.id),
+      });
     }
 
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
+      reservation_id:
+        (payload as any)?.reservation_id != null && Number((payload as any).reservation_id) > 0
+          ? Number((payload as any).reservation_id)
+          : undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
       email: String(payload.email ?? '').trim(),
@@ -2218,7 +2283,7 @@ export class ExternalService {
       // Mark as external distributor reservation
       source: 'EXTERNAL',
       external_distributor_id: Number(req.distributor.id),
-      reservation_items: payload.reservation_items.map(item => ({
+      reservation_items: normalizedItems.map(item => ({
         product_id: Number(item.product_id),
         schedule_id: item.schedule_id,
         name: '',
@@ -2257,6 +2322,86 @@ export class ExternalService {
     const reservation = await bookingService.upsertReservation(null, upsertPayload);
 
     return reservation;
+  }
+
+  async upsertEmaarCustomer(
+    _req: ExternalRequest,
+    payload: {
+      first_name: string;
+      last_name: string;
+      mobile: string;
+      email: string;
+      emaar_id: string;
+    },
+  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+    const email = String(payload.email ?? '')
+      .trim()
+      .toLowerCase();
+    const firstName = String(payload.first_name ?? '').trim();
+    const lastName = String(payload.last_name ?? '').trim();
+    const mobile = String(payload.mobile ?? '').trim();
+    const emaarId = String(payload.emaar_id ?? '').trim();
+
+    if (!email) {
+      throw new Error('Email is required');
+    }
+
+    const name = `${firstName} ${lastName}`.trim() || email || mobile || 'Customer';
+
+    const result = await prisma.$transaction(async tx => {
+      let customer = await tx.customer.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+
+      if (!customer) {
+        customer = await tx.customer.create({
+          data: {
+            name,
+            email,
+            phone: mobile || null,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+      }
+
+      const auth = await tx.emaar_pass_auth.upsert({
+        where: { customer_id: customer.id },
+        create: {
+          customer_id: customer.id,
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          access_token: '',
+          refresh_token: null,
+          id_token: null,
+          token_type: null,
+          expires_in: null,
+          expires_at: null,
+          is_active: true,
+          is_deleted: false,
+        },
+        update: {
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          is_active: true,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      return { customer_id: customer.id, emaar_pass_auth_id: auth.id };
+    });
+
+    return result;
   }
 
   /**

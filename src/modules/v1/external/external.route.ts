@@ -28,6 +28,7 @@ import {
   productIdParamsSchema,
   externalReserveBodySchema,
   externalCashCardReserveBodySchema,
+  externalEmaarCustomerBodySchema,
   externalBookBodySchema,
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
@@ -466,6 +467,14 @@ router.post(
     body: externalCashCardReserveBodySchema,
   }),
   externalController.createCashCardReservation.bind(externalController),
+);
+
+router.post(
+  '/emaar-customer',
+  validateRequest({
+    body: externalEmaarCustomerBodySchema,
+  }),
+  externalController.upsertEmaarCustomer.bind(externalController),
 );
 
 export default router;

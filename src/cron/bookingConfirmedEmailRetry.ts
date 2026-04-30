@@ -4,13 +4,15 @@ import { prisma } from '@/config/prisma';
 import { Prisma } from '@prisma/client';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const EMAIL_RETRY_BATCH_SIZE = 50;
 let isProcessing = false;
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
-    logger.debug('Booking confirmation email retry skipped because previous run is still active');
+    logger.debug('Skipped: previous cron still running');
     return;
   }
 
@@ -23,14 +25,11 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         customer_id: { not: null },
         email_sent: false,
         payment_status: payment_status.PAID,
-        // for spit transactions, only retry if pos_split_finalize is true or null (to avoid retrying for transactions that are still being processed)
         OR: [
-          {
-            meta: { equals: Prisma.DbNull },
-          },
+          { meta: { equals: Prisma.DbNull } },
           {
             meta: {
-              path: ["pos_split_finalize"],
+              path: ['pos_split_finalize'],
               equals: true,
             },
           },
@@ -38,39 +37,70 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       },
       orderBy: { id: 'asc' },
       take: EMAIL_RETRY_BATCH_SIZE,
-      select: { id: true },
+      select: {
+        id: true,
+        pdf_generated: true,
+      },
     });
 
     if (pendingTransactions.length === 0) {
-      logger.debug('No pending booking confirmation emails found');
+      logger.debug('No pending emails');
       return;
     }
 
-    logger.info(
-      `Retrying booking confirmation emails for ${pendingTransactions.length} transaction(s) in current batch`,
-    );
+    logger.info(`Processing ${pendingTransactions.length} transactions`);
 
     for (const tx of pendingTransactions) {
       try {
+        // STEP 1: Generate PDFs if not already generated
+        if (!tx.pdf_generated) {
+          logger.info(`Generating PDFs for transaction ${tx.id}`);
+
+          try {
+            await generateTicketPdf(tx.id);
+            await generateReceiptPdf(tx.id);
+
+            await prisma.transaction_master.update({
+              where: { id: tx.id },
+              data: { pdf_generated: true },
+            });
+
+            logger.info(`PDF generated for transaction ${tx.id}`);
+          } catch (pdfError) {
+            logger.error(
+              { error: pdfError, transactionId: tx.id },
+              'PDF generation failed, skipping email',
+            );
+            continue; // skip email if PDF fails
+          }
+        }
+
+        // STEP 2: Send Email
         await sendBookingConfirmedEmail(tx.id);
+
+        await prisma.transaction_master.update({
+          where: { id: tx.id },
+          data: { email_sent: true },
+        });
+
+        logger.info(`Email sent for transaction ${tx.id}`);
       } catch (error) {
         logger.error(
           { error, transactionId: tx.id },
-          'Failed to retry booking confirmation email for transaction',
+          'Failed processing transaction',
         );
       }
     }
   } catch (error) {
-    logger.error({ error }, 'Error running booking confirmation email retry batch');
+    logger.error({ error }, 'Cron batch failed');
   } finally {
     isProcessing = false;
   }
 }
 
 export function startBookingConfirmedEmailRetryCron(): cron.ScheduledTask | null {
-  logger.info('Starting booking confirmation email retry cron job (runs every 10 seconds)');
+  logger.info('Starting cron (every 10 seconds)');
 
-  // Run immediately on startup.
   retryPendingBookingConfirmationEmails();
 
   const task = cron.schedule(
@@ -78,24 +108,8 @@ export function startBookingConfirmedEmailRetryCron(): cron.ScheduledTask | null
     () => {
       retryPendingBookingConfirmationEmails();
     },
-    {
-      timezone: 'UTC',
-    },
+    { timezone: 'UTC' },
   );
-
-  logger.info('Booking confirmation email retry cron job scheduled successfully');
-
-  (global as any).bookingConfirmedEmailRetryCronTask = task;
-
-  process.on('SIGTERM', () => {
-    task.stop();
-    logger.info('Booking confirmation email retry cron job stopped');
-  });
-
-  process.on('SIGINT', () => {
-    task.stop();
-    logger.info('Booking confirmation email retry cron job stopped');
-  });
 
   return task;
 }

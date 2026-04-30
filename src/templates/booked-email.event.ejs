@@ -62,7 +62,7 @@
 										const taxLabel = tax.nature === 'PERCENTAGE' ? `${tax.name} (${tax.value}%)` : tax.name;
 									%>
 										<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-											<strong><%= taxLabel %> = <%= currency %> <%= tax.amount %></strong>
+											<strong><%= taxLabel %></strong>: <%= currency %> <%= tax.amount %>
 										</p>
 									<% });
 								} else { %>
@@ -70,9 +70,17 @@
 										<strong>Total Tax</strong>: <%= currency %> <%= tax %>
 									</p>
 								<% } %>
+
+							<% if (giftCardApplied) { %>
+								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+									<strong>Gift Card Amount:</strong> <%= currency %> <%= giftCardAmount %>
+								</p>
+							<% } %>
+
 							<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
 								<strong>Payment Date</strong>: <%= paymentDate %>
 							</p>
+
 
 							<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
 									<%
