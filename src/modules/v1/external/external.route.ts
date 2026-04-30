@@ -27,6 +27,7 @@ import {
   reservationIdParamsSchema,
   productIdParamsSchema,
   externalReserveBodySchema,
+  externalCashCardReserveBodySchema,
   externalBookBodySchema,
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
@@ -221,14 +222,6 @@ router.get(
     query: getTimeSlotsQuerySchema,
   }),
   externalController.getTimeSlots.bind(externalController),
-);
-
-router.post(
-  '/giftcard/reserve',
-  validateRequest({
-    body: externalReserveBodySchema,
-  }),
-  externalController.createCashCardReservation.bind(externalController),
 );
 
 //----------------------------------
@@ -468,11 +461,11 @@ router.post(
 );
 
 router.post(
-  '/cashcard/reservation',
+  '/cashcard/reserve',
   validateRequest({
-    body: createEventReservationBodySchema,
+    body: externalCashCardReserveBodySchema,
   }),
-  externalController.createEventReservation.bind(externalController),
+  externalController.createCashCardReservation.bind(externalController),
 );
 
 export default router;

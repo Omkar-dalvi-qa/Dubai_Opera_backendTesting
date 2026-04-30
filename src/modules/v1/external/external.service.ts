@@ -2212,10 +2212,9 @@ export class ExternalService {
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
       customer_id: null,
-      // External API does not currently send customer info; set as empty strings
-      customer_name: '',
-      email: '',
-      phone: '',
+      customer_name: String(payload.customer_name ?? '').trim(),
+      email: String(payload.email ?? '').trim(),
+      phone: String(payload.phone ?? '').trim(),
       // Mark as external distributor reservation
       source: 'EXTERNAL',
       external_distributor_id: Number(req.distributor.id),
