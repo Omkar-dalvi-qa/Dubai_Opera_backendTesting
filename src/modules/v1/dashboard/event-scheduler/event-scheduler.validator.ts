@@ -93,7 +93,7 @@ export const createSchedulerOccurrenceBodySchema = Joi.object({
   name: Joi.string().allow('', null).optional(),
   description: Joi.string().allow('', null).optional(),
   price_card_id: Joi.number().integer().positive().required(),
-  layout_id: Joi.number().integer().positive().allow(null).optional(),
+  layout_id: Joi.number().integer().positive().required(),
   capacity: Joi.number().integer().min(0).allow(null).optional(),
   is_seat_booking_enabled: Joi.boolean().optional(),
   registration_start_date: optionalYmd,

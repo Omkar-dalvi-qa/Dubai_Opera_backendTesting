@@ -11,6 +11,74 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
 export class PriceCardService {
+  private async assertNoUpcomingScheduleUsage(
+    tx: Prisma.TransactionClient | typeof prisma,
+    priceCardId: number,
+  ) {
+    const now = new Date();
+    const startOfTodayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+    );
+    const startOfTomorrowUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
+
+    const futureDayUsage = await tx.schedule.findFirst({
+      where: {
+        price_card_id: priceCardId,
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTomorrowUtc },
+      },
+      select: { id: true },
+    });
+    if (futureDayUsage) {
+      throw new Error(
+        'Price card cannot be deleted because it is used in an upcoming schedule',
+      );
+    }
+
+    const todaySchedules = await tx.schedule.findMany({
+      where: {
+        price_card_id: priceCardId,
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+      },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                start_time: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const hasUpcomingToday = todaySchedules.some(schedule => {
+      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
+      const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
+        ? new Date(schedule.product_time_slot.time_slot_range.start_time)
+        : null;
+      const startDateTime = new Date(scheduleDate);
+      if (startTime && !Number.isNaN(startTime.getTime())) {
+        startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+      } else {
+        startDateTime.setUTCHours(23, 59, 59, 999);
+      }
+      return startDateTime >= now;
+    });
+
+    if (hasUpcomingToday) {
+      throw new Error(
+        'Price card cannot be deleted because it is used in an upcoming schedule',
+      );
+    }
+  }
+
   async getAllPriceCards(params: GetAllPriceCardsParams, user: AuthenticatedRequest['user']) {
     const { page, limit, search, sort, is_all, is_limited, business_unit_id, is_active } = params;
     const { business_unit } = user.data_scope;
@@ -574,6 +642,8 @@ export class PriceCardService {
       throw new Error('Price card was not found');
     }
 
+    await this.assertNoUpcomingScheduleUsage(prisma, id);
+
     // Delete nested relations first
     await prisma.$transaction(async tx => {
       const existingClasses = await tx.price_card_class.findMany({
@@ -619,6 +689,8 @@ export class PriceCardService {
           where: { id, is_deleted: false },
         });
         if (!existingPriceCard) continue;
+
+        await this.assertNoUpcomingScheduleUsage(tx, id);
 
         const existingClasses = await tx.price_card_class.findMany({
           where: { price_card_id: id },

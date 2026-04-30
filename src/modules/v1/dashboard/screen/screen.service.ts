@@ -71,6 +71,77 @@ async function assertActiveLayoutBelongsToScreen(
 }
 
 export class ScreenService {
+  private async assertScreenLayoutsNotUsedInUpcomingSchedules(screenId: number) {
+    const now = new Date();
+    const startOfTodayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+    );
+    const startOfTomorrowUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
+
+    const futureUsage = await prisma.event_config.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTomorrowUtc },
+        layout: {
+          is: {
+            screen_id: screenId,
+            is_deleted: false,
+            is_active: true,
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (futureUsage) {
+      throw new Error(
+        'Screen cannot be deleted because one of its layouts is used in an upcoming schedule',
+      );
+    }
+
+    const todayUsageRows = await prisma.event_config.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        layout: {
+          is: {
+            screen_id: screenId,
+            is_deleted: false,
+            is_active: true,
+          },
+        },
+      },
+      select: {
+        date: true,
+        time_slot: {
+          select: {
+            start_time: true,
+          },
+        },
+      },
+    });
+
+    const hasUpcomingTodayUsage = todayUsageRows.some(row => {
+      const eventDate = row?.date ? new Date(row.date) : null;
+      if (!eventDate || Number.isNaN(eventDate.getTime())) return false;
+      const startTime = row?.time_slot?.start_time ? new Date(row.time_slot.start_time) : null;
+      const startDateTime = new Date(eventDate);
+      if (startTime && !Number.isNaN(startTime.getTime())) {
+        startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+      } else {
+        startDateTime.setUTCHours(23, 59, 59, 999);
+      }
+      return startDateTime >= now;
+    });
+
+    if (hasUpcomingTodayUsage) {
+      throw new Error(
+        'Screen cannot be deleted because one of its layouts is used in an upcoming schedule',
+      );
+    }
+  }
+
   async getAllScreens(params: GetAllScreensParams) {
     const {
       page,
@@ -403,6 +474,8 @@ export class ScreenService {
       throw new Error('Screen was not found');
     }
 
+    await this.assertScreenLayoutsNotUsedInUpcomingSchedules(id);
+
     return prisma.screen.update({
       where: { id },
       data: {
@@ -427,6 +500,7 @@ export class ScreenService {
     let count = 0;
 
     for (const rowId of existingIds) {
+      await this.assertScreenLayoutsNotUsedInUpcomingSchedules(rowId);
       await prisma.screen.update({
         where: { id: rowId },
         data: {

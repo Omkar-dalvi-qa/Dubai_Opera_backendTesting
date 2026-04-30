@@ -847,6 +847,63 @@ export class SeatLayoutService {
       throw new AppError('Seat layout not found', 404);
     }
 
+    const now = new Date();
+    const startOfTodayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+    );
+    const startOfTomorrowUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
+
+    const hasFutureUsage = await prisma.event_config.findFirst({
+      where: {
+        layout_id: layoutId,
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTomorrowUtc },
+      },
+      select: { id: true },
+    });
+    if (hasFutureUsage) {
+      throw new AppError(
+        'Layout cannot be deleted because it is used in an upcoming schedule',
+        400,
+      );
+    }
+
+    const todayUsageRows = await prisma.event_config.findMany({
+      where: {
+        layout_id: layoutId,
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+      },
+      select: {
+        date: true,
+        time_slot: {
+          select: {
+            start_time: true,
+          },
+        },
+      },
+    });
+    const hasUpcomingTodayUsage = todayUsageRows.some(row => {
+      const eventDate = row?.date ? new Date(row.date) : null;
+      if (!eventDate || Number.isNaN(eventDate.getTime())) return false;
+      const startTime = row?.time_slot?.start_time ? new Date(row.time_slot.start_time) : null;
+      const startDateTime = new Date(eventDate);
+      if (startTime && !Number.isNaN(startTime.getTime())) {
+        startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+      } else {
+        startDateTime.setUTCHours(23, 59, 59, 999);
+      }
+      return startDateTime >= now;
+    });
+    if (hasUpcomingTodayUsage) {
+      throw new AppError(
+        'Layout cannot be deleted because it is used in an upcoming schedule',
+        400,
+      );
+    }
+
     await prisma.$transaction(async tx => {
       await tx.screen_layout.update({
         where: { id: layoutId },

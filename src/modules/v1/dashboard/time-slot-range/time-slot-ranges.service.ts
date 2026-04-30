@@ -4,6 +4,7 @@ import {
   
 } from '@/utils/commonFunctions';
 import { prisma } from '@/config/prisma';
+import { Prisma } from '@prisma/client';
 import {
   GetAllTimeSlotRangesParams,
   TimeSlotRangePayload,
@@ -14,6 +15,78 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class TimeSlotRangeService {
+  private async assertTimeSlotRangeNotUsedInUpcomingSchedule(
+    tx: Prisma.TransactionClient | typeof prisma,
+    timeSlotRangeId: number,
+  ) {
+    const now = new Date();
+    const startOfTodayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+    );
+    const startOfTomorrowUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
+
+    const futureUsage = await tx.schedule.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTomorrowUtc },
+        product_time_slot: {
+          time_slot_range_id: timeSlotRangeId,
+        },
+      },
+      select: { id: true },
+    });
+    if (futureUsage) {
+      throw new Error(
+        'Time slot range cannot be deleted because it is used in an upcoming schedule',
+      );
+    }
+
+    const todayRows = await tx.schedule.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        product_time_slot: {
+          time_slot_range_id: timeSlotRangeId,
+        },
+      },
+      select: {
+        date: true,
+        product_time_slot: {
+          select: {
+            time_slot_range: {
+              select: {
+                start_time: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const hasUpcomingToday = todayRows.some(schedule => {
+      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
+      const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
+        ? new Date(schedule.product_time_slot.time_slot_range.start_time)
+        : null;
+      const startDateTime = new Date(scheduleDate);
+      if (startTime && !Number.isNaN(startTime.getTime())) {
+        startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+      } else {
+        startDateTime.setUTCHours(23, 59, 59, 999);
+      }
+      return startDateTime >= now;
+    });
+
+    if (hasUpcomingToday) {
+      throw new Error(
+        'Time slot range cannot be deleted because it is used in an upcoming schedule',
+      );
+    }
+  }
+
   async getAllTimeSlotRanges(
     params: GetAllTimeSlotRangesParams,
     user: AuthenticatedRequest['user'],
@@ -533,6 +606,8 @@ export class TimeSlotRangeService {
       throw new Error('Time slot range was not found');
     }
 
+    await this.assertTimeSlotRangeNotUsedInUpcomingSchedule(prisma, id);
+
     // Soft delete all associated mappers
     await prisma.time_slot_distribution_mapper.updateMany({
       where: {
@@ -568,6 +643,8 @@ export class TimeSlotRangeService {
           where: { id, is_deleted: false },
         });
         if (!existing) continue;
+
+        await this.assertTimeSlotRangeNotUsedInUpcomingSchedule(tx, id);
 
         await tx.time_slot_distribution_mapper.updateMany({
           where: {

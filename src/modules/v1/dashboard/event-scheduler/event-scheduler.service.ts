@@ -7,6 +7,7 @@ import type {
   CopySchedulerScheduleResult,
   CreateSchedulerOccurrenceBody,
   CreateSchedulerOccurrenceResult,
+  DeleteSchedulerOccurrenceResult,
   EventSchedulerConfigRow,
   EventSchedulerEventProductRow,
   UpdateSchedulerOccurrenceBody,
@@ -1075,6 +1076,121 @@ export class EventSchedulerService {
       return {
         id: eventConfigId,
         time_slot_range_id: timeSlotRangeId,
+        schedule_id: scheduleId,
+      };
+    });
+  }
+
+  async deleteSchedulerOccurrence(
+    eventConfigId: number,
+    user: AuthenticatedRequest['user'],
+  ): Promise<DeleteSchedulerOccurrenceResult> {
+    const existingEc = await prisma.event_config.findFirst({
+      where: {
+        id: eventConfigId,
+        is_deleted: false,
+        product: {
+          is_deleted: false,
+          product_type: product_type.EVENT,
+        },
+      },
+      select: {
+        id: true,
+        date: true,
+        schedule_id: true,
+        time_slot: {
+          select: {
+            start_time: true,
+          },
+        },
+        product: {
+          select: {
+            business_unit_id: true,
+          },
+        },
+      },
+    });
+    if (!existingEc) {
+      throw new Error('Event occurrence was not found');
+    }
+
+    const buId = existingEc.product.business_unit_id;
+    if (
+      isBusinessUnitUser(user.data_scope) &&
+      buId != null &&
+      !user.data_scope.business_unit.includes(buId)
+    ) {
+      throw new Error('You do not have access to this business unit');
+    }
+
+    const startDateTime = new Date(existingEc.date);
+    const startTime = existingEc.time_slot?.start_time
+      ? new Date(existingEc.time_slot.start_time)
+      : null;
+    if (startTime && !Number.isNaN(startTime.getTime())) {
+      startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
+    } else {
+      startDateTime.setUTCHours(23, 59, 59, 999);
+    }
+    if (startDateTime < new Date()) {
+      throw new Error('Past events cannot be deleted');
+    }
+
+    const scheduleId = existingEc.schedule_id;
+    if (!scheduleId) {
+      throw new Error('This occurrence has no linked schedule record');
+    }
+
+    const [bookingExists, ticketExists] = await Promise.all([
+      prisma.reservation_item.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+          reservation: {
+            is_deleted: false,
+          },
+        },
+        select: { id: true },
+      }),
+      prisma.ticket.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (bookingExists || ticketExists) {
+      throw new Error('Event occurrence with bookings cannot be deleted');
+    }
+
+    return await prisma.$transaction(async tx => {
+      await tx.event_config.update({
+        where: { id: eventConfigId },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      const otherActiveConfigs = await tx.event_config.count({
+        where: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+        },
+      });
+      if (otherActiveConfigs === 0) {
+        await tx.schedule.update({
+          where: { id: scheduleId },
+          data: {
+            is_deleted: true,
+            is_active: false,
+          },
+        });
+      }
+
+      return {
+        id: eventConfigId,
         schedule_id: scheduleId,
       };
     });
