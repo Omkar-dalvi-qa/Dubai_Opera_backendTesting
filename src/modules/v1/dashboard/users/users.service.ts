@@ -194,6 +194,10 @@ export class UsersService {
           ...rest,
           // Map camelCase to snake_case for frontend compatibility
           employment_type_id: employment_typeId || null,
+          role_name:
+            typeof rest?.role?.name === 'string' && rest.role.name.trim()
+              ? rest.role.name.trim()
+              : null,
           // Add extracted fields from meta
           employee_id,
           department,
@@ -267,6 +271,20 @@ export class UsersService {
           type: 'text',
           width: 150,
           sortable: true,
+        },
+        {
+          key: 'role_name',
+          title: 'Role',
+          type: 'text',
+          width: 150,
+          sortable: false,
+        },
+        {
+          key: 'designation',
+          title: 'Designation',
+          type: 'text',
+          width: 150,
+          sortable: false,
         },
         {
           key: 'is_active',
