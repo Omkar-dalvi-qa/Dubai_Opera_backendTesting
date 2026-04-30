@@ -1349,7 +1349,7 @@ export class ExternalService {
     }
 
     const { settings } = req.distributor;
-    const { status } = req.query as { status?: string };
+
     const allowedBusinessUnitIds = [
       ...new Set(settings.map(s => Number(s.business_unit_id))),
     ].filter(id => Number.isFinite(id) && id > 0);
@@ -1363,8 +1363,8 @@ export class ExternalService {
 
     const where: Prisma.productWhereInput = {
       is_deleted: false,
-      status: status ? (status as product_status) : product_status.PUBLISHED,
-      product_type: product_type.CASH_CARD,
+      status: product_status.PUBLISHED,
+      product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
       id: { in: allowedProductIds },
     };
@@ -1377,8 +1377,16 @@ export class ExternalService {
         sku: true,
         product_type: true,
         status: true,
+        description: true,
+        short_description: true,
         base_price_card_id: true,
         business_unit_id: true,
+        cashCardConfig: {
+          select: {
+            validity_days: true,
+            terms_and_conditions: true,
+          },
+        },
         created_at: true,
         updated_at: true,
       },
@@ -1393,13 +1401,18 @@ export class ExternalService {
         .filter((id): id is number => typeof id === 'number' && id > 0),
     );
 
-    return products.map(product => ({
-      ...product,
-      price:
-        typeof product.base_price_card_id === 'number'
-          ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
-          : 0,
-    }));
+    return products.map(product => {
+      const { cashCardConfig, ...productData } = product;
+      return {
+        ...productData,
+        validity: cashCardConfig?.validity_days ?? null,
+        tnc: cashCardConfig?.terms_and_conditions ?? null,
+        price:
+          typeof product.base_price_card_id === 'number'
+            ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
+            : 0,
+      };
+    });
   }
 
   async getAllSchedulesForDistributor(
