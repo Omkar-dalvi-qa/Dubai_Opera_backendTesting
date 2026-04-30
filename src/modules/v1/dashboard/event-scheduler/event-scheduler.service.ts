@@ -96,7 +96,7 @@ function mergeUpdateSchedulerOccurrenceBody(
     name: body.name !== undefined ? body.name : existing.name,
     description: body.description !== undefined ? body.description : existing.description,
     price_card_id: body.price_card_id ?? existing.price_card_id,
-    layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id,
+    layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id ?? 0,
     capacity: body.capacity !== undefined ? body.capacity : existing.capacity,
     is_seat_booking_enabled:
       body.is_seat_booking_enabled ?? existing.is_seat_booking_enabled,
