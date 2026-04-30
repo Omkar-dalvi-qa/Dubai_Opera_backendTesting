@@ -467,4 +467,12 @@ router.post(
   externalController.removeGiftCard.bind(externalController),
 );
 
+router.post(
+  '/cashcard/reservation',
+  validateRequest({
+    body: createEventReservationBodySchema,
+  }),
+  externalController.createEventReservation.bind(externalController),
+);
+
 export default router;

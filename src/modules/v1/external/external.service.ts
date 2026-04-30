@@ -2250,6 +2250,10 @@ export class ExternalService {
     return reservation;
   }
 
+  async createReservation(req: ExternalRequest, payload: ExternalReservePayload): Promise<any> {
+    return this.reserve(req, payload);
+  }
+
   /**
    * Create booking / transaction for external distributors.
    * Wraps POS BookingService.createTransaction.
@@ -2652,7 +2656,47 @@ export class ExternalService {
       allowedProductIds.has(Number(p.product_id)),
     );
 
-    return filteredProducts;
+    const productIds = filteredProducts
+      .map((p: any) => Number(p.product_id))
+      .filter((id: number) => Number.isFinite(id) && id > 0);
+
+    if (!productIds.length) {
+      return filteredProducts;
+    }
+
+    const dayStart = moment(date).startOf('day').toDate();
+    const dayEnd = moment(date).endOf('day').toDate();
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: { in: productIds },
+        business_unit_id: businessUnitId,
+        is_active: true,
+        is_deleted: false,
+        date: {
+          gte: dayStart,
+          lte: dayEnd,
+        },
+      },
+      select: {
+        id: true,
+        product_id: true,
+      },
+      orderBy: [{ product_id: 'asc' }, { id: 'asc' }],
+    });
+
+    const scheduleIdByProductId = new Map<number, number>();
+    for (const row of schedules) {
+      const pid = Number(row.product_id);
+      if (!scheduleIdByProductId.has(pid)) {
+        scheduleIdByProductId.set(pid, Number(row.id));
+      }
+    }
+
+    return filteredProducts.map((product: any) => ({
+      ...product,
+      schedule_id: scheduleIdByProductId.get(Number(product.product_id)) ?? null,
+    }));
   }
 
   async getTimeSlotsForDistributor(
