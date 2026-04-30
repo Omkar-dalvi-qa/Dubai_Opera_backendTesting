@@ -576,7 +576,7 @@ model emaar_pass_auth {
 
   // From OIDC id_token claims (doc: `sub` is global user id)
   emaar_pass_global_id String? @db.VarChar(128)
-  email                String?
+  email                String? @unique
   phone_number         String?
   first_name           String?
   last_name            String?

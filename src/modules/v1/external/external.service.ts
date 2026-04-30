@@ -2350,8 +2350,9 @@ export class ExternalService {
 
     const result = await prisma.$transaction(async tx => {
       let customer = await tx.customer.findFirst({
-        where: { email, is_deleted: false },
+        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
         select: { id: true },
+        orderBy: { id: 'asc' },
       });
 
       if (!customer) {
