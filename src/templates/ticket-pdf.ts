@@ -417,7 +417,7 @@ async function drawTicketBody(
 
   /* ---------- POSTER ---------- */
 
-const posterY = pageHeight - 145;
+const posterY = pageHeight - 225;
 const posterWidth = pageWidth - 80; // leave margins
 const posterX = (pageWidth - posterWidth) / 2;
 const thumbnail = product.event_thumbnail_url?.trim();
