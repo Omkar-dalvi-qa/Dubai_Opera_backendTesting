@@ -3568,6 +3568,11 @@ export class ExternalService {
           name: true,
         },
       },
+      product_addon: {
+        where: { addon: { is_deleted: false, is_active: true } },
+        take: 1,
+        select: { addon_id: true },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3794,6 +3799,7 @@ export class ExternalService {
         image_alt_text: seoImageAlt,
       },
       media_url,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       schedules: (schedules || [])
         .filter((schedule: any) => {
           const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
