@@ -402,7 +402,7 @@ export class ExternalController {
               const ticketType =
                 ticketClass && Array.isArray(ticketClass.types) ? ticketClass.types[0] : null;
               const scheduleId = Number(product.schedule_id);
-              if (!ticketClass?.class_id || !ticketType?.type_id || !Number.isFinite(scheduleId)) {
+              if (!ticketClass?.class_id || !ticketType?.type_id) {
                 throw new Error(`Reservation setup is missing for product ${item.product_id}`);
               }
               return {
@@ -420,7 +420,7 @@ export class ExternalController {
                 price: Number(ticketType.price ?? product.price ?? 0),
                 selcted_addons: [],
                 quantity: Number(item.quantity),
-                schedule_id: scheduleId,
+                schedule_id: Number.isFinite(scheduleId) ? scheduleId : null,
               };
             })
           : [],

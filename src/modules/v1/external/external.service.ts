@@ -2198,22 +2198,54 @@ export class ExternalService {
     }
 
     const normalizedItems = [];
+    const distinctProductIds = [
+      ...new Set(payload.reservation_items.map(i => Number(i.product_id)).filter(id => id > 0)),
+    ];
+    const productRows = distinctProductIds.length
+      ? await prisma.product.findMany({
+          where: { id: { in: distinctProductIds }, is_deleted: false },
+          select: { id: true, product_type: true, business_unit_id: true },
+        })
+      : [];
+    const productById = new Map<number, { product_type: any; business_unit_id: number }>(
+      productRows.map(p => [Number(p.id), { product_type: p.product_type, business_unit_id: Number(p.business_unit_id) }]),
+    );
+
     for (const item of payload.reservation_items) {
       const pid = Number(item.product_id);
       if (!allowedProductIds.includes(pid)) {
         throw new Error('This product is not allowed for this distributor');
       }
 
+      const product = productById.get(pid);
+      if (!product || !allowedBusinessUnitIds.includes(Number(product.business_unit_id))) {
+        throw new Error('This product is not allowed for this distributor');
+      }
+
       const sidRaw = item.schedule_id;
       const scheduleId =
-        sidRaw != null && Number.isFinite(Number(sidRaw)) && Number(sidRaw) > 0 ? Number(sidRaw) : null;
+        sidRaw != null && Number.isFinite(Number(sidRaw)) && Number(sidRaw) > 0
+          ? Number(sidRaw)
+          : null;
+
+      const isCashCard = String(product.product_type) === 'CASH_CARD';
+
+      if (isCashCard && scheduleId == null) {
+        normalizedItems.push({
+          ...item,
+          product_id: pid,
+          schedule_id: null,
+        });
+        continue;
+      }
 
       const schedule = await prisma.schedule.findFirst({
         where: {
           ...(scheduleId != null ? { id: scheduleId } : {}),
           product_id: pid,
           business_unit_id: { in: allowedBusinessUnitIds },
-          sale_channel_id: { in: allowedSaleChannelIds },
+          is_deleted: false,
+          OR: [{ sale_channel_id: { in: allowedSaleChannelIds } }, { sale_channel_id: null }],
           is_active: true,
         },
         orderBy: { id: 'asc' },
