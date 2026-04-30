@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { config } from '@/config/env';
+import { logger } from '@/config/logger';
 import { prisma } from '@/config/prisma';
 
 interface EmailOptions {
@@ -34,6 +35,18 @@ class EmailService {
    * Send an email
    */
   async sendEmail(options: EmailOptions): Promise<void> {
+    const hasSmtpCredentials =
+      Boolean(config.SMTP.HOST) &&
+      Boolean(config.SMTP.PORT) &&
+      Boolean(config.SMTP.USER) &&
+      Boolean(config.SMTP.PASS) &&
+      Boolean(config.SMTP.FROM_EMAIL);
+
+    if (!hasSmtpCredentials) {
+      logger.warn('SMTP credentials not configured. Skipping email send.');
+      return;
+    }
+
     try {
       const mailOptions = {
         from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
