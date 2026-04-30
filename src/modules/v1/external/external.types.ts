@@ -212,6 +212,7 @@ export interface ExternalReserveItem {
 }
 
 export interface ExternalReservePayload {
+  reservation_id?: number;
   customer_name?: string;
   email?: string;
   phone?: string;

@@ -2265,6 +2265,10 @@ export class ExternalService {
 
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
+      reservation_id:
+        (payload as any)?.reservation_id != null && Number((payload as any).reservation_id) > 0
+          ? Number((payload as any).reservation_id)
+          : undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
       email: String(payload.email ?? '').trim(),
