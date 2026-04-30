@@ -22,6 +22,8 @@ type ReceiptPdfInput = {
 	vatTotal: number;
 	grandTotal: number;
 	paymentReceived?: number;
+	giftCardApplied?: boolean;
+	giftCardAmount?: number;
 	// Tax breakdown details
 	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	// Optional address fields (shown in header if provided)
@@ -400,10 +402,18 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		}
 
 		summaryRows.push({ label: 'Total', value: input.grandTotal, bold: false });
+
+		if (input.giftCardApplied && input.giftCardAmount) {
+		summaryRows.push({
+			label: 'Gift Card Amount',
+			value: input.giftCardAmount,
+			bold: false,
+		});
+		}
 		summaryRows.push({ label: 'Payment Received', value: input.paymentReceived ?? input.grandTotal, bold: true });
 		summaryRows.push({
 			label: 'Balance',
-			value: Number(input.grandTotal) - Number(input.paymentReceived ?? input.grandTotal),
+			value: Number(input.grandTotal) - Number(input.paymentReceived ?? input.grandTotal) - Number(input.giftCardAmount ?? 0),
 			bold: false,
 		});
 

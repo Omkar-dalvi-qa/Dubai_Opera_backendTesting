@@ -213,6 +213,9 @@ async function buildBookingConfirmedEmailHtml(args: {
 	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	/** Populated only when the transaction is a CASH_CARD purchase (supports multiple cards). */
 	cashCards?: CashCardEmailInfo[];
+	/** Populated only when a gift card is applied to the transaction. */
+	giftCardApplied?: boolean;
+	giftCardAmount?: string;
 }): Promise<string> {
 	const productTypes = [...new Set(args.productInfo.map((p) => normalizeProductType(p.product_type)).filter(Boolean))];
 	const primaryProductType = productTypes[0] ?? 'EVENT';
@@ -249,6 +252,8 @@ async function buildBookingConfirmedEmailHtml(args: {
 			ticketSummary: 'Tickets',
 			seats: '-',
 			productInfo: args.productInfo,
+			giftCardApplied: args.giftCardApplied,
+			giftCardAmount: args.giftCardAmount,
 		};
 	}
 
@@ -291,7 +296,7 @@ export async function sendBookingConfirmedEmail(
 		where: { id: transactionId, is_deleted: false },
 		include: {
 			customer: { select: { email: true } },
-			reservation: { select: { id: true, email: true } },
+			reservation: { select: { id: true, email: true, gift_card_amount: true, gift_card_applied: true } },
 		},
 	});
 
@@ -359,10 +364,12 @@ export async function sendBookingConfirmedEmail(
 	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
 	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordEmailRow[]);
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-	const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+	const amount = Number(transaction.sub_total ?? 0).toFixed(2);
 	const tax = Number(transaction.tax_amount ?? 0).toFixed(2);
 	const currency = bookingRecords[0]?.currency_code ?? '-';
 	const paymentDate = new Date(transaction.payment_date).toISOString().split('T')[0] ?? '';
+	const giftCardApplied = Boolean(transaction.reservation?.gift_card_applied);
+	const giftCardAmount = Number(transaction.reservation?.gift_card_amount ?? 0).toFixed(2);
 
 	// ----------------------------------------------------------------
 	// For CASH_CARD transactions: resolve ALL issued card details so the
@@ -417,6 +424,8 @@ export async function sendBookingConfirmedEmail(
 		productInfo,
 		taxBreakdown,
 		cashCards,
+		giftCardApplied,
+		giftCardAmount,
 	});
 
 	const reservationWithPdfUrls = await (prisma as any).reservation.findFirst({

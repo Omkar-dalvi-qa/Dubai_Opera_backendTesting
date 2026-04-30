@@ -47,6 +47,37 @@ function formatSeats(seats: string[]): { rows: string[]; hiddenSeatCount: number
   };
 }
 
+function drawFittedText(
+  doc: PDFKit.PDFDocument,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  maxHeight: number,
+  initialFontSize = 13,
+  minFontSize = 8
+) {
+  let fontSize = initialFontSize;
+
+  doc.fontSize(fontSize);
+
+  while (fontSize > minFontSize) {
+    const height = doc.heightOfString(text, {
+      width: maxWidth,
+    });
+
+    if (height <= maxHeight) break;
+
+    fontSize -= 0.5;
+    doc.fontSize(fontSize);
+  }
+
+  doc.text(text, x, y, {
+    width: maxWidth,
+    align: 'left',
+  });
+}
+
 function formatTicketDateTime(eventDate: string, eventStartTime: string): string {
   const combined = `${eventDate || ''} ${eventStartTime || ''}`.trim();
   const parsed = moment(combined, ['DD/MMMM/YYYY hh:mm A', 'YYYY-MM-DD HH:mm', moment.ISO_8601], true);
@@ -74,7 +105,8 @@ async function drawTicketBody(
   qrBuffer: Buffer,
   bookingRef: string,
   customerName: string,
-  currencyCode: string
+  currencyCode: string,
+  paymentDate: string
 ): Promise<void> {
   const pageWidth = doc.page.width;
   const pageHeight = doc.page.height;
@@ -228,16 +260,36 @@ async function drawTicketBody(
   /* ---------- LEFT SECTION (SHIFTED) ---------- */
 
   const leftPad = ticketX + 30;
+  const boxWidth = 100;     // adjust based on layout
+  const boxHeight = 30;     // max height allowed
 
   doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
     .text('DOOR', leftPad, ticketY + 20);
-  doc.fontSize(13).fillColor(maroon)
-    .text(product.gate_name || '-', leftPad, ticketY + 38);
 
-  doc.fontSize(11).fillColor(dark)
+  doc.font('Helvetica-Bold').fillColor(maroon);
+
+  drawFittedText(
+    doc,
+    product.gate_name || '-',
+    leftPad,
+    ticketY + 38,
+    boxWidth,
+    boxHeight
+  );
+
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
     .text('SECTION', leftPad, ticketY + 70);
-  doc.fontSize(13).fillColor(maroon)
-    .text(product.zone_name || '-', leftPad, ticketY + 88);
+
+  doc.font('Helvetica-Bold').fillColor(maroon);
+
+  drawFittedText(
+    doc,
+    product.zone_name || '-',
+    leftPad,
+    ticketY + 88,
+    boxWidth,
+    boxHeight
+  );
 
   doc.fontSize(11).fillColor(dark)
     .text('SEAT', leftPad, ticketY + 140);
@@ -328,26 +380,25 @@ async function drawTicketBody(
 
   const metaY = ticketY + ticketHeight + 8;
 
-  // Format purchase date from DD/MMMM/YYYY to DD,MM,YYYY
-  const formatPurchaseDate = (dateStr: string): string => {
+  function formatPurchaseDate(dateStr: string): string {
     if (!dateStr) return '-';
-    const monthMap: Record<string, string> = {
-      'January': '01', 'February': '02', 'March': '03', 'April': '04',
-      'May': '05', 'June': '06', 'July': '07', 'August': '08',
-      'September': '09', 'October': '10', 'November': '11', 'December': '12',
-    };
-    const parts = dateStr.split('/');
-    if (parts.length !== 3) return dateStr;
-    const day = parts[0] || '';
-    const month = monthMap[parts[1] || ''] || parts[1] || '';
-    const year = parts[2] || '';
-    return `${day},${month},${year}`;
-  };
+
+    // Try parsing multiple formats
+    const parsed = moment(dateStr, [
+      'DD/MMMM/YYYY',  // 30/April/2026
+      'YYYY-MM-DD',    // 2026-04-30
+      moment.ISO_8601
+    ], true);
+
+    if (!parsed.isValid()) return dateStr;
+
+    return parsed.format('DD, MM, YYYY'); // 👉 final output
+  }
 
   doc.font('Helvetica').fontSize(7).fillColor('#000')
     .text(`Booking No: ${bookingRef || '-'}`, 26, metaY);
 
-  doc.text(`Purchased: ${formatPurchaseDate(product.event_date)}`, 26, metaY + 10);
+  doc.text(`Purchased: ${formatPurchaseDate(paymentDate)}`, 26, metaY + 10);
   doc.text(`PAX: ${Math.max(1, Number(product.ticket_count) || 1)}`, 26, metaY + 20);
 
   /* ---------- POSTER ---------- */
@@ -399,6 +450,7 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
+    console.log('Generating ticket PDF for bookingRef:', ticketData);
 
     if (products.length === 0) {
       await drawTicketBody(
@@ -420,7 +472,8 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
         qrBuffer,
         ticketData?.bookingRef,
         ticketData?.customerName,
-        ticketData?.currency
+        ticketData?.currency,
+        ticketData?.paymentDate
       );
       doc.end();
       return;
@@ -439,7 +492,8 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
         qrBuffer,
         ticketData?.bookingRef,
         ticketData?.customerName,
-        ticketData?.currency
+        ticketData?.currency,
+        ticketData.paymentDate
       );
     }
 

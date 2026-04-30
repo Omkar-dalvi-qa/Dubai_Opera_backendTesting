@@ -3109,6 +3109,7 @@ model transaction_master {
   response Json?
 
   email_sent  Boolean @default(false)
+  pdf_generated Boolean @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
 

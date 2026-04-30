@@ -41,6 +41,14 @@ type GroupedProductInfo = {
 const uploadService = new UploadService();
 const PRODUCT_TYPES_WITHOUT_TICKET_PDF = new Set<string>(['CASH_CARD']);
 
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) {
+    result.push(arr.slice(i, i + size));
+  }
+  return result;
+}
+
 function normalizeProductType(value: string | null | undefined): string {
 	return String(value ?? '').trim().toUpperCase();
 }
@@ -131,7 +139,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		select: {
 			id: true,
 			reservation_id: true,
-			payment_date: true,
+			created_at: true,
 			grand_total: true,
 		},
 	});
@@ -175,8 +183,8 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const amount = Number(transaction.grand_total ?? 0).toFixed(2);
 	const currency = bookingRecords[0]?.currency_code ?? '-';
-	const paymentDate = transaction.payment_date
-		? new Date(transaction.payment_date).toISOString().split('T')[0] ?? ''
+	const paymentDate = transaction.created_at
+		? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
 		: '';
 
 	const productInfo = groupBookingProductInfo(bookingRecords as unknown as BookingRecordRow[]);
@@ -199,16 +207,41 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		return [];
 	}
 
+
+
 	const uploadedUrls: string[] = [];
 	for (let index = 0; index < ticketProductBuckets.length; index++) {
 		const [productName, productItems] = ticketProductBuckets[index]!;
+		const paginatedProductItems: GroupedProductInfo[] = [];
+
+		for (const item of productItems) {
+		if (item.seats.length <= 8) {
+			// No pagination needed
+			paginatedProductItems.push(item);
+			continue;
+		}
+
+		// Split into chunks of 8 seats
+		const seatChunks = chunkArray(item.seats, 8);
+
+		for (const chunk of seatChunks) {
+			const pricePerSeat = item.seats.length > 0 ? item.total_price / item.seats.length : 0;
+
+			paginatedProductItems.push({
+				...item,
+				seats: chunk,
+				ticket_count: chunk.length,
+				total_price: pricePerSeat * chunk.length,
+			});
+		}
+		}
 		const ticketPdfBuffer = await generateTicketPDFOpera({
 			customerName,
 			bookingRef,
 			amount,
 			currency,
 			paymentDate,
-			productInfo: productItems,
+			productInfo: paginatedProductItems,
 		});
 
 		const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
