@@ -116,6 +116,34 @@ function mergeUpdateSchedulerOccurrenceBody(
   };
 }
 
+function extractLayoutTicketClassIds(layoutSeats: unknown): number[] {
+  if (!Array.isArray(layoutSeats)) return [];
+  const out = new Set<number>();
+  for (const rawSeat of layoutSeats) {
+    if (!rawSeat || typeof rawSeat !== 'object') continue;
+    const seat = rawSeat as Record<string, unknown>;
+    const meta =
+      seat['sl_meta_data'] && typeof seat['sl_meta_data'] === 'object'
+        ? (seat['sl_meta_data'] as Record<string, unknown>)
+        : null;
+
+    const rawClass =
+      seat['screen_seat_type_id'] ??
+      seat['ticket_class_id'] ??
+      seat['seat_class_id'] ??
+      seat['category'] ??
+      meta?.['screen_seat_type_id'] ??
+      meta?.['ticket_class_id'] ??
+      meta?.['seat_class_id'] ??
+      meta?.['category'];
+    const classId = Number(rawClass);
+    if (Number.isFinite(classId) && classId > 0) {
+      out.add(classId);
+    }
+  }
+  return Array.from(out);
+}
+
 async function findOrCreateTimeSlotRangeForBusinessUnit(
   tx: Prisma.TransactionClient,
   businessUnitId: number,
@@ -699,7 +727,8 @@ export class EventSchedulerService {
     if (layout_id != null) {
       const layout = await prisma.screen_layout.findFirst({
         where: { id: layout_id, is_deleted: false },
-        include: {
+        select: {
+          layout_seats: true,
           screen: {
             select: { id: true, business_unit_id: true, is_deleted: true },
           },
@@ -719,6 +748,37 @@ export class EventSchedulerService {
         );
       }
       screen_id = layout.screen.id;
+
+      const layoutTicketClassIds = extractLayoutTicketClassIds(layout.layout_seats);
+      if (layoutTicketClassIds.length > 0) {
+        const rows = await prisma.price_card_class.findMany({
+          where: {
+            price_card_id: body.price_card_id,
+            ticket_class_id: { in: layoutTicketClassIds },
+          },
+          select: { ticket_class_id: true },
+        });
+        const covered = new Set(
+          rows
+            .map(r => Number(r.ticket_class_id))
+            .filter(id => Number.isFinite(id) && id > 0),
+        );
+        const missingClassIds = layoutTicketClassIds.filter(id => !covered.has(id));
+        if (missingClassIds.length > 0) {
+          const missingClasses = await prisma.ticket_class.findMany({
+            where: { id: { in: missingClassIds }, is_deleted: false },
+            select: { id: true, name: true },
+            orderBy: { id: 'asc' },
+          });
+          const missingLabel =
+            missingClasses.length > 0
+              ? missingClasses.map(tc => tc.name?.trim() || `#${tc.id}`).join(', ')
+              : missingClassIds.join(', ');
+          throw new Error(
+            `Selected price card does not include all layout seat classes. Missing classes: ${missingLabel}.`,
+          );
+        }
+      }
     }
 
     const eventDate = utcMidnightFromYmd(body.date);
