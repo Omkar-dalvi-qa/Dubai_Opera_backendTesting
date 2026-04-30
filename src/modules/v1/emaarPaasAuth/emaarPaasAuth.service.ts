@@ -313,7 +313,7 @@ export class EmaarPaasAuthService {
         is_pos_user: true,
         is_super_admin: false,
         is_instructor: true,
-        is_super_admin: true,
+
         role: {
           select: {
             id: true,
