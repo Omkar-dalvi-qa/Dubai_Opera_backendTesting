@@ -9,7 +9,7 @@ import {
   deleteBulkDesignationQuerySchema,
 } from './designation.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import { verifyUserToken } from '@/middleware/authmiddleware';
+import { checkUserPermission, verifyUserToken } from '@/middleware/authmiddleware';
 
 const designationController = new DesignationController();
 
@@ -18,6 +18,7 @@ const router = Router();
 router.get(
   '/',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_read'),
   validateRequest({
     query: getAllDesignationsQuerySchema,
   }),
@@ -27,6 +28,7 @@ router.get(
 router.get(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_read'),
   validateRequest({
     params: designationIdParamsSchema,
   }),
@@ -36,6 +38,7 @@ router.get(
 router.post(
   '/',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_create'),
   validateRequest({
     body: createDesignationBodySchema,
   }),
@@ -45,6 +48,7 @@ router.post(
 router.put(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_update'),
   validateRequest({
     params: designationIdParamsSchema,
     body: updateDesignationBodySchema,
@@ -55,6 +59,7 @@ router.put(
 router.delete(
   '/',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_delete'),
   validateRequest({
     query: deleteBulkDesignationQuerySchema,
   }),
@@ -64,6 +69,7 @@ router.delete(
 router.delete(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/designations', 'can_delete'),
   validateRequest({
     params: designationIdParamsSchema,
   }),

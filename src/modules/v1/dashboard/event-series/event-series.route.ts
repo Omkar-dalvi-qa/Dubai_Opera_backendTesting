@@ -9,7 +9,7 @@ import {
   updateEventSeriesBodySchema,
 } from './event-series.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import { verifyUserToken } from '@/middleware/authmiddleware';
+import { checkUserPermission, verifyUserToken } from '@/middleware/authmiddleware';
 
 const eventSeriesController = new EventSeriesController();
 
@@ -18,6 +18,7 @@ const router = Router();
 router.get(
   '/',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_read'),
   validateRequest({
     query: getAllEventSeriesQuerySchema,
   }),
@@ -27,6 +28,7 @@ router.get(
 router.get(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_read'),
   validateRequest({
     params: eventSeriesIdParamsSchema,
   }),
@@ -36,6 +38,7 @@ router.get(
 router.post(
   '/',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_create'),
   validateRequest({
     body: createEventSeriesBodySchema,
   }),
@@ -45,6 +48,7 @@ router.post(
 router.put(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_update'),
   validateRequest({
     params: eventSeriesIdParamsSchema,
     body: updateEventSeriesBodySchema,
@@ -55,6 +59,7 @@ router.put(
 router.delete(
   '/',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_delete'),
   validateRequest({
     query: deleteBulkEventSeriesQuerySchema,
   }),
@@ -64,6 +69,7 @@ router.delete(
 router.delete(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/event-series', 'can_delete'),
   validateRequest({
     params: eventSeriesIdParamsSchema,
   }),

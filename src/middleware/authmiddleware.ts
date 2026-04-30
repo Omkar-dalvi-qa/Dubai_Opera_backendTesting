@@ -136,24 +136,36 @@ export const verifyUserToken = async (
   }
 };
 
-export const checkUserPermission = async (
+export const checkUserPermission = (
   path: string,
   method: 'can_read' | 'can_delete' | 'can_update' | 'can_create',
 ) => {
-  async (
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { user } = req;
       if (!user) {
         res.unauthorized('User not found');
+        return;
+      }
+
+      // console.log('user ====>', user);
+
+      const businessUnitIds =
+        Number(user?.active_bu_id) > 0
+          ? [Number(user.active_bu_id)]
+          : Array.isArray(user?.data_scope?.business_unit)
+            ? user.data_scope.business_unit
+                .map((id: unknown) => Number(id))
+                .filter((id: number) => Number.isFinite(id) && id > 0)
+            : [];
+      if (businessUnitIds.length === 0) {
+        res.unauthorized('Business unit context is required');
+        return;
       }
 
       const businessUnitRole = await prisma.business_unit_role_mapper.findFirst({
         where: {
-          business_unit_id: user.business_unit.id,
+          business_unit_id: { in: businessUnitIds },
           organization_id: user.organization.id,
           role_id: user.role.id,
           is_active: true,
@@ -180,6 +192,7 @@ export const checkUserPermission = async (
 
       if (!menu) {
         res.unauthorized('Permission denied');
+        return;
       }
 
       next();

@@ -8,7 +8,7 @@ import {
   deleteBulkImageSetQuerySchema,
 } from './image-sets.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import { verifyUserToken } from '@/middleware/authmiddleware';
+import { checkUserPermission, verifyUserToken } from '@/middleware/authmiddleware';
 
 const imageSetController = new ImageSetController();
 
@@ -17,6 +17,7 @@ const router = Router();
 router.get(
   '/',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_read'),
   validateRequest({
     query: getAllImageSetsQuerySchema,
   }),
@@ -26,6 +27,7 @@ router.get(
 router.get(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_read'),
   validateRequest({
     params: imageSetIdParamsSchema,
   }),
@@ -35,6 +37,7 @@ router.get(
 router.post(
   '/',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_create'),
   validateRequest({
     body: createImageSetBodySchema,
   }),
@@ -44,6 +47,7 @@ router.post(
 router.put(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_update'),
   validateRequest({
     params: imageSetIdParamsSchema,
     body: updateImageSetBodySchema,
@@ -54,6 +58,7 @@ router.put(
 router.delete(
   '/',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_delete'),
   validateRequest({
     query: deleteBulkImageSetQuerySchema,
   }),
@@ -63,6 +68,7 @@ router.delete(
 router.delete(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/image-sets', 'can_delete'),
   validateRequest({
     params: imageSetIdParamsSchema,
   }),
