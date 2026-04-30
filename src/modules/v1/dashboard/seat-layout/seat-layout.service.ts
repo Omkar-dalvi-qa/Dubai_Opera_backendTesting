@@ -1060,8 +1060,20 @@ export class SeatLayoutService {
         getEventSeatTicketClassOverrides(layout.screen_meta_data)[String(ec)] ?? {};
       editorSeatTicketClasses = Object.fromEntries(
         Object.entries(manualTicketClasses)
-          .map(([seatId, classId]) => [String(seatId).trim(), { ticket_class_id: Number(classId) }])
-          .filter(([seatId, v]) => seatId.length > 0 && Number.isFinite(v.ticket_class_id) && v.ticket_class_id > 0),
+          .map(
+            ([seatId, classId]): [string, { ticket_class_id: number }] => [
+              String(seatId).trim(),
+              { ticket_class_id: Number(classId) },
+            ],
+          )
+          .filter(
+            (
+              entry,
+            ): entry is [string, { ticket_class_id: number }] =>
+              entry[0].length > 0 &&
+              Number.isFinite(entry[1].ticket_class_id) &&
+              entry[1].ticket_class_id > 0,
+          ),
       );
       try {
         const chartRows = await prisma.$queryRaw<Array<{ chart_id: string | null }>>(

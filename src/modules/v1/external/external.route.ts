@@ -226,9 +226,9 @@ router.get(
 router.post(
   '/giftcard/reserve',
   validateRequest({
-    body: createEventReservationBodySchema,
+    body: externalReserveBodySchema,
   }),
-  externalController.createEventReservation.bind(externalController),
+  externalController.createCashCardReservation.bind(externalController),
 );
 
 //----------------------------------
