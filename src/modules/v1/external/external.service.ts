@@ -1392,6 +1392,15 @@ export class ExternalService {
         short_description: true,
         base_price_card_id: true,
         business_unit_id: true,
+        schedules: {
+          select: {
+            id: true,
+          },
+          orderBy: {
+            id: 'asc',
+          },
+          take: 1,
+        },
         base_price_card: {
           select: {
             priceCardClasses: {
@@ -1445,30 +1454,11 @@ export class ExternalService {
         .filter((id): id is number => typeof id === 'number' && id > 0),
     );
 
-    const scheduleRows = await prisma.schedule.findMany({
-      where: {
-        product_id: { in: products.map(p => p.id) },
-      },
-      select: {
-        id: true,
-        product_id: true,
-      },
-      orderBy: [{ product_id: 'asc' }, { id: 'asc' }],
-    });
-
-    const scheduleIdByProductId = new Map<number, number>();
-    for (const row of scheduleRows) {
-      const pid = Number(row.product_id);
-      if (!scheduleIdByProductId.has(pid)) {
-        scheduleIdByProductId.set(pid, Number(row.id));
-      }
-    }
-
     return products.map(product => {
-      const { cashCardConfig, base_price_card, ...productData } = product;
+      const { cashCardConfig, base_price_card, schedules, ...productData } = product;
       return {
         ...productData,
-        schedule_id: scheduleIdByProductId.get(product.id) ?? null,
+        schedule_id: schedules?.[0]?.id ?? null,
         validity: cashCardConfig?.validity_days ?? null,
         tnc: cashCardConfig?.terms_and_conditions ?? null,
         tickets:
