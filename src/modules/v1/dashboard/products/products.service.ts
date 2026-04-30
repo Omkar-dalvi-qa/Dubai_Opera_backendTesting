@@ -4820,13 +4820,14 @@ export class ProductService {
     businessUnitId: number,
     user: AuthenticatedRequest['user'],
     productType?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD',
+    status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE',
   ) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 
     // Build base where clause with data scope restrictions
     const baseWhere: any = {
       is_deleted: false,
-      status: { in: ['PUBLISHED', 'PRIVATE', 'DRAFT'] },
+      status: status ? status : { in: ['PUBLISHED', 'PRIVATE', 'DRAFT'] },
       ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
