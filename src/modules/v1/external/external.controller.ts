@@ -250,6 +250,15 @@ export class ExternalController {
     }
   }
 
+  async getCashCardProducts(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const products = await externalService.getCashCardProductsForDistributor(req);
+      res.success(products, 'Gift card products fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async verifyCashCardPin(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as {
