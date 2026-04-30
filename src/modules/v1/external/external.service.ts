@@ -1367,6 +1367,12 @@ export class ExternalService {
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
       id: { in: allowedProductIds },
+      cashCardConfig: {
+        is: {
+          is_active: true,
+          is_deleted: false,
+        },
+      },
     };
 
     const products = await prisma.product.findMany({
@@ -1381,6 +1387,39 @@ export class ExternalService {
         short_description: true,
         base_price_card_id: true,
         business_unit_id: true,
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                ticket_class_id: true,
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    ticket_type_id: true,
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    price: true,
+                  },
+                  orderBy: {
+                    ticket_type_id: 'asc',
+                  },
+                },
+              },
+              orderBy: {
+                ticket_class_id: 'asc',
+              },
+            },
+          },
+        },
         cashCardConfig: {
           select: {
             validity_days: true,
@@ -1402,11 +1441,22 @@ export class ExternalService {
     );
 
     return products.map(product => {
-      const { cashCardConfig, ...productData } = product;
+      const { cashCardConfig, base_price_card, ...productData } = product;
       return {
         ...productData,
         validity: cashCardConfig?.validity_days ?? null,
         tnc: cashCardConfig?.terms_and_conditions ?? null,
+        tickets:
+          base_price_card?.priceCardClasses?.map(pc => ({
+            class_id: pc.ticket_class_id,
+            class_name: pc.ticket_class?.name ?? null,
+            types:
+              pc.priceCardTicketTypes?.map(ptt => ({
+                type_id: ptt.ticket_type_id,
+                type_name: ptt.ticket_type?.name ?? null,
+                price: Number(ptt.price),
+              })) ?? [],
+          })) ?? [],
         price:
           typeof product.base_price_card_id === 'number'
             ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
