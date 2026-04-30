@@ -1,8 +1,5 @@
 import { prisma } from '@/config/prisma';
 import { emailService } from '@/utils/email.service';
-import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
-import { generateReceiptPDF } from '@/templates/receipt-pdf';
-import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
@@ -59,7 +56,6 @@ type CashCardEmailInfo = {
 	name: string;
 };
 
-const uploadService = new UploadService();
 const BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE: Record<string, string> = {
 	EVENT: 'booked-email.event.ejs',
 	CASH_CARD: 'booked-email.cashcard.ejs',
@@ -86,14 +82,6 @@ function resolveBookedEmailTemplateFile(productTypes: string[]): string {
 	}
 
 	return BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE['EVENT']!;
-}
-
-function toFileSafeProductName(name: string): string {
-	return name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, 50) || 'product';
 }
 
 function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
@@ -175,47 +163,6 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 	}
 
 	return Array.from(grouped.values());
-}
-
-function buildReceiptLines(bookingRecords: BookingRecordEmailRow[]): Array<{
-	description: string;
-	quantity: number;
-	unitPrice: number;
-	amount: number;
-	vatAmount: number;
-	lineTotal: number;
-}> {
-	const grouped = new Map<
-		string,
-		{ description: string; quantity: number; amount: number; vatAmount: number; lineTotal: number }
-	>();
-
-	for (const row of bookingRecords) {
-		const key = String(row.product_name ?? '').trim() || 'Item';
-		const existing = grouped.get(key) ?? {
-			description: key,
-			quantity: 0,
-			amount: 0,
-			vatAmount: 0,
-			lineTotal: 0,
-		};
-
-		existing.quantity += Number(row.quantity ?? 0);
-		existing.amount += Number(row.sub_total ?? 0);
-		existing.vatAmount += Number(row.tax_amount ?? 0);
-		existing.lineTotal += Number(row.total_price ?? 0);
-
-		grouped.set(key, existing);
-	}
-
-	return Array.from(grouped.values()).map((line) => ({
-		description: line.description,
-		quantity: line.quantity,
-		unitPrice: line.quantity > 0 ? line.amount / line.quantity : 0,
-		amount: line.amount,
-		vatAmount: line.vatAmount,
-		lineTotal: line.lineTotal,
-	}));
 }
 
 function buildTaxBreakdown(bookingRecords: BookingRecordEmailRow[]): Array<{
@@ -348,7 +295,9 @@ export async function sendBookingConfirmedEmail(
 		},
 	});
 
-	if (!transaction || transaction.email_sent) {
+	const reservation = transaction?.reservation as { id: number; email: string | null; email_sent?: boolean } | null;
+
+	if (!transaction || transaction.email_sent || !reservation) {
 		return;
 	}
 
@@ -408,7 +357,6 @@ export async function sendBookingConfirmedEmail(
 
 	const bookingRef = String(transaction.reservation_id ?? transaction.id);
 	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
-	const receiptLines = buildReceiptLines(bookingRecords as BookingRecordEmailRow[]);
 	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordEmailRow[]);
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const amount = Number(transaction.grand_total ?? 0).toFixed(2);
@@ -459,45 +407,6 @@ export async function sendBookingConfirmedEmail(
 		}
 	}
 
-	const productBuckets = new Map<string, GroupedProductInfo[]>();
-	for (const product of productInfo) {
-		const bucket = productBuckets.get(product.product_name) ?? [];
-		bucket.push(product);
-		productBuckets.set(product.product_name, bucket);
-	}
-
-	const ticketProductBuckets = Array.from(productBuckets.entries()).filter(([, productItems]) =>
-		productItems.some((item) => !PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(normalizeProductType(item.product_type))),
-	);
-
-	const attachments = await Promise.all(
-		ticketProductBuckets.map(async ([productName, productItems], index) => {
-			const ticketPdfBuffer = await generateTicketPDFOpera({
-				customerName,
-				bookingRef,
-				amount,
-				currency,
-				paymentDate,
-				productInfo: productItems,
-			});
-
-			const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
-			const uploaded = await uploadService.processUploadedFile({
-				originalname: filename,
-				mimetype: 'application/pdf',
-				size: ticketPdfBuffer.length,
-				buffer: ticketPdfBuffer,
-			} as Express.Multer.File);
-
-			return {
-				filename,
-				content: ticketPdfBuffer,
-				contentType: 'application/pdf',
-				url: uploaded.url,
-			};
-		}),
-	);
-
 	const html = await buildBookingConfirmedEmailHtml({
 		customerName,
 		bookingRef,
@@ -510,54 +419,38 @@ export async function sendBookingConfirmedEmail(
 		cashCards,
 	});
 
-	const receiptPdfBuffer = await generateReceiptPDF({
-		invoiceNumber: `TX-${transaction.id}`,
-		invoiceDate: paymentDate,
-		customerName,
-		customerAccountNumber: '-',
-		quotationNumber: '-',
-		customerPoNumber: '-',
-		currency,
-		lines: receiptLines,
-		subtotal: Number(transaction.sub_total ?? 0),
-		vatTotal: Number(transaction.tax_amount ?? 0),
-		grandTotal: Number(transaction.grand_total ?? 0),
-		paymentReceived: Number(transaction.grand_total ?? 0),
-		taxBreakdown,
+	const reservationWithPdfUrls = await (prisma as any).reservation.findFirst({
+		where: { id: reservation.id, is_deleted: false },
+		select: {
+			ticket_pdf_url: true,
+			receipt_pdf_url: true,
+		},
 	});
 
-	const receiptFilename = `receipt-${bookingRef}.pdf`;
-	const uploadedReceipt = await uploadService.processUploadedFile({
-		originalname: receiptFilename,
-		mimetype: 'application/pdf',
-		size: receiptPdfBuffer.length,
-		buffer: receiptPdfBuffer,
-	} as Express.Multer.File);
+	const ticketPdfUrls: string[] = Array.isArray(reservationWithPdfUrls?.ticket_pdf_url)
+		? reservationWithPdfUrls.ticket_pdf_url.filter((url: unknown): url is string => typeof url === 'string' && url.trim().length > 0)
+		: [];
 
-	await prisma.transaction_master.update({
-		where: { id: transactionId },
-		data: {
-			ticket_pdf_url: attachments.map((item) => item.url),
-			receipt_pdf_url: uploadedReceipt.url,
-		},
+	const receiptPdfUrls: string[] = Array.isArray(reservationWithPdfUrls?.receipt_pdf_url)
+		? reservationWithPdfUrls.receipt_pdf_url.filter((url: unknown): url is string => typeof url === 'string' && url.trim().length > 0)
+		: [];
+
+	const pdfUrls = [...ticketPdfUrls, ...receiptPdfUrls];
+	const attachments = pdfUrls.map((url, index) => {
+		const cleanUrl = String(url).split('?')[0] ?? '';
+		const derivedName = cleanUrl.slice(cleanUrl.lastIndexOf('/') + 1) || `attachment-${index + 1}.pdf`;
+		return {
+			filename: derivedName,
+			path: url,
+			contentType: 'application/pdf',
+		};
 	});
 
 	await emailService.sendEmail({
 		to: toEmail,
 		subject: `Booking Confirmed - ${bookingRef}`,
 		html,
-		attachments: [
-			...attachments.map(({ filename, content, contentType }) => ({
-				filename,
-				content,
-				contentType,
-			})),
-			{
-				filename: receiptFilename,
-				content: receiptPdfBuffer,
-				contentType: 'application/pdf',
-			},
-		],
+		attachments,
 	});
 
 	await prisma.transaction_master.update({

@@ -556,6 +556,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
+      {
+        key: '/voucher-report',
+        label: 'Voucher Report',
+        icon: 'FileText',
+        sort_order: 7,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation

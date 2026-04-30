@@ -191,7 +191,7 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 			doc
 				.font(isTrn ? 'Helvetica-BoldOblique' : 'Helvetica')
 				.fontSize(isTrn ? 9 : 8)
-				.fillColor('#2b2b2b')
+				.fillColor(isWebsite ? '#8b2f2c' : '#2b2b2b')
 				.text(line, margin, addrY, {
 					width: 260,
 					underline: isWebsite || isTrn,

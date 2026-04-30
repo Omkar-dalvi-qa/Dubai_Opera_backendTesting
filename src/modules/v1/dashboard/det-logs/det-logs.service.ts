@@ -108,6 +108,7 @@ export class DetLogsService {
         showAdd: false,
         addType: 'none',
         showDateRangeFilter: false,
+        showActionColumn: false,
         filterBy: [
           {
             key: 'is_active',

@@ -67,7 +67,7 @@ async function runAllSeeds() {
     }
 
     const areCountry = await prisma.country.findFirst({
-      where: { code: 'AE', is_deleted: false },
+      where: { code: 'ARE', is_deleted: false },
     });
 
     const dubaiCity = await prisma.city.findFirst({
@@ -84,7 +84,7 @@ async function runAllSeeds() {
     });
 
     if (!areCountry || !dubaiCity || !usdCurrency) {
-      throw new Error('Required seed data (ARE country, Dubai city, or AED currency) not found');
+      throw new Error('Required seed data (UAE country, Dubai city, or AED currency) not found');
     }
 
    

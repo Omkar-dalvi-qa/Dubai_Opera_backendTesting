@@ -4,7 +4,7 @@ import { payment_status } from '@prisma/client';
 import {
   generatePrintElementsJSON,
   generatePrintHTML,
-  convertElementsToPdf,
+  getPrintPdf,
 } from '@/utils/print.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -27,9 +27,7 @@ export class PrintEngineService {
       const data = await generatePrintElementsJSON({ format_type, transaction_id });
       return { type: 'json' as const, printData: data };
     } else if (terminal.device_os === 'windows') {
-      // Windows: generate PDF from print-element JSON using PDFKit
-      const elemResults = await generatePrintElementsJSON({ format_type, transaction_id });
-      const pdfBuffer = await convertElementsToPdf(elemResults);
+      const pdfBuffer = await getPrintPdf(format_type, transaction_id);
       return { type: 'pdf' as const, printData: { base64: pdfBuffer.toString('base64') } };
     } else {
       const data = await generatePrintHTML({ format_type, transaction_id });

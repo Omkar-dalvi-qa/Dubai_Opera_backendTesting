@@ -1069,6 +1069,7 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
+    console.log('Upsert reservation called with data:', data);
 
     return prisma.$transaction(async tx => {
       let final_reservation_id: number;
@@ -1150,6 +1151,7 @@ export class BookingService {
         const newReservation = await tx.reservation.create({
           data: {
             terminal_id,
+            customer_id: data.customer_id,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
@@ -1335,6 +1337,7 @@ export class BookingService {
           tax_amount,
           discount_amount,
           grand_total,
+          customer_id: data.customer_id,
           customer_name: data.customer_name,
           email: data.email,
           phone: data.phone,
@@ -4161,6 +4164,7 @@ export class BookingService {
         where: { id: reservationId },
         data: {
           status: reservation_status.CONVERTED,
+          customer_id: customerId,
           customer_name: customerData.name,
           email: customerData.email,
           phone: customerData.phone,
@@ -6865,6 +6869,19 @@ export class BookingService {
           ? parseBankOfferCheckoutMeta(offerLog?.metadata)
           : null;
 
+      let offerAlreadyApplied = false;
+      const existingOfferRecord = await tx.booking_record.findFirst({
+        where: {
+          transaction_id: transactionId,
+          offer_applied: true,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+      if (existingOfferRecord) {
+        offerAlreadyApplied = true;
+      }
+
       for (const item of items) {
         const existingBr = await tx.booking_record.findFirst({
           where: {
@@ -6957,6 +6974,14 @@ export class BookingService {
             })
           : null;
 
+        const shouldApplyOffer = !offerAlreadyApplied && !!offerLog;
+        if (shouldApplyOffer) {
+          offerAlreadyApplied = true;
+        }
+
+        const currentOfferLog = shouldApplyOffer ? offerLog : null;
+        const currentDiscountAmount = currentOfferLog ? Number(currentOfferLog.discount_amount ?? 0) : 0;
+
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         const record = await tx.booking_record.create({
           data: {
@@ -7039,8 +7064,8 @@ export class BookingService {
             sub_total: item.quantity * Number(item.unit_price),
             addon_amount: item.addon_amount ?? 0,
             tax_amount: item.tax_amount ?? 0,
-            discount_amount: Number(offerLog?.discount_amount ?? 0),
-            total_price: Number(item.total_price ?? 0) - Number(offerLog?.discount_amount ?? 0),
+            discount_amount: currentDiscountAmount,
+            total_price: Number(item.total_price ?? 0) - currentDiscountAmount,
 
             /* ADDONS */
             addon_ids: addonIds,
@@ -7082,8 +7107,8 @@ export class BookingService {
             voucher_code: voucher?.code ?? null,
             voucher_name: voucher?.name ?? null,
             voucher_type: voucher?.voucher_type ?? null,
-            offer_applied: !!offerLog,
-            offer_discount_amount: offerLog?.discount_amount ?? null,
+            offer_applied: !!currentOfferLog,
+            offer_discount_amount: currentOfferLog?.discount_amount ?? null,
             ...(voucher?.voucher_type === 'BANK_OFFER'
               ? {
                   bank_id: bankOfferSnap?.bank_id ?? null,
@@ -7094,7 +7119,7 @@ export class BookingService {
                   bin_range_name: bankOfferSnap?.bin_range_name ?? null,
                   bin_range_start: bankOfferSnap?.bin_range_start ?? null,
                   bin_range_end: bankOfferSnap?.bin_range_end ?? null,
-                  amount_collectable_from_bank: offerLog?.discount_amount ?? null,
+                  amount_collectable_from_bank: currentOfferLog?.discount_amount ?? null,
                 }
               : {}),
             source: reservation.source ?? null,
@@ -7151,11 +7176,11 @@ export class BookingService {
         transaction_id: params.transactionId,
         is_deleted: false,
       },
-      select: { id: true },
+      select: { id: true, discount_amount: true },
     });
     if (!br) return;
 
-    const [newTc, newTt, newTaxes, newAddons, offerLog] = await Promise.all([
+    const [newTc, newTt, newTaxes, newAddons] = await Promise.all([
       tx.ticket_class.findFirst({
         where: { id: params.newTicketClassId },
         select: { id: true, name: true },
@@ -7171,10 +7196,6 @@ export class BookingService {
       tx.reservation_item_addons.findMany({
         where: { reservation_item_id: params.newReservationItemId, is_deleted: false },
         include: { addon: true },
-      }),
-      tx.offers_log.findFirst({
-        where: { reservation_id: params.reservationId, is_deleted: false },
-        include: { voucher: true },
       }),
     ]);
 
@@ -7206,9 +7227,7 @@ export class BookingService {
       taxAmounts.push(row.tax_amount ?? 0);
     }
 
-    const offerDisc = Number(offerLog?.discount_amount ?? 0);
-    const vType = offerLog?.voucher?.voucher_type;
-    const bankSnap = vType === 'BANK_OFFER' ? parseBankOfferCheckoutMeta(offerLog?.metadata) : null;
+    const offerDisc = Number(br.discount_amount ?? 0);
 
     await tx.booking_record.update({
       where: { id: br.id },
@@ -7239,25 +7258,6 @@ export class BookingService {
         tax_natures: taxNatures,
         tax_values: taxValues as any,
         tax_amounts: taxAmounts as any,
-        offer_applied: !!offerLog,
-        offer_discount_amount: offerLog?.discount_amount ?? null,
-        voucher_id: offerLog?.voucher?.id ?? null,
-        voucher_code: offerLog?.voucher?.code ?? null,
-        voucher_name: offerLog?.voucher?.name ?? null,
-        voucher_type: offerLog?.voucher?.voucher_type ?? null,
-        ...(vType === 'BANK_OFFER'
-          ? {
-              bank_id: bankSnap?.bank_id ?? null,
-              bank_name: bankSnap?.bank_name ?? null,
-              card_network_id: bankSnap?.card_network_id ?? null,
-              card_network_name: bankSnap?.card_network_name ?? null,
-              bin_range_id: bankSnap?.bin_range_id ?? null,
-              bin_range_name: bankSnap?.bin_range_name ?? null,
-              bin_range_start: bankSnap?.bin_range_start ?? null,
-              bin_range_end: bankSnap?.bin_range_end ?? null,
-              amount_collectable_from_bank: offerLog?.discount_amount ?? null,
-            }
-          : {}),
         booking_status: 'CONVERTED',
       },
     });

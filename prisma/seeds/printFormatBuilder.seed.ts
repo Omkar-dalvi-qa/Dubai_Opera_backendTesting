@@ -1587,8 +1587,381 @@ export async function seedPrintFormatBuilder(
             </body>
             </html>
         `,
-        elements: [{"id":"element-1770965466445","type":"text","x":15.577718098958332,"y":3,"rowId":"9E9CC3JV","maxWidth":64.42228190104167,"content":"{{organization_name}}","align":"center","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965473385","type":"text","x":14.416031901041666,"y":9,"rowId":"VY8LUT49","maxWidth":65.58396809895834,"content":"{{business_unit_name}}","align":"center","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965487530","type":"key","x":0,"y":15,"rowId":"787ZWVDS","width":80,"align":"custom","style":{"fontSize":11,"fontWeight":"normal","color":"#000000"},"properties":{"keyValue":{"label":"TRNN","placeholder":"{{transaction_id}}","justifyContent":"center","gap":2,"paddingX":0}}},{"id":"element-1770965520478","type":"dashed_line","x":0,"y":20,"rowId":"GIAW7TFH","width":80,"height":1,"align":"custom","content":"","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965533770","type":"text","x":3,"y":23,"rowId":"BPMSC9PZ","maxWidth":77,"align":"custom","content":"Event Name:","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965552477","type":"text","x":3,"y":28,"rowId":"IFRQO2O9","maxWidth":77,"align":"custom","content":"Event Date:","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965562746","type":"text","x":3,"y":33,"rowId":"MG8B8C15","maxWidth":77,"align":"custom","content":"Event Time:","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965568485","type":"text","x":3,"y":38,"rowId":"XZJE2L86","maxWidth":77,"align":"custom","content":"Item Name:","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965585675","type":"text","x":29,"y":23,"rowId":"BPMSC9PZ","maxWidth":51,"content":"{{product_name}}","align":"custom","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965600346","type":"text","x":29,"y":28,"rowId":"IFRQO2O9","maxWidth":51,"content":"{{schedule_date}}","align":"custom","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965611807","type":"text","x":29,"y":33,"rowId":"MG8B8C15","maxWidth":51,"content":"{{schedule_start_time}}","align":"custom","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965622539","type":"text","x":29,"y":38,"rowId":"XZJE2L86","maxWidth":51,"content":"{{item_name_with_quantity}}","align":"custom","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965676059","type":"barcode","x":15,"y":48,"rowId":"A5QU3UKI","width":50,"height":20,"align":"center","content":"","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{"format":"code128","dataToEncode":"{{reservation_id}}"}},{"id":"element-1770965685465","type":"dashed_line","x":0,"y":69.55416666666667,"rowId":"P83ENZOO","width":80,"height":1,"align":"custom","content":"","style":{"fontSize":11,"fontWeight":"normal","textAlign":"left","color":"#000000"},"properties":{}},{"id":"element-1770965706904","type":"text","x":10.926839192708332,"y":71.55416666666667,"rowId":"EC0WE2DE","maxWidth":69.07316080729167,"align":"center","content":"** THIS IS YOUR TICKET **","style":{"fontSize":11,"fontWeight":"bold","textAlign":"left","color":"#000000"},"properties":{}}],
-      },
+        elements: [
+            {
+                "id": "bg",
+                "type": "background_image",
+                "x": 0,
+                "y": 0,
+                "width": 150,
+                "height": 100,
+                "style": {
+                "opacity": 0.6
+                },
+                "properties": {
+                "src": "https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/screenshot-2026-04-28-163340-1777455352070-73010350.png"
+                }
+            },
+            {
+                "id": "logo",
+                "type": "image",
+                "x": 5,
+                "y": 5,
+                "width": 20,
+                "height": 20,
+                "properties": {
+                "src": "https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/dubai_opera_logo-1777455411101-627876222.png"
+                }
+            },
+            {
+                "id": "title1",
+                "type": "dynamic_value",
+                "x": 0,
+                "y": 10,
+                "width": 150,
+                "style": {
+                "fontSize": 14,
+                "fontWeight": "bold",
+                "textAlign": "center"
+                },
+                "properties": {
+                "dynamicKey": "product_business_unit_name"
+                }
+            },
+            {
+                "id": "title2",
+                "type": "text",
+                "x": 0,
+                "y": 20,
+                "width": 150,
+                "content": "PRESENTS",
+                "style": {
+                "fontSize": 8,
+                "textAlign": "center"
+                }
+            },
+            {
+                "id": "title3",
+                "type": "dynamic_value",
+                "x": 0,
+                "y": 28,
+                "width": 150,
+                "style": {
+                "fontSize": 16,
+                "fontWeight": "bold",
+                "textAlign": "center"
+                },
+                "properties": {
+                "dynamicKey": "product_name"
+                }
+            },
+            {
+                "id": "desc1",
+                "type": "text",
+                "x": 0,
+                "y": 40,
+                "width": 150,
+                "content": "Latecomers will only be allowed during intermission",
+                "style": {
+                "fontSize": 7,
+                "textAlign": "center"
+                }
+            },
+            {
+                "id": "desc2",
+                "type": "text",
+                "x": 0,
+                "y": 46,
+                "width": 150,
+                "content": "DOORS WILL OPEN 30 MINS PRIOR TO THE SHOW",
+                "style": {
+                "fontSize": 7,
+                "textAlign": "center"
+                }
+            },
+            {
+                "id": "line_top",
+                "type": "dotted_line",
+                "x": 10,
+                "y": 54,
+                "width": 130
+            },
+            {
+                "id": "schedule_time",
+                "type": "dynamic_value",
+                "x": 0,
+                "y": 58,
+                "width": 150,
+                "style": {
+                "fontSize": 10,
+                "fontWeight": "bold",
+                "textAlign": "center"
+                },
+                "properties": {
+                "dynamicKey": "schedule_date_time"
+                }
+            },
+            {
+                "id": "line_bottom",
+                "type": "dotted_line",
+                "x": 10,
+                "y": 64,
+                "width": 130
+            },
+            {
+                "id": "category",
+                "type": "dynamic_value",
+                "x": 0,
+                "y": 68,
+                "width": 150,
+                "style": {
+                "fontSize": 10,
+                "textAlign": "center"
+                },
+                "properties": {
+                "dynamicKey": "ticket_class_name"
+                }
+            },
+            {
+                "id": "door_label",
+                "type": "text",
+                "x": 20,
+                "y": 75,
+                "content": "DOOR",
+                "style": {
+                "fontSize": 7
+                }
+            },
+            {
+                "id": "door_value",
+                "type": "dynamic_value",
+                "x": 20,
+                "y": 82,
+                "width": 30,
+                "style": {
+                "fontSize": 9,
+                "fontWeight": "bold"
+                },
+                "properties": {
+                "dynamicKey": "gate_name"
+                }
+            },
+            {
+                "id": "section_label",
+                "type": "text",
+                "x": 60,
+                "y": 75,
+                "content": "SECTION",
+                "style": {
+                "fontSize": 7
+                }
+            },
+            {
+                "id": "section_value",
+                "type": "dynamic_value",
+                "x": 60,
+                "y": 82,
+                "width": 60,
+                "style": {
+                "fontSize": 9,
+                "fontWeight": "bold"
+                },
+                "properties": {
+                "dynamicKey": "zone_name"
+                }
+            },
+            {
+                "id": "seat_label",
+                "type": "text",
+                "x": 120,
+                "y": 75,
+                "content": "SEAT",
+                "style": {
+                "fontSize": 7
+                }
+            },
+            {
+                "id": "seat_value",
+                "type": "dynamic_value",
+                "x": 120,
+                "y": 82,
+                "width": 30,
+                "style": {
+                "fontSize": 9,
+                "fontWeight": "bold"
+                },
+                "properties": {
+                "dynamicKey": "seat"
+                }
+            },
+            {
+                "id": "cut",
+                "type": "dashed_line",
+                "x": 150,
+                "y": 0,
+                "width": 100,
+                "properties": {
+                "vertical": true
+                }
+            },
+            {
+                "id": "qr",
+                "type": "qrcode",
+                "x": 165,
+                "y": 10,
+                "width": 25,
+                "height": 25,
+                "properties": {
+                "dynamicKey": "reservation_id"
+                }
+            },
+            {
+                "id": "label_booking",
+                "type": "text",
+                "x": 160,
+                "y": 85,
+                "width": 60,
+                "content": "Booking No:",
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270
+                }
+            },
+            {
+                "id": "value_booking",
+                "type": "dynamic_value",
+                "x": 160,
+                "y": 65,
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270,
+                "dynamicKey": "reservation_id"
+                }
+            },
+            {
+                "id": "label_date",
+                "type": "text",
+                "x": 163,
+                "y": 85,
+                "width": 60,
+                "content": "Purchased on:",
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270
+                }
+            },
+            {
+                "id": "value_date",
+                "type": "dynamic_value",
+                "x": 163,
+                "y": 65,
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270,
+                "dynamicKey": "purchased_on"
+                }
+            },
+            {
+                "id": "lable_seller",
+                "type": "text",
+                "x": 166,
+                "y": 85,
+                "width": 60,
+                "content": "Seller:",
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270
+                }
+            },
+            {
+                "id": "seller_value",
+                "type": "dynamic_value",
+                "x": 166,
+                "y": 65,
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270,
+                "dynamicKey": "user_name"
+                }
+            },
+            {
+                "id": "label_pax",
+                "type": "text",
+                "x": 169,
+                "y": 85,
+                "width": 60,
+                "content": "PAX:",
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270
+                }
+            },
+            {
+                "id": "value_pax",
+                "type": "text",
+                "x": 169,
+                "y": 65,
+                "content": "1",
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270
+                }
+            },
+            {
+                "id": "lable_price",
+                "type": "dynamic_value",
+                "x": 172,
+                "y": 85,
+                "width": 60,
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270,
+                "dynamicKey": "currency_code"
+                }
+            },
+            {
+                "id": "value_price",
+                "type": "dynamic_value",
+                "x": 172,
+                "y": 65,
+                "style": {
+                "fontSize": 7
+                },
+                "properties": {
+                "rotate": true,
+                "degree": 270,
+                "dynamicKey": "unit_price"
+                }
+            }
+        ]
+     },
     ];
 
     for (const format of formats) {
