@@ -1,4 +1,10 @@
-export type ProductType = 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD';
+export type ProductType =
+  | 'SINGLE'
+  | 'BUNDLE'
+  | 'COURSE'
+  | 'PRIVATE_SESSION'
+  | 'EVENT'
+  | 'CASH_CARD';
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
@@ -63,6 +69,14 @@ export interface DistributionChannel {
   business_unit_id: number;
   location_id: number | null;
   sub_location_id: number | null;
+}
+
+export interface CashCardConfigPayload {
+  id?: number;
+  cash_card_id?: number | null;
+  validity_days?: number | null;
+  terms_and_conditions?: string | null;
+  max_cards_per_transaction?: number | null;
 }
 export interface CreateProductPayload {
   name: string;
@@ -145,6 +159,7 @@ export interface CreateProductPayload {
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
   product_translations?: ProductTranslationPayload[];
+  cash_card_config?: CashCardConfigPayload | null;
   isCopyMode?: boolean;
 }
 
@@ -229,6 +244,7 @@ export interface UpdateProductPayload {
   event_timeline?: EventTimelinePayload[];
   event_gallery?: EventGalleryPayload[];
   product_translations?: ProductTranslationPayload[];
+  cash_card_config?: CashCardConfigPayload | null;
   isCopyMode?: boolean;
 }
 

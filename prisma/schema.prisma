@@ -1870,6 +1870,7 @@ model product {
   courseSessions                  course_session[]
   coursePricings                  course_pricing[]           @relation("CoursePricing")
   privateSessionConfigs           private_session_config[]
+  cashCardConfig                  cash_card_config?
   linkedProductConfigs            private_session_config[]   @relation("LinkedProduct")
   reservationItemsAsLinkedProduct reservation_item[]         @relation("ReservationItemLinkedProduct")
   eventConfigs                    event_config[]
@@ -4536,6 +4537,7 @@ model cash_card {
   updated_at              DateTime  @updatedAt
 
   transactions cash_card_transaction[]
+  configs      cash_card_config[]
 
   @@unique([card_number])
   @@index([business_unit_id])
@@ -4543,6 +4545,23 @@ model cash_card {
   @@index([sub_location_id])
   @@index([issued_by])
   @@index([status])
+}
+
+model cash_card_config {
+  id                        Int       @id @default(autoincrement())
+  product_id                Int       @unique
+  product                   product   @relation(fields: [product_id], references: [id])
+  cash_card_id              Int?
+  cash_card                 cash_card? @relation(fields: [cash_card_id], references: [id])
+  validity_days             Int?
+  terms_and_conditions      String?   @db.Text
+  max_cards_per_transaction Int?
+  is_active                 Boolean   @default(true)
+  is_deleted                Boolean   @default(false)
+  created_at                DateTime  @default(now())
+  updated_at                DateTime  @updatedAt
+
+  @@index([cash_card_id])
 }
 
 model cash_card_transaction {

@@ -236,9 +236,7 @@ export const externalReserveBodySchema = Joi.object({
           'number.base': 'Quantity must be a number',
           'number.integer': 'Quantity must be an integer',
         }),
-        schedule_id: idSchema.required().messages({
-          'any.required': 'Schedule ID is required',
-        }),
+        schedule_id: Joi.alternatives().try(idSchema, Joi.valid(null)).optional(),
       }),
     )
     .min(1)
