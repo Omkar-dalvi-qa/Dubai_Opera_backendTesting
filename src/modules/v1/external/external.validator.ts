@@ -293,6 +293,30 @@ export const externalCashCardReserveBodySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const externalEmaarCustomerBodySchema = Joi.object({
+  first_name: Joi.string().allow('').required().messages({
+    'any.required': 'First name is required',
+    'string.base': 'First name must be a string',
+  }),
+  last_name: Joi.string().allow('').required().messages({
+    'any.required': 'Last name is required',
+    'string.base': 'Last name must be a string',
+  }),
+  mobile: Joi.string().allow('').required().messages({
+    'any.required': 'Mobile is required',
+    'string.base': 'Mobile must be a string',
+  }),
+  email: Joi.string().email().allow('').required().messages({
+    'any.required': 'Email is required',
+    'string.email': 'Email must be a valid email address',
+  }),
+  emaar_id: Joi.string().trim().min(1).required().messages({
+    'any.required': 'emaar_id is required',
+    'string.base': 'emaar_id must be a string',
+    'string.empty': 'emaar_id is required',
+  }),
+}).options({ abortEarly: false });
+
 /**
  * Body validation for External Book endpoint (wraps POS createTransaction)
  */

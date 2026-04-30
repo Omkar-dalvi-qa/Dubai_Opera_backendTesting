@@ -443,6 +443,26 @@ export class ExternalController {
     }
   }
 
+  async upsertEmaarCustomer(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const payload = req.body as {
+        first_name: string;
+        last_name: string;
+        mobile: string;
+        email: string;
+        emaar_id: string;
+      };
+      const data = await externalService.upsertEmaarCustomer(req, payload);
+      res.success(data, 'Emaar customer saved successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Create booking / transaction for external distributors
    * Wraps POS BookingService.createTransaction with external payload structure

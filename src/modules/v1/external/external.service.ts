@@ -1360,7 +1360,11 @@ export class ExternalService {
       id => Number.isFinite(id) && id > 0,
     );
 
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length || !allowedSaleChannelIds.length) {
+    if (
+      !allowedBusinessUnitIds.length ||
+      !allowedProductIds.length ||
+      !allowedSaleChannelIds.length
+    ) {
       return [];
     }
 
@@ -2208,7 +2212,10 @@ export class ExternalService {
         })
       : [];
     const productById = new Map<number, { product_type: any; business_unit_id: number }>(
-      productRows.map(p => [Number(p.id), { product_type: p.product_type, business_unit_id: Number(p.business_unit_id) }]),
+      productRows.map(p => [
+        Number(p.id),
+        { product_type: p.product_type, business_unit_id: Number(p.business_unit_id) },
+      ]),
     );
 
     for (const item of payload.reservation_items) {
@@ -2315,6 +2322,81 @@ export class ExternalService {
     const reservation = await bookingService.upsertReservation(null, upsertPayload);
 
     return reservation;
+  }
+
+  async upsertEmaarCustomer(
+    _req: ExternalRequest,
+    payload: {
+      first_name: string;
+      last_name: string;
+      mobile: string;
+      email: string;
+      emaar_id: string;
+    },
+  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+    const email = String(payload.email ?? '')
+      .trim()
+      .toLowerCase();
+    const firstName = String(payload.first_name ?? '').trim();
+    const lastName = String(payload.last_name ?? '').trim();
+    const mobile = String(payload.mobile ?? '').trim();
+    const emaarId = String(payload.emaar_id ?? '').trim();
+
+    const name = `${firstName} ${lastName}`.trim() || email || mobile || 'Customer';
+
+    const result = await prisma.$transaction(async tx => {
+      let customer = await tx.customer.findFirst({
+        where: { email, is_deleted: false },
+        select: { id: true },
+      });
+
+      if (!customer) {
+        customer = await tx.customer.create({
+          data: {
+            name,
+            email,
+            phone: mobile || null,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+      }
+
+      const auth = await tx.emaar_pass_auth.upsert({
+        where: { customer_id: customer.id },
+        create: {
+          customer_id: customer.id,
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          access_token: '',
+          refresh_token: null,
+          id_token: null,
+          token_type: null,
+          expires_in: null,
+          expires_at: null,
+          is_active: true,
+          is_deleted: false,
+        },
+        update: {
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          is_active: true,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      return { customer_id: customer.id, emaar_pass_auth_id: auth.id };
+    });
+
+    return result;
   }
 
   /**
