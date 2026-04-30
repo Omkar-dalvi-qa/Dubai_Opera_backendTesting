@@ -311,6 +311,7 @@ export class EmaarPaasAuthService {
         is_active: true,
         is_verified: true,
         is_pos_user: true,
+        is_super_admin: false,
         is_instructor: true,
         is_super_admin: true,
         role: {
@@ -460,7 +461,7 @@ export class EmaarPaasAuthService {
         first_name: user.first_name,
         last_name: user.last_name,
         is_pos_user: user.is_pos_user,
-        is_super_admin: user.is_super_admin,
+        is_super_admin: false,
         role: user.role,
         organization: user.organization,
         properties: properties as UserProperty[],

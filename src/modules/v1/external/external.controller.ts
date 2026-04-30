@@ -360,6 +360,28 @@ export class ExternalController {
     }
   }
 
+  async createCashCardReservation(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const body = req.body as ExternalReservePayload & { reservation_id?: number };
+      req.body = body;
+      const data = await externalService.createReservation(req, body);
+      const isUpdate = body.reservation_id != null && body.reservation_id > 0;
+      res.success(
+        data,
+        isUpdate
+          ? 'Cash card reservation updated successfully'
+          : 'Cash card reservation created successfully',
+      );
+    } catch (error) {
+      console.log('createCashCardReservation error:', error);
+      next(error);
+    }
+  }
+
   /**
    * Create booking / transaction for external distributors
    * Wraps POS BookingService.createTransaction with external payload structure

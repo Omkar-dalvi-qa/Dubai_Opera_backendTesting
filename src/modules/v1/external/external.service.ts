@@ -1349,7 +1349,7 @@ export class ExternalService {
     }
 
     const { settings } = req.distributor;
-    const { status } = req.query as { status?: string };
+
     const allowedBusinessUnitIds = [
       ...new Set(settings.map(s => Number(s.business_unit_id))),
     ].filter(id => Number.isFinite(id) && id > 0);
@@ -1363,10 +1363,21 @@ export class ExternalService {
 
     const where: Prisma.productWhereInput = {
       is_deleted: false,
-      status: status ? (status as product_status) : product_status.PUBLISHED,
-      product_type: product_type.CASH_CARD,
+      status: product_status.PUBLISHED,
+      product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
       id: { in: allowedProductIds },
+      OR: [
+        { cashCardConfig: { is: null } },
+        {
+          cashCardConfig: {
+            is: {
+              is_active: true,
+              is_deleted: false,
+            },
+          },
+        },
+      ],
     };
 
     const products = await prisma.product.findMany({
@@ -1377,8 +1388,58 @@ export class ExternalService {
         sku: true,
         product_type: true,
         status: true,
+        description: true,
+        short_description: true,
         base_price_card_id: true,
         business_unit_id: true,
+        schedules: {
+          select: {
+            id: true,
+          },
+          orderBy: {
+            id: 'asc',
+          },
+          take: 1,
+        },
+        base_price_card: {
+          select: {
+            priceCardClasses: {
+              select: {
+                ticket_class_id: true,
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                priceCardTicketTypes: {
+                  select: {
+                    ticket_type_id: true,
+                    ticket_type: {
+                      select: {
+                        id: true,
+                        name: true,
+                      },
+                    },
+                    price: true,
+                  },
+                  orderBy: {
+                    ticket_type_id: 'asc',
+                  },
+                },
+              },
+              orderBy: {
+                ticket_class_id: 'asc',
+              },
+            },
+          },
+        },
+        cashCardConfig: {
+          select: {
+            validity_days: true,
+            terms_and_conditions: true,
+          },
+        },
         created_at: true,
         updated_at: true,
       },
@@ -1393,13 +1454,30 @@ export class ExternalService {
         .filter((id): id is number => typeof id === 'number' && id > 0),
     );
 
-    return products.map(product => ({
-      ...product,
-      price:
-        typeof product.base_price_card_id === 'number'
-          ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
-          : 0,
-    }));
+    return products.map(product => {
+      const { cashCardConfig, base_price_card, schedules, ...productData } = product;
+      return {
+        ...productData,
+        schedule_id: schedules?.[0]?.id ?? null,
+        validity: cashCardConfig?.validity_days ?? null,
+        tnc: cashCardConfig?.terms_and_conditions ?? null,
+        tickets:
+          base_price_card?.priceCardClasses?.map(pc => ({
+            class_id: pc.ticket_class_id,
+            class_name: pc.ticket_class?.name ?? null,
+            types:
+              pc.priceCardTicketTypes?.map(ptt => ({
+                type_id: ptt.ticket_type_id,
+                type_name: ptt.ticket_type?.name ?? null,
+                price: Number(ptt.price),
+              })) ?? [],
+          })) ?? [],
+        price:
+          typeof product.base_price_card_id === 'number'
+            ? (minPriceByCardId.get(product.base_price_card_id) ?? 0)
+            : 0,
+      };
+    });
   }
 
   async getAllSchedulesForDistributor(
@@ -2182,6 +2260,10 @@ export class ExternalService {
     return reservation;
   }
 
+  async createReservation(req: ExternalRequest, payload: ExternalReservePayload): Promise<any> {
+    return this.reserve(req, payload);
+  }
+
   /**
    * Create booking / transaction for external distributors.
    * Wraps POS BookingService.createTransaction.
@@ -2584,7 +2666,47 @@ export class ExternalService {
       allowedProductIds.has(Number(p.product_id)),
     );
 
-    return filteredProducts;
+    const productIds = filteredProducts
+      .map((p: any) => Number(p.product_id))
+      .filter((id: number) => Number.isFinite(id) && id > 0);
+
+    if (!productIds.length) {
+      return filteredProducts;
+    }
+
+    const dayStart = moment(date).startOf('day').toDate();
+    const dayEnd = moment(date).endOf('day').toDate();
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        product_id: { in: productIds },
+        business_unit_id: businessUnitId,
+        is_active: true,
+        is_deleted: false,
+        date: {
+          gte: dayStart,
+          lte: dayEnd,
+        },
+      },
+      select: {
+        id: true,
+        product_id: true,
+      },
+      orderBy: [{ product_id: 'asc' }, { id: 'asc' }],
+    });
+
+    const scheduleIdByProductId = new Map<number, number>();
+    for (const row of schedules) {
+      const pid = Number(row.product_id);
+      if (!scheduleIdByProductId.has(pid)) {
+        scheduleIdByProductId.set(pid, Number(row.id));
+      }
+    }
+
+    return filteredProducts.map((product: any) => ({
+      ...product,
+      schedule_id: scheduleIdByProductId.get(Number(product.product_id)) ?? null,
+    }));
   }
 
   async getTimeSlotsForDistributor(
