@@ -2260,10 +2260,6 @@ export class ExternalService {
     return reservation;
   }
 
-  async createReservation(req: ExternalRequest, payload: ExternalReservePayload): Promise<any> {
-    return this.reserve(req, payload);
-  }
-
   /**
    * Create booking / transaction for external distributors.
    * Wraps POS BookingService.createTransaction.

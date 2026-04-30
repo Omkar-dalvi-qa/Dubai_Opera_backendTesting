@@ -160,8 +160,9 @@ export class ExternalController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const data =
-        (await externalService.getProductScheduleBySlug(req)) as ExternalProductScheduleBySlugResponse;
+      const data = (await externalService.getProductScheduleBySlug(
+        req,
+      )) as ExternalProductScheduleBySlugResponse;
       res.success(data, 'Product schedules fetched successfully');
     } catch (error) {
       console.log('getProductScheduleBySlug error:', error);
@@ -250,7 +251,11 @@ export class ExternalController {
     }
   }
 
-  async getCashCardProducts(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getCashCardProducts(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const products = await externalService.getCashCardProductsForDistributor(req);
       res.success(products, 'Gift card products fetched successfully');
@@ -366,9 +371,40 @@ export class ExternalController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const body = req.body as ExternalReservePayload & { reservation_id?: number };
+      const payload = req.body as ExternalReservePayload & { reservation_id?: number };
+      const body: ExternalReservePayload & { reservation_id?: number } = {
+        expiry_time: payload.expiry_time,
+        reservation_items: Array.isArray(payload.reservation_items)
+          ? payload.reservation_items.map(item => ({
+              date: item.date,
+              category_id: item.category_id,
+              product_id: item.product_id,
+              ticket_class: {
+                id: item.ticket_class?.id,
+                name: item.ticket_class?.name,
+              },
+              ticket_type: {
+                id: item.ticket_type?.id,
+                name: item.ticket_type?.name,
+              },
+              price: item.price,
+              selcted_addons: Array.isArray(item.selcted_addons)
+                ? item.selcted_addons.map(addon => ({
+                    id: addon.id,
+                    quantity: addon.quantity,
+                    price: addon.price,
+                  }))
+                : [],
+              quantity: item.quantity,
+              schedule_id: item.schedule_id,
+            }))
+          : [],
+      };
+      if (payload.reservation_id != null) {
+        body.reservation_id = payload.reservation_id;
+      }
       req.body = body;
-      const data = await externalService.createReservation(req, body);
+      const data = await externalService.reserve(req, body);
       const isUpdate = body.reservation_id != null && body.reservation_id > 0;
       res.success(
         data,
