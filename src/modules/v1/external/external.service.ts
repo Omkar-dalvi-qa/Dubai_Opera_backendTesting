@@ -1367,12 +1367,17 @@ export class ExternalService {
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
       id: { in: allowedProductIds },
-      cashCardConfig: {
-        is: {
-          is_active: true,
-          is_deleted: false,
+      OR: [
+        { cashCardConfig: { is: null } },
+        {
+          cashCardConfig: {
+            is: {
+              is_active: true,
+              is_deleted: false,
+            },
+          },
         },
-      },
+      ],
     };
 
     const products = await prisma.product.findMany({
