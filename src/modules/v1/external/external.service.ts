@@ -1356,8 +1356,11 @@ export class ExternalService {
     const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
       id => Number.isFinite(id) && id > 0,
     );
+    const allowedSaleChannelIds = [...new Set(settings.map(s => Number(s.sale_channel_id)))].filter(
+      id => Number.isFinite(id) && id > 0,
+    );
 
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length || !allowedSaleChannelIds.length) {
       return [];
     }
 
@@ -1393,6 +1396,12 @@ export class ExternalService {
         base_price_card_id: true,
         business_unit_id: true,
         schedules: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+            business_unit_id: { in: allowedBusinessUnitIds },
+            sale_channel_id: { in: allowedSaleChannelIds },
+          },
           select: {
             id: true,
           },
