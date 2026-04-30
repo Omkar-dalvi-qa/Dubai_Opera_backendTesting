@@ -1917,6 +1917,10 @@ export class ProductService {
             options: [
               { label: 'Single', value: 'SINGLE' },
               { label: 'Bundle', value: 'BUNDLE' },
+              { label: 'Course', value: 'COURSE' },
+              { label: 'Private Session', value: 'PRIVATE_SESSION' },
+              { label: 'Event', value: 'EVENT' },
+              { label: 'Cash Card', value: 'CASH_CARD' },
             ],
           },
           {
