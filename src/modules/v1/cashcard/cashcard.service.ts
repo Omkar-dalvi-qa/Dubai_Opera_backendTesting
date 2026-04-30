@@ -161,12 +161,9 @@ export class CashCardService {
 
     const where: any = {
       is_deleted: false,
+      is_active: true,
       OR: orConditions,
     };
-
-    if (typeof query?.is_active !== 'undefined') {
-      where.is_active = query.is_active === true || String(query.is_active) === 'true';
-    }
 
     const cards = await prisma.cash_card.findMany({
       where,
