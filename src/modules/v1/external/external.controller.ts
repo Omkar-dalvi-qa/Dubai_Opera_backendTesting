@@ -371,33 +371,58 @@ export class ExternalController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const payload = req.body as ExternalReservePayload & { reservation_id?: number };
+      const payload = req.body as {
+        reservation_id?: number;
+        customer_name: string;
+        email: string;
+        phone: string;
+        expiry_time?: string;
+        items: Array<{ product_id: number; quantity: number }>;
+      };
+      const products = await externalService.getCashCardProductsForDistributor(req);
+      const productById = new Map<number, any>(
+        (Array.isArray(products) ? products : []).map((product: any) => [
+          Number(product.id),
+          product,
+        ]),
+      );
+      const today = new Date().toISOString().slice(0, 10);
       const body: ExternalReservePayload & { reservation_id?: number } = {
+        customer_name: payload.customer_name,
+        email: payload.email,
+        phone: payload.phone,
         expiry_time: payload.expiry_time,
-        reservation_items: Array.isArray(payload.reservation_items)
-          ? payload.reservation_items.map(item => ({
-              date: item.date,
-              category_id: item.category_id,
-              product_id: item.product_id,
-              ticket_class: {
-                id: item.ticket_class?.id,
-                name: item.ticket_class?.name,
-              },
-              ticket_type: {
-                id: item.ticket_type?.id,
-                name: item.ticket_type?.name,
-              },
-              price: item.price,
-              selcted_addons: Array.isArray(item.selcted_addons)
-                ? item.selcted_addons.map(addon => ({
-                    id: addon.id,
-                    quantity: addon.quantity,
-                    price: addon.price,
-                  }))
-                : [],
-              quantity: item.quantity,
-              schedule_id: item.schedule_id,
-            }))
+        reservation_items: Array.isArray(payload.items)
+          ? payload.items.map(item => {
+              const product = productById.get(Number(item.product_id));
+              if (!product) {
+                throw new Error(`Product ${item.product_id} is not allowed for this distributor`);
+              }
+              const ticketClass = Array.isArray(product.tickets) ? product.tickets[0] : null;
+              const ticketType =
+                ticketClass && Array.isArray(ticketClass.types) ? ticketClass.types[0] : null;
+              const scheduleId = Number(product.schedule_id);
+              if (!ticketClass?.class_id || !ticketType?.type_id || !Number.isFinite(scheduleId)) {
+                throw new Error(`Reservation setup is missing for product ${item.product_id}`);
+              }
+              return {
+                date: today,
+                category_id: null,
+                product_id: Number(item.product_id),
+                ticket_class: {
+                  id: Number(ticketClass.class_id),
+                  name: String(ticketClass.class_name ?? ''),
+                },
+                ticket_type: {
+                  id: Number(ticketType.type_id),
+                  name: String(ticketType.type_name ?? ''),
+                },
+                price: Number(ticketType.price ?? product.price ?? 0),
+                selcted_addons: [],
+                quantity: Number(item.quantity),
+                schedule_id: scheduleId,
+              };
+            })
           : [],
       };
       if (payload.reservation_id != null) {
