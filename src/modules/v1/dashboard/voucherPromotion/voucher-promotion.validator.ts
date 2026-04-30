@@ -450,8 +450,21 @@ export const createVoucherPromotionBodySchema = Joi.object({
     }),
 })
   .or('type', 'voucher_type')
+  .custom((value, helpers) => {
+    const effectiveType = String(value?.voucher_type || value?.type || '').toUpperCase();
+    if (effectiveType === 'BXGY') {
+      const getQuantity = value?.get_quantity;
+      if (getQuantity === null || getQuantity === undefined || getQuantity === '') {
+        return helpers.error('any.custom', {
+          message: 'get_quantity is required when voucher_type is BXGY',
+        });
+      }
+    }
+    return value;
+  })
   .messages({
     'object.missing': 'Either type or voucher type is required',
+    'any.custom': '{{#message}}',
   })
   .options({ abortEarly: false });
 
@@ -459,8 +472,21 @@ export const updateVoucherPromotionBodySchema = createVoucherPromotionBodySchema
   .fork(Object.keys(createVoucherPromotionBodySchema.describe()['keys'] || {}), schema =>
     schema.optional(),
   )
+  .custom((value, helpers) => {
+    const effectiveType = String(value?.voucher_type || value?.type || '').toUpperCase();
+    if (effectiveType === 'BXGY') {
+      const getQuantity = value?.get_quantity;
+      if (getQuantity === null || getQuantity === undefined || getQuantity === '') {
+        return helpers.error('any.custom', {
+          message: 'get_quantity is required when voucher_type is BXGY',
+        });
+      }
+    }
+    return value;
+  })
   .min(1)
   .messages({
     'object.min': 'At least one field must be provided to update the voucher promotion',
+    'any.custom': '{{#message}}',
   })
   .options({ abortEarly: false });

@@ -314,7 +314,7 @@ const cities: { [countryCode: string]: string[] } = {
     'Ghaziabad',
   ],
   
-  AE: [
+  ARE: [
     'Dubai',
     'Abu Dhabi',
     'Sharjah',
