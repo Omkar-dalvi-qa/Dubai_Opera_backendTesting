@@ -16,9 +16,11 @@ export type EventSchedulerConfigRow = {
   name: string | null;
   description: string | null;
   price_card_id: number;
+  price_card_name: string | null;
   start_time: string;
   end_time: string;
   layout_id: number | null;
+  layout_name: string | null;
   date: string;
   capacity: number | null;
   is_seat_booking_enabled: boolean;

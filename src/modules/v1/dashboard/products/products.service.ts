@@ -29,6 +29,49 @@ import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher
 import moment from 'moment';
 
 export class ProductService {
+  private assertPublishRequirements(input: {
+    status: string | null | undefined;
+    product_type: string | null | undefined;
+    base_price_card_id: number | null | undefined;
+    category_id: number | null | undefined;
+    event_thumbnail_url?: string | null | undefined;
+    product_prices?: Array<{
+      sale_channel_id?: number | null;
+      price_card_id?: number | null;
+      is_active?: boolean | null;
+    }> | null;
+  }): void {
+    if (input.status !== 'PUBLISHED') {
+      return;
+    }
+
+    if (!input.base_price_card_id) {
+      throw new Error('Base price card is required to publish product');
+    }
+
+    if (!input.category_id) {
+      throw new Error('Category is required to publish product');
+    }
+
+    const hasSaleChannelWithBasePriceCard = (input.product_prices ?? []).some(price => {
+      const hasSaleChannel =
+        price.sale_channel_id != null && Number(price.sale_channel_id) > 0 && price.is_active !== false;
+      const matchesBasePriceCard = Number(price.price_card_id ?? 0) === Number(input.base_price_card_id);
+      return hasSaleChannel && matchesBasePriceCard;
+    });
+
+    if (!hasSaleChannelWithBasePriceCard) {
+      throw new Error('At least one sale channel with the base price card is required to publish product');
+    }
+
+    if (
+      input.product_type === 'EVENT' &&
+      (!input.event_thumbnail_url || !String(input.event_thumbnail_url).trim())
+    ) {
+      throw new Error('Event thumbnail is required to publish EVENT product');
+    }
+  }
+
   private minutesOfDayUtc(date: Date): number {
     return date.getUTCHours() * 60 + date.getUTCMinutes();
   }
@@ -2654,6 +2697,20 @@ export class ProductService {
       throw new Error('Slug already exists');
     }
 
+    this.assertPublishRequirements({
+      status,
+      product_type,
+      base_price_card_id: base_price_card_id ?? null,
+      category_id: category_id ?? null,
+      event_thumbnail_url: (payload as any).event_thumbnail_url ?? null,
+      product_prices:
+        (product_prices ?? []).map(price => ({
+          sale_channel_id: price.sale_channel_id,
+          price_card_id: price.price_card_id ?? base_price_card_id ?? null,
+          is_active: price.is_active ?? true,
+        })) ?? [],
+    });
+
     // Prepare base product data (without SKU - will be added inside transaction)
     const baseProductData: any = {
       organization_id,
@@ -3260,6 +3317,43 @@ export class ProductService {
 
     const nextStatus =
       payload.status !== undefined ? payload.status : existingProduct.status;
+    const publishValidationProductPrices =
+      payload.product_prices !== undefined
+        ? payload.product_prices.map(price => ({
+            sale_channel_id: price.sale_channel_id,
+            price_card_id:
+              price.price_card_id ??
+              (payload.base_price_card_id !== undefined
+                ? payload.base_price_card_id
+                : existingProduct.base_price_card_id),
+            is_active: price.is_active ?? true,
+          }))
+        : await prisma.product_price.findMany({
+            where: { product_id: productId },
+            select: {
+              sale_channel_id: true,
+              price_card_id: true,
+              is_active: true,
+            },
+          });
+    this.assertPublishRequirements({
+      status: nextStatus,
+      product_type: targetProductType,
+      base_price_card_id:
+        payload.base_price_card_id !== undefined
+          ? payload.base_price_card_id
+          : existingProduct.base_price_card_id,
+      category_id:
+        payload.category_id !== undefined ? payload.category_id : existingProduct.category_id,
+      event_thumbnail_url:
+        targetProductType === 'EVENT'
+          ? payload.event_thumbnail_url !== undefined
+            ? payload.event_thumbnail_url
+            : existingProduct.event_thumbnail_url
+          : null,
+      product_prices: publishValidationProductPrices,
+    });
+
     if (nextStatus !== 'DRAFT') {
       updateData.draft_password = null;
     } else if ((payload as any).draft_password !== undefined) {

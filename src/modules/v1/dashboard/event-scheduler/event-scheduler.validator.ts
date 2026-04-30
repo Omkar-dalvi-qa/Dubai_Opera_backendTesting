@@ -74,6 +74,12 @@ const timeRangeAndRegistrationCustom = (
       message: 'registration_end_date must be on or after registration_start_date',
     });
   }
+  const occurrenceDate = value['date'];
+  if (re && occurrenceDate && String(re) > String(occurrenceDate)) {
+    return helpers.error('any.custom', {
+      message: 'registration_end_date must be on or before date',
+    });
+  }
   return value;
 };
 
