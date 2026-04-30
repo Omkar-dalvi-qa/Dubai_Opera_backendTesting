@@ -247,6 +247,52 @@ export const externalReserveBodySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+export const externalCashCardReserveBodySchema = Joi.object({
+  reservation_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Reservation ID must be a number',
+    'number.integer': 'Reservation ID must be an integer',
+    'number.positive': 'Reservation ID must be a positive number',
+  }),
+  customer_name: Joi.string().allow('').required().messages({
+    'any.required': 'Customer name is required',
+    'string.base': 'Customer name must be a string',
+  }),
+  email: Joi.string().email().allow('').required().messages({
+    'any.required': 'Email is required',
+    'string.email': 'Email must be a valid email address',
+  }),
+  phone: Joi.string().allow('').required().messages({
+    'any.required': 'Phone is required',
+    'string.base': 'Phone must be a string',
+  }),
+  expiry_time: Joi.date().iso().optional().allow(null, '').messages({
+    'date.format': 'Expiry time must be a valid ISO date',
+  }),
+  items: Joi.array()
+    .items(
+      Joi.object({
+        product_id: Joi.number().integer().positive().required().messages({
+          'any.required': 'Product ID is required',
+          'number.base': 'Product ID must be a number',
+          'number.integer': 'Product ID must be an integer',
+          'number.positive': 'Product ID must be a positive number',
+        }),
+        quantity: Joi.number().integer().min(1).required().messages({
+          'any.required': 'Quantity is required',
+          'number.base': 'Quantity must be a number',
+          'number.integer': 'Quantity must be an integer',
+          'number.min': 'Quantity must be at least 1',
+        }),
+      }),
+    )
+    .min(1)
+    .required()
+    .messages({
+      'any.required': 'Items are required',
+      'array.min': 'Items must contain at least one item',
+    }),
+}).options({ abortEarly: false });
+
 /**
  * Body validation for External Book endpoint (wraps POS createTransaction)
  */

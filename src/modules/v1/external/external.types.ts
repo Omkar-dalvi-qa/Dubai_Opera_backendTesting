@@ -212,6 +212,9 @@ export interface ExternalReserveItem {
 }
 
 export interface ExternalReservePayload {
+  customer_name?: string;
+  email?: string;
+  phone?: string;
   expiry_time?: string; // ISO datetime, optional (informational only)
   reservation_items: ExternalReserveItem[];
 }
