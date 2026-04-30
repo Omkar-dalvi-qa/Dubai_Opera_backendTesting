@@ -9,7 +9,7 @@ import {
   deleteBulkEmploymentTypeQuerySchema,
 } from './employment-type.validator';
 import { validateRequest } from '@/middleware/validateRequest';
-import { verifyUserToken } from '@/middleware/authmiddleware';
+import { checkUserPermission, verifyUserToken } from '@/middleware/authmiddleware';
 
 const employmentTypeController = new EmploymentTypeController();
 
@@ -18,6 +18,7 @@ const router = Router();
 router.get(
   '/',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_read'),
   validateRequest({
     query: getAllEmploymentTypesQuerySchema,
   }),
@@ -27,6 +28,7 @@ router.get(
 router.get(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_read'),
   validateRequest({
     params: employmentTypeIdParamsSchema,
   }),
@@ -36,6 +38,7 @@ router.get(
 router.post(
   '/',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_create'),
   validateRequest({
     body: createEmploymentTypeBodySchema,
   }),
@@ -45,6 +48,7 @@ router.post(
 router.put(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_update'),
   validateRequest({
     params: employmentTypeIdParamsSchema,
     body: updateEmploymentTypeBodySchema,
@@ -55,6 +59,7 @@ router.put(
 router.delete(
   '/',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_delete'),
   validateRequest({
     query: deleteBulkEmploymentTypeQuerySchema,
   }),
@@ -64,6 +69,7 @@ router.delete(
 router.delete(
   '/:id',
   verifyUserToken,
+  checkUserPermission('/employment-types', 'can_delete'),
   validateRequest({
     params: employmentTypeIdParamsSchema,
   }),

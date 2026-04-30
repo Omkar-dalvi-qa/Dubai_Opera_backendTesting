@@ -201,7 +201,7 @@ export class ProductController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { business_unit_id, product_type } = req.query;
+      const { business_unit_id, product_type, status } = req.query;
 
       if (!business_unit_id) {
         res.fail('business_unit_id is required');
@@ -212,6 +212,7 @@ export class ProductController {
         Number(business_unit_id),
         req.user,
         product_type ? (String(product_type) as any) : undefined,
+        status ? (String(status) as any) : undefined,
       );
       res.success(products, 'Products fetched successfully');
     } catch (error) {

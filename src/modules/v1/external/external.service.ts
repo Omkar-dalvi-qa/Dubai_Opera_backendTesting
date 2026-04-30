@@ -7294,7 +7294,6 @@ export class ExternalService {
                 time_slot_range: {
                   select: {
                     id: true,
-
                     start_time: true,
                     end_time: true,
                   },
@@ -7366,6 +7365,60 @@ export class ExternalService {
         };
       }) ?? [];
 
-    return schedules;
+    const min_price = schedules.reduce<number | null>((min, schedule) => {
+      schedule.tickets?.forEach(ticket => {
+        ticket.types?.forEach(type => {
+          if (typeof type.price !== 'number') return;
+          if (min === null || type.price < min) {
+            min = type.price;
+          }
+        });
+      });
+      return min;
+    }, null);
+
+    const max_price = schedules.reduce<number | null>((max, schedule) => {
+      schedule.tickets?.forEach(ticket => {
+        ticket.types?.forEach(type => {
+          if (typeof type.price !== 'number') return;
+          if (max === null || type.price > max) {
+            max = type.price;
+          }
+        });
+      });
+      return max;
+    }, null);
+
+    const durations = schedules
+      .map(schedule => {
+        const start = schedule.time_slot?.start_time;
+        const end = schedule.time_slot?.end_time;
+
+        if (!start || !end) return null;
+
+        const startMoment = moment(start, 'HH:mm', true);
+        const endMoment = moment(end, 'HH:mm', true);
+
+        if (!startMoment.isValid() || !endMoment.isValid()) return null;
+
+        let duration = endMoment.diff(startMoment, 'minutes');
+        if (duration < 0) {
+          duration += 24 * 60;
+        }
+
+        return duration;
+      })
+      .filter((duration): duration is number => duration !== null);
+
+    const min_duration = durations.length ? Math.min(...durations) : null;
+    const max_duration = durations.length ? Math.max(...durations) : null;
+
+    return {
+      min_price,
+      max_price,
+      min_duration,
+      max_duration,
+      schedules,
+    };
   }
 }

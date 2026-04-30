@@ -38,7 +38,71 @@ export class MenusService {
         throw new Error('Role was not found');
       }
 
+      const businessUnitRole = await tx.business_unit_role_mapper.upsert({
+        where: {
+          business_unit_id_organization_id_role_id: {
+            business_unit_id: existingBusinessUnit.id,
+            organization_id: user.organization.id,
+            role_id: existingRole.id,
+          },
+        },
+        create: {
+          business_unit_id: existingBusinessUnit.id,
+          organization_id: user.organization.id,
+          role_id: existingRole.id,
+        },
+        update: {
+          is_active: true,
+        },
+      });
+
+      // Default landing page access: always allow "/" for this role/BU.
+      const rootMenu = await tx.menus.findFirst({
+        where: {
+          path: '/',
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      if (rootMenu) {
+        const existingRootAccess = await tx.role_menu_access.findFirst({
+          where: {
+            bussiness_unit_role_id: businessUnitRole.id,
+            menu_id: rootMenu.id,
+            is_deleted: false,
+            is_active: true,
+          },
+        });
+        if (existingRootAccess) {
+          await tx.role_menu_access.update({
+            where: { id: existingRootAccess.id },
+            data: {
+              is_allowed: true,
+              can_read: true,
+              can_create: true,
+              can_update: true,
+              can_delete: true,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        } else {
+          await tx.role_menu_access.create({
+            data: {
+              bussiness_unit_role_id: businessUnitRole.id,
+              menu_id: rootMenu.id,
+              is_allowed: true,
+              can_read: true,
+              can_create: true,
+              can_update: true,
+              can_delete: true,
+            },
+          });
+        }
+      }
+
       for (const menu of menus) {
+        if (String(menu.key ?? '').trim() === '/') continue;
         // console.log('menu ====>', menu);
         const existingMenu = await tx.menus.findFirst({
           where: {
@@ -51,24 +115,6 @@ export class MenusService {
         if (!existingMenu) {
           throw new Error('Menu was not found');
         }
-
-        const businessUnitRole = await tx.business_unit_role_mapper.upsert({
-          where: {
-            business_unit_id_organization_id_role_id: {
-              business_unit_id: existingBusinessUnit.id,
-              organization_id: user.organization.id,
-              role_id: existingRole.id,
-            },
-          },
-          create: {
-            business_unit_id: existingBusinessUnit.id,
-            organization_id: user.organization.id,
-            role_id: existingRole.id,
-          },
-          update: {
-            is_active: true,
-          },
-        });
 
         // console.log('businessUnitRole ====>', businessUnitRole);
 
@@ -111,6 +157,9 @@ export class MenusService {
         // Process children menus if they exist
         if (menu.children && menu.children.length > 0) {
           for (const childMenu of menu.children) {
+            if (String(childMenu.key ?? '').trim() === '/') {
+              continue;
+            }
             const existingChildMenu = await tx.menus.findFirst({
               where: {
                 path: childMenu.key ?? '',
