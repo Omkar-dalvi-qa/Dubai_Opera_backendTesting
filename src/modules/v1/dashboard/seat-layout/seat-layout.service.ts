@@ -528,6 +528,9 @@ export class SeatLayoutService {
       return {};
     };
 
+    const screenMetaParsed = parseScreenMetaValue((layout as any).screen_meta_data);
+    const elements = (screenMetaParsed as any)?.elements || {};
+
     const screen_layout = rawSeats.map((seat: any) => {
       const screenSeatTypeId = Number(seat?.screen_seat_type_id);
       const sstSeatType = ticketClassNameById.get(screenSeatTypeId) ?? seat?.sst_seat_type ?? null;
@@ -537,6 +540,22 @@ export class SeatLayoutService {
           : 0;
 
       const metaObj = normalizeMeta(seat?.sl_meta_data);
+      let zoneName: string | null = null;
+      let gateName: string | null = null;
+      let zoneIdResolved: string | null = null;
+
+      // ✅ HANDLE OPEN (STANDING SECTION)
+      if (seat?.is_open_seating_area === 'Y') {
+        const sectionId = metaObj?.standingSectionId;
+
+        if (sectionId && elements[sectionId]) {
+          const section = elements[sectionId];
+
+          zoneName = section.label || null;          
+          gateName = section.entry_gate_name || null; 
+          zoneIdResolved = sectionId;                 
+        }
+      }
       const zoneId = String(
         seat?.zone_id ?? metaObj?.zone_id ?? metaObj?.zoneId ?? '',
       ).trim();
@@ -621,6 +640,9 @@ export class SeatLayoutService {
         seat_price: seatPrice,
         sl_meta_data: metaObj,
         sl_seat_status: isSold || isHeldOrReserved ? '1' : (seat?.sl_seat_status ?? '0'),
+        zone_name: zoneName ?? null,
+        gate_name: gateName ?? null,
+        zone_id: zoneIdResolved ?? zoneId ?? null,
         seat_status,
         is_booked: isSold,
         is_reserved: isHeldOrReserved,
@@ -642,7 +664,6 @@ export class SeatLayoutService {
         seat_price: minPriceByClassId.get(id) ?? 0,
       }));
 
-    const screenMetaParsed = parseScreenMetaValue((layout as any).screen_meta_data);
     const screenMetaForResponse = JSON.parse(JSON.stringify(screenMetaParsed)) as Record<
       string,
       unknown
