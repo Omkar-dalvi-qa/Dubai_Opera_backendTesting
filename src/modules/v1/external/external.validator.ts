@@ -302,13 +302,15 @@ export const externalEmaarCustomerBodySchema = Joi.object({
     'any.required': 'Last name is required',
     'string.base': 'Last name must be a string',
   }),
-  mobile: Joi.string().allow('').required().messages({
+  mobile: Joi.string().trim().min(1).required().messages({
     'any.required': 'Mobile is required',
     'string.base': 'Mobile must be a string',
+    'string.empty': 'Mobile is required',
   }),
-  email: Joi.string().email().allow('').required().messages({
+  email: Joi.string().email().trim().min(1).required().messages({
     'any.required': 'Email is required',
     'string.email': 'Email must be a valid email address',
+    'string.empty': 'Email is required',
   }),
   emaar_id: Joi.string().trim().min(1).required().messages({
     'any.required': 'emaar_id is required',

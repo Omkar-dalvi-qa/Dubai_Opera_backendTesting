@@ -2342,6 +2342,10 @@ export class ExternalService {
     const mobile = String(payload.mobile ?? '').trim();
     const emaarId = String(payload.emaar_id ?? '').trim();
 
+    if (!email) {
+      throw new Error('Email is required');
+    }
+
     const name = `${firstName} ${lastName}`.trim() || email || mobile || 'Customer';
 
     const result = await prisma.$transaction(async tx => {
