@@ -11,6 +11,7 @@ type TicketProductInfo = {
   seats: string[];
   gate_name: string;              
   zone_name: string;              
+  zone_type: string;
   screen_name: string;
   total_price: number;           
   event_organiser_name: string;
@@ -260,8 +261,10 @@ async function drawTicketBody(
   /* ---------- LEFT SECTION (SHIFTED) ---------- */
 
   const leftPad = ticketX + 30;
-  const boxWidth = 100;     // adjust based on layout
-  const boxHeight = 30;     // max height allowed
+  const boxWidthDoor = 100;     // adjust based on layout
+  const boxHeightDoor = 30;     // max height allowed
+  const boxWidthSection = 90;  // adjust based on layout
+  const boxHeightSection = 30;  // max height allowed
 
   doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
     .text('DOOR', leftPad, ticketY + 20);
@@ -273,8 +276,8 @@ async function drawTicketBody(
     product.gate_name || '-',
     leftPad,
     ticketY + 38,
-    boxWidth,
-    boxHeight
+    boxWidthDoor,
+    boxHeightDoor
   );
 
   doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
@@ -287,35 +290,46 @@ async function drawTicketBody(
     product.zone_name || '-',
     leftPad,
     ticketY + 88,
-    boxWidth,
-    boxHeight
+    boxWidthSection,
+    boxHeightSection
   );
 
+  const isOpenZone = String(product.zone_type ?? '').toUpperCase() === 'OPEN';
+
+  // 🔹 Change label
   doc.fontSize(11).fillColor(dark)
-    .text('SEAT', leftPad, ticketY + 140);
+    .text(isOpenZone ? 'SEATS' : 'SEAT', leftPad, ticketY + 140);
 
   const seatStartY = ticketY + 158;
   const seatLineHeight = 16;
-  const seatData = formatSeats(product.seats);
 
   doc.fontSize(13).fillColor(maroon);
-  seatData.rows.forEach((seatRow, rowIndex) => {
-    doc.text(seatRow, leftPad, seatStartY + rowIndex * seatLineHeight);
-  });
 
-  if (seatData.hiddenSeatCount > 0) {
-    const badgeText = `+${seatData.hiddenSeatCount}`;
-    const lastRowIndex = seatData.rows.length - 1;
-    const badgeY = seatStartY + lastRowIndex * seatLineHeight;
-    const badgeX = leftPad + doc.widthOfString(seatData.rows[lastRowIndex]) + 8;
-    const badgePaddingX = 4;
-    const badgeHeight = 14;
-    const badgeWidth = doc.widthOfString(badgeText) + badgePaddingX * 2;
+  if (isOpenZone) {
+    // ✅ Show only count
+    doc.text(String(product.ticket_count ?? 1), leftPad, seatStartY);
+  } else {
+    // ✅ Existing seat logic
+    const seatData = formatSeats(product.seats);
 
-    doc.save();
-    doc.roundedRect(badgeX - badgePaddingX, badgeY - 1, badgeWidth, badgeHeight, 3).fill(maroon);
-    doc.fillColor('#ffffff').text(badgeText, badgeX, badgeY, { lineBreak: false });
-    doc.restore();
+    seatData.rows.forEach((seatRow, rowIndex) => {
+      doc.text(seatRow, leftPad, seatStartY + rowIndex * seatLineHeight);
+    });
+
+    if (seatData.hiddenSeatCount > 0) {
+      const badgeText = `+${seatData.hiddenSeatCount}`;
+      const lastRowIndex = seatData.rows.length - 1;
+      const badgeY = seatStartY + lastRowIndex * seatLineHeight;
+      const badgeX = leftPad + doc.widthOfString(seatData.rows[lastRowIndex]) + 8;
+      const badgePaddingX = 4;
+      const badgeHeight = 14;
+      const badgeWidth = doc.widthOfString(badgeText) + badgePaddingX * 2;
+
+      doc.save();
+      doc.roundedRect(badgeX - badgePaddingX, badgeY - 1, badgeWidth, badgeHeight, 3).fill(maroon);
+      doc.fillColor('#ffffff').text(badgeText, badgeX, badgeY, { lineBreak: false });
+      doc.restore();
+    }
   }
 
   /* ---------- CENTER ---------- */
@@ -468,6 +482,7 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
           event_organiser_name: '-',
           ticket_count: 1,
           event_thumbnail_url: null,
+          zone_type: '-',
         },
         qrBuffer,
         ticketData?.bookingRef,

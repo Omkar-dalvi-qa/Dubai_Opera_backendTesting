@@ -9,6 +9,7 @@ type BookingRecordRow = {
 	ticket_class_name: string | null;
 	schedule_date: Date | null;
 	schedule_start: Date | null;
+	zone_type: string | null;
 	zone_name: string | null;
 	gate_name: string | null;
 	screen_name: string | null;
@@ -36,6 +37,7 @@ type GroupedProductInfo = {
 	total_price: number;
 	gate_name: string;
 	zone_name: string;
+	zone_type: string;
 };
 
 const uploadService = new UploadService();
@@ -102,8 +104,9 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 		const seatName = String(record.seat_name ?? '').trim();
 		const seatNumber = String(record.seat_number ?? '').trim();
 		const seatLabel = seatName && seatNumber ? `${seatName}:${seatNumber}` : (seatName || seatNumber || '-').trim();
+		const zone_type = String(record.zone_type ?? '').trim();
 
-		const groupKey = [productName, productClass, eventDate, eventStartTime, gateName, zoneName].join('|');
+		const groupKey = [productName, productClass, eventDate, eventStartTime, gateName, zoneName, zone_type].join('|');
 		const existing = grouped.get(groupKey);
 
 		if (existing) {
@@ -127,6 +130,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 			total_price: totalPrice,
 			gate_name: gateName,
 			zone_name: zoneName,
+			zone_type: zone_type,
 		});
 	}
 
@@ -162,6 +166,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 			schedule_date: true,
 			schedule_start: true,
 			zone_name: true,
+			zone_type: true,
 			gate_name: true,
 			screen_name: true,
 			event_organiser_name: true,

@@ -7053,8 +7053,9 @@ export class BookingService {
             screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
-            seat_name: item.seat_row_name || null,
-            seat_number: item.seat_number || null,
+            seat_name: item.seat_row_name ?? null,
+            seat_number: item.seat_number ?? null,
+            zone_type: item.zone_type ?? null,
             zone_name: item.zone_name ?? null,
             gate_name: item.gate_name ?? null,
 
