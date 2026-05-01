@@ -1,4 +1,3 @@
-import fs from 'fs';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import moment from 'moment';
@@ -25,7 +24,7 @@ type TicketPdfInput = {
   amount: string;
   currency: string;
   paymentDate: string;
-  productInfo: TicketProductInfo[];
+  eventProductInfo: TicketProductInfo[];
   showTitle?: string;
   ticketSummary?: string;
 };
@@ -306,10 +305,10 @@ async function drawTicketBody(
   doc.fontSize(13).fillColor(maroon);
 
   if (isOpenZone) {
-    // ✅ Show only count
+    // Show only count
     doc.text(String(product.ticket_count ?? 1), leftPad, seatStartY);
   } else {
-    // ✅ Existing seat logic
+    // Existing seat logic
     const seatData = formatSeats(product.seats);
 
     seatData.rows.forEach((seatRow, rowIndex) => {
@@ -420,12 +419,15 @@ async function drawTicketBody(
 const posterY = pageHeight - 225;
 const posterWidth = pageWidth - 80; // leave margins
 const posterX = (pageWidth - posterWidth) / 2;
-const thumbnail = product.event_thumbnail_url?.trim();
+const rawThumbnail = product.event_thumbnail_url?.trim();
+
+const thumbnail = rawThumbnail
+  ? `${process.env['BUCKET_HOST']}/${process.env['BUCKET_NAME']}/${rawThumbnail}`
+  : null;
 
 // PRIORITY: event thumbnail
 if (thumbnail) {
     try {
-      // If it's a URL (http/https)
       if (thumbnail.startsWith('http')) {
         const res = await fetch(thumbnail);
         const buffer = Buffer.from(await res.arrayBuffer());
@@ -434,16 +436,9 @@ if (thumbnail) {
           width: posterWidth,
           align: 'center',
         });
-      } else {
-        // local path
-        if (fs.existsSync(thumbnail)) {
-          doc.image(thumbnail, posterX, posterY, {
-            width: posterWidth,
-          });
-        }
       }
     } catch (err) {
-      console.error('Thumbnail load failed, using fallback');
+      console.error('Thumbnail load failed');
     }
   }
 
@@ -453,7 +448,7 @@ if (thumbnail) {
 }
 
 export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promise<Buffer> {
-  const products = Array.isArray(ticketData?.productInfo) ? ticketData.productInfo : [];
+  const products = Array.isArray(ticketData?.eventProductInfo) ? ticketData.eventProductInfo : [];
   const qrText = ticketData?.bookingRef || 'ticket';
   const qrBuffer = await loadQrBuffer(qrText);
 
@@ -464,7 +459,6 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
-    console.log('Generating ticket PDF for bookingRef:', ticketData);
 
     if (products.length === 0) {
       await drawTicketBody(

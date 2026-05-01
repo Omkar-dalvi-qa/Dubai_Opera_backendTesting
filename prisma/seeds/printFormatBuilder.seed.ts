@@ -1067,9 +1067,9 @@ export async function seedPrintFormatBuilder(
       {
         name: `Default Ticket - BU-${business_unit_id}`,
         format_type: 'ticket',
-        paper_size: '80mm Receipt',
-        paper_width: 80,
-        paper_height: 200,
+        paper_size: '200mm Wide',
+        paper_width: 200,
+        paper_height: 100,
         html_content: `
             <!DOCTYPE html>
             <html>
