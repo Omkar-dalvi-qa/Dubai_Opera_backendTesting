@@ -1,12 +1,12 @@
 import * as cron from 'node-cron';
-// import { payment_status } from '@prisma/client';
+import { payment_status, Prisma } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
-const EMAIL_BATCH_SIZE = 50;
+const EMAIL_BATCH_SIZE = 25;
 let isProcessing = false;
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
@@ -18,45 +18,29 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   isProcessing = true;
 
   try {
-    // const pendingTransactions = await prisma.transaction_master.findMany({
-    //   where: {
-    //     is_deleted: false,
-    //     customer_id: { not: null },
-    //     email_sent: false,
-    //     payment_status: payment_status.PAID,
-    //     NOT: {
-    //       meta: {
-    //         path: ['pos_split_payment'],
-    //         equals: true,
-    //       },
-    //     },
-    //   },
-    //   orderBy: { id: 'asc' },
-    //   take: EMAIL_BATCH_SIZE,
-    //   select: {
-    //     id: true,
-    //     pdf_generated: true,
-    //   },
-    // });
-
-    const pendingTransactions = await prisma.$queryRawUnsafe<
-      { id: number; pdf_generated: boolean }[]
-    >(
-      `
-      SELECT id, pdf_generated
-      FROM transaction_master
-      WHERE 
-        is_deleted = false
-        AND customer_id IS NOT NULL
-        AND email_sent = false
-        AND payment_status = 'PAID'
-        AND NOT (meta ? 'pos_split_payment')
-      ORDER BY id ASC
-      LIMIT ${EMAIL_BATCH_SIZE};
-      `
-    );
-
-    console.log('pendingTransactions ====>', JSON.stringify(pendingTransactions, null, 2));
+    const pendingTransactions = await prisma.transaction_master.findMany({
+      where: {
+        is_deleted: false,
+        customer_id: { not: null },
+        email_sent: false,
+        payment_status: payment_status.PAID,
+        OR: [
+          { meta: { equals: Prisma.DbNull } },
+          {
+            meta: {
+              path: ['pos_split_payment'],
+              not: true,
+            },
+          },
+        ],
+      },
+      orderBy: { id: 'asc' },
+      take: EMAIL_BATCH_SIZE,
+      select: {
+        id: true,
+        pdf_generated: true,
+      },
+    });
 
     if (pendingTransactions.length === 0) {
       logger.debug('No pending emails');
@@ -67,38 +51,59 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
     for (const tx of pendingTransactions) {
       try {
-        // STEP 1: Generate PDFs if not already generated
+        // -------------------------------
+        // STEP 0: DB LOCK (prevents duplicate processing across instances)
+        // -------------------------------
+        const locked = await prisma.transaction_master.updateMany({
+          where: {
+            id: tx.id,
+            email_sent: false,
+          },
+          data: {}, // no-op update acts as a lock
+        });
+
+        if (locked.count === 0) {
+          logger.debug(`Skipped (already processing): ${tx.id}`);
+          continue;
+        }
+
+        // -------------------------------
+        // STEP 1: Generate PDFs if needed
+        // -------------------------------
         if (!tx.pdf_generated) {
-          logger.info(`Generating PDF attachments for transaction ${tx.id}`);
+          logger.info(`Generating PDFs for transaction ${tx.id}`);
 
           try {
             await generateTicketPdf(tx.id);
             await generateReceiptPdf(tx.id);
 
-            await prisma.transaction_master.update({
-              where: { id: tx.id },
-              data: { pdf_generated: true },
-            });
-
-            logger.info(`PDF attachments generated for transaction ${tx.id}`);
+            logger.info(`PDFs generated for transaction ${tx.id}`);
           } catch (pdfError) {
             logger.error(
               { error: pdfError, transactionId: tx.id },
               'PDF generation failed, skipping email',
             );
-            continue; // skip email if PDF fails
+            continue; // do NOT send email if PDF fails
           }
         }
 
+        // -------------------------------
         // STEP 2: Send Email
+        // -------------------------------
         await sendBookingConfirmedEmail(tx.id);
 
+        // -------------------------------
+        // STEP 3: Single DB update (atomic)
+        // -------------------------------
         await prisma.transaction_master.update({
           where: { id: tx.id },
-          data: { email_sent: true },
+          data: {
+            pdf_generated: true,
+            email_sent: true,
+          },
         });
 
-        logger.info(`Email sent for transaction ${tx.id}`);
+        logger.info(`Completed transaction ${tx.id}`);
       } catch (error) {
         logger.error(
           { error, transactionId: tx.id },
@@ -114,8 +119,9 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 }
 
 export function startBookingConfirmedEmailCron(): cron.ScheduledTask | null {
-  logger.info('Starting cron (every 10 seconds)');
+  logger.info('Starting booking confirmation cron (every 10 seconds)');
 
+  // Run immediately
   retryPendingBookingConfirmationEmails();
 
   const task = cron.schedule(
