@@ -196,7 +196,7 @@ function buildTaxBreakdown(bookingRecords: EventBookingRecordEmailRow[]): Array<
 async function buildBookingConfirmedEmailHtml(args: {
 	customerName: string;
 	bookingRef: string;
-	amount: string;
+	amount?: number;
 	tax: string;
 	currency: string;
 	paymentDate: string;
@@ -423,6 +423,9 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
       const eventProductInfo = groupBookingEventProductInfo(records);
       const taxBreakdown = buildTaxBreakdown(records);
+	  const amount = records.reduce((sum, row) => {
+		return sum + Number(row.unit_price ?? 0);
+	  }, 0);
 
       const customerName =
         String(records[0]?.customer_name ?? '').trim() || 'Customer';
@@ -430,7 +433,7 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
       html = await buildBookingConfirmedEmailHtml({
         customerName,
         bookingRef,
-        amount: Number(transaction.grand_total ?? 0).toFixed(2),
+        amount,
         tax: '0',
         currency,
         paymentDate,
@@ -483,7 +486,6 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
       html = await buildBookingConfirmedEmailHtml({
         customerName: 'Customer',
         bookingRef,
-        amount: Number(transaction.grand_total ?? 0).toFixed(2),
         tax: '0',
         currency,
         paymentDate,

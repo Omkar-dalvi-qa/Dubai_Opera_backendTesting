@@ -43,7 +43,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     });
 
     if (pendingTransactions.length === 0) {
-      logger.debug('No pending emails');
+      logger.info('No pending emails');
       return;
     }
 
