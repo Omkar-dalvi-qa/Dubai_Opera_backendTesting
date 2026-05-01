@@ -346,7 +346,6 @@ export interface ExternalCreateEventReservationPayload {
   selected_seats?: ExternalCreateEventReservationSeat[];
 }
 
-
 export interface ExternalCreateEventTransactionPayload {
   reservation_id: number;
   pos_user_id?: number;

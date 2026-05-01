@@ -26,7 +26,13 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
-import { DayOfWeek, Prisma, product_status, product_type, reservation_status } from '@prisma/client';
+import {
+  DayOfWeek,
+  Prisma,
+  product_status,
+  product_type,
+  reservation_status,
+} from '@prisma/client';
 import { VoucherPromotionService } from '@/modules/v1/pos/voucher-promotion/voucher-promotion.service';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
@@ -1381,9 +1387,7 @@ export class ExternalService {
       status: product_status.PUBLISHED,
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
-      ...(hasProductIdFilter
-        ? { id: filterProductId }
-        : { id: { in: allowedProductIds } }),
+      ...(hasProductIdFilter ? { id: filterProductId } : { id: { in: allowedProductIds } }),
       OR: [
         { cashCardConfig: { is: null } },
         {
@@ -2414,9 +2418,10 @@ export class ExternalService {
     return result;
   }
 
-  private async resolveCustomerIdByEmaarIdentity(
-    q: { emaar_id?: string; email?: string },
-  ): Promise<number> {
+  private async resolveCustomerIdByEmaarIdentity(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Promise<number> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
 
@@ -2692,14 +2697,30 @@ export class ExternalService {
           OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
         },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        reservation: {
+          select: {
+            gift_card_applied: true,
+            gift_card_amount: true,
+          },
+        },
+      },
     });
 
     if (!tx) {
       throw new Error('Transaction was not found');
     }
 
-    return await bookingService.getBookingDetails(transactionId);
+    const details = await bookingService.getBookingDetails(transactionId);
+
+    const giftCardAmount = Number(tx.reservation?.gift_card_amount ?? 0);
+
+    return {
+      ...(details ?? {}),
+      is_giftcard: Boolean(tx.reservation?.gift_card_applied),
+      gift_card_amount: giftCardAmount,
+    };
   }
 
   /**
