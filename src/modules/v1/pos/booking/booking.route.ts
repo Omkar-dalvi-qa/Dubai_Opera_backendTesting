@@ -17,6 +17,7 @@ router.get(
   bookingController.getAllReservationDetails,
 );
 router.get('/reservation/:reservation_id', verifyUserToken, bookingController.getReservationById);
+
 router.get('/reservation/:reservation_id/addons', verifyUserToken, bookingController.getAddons);
 router.post('/upgPayment/:reservation_id', verifyUserToken, bookingController.upgPayment);
 router.post('/pay-later/:reservation_id', verifyUserToken, bookingController.payLater);
@@ -27,6 +28,7 @@ router.post(
   bookingController.updateReservationGiftCardAdjustment,
 );
 router.post('/reservation/:id/hold', verifyUserToken, bookingController.holdReservation);
+router.post('/reservation/:id/activate', verifyUserToken, bookingController.activateReservation);
 router.delete('/reservation/:id', verifyUserToken, bookingController.cancelReservation);
 
 router.get(

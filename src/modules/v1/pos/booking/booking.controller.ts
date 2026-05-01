@@ -36,6 +36,21 @@ export class BookingController {
     }
   }
 
+  async activateReservation(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const reservation = await bookingService.activateReservation(Number(id));
+      res.success(reservation, 'Reservation activated successfully');
+    } catch (error) {
+      console.log('activateReservation error:', error);
+      next(error);
+    }
+  }
+
   async cancelReservation(
     req: AuthenticatedRequest,
     res: Response,
