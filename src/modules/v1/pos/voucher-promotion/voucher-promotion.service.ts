@@ -1227,6 +1227,27 @@ export class VoucherPromotionService {
       }
     }
 
+    // --- Fixed discount cannot exceed eligible cart amount ---
+    if (
+      reservationItems?.length &&
+      voucher.value != null &&
+      (voucher.value_type === 'FIXED_AMOUNT' || voucher.value_type === 'FIXED')
+    ) {
+      const eligibleItems = this.getEligibleReservationItemsForVoucher(
+        voucher,
+        reservationItems,
+        organizationId,
+      );
+      const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
+      const fixedDiscountValue = Number(voucher.value);
+
+      if (Number.isFinite(fixedDiscountValue) && fixedDiscountValue > eligibleSubtotal) {
+        throw new Error(
+          `Fixed discount amount (${fixedDiscountValue}) cannot be greater than eligible cart amount (${this.roundMoney(eligibleSubtotal)})`,
+        );
+      }
+    }
+
 
     // --- Usage limits (requires DB access) ---
     // console.log('prismaClient===>', prismaClient);
