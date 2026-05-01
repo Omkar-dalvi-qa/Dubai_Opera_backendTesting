@@ -74,6 +74,7 @@ export const verifyUserToken = async (
         organization: { select: { id: true, name: true } },
         is_pos_user: true,
         is_instructor: true,
+        is_super_admin: true,
       },
     });
 
@@ -148,7 +149,12 @@ export const checkUserPermission = (
         return;
       }
 
-      // console.log('user ====>', user);
+      const isSuperAdmin = user.is_super_admin;
+
+      if (isSuperAdmin) {
+        next();
+        return;
+      }
 
       const businessUnitIds =
         Number(user?.active_bu_id) > 0
@@ -178,20 +184,41 @@ export const checkUserPermission = (
         return;
       }
 
-      const menu = await prisma.role_menu_access.findFirst({
+      const menuAccess = await prisma.role_menu_access.findFirst({
         where: {
-          bussiness_unit_role_id: businessUnitRole.id,
+          bussiness_unit_role_id: businessUnitRole?.id,
           menu: {
             path: path,
           },
           is_active: true,
           is_deleted: false,
-          [method]: true,
+        },
+        select: {
+          is_allowed: true,
+          can_read: true,
+          can_create: true,
+          can_update: true,
+          can_delete: true,
         },
       });
 
-      if (!menu) {
-        res.unauthorized('Permission denied');
+      if (!menuAccess || !menuAccess.is_allowed) {
+        res.unauthorized('Module access denied');
+        return;
+      }
+
+      if (!menuAccess[method]) {
+        const permissionLabelMap: Record<
+          'can_read' | 'can_delete' | 'can_update' | 'can_create',
+          string
+        > = {
+          can_read: 'read',
+          can_create: 'create',
+          can_update: 'update',
+          can_delete: 'delete',
+        };
+        const permissionLabel = permissionLabelMap[method];
+        res.fail(`Permission denied: '${permissionLabel}' access is not allowed on '${path}'`, 403);
         return;
       }
 

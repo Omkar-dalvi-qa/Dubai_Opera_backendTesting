@@ -3268,6 +3268,22 @@ export class ExternalService {
           slug: true,
         },
       },
+      business_unit: {
+        select: {
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
+        },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3378,6 +3394,7 @@ export class ExternalService {
         is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
+        currency: row.business_unit?.country?.currency ?? null,
         images:
           row.images.map((image: any) => ({
             imageUrl: image.imageUrl,
@@ -3976,6 +3993,18 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
         },
       },
       product_addon: {
@@ -4161,6 +4190,7 @@ export class ExternalService {
       thumbnail_url,
       business_unit: product.business_unit,
       is_grouping: product.is_grouping,
+      currency: product.business_unit?.country?.currency ?? null,
       timeline: {
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
@@ -7432,6 +7462,53 @@ export class ExternalService {
         },
       },
       select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        short_description: true,
+        status: true,
+        business_unit: {
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        product_addon: {
+          select: {
+            id: true,
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+        images: {
+          select: {
+            id: true,
+            imageUrl: true,
+            image_set: {
+              select: {
+                name: true,
+                height: true,
+                width: true,
+              },
+            },
+          },
+        },
         schedules: {
           select: {
             id: true,
@@ -7489,10 +7566,10 @@ export class ExternalService {
         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
-          id: schedule.id,
+          schedule_id: schedule.id,
           date: moment(schedule.date).format('YYYY-MM-DD'),
           time_slot: {
-            id: schedule.product_time_slot?.time_slot_range?.id,
+            time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
             start_time: startTime ? moment(startTime).format('HH:mm') : null,
             end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
@@ -7505,7 +7582,7 @@ export class ExternalService {
                   return {
                     type_id: ptt.ticket_type_id,
                     type_name: ptt.ticket_type?.name,
-                    price: ptt.price,
+                    price: Number(ptt.price ?? 0),
                   };
                 }),
               };
@@ -7562,6 +7639,21 @@ export class ExternalService {
     const max_duration = durations.length ? Math.max(...durations) : null;
 
     return {
+      product_id: product.id,
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      short_description: product.short_description,
+      status: product.status,
+      category: product.category,
+      images: product.images.map(image => ({
+        imageUrl: image.imageUrl,
+        name: image.image_set?.name ?? null,
+        height: image.image_set?.height ?? null,
+        width: image.image_set?.width ?? null,
+      })),
+      currency: product.business_unit?.country?.currency ?? null,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       min_price,
       max_price,
       min_duration,
