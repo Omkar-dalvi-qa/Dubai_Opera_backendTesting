@@ -1360,6 +1360,10 @@ export class ExternalService {
       id => Number.isFinite(id) && id > 0,
     );
 
+    const filterProductId = Number((req.query as { product_id?: number | string })?.product_id);
+    const hasProductIdFilter =
+      Number.isInteger(filterProductId) && filterProductId > 0 && !Number.isNaN(filterProductId);
+
     if (
       !allowedBusinessUnitIds.length ||
       !allowedProductIds.length ||
@@ -1368,12 +1372,18 @@ export class ExternalService {
       return [];
     }
 
+    if (hasProductIdFilter && !allowedProductIds.includes(filterProductId)) {
+      return [];
+    }
+
     const where: Prisma.productWhereInput = {
       is_deleted: false,
       status: product_status.PUBLISHED,
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
-      id: { in: allowedProductIds },
+      ...(hasProductIdFilter
+        ? { id: filterProductId }
+        : { id: { in: allowedProductIds } }),
       OR: [
         { cashCardConfig: { is: null } },
         {

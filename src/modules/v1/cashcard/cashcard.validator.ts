@@ -68,6 +68,8 @@ export const getCashCardProductsQuerySchema = Joi.object({
     'any.only': 'card_mode must be either "new" or "recharge"',
   }),
   status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED').optional(),
+  /** When set, return only this product (must be allowed for the distributor). */
+  product_id: numberSchema.optional(),
 });
 
 export const getCashCardTransactionsQuerySchema = Joi.object({
