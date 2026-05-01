@@ -1,7 +1,6 @@
 import * as cron from 'node-cron';
 import { payment_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
-import { Prisma } from '@prisma/client';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
@@ -25,15 +24,12 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         customer_id: { not: null },
         email_sent: false,
         payment_status: payment_status.PAID,
-        OR: [
-          { meta: { equals: Prisma.DbNull } },
-          {
-            meta: {
-              path: ['pos_split_finalize'],
-              equals: true,
-            },
+        NOT: {
+          meta: {
+            path: ['pos_split_payment'],
+            equals: true,
           },
-        ],
+        },
       },
       orderBy: { id: 'asc' },
       take: EMAIL_BATCH_SIZE,
