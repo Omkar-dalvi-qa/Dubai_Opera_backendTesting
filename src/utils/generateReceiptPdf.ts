@@ -184,9 +184,9 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 	await (prisma as any).reservation.update({
 		where: { id: transaction.reservation?.id },
 		data: {
-			receipt_pdf_url: [uploadedReceipt.url],
+			receipt_pdf_url: [uploadedReceipt.path],
 		},
 	});
 
-	return [uploadedReceipt.url];
+	return [uploadedReceipt.path];
 }
