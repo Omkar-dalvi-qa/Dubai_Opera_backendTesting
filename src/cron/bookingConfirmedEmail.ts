@@ -11,7 +11,7 @@ let isProcessing = false;
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
-    logger.debug('Skipped: previous cron still running');
+    logger.info('Skipped: previous cron still running');
     return;
   }
 
@@ -43,7 +43,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     });
 
     if (pendingTransactions.length === 0) {
-      logger.info('No pending emails');
+      console.log('No pending emails');
       return;
     }
 
@@ -63,7 +63,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         });
 
         if (locked.count === 0) {
-          logger.debug(`Skipped (already processing): ${tx.id}`);
+          logger.info(`Skipped (already processing): ${tx.id}`);
           continue;
         }
 
