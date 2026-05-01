@@ -135,7 +135,7 @@ export class CashCardService {
       throw new Error('Cash card not found');
     }
 
-    return card;
+    return this.stripPinCode(card as any);
   }
 
   async getCashCardsByUser(query: any) {
@@ -143,14 +143,13 @@ export class CashCardService {
     const mobile = String(query?.mobile ?? '').trim();
     const email = String(query?.email ?? '').trim();
 
+    const andConditions: any[] = [];
     const orConditions: any[] = [];
+
     if (cardNumber) {
-      orConditions.push(
-        { card_number: { equals: cardNumber, mode: 'insensitive' } },
-        { card_serial: { equals: cardNumber, mode: 'insensitive' } },
-        { rfid_tag: { equals: cardNumber, mode: 'insensitive' } },
-        { barcode: { equals: cardNumber, mode: 'insensitive' } },
-      );
+      andConditions.push({
+        card_number: { equals: cardNumber, mode: 'insensitive' },
+      });
     }
     if (mobile) {
       orConditions.push({ holder_phone: { equals: mobile } });
@@ -162,12 +161,14 @@ export class CashCardService {
     const where: any = {
       is_deleted: false,
       is_active: true,
-      OR: orConditions,
+      ...(andConditions.length ? { AND: andConditions } : {}),
+      ...(orConditions.length ? { OR: orConditions } : {}),
     };
 
     const cards = await prisma.cash_card.findMany({
       where,
       orderBy: { created_at: 'desc' },
+      take: cardNumber && !mobile && !email ? 1 : undefined,
     });
     return this.stripPinCodeFromList(cards as any[]);
   }
