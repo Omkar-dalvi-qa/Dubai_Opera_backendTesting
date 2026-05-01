@@ -7468,6 +7468,11 @@ export class ExternalService {
             },
           },
         },
+        product_addon: {
+          select: {
+            id: true,
+          },
+        },
         category: {
           select: {
             id: true,
@@ -7632,6 +7637,7 @@ export class ExternalService {
         width: image.image_set?.width ?? null,
       })),
       currency: product.business_unit?.country?.currency ?? null,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       min_price,
       max_price,
       min_duration,
