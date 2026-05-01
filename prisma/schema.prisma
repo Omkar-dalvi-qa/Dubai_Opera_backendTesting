@@ -2888,6 +2888,7 @@ model booking_record {
   seat_id     Int?
   seat_name   String?
   seat_number String?
+  zone_type   reservation_seat_zone_type?
   zone_name   String?
   gate_name   String?
   screen_name String?
@@ -3110,6 +3111,7 @@ model transaction_master {
   response Json?
 
   email_sent  Boolean @default(false)
+  pdf_generated Boolean @default(false)
   is_swapped  Boolean @default(false)
   is_refunded Boolean @default(false)
 

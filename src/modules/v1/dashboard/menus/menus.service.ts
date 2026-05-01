@@ -305,14 +305,16 @@ export class MenusService {
       return this.getSuperAdminMenus(user.organization.id, user.role.id, locale);
     }
 
+    console.log('user.data_scope ====>', JSON.stringify(user,null,2));
+
     if (!user.data_scope.business_unit || user.data_scope.business_unit.length === 0) {
-      throw new Error('Business unit is required');
+      throw new Error('Business unit is required1');
     }
 
     return prisma.$transaction(tx =>
       this.getMenusByBusinessUnitAndRole(
         user.organization.id,
-        user.active_bu_id ?? null,
+        user.active_bu_id ?? user.data_scope.business_unit[0] ?? null,
         user.role.id,
         locale,
         tx,

@@ -101,7 +101,13 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		where: { id: transactionId, is_deleted: false },
 		select: {
 			id: true,
-			reservation_id: true,
+			reservation: {
+				select: {
+					id: true,
+					gift_card_applied: true,
+					gift_card_amount: true,
+				},
+			},
 			payment_date: true,
 			sub_total: true,
 			tax_amount: true,
@@ -109,7 +115,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		},
 	});
 
-	if (!transaction?.reservation_id) {
+	if (!transaction?.reservation?.id) {
 		return [];
 	}
 
@@ -139,7 +145,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		return [];
 	}
 
-	const bookingRef = String(transaction.reservation_id ?? transaction.id);
+	const bookingRef = String(transaction.reservation?.id ?? transaction.id);
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const currency = bookingRecords[0]?.currency_code ?? '-';
 	const paymentDate = transaction.payment_date
@@ -160,7 +166,9 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		lines: receiptLines,
 		subtotal: Number(transaction.sub_total ?? 0),
 		vatTotal: Number(transaction.tax_amount ?? 0),
-		grandTotal: Number(transaction.grand_total ?? 0),
+		grandTotal: Number(Number(transaction.sub_total ?? 0) + Number(transaction.tax_amount ?? 0)),
+		giftCardApplied: Boolean(transaction.reservation?.gift_card_applied),
+		giftCardAmount: Number(transaction.reservation?.gift_card_amount ?? 0),
 		paymentReceived: Number(transaction.grand_total ?? 0),
 		taxBreakdown,
 	});
@@ -174,7 +182,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 	} as Express.Multer.File);
 
 	await (prisma as any).reservation.update({
-		where: { id: transaction.reservation_id },
+		where: { id: transaction.reservation?.id },
 		data: {
 			receipt_pdf_url: [uploadedReceipt.url],
 		},
