@@ -1069,7 +1069,6 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
-    console.log('Upsert reservation called with data:', data);
 
     return prisma.$transaction(async tx => {
       let final_reservation_id: number;
@@ -3578,6 +3577,46 @@ export class BookingService {
     };
   }
 
+  async activateReservation(reservationId: number): Promise<any> {
+    const currentDate = new Date();
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        status: reservation_status.ON_HOLD,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation was not found, already active or expired');
+    }
+
+    const updatedReservation = await prisma.reservation.update({
+      where: { id: existingReservation.id },
+      data: {
+        status: reservation_status.ACTIVE,
+      },
+      select: {
+        id: true,
+        status: true,
+        expires_at: true,
+      },
+    });
+
+    return {
+      reservation_id: updatedReservation.id,
+      status: updatedReservation.status,
+      expire_date: updatedReservation.expires_at,
+    };
+  }
+
   async cancelReservation(reservationId: number): Promise<any> {
     // const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
@@ -4132,11 +4171,9 @@ export class BookingService {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
-
           is_deleted: false,
           is_active: true,
-
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: {
             gte: currentDate,
           },
@@ -4418,7 +4455,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: { gte: currentDate },
         },
       });
@@ -4564,7 +4601,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: { gte: currentDate },
         },
       });
@@ -9373,6 +9410,22 @@ export class BookingService {
                     imageUrl: true,
                   },
                 },
+                business_unit:{
+                  select: {
+                    country: {
+                      select: {
+                        currency: {
+                          select: {
+                            id: true,
+                            name: true,
+                            code: true,
+                            symbol: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                }
               },
             },
             linked_product: {
@@ -9447,7 +9500,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
+    // const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -9458,6 +9511,7 @@ export class BookingService {
       gift_card_amount: Number(existingReservation.gift_card_amount ?? 0),
       expiry_time: existingReservation.expires_at,
       is_paylater_allowed: isPayLaterAllowed,
+      status: existingReservation.status,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
       reservation_items: rawReservationItems.map(item => {
@@ -9474,6 +9528,8 @@ export class BookingService {
             ? `Seat Number: ${seatRow}${seatNo}`
             : undefined;
 
+        const productCurrency = item.product?.business_unit?.country?.currency ;
+
         return {
           product_id: item.product_id,
           product_type: pt ?? null,
@@ -9482,6 +9538,7 @@ export class BookingService {
           name: item.private_session_display_name ?? item.product?.name ?? '',
           description: item.product?.description ?? null,
           short_description: item.product?.short_description ?? null,
+         
           linked_product_id: item.linked_product_id ?? null,
           linked_product_name: item.linked_product?.name ?? null,
           private_session_config_id: item.private_session_config_id ?? null,
@@ -9504,14 +9561,7 @@ export class BookingService {
             id: item.ticket_type_id,
             name: item.ticket_type.name,
           },
-          currency: reservationCurrency
-            ? {
-                id: reservationCurrency.id,
-                name: reservationCurrency.name,
-                code: reservationCurrency.code,
-                symbol: reservationCurrency.symbol,
-              }
-            : null,
+          currency: productCurrency ?? null,
           price: Number(item.unit_price ?? 0),
           images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
           quantity: item.quantity,

@@ -12,6 +12,7 @@ import {
 } from './voucher-promotion.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { DayOfWeek, Prisma, product_type, TaxType, VenueType } from '@prisma/client';
+import moment from 'moment-timezone';
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -219,11 +220,13 @@ export class VoucherPromotionService {
     ];
     if (businessUnitIds.length !== 1) return this.groupOffersByType([]);
 
-    const reservationDate = reservation.created_at;
-    if (!reservationDate) return this.groupOffersByType([]);
+    const reservationDate = new Date();
 
     const dayOfWeek = dateToDayOfWeek(reservationDate);
+
     if (!dayOfWeek) return this.groupOffersByType([]);
+
+
 
     const productIds = [...new Set(reservation.reservation_items.map(i => i.product_id))];
     const ticketClassIds = [...new Set(reservation.reservation_items.map(i => i.ticket_class_id))];
@@ -233,8 +236,8 @@ export class VoucherPromotionService {
       where: {
         is_deleted: false,
         voucher_status: 'ACTIVE',
-        valid_from: { lte: reservationDate },
-        valid_until: { gte: reservationDate },
+        // valid_from: { lte: reservationDate },
+        // valid_until: { gte: reservationDate },
         business_unit_id: businessUnitIds[0],
         OR: [
           { voucherApplicabilities: { some: { organization_id: organization } } },
@@ -258,7 +261,7 @@ export class VoucherPromotionService {
       await Promise.all(
         vouchers.map(async voucher => {
           try {
-            console.log('hit===>0', voucher);
+
             await this.validateVoucherForReservation({
               voucher,
               reservationDate,
@@ -352,8 +355,7 @@ export class VoucherPromotionService {
       if (!reservation) throw new Error('Reservation was not found');
       if (!reservation.reservation_items?.length) throw new Error('This reservation has no items');
 
-      const reservationDate = reservation.created_at;
-      if (!reservationDate) throw new Error('Reservation date was not found');
+      const reservationDate = new Date();
 
       const dayOfWeek = dateToDayOfWeek(reservationDate);
       if (!dayOfWeek) throw new Error('Invalid reservation day');
@@ -404,7 +406,7 @@ export class VoucherPromotionService {
       const userMatch: any[] = [];
       if (reservation.email) userMatch.push({ email: reservation.email });
       if (reservation.phone) userMatch.push({ phone: reservation.phone });
-      console.log('userMatch', userMatch);
+
       if (userMatch.length > 0) {
         const activeUserLock = await tx.offers_log.findFirst({
           where: {
@@ -416,7 +418,7 @@ export class VoucherPromotionService {
           },
         });
 
-        console.log('activeUserLock', activeUserLock);
+
         if (activeUserLock) throw new Error('This voucher is already being used by you');
       }
 
@@ -923,18 +925,47 @@ export class VoucherPromotionService {
    * Checks date bounds, blackout dates, day-of-week, and the intraday time window.
    * Used by both `getOffersByBankAndCard` (catalog check) and `validateVoucherForReservation`.
    */
+  private buildVoucherDateTimeBoundary(
+    datePart: Date,
+    timePart: Date | null | undefined,
+    boundary: 'start' | 'end',
+  ): Date {
+    const BUSINESS_TZ = 'Asia/Kolkata';
+    const dateInIst = moment.utc(datePart).tz(BUSINESS_TZ).format('YYYY-MM-DD');
+    const timeInIst = timePart
+      ? moment.utc(timePart).format('HH:mm:ss.SSS')
+      : boundary === 'start'
+        ? '00:00:00.000'
+        : '23:59:59.999';
+
+    // Build the wall-clock datetime in IST, then convert to UTC Date for comparisons.
+    return moment.tz(`${dateInIst} ${timeInIst}`, 'YYYY-MM-DD HH:mm:ss.SSS', BUSINESS_TZ).toDate();
+  }
+
+  private getVoucherEffectiveWindow(voucher: any): { startAt: Date; endAt: Date } {
+    const startAt = this.buildVoucherDateTimeBoundary(
+      new Date(voucher.valid_from as Date),
+      voucher.time_start != null ? new Date(voucher.time_start as Date) : null,
+      'start',
+    );
+    const endAt = this.buildVoucherDateTimeBoundary(
+      new Date(voucher.valid_until as Date),
+      voucher.time_end != null ? new Date(voucher.time_end as Date) : null,
+      'end',
+    );
+    return { startAt, endAt };
+
+  }
+
   private isVoucherTemporallyEligible(
     voucher: any,
     at: Date,
     dayOfWeek: DayOfWeek | null,
   ): boolean {
-    const isSameUTCDate = (a: Date, b: Date) =>
-      a.getUTCFullYear() === b.getUTCFullYear() &&
-      a.getUTCMonth() === b.getUTCMonth() &&
-      a.getUTCDate() === b.getUTCDate();
+    const { startAt, endAt } = this.getVoucherEffectiveWindow(voucher);
+ 
+    if (at < startAt || at > endAt) return false;
 
-    if (!isSameUTCDate(voucher.valid_from, at) && voucher.valid_from > at) return false;
-    if (!isSameUTCDate(voucher.valid_until, at) && voucher.valid_until < at) return false;
 
     const ymd = at.toISOString().split('T')[0] as string;
     if ((voucher.blackout_dates ?? []).some((d: string) => d === ymd || d.startsWith(ymd))) {
@@ -943,19 +974,6 @@ export class VoucherPromotionService {
 
     const validDays: DayOfWeek[] = voucher.valid_days ?? [];
     if (validDays.length > 0 && dayOfWeek && !validDays.includes(dayOfWeek)) return false;
-
-    // Intraday time window — only enforce when start ≠ end (placeholder identical times are ignored)
-    if (voucher.time_start != null && voucher.time_end != null) {
-      const ts = new Date(voucher.time_start as Date);
-      const te = new Date(voucher.time_end as Date);
-      if (ts.getTime() !== te.getTime()) {
-        const windowStart = new Date(at);
-        windowStart.setHours(ts.getHours(), ts.getMinutes(), ts.getSeconds(), 0);
-        const windowEnd = new Date(at);
-        windowEnd.setHours(te.getHours(), te.getMinutes(), te.getSeconds(), 0);
-        if (at < windowStart || at > windowEnd) return false;
-      }
-    }
 
     return true;
   }
@@ -1007,35 +1025,24 @@ export class VoucherPromotionService {
       prismaClient,
     } = params;
 
+
     if (voucher.is_deleted) throw new Error('This voucher was deleted');
+
     if (voucher.voucher_status !== 'ACTIVE') {
       throw new Error(`This voucher is not active. Current status: ${voucher.voucher_status}`);
     }
 
-    console.log('hit===>1');
+
 
     if (!this.isVoucherTemporallyEligible(voucher, reservationDate, dayOfWeek)) {
-      // Provide a more specific message for each sub-condition
-      const isSameUTCDate = (a: Date, b: Date) =>
-        a.getUTCFullYear() === b.getUTCFullYear() &&
-        a.getUTCMonth() === b.getUTCMonth() &&
-        a.getUTCDate() === b.getUTCDate();
 
-      if (
-        !isSameUTCDate(voucher.valid_from, reservationDate) &&
-        voucher.valid_from > reservationDate
-      ) {
-        throw new Error(
-          `This voucher is not valid yet. Valid from: ${voucher.valid_from.toISOString()}`,
-        );
+      // Provide a more specific message for each sub-condition
+      const { startAt, endAt } = this.getVoucherEffectiveWindow(voucher);
+      if (reservationDate < startAt) {
+        throw new Error(`This voucher is not valid yet. Valid from: ${startAt.toISOString()}`);
       }
-      if (
-        !isSameUTCDate(voucher.valid_until, reservationDate) &&
-        voucher.valid_until < reservationDate
-      ) {
-        throw new Error(
-          `This voucher has expired. Valid until: ${voucher.valid_until.toISOString()}`,
-        );
+      if (reservationDate > endAt) {
+        throw new Error(`This voucher has expired. Valid until: ${endAt.toISOString()}`);
       }
       const ymd = reservationDate.toISOString().split('T')[0] as string;
       if ((voucher.blackout_dates ?? []).some((d: string) => d === ymd || d.startsWith(ymd))) {
@@ -1048,17 +1055,12 @@ export class VoucherPromotionService {
           `Voucher is not valid on ${dayOfWeekString ?? 'this day'}. Valid days: ${validDaysString}`,
         );
       }
-      if (voucher.time_start != null && voucher.time_end != null) {
-        const ts = new Date(voucher.time_start as Date);
-        const te = new Date(voucher.time_end as Date);
-        throw new Error(
-          `This voucher is only valid between ${ts.toLocaleTimeString()} and ${te.toLocaleTimeString()}`,
-        );
-      }
-      throw new Error('This voucher is not valid for the reservation date or time');
+      throw new Error(
+        `This voucher is valid only between ${startAt.toISOString()} and ${endAt.toISOString()}`,
+      );
     }
 
-    console.log('hit===>2');
+
 
     // --- Applicability ---
     const applicabilities = voucher.voucherApplicabilities ?? [];
@@ -1119,7 +1121,7 @@ export class VoucherPromotionService {
       }
     }
 
-    console.log('hit===>3');
+
 
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
@@ -1203,7 +1205,7 @@ export class VoucherPromotionService {
       }
     }
 
-    console.log('hit===>4');
+
 
     // --- Value configuration completeness ---
     const priceCardBased = Boolean(voucher.is_price_card_based);
@@ -1215,7 +1217,7 @@ export class VoucherPromotionService {
         throw new Error('Voucher discount configuration is incomplete');
       }
     }
-    console.log('hit===>5');
+
 
     // --- Minimum transaction amount ---
     if (reservationSubTotal !== undefined && voucher.min_transaction_amount != null) {
@@ -1225,7 +1227,27 @@ export class VoucherPromotionService {
       }
     }
 
-    console.log('hit===>6');
+    // --- Fixed discount cannot exceed eligible cart amount ---
+    // if (
+    //   reservationItems?.length &&
+    //   voucher.value != null &&
+    //   (voucher.value_type === 'FIXED_AMOUNT' || voucher.value_type === 'FIXED')
+    // ) {
+    //   const eligibleItems = this.getEligibleReservationItemsForVoucher(
+    //     voucher,
+    //     reservationItems,
+    //     organizationId,
+    //   );
+    //   const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
+    //   const fixedDiscountValue = Number(voucher.value);
+
+    //   if (Number.isFinite(fixedDiscountValue) && fixedDiscountValue > eligibleSubtotal) {
+    //     throw new Error(
+    //       `Fixed discount amount (${fixedDiscountValue}) cannot be greater than eligible cart amount (${this.roundMoney(eligibleSubtotal)})`,
+    //     );
+    //   }
+    // }
+
 
     // --- Usage limits (requires DB access) ---
     // console.log('prismaClient===>', prismaClient);
@@ -1241,7 +1263,7 @@ export class VoucherPromotionService {
           );
         }
       }
-console.log('hit===>7',customerEmail, customerPhone);
+      console.log('hit====>1',voucher.max_redemptions_per_user ,customerEmail, customerPhone);
       if (voucher.max_redemptions_per_user != null && (customerEmail || customerPhone)) {
         const count = await prismaClient.booking_record.count({
           where: {
@@ -1454,27 +1476,30 @@ console.log('hit===>7',customerEmail, customerPhone);
 
     const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
     if (bxgyType === 'AMOUNT') {
-      const groupSize = buyQ > 0 ? buyQ : 1;
+      if (buyQ <= 0 || getQ <= 0) return 0;
+      const groupSize = buyQ + getQ;
       if (groupSize <= 0) return 0;
 
-      let rawDiscount = 0;
+      const discountedUnitAmounts: number[] = [];
       for (const unitAmounts of unitAmountsByClass.values()) {
         if (unitAmounts.length < groupSize) continue;
-        const sortedDesc = [...unitAmounts].sort((a, b) => b - a);
-        const groupCount = Math.floor(sortedDesc.length / groupSize);
+        const sortedAsc = [...unitAmounts].sort((a, b) => a - b);
+        const groupCount = Math.floor(sortedAsc.length / groupSize);
         if (groupCount <= 0) continue;
-        const groupedUnits = sortedDesc.slice(0, groupCount * groupSize);
+        const discountedUnits = groupCount * getQ;
+        discountedUnitAmounts.push(...sortedAsc.slice(0, discountedUnits));
+      }
 
-        for (let i = 0; i < groupedUnits.length; i += groupSize) {
-          const groupTotal = groupedUnits.slice(i, i + groupSize).reduce((s, x) => s + x, 0);
-          if (voucher.value_type === 'PERCENTAGE' && voucher.value != null) {
-            const pct = Number(voucher.value) || 0;
-            rawDiscount += (groupTotal * pct) / 100;
-          } else if (voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null) {
-            const fixed = Number(voucher.value) || 0;
-            rawDiscount += Math.min(fixed, groupTotal);
-          }
-        }
+      if (discountedUnitAmounts.length === 0) return 0;
+
+      let rawDiscount = 0;
+      if (voucher.value_type === 'PERCENTAGE' && voucher.value != null) {
+        const pct = Number(voucher.value) || 0;
+        const discountedBase = discountedUnitAmounts.reduce((s, x) => s + x, 0);
+        rawDiscount = (discountedBase * pct) / 100;
+      } else if (voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null) {
+        const perUnitDiscount = Number(voucher.value) || 0;
+        rawDiscount = discountedUnitAmounts.reduce((s, x) => s + Math.min(perUnitDiscount, x), 0);
       }
 
       const cap = voucher.max_discount_amount ? Number(voucher.max_discount_amount) : Infinity;

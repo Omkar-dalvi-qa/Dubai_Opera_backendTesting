@@ -5,6 +5,6 @@
 
 export { startReleaseSeatsCron, releaseExpiredReservations } from './releaseSeats';
 export {
-	startBookingConfirmedEmailRetryCron,
+	startBookingConfirmedEmailCron,
 	retryPendingBookingConfirmationEmails,
-} from './bookingConfirmedEmailRetry';
+} from './bookingConfirmedEmail';

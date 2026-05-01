@@ -5,7 +5,7 @@ import moment from 'moment';
 import { readFile } from 'fs/promises';
 import path from 'path';
 
-type BookingRecordEmailRow = {
+type EventBookingRecordEmailRow = {
 	customer_name: string | null;
 	customer_email: string | null;
 	currency_code: string | null;
@@ -32,7 +32,7 @@ type BookingRecordEmailRow = {
 	tax_amounts: unknown[];
 };
 
-type GroupedProductInfo = {
+type GroupedEventProductInfo = {
 	product_name: string;
 	product_type: string;
 	event_organiser_name: string;
@@ -60,7 +60,6 @@ const BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE: Record<string, string> = {
 	EVENT: 'booked-email.event.ejs',
 	CASH_CARD: 'booked-email.cashcard.ejs',
 };
-const PRODUCT_TYPES_WITHOUT_TICKET_PDF = new Set<string>(['CASH_CARD']);
 
 function normalizeProductType(value: string | null | undefined): string {
 	return String(value ?? '')
@@ -68,24 +67,16 @@ function normalizeProductType(value: string | null | undefined): string {
 		.toUpperCase();
 }
 
-function resolveBookedEmailTemplateFile(productTypes: string[]): string {
-	const templateTypePreference = [
-		...productTypes.filter((type) => !PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(type)),
-		...productTypes,
-	];
-
-	for (const type of templateTypePreference) {
-		const templateFile = BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE[type];
-		if (templateFile) {
-			return templateFile;
-		}
+function resolveBookedEmailTemplateFile(productType: string): string | null {
+	const templateFile = BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE[productType];
+	if (templateFile) {
+		return templateFile;
 	}
-
-	return BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE['EVENT']!;
+	return null;
 }
 
-function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): GroupedProductInfo[] {
-	const grouped = new Map<string, GroupedProductInfo>();
+function groupBookingEventProductInfo(bookingRecords: EventBookingRecordEmailRow[]): GroupedEventProductInfo[] {
+	const grouped = new Map<string, GroupedEventProductInfo>();
 	function formatOrganiserNames(value: string[] | string | null): string {
 		if (!value) return '-';
 
@@ -165,7 +156,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordEmailRow[]): Group
 	return Array.from(grouped.values());
 }
 
-function buildTaxBreakdown(bookingRecords: BookingRecordEmailRow[]): Array<{
+function buildTaxBreakdown(bookingRecords: EventBookingRecordEmailRow[]): Array<{
 	name: string;
 	nature: string;
 	value: string;
@@ -205,39 +196,35 @@ function buildTaxBreakdown(bookingRecords: BookingRecordEmailRow[]): Array<{
 async function buildBookingConfirmedEmailHtml(args: {
 	customerName: string;
 	bookingRef: string;
-	amount: string;
+	amount?: number;
 	tax: string;
 	currency: string;
 	paymentDate: string;
-	productInfo: GroupedProductInfo[];
+	productType: string;
+	eventProductInfo?: GroupedEventProductInfo[];
 	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
-	/** Populated only when the transaction is a CASH_CARD purchase (supports multiple cards). */
 	cashCards?: CashCardEmailInfo[];
-	/** Populated only when a gift card is applied to the transaction. */
 	giftCardApplied?: boolean;
 	giftCardAmount?: string;
 }): Promise<string> {
-	const productTypes = [...new Set(args.productInfo.map((p) => normalizeProductType(p.product_type)).filter(Boolean))];
-	const primaryProductType = productTypes[0] ?? 'EVENT';
-	const templateFileName = resolveBookedEmailTemplateFile(productTypes);
-	const templatePath = path.join(process.cwd(), 'src', 'templates', templateFileName);
+	const templateFileName = resolveBookedEmailTemplateFile(args.productType);
+	let templatePath = null;
+	if (templateFileName) {
+		templatePath = path.join(process.cwd(), 'src', 'templates', templateFileName);
+	}
 
 	// Build the EJS data object based on product type
-	let templateData: Record<string, unknown>;
+	let templateData: Record<string, unknown> = {};
 
-	if (primaryProductType === 'CASH_CARD' && args.cashCards && args.cashCards.length > 0) {
+	if (args.productType === 'CASH_CARD' && args.cashCards && args.cashCards.length > 0) {
 		// Cash-card template variables — pass the full array for multi-card support
 		templateData = {
 			name: args.cashCards[0]?.name || args.customerName,
 			cards: args.cashCards,
 			currency: args.currency,
 			bookingRef: args.bookingRef,
-			brandName: undefined,      // resolved inside the template via default
-			bannerUrl: undefined,      // resolved inside the template via default
-			supportEmail: undefined,   // resolved inside the template via default
-			supportPhone: undefined,   // resolved inside the template via default
 		};
-	} else {
+	} else if (args.productType === 'EVENT') {
 		// Event template variables
 		templateData = {
 			customerName: args.customerName,
@@ -251,19 +238,32 @@ async function buildBookingConfirmedEmailHtml(args: {
 			showDateTime: args.paymentDate,
 			ticketSummary: 'Tickets',
 			seats: '-',
-			productInfo: args.productInfo,
+			eventProductInfo: args.eventProductInfo,
 			giftCardApplied: args.giftCardApplied,
 			giftCardAmount: args.giftCardAmount,
 		};
 	}
 
+	if (!templateData || Object.keys(templateData).length === 0) {
+		templateData = {
+			customerName: args.customerName,
+			bookingRef: args.bookingRef,
+			amount: args.amount,
+			tax: args.tax,
+			currency: args.currency,
+			paymentDate: args.paymentDate,
+		};
+	}
+
 	try {
-		const template = await readFile(templatePath, 'utf8');
-		if (template.trim().length > 0) {
-			return ejs.render(template, templateData, { filename: templatePath });
+		if (templatePath) {
+			const template = await readFile(templatePath, 'utf8');
+			if (template.trim().length > 0) {
+				return ejs.render(template, templateData, { filename: templatePath });
+			}
 		}
-	} catch {
-		// Fallback below when template is missing/unreadable.
+	} catch (err) {
+		console.error('EJS render error:', err);
 	}
 
 	return `
@@ -281,7 +281,6 @@ async function buildBookingConfirmedEmailHtml(args: {
 					<p style="margin: 0 0 10px;">Your booking has been confirmed successfully.</p>
 					<p style="margin: 0 0 6px;"><strong>Booking Ref:</strong> ${args.bookingRef}</p>
 					<p style="margin: 0 0 6px;"><strong>Amount Paid:</strong> ${args.currency} ${args.amount}</p>
-					<p style="margin: 0 0 6px;"><strong>Total Tax:</strong> ${args.currency} ${args.tax}</p>
 					<p style="margin: 0 0 16px;"><strong>Payment Date:</strong> ${args.paymentDate}</p>
 				</div>
 			</body>
@@ -289,183 +288,232 @@ async function buildBookingConfirmedEmailHtml(args: {
 	`;
 }
 
-export async function sendBookingConfirmedEmail(
-	transactionId: number,
-): Promise<void> {
-	const transaction = await prisma.transaction_master.findFirst({
-		where: { id: transactionId, is_deleted: false },
-		include: {
-			customer: { select: { email: true } },
-			reservation: { select: { id: true, email: true, gift_card_amount: true, gift_card_applied: true } },
-		},
-	});
+export async function sendBookingConfirmedEmail(transactionId: number): Promise<void> {
+  const transaction = await prisma.transaction_master.findFirst({
+    where: { id: transactionId, is_deleted: false },
+    include: {
+      customer: { select: { email: true } },
+	  currency: { select: { code: true } },
+      reservation: {
+        select: {
+          id: true,
+          email: true,
+          gift_card_amount: true,
+          gift_card_applied: true,
+          reservation_items: {
+            select: { product_type: true },
+          },
+        },
+      },
+    },
+  });
 
-	const reservation = transaction?.reservation as { id: number; email: string | null; email_sent?: boolean } | null;
+  const reservation = transaction?.reservation;
+  if (!transaction || transaction.email_sent || !reservation) return;
 
-	if (!transaction || transaction.email_sent || !reservation) {
-		return;
-	}
+  const bookingRef = String(transaction.id ?? reservation.id);
 
-	const bookingRecords = await prisma.booking_record.findMany({
-		where: {
-			transaction_id: transactionId,
-			is_deleted: false,
-			is_active: true,
-		},
-		orderBy: { id: 'asc' },
-		select: {
-			customer_name: true,
-			customer_email: true,
-			currency_code: true,
-			schedule_date: true,
-			schedule_start: true,
-			product_name: true,
-			product_type: true,
-			event_organiser_name: true,
-			zone_name: true,
-			gate_name: true,
-			screen_name: true,
-			event_thumbnail_url: true,
-			total_price: true,
-			quantity: true,
-			unit_price: true,
-			sub_total: true,
-			tax_amount: true,
-			ticket_class_name: true,
-			seat_name: true,
-			seat_number: true,
-			tax_type_names: true,
-			tax_natures: true,
-			tax_values: true,
-			tax_amounts: true,
-		},
-	});
+  const toEmail =
+    transaction.customer?.email ||
+    reservation.email ||
+    '';
 
-	if (bookingRecords.length === 0) {
-		return;
-	}
+  if (!toEmail) return;
 
-	const toEmail =
-		String(bookingRecords[0]?.customer_email ?? '').trim() ||
-		String(transaction.customer?.email ?? '').trim() ||
-		String(transaction.reservation?.email ?? '').trim();
+  const currency = transaction.currency?.code || '';
+  const paymentDate: string = transaction.created_at
+    ? new Date(transaction.created_at).toISOString().split('T')[0]!
+    : '';
 
-	if (!toEmail) {
-		return;
-	}
+  // -------------------------------
+  // Attachments (build once)
+  // -------------------------------
+  const reservationWithPdfUrls = await prisma.reservation.findFirst({
+    where: { id: reservation.id, is_deleted: false },
+    select: {
+      ticket_pdf_url: true,
+      receipt_pdf_url: true,
+    },
+  });
 
-	const productTypes = [
-		...new Set(bookingRecords.map(r => normalizeProductType(r.product_type)))
-	];
+  const pdfUrls = [
+    ...(reservationWithPdfUrls?.ticket_pdf_url ?? []),
+    ...(reservationWithPdfUrls?.receipt_pdf_url ?? []),
+  ];
 
-	const primaryProductType = productTypes[0] ?? 'EVENT';
+  const baseUrl = `${process.env['BUCKET_HOST']}`.replace(/\/$/, '');
+  const bucket = `${process.env['BUCKET_NAME']}`.replace(/^\/|\/$/g, '');
 
-	const bookingRef = String(transaction.reservation_id ?? transaction.id);
-	const productInfo = groupBookingProductInfo(bookingRecords as BookingRecordEmailRow[]);
-	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordEmailRow[]);
-	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-	const amount = Number(transaction.sub_total ?? 0).toFixed(2);
-	const tax = Number(transaction.tax_amount ?? 0).toFixed(2);
-	const currency = bookingRecords[0]?.currency_code ?? '-';
-	const paymentDate = new Date(transaction.payment_date).toISOString().split('T')[0] ?? '';
-	const giftCardApplied = Boolean(transaction.reservation?.gift_card_applied);
-	const giftCardAmount = Number(transaction.reservation?.gift_card_amount ?? 0).toFixed(2);
+  const attachments = pdfUrls
+    .filter(Boolean)
+    .map((url: string, index: number) => {
+      const finalUrl = url.startsWith('http')
+        ? url
+        : `${baseUrl}/${bucket}/${url}`;
 
-	// ----------------------------------------------------------------
-	// For CASH_CARD transactions: resolve ALL issued card details so the
-	// cashcard email template can render multiple cards.
-	// ----------------------------------------------------------------
-	let cashCards: CashCardEmailInfo[] = [];
-	if (primaryProductType === 'CASH_CARD') {
-		const ccTxRows = await prisma.cash_card_transaction.findMany({
-			where: {
-				transaction_id: transactionId,
-				is_deleted: false,
-			},
-			select: { cash_card_id: true },
-			orderBy: { id: 'asc' },
-		});
+      const clean = finalUrl.split('?')[0] || '';
+      const name =
+        clean.substring(clean.lastIndexOf('/') + 1) ||
+        `attachment-${index + 1}.pdf`;
 
-		const cardIds = [...new Set(ccTxRows.map((r) => r.cash_card_id).filter(Boolean))];
+      return {
+        filename: name,
+        path: finalUrl,
+        contentType: 'application/pdf',
+      };
+    });
 
-		if (cardIds.length > 0) {
-			const cards = await prisma.cash_card.findMany({
-				where: { id: { in: cardIds }, is_deleted: false },
-				select: {
-					id: true,
-					card_number: true,
-					balance: true,
-					pin_code: true,
-					expires_at: true,
-					holder_name: true,
-				},
-				orderBy: { id: 'asc' },
-			});
+  // -------------------------------
+  // Product types
+  // -------------------------------
+  const productTypes = reservation.reservation_items.map((i) =>
+    normalizeProductType(i.product_type),
+  );
 
-			cashCards = cards.map((card) => ({
-				cardNumber: card.card_number,
-				balance: Number(card.balance ?? 0).toFixed(2),
-				pin: card.pin_code,
-				expiryDate: card.expires_at
-					? moment(card.expires_at).format('DD MMMM YYYY')
-					: '-',
-				name: String(card.holder_name ?? '').trim() || customerName,
-			}));
-		}
-	}
+  const uniqueProductTypes = [...new Set(productTypes)];
 
-	const html = await buildBookingConfirmedEmailHtml({
-		customerName,
-		bookingRef,
-		amount,
-		tax,
-		currency,
-		paymentDate,
-		productInfo,
-		taxBreakdown,
-		cashCards,
-		giftCardApplied,
-		giftCardAmount,
-	});
+  // -------------------------------
+  // LOOP → SEND EMAIL PER TYPE
+  // -------------------------------
+  for (const type of uniqueProductTypes) {
+    let html = '';
+    let subject = '';
 
-	const reservationWithPdfUrls = await (prisma as any).reservation.findFirst({
-		where: { id: reservation.id, is_deleted: false },
-		select: {
-			ticket_pdf_url: true,
-			receipt_pdf_url: true,
-		},
-	});
+    // =====================
+    // EVENT EMAIL
+    // =====================
+    if (type === 'EVENT') {
+      const records = await prisma.booking_record.findMany({
+        where: {
+          transaction_id: transactionId,
+          product_type: 'EVENT',
+          is_deleted: false,
+          is_active: true,
+        },
+        orderBy: { id: 'asc' },
+        select: {
+          customer_name: true,
+          customer_email: true,
+          currency_code: true,
+          schedule_date: true,
+          schedule_start: true,
+          product_name: true,
+          product_type: true,
+          event_organiser_name: true,
+          zone_name: true,
+          gate_name: true,
+          screen_name: true,
+          event_thumbnail_url: true,
+          total_price: true,
+          quantity: true,
+          unit_price: true,
+          sub_total: true,
+          tax_amount: true,
+          ticket_class_name: true,
+          seat_name: true,
+          seat_number: true,
+          tax_type_names: true,
+          tax_natures: true,
+          tax_values: true,
+          tax_amounts: true,
+        },
+      });
 
-	const ticketPdfUrls: string[] = Array.isArray(reservationWithPdfUrls?.ticket_pdf_url)
-		? reservationWithPdfUrls.ticket_pdf_url.filter((url: unknown): url is string => typeof url === 'string' && url.trim().length > 0)
-		: [];
+      if (records.length === 0) continue;
 
-	const receiptPdfUrls: string[] = Array.isArray(reservationWithPdfUrls?.receipt_pdf_url)
-		? reservationWithPdfUrls.receipt_pdf_url.filter((url: unknown): url is string => typeof url === 'string' && url.trim().length > 0)
-		: [];
+      const eventProductInfo = groupBookingEventProductInfo(records);
+      const taxBreakdown = buildTaxBreakdown(records);
+	  const amount = records.reduce((sum, row) => {
+		return sum + Number(row.unit_price ?? 0);
+	  }, 0);
 
-	const pdfUrls = [...ticketPdfUrls, ...receiptPdfUrls];
-	const attachments = pdfUrls.map((url, index) => {
-		const cleanUrl = String(url).split('?')[0] ?? '';
-		const derivedName = cleanUrl.slice(cleanUrl.lastIndexOf('/') + 1) || `attachment-${index + 1}.pdf`;
-		return {
-			filename: derivedName,
-			path: url,
-			contentType: 'application/pdf',
-		};
-	});
+      const customerName =
+        String(records[0]?.customer_name ?? '').trim() || 'Customer';
 
-	await emailService.sendEmail({
-		to: toEmail,
-		subject: `Booking Confirmed - ${bookingRef}`,
-		html,
-		attachments,
-	});
+      html = await buildBookingConfirmedEmailHtml({
+        customerName,
+        bookingRef,
+        amount,
+        tax: '0',
+        currency,
+        paymentDate,
+        productType: 'EVENT',
+        eventProductInfo,
+        taxBreakdown,
+        giftCardApplied: Boolean(reservation.gift_card_applied),
+        giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
+      });
 
-	await prisma.transaction_master.update({
-		where: { id: transactionId },
-		data: {
-			email_sent: true,
-		},
-	});
+      subject = `Booking Confirmed - ${bookingRef}`;
+    }
+
+    // =====================
+    // CASH CARD EMAIL
+    // =====================
+    if (type === 'CASH_CARD') {
+      const ccTxRows = await prisma.cash_card_transaction.findMany({
+        where: {
+          transaction_id: transactionId,
+          is_deleted: false,
+        },
+        select: { cash_card_id: true },
+      });
+
+      const cardIds = [...new Set(ccTxRows.map((r) => r.cash_card_id).filter(Boolean))];
+      if (cardIds.length === 0) continue;
+
+      const cards = await prisma.cash_card.findMany({
+        where: { id: { in: cardIds }, is_deleted: false },
+        select: {
+          card_number: true,
+          balance: true,
+          pin_code: true,
+          expires_at: true,
+          holder_name: true,
+        },
+      });
+
+      const cashCards = cards.map((card) => ({
+        cardNumber: card.card_number,
+        balance: Number(card.balance ?? 0).toFixed(2),
+        pin: card.pin_code,
+        expiryDate: card.expires_at
+          ? moment(card.expires_at).format('DD MMMM YYYY')
+          : '-',
+        name: card.holder_name || 'Customer',
+      }));
+
+      html = await buildBookingConfirmedEmailHtml({
+        customerName: 'Customer',
+        bookingRef,
+        tax: '0',
+        currency,
+        paymentDate,
+        productType: 'CASH_CARD',
+        cashCards,
+      });
+
+      subject = `Gift Card Received - ${bookingRef}`;
+    }
+
+    // -------------------------------
+    // SEND EMAIL PER TYPE
+    // -------------------------------
+    if (html) {
+      await emailService.sendEmail({
+        to: toEmail,
+        subject,
+        html,
+        attachments,
+      });
+    }
+  }
+
+  // -------------------------------
+  // Mark sent
+  // -------------------------------
+  await prisma.transaction_master.update({
+    where: { id: transactionId },
+    data: { email_sent: true },
+  });
 }
