@@ -149,12 +149,19 @@ export const checkUserPermission = (
         return;
       }
 
+      console.log('user ====>', user);
+      console.log('path ====>', path);
+      console.log('method ====>', method);
+
       const isSuperAdmin = user.is_super_admin;
+
+      console.log('isSuperAdmin ====>', isSuperAdmin);
 
       if (isSuperAdmin) {
         next();
         return;
       }
+
 
       const businessUnitIds =
         Number(user?.active_bu_id) > 0
@@ -164,6 +171,8 @@ export const checkUserPermission = (
                 .map((id: unknown) => Number(id))
                 .filter((id: number) => Number.isFinite(id) && id > 0)
             : [];
+
+      console.log('businessUnitIds ====>', businessUnitIds);
       if (businessUnitIds.length === 0) {
         res.unauthorized('Business unit context is required');
         return;
@@ -178,6 +187,8 @@ export const checkUserPermission = (
           is_deleted: false,
         },
       });
+
+      console.log('businessUnitRole ====>', businessUnitRole);
 
       if (!businessUnitRole) {
         res.unauthorized('Business unit role not found');
@@ -201,6 +212,8 @@ export const checkUserPermission = (
           can_delete: true,
         },
       });
+
+      console.log('menuAccess ====>', menuAccess);
 
       if (!menuAccess || !menuAccess.is_allowed) {
         res.unauthorized('Module access denied');
