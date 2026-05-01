@@ -26,7 +26,13 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
-import { DayOfWeek, Prisma, product_status, product_type, reservation_status } from '@prisma/client';
+import {
+  DayOfWeek,
+  Prisma,
+  product_status,
+  product_type,
+  reservation_status,
+} from '@prisma/client';
 import { VoucherPromotionService } from '@/modules/v1/pos/voucher-promotion/voucher-promotion.service';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
@@ -2414,9 +2420,10 @@ export class ExternalService {
     return result;
   }
 
-  private async resolveCustomerIdByEmaarIdentity(
-    q: { emaar_id?: string; email?: string },
-  ): Promise<number> {
+  private async resolveCustomerIdByEmaarIdentity(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Promise<number> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
 
@@ -7411,6 +7418,32 @@ export class ExternalService {
         },
       },
       select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        short_description: true,
+        status: true,
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+        images: {
+          select: {
+            id: true,
+            imageUrl: true,
+            image_set: {
+              select: {
+                name: true,
+                height: true,
+                width: true,
+              },
+            },
+          },
+        },
         schedules: {
           select: {
             id: true,
@@ -7468,10 +7501,10 @@ export class ExternalService {
         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
-          id: schedule.id,
+          schedule_id: schedule.id,
           date: moment(schedule.date).format('YYYY-MM-DD'),
           time_slot: {
-            id: schedule.product_time_slot?.time_slot_range?.id,
+            time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
             start_time: startTime ? moment(startTime).format('HH:mm') : null,
             end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
@@ -7541,6 +7574,19 @@ export class ExternalService {
     const max_duration = durations.length ? Math.max(...durations) : null;
 
     return {
+      product_id: product.id,
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      short_description: product.short_description,
+      status: product.status,
+      category: product.category,
+      images: product.images.map(image => ({
+        imageUrl: image.imageUrl,
+        name: image.image_set?.name ?? null,
+        height: image.image_set?.height ?? null,
+        width: image.image_set?.width ?? null,
+      })),
       min_price,
       max_price,
       min_duration,
