@@ -1069,7 +1069,6 @@ export class BookingService {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
-    console.log('Upsert reservation called with data:', data);
 
     return prisma.$transaction(async tx => {
       let final_reservation_id: number;
