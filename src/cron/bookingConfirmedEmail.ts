@@ -1,5 +1,5 @@
 import * as cron from 'node-cron';
-import { payment_status } from '@prisma/client';
+// import { payment_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
