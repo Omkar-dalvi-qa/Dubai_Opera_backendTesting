@@ -1387,9 +1387,7 @@ export class ExternalService {
       status: product_status.PUBLISHED,
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
-      ...(hasProductIdFilter
-        ? { id: filterProductId }
-        : { id: { in: allowedProductIds } }),
+      ...(hasProductIdFilter ? { id: filterProductId } : { id: { in: allowedProductIds } }),
       OR: [
         { cashCardConfig: { is: null } },
         {
@@ -7424,6 +7422,22 @@ export class ExternalService {
         description: true,
         short_description: true,
         status: true,
+        business_unit: {
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         category: {
           select: {
             id: true,
@@ -7587,6 +7601,7 @@ export class ExternalService {
         height: image.image_set?.height ?? null,
         width: image.image_set?.width ?? null,
       })),
+      currency: product.business_unit?.country?.currency ?? null,
       min_price,
       max_price,
       min_duration,
