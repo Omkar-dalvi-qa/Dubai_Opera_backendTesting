@@ -26,7 +26,13 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
-import { DayOfWeek, Prisma, product_status, product_type } from '@prisma/client';
+import {
+  DayOfWeek,
+  Prisma,
+  product_status,
+  product_type,
+  reservation_status,
+} from '@prisma/client';
 import { VoucherPromotionService } from '@/modules/v1/pos/voucher-promotion/voucher-promotion.service';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
@@ -1360,6 +1366,10 @@ export class ExternalService {
       id => Number.isFinite(id) && id > 0,
     );
 
+    const filterProductId = Number((req.query as { product_id?: number | string })?.product_id);
+    const hasProductIdFilter =
+      Number.isInteger(filterProductId) && filterProductId > 0 && !Number.isNaN(filterProductId);
+
     if (
       !allowedBusinessUnitIds.length ||
       !allowedProductIds.length ||
@@ -1368,12 +1378,16 @@ export class ExternalService {
       return [];
     }
 
+    if (hasProductIdFilter && !allowedProductIds.includes(filterProductId)) {
+      return [];
+    }
+
     const where: Prisma.productWhereInput = {
       is_deleted: false,
       status: product_status.PUBLISHED,
       product_type: 'CASH_CARD',
       business_unit_id: { in: allowedBusinessUnitIds },
-      id: { in: allowedProductIds },
+      ...(hasProductIdFilter ? { id: filterProductId } : { id: { in: allowedProductIds } }),
       OR: [
         { cashCardConfig: { is: null } },
         {
@@ -2404,6 +2418,89 @@ export class ExternalService {
     return result;
   }
 
+  private async resolveCustomerIdByEmaarIdentity(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Promise<number> {
+    const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
+    const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
+
+    if (!emaarId && !email) {
+      throw new Error('emaar_id or email is required');
+    }
+
+    const auth = await prisma.emaar_pass_auth.findFirst({
+      where: {
+        is_deleted: false,
+        ...(emaarId
+          ? { emaar_pass_global_id: emaarId }
+          : { email: { equals: email, mode: 'insensitive' } }),
+      },
+      select: { customer_id: true },
+      orderBy: { id: 'asc' },
+    });
+
+    if (!auth?.customer_id) {
+      throw new Error('Customer was not found for the given identity');
+    }
+    return Number(auth.customer_id);
+  }
+
+  async getEmaarCartReservation(
+    _req: ExternalRequest,
+    q: { emaar_id?: string; email?: string },
+  ): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const now = new Date();
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        status: 'ACTIVE',
+        expires_at: { gt: now },
+      },
+      select: { id: true },
+      orderBy: { updated_at: 'desc' },
+    });
+    if (!reservation) {
+      return null;
+    }
+    return await bookingService.getReservationById(Number(reservation.id));
+  }
+
+  async getEmaarBookedItems(
+    _req: ExternalRequest,
+    q: { emaar_id?: string; email?: string },
+  ): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const txns = await prisma.transaction_master.findMany({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: 'PAID',
+      },
+      select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
+      orderBy: { payment_date: 'desc' },
+      take: 50,
+    });
+
+    const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
+    const items = transactionIds.length
+      ? await prisma.booking_record.findMany({
+          where: {
+            customer_id: customerId,
+            transaction_id: { in: transactionIds },
+          },
+          orderBy: { id: 'desc' },
+          take: 500,
+        })
+      : [];
+
+    return { transactions: txns, items };
+  }
+
   /**
    * Create booking / transaction for external distributors.
    * Wraps POS BookingService.createTransaction.
@@ -2539,6 +2636,41 @@ export class ExternalService {
     );
 
     return transaction;
+  }
+
+  async releaseReservationSeats(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const rid = Number(reservationId);
+    if (!Number.isFinite(rid) || rid <= 0) {
+      throw new Error('Reservation ID must be a valid number');
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: rid,
+        is_deleted: false,
+        is_active: true,
+        OR: [
+          { external_distributor_id: distributorId },
+          { external_distributor_id: null, is_pay_later: true },
+        ],
+      },
+      select: { id: true, status: true },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation was not found or does not belong to this distributor');
+    }
+
+    if (reservation.status === reservation_status.CONVERTED) {
+      throw new Error('Cannot release seats for a converted reservation');
+    }
+
+    return await bookingService.releaseReservationEventSeats(rid);
   }
 
   /**
@@ -3120,6 +3252,22 @@ export class ExternalService {
           slug: true,
         },
       },
+      business_unit: {
+        select: {
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
+        },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3230,6 +3378,7 @@ export class ExternalService {
         is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
+        currency: row.business_unit?.country?.currency ?? null,
         images:
           row.images.map((image: any) => ({
             imageUrl: image.imageUrl,
@@ -3828,6 +3977,18 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
         },
       },
       product_addon: {
@@ -4013,6 +4174,7 @@ export class ExternalService {
       thumbnail_url,
       business_unit: product.business_unit,
       is_grouping: product.is_grouping,
+      currency: product.business_unit?.country?.currency ?? null,
       timeline: {
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
@@ -7284,6 +7446,53 @@ export class ExternalService {
         },
       },
       select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        short_description: true,
+        status: true,
+        business_unit: {
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        product_addon: {
+          select: {
+            id: true,
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+        images: {
+          select: {
+            id: true,
+            imageUrl: true,
+            image_set: {
+              select: {
+                name: true,
+                height: true,
+                width: true,
+              },
+            },
+          },
+        },
         schedules: {
           select: {
             id: true,
@@ -7341,10 +7550,10 @@ export class ExternalService {
         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
-          id: schedule.id,
+          schedule_id: schedule.id,
           date: moment(schedule.date).format('YYYY-MM-DD'),
           time_slot: {
-            id: schedule.product_time_slot?.time_slot_range?.id,
+            time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
             start_time: startTime ? moment(startTime).format('HH:mm') : null,
             end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
@@ -7357,7 +7566,7 @@ export class ExternalService {
                   return {
                     type_id: ptt.ticket_type_id,
                     type_name: ptt.ticket_type?.name,
-                    price: ptt.price,
+                    price: Number(ptt.price ?? 0),
                   };
                 }),
               };
@@ -7414,6 +7623,21 @@ export class ExternalService {
     const max_duration = durations.length ? Math.max(...durations) : null;
 
     return {
+      product_id: product.id,
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      short_description: product.short_description,
+      status: product.status,
+      category: product.category,
+      images: product.images.map(image => ({
+        imageUrl: image.imageUrl,
+        name: image.image_set?.name ?? null,
+        height: image.image_set?.height ?? null,
+        width: image.image_set?.width ?? null,
+      })),
+      currency: product.business_unit?.country?.currency ?? null,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       min_price,
       max_price,
       min_duration,

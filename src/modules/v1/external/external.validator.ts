@@ -319,6 +319,19 @@ export const externalEmaarCustomerBodySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
+export const externalEmaarIdentityQuerySchema = Joi.object({
+  emaar_id: Joi.string().trim().min(1).optional().messages({
+    'string.base': 'emaar_id must be a string',
+    'string.empty': 'emaar_id cannot be empty',
+  }),
+  email: Joi.string().email().trim().min(1).optional().messages({
+    'string.email': 'Email must be a valid email address',
+    'string.empty': 'Email cannot be empty',
+  }),
+})
+  .or('emaar_id', 'email')
+  .options({ abortEarly: false });
+
 /**
  * Body validation for External Book endpoint (wraps POS createTransaction)
  */

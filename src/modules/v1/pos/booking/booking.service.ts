@@ -3620,6 +3620,133 @@ export class BookingService {
     });
   }
 
+  async releaseReservationEventSeats(reservationId: number): Promise<{
+    reservation_id: number;
+    released_seat_cells: number;
+    cleared_reservation_item_lines: number;
+  }> {
+    const rid = Number(reservationId);
+    if (!Number.isFinite(rid) || rid <= 0) {
+      throw new Error('Reservation ID must be a valid number');
+    }
+
+    return await prisma.$transaction(async tx => {
+      const seatLines = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: rid,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          product: { product_type: product_type.EVENT, is_deleted: false },
+          seat_status: {
+            in: [reservation_item_seat_status.RESERVED, reservation_item_seat_status.HOLD],
+          },
+        },
+        select: {
+          schedule_id: true,
+          seat_row_name: true,
+          seat_number: true,
+          seat_chart_id: true,
+          zone_id: true,
+          layout_seat_id: true,
+        },
+      });
+
+      const bySchedule = new Map<number, SeatLineForBooked[]>();
+      for (const raw of seatLines) {
+        const rowName = strSeat(raw.seat_row_name);
+        const seatNum = strSeat(raw.seat_number);
+        const lid = strSeat(raw.layout_seat_id);
+        if (!lid && (!rowName || !seatNum)) continue;
+
+        const line: SeatLineForBooked = {
+          schedule_id: raw.schedule_id,
+          seat_row_name: rowName,
+          seat_number: seatNum,
+          zone_id: raw.zone_id != null ? strSeat(raw.zone_id) : null,
+          layout_seat_id: lid || null,
+        };
+        const arr = bySchedule.get(raw.schedule_id) ?? [];
+        arr.push(line);
+        bySchedule.set(raw.schedule_id, arr);
+      }
+
+      await this.releaseEventSeatsForReservedHoldLines(tx, bySchedule);
+
+      const cleared = await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: rid,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          product: { product_type: product_type.EVENT, is_deleted: false },
+          seat_status: {
+            in: [reservation_item_seat_status.RESERVED, reservation_item_seat_status.HOLD],
+          },
+        },
+        data: {
+          seat_status: null,
+          seat_release_time: null,
+        },
+      });
+
+      let releasedCells = 0;
+      for (const [, scheduleLines] of bySchedule) {
+        releasedCells += scheduleLines.length;
+      }
+
+      return {
+        reservation_id: rid,
+        released_seat_cells: releasedCells,
+        cleared_reservation_item_lines: cleared.count,
+      };
+    });
+  }
+
+  private async releaseEventSeatsForReservedHoldLines(
+    tx: Prisma.TransactionClient,
+    linesBySchedule: Map<number, SeatLineForBooked[]>,
+  ): Promise<void> {
+    for (const [scheduleId, scheduleLines] of linesBySchedule) {
+      const ec = await tx.event_config.findFirst({
+        where: { schedule_id: scheduleId, is_deleted: false },
+        select: { id: true, layout_id: true },
+      });
+      if (!ec?.layout_id) continue;
+
+      const screenLayout = await tx.screen_layout.findFirst({
+        where: { id: ec.layout_id, is_deleted: false },
+        select: { layout_seats: true },
+      });
+      const layoutSeats = screenLayout?.layout_seats as unknown;
+      if (!Array.isArray(layoutSeats)) continue;
+
+      const coordsToRelease = new Set<string>();
+      for (const line of scheduleLines) {
+        const coords = resolveGridCoordsForBookedLine(line, ec, layoutSeats);
+        if (coords) coordsToRelease.add(`${coords.row}_${coords.col}`);
+      }
+
+      for (const key of coordsToRelease) {
+        const [rs, cs] = key.split('_');
+        const row = Number(rs);
+        const col = Number(cs);
+        if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
+
+        await tx.event_seat.updateMany({
+          where: {
+            event_id: ec.id,
+            row,
+            col,
+            is_deleted: false,
+            status: event_seat_status.RESERVED,
+          },
+          data: { status: event_seat_status.AVAILABLE },
+        });
+      }
+    }
+  }
+
   /**
    * Before payment, ensure no other reservation holds or has sold the same physical seats
    * for the same schedule (race: another customer may have completed checkout meanwhile).
@@ -9245,6 +9372,22 @@ export class BookingService {
                     imageUrl: true,
                   },
                 },
+                business_unit:{
+                  select: {
+                    country: {
+                      select: {
+                        currency: {
+                          select: {
+                            id: true,
+                            name: true,
+                            code: true,
+                            symbol: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                }
               },
             },
             linked_product: {
@@ -9319,7 +9462,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
+    // const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -9345,6 +9488,8 @@ export class BookingService {
           pt === product_type.EVENT && (seatRow || seatNo)
             ? `Seat Number: ${seatRow}${seatNo}`
             : undefined;
+
+        const productCurrency = item.product?.business_unit?.country?.currency ;
 
         return {
           product_id: item.product_id,
@@ -9376,14 +9521,7 @@ export class BookingService {
             id: item.ticket_type_id,
             name: item.ticket_type.name,
           },
-          currency: reservationCurrency
-            ? {
-                id: reservationCurrency.id,
-                name: reservationCurrency.name,
-                code: reservationCurrency.code,
-                symbol: reservationCurrency.symbol,
-              }
-            : null,
+          currency: productCurrency ?? null,
           price: Number(item.unit_price ?? 0),
           images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
           quantity: item.quantity,
