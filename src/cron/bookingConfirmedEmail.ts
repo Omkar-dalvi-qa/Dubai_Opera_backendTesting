@@ -50,7 +50,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     });
 
     if (eligibleTransactions.length === 0) {
-      console.log('No pending emails');
+      console.log('No pending transactions to send emails');
       return;
     }
 
