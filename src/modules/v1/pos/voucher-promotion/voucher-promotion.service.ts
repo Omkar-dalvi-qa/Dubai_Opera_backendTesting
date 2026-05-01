@@ -1228,25 +1228,25 @@ export class VoucherPromotionService {
     }
 
     // --- Fixed discount cannot exceed eligible cart amount ---
-    if (
-      reservationItems?.length &&
-      voucher.value != null &&
-      (voucher.value_type === 'FIXED_AMOUNT' || voucher.value_type === 'FIXED')
-    ) {
-      const eligibleItems = this.getEligibleReservationItemsForVoucher(
-        voucher,
-        reservationItems,
-        organizationId,
-      );
-      const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
-      const fixedDiscountValue = Number(voucher.value);
+    // if (
+    //   reservationItems?.length &&
+    //   voucher.value != null &&
+    //   (voucher.value_type === 'FIXED_AMOUNT' || voucher.value_type === 'FIXED')
+    // ) {
+    //   const eligibleItems = this.getEligibleReservationItemsForVoucher(
+    //     voucher,
+    //     reservationItems,
+    //     organizationId,
+    //   );
+    //   const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
+    //   const fixedDiscountValue = Number(voucher.value);
 
-      if (Number.isFinite(fixedDiscountValue) && fixedDiscountValue > eligibleSubtotal) {
-        throw new Error(
-          `Fixed discount amount (${fixedDiscountValue}) cannot be greater than eligible cart amount (${this.roundMoney(eligibleSubtotal)})`,
-        );
-      }
-    }
+    //   if (Number.isFinite(fixedDiscountValue) && fixedDiscountValue > eligibleSubtotal) {
+    //     throw new Error(
+    //       `Fixed discount amount (${fixedDiscountValue}) cannot be greater than eligible cart amount (${this.roundMoney(eligibleSubtotal)})`,
+    //     );
+    //   }
+    // }
 
 
     // --- Usage limits (requires DB access) ---
@@ -1476,27 +1476,30 @@ export class VoucherPromotionService {
 
     const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
     if (bxgyType === 'AMOUNT') {
-      const groupSize = buyQ > 0 ? buyQ : 1;
+      if (buyQ <= 0 || getQ <= 0) return 0;
+      const groupSize = buyQ + getQ;
       if (groupSize <= 0) return 0;
 
-      let rawDiscount = 0;
+      const discountedUnitAmounts: number[] = [];
       for (const unitAmounts of unitAmountsByClass.values()) {
         if (unitAmounts.length < groupSize) continue;
-        const sortedDesc = [...unitAmounts].sort((a, b) => b - a);
-        const groupCount = Math.floor(sortedDesc.length / groupSize);
+        const sortedAsc = [...unitAmounts].sort((a, b) => a - b);
+        const groupCount = Math.floor(sortedAsc.length / groupSize);
         if (groupCount <= 0) continue;
-        const groupedUnits = sortedDesc.slice(0, groupCount * groupSize);
+        const discountedUnits = groupCount * getQ;
+        discountedUnitAmounts.push(...sortedAsc.slice(0, discountedUnits));
+      }
 
-        for (let i = 0; i < groupedUnits.length; i += groupSize) {
-          const groupTotal = groupedUnits.slice(i, i + groupSize).reduce((s, x) => s + x, 0);
-          if (voucher.value_type === 'PERCENTAGE' && voucher.value != null) {
-            const pct = Number(voucher.value) || 0;
-            rawDiscount += (groupTotal * pct) / 100;
-          } else if (voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null) {
-            const fixed = Number(voucher.value) || 0;
-            rawDiscount += Math.min(fixed, groupTotal);
-          }
-        }
+      if (discountedUnitAmounts.length === 0) return 0;
+
+      let rawDiscount = 0;
+      if (voucher.value_type === 'PERCENTAGE' && voucher.value != null) {
+        const pct = Number(voucher.value) || 0;
+        const discountedBase = discountedUnitAmounts.reduce((s, x) => s + x, 0);
+        rawDiscount = (discountedBase * pct) / 100;
+      } else if (voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null) {
+        const perUnitDiscount = Number(voucher.value) || 0;
+        rawDiscount = discountedUnitAmounts.reduce((s, x) => s + Math.min(perUnitDiscount, x), 0);
       }
 
       const cap = voucher.max_discount_amount ? Number(voucher.max_discount_amount) : Infinity;
