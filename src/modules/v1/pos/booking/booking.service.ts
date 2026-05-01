@@ -9463,7 +9463,7 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
+    // const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,

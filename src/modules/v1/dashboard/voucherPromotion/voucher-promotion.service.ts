@@ -1082,7 +1082,7 @@ export class VoucherPromotionService {
         updateData.max_redemptions_per_week = u.max_redemptions_per_week;
         updateData.max_redemptions_per_month = u.max_redemptions_per_month;
         updateData.max_redemptions_per_year = u.max_redemptions_per_year;
-        if (u.min_cart_items !== null) {
+        if (Object.prototype.hasOwnProperty.call(payload.usage_limits, 'min_tickets_per_redemption')) {
           updateData.min_cart_items = u.min_cart_items;
         }
       }
