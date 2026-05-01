@@ -149,6 +149,10 @@ export const checkUserPermission = (
         return;
       }
 
+      console.log('user ====>', user);
+      console.log('path ====>', path);
+      console.log('method ====>', method);
+
       const isSuperAdmin = user.is_super_admin;
 
       console.log('isSuperAdmin ====>', isSuperAdmin);
@@ -157,6 +161,7 @@ export const checkUserPermission = (
         next();
         return;
       }
+
 
       const businessUnitIds =
         Number(user?.active_bu_id) > 0
