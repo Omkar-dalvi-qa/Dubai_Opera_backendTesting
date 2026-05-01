@@ -3252,6 +3252,22 @@ export class ExternalService {
           slug: true,
         },
       },
+      business_unit: {
+        select: {
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
+        },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3362,6 +3378,7 @@ export class ExternalService {
         is_schedule_upcoming: isScheduleUpcoming,
         screens: screens,
         price,
+        currency: row.business_unit?.country?.currency ?? null,
         images:
           row.images.map((image: any) => ({
             imageUrl: image.imageUrl,
@@ -3960,6 +3977,18 @@ export class ExternalService {
         select: {
           id: true,
           name: true,
+          country: {
+            select: {
+              currency: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                  symbol: true,
+                },
+              },
+            },
+          },
         },
       },
       product_addon: {
@@ -4145,6 +4174,7 @@ export class ExternalService {
       thumbnail_url,
       business_unit: product.business_unit,
       is_grouping: product.is_grouping,
+      currency: product.business_unit?.country?.currency ?? null,
       timeline: {
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
