@@ -39,6 +39,8 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       },
     });
 
+    console.log('pendingTransactions ====>', JSON.stringify(pendingTransactions, null, 2));
+
     if (pendingTransactions.length === 0) {
       logger.debug('No pending emails');
       return;
