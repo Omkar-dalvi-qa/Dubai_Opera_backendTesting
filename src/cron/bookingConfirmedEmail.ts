@@ -18,26 +18,43 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   isProcessing = true;
 
   try {
-    const pendingTransactions = await prisma.transaction_master.findMany({
-      where: {
-        is_deleted: false,
-        customer_id: { not: null },
-        email_sent: false,
-        payment_status: payment_status.PAID,
-        NOT: {
-          meta: {
-            path: ['pos_split_payment'],
-            equals: true,
-          },
-        },
-      },
-      orderBy: { id: 'asc' },
-      take: EMAIL_BATCH_SIZE,
-      select: {
-        id: true,
-        pdf_generated: true,
-      },
-    });
+    // const pendingTransactions = await prisma.transaction_master.findMany({
+    //   where: {
+    //     is_deleted: false,
+    //     customer_id: { not: null },
+    //     email_sent: false,
+    //     payment_status: payment_status.PAID,
+    //     NOT: {
+    //       meta: {
+    //         path: ['pos_split_payment'],
+    //         equals: true,
+    //       },
+    //     },
+    //   },
+    //   orderBy: { id: 'asc' },
+    //   take: EMAIL_BATCH_SIZE,
+    //   select: {
+    //     id: true,
+    //     pdf_generated: true,
+    //   },
+    // });
+
+    const pendingTransactions = await prisma.$queryRawUnsafe<
+      { id: number; pdf_generated: boolean }[]
+    >(
+      `
+      SELECT id, pdf_generated
+      FROM transaction_master
+      WHERE 
+        is_deleted = false
+        AND customer_id IS NOT NULL
+        AND email_sent = false
+        AND payment_status = 'PAID'
+        AND NOT (meta ? 'pos_split_payment')
+      ORDER BY id ASC
+      LIMIT ${EMAIL_BATCH_SIZE};
+      `
+    );
 
     console.log('pendingTransactions ====>', JSON.stringify(pendingTransactions, null, 2));
 
