@@ -7517,7 +7517,7 @@ export class ExternalService {
                   return {
                     type_id: ptt.ticket_type_id,
                     type_name: ptt.ticket_type?.name,
-                    price: ptt.price,
+                    price: Number(ptt.price ?? 0),
                   };
                 }),
               };
