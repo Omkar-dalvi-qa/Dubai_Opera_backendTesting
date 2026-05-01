@@ -9373,6 +9373,22 @@ export class BookingService {
                     imageUrl: true,
                   },
                 },
+                business_unit:{
+                  select: {
+                    country: {
+                      select: {
+                        currency: {
+                          select: {
+                            id: true,
+                            name: true,
+                            code: true,
+                            symbol: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                }
               },
             },
             linked_product: {
@@ -9474,6 +9490,8 @@ export class BookingService {
             ? `Seat Number: ${seatRow}${seatNo}`
             : undefined;
 
+        const productCurrency = item.product?.business_unit?.country?.currency ;
+
         return {
           product_id: item.product_id,
           product_type: pt ?? null,
@@ -9504,14 +9522,7 @@ export class BookingService {
             id: item.ticket_type_id,
             name: item.ticket_type.name,
           },
-          currency: reservationCurrency
-            ? {
-                id: reservationCurrency.id,
-                name: reservationCurrency.name,
-                code: reservationCurrency.code,
-                symbol: reservationCurrency.symbol,
-              }
-            : null,
+          currency: productCurrency ?? null,
           price: Number(item.unit_price ?? 0),
           images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
           quantity: item.quantity,
