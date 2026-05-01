@@ -4131,11 +4131,9 @@ export class BookingService {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
-
           is_deleted: false,
           is_active: true,
-
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: {
             gte: currentDate,
           },
@@ -4417,7 +4415,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: { gte: currentDate },
         },
       });
@@ -4563,7 +4561,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: reservation_status.ACTIVE,
+          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
           expires_at: { gte: currentDate },
         },
       });
