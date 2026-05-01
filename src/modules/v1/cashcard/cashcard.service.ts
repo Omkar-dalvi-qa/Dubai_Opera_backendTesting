@@ -24,7 +24,9 @@ export class CashCardService {
     return rest as Omit<T, 'pin_code'>;
   }
 
-  private stripPinCodeFromList<T extends Record<string, any>>(cards: T[]): Array<Omit<T, 'pin_code'>> {
+  private stripPinCodeFromList<T extends Record<string, any>>(
+    cards: T[],
+  ): Array<Omit<T, 'pin_code'>> {
     return cards.map(card => this.stripPinCode(card));
   }
 
@@ -139,36 +141,19 @@ export class CashCardService {
   }
 
   async getCashCardsByUser(query: any) {
-    const cardNumber = String(query?.card_number ?? '').trim();
     const mobile = String(query?.mobile ?? '').trim();
-    const email = String(query?.email ?? '').trim();
-
-    const andConditions: any[] = [];
-    const orConditions: any[] = [];
-
-    if (cardNumber) {
-      andConditions.push({
-        card_number: { equals: cardNumber, mode: 'insensitive' },
-      });
+    if (!mobile) {
+      throw new Error('mobile is required');
     }
-    if (mobile) {
-      orConditions.push({ holder_phone: { equals: mobile } });
-    }
-    if (email) {
-      orConditions.push({ holder_email: { equals: email, mode: 'insensitive' } });
-    }
-
     const where: any = {
       is_deleted: false,
       is_active: true,
-      ...(andConditions.length ? { AND: andConditions } : {}),
-      ...(orConditions.length ? { OR: orConditions } : {}),
+      holder_phone: mobile,
     };
 
     const cards = await prisma.cash_card.findMany({
       where,
       orderBy: { created_at: 'desc' },
-      take: cardNumber && !mobile && !email ? 1 : undefined,
     });
     return this.stripPinCodeFromList(cards as any[]);
   }
