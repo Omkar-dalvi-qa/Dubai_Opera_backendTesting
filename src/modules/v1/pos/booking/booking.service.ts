@@ -3577,6 +3577,46 @@ export class BookingService {
     };
   }
 
+  async activateReservation(reservationId: number): Promise<any> {
+    const currentDate = new Date();
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        status: reservation_status.ON_HOLD,
+        expires_at: {
+          gte: currentDate,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error('Reservation was not found, already active or expired');
+    }
+
+    const updatedReservation = await prisma.reservation.update({
+      where: { id: existingReservation.id },
+      data: {
+        status: reservation_status.ACTIVE,
+      },
+      select: {
+        id: true,
+        status: true,
+        expires_at: true,
+      },
+    });
+
+    return {
+      reservation_id: updatedReservation.id,
+      status: updatedReservation.status,
+      expire_date: updatedReservation.expires_at,
+    };
+  }
+
   async cancelReservation(reservationId: number): Promise<any> {
     // const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
@@ -9471,6 +9511,7 @@ export class BookingService {
       gift_card_amount: Number(existingReservation.gift_card_amount ?? 0),
       expiry_time: existingReservation.expires_at,
       is_paylater_allowed: isPayLaterAllowed,
+      status: existingReservation.status,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
       reservation_items: rawReservationItems.map(item => {
@@ -9497,6 +9538,7 @@ export class BookingService {
           name: item.private_session_display_name ?? item.product?.name ?? '',
           description: item.product?.description ?? null,
           short_description: item.product?.short_description ?? null,
+         
           linked_product_id: item.linked_product_id ?? null,
           linked_product_name: item.linked_product?.name ?? null,
           private_session_config_id: item.private_session_config_id ?? null,
