@@ -44,24 +44,13 @@ export const getAllCashCardsQuerySchema = Joi.object({
 });
 
 export const getCashCardsByUserQuerySchema = Joi.object({
-  card_number: Joi.string().trim().optional(),
-  mobile: Joi.string().trim().optional(),
+  mobile: Joi.string().trim().required().messages({
+    'any.required': 'mobile is required',
+    'string.empty': 'mobile is required',
+  }),
   email: Joi.string().trim().optional(),
   is_active: Joi.boolean().optional(),
-})
-  .custom((value, helpers) => {
-    const hasCardNumber = Boolean(String(value.card_number ?? '').trim());
-    const hasMobile = Boolean(String(value.mobile ?? '').trim());
-    const hasEmail = Boolean(String(value.email ?? '').trim());
-
-    if (!hasCardNumber && !hasMobile && !hasEmail) {
-      return helpers.error('any.required', {
-        message: 'Either card_number or mobile or email is required',
-      });
-    }
-    return value;
-  })
-  .options({ abortEarly: false });
+}).options({ abortEarly: false });
 
 export const getCashCardProductsQuerySchema = Joi.object({
   card_mode: Joi.string().valid('new', 'recharge').optional().messages({
