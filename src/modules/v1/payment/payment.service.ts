@@ -102,8 +102,14 @@ export class PaymentService {
   private readonly bookingService = new BookingService();
 
   private createOrderId(reservationId: number): string {
-    const environment = String(process.env['NODE_ENV'] ?? 'dev').trim();
-    return `DO-${reservationId}-${environment}`;
+    const environment = String(process.env['NODE_ENV'] ?? 'dev')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 8);
+    const ts = Date.now().toString(36);
+    const nonce = randomBytes(3).toString('hex');
+    return `DO-${reservationId}-${environment}-${ts}-${nonce}`;
   }
 
   private getPayLaterFrontendUrl(
