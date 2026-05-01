@@ -74,6 +74,7 @@ export const verifyUserToken = async (
         organization: { select: { id: true, name: true } },
         is_pos_user: true,
         is_instructor: true,
+        is_super_admin: true,
       },
     });
 
@@ -148,7 +149,12 @@ export const checkUserPermission = (
         return;
       }
 
-      // console.log('user ====>', user);
+      const isSuperAdmin = user.is_super_admin;
+
+      if (isSuperAdmin) {
+        next();
+        return;
+      }
 
       const businessUnitIds =
         Number(user?.active_bu_id) > 0
@@ -180,7 +186,7 @@ export const checkUserPermission = (
 
       const menu = await prisma.role_menu_access.findFirst({
         where: {
-          bussiness_unit_role_id: businessUnitRole.id,
+          bussiness_unit_role_id: businessUnitRole?.id,
           menu: {
             path: path,
           },
