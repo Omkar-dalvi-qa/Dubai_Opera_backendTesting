@@ -6,7 +6,7 @@ import { logger } from './config/logger';
 import { connectDatabase } from './config/prisma';
 import { startReleaseSeatsCron } from './cron/releaseSeats';
 import { startDetSyncBookingCron } from './cron/detSyncBooking';
-import { startBookingConfirmedEmailRetryCron } from './cron/bookingConfirmedEmailRetry';
+import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
 import { initSocketGateway } from './socket';
 
 /**
@@ -19,7 +19,7 @@ async function startServer(): Promise<void> {
     await connectDatabase();
     startReleaseSeatsCron();
     startDetSyncBookingCron();
-    startBookingConfirmedEmailRetryCron();
+    startBookingConfirmedEmailCron();
     // Wrap Express app in an HTTP server so Socket.IO can share the port
     const server = http.createServer(app);
 

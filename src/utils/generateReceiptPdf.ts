@@ -4,6 +4,7 @@ import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 
 type BookingRecordRow = {
 	product_name: string;
+	ticket_class_name: string;
 	quantity: number;
 	sub_total: unknown;
 	tax_amount: unknown;
@@ -32,9 +33,13 @@ function buildReceiptLines(bookingRecords: BookingRecordRow[]): Array<{
 	>();
 
 	for (const row of bookingRecords) {
-		const key = String(row.product_name ?? '').trim() || 'Item';
+		const productName = String(row.product_name ?? '').trim() || 'Item';
+		const ticketClass = String(row.ticket_class_name ?? '').trim() || '-';
+
+		const key = `${productName}|${ticketClass}`;
+
 		const existing = grouped.get(key) ?? {
-			description: key,
+			description: `${productName} - ${ticketClass}`,
 			quantity: 0,
 			amount: 0,
 			vatAmount: 0,
@@ -128,6 +133,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		orderBy: { id: 'asc' },
 		select: {
 			product_name: true,
+			ticket_class_name: true,
 			quantity: true,
 			sub_total: true,
 			tax_amount: true,
@@ -184,9 +190,9 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 	await (prisma as any).reservation.update({
 		where: { id: transaction.reservation?.id },
 		data: {
-			receipt_pdf_url: [uploadedReceipt.url],
+			receipt_pdf_url: [uploadedReceipt.path],
 		},
 	});
 
-	return [uploadedReceipt.url];
+	return [uploadedReceipt.path];
 }

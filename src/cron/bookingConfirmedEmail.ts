@@ -7,7 +7,7 @@ import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
-const EMAIL_RETRY_BATCH_SIZE = 50;
+const EMAIL_BATCH_SIZE = 50;
 let isProcessing = false;
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
@@ -36,7 +36,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         ],
       },
       orderBy: { id: 'asc' },
-      take: EMAIL_RETRY_BATCH_SIZE,
+      take: EMAIL_BATCH_SIZE,
       select: {
         id: true,
         pdf_generated: true,
@@ -54,7 +54,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       try {
         // STEP 1: Generate PDFs if not already generated
         if (!tx.pdf_generated) {
-          logger.info(`Generating PDFs for transaction ${tx.id}`);
+          logger.info(`Generating PDF attachments for transaction ${tx.id}`);
 
           try {
             await generateTicketPdf(tx.id);
@@ -65,7 +65,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
               data: { pdf_generated: true },
             });
 
-            logger.info(`PDF generated for transaction ${tx.id}`);
+            logger.info(`PDF attachments generated for transaction ${tx.id}`);
           } catch (pdfError) {
             logger.error(
               { error: pdfError, transactionId: tx.id },
@@ -98,7 +98,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   }
 }
 
-export function startBookingConfirmedEmailRetryCron(): cron.ScheduledTask | null {
+export function startBookingConfirmedEmailCron(): cron.ScheduledTask | null {
   logger.info('Starting cron (every 10 seconds)');
 
   retryPendingBookingConfirmationEmails();
