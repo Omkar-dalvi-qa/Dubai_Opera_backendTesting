@@ -463,6 +463,26 @@ export class ExternalController {
     }
   }
 
+  async getEmaarCartReservation(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q = req.query as { emaar_id?: string; email?: string };
+      const data = await externalService.getEmaarCartReservation(req, q);
+      res.success(data, 'Cart reservation fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getEmaarBookedItems(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q = req.query as { emaar_id?: string; email?: string };
+      const data = await externalService.getEmaarBookedItems(req, q);
+      res.success(data, 'Booked items fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Create booking / transaction for external distributors
    * Wraps POS BookingService.createTransaction with external payload structure
@@ -472,6 +492,20 @@ export class ExternalController {
       const payload = req.body as ExternalBookPayload;
       const transaction = await externalService.book(req, payload);
       res.success(transaction, 'Booking created successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async releaseReservationSeats(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params as { reservation_id: string };
+      const data = await externalService.releaseReservationSeats(req, Number(reservation_id));
+      res.success(data, 'Reservation seats released successfully');
     } catch (error) {
       next(error);
     }

@@ -29,6 +29,7 @@ import {
   externalReserveBodySchema,
   externalCashCardReserveBodySchema,
   externalEmaarCustomerBodySchema,
+  externalEmaarIdentityQuerySchema,
   externalBookBodySchema,
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
@@ -155,6 +156,14 @@ router.post(
     body: externalBookBodySchema,
   }),
   externalController.book.bind(externalController),
+);
+
+router.get(
+  '/reservations/release/:reservation_id',
+  validateRequest({
+    params: reservationIdParamsSchema,
+  }),
+  externalController.releaseReservationSeats.bind(externalController),
 );
 
 // Get booking details via external API (wraps POS getBookingDetails)
@@ -475,6 +484,22 @@ router.post(
     body: externalEmaarCustomerBodySchema,
   }),
   externalController.upsertEmaarCustomer.bind(externalController),
+);
+
+router.get(
+  '/cart-reservation',
+  validateRequest({
+    query: externalEmaarIdentityQuerySchema,
+  }),
+  externalController.getEmaarCartReservation.bind(externalController),
+);
+
+router.get(
+  '/booked-items',
+  validateRequest({
+    query: externalEmaarIdentityQuerySchema,
+  }),
+  externalController.getEmaarBookedItems.bind(externalController),
 );
 
 export default router;

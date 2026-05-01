@@ -26,7 +26,7 @@ import { formatTimeToString } from '@/utils/commonFunctions';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
-import { DayOfWeek, Prisma, product_status, product_type } from '@prisma/client';
+import { DayOfWeek, Prisma, product_status, product_type, reservation_status } from '@prisma/client';
 import { VoucherPromotionService } from '@/modules/v1/pos/voucher-promotion/voucher-promotion.service';
 import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
@@ -2404,6 +2404,88 @@ export class ExternalService {
     return result;
   }
 
+  private async resolveCustomerIdByEmaarIdentity(
+    q: { emaar_id?: string; email?: string },
+  ): Promise<number> {
+    const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
+    const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
+
+    if (!emaarId && !email) {
+      throw new Error('emaar_id or email is required');
+    }
+
+    const auth = await prisma.emaar_pass_auth.findFirst({
+      where: {
+        is_deleted: false,
+        ...(emaarId
+          ? { emaar_pass_global_id: emaarId }
+          : { email: { equals: email, mode: 'insensitive' } }),
+      },
+      select: { customer_id: true },
+      orderBy: { id: 'asc' },
+    });
+
+    if (!auth?.customer_id) {
+      throw new Error('Customer was not found for the given identity');
+    }
+    return Number(auth.customer_id);
+  }
+
+  async getEmaarCartReservation(
+    _req: ExternalRequest,
+    q: { emaar_id?: string; email?: string },
+  ): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const now = new Date();
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        status: 'ACTIVE',
+        expires_at: { gt: now },
+      },
+      select: { id: true },
+      orderBy: { updated_at: 'desc' },
+    });
+    if (!reservation) {
+      return null;
+    }
+    return await bookingService.getReservationById(Number(reservation.id));
+  }
+
+  async getEmaarBookedItems(
+    _req: ExternalRequest,
+    q: { emaar_id?: string; email?: string },
+  ): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const txns = await prisma.transaction_master.findMany({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: 'PAID',
+      },
+      select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
+      orderBy: { payment_date: 'desc' },
+      take: 50,
+    });
+
+    const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
+    const items = transactionIds.length
+      ? await prisma.booking_record.findMany({
+          where: {
+            customer_id: customerId,
+            transaction_id: { in: transactionIds },
+          },
+          orderBy: { id: 'desc' },
+          take: 500,
+        })
+      : [];
+
+    return { transactions: txns, items };
+  }
+
   /**
    * Create booking / transaction for external distributors.
    * Wraps POS BookingService.createTransaction.
@@ -2539,6 +2621,41 @@ export class ExternalService {
     );
 
     return transaction;
+  }
+
+  async releaseReservationSeats(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const rid = Number(reservationId);
+    if (!Number.isFinite(rid) || rid <= 0) {
+      throw new Error('Reservation ID must be a valid number');
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: rid,
+        is_deleted: false,
+        is_active: true,
+        OR: [
+          { external_distributor_id: distributorId },
+          { external_distributor_id: null, is_pay_later: true },
+        ],
+      },
+      select: { id: true, status: true },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation was not found or does not belong to this distributor');
+    }
+
+    if (reservation.status === reservation_status.CONVERTED) {
+      throw new Error('Cannot release seats for a converted reservation');
+    }
+
+    return await bookingService.releaseReservationEventSeats(rid);
   }
 
   /**
