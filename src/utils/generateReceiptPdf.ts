@@ -4,6 +4,7 @@ import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 
 type BookingRecordRow = {
 	product_name: string;
+	product_type: string;
 	ticket_class_name: string;
 	quantity: number;
 	sub_total: unknown;
@@ -35,11 +36,14 @@ function buildReceiptLines(bookingRecords: BookingRecordRow[]): Array<{
 	for (const row of bookingRecords) {
 		const productName = String(row.product_name ?? '').trim() || 'Item';
 		const ticketClass = String(row.ticket_class_name ?? '').trim() || '-';
+		const productType = String(row.product_type ?? '').trim() || 'Item';
 
 		const key = `${productName}|${ticketClass}`;
 
 		const existing = grouped.get(key) ?? {
-			description: `${productName} - ${ticketClass}`,
+			description: productType === 'CASH_CARD'
+				? productName
+				: `${productName} - ${ticketClass}`,
 			quantity: 0,
 			amount: 0,
 			vatAmount: 0,
@@ -133,6 +137,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		orderBy: { id: 'asc' },
 		select: {
 			product_name: true,
+			product_type: true,
 			ticket_class_name: true,
 			quantity: true,
 			sub_total: true,

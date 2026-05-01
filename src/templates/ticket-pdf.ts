@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import moment from 'moment';
+import sharp from 'sharp';
 
 type TicketProductInfo = {
   product_name: string;
@@ -257,77 +258,108 @@ async function drawTicketBody(
     )
     .stroke();
 
-  /* ---------- LEFT SECTION (SHIFTED) ---------- */
+  /* ---------- LEFT SECTION (CONDITIONAL) ---------- */
 
   const leftPad = ticketX + 30;
-  const boxWidthDoor = 100;     // adjust based on layout
-  const boxHeightDoor = 30;     // max height allowed
-  const boxWidthSection = 90;  // adjust based on layout
-  const boxHeightSection = 30;  // max height allowed
+  const leftSectionWidth = 65;
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
-    .text('DOOR', leftPad, ticketY + 20);
+  const isZoneNull =
+    product.zone_type === null ||
+    String(product.zone_type ?? '').trim() === '' ||
+    String(product.zone_type ?? '').toUpperCase() === 'NULL';
 
-  doc.font('Helvetica-Bold').fillColor(maroon);
+  const isOpenZone =
+    String(product.zone_type ?? '').toUpperCase() === 'OPEN';
 
-  drawFittedText(
-    doc,
-    product.gate_name || '-',
-    leftPad,
-    ticketY + 38,
-    boxWidthDoor,
-    boxHeightDoor
-  );
+  if (isZoneNull) {
+    // CENTERED TICKET COUNT BLOCK
 
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
-    .text('SECTION', leftPad, ticketY + 70);
+    const centerY = ticketY + ticketHeight / 2;
 
-  doc.font('Helvetica-Bold').fillColor(maroon);
+    doc.font('Helvetica-Bold')
+      .fontSize(12)
+      .fillColor(dark)
+      .text('TICKETS', leftPad, centerY - 20, {
+        width: leftSectionWidth,
+        align: 'center',
+      });
 
-  drawFittedText(
-    doc,
-    product.zone_name || '-',
-    leftPad,
-    ticketY + 88,
-    boxWidthSection,
-    boxHeightSection
-  );
+    doc.font('Helvetica-Bold')
+      .fontSize(22)
+      .fillColor(maroon)
+      .text(String(product.ticket_count ?? 1), leftPad, centerY + 2, {
+        width: leftSectionWidth,
+        align: 'center',
+      });
 
-  const isOpenZone = String(product.zone_type ?? '').toUpperCase() === 'OPEN';
-
-  // 🔹 Change label
-  doc.fontSize(11).fillColor(dark)
-    .text(isOpenZone ? 'SEATS' : 'SEAT', leftPad, ticketY + 140);
-
-  const seatStartY = ticketY + 158;
-  const seatLineHeight = 16;
-
-  doc.fontSize(13).fillColor(maroon);
-
-  if (isOpenZone) {
-    // Show only count
-    doc.text(String(product.ticket_count ?? 1), leftPad, seatStartY);
   } else {
-    // Existing seat logic
-    const seatData = formatSeats(product.seats);
+    // NORMAL LEFT SECTION
 
-    seatData.rows.forEach((seatRow, rowIndex) => {
-      doc.text(seatRow, leftPad, seatStartY + rowIndex * seatLineHeight);
-    });
+    const boxWidthDoor = 100;
+    const boxHeightDoor = 30;
+    const boxWidthSection = 90;
+    const boxHeightSection = 30;
 
-    if (seatData.hiddenSeatCount > 0) {
-      const badgeText = `+${seatData.hiddenSeatCount}`;
-      const lastRowIndex = seatData.rows.length - 1;
-      const badgeY = seatStartY + lastRowIndex * seatLineHeight;
-      const badgeX = leftPad + doc.widthOfString(seatData.rows[lastRowIndex]) + 8;
-      const badgePaddingX = 4;
-      const badgeHeight = 14;
-      const badgeWidth = doc.widthOfString(badgeText) + badgePaddingX * 2;
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
+      .text('DOOR', leftPad, ticketY + 20);
 
-      doc.save();
-      doc.roundedRect(badgeX - badgePaddingX, badgeY - 1, badgeWidth, badgeHeight, 3).fill(maroon);
-      doc.fillColor('#ffffff').text(badgeText, badgeX, badgeY, { lineBreak: false });
-      doc.restore();
+    doc.font('Helvetica-Bold').fillColor(maroon);
+
+    drawFittedText(
+      doc,
+      product.gate_name || '-',
+      leftPad,
+      ticketY + 38,
+      boxWidthDoor,
+      boxHeightDoor
+    );
+
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(dark)
+      .text('SECTION', leftPad, ticketY + 70);
+
+    doc.font('Helvetica-Bold').fillColor(maroon);
+
+    drawFittedText(
+      doc,
+      product.zone_name || '-',
+      leftPad,
+      ticketY + 88,
+      boxWidthSection,
+      boxHeightSection
+    );
+
+    // Seat / Count logic
+    doc.fontSize(11).fillColor(dark)
+      .text(isOpenZone ? 'SEATS' : 'SEAT', leftPad, ticketY + 140);
+
+    const seatStartY = ticketY + 158;
+    const seatLineHeight = 16;
+
+    doc.fontSize(13).fillColor(maroon);
+
+    if (isOpenZone) {
+      doc.text(String(product.ticket_count ?? 1), leftPad, seatStartY);
+    } else {
+      const seatData = formatSeats(product.seats);
+
+      seatData.rows.forEach((seatRow, rowIndex) => {
+        doc.text(seatRow, leftPad, seatStartY + rowIndex * seatLineHeight);
+      });
+
+      if (seatData.hiddenSeatCount > 0) {
+        const badgeText = `+${seatData.hiddenSeatCount}`;
+        const lastRowIndex = seatData.rows.length - 1;
+        const badgeY = seatStartY + lastRowIndex * seatLineHeight;
+        const badgeX = leftPad + doc.widthOfString(seatData.rows[lastRowIndex]) + 8;
+        const badgePaddingX = 4;
+        const badgeHeight = 14;
+        const badgeWidth = doc.widthOfString(badgeText) + badgePaddingX * 2;
+
+        doc.save();
+        doc.roundedRect(badgeX - badgePaddingX, badgeY - 1, badgeWidth, badgeHeight, 3).fill(maroon);
+        doc.fillColor('#ffffff').text(badgeText, badgeX, badgeY, { lineBreak: false });
+        doc.restore();
+      }
     }
   }
 
@@ -416,29 +448,37 @@ async function drawTicketBody(
 
   /* ---------- POSTER ---------- */
 
-const posterY = pageHeight - 225;
-const posterWidth = pageWidth - 80; // leave margins
-const posterX = (pageWidth - posterWidth) / 2;
-const rawThumbnail = product.event_thumbnail_url?.trim();
+  const posterY = pageHeight - 240;
+  const posterWidth = pageWidth - 40;
+  const posterX = (pageWidth - posterWidth) / 2;
+  const rawThumbnail = product.event_thumbnail_url?.trim();
 
-const thumbnail = rawThumbnail
-  ? `${process.env['BUCKET_HOST']}/${process.env['BUCKET_NAME']}/${rawThumbnail}`
-  : null;
+  const thumbnail = rawThumbnail
+    ? `${process.env['BUCKET_HOST']}/${process.env['BUCKET_NAME']}/${rawThumbnail}`
+    : null;
 
-// PRIORITY: event thumbnail
-if (thumbnail) {
+  if (thumbnail) {
     try {
       if (thumbnail.startsWith('http')) {
         const res = await fetch(thumbnail);
-        const buffer = Buffer.from(await res.arrayBuffer());
+        const arrayBuffer = await res.arrayBuffer();
+
+        const uint8 = new Uint8Array(arrayBuffer);
+        let buffer: Buffer = Buffer.from(uint8);
+
+        const contentType = res.headers.get('content-type');
+
+        if (contentType?.includes('image/webp') || contentType?.includes('image/avif')) {
+          buffer = await sharp(buffer).png().toBuffer();
+        }
 
         doc.image(buffer, posterX, posterY, {
           width: posterWidth,
           align: 'center',
         });
       }
-    } catch (err) {
-      console.error('Thumbnail load failed');
+    } catch (err) { 
+      // ignore error and continue
     }
   }
 
