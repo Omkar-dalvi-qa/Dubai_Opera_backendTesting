@@ -7414,6 +7414,11 @@ export class ExternalService {
         description: true,
         short_description: true,
         status: true,
+        product_addon: {
+          select: {
+            id: true,
+          },
+        },
         category: {
           select: {
             id: true,
@@ -7577,6 +7582,7 @@ export class ExternalService {
         height: image.image_set?.height ?? null,
         width: image.image_set?.width ?? null,
       })),
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       min_price,
       max_price,
       min_duration,
