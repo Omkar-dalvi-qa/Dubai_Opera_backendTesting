@@ -102,7 +102,7 @@ export class PaymentService {
   private readonly bookingService = new BookingService();
 
   private createOrderId(reservationId: number): string {
-    const environment = String(process.env['ENVIRONMENT'] ?? 'dev').trim();
+    const environment = String(process.env['NODE_ENV'] ?? 'dev').trim();
     return `DO-${reservationId}-${environment}`;
   }
 
@@ -696,7 +696,9 @@ export class PaymentService {
           reservation_id: reservationId,
           is_deleted: false,
           is_active: true,
-          seat_status: { in: [reservation_item_seat_status.HOLD, reservation_item_seat_status.RESERVED] },
+          seat_status: {
+            in: [reservation_item_seat_status.HOLD, reservation_item_seat_status.RESERVED],
+          },
         },
         data: {
           seat_release_time: expiresAt,
