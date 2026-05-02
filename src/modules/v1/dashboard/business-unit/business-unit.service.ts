@@ -54,6 +54,22 @@ export class BusinessUnitService {
       select: {
         id: true,
         name: true,
+        timezone: {
+          select: {
+            name: true,
+          },
+        },
+        country: {
+          include: {
+            currency: {
+              select: {
+                name: true,
+                code: true,
+                symbol: true
+              },
+            },
+          },
+        },
       },
       orderBy: { name: 'asc' },
     });
@@ -104,8 +120,11 @@ export class BusinessUnitService {
     // Build additional conditions for data scope
     const additionalConditions: any[] = [];
 
-    if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({ id: { in: business_unit } });
+    console.log('user.data_scope', user);
+    if (!user.is_super_admin) {
+      if (isBusinessUnitUser(user.data_scope)) {
+        additionalConditions.push({ id: { in: business_unit } });
+      }
     }
     if (isOrganizationUser(user.data_scope)) {
       additionalConditions.push({ organization_id: organization });
@@ -136,36 +155,36 @@ export class BusinessUnitService {
     const [businessUnitsData, total] = await Promise.all([
       isLimited
         ? prisma.business_unit.findMany({
-            skip,
-            take,
-            where,
-            orderBy,
-            select: {
-              id: true,
-              name: true,
-              has_course: true,
-              has_cashcard: true,
-              has_event: true,
-            },
-          })
+          skip,
+          take,
+          where,
+          orderBy,
+          select: {
+            id: true,
+            name: true,
+            has_course: true,
+            has_cashcard: true,
+            has_event: true,
+          },
+        })
         : prisma.business_unit.findMany({
-            skip,
-            take,
-            where,
-            orderBy,
-            include: {
-              timezone: {
-                select: {
-                  name: true,
-                },
-              },
-              city: {
-                select: {
-                  name: true,
-                },
+          skip,
+          take,
+          where,
+          orderBy,
+          include: {
+            timezone: {
+              select: {
+                name: true,
               },
             },
-          }),
+            city: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        }),
       prisma.business_unit.count({ where }),
     ]);
 
@@ -173,12 +192,12 @@ export class BusinessUnitService {
     const businessUnits = isLimited
       ? businessUnitsData
       : businessUnitsData.map((unit: any) => ({
-          ...unit,
-          timezone: unit.timezone?.name || null,
-          city: unit.city?.name || null,
-          opening_hours: dateToTimeString(unit.opening_hours),
-          closing_hours: dateToTimeString(unit.closing_hours),
-        }));
+        ...unit,
+        timezone: unit.timezone?.name || null,
+        city: unit.city?.name || null,
+        opening_hours: dateToTimeString(unit.opening_hours),
+        closing_hours: dateToTimeString(unit.closing_hours),
+      }));
 
     const dataToSend = {
       pageHeader: {
@@ -254,7 +273,7 @@ export class BusinessUnitService {
     if (isBusinessUnitUser(user.data_scope)) {
       additionalConditions.push({ id: { in: business_unit } });
     }
-   
+
     const where: Record<string, unknown> = {
       is_deleted: false,
       is_active: true,
