@@ -53,7 +53,7 @@ function buildReceiptLines(bookingRecords: BookingRecordRow[]): Array<{
 		existing.quantity += Number(row.quantity ?? 0);
 		existing.amount += Number(row.sub_total ?? 0);
 		existing.vatAmount += Number(row.tax_amount ?? 0);
-		existing.lineTotal += Number(row.total_price ?? 0);
+		existing.lineTotal += Number(row.sub_total ?? 0) + Number(row.tax_amount ?? 0);
 
 		grouped.set(key, existing);
 	}
@@ -139,6 +139,8 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 			product_name: true,
 			product_type: true,
 			ticket_class_name: true,
+			offer_applied: true,
+			offer_discount_amount: true,
 			quantity: true,
 			sub_total: true,
 			tax_amount: true,
@@ -162,6 +164,13 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 	const paymentDate = transaction.payment_date
 		? new Date(transaction.payment_date).toISOString().split('T')[0] ?? ''
 		: '';
+	const offerApplied = bookingRecords.some(record => record.offer_applied);
+	const offerDiscountAmount = bookingRecords.reduce((total, record) => {
+		if (record.offer_applied) {
+			return total + Number(record.offer_discount_amount ?? 0);
+		}
+		return total;
+	}, 0);
 
 	const receiptLines = buildReceiptLines(bookingRecords as unknown as BookingRecordRow[]);
 	const taxBreakdown = buildTaxBreakdown(bookingRecords as unknown as BookingRecordRow[]);
@@ -180,6 +189,8 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		grandTotal: Number(Number(transaction.sub_total ?? 0) + Number(transaction.tax_amount ?? 0)),
 		giftCardApplied: Boolean(transaction.reservation?.gift_card_applied),
 		giftCardAmount: Number(transaction.reservation?.gift_card_amount ?? 0),
+		offerApplied,
+		offerDiscountAmount,
 		paymentReceived: Number(transaction.grand_total ?? 0),
 		taxBreakdown,
 	});

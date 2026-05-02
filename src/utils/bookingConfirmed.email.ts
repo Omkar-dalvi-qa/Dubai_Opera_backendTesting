@@ -206,6 +206,8 @@ async function buildBookingConfirmedEmailHtml(args: {
 	cashCards?: CashCardEmailInfo[];
 	giftCardApplied?: boolean;
 	giftCardAmount?: string;
+	offerApplied?: boolean;
+	offerDiscountAmount?: number;
 }): Promise<string> {
 	const templateFileName = resolveBookedEmailTemplateFile(args.productType);
 	let templatePath = null;
@@ -241,6 +243,8 @@ async function buildBookingConfirmedEmailHtml(args: {
 			eventProductInfo: args.eventProductInfo,
 			giftCardApplied: args.giftCardApplied,
 			giftCardAmount: args.giftCardAmount,
+			offerApplied: args.offerApplied,
+			offerDiscountAmount: args.offerDiscountAmount,
 		};
 	}
 
@@ -400,6 +404,8 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
           product_name: true,
           product_type: true,
           event_organiser_name: true,
+		  offer_applied: true,
+		  offer_discount_amount: true,
           zone_name: true,
           gate_name: true,
           screen_name: true,
@@ -442,6 +448,13 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
         taxBreakdown,
         giftCardApplied: Boolean(reservation.gift_card_applied),
         giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
+		offerApplied: records.some(record => record.offer_applied),
+		offerDiscountAmount: records.reduce((total, record) => {
+			if (record.offer_applied) {
+				return total + Number(record.offer_discount_amount ?? 0);
+			}
+			return total;
+		}, 0),
       });
 
       subject = `Booking Confirmed - ${bookingRef}`;

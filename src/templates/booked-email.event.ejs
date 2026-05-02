@@ -76,6 +76,11 @@
 									<strong>Gift Card Amount:</strong> <%= currency %> <%= giftCardAmount %>
 								</p>
 							<% } %>
+							<% if (offerApplied) { %>
+								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+									<strong>Offer Discount:</strong> <%= currency %> <%= offerDiscountAmount %>
+								</p>
+							<% } %>
 
 							<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
 								<strong>Payment Date</strong>: <%= paymentDate %>

@@ -24,6 +24,8 @@ type ReceiptPdfInput = {
 	paymentReceived?: number;
 	giftCardApplied?: boolean;
 	giftCardAmount?: number;
+	offerApplied?: boolean;
+	offerDiscountAmount?: number;
 	// Tax breakdown details
 	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	// Optional address fields (shown in header if provided)
@@ -407,6 +409,13 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		summaryRows.push({
 			label: 'Gift Card Amount',
 			value: input.giftCardAmount,
+			bold: false,
+		});
+		}
+		if (input.offerApplied && input.offerDiscountAmount) {
+		summaryRows.push({
+			label: 'Offer Discount',
+			value: input.offerDiscountAmount,
 			bold: false,
 		});
 		}
