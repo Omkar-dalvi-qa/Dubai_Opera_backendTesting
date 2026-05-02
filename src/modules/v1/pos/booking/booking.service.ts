@@ -1329,6 +1329,18 @@ export class BookingService {
       discount_amount = 0;
       grand_total = sub_total + tax_amount - discount_amount;
 
+      const giftSnap = await tx.reservation.findFirst({
+        where: { id: final_reservation_id },
+        select: { gift_card_applied: true, gift_card_amount: true },
+      });
+      if (giftSnap?.gift_card_applied) {
+        const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
+        if (Number.isFinite(giftRaw) && giftRaw > 0.001) {
+          const applied = Math.min(giftRaw, Math.max(grand_total, 0));
+          grand_total = roundMoney(Math.max(grand_total - applied, 0));
+        }
+      }
+
       await tx.reservation.update({
         where: { id: final_reservation_id },
         data: {
