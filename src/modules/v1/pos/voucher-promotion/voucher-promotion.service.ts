@@ -559,7 +559,8 @@ export class VoucherPromotionService {
       const discountAmount = this.computeDiscountAmount(voucher, itemsForDiscount, organization);
       const discountBasis = this.resolveDiscountBasis(voucher);
 
-      const newGrandTotal = subTotal + taxAmount - discountAmount;
+      const preGiftGrand = this.roundMoney(subTotal + taxAmount - discountAmount);
+      const newGrandTotal = this.reservationGrandAfterGift(reservation, preGiftGrand);
 
       // --- Persist reservation totals ---
       const reservationUpdateData: Prisma.reservationUpdateInput = {
@@ -802,23 +803,25 @@ export class VoucherPromotionService {
             await this.repriceLinesToNaturalSchedulePricing(tx, reservation_id));
         }
 
+        const baseAfterRemove = this.roundMoney(subTotal + taxAmount);
         await tx.reservation.update({
           where: { id: reservation_id },
           data: {
             sub_total: new Prisma.Decimal(subTotal),
             tax_amount: new Prisma.Decimal(taxAmount),
             discount_amount: new Prisma.Decimal(0),
-            grand_total: new Prisma.Decimal(this.roundMoney(subTotal + taxAmount)),
+            grand_total: new Prisma.Decimal(this.reservationGrandAfterGift(reservation, baseAfterRemove)),
           },
         });
       } else {
         subTotal = Number(reservation.sub_total);
         taxAmount = Number(reservation.tax_amount);
+        const baseAfterRemove = this.roundMoney(subTotal + taxAmount);
         await tx.reservation.update({
           where: { id: reservation_id },
           data: {
             discount_amount: new Prisma.Decimal(0),
-            grand_total: new Prisma.Decimal(subTotal + taxAmount),
+            grand_total: new Prisma.Decimal(this.reservationGrandAfterGift(reservation, baseAfterRemove)),
           },
         });
       }
@@ -836,7 +839,7 @@ export class VoucherPromotionService {
           sub_total: subTotal,
           tax_amount: taxAmount,
           discount_amount: 0,
-          grand_total: this.roundMoney(subTotal + taxAmount),
+          grand_total: this.reservationGrandAfterGift(reservation, this.roundMoney(subTotal + taxAmount)),
         },
         removed_voucher: {
           voucher_id: voucherRow.id,
@@ -854,6 +857,22 @@ export class VoucherPromotionService {
 
   private roundMoney(n: number): number {
     return Math.round((n + Number.EPSILON) * 100) / 100;
+  }
+
+  /**
+   * When a gift card is already applied on the reservation, net due is (pre-gift total − gift),
+   * capped so we never subtract more than the order total.
+   */
+  private reservationGrandAfterGift(
+    reservation: { gift_card_applied?: boolean | null; gift_card_amount?: unknown } | null,
+    preGiftGrand: number,
+  ): number {
+    const pre = this.roundMoney(preGiftGrand);
+    if (!reservation?.gift_card_applied) return pre;
+    const giftRaw = Number(reservation.gift_card_amount ?? 0);
+    if (!Number.isFinite(giftRaw) || giftRaw <= 0) return pre;
+    const applied = Math.min(giftRaw, Math.max(pre, 0));
+    return this.roundMoney(Math.max(pre - applied, 0));
   }
 
   private normalizeBxgyType(raw: string | null | undefined): 'AMOUNT' | 'QUANTITY' {
