@@ -4287,6 +4287,34 @@ export class BookingService {
         ? { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> }
         : await this.applyGiftCardPayments(tx, payload.gift_card_payments, user?.id);
 
+      const giftPaidAtCheckout = Number(giftCardDeduction.total_deducted || 0);
+      const reservationGrand = roundMoney(Number(existingReservation.grand_total ?? 0));
+      const lineOrderTotal = roundMoney(
+        Number(existingReservation.sub_total ?? 0) +
+          Number(existingReservation.tax_amount ?? 0) -
+          Number(existingReservation.discount_amount ?? 0),
+      );
+      const resGiftAmount = roundMoney(
+        Number((existingReservation as { gift_card_amount?: unknown }).gift_card_amount ?? 0),
+      );
+      /**
+       * Amount charged to the selected payment mode.
+       * When the reservation already had gift applied, prefer line − gift so we never store
+       * the full order total if `reservation.grand_total` was not reduced.
+       */
+      let transactionGrandTotal: number;
+      if (existingReservation.gift_card_applied && resGiftAmount > 0.001) {
+        transactionGrandTotal = roundMoney(Math.max(lineOrderTotal - resGiftAmount, 0));
+      } else if (existingReservation.gift_card_applied) {
+        transactionGrandTotal = reservationGrand;
+      } else {
+        transactionGrandTotal = roundMoney(Math.max(reservationGrand - giftPaidAtCheckout, 0));
+      }
+      const checkoutGiftMeta =
+        !existingReservation.gift_card_applied && giftPaidAtCheckout > 0.001
+          ? ({ gift_card_checkout_amount: giftPaidAtCheckout } as Prisma.InputJsonValue)
+          : undefined;
+
       const transaction = await tx.transaction_master.create({
         data: {
           reservation_id: reservationId,
@@ -4299,13 +4327,14 @@ export class BookingService {
           sub_total: existingReservation.sub_total,
           tax_amount: existingReservation.tax_amount,
           discount_amount: existingReservation.discount_amount,
-          grand_total: existingReservation.grand_total,
+          grand_total: transactionGrandTotal,
           payment_date: currentDate,
           payment_notes: payload.payment_notes,
           receiver_notes: payload.receiver_notes,
           sale_notes: payload.sale_notes,
           staff_notes: payload.staff_notes,
           payment_status: payment_status.PAID,
+          ...(checkoutGiftMeta != null ? { meta: checkoutGiftMeta } : {}),
         },
       });
 
@@ -4705,11 +4734,9 @@ export class BookingService {
         customerData = existingCustomer;
       }
 
-      const giftCardDeduction = await this.applyGiftCardPayments(
-        tx,
-        payload.gift_card_payments,
-        user?.id,
-      );
+      const giftCardDeduction = existingReservation.gift_card_applied
+        ? { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> }
+        : await this.applyGiftCardPayments(tx, payload.gift_card_payments, user?.id);
 
       const capstone = await tx.transaction_master.create({
         data: {
@@ -4760,6 +4787,10 @@ export class BookingService {
       await this.createCourseEnrollment(tx, capstone.id);
       await this.createPrivateSessionEnrollment(tx, capstone.id);
 
+      const reservationGiftCardDeduction = existingReservation.gift_card_applied
+        ? await this.updateGiftCardBalanceForReservation(tx, reservationId, user?.id)
+        : { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> };
+
       const cashCardItems = reservationItems.filter(
         item => item.product?.product_type === product_type.CASH_CARD,
       );
@@ -4768,14 +4799,20 @@ export class BookingService {
         transaction: capstone,
         cashCardItems,
         customerData,
-        appliedGiftCards: giftCardDeduction.applied_cards,
-        giftCardDeductedAmount: giftCardDeduction.total_deducted,
+        appliedGiftCards: [
+          ...giftCardDeduction.applied_cards,
+          ...reservationGiftCardDeduction.applied_cards,
+        ],
+        giftCardDeductedAmount:
+          Number(giftCardDeduction.total_deducted || 0) +
+          Number(reservationGiftCardDeduction.total_deducted || 0),
       };
     });
 
     const createdCashCards = await this.createCashCardsFromReservationItems(
       transactionResult.cashCardItems,
       transactionResult.customerData,
+      transactionResult.transaction.id,
       user,
       payload.cash_card_recharges,
     );
@@ -5097,6 +5134,21 @@ export class BookingService {
     }
 
     return { appliedAmount, grandTotal, appliedCardIds };
+  }
+
+  /**
+   * Settles PENDING gift-card DEBIT rows for this reservation (deducts `cash_card.balance`, marks rows COMPLETED).
+   * Use after checkout when `gift_card_applied` was set during reservation (e.g. external / PIN flow).
+   */
+  async settlePendingGiftCardDebitsForReservation(
+    tx: Prisma.TransactionClient,
+    reservationId: number,
+    processedBy?: number,
+  ): Promise<{
+    total_deducted: number;
+    applied_cards: Array<{ card_id: number; amount: number }>;
+  }> {
+    return this.updateGiftCardBalanceForReservation(tx, reservationId, processedBy);
   }
 
   private async updateGiftCardBalanceForReservation(
@@ -8422,6 +8474,8 @@ export class BookingService {
             customer_name: true,
             email: true,
             phone: true,
+            gift_card_applied: true,
+            gift_card_amount: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -8585,6 +8639,26 @@ export class BookingService {
       }
     }
 
+    const metaRaw = existingTransaction.meta;
+    const metaObj =
+      metaRaw && typeof metaRaw === 'object' && !Array.isArray(metaRaw)
+        ? (metaRaw as Record<string, unknown>)
+        : null;
+    const checkoutGiftFromMeta = Number(metaObj?.['gift_card_checkout_amount'] ?? 0);
+    const resGiftApplied = Boolean(existingTransaction.reservation?.gift_card_applied);
+    const resGiftAmount = Number(existingTransaction.reservation?.gift_card_amount ?? 0);
+    const giftCardCredit =
+      resGiftApplied && resGiftAmount > 0.001 ? resGiftAmount : checkoutGiftFromMeta;
+
+    const lineOrderTotal = roundMoney(txnSubTotal + txnTaxAmount - txnDiscountAmount);
+    if (giftCardCredit > 0.001 && lineOrderTotal > 0.001) {
+      const expectedNet = roundMoney(Math.max(lineOrderTotal - giftCardCredit, 0));
+      // Legacy rows: grand_total still equals full order while gift_card_amount is set
+      if (Math.abs(txnGrandTotal - lineOrderTotal) <= 0.02) {
+        txnGrandTotal = expectedNet;
+      }
+    }
+
     const transformedTransaction = {
       transaction_id: existingTransaction.id,
       customer:
@@ -8602,6 +8676,10 @@ export class BookingService {
       tax_amount: txnTaxAmount,
       discount_amount: txnDiscountAmount,
       grand_total: txnGrandTotal,
+      /** Subtotal + tax − discount on the transaction (for receipts; does not subtract gift). */
+      order_total_gross: lineOrderTotal,
+      /** Amount covered by gift card for this booking (reservation adjustment or checkout-time gift payments). */
+      gift_card_amount: giftCardCredit > 0.001 ? roundMoney(giftCardCredit) : 0,
       is_swapped: existingTransaction.is_swapped,
       is_refunded: existingTransaction.is_refunded,
       reservation_id: existingTransaction.reservation?.id ?? null,

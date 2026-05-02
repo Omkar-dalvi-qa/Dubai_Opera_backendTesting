@@ -1011,28 +1011,38 @@ export class PaymentService {
             },
           });
         } else {
-          await prisma.transaction_master.update({
-            where: { id: transaction.id, is_deleted: false, is_active: true },
-            data: {
-              payment_status: payment_status.PAID,
-              response: { response: verified } as any,
-            },
-          });
+          await prisma.$transaction(async tx => {
+            await tx.transaction_master.update({
+              where: { id: transaction.id, is_deleted: false, is_active: true },
+              data: {
+                payment_status: payment_status.PAID,
+                response: { response: verified } as any,
+              },
+            });
 
-          await prisma.reservation.update({
-            where: { id: reservationId },
-            data: {
-              status: reservation_status.CONVERTED,
-            },
-          });
+            await tx.reservation.update({
+              where: { id: reservationId },
+              data: {
+                status: reservation_status.CONVERTED,
+              },
+            });
 
-          await prisma.reservation_item.updateMany({
-            where: { reservation_id: reservationId, is_deleted: false, is_active: true },
-            data: { seat_status: reservation_item_seat_status.SOLD },
-          });
+            await tx.reservation_item.updateMany({
+              where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+              data: { seat_status: reservation_item_seat_status.SOLD },
+            });
 
-          await this.bookingService.markEventSeatsBookedAfterCheckout(prisma, reservationId);
-          await this.bookingService.createBookingRecord(prisma, transaction.id, reservationId);
+            await this.bookingService.markEventSeatsBookedAfterCheckout(tx, reservationId);
+            await this.bookingService.createBookingRecord(tx, transaction.id, reservationId);
+
+            if (existingReservation.gift_card_applied) {
+              await this.bookingService.settlePendingGiftCardDebitsForReservation(
+                tx,
+                reservationId,
+                undefined,
+              );
+            }
+          });
         }
 
         if (!successRedirectUrl) {
