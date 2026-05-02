@@ -1443,6 +1443,68 @@ export class SeatLayoutService {
       sl_col_num_tot: body.sl_col_num_tot,
     };
 
+    /* ---------------- CALCULATE CAPACITY ---------------- */
+
+    const layoutSeats = Array.isArray(body.screen_layout) ? body.screen_layout : [];
+    const meta = incomingMeta as any;
+
+    // categoryId -> ticket_class_id mapping
+    const categoryMap = new Map<string, number>();
+
+    const categories = meta?.venue?.categories ?? [];
+
+    for (const cat of categories) {
+      if (cat?.id && cat?.ticket_class_id) {
+        categoryMap.set(String(cat.id), Number(cat.ticket_class_id));
+      }
+    }
+
+    // capacity accumulator
+    const capacityMap = new Map<number, number>();
+
+    for (const seat of layoutSeats) {
+      // try both ways (your payload supports both)
+      const categoryId =seat?.screen_seat_type_id || null;// fallback (less reliable)
+
+      if (!categoryId) continue;
+
+      const ticketClassId = categoryMap.get(String(categoryId));
+
+      if (!ticketClassId) continue;
+
+      capacityMap.set(
+        ticketClassId,
+        (capacityMap.get(ticketClassId) ?? 0) + 1,
+      );
+    }
+    console.log('Calculated capacityMap for layout:', layoutId, Array.from(capacityMap.entries()));
+
+    /* ---------------- UPSERT CAPACITY ---------------- */
+
+    const capacityUpserts = Array.from(capacityMap.entries()).map(
+      ([ticket_class_id, capacity]) =>
+        prisma.screen_layout_capacity.upsert({
+          where: {
+            screen_layout_id_ticket_class_id: {
+              screen_layout_id: layoutId,
+              ticket_class_id,
+            },
+          },
+          update: {
+            capacity,
+            is_deleted: false,
+            is_active: true,
+          },
+          create: {
+            screen_layout_id: layoutId,
+            ticket_class_id,
+            capacity,
+          },
+        }),
+    );
+
+    await prisma.$transaction(capacityUpserts);
+
     return prisma.screen_layout.update({
       where: { id: layoutId },
       data: layoutPayload,

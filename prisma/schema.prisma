@@ -1208,10 +1208,27 @@ model screen_layout {
   eventConfigs event_config[]
 
   screen_using_as_active screen? @relation("ScreenActiveLayout")
+  screenLayoutCapacities screen_layout_capacity[]
 
   @@index([screen_id])
   @@index([screen_id, sort_order])
   @@index([screen_id, is_draft])
+}
+
+model screen_layout_capacity {
+  id               Int           @id @default(autoincrement())
+  screen_layout_id Int
+  screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id], onDelete: Cascade)
+  ticket_class_id  Int
+  ticket_class     ticket_class   @relation(fields: [ticket_class_id], references: [id])
+  capacity         Int
+  is_active        Boolean       @default(true)
+  is_deleted       Boolean       @default(false)
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+  @@unique([screen_layout_id, ticket_class_id])
+  @@index([screen_layout_id])
+  @@index([ticket_class_id])
 }
 
 /// Per-event seat grid for high-volume layouts (viewport API; avoids large JSON blobs).
@@ -1444,6 +1461,7 @@ model ticket_class {
   venueCapacities            venue_capacity[]
   // voucherValueSettings       voucher_value_settings[]
   scheduleCapacityRecords    schedule_capacity_record[]
+  screenLayoutCapacities     screen_layout_capacity[]
 
   // @@unique([name, organization_id, is_deleted])
 
