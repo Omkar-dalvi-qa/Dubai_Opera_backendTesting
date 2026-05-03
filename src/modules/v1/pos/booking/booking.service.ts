@@ -7286,6 +7286,7 @@ export class BookingService {
             zone_type: item.zone_type ?? null,
             zone_name: item.zone_name ?? null,
             gate_name: item.gate_name ?? null,
+            seat_chart_id: item.seat_chart_id ?? null,
 
             /* ITEM PRICING */
             quantity: item.quantity,

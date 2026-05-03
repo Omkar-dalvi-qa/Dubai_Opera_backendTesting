@@ -63,6 +63,7 @@ import voucherReportRoute from './voucher-report/voucher-report.route';
 import bankReportRoute from './bank-report/bank-report.route';
 import detReportRoute from './det-report/det-report.route';
 import detLogsRoute from '@/modules/v1/dashboard/det-logs/det-logs.route';
+import occupancyRoute from './occupancy-report/occupancy-report.route';
 import eventRoutes from '@/modules/v1/dashboard/event/event.route';
 import eventSchedulerRoutes from '@/modules/v1/dashboard/event-scheduler/event-scheduler.route';
 import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.route';
@@ -140,5 +141,5 @@ router.use('/event', eventRoutes);
 router.use('/event-scheduler', eventSchedulerRoutes);
 router.use('/event-series', eventSeriesRoutes);
 router.use('/event-partners', eventPartnersRoutes);
-
+router.use('/occupancy-report', occupancyRoute);
 export default router;

@@ -569,6 +569,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
+      {
+        key: '/occupancy-report',
+        label: 'Occupancy Report',
+        icon: 'FileText',
+        sort_order: 8,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation
