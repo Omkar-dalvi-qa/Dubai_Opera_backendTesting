@@ -120,13 +120,13 @@ const menuSeed: MenuGroup[] = [
   },
   // Product Catalogue
   {
-    name: 'Product Catalogue',
+    name: 'Event Catalogue',
     description: '',
     sort_order: 3,
     menus: [
       {
         key: '/products',
-        label: 'Products',
+        label: 'Events',
         icon: 'Package',
         sort_order: 1,
         permissions: {
@@ -214,7 +214,7 @@ const menuSeed: MenuGroup[] = [
           update: true,
           delete: true,
         },
-      }
+      },
     ],
   },
   // {
@@ -797,10 +797,10 @@ const menuSeed: MenuGroup[] = [
 
 async function syncMenuTree(menuGroups: MenuGroup[], businessUnitRoleId: number) {
   console.log('Syncing menu tree...', businessUnitRoleId);
-  
+
   // 1) Flatten incoming seed keys from all menu groups
   const seedkeys = new Set<string>();
-  
+
   for (const group of menuGroups) {
     for (const menu of group.menus) {
       if (menu.key) {

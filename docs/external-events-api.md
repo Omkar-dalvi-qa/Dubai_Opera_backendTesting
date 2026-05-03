@@ -6,10 +6,10 @@ Reference for frontend and integrators. All paths below are mounted under **`/ex
 
 Routes in this document sit **after** `verifyExternalAccessKey` in `external.route.ts`. Each request must include the distributor JWT:
 
-| Method | Name | Example |
-|--------|------|---------|
-| Header | `X-Access-Key-Secret` | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...` |
-| Query (alternative) | `access_key_secret` | Same JWT as query string on GET requests |
+| Method              | Name                  | Example                                   |
+| ------------------- | --------------------- | ----------------------------------------- |
+| Header              | `X-Access-Key-Secret` | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...` |
+| Query (alternative) | `access_key_secret`   | Same JWT as query string on GET requests  |
 
 JWT payload must include `distributor_id` (positive number). Optional `api_key` may be present. Signing uses `EXTERNAL_JWT_SECRET` or `JWT_SECRET`.
 
@@ -27,16 +27,16 @@ Paginated list of published **EVENT** products allowed for the authenticated dis
 
 All query params are **optional** unless noted. Validation uses Joi with `convert: true` (numbers may be sent as strings in the query string).
 
-| Parameter | Type | Constraints | Sample value |
-|-----------|------|-------------|--------------|
-| `page` | integer | ≥ 1 | `1` |
-| `limit` | integer | 1–100 | `20` |
-| `category_ids` | string | Comma-separated positive integers, no spaces | `3,7,12` |
-| `screen_id` | integer | Positive | `5` |
-| `season` | string | `YYYY-YY` or `YYYY-YYYY` | `2026-26` or `2026-2027` |
-| `date` | string | **`dd-mm-yyyy`** (day first) | `17-04-2026` |
-| `tags` | string | Comma-separated; each token `upcoming` or `past` | `upcoming` or `past` or `upcoming,past` |
-| `locale` | string | Max 32 chars; may be empty | `en` or `ar` |
+| Parameter      | Type    | Constraints                                      | Sample value                            |
+| -------------- | ------- | ------------------------------------------------ | --------------------------------------- |
+| `page`         | integer | ≥ 1                                              | `1`                                     |
+| `limit`        | integer | 1–100                                            | `20`                                    |
+| `category_ids` | string  | Comma-separated positive integers, no spaces     | `3,7,12`                                |
+| `screen_id`    | integer | Positive                                         | `5`                                     |
+| `season`       | string  | `YYYY-YY` or `YYYY-YYYY`                         | `2026-26` or `2026-2027`                |
+| `date`         | string  | **`dd-mm-yyyy`** (day first)                     | `17-04-2026`                            |
+| `tags`         | string  | Comma-separated; each token `upcoming` or `past` | `upcoming` or `past` or `upcoming,past` |
+| `locale`       | string  | Max 32 chars; may be empty                       | `en` or `ar`                            |
 
 ### Example requests
 
@@ -62,7 +62,7 @@ GET /external/events/seasons
 
 ## GET `/external/events/categories`
 
-Returns event categories for the distributor’s catalogue. **No query parameters** are validated.
+Returns categories for the distributor’s catalogue. **No query parameters** are validated.
 
 ### Example
 
@@ -90,10 +90,10 @@ Resolves a seat / price-card line price for a ticket class.
 
 ### JSON body
 
-| Field | Type | Required | Sample |
-|-------|------|----------|--------|
-| `price_card_id` | integer | Yes | `42` |
-| `ticket_class_id` | integer | Yes | `2` |
+| Field             | Type    | Required | Sample |
+| ----------------- | ------- | -------- | ------ |
+| `price_card_id`   | integer | Yes      | `42`   |
+| `ticket_class_id` | integer | Yes      | `2`    |
 
 ### Example body
 
@@ -112,28 +112,28 @@ Creates or updates an **event** cart reservation (distributor flow).
 
 ### JSON body (top level)
 
-| Field | Type | Required | Notes / sample |
-|-------|------|----------|----------------|
-| `reservation_id` | integer | No | Omit on first create; e.g. `1001` on update |
-| `customer_name` | string | Yes | May be empty string `""` per schema |
-| `email` | string (email) | Yes | May be `""` |
-| `phone` | string | Yes | May be `""` |
-| `items` | array | Yes | Min length **1** (see row shape below) |
-| `selected_seats` | array | No | Seat map payloads (flexible keys, see validator) |
+| Field            | Type           | Required | Notes / sample                                   |
+| ---------------- | -------------- | -------- | ------------------------------------------------ |
+| `reservation_id` | integer        | No       | Omit on first create; e.g. `1001` on update      |
+| `customer_name`  | string         | Yes      | May be empty string `""` per schema              |
+| `email`          | string (email) | Yes      | May be `""`                                      |
+| `phone`          | string         | Yes      | May be `""`                                      |
+| `items`          | array          | Yes      | Min length **1** (see row shape below)           |
+| `selected_seats` | array          | No       | Seat map payloads (flexible keys, see validator) |
 
 ### `items[]` row
 
-| Field | Type | Required | Sample |
-|-------|------|----------|--------|
-| `product_id` | integer | Yes | `2` |
-| `schedule_id` | integer | Yes | `8841` |
-| `ticket_class_id` | integer | Yes | `2` |
-| `ticket_type_id` | integer | Yes | `4` |
-| `quantity` | integer | Yes | ≥ 1 → `2` |
-| `base_price_card_id` | integer \| null | No | `15` or `null` |
-| `is_deleted` | boolean | No | `false` |
-| `addons` | array | No | `{ "id": 10, "quantity": 1, "price": 5.5 }` |
-| `selected_addons` | array | No | Same item shape as `addons` |
+| Field                | Type            | Required | Sample                                      |
+| -------------------- | --------------- | -------- | ------------------------------------------- |
+| `product_id`         | integer         | Yes      | `2`                                         |
+| `schedule_id`        | integer         | Yes      | `8841`                                      |
+| `ticket_class_id`    | integer         | Yes      | `2`                                         |
+| `ticket_type_id`     | integer         | Yes      | `4`                                         |
+| `quantity`           | integer         | Yes      | ≥ 1 → `2`                                   |
+| `base_price_card_id` | integer \| null | No       | `15` or `null`                              |
+| `is_deleted`         | boolean         | No       | `false`                                     |
+| `addons`             | array           | No       | `{ "id": 10, "quantity": 1, "price": 5.5 }` |
+| `selected_addons`    | array           | No       | Same item shape as `addons`                 |
 
 ### Example body (minimal cart)
 
@@ -165,14 +165,14 @@ Completes checkout for an existing reservation (same idea as `POST /external/boo
 
 ### JSON body
 
-| Field | Type | Required | Sample |
-|-------|------|----------|--------|
-| `reservation_id` | integer | Yes | `1001` |
-| `customer_name` | string | Yes | `"Ada Lovelace"` or `""` |
-| `email` | string (email) | Yes | `"ada@example.com"` |
-| `phone` | string | Yes | `"+971500000000"` |
-| `payment_mode_id` | integer | Yes | `3` |
-| `payment_notes` | string \| null | No | `"Paid at counter"` |
+| Field             | Type           | Required | Sample                   |
+| ----------------- | -------------- | -------- | ------------------------ |
+| `reservation_id`  | integer        | Yes      | `1001`                   |
+| `customer_name`   | string         | Yes      | `"Ada Lovelace"` or `""` |
+| `email`           | string (email) | Yes      | `"ada@example.com"`      |
+| `phone`           | string         | Yes      | `"+971500000000"`        |
+| `payment_mode_id` | integer        | Yes      | `3`                      |
+| `payment_notes`   | string \| null | No       | `"Paid at counter"`      |
 
 ### Example body
 
@@ -197,8 +197,8 @@ Add-ons applicable to lines in the given reservation.
 
 ### Path parameters
 
-| Parameter | Type | Sample |
-|-----------|------|--------|
+| Parameter        | Type             | Sample |
+| ---------------- | ---------------- | ------ |
 | `reservation_id` | positive integer | `1001` |
 
 ### Example
@@ -215,8 +215,8 @@ Booking / transaction summary for an event checkout.
 
 ### Path parameters
 
-| Parameter | Type | Sample |
-|-----------|------|--------|
+| Parameter        | Type             | Sample  |
+| ---------------- | ---------------- | ------- |
 | `transaction_id` | positive integer | `50042` |
 
 ### Example
@@ -233,15 +233,15 @@ Single event (product) by **slug** for the distributor.
 
 ### Path parameters
 
-| Parameter | Type | Sample |
-|-----------|------|--------|
-| `slug` | non-empty string | `summer-jazz-night` |
+| Parameter | Type             | Sample              |
+| --------- | ---------------- | ------------------- |
+| `slug`    | non-empty string | `summer-jazz-night` |
 
 ### Query parameters
 
-| Parameter | Type | Sample |
-|-----------|------|--------|
-| `locale` | string, max 32, optional / may be empty | `en` |
+| Parameter | Type                                    | Sample |
+| --------- | --------------------------------------- | ------ |
+| `locale`  | string, max 32, optional / may be empty | `en`   |
 
 ### Example
 
@@ -257,11 +257,11 @@ Entity-scoped booking details tied to a transaction.
 
 ### Path parameters
 
-| Parameter | Type | Allowed values / sample |
-|-----------|------|---------------------------|
-| `transaction_id` | positive integer | `50042` |
-| `entity_type` | string | **`business_unit`**, **`location`**, or **`sub_location`** |
-| `entity_id` | positive integer | `7` |
+| Parameter        | Type             | Allowed values / sample                                    |
+| ---------------- | ---------------- | ---------------------------------------------------------- |
+| `transaction_id` | positive integer | `50042`                                                    |
+| `entity_type`    | string           | **`business_unit`**, **`location`**, or **`sub_location`** |
+| `entity_id`      | positive integer | `7`                                                        |
 
 ### Example
 
@@ -278,12 +278,12 @@ Redeem bookings against a completed transaction context.
 
 ### JSON body
 
-| Field | Type | Required | Sample |
-|-------|------|----------|--------|
-| `transaction_id` | integer | Yes | `50042` |
-| `business_unit_id` | integer | Yes | `1` |
-| `product_id` | integer | Yes | `2` |
-| `booking_ids` | array of positive integers | Yes | `[101, 102, 103]` |
+| Field              | Type                       | Required | Sample            |
+| ------------------ | -------------------------- | -------- | ----------------- |
+| `transaction_id`   | integer                    | Yes      | `50042`           |
+| `business_unit_id` | integer                    | Yes      | `1`               |
+| `product_id`       | integer                    | Yes      | `2`               |
+| `booking_ids`      | array of positive integers | Yes      | `[101, 102, 103]` |
 
 ### Example body
 

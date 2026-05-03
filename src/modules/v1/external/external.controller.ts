@@ -463,7 +463,11 @@ export class ExternalController {
     }
   }
 
-  async getEmaarCartReservation(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getEmaarCartReservation(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const q = req.query as { emaar_id?: string; email?: string };
       const data = await externalService.getEmaarCartReservation(req, q);
@@ -473,7 +477,11 @@ export class ExternalController {
     }
   }
 
-  async getEmaarBookedItems(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getEmaarBookedItems(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const q = req.query as { emaar_id?: string; email?: string };
       const data = await externalService.getEmaarBookedItems(req, q);
@@ -747,7 +755,7 @@ export class ExternalController {
   async getEventCategories(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await externalService.getEventCategories(req);
-      res.success(data, 'Event categories fetched successfully');
+      res.success(data, 'categories fetched successfully');
     } catch (error) {
       console.log('getEventCategories error:', error);
       next(error);
