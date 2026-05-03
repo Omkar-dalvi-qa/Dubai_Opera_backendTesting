@@ -433,8 +433,8 @@ export class ProductService {
             `Product #${clashing.product_id}`;
           throw new Error(
             `Schedule conflict on this screen for ${moment(date).format('YYYY-MM-DD')}: ` +
-              `${this.formatMinutesAsHHmm(incomingStart)}-${this.formatMinutesAsHHmm(incomingEnd)} ` +
-              `overlaps with ${productLabel}.`,
+            `${this.formatMinutesAsHHmm(incomingStart)}-${this.formatMinutesAsHHmm(incomingEnd)} ` +
+            `overlaps with ${productLabel}.`,
           );
         }
       }
@@ -1424,9 +1424,9 @@ export class ProductService {
       const timeSlots =
         timeSlotIds.length > 0
           ? await tx.time_slot_range.findMany({
-              where: { id: { in: timeSlotIds }, is_deleted: false },
-              select: { id: true, start_time: true, end_time: true },
-            })
+            where: { id: { in: timeSlotIds }, is_deleted: false },
+            select: { id: true, start_time: true, end_time: true },
+          })
           : [];
       type TimeSlotRange = { id: number; start_time: Date; end_time: Date };
       const timeSlotMap = new Map<number, TimeSlotRange>(
@@ -1864,31 +1864,31 @@ export class ProductService {
 
     const selectFields = query.is_limited
       ? {
-          id: true,
-          name: true,
-          sku: true,
-          product_type: true,
-          status: true,
-          business_unit_id: true,
-          business_unit: {
-            select: {
-              id: true,
-              name: true,
-            },
+        id: true,
+        name: true,
+        sku: true,
+        product_type: true,
+        status: true,
+        business_unit_id: true,
+        business_unit: {
+          select: {
+            id: true,
+            name: true,
           },
-        }
+        },
+      }
       : {
-          id: true,
-          name: true,
-          sku: true,
-          description: true,
-          short_description: true,
-          is_tax_inclusive: true,
-          product_type: true,
-          status: true,
-          created_at: true,
-          updated_at: true,
-        };
+        id: true,
+        name: true,
+        sku: true,
+        description: true,
+        short_description: true,
+        is_tax_inclusive: true,
+        product_type: true,
+        status: true,
+        created_at: true,
+        updated_at: true,
+      };
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
@@ -2344,72 +2344,72 @@ export class ProductService {
         productDataAny.courseInstructors?.map((ci: any) => ci.instructor_id) || [];
       product.course_modules = courseData.courseModules
         ? courseData.courseModules
-            .filter((m: any) => !m.is_deleted)
-            .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
-            .map((m: any) => ({
-              id: m.id,
-              title: m.title,
-              description: m.description,
-              content: m.content,
-              module_number: m.module_number,
-              learning_objectives: m.learning_objectives || [],
-              resources: m.resources || [],
-              sort_order: m.sort_order,
-              is_active: m.is_active,
-            }))
+          .filter((m: any) => !m.is_deleted)
+          .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((m: any) => ({
+            id: m.id,
+            title: m.title,
+            description: m.description,
+            content: m.content,
+            module_number: m.module_number,
+            learning_objectives: m.learning_objectives || [],
+            resources: m.resources || [],
+            sort_order: m.sort_order,
+            is_active: m.is_active,
+          }))
         : [];
 
       product.course_sessions = productDataAny.courseSessions
         ? productDataAny.courseSessions.map((cs: any) => {
-            const session: any = {
-              id: cs.id,
-              time_slots: cs.time_slot_id ?? undefined,
-              attributes: cs.attribute_id ?? undefined,
-              instructors: cs.instructor_id ?? undefined,
-              is_active: cs.is_active !== undefined ? cs.is_active : true,
-            };
+          const session: any = {
+            id: cs.id,
+            time_slots: cs.time_slot_id ?? undefined,
+            attributes: cs.attribute_id ?? undefined,
+            instructors: cs.instructor_id ?? undefined,
+            is_active: cs.is_active !== undefined ? cs.is_active : true,
+          };
 
-            if (cs.session_dates && cs.session_dates.length > 0) {
-              session.use_dates = true;
-              session.dates = cs.session_dates.map((d: Date) => {
-                const date = new Date(d);
-                return date.toISOString().split('T')[0];
-              });
-            } else {
-              session.dates = [];
-            }
+          if (cs.session_dates && cs.session_dates.length > 0) {
+            session.use_dates = true;
+            session.dates = cs.session_dates.map((d: Date) => {
+              const date = new Date(d);
+              return date.toISOString().split('T')[0];
+            });
+          } else {
+            session.dates = [];
+          }
 
-            if (cs.days_of_week && cs.days_of_week.length > 0) {
-              session.days_of_week = cs.days_of_week;
-            } else {
-              session.days_of_week = [];
-            }
+          if (cs.days_of_week && cs.days_of_week.length > 0) {
+            session.days_of_week = cs.days_of_week;
+          } else {
+            session.days_of_week = [];
+          }
 
-            if (cs.excluded_dates && cs.excluded_dates.length > 0) {
-              session.excluded_dates = cs.excluded_dates.map((d: Date) => {
-                const date = new Date(d);
-                return date.toISOString().split('T')[0];
-              });
-            } else {
-              session.excluded_dates = [];
-            }
+          if (cs.excluded_dates && cs.excluded_dates.length > 0) {
+            session.excluded_dates = cs.excluded_dates.map((d: Date) => {
+              const date = new Date(d);
+              return date.toISOString().split('T')[0];
+            });
+          } else {
+            session.excluded_dates = [];
+          }
 
-            if (!session.use_dates) {
-              session.use_dates = false;
-            }
+          if (!session.use_dates) {
+            session.use_dates = false;
+          }
 
-            return session;
-          })
+          return session;
+        })
         : [];
       product.course_pricing = productDataAny.coursePricings
         ? productDataAny.coursePricings.map((cp: any) => ({
-            id: cp.id,
-            days_per_week: cp.days_per_week,
-            session_count: cp.session_count,
-            pricing_type: cp.pricing_type,
-            price_card_id: cp.price_card_id,
-            is_active: cp.is_active !== undefined ? cp.is_active : true,
-          }))
+          id: cp.id,
+          days_per_week: cp.days_per_week,
+          session_count: cp.session_count,
+          pricing_type: cp.pricing_type,
+          price_card_id: cp.price_card_id,
+          is_active: cp.is_active !== undefined ? cp.is_active : true,
+        }))
         : [];
     }
 
@@ -2420,18 +2420,18 @@ export class ProductService {
     ) {
       product.private_session_configs = productDataAny.privateSessionConfigs
         ? productDataAny.privateSessionConfigs.map((psc: any) => ({
-            id: psc.id,
-            product_id: psc.linked_product_id,
-            price_card_id: psc.price_card_id,
-            pricing_type: psc.pricing_type,
-            min_duration: psc.min_duration ?? null,
-            max_duration: psc.max_duration ?? null,
-            min_enrollment: psc.min_enrollment,
-            max_enrollment: psc.max_enrollment,
-            is_active: psc.is_active !== undefined ? psc.is_active : true,
-            instructor_id: psc.instructor_id ?? null,
-            attribute_id: psc.attribute_id ?? null,
-          }))
+          id: psc.id,
+          product_id: psc.linked_product_id,
+          price_card_id: psc.price_card_id,
+          pricing_type: psc.pricing_type,
+          min_duration: psc.min_duration ?? null,
+          max_duration: psc.max_duration ?? null,
+          min_enrollment: psc.min_enrollment,
+          max_enrollment: psc.max_enrollment,
+          is_active: psc.is_active !== undefined ? psc.is_active : true,
+          instructor_id: psc.instructor_id ?? null,
+          attribute_id: psc.attribute_id ?? null,
+        }))
         : [];
     }
 
@@ -2439,12 +2439,12 @@ export class ProductService {
       const cfg = productDataAny.cashCardConfig;
       product.cash_card_config = cfg
         ? {
-            id: cfg.id,
-            cash_card_id: cfg.cash_card_id ?? null,
-            validity_days: cfg.validity_days ?? null,
-            terms_and_conditions: cfg.terms_and_conditions ?? null,
-            max_cards_per_transaction: cfg.max_cards_per_transaction ?? null,
-          }
+          id: cfg.id,
+          cash_card_id: cfg.cash_card_id ?? null,
+          validity_days: cfg.validity_days ?? null,
+          terms_and_conditions: cfg.terms_and_conditions ?? null,
+          max_cards_per_transaction: cfg.max_cards_per_transaction ?? null,
+        }
         : null;
     }
 
@@ -2454,14 +2454,14 @@ export class ProductService {
       product.det_performance_code = productDataAny.det_performance_code ?? null;
       product.event_organisers = productDataAny.eventOrganisers?.length
         ? productDataAny.eventOrganisers.map((eo: any) => ({
-            id: eo.id,
-            organiser_id: eo.organiser_id,
-            name: eo.organiser
-              ? this.formatUserDisplayName(eo.organiser)
-              : `User #${eo.organiser_id}`,
-            username: eo.organiser?.username ?? null,
-            email: eo.organiser?.email ?? null,
-          }))
+          id: eo.id,
+          organiser_id: eo.organiser_id,
+          name: eo.organiser
+            ? this.formatUserDisplayName(eo.organiser)
+            : `User #${eo.organiser_id}`,
+          username: eo.organiser?.username ?? null,
+          email: eo.organiser?.email ?? null,
+        }))
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
@@ -2480,68 +2480,68 @@ export class ProductService {
       product.event_seo_image_alt_text = productDataAny.event_seo_image_alt_text ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
-            id: ec.id,
-            name: ec.name ?? null,
-            description: ec.description ?? null,
-            date: ec.date,
-            time_slot_id: ec.time_slot_id,
-            price_card_id: ec.price_card_id,
-            screen_id: ec.screen_id ?? null,
-            layout_id: ec.layout_id ?? null,
-            capacity: ec.capacity ?? null,
-            is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
-            registration_start_date: ec.registration_start_date ?? null,
-            registration_end_date: ec.registration_end_date ?? null,
-            is_active: ec.is_active ?? true,
-          }))
+          id: ec.id,
+          name: ec.name ?? null,
+          description: ec.description ?? null,
+          date: ec.date,
+          time_slot_id: ec.time_slot_id,
+          price_card_id: ec.price_card_id,
+          screen_id: ec.screen_id ?? null,
+          layout_id: ec.layout_id ?? null,
+          capacity: ec.capacity ?? null,
+          is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
+          registration_start_date: ec.registration_start_date ?? null,
+          registration_end_date: ec.registration_end_date ?? null,
+          is_active: ec.is_active ?? true,
+        }))
         : [];
       product.event_cast_and_crew = productDataAny.eventCastAndCrews
         ? [...productDataAny.eventCastAndCrews]
-            .sort((a: any, b: any) => {
-              const ao = a.sort_order ?? 0;
-              const bo = b.sort_order ?? 0;
-              if (ao !== bo) return ao - bo;
-              return (a.id ?? 0) - (b.id ?? 0);
-            })
-            .map((r: any) => ({
-              id: r.id,
-              cast_and_crew_id: r.cast_and_crew_id,
-              stage_name: r.stage_name ?? null,
-              sort_order: r.sort_order,
-              is_active: r.is_active ?? true,
-            }))
+          .sort((a: any, b: any) => {
+            const ao = a.sort_order ?? 0;
+            const bo = b.sort_order ?? 0;
+            if (ao !== bo) return ao - bo;
+            return (a.id ?? 0) - (b.id ?? 0);
+          })
+          .map((r: any) => ({
+            id: r.id,
+            cast_and_crew_id: r.cast_and_crew_id,
+            stage_name: r.stage_name ?? null,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
+          }))
         : [];
       product.event_timeline = productDataAny.eventTimelines
         ? [...productDataAny.eventTimelines]
-            .sort((a: any, b: any) => {
-              const ao = a.sort_order ?? 0;
-              const bo = b.sort_order ?? 0;
-              if (ao !== bo) return ao - bo;
-              return (a.id ?? 0) - (b.id ?? 0);
-            })
-            .map((r: any) => ({
-              id: r.id,
-              title: r.title,
-              description: r.description ?? null,
-              duration: r.duration,
-              sort_order: r.sort_order,
-              is_active: r.is_active ?? true,
-            }))
+          .sort((a: any, b: any) => {
+            const ao = a.sort_order ?? 0;
+            const bo = b.sort_order ?? 0;
+            if (ao !== bo) return ao - bo;
+            return (a.id ?? 0) - (b.id ?? 0);
+          })
+          .map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            description: r.description ?? null,
+            duration: r.duration,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
+          }))
         : [];
       product.event_gallery = productDataAny.eventGalleries
         ? [...productDataAny.eventGalleries]
-            .sort((a: any, b: any) => {
-              const ao = a.sort_order ?? 0;
-              const bo = b.sort_order ?? 0;
-              if (ao !== bo) return ao - bo;
-              return (a.id ?? 0) - (b.id ?? 0);
-            })
-            .map((r: any) => ({
-              id: r.id,
-              image_url: r.image_url,
-              sort_order: r.sort_order,
-              is_active: r.is_active ?? true,
-            }))
+          .sort((a: any, b: any) => {
+            const ao = a.sort_order ?? 0;
+            const bo = b.sort_order ?? 0;
+            if (ao !== bo) return ao - bo;
+            return (a.id ?? 0) - (b.id ?? 0);
+          })
+          .map((r: any) => ({
+            id: r.id,
+            image_url: r.image_url,
+            sort_order: r.sort_order,
+            is_active: r.is_active ?? true,
+          }))
         : [];
     }
 
@@ -3355,22 +3355,22 @@ export class ProductService {
     const publishValidationProductPrices =
       payload.product_prices !== undefined
         ? payload.product_prices.map(price => ({
-            sale_channel_id: price.sale_channel_id,
-            price_card_id:
-              price.price_card_id ??
-              (payload.base_price_card_id !== undefined
-                ? payload.base_price_card_id
-                : existingProduct.base_price_card_id),
-            is_active: price.is_active ?? true,
-          }))
+          sale_channel_id: price.sale_channel_id,
+          price_card_id:
+            price.price_card_id ??
+            (payload.base_price_card_id !== undefined
+              ? payload.base_price_card_id
+              : existingProduct.base_price_card_id),
+          is_active: price.is_active ?? true,
+        }))
         : await prisma.product_price.findMany({
-            where: { product_id: productId },
-            select: {
-              sale_channel_id: true,
-              price_card_id: true,
-              is_active: true,
-            },
-          });
+          where: { product_id: productId },
+          select: {
+            sale_channel_id: true,
+            price_card_id: true,
+            is_active: true,
+          },
+        });
     this.assertPublishRequirements({
       status: nextStatus,
       product_type: targetProductType,
@@ -4192,558 +4192,563 @@ export class ProductService {
     if (!detEventName) {
       throw new Error('DET response missing required field: name');
     }
-
-    const detEvent = await prisma.$transaction(async tx => {
-      const detTx = tx as any;
-      const existingDetEvent = await detTx.det_event.findFirst({
-        where: {
-          product_id: product.id,
-          performance_code: performanceCode,
-          is_deleted: false,
-        },
-      });
-
-      const detEventData = {
-        product_id: product.id,
-        performance_code: performanceCode,
-        name: detEventName,
-        start_date: getDate('startDate'),
-        end_date: getDate('endDate'),
-        web_sale_start_date: getDate('webSaleStartDate'),
-        web_sale_end_date: getDate('webSaleEndDate'),
-        show_code: getStr('showCode'),
-        venue_code: getStr('venueCode'),
-        description: null as string | null,
-        image_url: null as string | null,
-        is_active: true,
-        is_deleted: false,
-      };
-
-      const detEventRecord = existingDetEvent
-        ? await detTx.det_event.update({
-            where: { id: existingDetEvent.id },
-            data: detEventData,
-          })
-        : await detTx.det_event.create({
-            data: detEventData,
-          });
-
-      const checkVenue = await detTx.det_venue.findFirst({
-        where: {
-          venue_code: getStr('venueCode'),
-        },
-      });
-      if (!checkVenue) {
-        await detTx.det_venue.create({
-          data: {
-            venue_code: getStr('venueCode'),
-            name: '-',
-            is_active: true,
+    try {
+      const detEvent = await prisma.$transaction(async tx => {
+        const detTx = tx as any;
+        const existingDetEvent = await detTx.det_event.findFirst({
+          where: {
+            product_id: product.id,
+            performance_code: performanceCode,
             is_deleted: false,
           },
         });
-      }
 
-      const buildDetKeyedDescription = (name: string, detId: number) => `DET-${name}-${detId}`;
+        const detEventData = {
+          product_id: product.id,
+          performance_code: performanceCode,
+          name: detEventName,
+          start_date: getDate('startDate'),
+          end_date: getDate('endDate'),
+          web_sale_start_date: getDate('webSaleStartDate'),
+          web_sale_end_date: getDate('webSaleEndDate'),
+          show_code: getStr('showCode'),
+          venue_code: getStr('venueCode'),
+          description: null as string | null,
+          image_url: null as string | null,
+          is_active: true,
+          is_deleted: false,
+        };
 
-      /** DET price category id → local ticket_class.id after upsert */
-      const detCategoryIdToTicketClassId = new Map<number, number>();
-
-      if (priceCategories.length > 0) {
-        for (const item of priceCategories) {
-          const detCategoryId = getNum(item['id']);
-          const catNameRaw = String(item['name'] ?? '').trim();
-          const code = String(item['code'] ?? '').trim();
-          const displayName = catNameRaw || code || `Category ${detCategoryId}`;
-          const detDesc = buildDetKeyedDescription(displayName, detCategoryId);
-
-          let ticketClass = await detTx.ticket_class.findFirst({
-            where: {
-              organization_id,
-              name: displayName,
-            },
+        const detEventRecord = existingDetEvent
+          ? await detTx.det_event.update({
+            where: { id: existingDetEvent.id },
+            data: detEventData,
+          })
+          : await detTx.det_event.create({
+            data: detEventData,
           });
 
-          if (!ticketClass) {
-            ticketClass = await detTx.ticket_class.create({
-              data: {
+        const checkVenue = await detTx.det_venue.findFirst({
+          where: {
+            venue_code: getStr('venueCode'),
+          },
+        });
+        if (!checkVenue) {
+          await detTx.det_venue.create({
+            data: {
+              venue_code: getStr('venueCode'),
+              name: '-',
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        }
+
+        const buildDetKeyedDescription = (name: string, detId: number) => `DET-${name}-${detId}`;
+
+        /** DET price category id → local ticket_class.id after upsert */
+        const detCategoryIdToTicketClassId = new Map<number, number>();
+
+        if (priceCategories.length > 0) {
+          for (const item of priceCategories) {
+            const detCategoryId = getNum(item['id']);
+            const catNameRaw = String(item['name'] ?? '').trim();
+            const code = String(item['code'] ?? '').trim();
+            const displayName = catNameRaw || code || `Category ${detCategoryId}`;
+            const detDesc = buildDetKeyedDescription(displayName, detCategoryId);
+
+            let ticketClass = await detTx.ticket_class.findFirst({
+              where: {
                 organization_id,
                 name: displayName,
-                description: detDesc,
-                is_active: true,
-                is_deleted: false,
               },
             });
-          } else if (ticketClass.is_deleted) {
-            ticketClass = await detTx.ticket_class.update({
-              where: { id: ticketClass.id },
-              data: {
-                is_deleted: false,
-                is_active: true,
-                name: displayName,
-              },
-            });
-          }
 
-          detCategoryIdToTicketClassId.set(detCategoryId, ticketClass.id);
+            if (!ticketClass) {
+              ticketClass = await detTx.ticket_class.create({
+                data: {
+                  organization_id,
+                  name: displayName,
+                  description: detDesc,
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            } else if (ticketClass.is_deleted) {
+              ticketClass = await detTx.ticket_class.update({
+                where: { id: ticketClass.id },
+                data: {
+                  is_deleted: false,
+                  is_active: true,
+                  name: displayName,
+                },
+              });
+            }
 
-          const existingDetEventCategory = await detTx.det_event_category.findFirst({
-            where: {
-              event_id: detEventRecord.id,
-              code,
-            },
-          });
+            detCategoryIdToTicketClassId.set(detCategoryId, ticketClass.id);
 
-          if (existingDetEventCategory) {
-            await detTx.det_event_category.update({
-              where: { id: existingDetEventCategory.id },
-              data: {
-                det_category_id: detCategoryId,
-                name: displayName,
-                description: null,
-                ticket_class_id: ticketClass.id,
-                max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
-                is_active: true,
-                is_deleted: false,
-              },
-            });
-          } else {
-            await detTx.det_event_category.create({
-              data: {
+            const existingDetEventCategory = await detTx.det_event_category.findFirst({
+              where: {
                 event_id: detEventRecord.id,
-                det_category_id: detCategoryId,
                 code,
-                name: displayName,
-                description: null,
-                ticket_class_id: ticketClass.id,
-                max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
-                is_active: true,
-                is_deleted: false,
               },
             });
+
+            if (existingDetEventCategory) {
+              await detTx.det_event_category.update({
+                where: { id: existingDetEventCategory.id },
+                data: {
+                  det_category_id: detCategoryId,
+                  name: displayName,
+                  description: null,
+                  ticket_class_id: ticketClass.id,
+                  max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            } else {
+              await detTx.det_event_category.create({
+                data: {
+                  event_id: detEventRecord.id,
+                  det_category_id: detCategoryId,
+                  code,
+                  name: displayName,
+                  description: null,
+                  ticket_class_id: ticketClass.id,
+                  max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
+                  is_active: true,
+                  is_deleted: false,
+                },
+              });
+            }
           }
         }
-      }
 
-      if (sections.length > 0) {
-        for (const item of sections) {
-          const detSectionId = getNum(item['id']);
-          const sectionCode = String(item['code'] ?? '');
+        if (sections.length > 0) {
+          for (const item of sections) {
+            const detSectionId = getNum(item['id']);
+            const sectionCode = String(item['code'] ?? '');
 
-          const existingSection = await detTx.det_event_section.findFirst({
-            where: {
+            const existingSection = await detTx.det_event_section.findFirst({
+              where: {
+                event_id: detEventRecord.id,
+                det_section_id: detSectionId,
+                code: sectionCode,
+              },
+            });
+
+            const sectionData = {
               event_id: detEventRecord.id,
               det_section_id: detSectionId,
               code: sectionCode,
-            },
-          });
+              name: String(item['name'] ?? ''),
+              description: null as string | null,
+              det_price_category_id: getNum(item['categoryId']),
+              capacity: getNum(item['capacity']),
+              comps: getNum(item['comps']),
+              holds: getNum(item['holds']),
+              is_ga: Boolean(item['isGA']),
+              is_active: true,
+              is_deleted: false,
+            };
 
-          const sectionData = {
-            event_id: detEventRecord.id,
-            det_section_id: detSectionId,
-            code: sectionCode,
-            name: String(item['name'] ?? ''),
-            description: null as string | null,
-            det_price_category_id: getNum(item['categoryId']),
-            capacity: getNum(item['capacity']),
-            comps: getNum(item['comps']),
-            holds: getNum(item['holds']),
-            is_ga: Boolean(item['isGA']),
-            is_active: true,
-            is_deleted: false,
-          };
-
-          if (existingSection) {
-            await detTx.det_event_section.update({
-              where: { id: existingSection.id },
-              data: sectionData,
-            });
-          } else {
-            await detTx.det_event_section.create({
-              data: sectionData,
-            });
+            if (existingSection) {
+              await detTx.det_event_section.update({
+                where: { id: existingSection.id },
+                data: sectionData,
+              });
+            } else {
+              await detTx.det_event_section.create({
+                data: sectionData,
+              });
+            }
           }
         }
-      }
 
-      const clearPriceCardChildren = async (priceCardId: number) => {
-        const cls = await detTx.price_card_class.findMany({
-          where: { price_card_id: priceCardId },
-          select: { id: true },
-        });
-        for (const row of cls) {
-          await detTx.price_card_ticket_types.deleteMany({
-            where: { price_card_class_id: row.id },
+        const clearPriceCardChildren = async (priceCardId: number) => {
+          const cls = await detTx.price_card_class.findMany({
+            where: { price_card_id: priceCardId },
+            select: { id: true },
           });
-        }
-        await detTx.price_card_class.deleteMany({
-          where: { price_card_id: priceCardId },
-        });
-      };
+          for (const row of cls) {
+            await detTx.price_card_ticket_types.deleteMany({
+              where: { price_card_class_id: row.id },
+            });
+          }
+          await detTx.price_card_class.deleteMany({
+            where: { price_card_id: priceCardId },
+          });
+        };
 
-      let discountPriceCardClasses: Array<{
-        tag: string;
-        price_card_id: number;
-      }> = [];
-
-      if (priceTypes.length > 0) {
-        let allPriceCardClasses: Array<{
-          ticket_class_id: number;
-          ticket_class_name: string;
-          type: string;
-          type_code: string;
-          price: Prisma.Decimal;
+        let discountPriceCardClasses: Array<{
           tag: string;
           price_card_id: number;
         }> = [];
 
-        const retagPriceClassRows = (ticketClassId: number): void => {
-          const sameClassIndexes: number[] = [];
-          for (let i = 0; i < allPriceCardClasses.length; i++) {
-            if (allPriceCardClasses[i]?.ticket_class_id === ticketClassId) {
-              sameClassIndexes.push(i);
-            }
-          }
-          if (sameClassIndexes.length === 0) return;
-
-          let maxIndex = sameClassIndexes[0] as number;
-          for (const idx of sameClassIndexes) {
-            const row = allPriceCardClasses[idx];
-            const maxRow = allPriceCardClasses[maxIndex];
-            if (row && maxRow && row.price.greaterThan(maxRow.price)) {
-              maxIndex = idx;
-            }
-          }
-
-          const maxRow = allPriceCardClasses[maxIndex];
-          if (!maxRow) return;
-
-          for (const idx of sameClassIndexes) {
-            const row = allPriceCardClasses[idx];
-            if (!row) continue;
-            if (row.price.greaterThanOrEqualTo(maxRow.price)) {
-              row.tag = 'Regular';
-              continue;
-            }
-
-            const discountPct = maxRow.price.minus(row.price).div(maxRow.price).mul(100);
-            const roundedDiscountPct = Number(
-              discountPct.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toString(),
-            );
-            row.tag = roundedDiscountPct > 0 ? `Discounted ${roundedDiscountPct}%` : 'Discounted';
-          }
-        };
-
-        for (const item of priceTypes) {
-          const detPriceTypeId = getNum(item['id']);
-          const typeNameRaw = String(item['name'] ?? '').trim();
-          const typeCode = String(item['code'] ?? '').trim();
-          const displayTypeName = typeNameRaw || typeCode || `Type ${detPriceTypeId}`;
-          // const typeDesc = buildDetKeyedDescription(displayTypeName, detPriceTypeId);
-
-          // console.log("typeDesc",priceTypes,performanceCodeInput)
-
-          const nestedCreates: Array<{
+        if (priceTypes.length > 0) {
+          let allPriceCardClasses: Array<{
             ticket_class_id: number;
+            ticket_class_name: string;
+            type: string;
+            type_code: string;
             price: Prisma.Decimal;
+            tag: string;
+            price_card_id: number;
           }> = [];
 
-          const matchesTicketPriceForPriceType = (
-            tp: Record<string, unknown>,
-            detCatId: number,
-          ): boolean => {
-            if (getNum(tp['categoryId']) !== detCatId) {
-              return false;
+          const retagPriceClassRows = (ticketClassId: number): void => {
+            const sameClassIndexes: number[] = [];
+            for (let i = 0; i < allPriceCardClasses.length; i++) {
+              if (allPriceCardClasses[i]?.ticket_class_id === ticketClassId) {
+                sameClassIndexes.push(i);
+              }
             }
-            if (getNum(tp['typeId']) !== detPriceTypeId) {
-              return false;
-            }
-            const rowTypeCode = String(tp['typeCode'] ?? '').trim();
-            if (typeCode || rowTypeCode) {
-              return rowTypeCode === typeCode;
-            }
-            return true;
-          };
+            if (sameClassIndexes.length === 0) return;
 
-          for (const cat of priceCategories) {
-            const detCatId = getNum(cat['id']);
-            const ticketClassId = detCategoryIdToTicketClassId.get(detCatId);
-            if (ticketClassId === undefined) {
-              continue;
-            }
-            const tpRow = ticketPrices.find((tp: Record<string, unknown>) =>
-              matchesTicketPriceForPriceType(tp, detCatId),
-            );
-            const rawMinor = tpRow ? getNum(tpRow['price']) : 0;
-            const priceMajor = new Prisma.Decimal(rawMinor).div(new Prisma.Decimal(100));
-            if (priceMajor.isZero()) {
-              continue;
-            }
-            nestedCreates.push({
-              ticket_class_id: ticketClassId,
-              price: priceMajor,
-            });
-
-            // console.log("nestedCreates.",nestedCreates)
-
-            allPriceCardClasses.push({
-              ticket_class_id: ticketClassId,
-              ticket_class_name: String(cat['name'] ?? ''),
-              type: displayTypeName,
-              type_code: typeCode,
-              price: priceMajor,
-              tag: 'Regular',
-              price_card_id: 0,
-            });
-            retagPriceClassRows(ticketClassId);
-          }
-        }
-        // console.log("allPriceCardClasses",allPriceCardClasses)
-
-        if (allPriceCardClasses.length > 0) {
-          const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
-          const activeTagSet = new Set(allPriceCardClasses.map(row => row.tag));
-          const existingAutoCards = await detTx.price_card.findMany({
-            where: {
-              business_unit_id: product.business_unit_id,
-              is_deleted: false,
-              description: { startsWith: markerPrefix },
-            },
-            select: { id: true, description: true },
-          });
-
-          for (const existingCard of existingAutoCards) {
-            const currentTag = String(existingCard.description ?? '').replace(markerPrefix, '');
-            if (!activeTagSet.has(currentTag)) {
-              await clearPriceCardChildren(existingCard.id);
-              await detTx.price_card.update({
-                where: { id: existingCard.id },
-                data: { is_active: false, is_deleted: true },
-              });
-            }
-          }
-
-          let adultTicketType = await detTx.ticket_type.findFirst({
-            where: {
-              organization_id,
-              name: { equals: 'Adult', mode: 'insensitive' },
-              is_deleted: false,
-            },
-          });
-          if (!adultTicketType) {
-            adultTicketType = await detTx.ticket_type.create({
-              data: {
-                organization_id,
-                name: 'Adult',
-                description: 'Auto-created for DET price card sync',
-                is_active: true,
-                is_deleted: false,
-              },
-            });
-          }
-
-          const groupedByTag = new Map<string, typeof allPriceCardClasses>();
-          for (const row of allPriceCardClasses) {
-            const existing = groupedByTag.get(row.tag) ?? [];
-            existing.push(row);
-            groupedByTag.set(row.tag, existing);
-          }
-
-          for (const [tag, rows] of groupedByTag.entries()) {
-            const uniqueClassRows = new Map<number, (typeof allPriceCardClasses)[number]>();
-            for (const row of rows) {
-              const existing = uniqueClassRows.get(row.ticket_class_id);
-              if (!existing || row.price.lessThan(existing.price)) {
-                uniqueClassRows.set(row.ticket_class_id, row);
+            let maxIndex = sameClassIndexes[0] as number;
+            for (const idx of sameClassIndexes) {
+              const row = allPriceCardClasses[idx];
+              const maxRow = allPriceCardClasses[maxIndex];
+              if (row && maxRow && row.price.greaterThan(maxRow.price)) {
+                maxIndex = idx;
               }
             }
 
-            const cardDescription = `${markerPrefix}${tag}`;
-            const cardName = `${performanceCode} - ${tag}`;
-            let priceCard = await detTx.price_card.findFirst({
+            const maxRow = allPriceCardClasses[maxIndex];
+            if (!maxRow) return;
+
+            for (const idx of sameClassIndexes) {
+              const row = allPriceCardClasses[idx];
+              if (!row) continue;
+              if (row.price.greaterThanOrEqualTo(maxRow.price)) {
+                row.tag = 'Regular';
+                continue;
+              }
+
+              const discountPct = maxRow.price.minus(row.price).div(maxRow.price).mul(100);
+              const roundedDiscountPct = Number(
+                discountPct.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toString(),
+              );
+              row.tag = roundedDiscountPct > 0 ? `Discounted ${roundedDiscountPct}%` : 'Discounted';
+            }
+          };
+
+          for (const item of priceTypes) {
+            const detPriceTypeId = getNum(item['id']);
+            const typeNameRaw = String(item['name'] ?? '').trim();
+            const typeCode = String(item['code'] ?? '').trim();
+            const displayTypeName = typeNameRaw || typeCode || `Type ${detPriceTypeId}`;
+            // const typeDesc = buildDetKeyedDescription(displayTypeName, detPriceTypeId);
+
+            // console.log("typeDesc",priceTypes,performanceCodeInput)
+
+            const nestedCreates: Array<{
+              ticket_class_id: number;
+              price: Prisma.Decimal;
+            }> = [];
+
+            const matchesTicketPriceForPriceType = (
+              tp: Record<string, unknown>,
+              detCatId: number,
+            ): boolean => {
+              if (getNum(tp['categoryId']) !== detCatId) {
+                return false;
+              }
+              if (getNum(tp['typeId']) !== detPriceTypeId) {
+                return false;
+              }
+              const rowTypeCode = String(tp['typeCode'] ?? '').trim();
+              if (typeCode || rowTypeCode) {
+                return rowTypeCode === typeCode;
+              }
+              return true;
+            };
+
+            for (const cat of priceCategories) {
+              const detCatId = getNum(cat['id']);
+              const ticketClassId = detCategoryIdToTicketClassId.get(detCatId);
+              if (ticketClassId === undefined) {
+                continue;
+              }
+              const tpRow = ticketPrices.find((tp: Record<string, unknown>) =>
+                matchesTicketPriceForPriceType(tp, detCatId),
+              );
+              const rawMinor = tpRow ? getNum(tpRow['price']) : 0;
+              const priceMajor = new Prisma.Decimal(rawMinor).div(new Prisma.Decimal(100));
+              if (priceMajor.isZero()) {
+                continue;
+              }
+              nestedCreates.push({
+                ticket_class_id: ticketClassId,
+                price: priceMajor,
+              });
+
+              // console.log("nestedCreates.",nestedCreates)
+
+              allPriceCardClasses.push({
+                ticket_class_id: ticketClassId,
+                ticket_class_name: String(cat['name'] ?? ''),
+                type: displayTypeName,
+                type_code: typeCode,
+                price: priceMajor,
+                tag: 'Regular',
+                price_card_id: 0,
+              });
+              retagPriceClassRows(ticketClassId);
+            }
+          }
+          // console.log("allPriceCardClasses",allPriceCardClasses)
+
+          if (allPriceCardClasses.length > 0) {
+            const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
+            const activeTagSet = new Set(allPriceCardClasses.map(row => row.tag));
+            const existingAutoCards = await detTx.price_card.findMany({
               where: {
                 business_unit_id: product.business_unit_id,
-                description: cardDescription,
+                is_deleted: false,
+                description: { startsWith: markerPrefix },
+              },
+              select: { id: true, description: true },
+            });
+
+            for (const existingCard of existingAutoCards) {
+              const currentTag = String(existingCard.description ?? '').replace(markerPrefix, '');
+              if (!activeTagSet.has(currentTag)) {
+                await clearPriceCardChildren(existingCard.id);
+                await detTx.price_card.update({
+                  where: { id: existingCard.id },
+                  data: { is_active: false, is_deleted: true },
+                });
+              }
+            }
+
+            let adultTicketType = await detTx.ticket_type.findFirst({
+              where: {
+                organization_id,
+                name: { equals: 'Adult', mode: 'insensitive' },
                 is_deleted: false,
               },
             });
-
-            if (priceCard) {
-              // console.log("priceCard1",priceCard)
-              await detTx.price_card.update({
-                where: { id: priceCard.id, is_deleted: false },
+            if (!adultTicketType) {
+              adultTicketType = await detTx.ticket_type.create({
                 data: {
-                  name: cardName,
+                  organization_id,
+                  name: 'Adult',
+                  description: 'Auto-created for DET price card sync',
                   is_active: true,
                   is_deleted: false,
                 },
               });
-              await clearPriceCardChildren(priceCard.id);
-            } else {
-              priceCard = await detTx.price_card.create({
-                data: {
-                  business_unit_id: product.business_unit_id,
-                  name: cardName,
-                  description: cardDescription,
-                  price_on_class: false,
-                  is_active: true,
-                  is_deleted: false,
-                },
-              });
-              console.log('pricecard2', priceCard);
             }
 
-            console.log('uniqueClassRows', uniqueClassRows);
+            const groupedByTag = new Map<string, typeof allPriceCardClasses>();
+            for (const row of allPriceCardClasses) {
+              const existing = groupedByTag.get(row.tag) ?? [];
+              existing.push(row);
+              groupedByTag.set(row.tag, existing);
+            }
 
-            discountPriceCardClasses.push({
-              tag: tag,
-              price_card_id: priceCard.id,
-            });
+            for (const [tag, rows] of groupedByTag.entries()) {
+              const uniqueClassRows = new Map<number, (typeof allPriceCardClasses)[number]>();
+              for (const row of rows) {
+                const existing = uniqueClassRows.get(row.ticket_class_id);
+                if (!existing || row.price.lessThan(existing.price)) {
+                  uniqueClassRows.set(row.ticket_class_id, row);
+                }
+              }
 
-            for (const classRow of uniqueClassRows.values()) {
-              const priceCardClass = await detTx.price_card_class.create({
-                data: {
-                  price_card_id: priceCard.id,
-                  ticket_class_id: classRow.ticket_class_id,
+              const cardDescription = `${markerPrefix}${tag}`;
+              const cardName = `${performanceCode} - ${tag}`;
+              let priceCard = await detTx.price_card.findFirst({
+                where: {
+                  business_unit_id: product.business_unit_id,
+                  description: cardDescription,
+                  is_deleted: false,
                 },
               });
 
-              await detTx.price_card_ticket_types.create({
-                data: {
-                  price_card_class_id: priceCardClass.id,
-                  ticket_type_id: adultTicketType.id,
-                  price: classRow.price,
-                },
+              if (priceCard) {
+                // console.log("priceCard1",priceCard)
+                await detTx.price_card.update({
+                  where: { id: priceCard.id, is_deleted: false },
+                  data: {
+                    name: cardName,
+                    is_active: true,
+                    is_deleted: false,
+                  },
+                });
+                await clearPriceCardChildren(priceCard.id);
+              } else {
+                priceCard = await detTx.price_card.create({
+                  data: {
+                    business_unit_id: product.business_unit_id,
+                    name: cardName,
+                    description: cardDescription,
+                    price_on_class: false,
+                    is_active: true,
+                    is_deleted: false,
+                  },
+                });
+                console.log('pricecard2', priceCard);
+              }
+
+              console.log('uniqueClassRows', uniqueClassRows);
+
+              discountPriceCardClasses.push({
+                tag: tag,
+                price_card_id: priceCard.id,
               });
+
+              for (const classRow of uniqueClassRows.values()) {
+                const priceCardClass = await detTx.price_card_class.create({
+                  data: {
+                    price_card_id: priceCard.id,
+                    ticket_class_id: classRow.ticket_class_id,
+                  },
+                });
+
+                await detTx.price_card_ticket_types.create({
+                  data: {
+                    price_card_class_id: priceCardClass.id,
+                    ticket_type_id: adultTicketType.id,
+                    price: classRow.price,
+                  },
+                });
+              }
             }
           }
         }
-      }
 
-      if (ticketPrices.length > 0) {
-        for (const item of ticketPrices) {
-          const detTicketPriceId = getNum(item['id']);
-          const priceTag =
-            typeof item['priceTag'] === 'string' && item['priceTag'].trim()
-              ? String(item['priceTag'])
-              : null;
-          const categoryId = getNum(item['categoryId']);
-          const typeId = getNum(item['typeId']);
+        if (ticketPrices.length > 0) {
+          for (const item of ticketPrices) {
+            const detTicketPriceId = getNum(item['id']);
+            const priceTag =
+              typeof item['priceTag'] === 'string' && item['priceTag'].trim()
+                ? String(item['priceTag'])
+                : null;
+            const categoryId = getNum(item['categoryId']);
+            const typeId = getNum(item['typeId']);
 
-          const existingDetEventTicketPrice = await detTx.det_event_ticket_price.findFirst({
-            where: {
+            const existingDetEventTicketPrice = await detTx.det_event_ticket_price.findFirst({
+              where: {
+                event_id: detEventRecord.id,
+                det_ticket_price_id: detTicketPriceId,
+                category_id: categoryId,
+                type_id: typeId,
+                price_tag: priceTag,
+              },
+            });
+
+            const ticketPriceData = {
               event_id: detEventRecord.id,
               det_ticket_price_id: detTicketPriceId,
-              category_id: categoryId,
-              type_id: typeId,
               price_tag: priceTag,
-            },
-          });
-
-          const ticketPriceData = {
-            event_id: detEventRecord.id,
-            det_ticket_price_id: detTicketPriceId,
-            price_tag: priceTag,
-            index_number: getNum(item['indexNumber']),
-            sheet_id: getNum(item['sheetId']),
-            sheet_name:
-              typeof item['sheetName'] === 'string' && item['sheetName'].trim()
-                ? String(item['sheetName'])
-                : null,
-            category_id: categoryId,
-            category_code: getNum(item['categoryCode'], 0) || null,
-            type_id: typeId,
-            type_code:
-              typeof item['typeCode'] === 'string' && item['typeCode'].trim()
-                ? String(item['typeCode'])
-                : null,
-            fee_id: typeof item['feeId'] === 'string' ? item['feeId'] : null,
-            fee_code:
-              typeof item['feeCode'] === 'string' && item['feeCode'].trim()
-                ? String(item['feeCode'])
-                : null,
-            face_value: getNum(item['faceValue']),
-            price: getNum(item['price']),
-            face_value_gst: getNum(item['faceValueGst']),
-            gst: getNum(item['gst']),
-            gst_rate: getNum(item['gstRate']),
-            is_active: true,
-            is_deleted: false,
-          };
-
-          if (existingDetEventTicketPrice) {
-            await detTx.det_event_ticket_price.update({
-              where: { id: existingDetEventTicketPrice.id },
-              data: ticketPriceData,
-            });
-          } else {
-            await detTx.det_event_ticket_price.create({
-              data: ticketPriceData,
-            });
-          }
-        }
-      }
-
-      console.log('discountPriceCardClasses', discountPriceCardClasses);
-
-      for (const priceCardClass of discountPriceCardClasses) {
-        if (priceCardClass.tag !== 'Regular') {
-          console.log('priceCardClass', priceCardClass);
-          const tagCodePart = priceCardClass.tag
-            .toUpperCase()
-            .replace(/[^A-Z0-9]+/g, '_')
-            .replace(/^_+|_+$/g, '')
-            .slice(0, 30);
-          const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
-          const existingVoucher = await detTx.voucher.findFirst({
-            where: { code: voucherCode, is_deleted: false },
-            select: { id: true },
-          });
-          if (!existingVoucher) {
-            const now = new Date();
-            const nowDate = now.toISOString().slice(0, 10);
-            const nowPlus90 = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-            const nowPlus90Date = nowPlus90.toISOString().slice(0, 10);
-            const voucherPayload: CreateVoucherPromotionPayloadForDet = {
-              name: `${performanceCode} - ${priceCardClass.tag}`,
-              description: `DET auto voucher for ${priceCardClass.tag}`,
-              business_unit_id: product.business_unit_id,
-              is_price_card_based: true,
-
-              code: voucherCode,
-              start_date: nowDate,
-              end_date: nowPlus90Date,
-              price_card_id: priceCardClass.price_card_id,
-              product_id: product.id,
+              index_number: getNum(item['indexNumber']),
+              sheet_id: getNum(item['sheetId']),
+              sheet_name:
+                typeof item['sheetName'] === 'string' && item['sheetName'].trim()
+                  ? String(item['sheetName'])
+                  : null,
+              category_id: categoryId,
+              category_code: getNum(item['categoryCode'], 0) || null,
+              type_id: typeId,
+              type_code:
+                typeof item['typeCode'] === 'string' && item['typeCode'].trim()
+                  ? String(item['typeCode'])
+                  : null,
+              fee_id: typeof item['feeId'] === 'string' ? item['feeId'] : null,
+              fee_code:
+                typeof item['feeCode'] === 'string' && item['feeCode'].trim()
+                  ? String(item['feeCode'])
+                  : null,
+              face_value: getNum(item['faceValue']),
+              price: getNum(item['price']),
+              face_value_gst: getNum(item['faceValueGst']),
+              gst: getNum(item['gst']),
+              gst_rate: getNum(item['gstRate']),
+              is_active: true,
+              is_deleted: false,
             };
 
-            console.log('voucherPayload', voucherPayload);
-
-            await new VoucherPromotionService().createVoucherPromotionForDet(
-              detTx,
-              organization_id,
-              voucherPayload,
-            );
+            if (existingDetEventTicketPrice) {
+              await detTx.det_event_ticket_price.update({
+                where: { id: existingDetEventTicketPrice.id },
+                data: ticketPriceData,
+              });
+            } else {
+              await detTx.det_event_ticket_price.create({
+                data: ticketPriceData,
+              });
+            }
           }
         }
-      }
 
-      await tx.product.update({
-        where: { id: product.id },
-        data: {
-          det_performance_code: performanceCode,
-        },
+        console.log('discountPriceCardClasses', discountPriceCardClasses);
+
+        for (const priceCardClass of discountPriceCardClasses) {
+          if (priceCardClass.tag !== 'Regular') {
+            console.log('priceCardClass', priceCardClass);
+            const tagCodePart = priceCardClass.tag
+              .toUpperCase()
+              .replace(/[^A-Z0-9]+/g, '_')
+              .replace(/^_+|_+$/g, '')
+              .slice(0, 30);
+            const voucherCode = `${performanceCode}_${tagCodePart}`.slice(0, 60);
+            const existingVoucher = await detTx.voucher.findFirst({
+              where: { code: voucherCode, is_deleted: false },
+              select: { id: true },
+            });
+            if (!existingVoucher) {
+              const now = new Date();
+              const nowDate = now.toISOString().slice(0, 10);
+              const nowPlus90 = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+              const nowPlus90Date = nowPlus90.toISOString().slice(0, 10);
+              const voucherPayload: CreateVoucherPromotionPayloadForDet = {
+                name: `${performanceCode} - ${priceCardClass.tag}`,
+                description: `DET auto voucher for ${priceCardClass.tag}`,
+                business_unit_id: product.business_unit_id,
+                is_price_card_based: true,
+
+                code: voucherCode,
+                start_date: nowDate,
+                end_date: nowPlus90Date,
+                price_card_id: priceCardClass.price_card_id,
+                product_id: product.id,
+              };
+
+              console.log('voucherPayload', voucherPayload);
+
+              await new VoucherPromotionService().createVoucherPromotionForDet(
+                detTx,
+                organization_id,
+                voucherPayload,
+              );
+            }
+          }
+        }
+
+        await tx.product.update({
+          where: { id: product.id },
+          data: {
+            det_performance_code: performanceCode,
+          },
+        });
+
+        return detEventRecord;
       });
 
-      return detEventRecord;
-    });
 
-    return {
-      event_id: detEvent.id,
-      product_id: detEvent.product_id,
-      performance_code: detEvent.performance_code,
-      synced_at: new Date().toISOString(),
-    };
+      return {
+        event_id: detEvent.id,
+        product_id: detEvent.product_id,
+        performance_code: detEvent.performance_code,
+        synced_at: new Date().toISOString(),
+      };
+    } catch (err) {
+      console.log(err)
+      throw new Error("Failed to sync DET performance data")
+    }
   }
 
   async getAllTimeSlotRanges(
@@ -4794,8 +4799,8 @@ export class ProductService {
         is_deleted: false,
         id: product_id
           ? {
-              not: product_id,
-            }
+            not: product_id,
+          }
           : undefined,
       },
       select: {
