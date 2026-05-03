@@ -21,6 +21,16 @@ class RedisService {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableReadyCheck: true,
+      // Fail fast when REDIS_URL points at an unreachable host (otherwise each cache
+      // call can block for a long TCP timeout and APIs like tax-types feel "stuck").
+      connectTimeout: 4_000,
+      commandTimeout: 4_000,
+      retryStrategy(times: number) {
+        if (times > 2) {
+          return null;
+        }
+        return Math.min(times * 200, 1000);
+      },
     });
 
     this.client.on('ready', () => {
