@@ -76,7 +76,7 @@ export class DETReportService {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
-        { is_deleted: false },
+        { is_deleted: false, det_status: { not: null } },
         { booking_status: 'CONVERTED' },
       ],
     };

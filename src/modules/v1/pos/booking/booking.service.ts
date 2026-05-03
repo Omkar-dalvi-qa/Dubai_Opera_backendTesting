@@ -1025,6 +1025,32 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
   return schedule.id;
 };
 
+/** When collapsing per-seat EVENT lines into one receipt row, sum addon quantities by addon id. */
+function mergeBookingReceiptAddonLines(
+  a: Array<{ id: unknown; name?: unknown; price?: unknown; quantity?: unknown }> | undefined,
+  b: Array<{ id: unknown; name?: unknown; price?: unknown; quantity?: unknown }> | undefined,
+): Array<{ id: number; name: string; price: number; quantity: number }> {
+  const map = new Map<number, { id: number; name: string; price: number; quantity: number }>();
+  const ingest = (list: typeof a) => {
+    for (const x of list ?? []) {
+      const id = Number(x?.id);
+      if (!Number.isFinite(id)) continue;
+      const qty = Number(x?.quantity ?? 0);
+      const price = Number(x?.price ?? 0);
+      const name = String(x?.name ?? '');
+      const prev = map.get(id);
+      if (!prev) {
+        map.set(id, { id, name, price, quantity: qty });
+      } else {
+        prev.quantity = Number(prev.quantity) + qty;
+      }
+    }
+  };
+  ingest(a);
+  ingest(b);
+  return [...map.values()].filter(r => r.quantity > 0);
+}
+
 export class BookingService {
   private async getEventOrganiserArrays(
     tx: Prisma.TransactionClient,
@@ -8556,6 +8582,7 @@ export class BookingService {
                 total_price: true,
                 reservationItemAddons: {
                   select: {
+                    unit_price: true,
                     addon: {
                       select: {
                         id: true,
@@ -8724,10 +8751,10 @@ export class BookingService {
         quantity: item.quantity,
         unit_price: item.unit_price,
         total_price: item.total_price,
-        selected_addons: item.reservationItemAddons.map((addon: any) => ({
+        selected_addons: (item.reservationItemAddons ?? []).map((addon: any) => ({
           id: addon.addon.id,
           name: addon.addon.name,
-          price: Number(addon.addon.price),
+          price: Number(addon.unit_price ?? addon.addon.price),
           quantity: Number(addon.quantity),
         })),
         seat_slot_key: item.seat_slot_key ?? '',
@@ -8760,6 +8787,10 @@ export class BookingService {
         existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
         existing.total_price =
           (Number(existing.total_price) || 0) + (Number(item.total_price) || 0);
+        existing.selected_addons = mergeBookingReceiptAddonLines(
+          existing.selected_addons,
+          item.selected_addons,
+        );
       } else {
         groupedItems.set(key, { ...item });
       }

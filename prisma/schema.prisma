@@ -2643,7 +2643,7 @@ model reservation {
   user        users?    @relation(fields: [user_id], references: [id])
 
   customer_id   Int?
-  customer      customer? @relation(fields: [customer_id], references: [id])
+  customer      customer?          @relation(fields: [customer_id], references: [id])
   customer_name String?
   email         String?
   phone         String?
@@ -2658,12 +2658,12 @@ model reservation {
 
   addon_amount Decimal? @db.Decimal(10, 2) // for reporting
 
-  sub_total       Decimal @default(0) @db.Decimal(10, 2)
-  tax_amount      Decimal @default(0) @db.Decimal(10, 2)
-  discount_amount Decimal @default(0) @db.Decimal(10, 2)
+  sub_total         Decimal @default(0) @db.Decimal(10, 2)
+  tax_amount        Decimal @default(0) @db.Decimal(10, 2)
+  discount_amount   Decimal @default(0) @db.Decimal(10, 2)
   gift_card_applied Boolean @default(false)
   gift_card_amount  Decimal @default(0) @db.Decimal(10, 2)
-  grand_total     Decimal @default(0) @db.Decimal(10, 2)
+  grand_total       Decimal @default(0) @db.Decimal(10, 2)
 
   source                  SourceEnum   @default(DIRECT)
   external_distributor_id Int?
@@ -2681,11 +2681,11 @@ model reservation {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  reservation_items     reservation_item[]
-  transactions          transaction_master[]
-  offers_logs           offers_log[]
-  reservationItemTaxes  reservation_item_tax[]
-  reservationItemAddons reservation_item_addons[]
+  reservation_items      reservation_item[]
+  transactions           transaction_master[]
+  offers_logs            offers_log[]
+  reservationItemTaxes   reservation_item_tax[]
+  reservationItemAddons  reservation_item_addons[]
   cash_card_transactions cash_card_transaction[]
 }
 
@@ -3129,10 +3129,10 @@ model transaction_master {
   request  Json?
   response Json?
 
-  email_sent  Boolean @default(false)
+  email_sent    Boolean @default(false)
   pdf_generated Boolean @default(false)
-  is_swapped  Boolean @default(false)
-  is_refunded Boolean @default(false)
+  is_swapped    Boolean @default(false)
+  is_refunded   Boolean @default(false)
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -3441,6 +3441,7 @@ enum DeviceCategory {
 
 enum DeviceType {
   // PRINTER
+  TICKET_PRINTER
   RECEIPT_PRINTER
 
   // SCANNER
@@ -4569,18 +4570,18 @@ model cash_card {
 }
 
 model cash_card_config {
-  id                        Int       @id @default(autoincrement())
-  product_id                Int       @unique
-  product                   product   @relation(fields: [product_id], references: [id])
+  id                        Int        @id @default(autoincrement())
+  product_id                Int        @unique
+  product                   product    @relation(fields: [product_id], references: [id])
   cash_card_id              Int?
   cash_card                 cash_card? @relation(fields: [cash_card_id], references: [id])
   validity_days             Int?
-  terms_and_conditions      String?   @db.Text
+  terms_and_conditions      String?    @db.Text
   max_cards_per_transaction Int?
-  is_active                 Boolean   @default(true)
-  is_deleted                Boolean   @default(false)
-  created_at                DateTime  @default(now())
-  updated_at                DateTime  @updatedAt
+  is_active                 Boolean    @default(true)
+  is_deleted                Boolean    @default(false)
+  created_at                DateTime   @default(now())
+  updated_at                DateTime   @updatedAt
 
   @@index([cash_card_id])
 }
@@ -4612,8 +4613,8 @@ model cash_card_transaction {
   created_at         DateTime                  @default(now())
   updated_at         DateTime                  @updatedAt
 
-  cash_card    cash_card    @relation(fields: [cash_card_id], references: [id])
-  reservation  reservation? @relation(fields: [reservation_id], references: [id])
+  cash_card   cash_card    @relation(fields: [cash_card_id], references: [id])
+  reservation reservation? @relation(fields: [reservation_id], references: [id])
 
   @@index([cash_card_id])
   @@index([reservation_id])

@@ -21,18 +21,23 @@ export async function syncDetPerformanceData(): Promise<void> {
     try {
       const product_id = bookingRecord.product_id;
 
-
+      await prisma.booking_record.update({
+        where: { id: bookingRecord.id },
+        data: {
+          det_status: '2'
+        }
+      });
       const productDetail = await prisma.product.findUnique({ where: { id: product_id } });
 
       detLogs = await prisma.det_logs.create({
         data: {
           transaction_id: bookingRecord.transaction_id,
-          det_performance_code: productDetail?.det_performance_code
+          det_performance_code: productDetail?.det_performance_code + " " + bookingRecord.id
         }
       })
 
       if (productDetail && productDetail?.det_performance_code) {
-        // console.log("product_id",product_id);
+        // console.log("product_id", product_id);
         const eventDetails = await prisma.det_event.findFirst({
           where: { performance_code: productDetail?.det_performance_code },
         });
