@@ -3,7 +3,8 @@ import http from 'http';
 import { config } from './config/env';
 import { app } from './app';
 import { logger } from './config/logger';
-import { connectDatabase } from './config/prisma';
+import { connectDatabase, disconnectDatabase } from './config/prisma';
+import { redisService } from '@/services/redis.service';
 import { startReleaseSeatsCron } from './cron/releaseSeats';
 import { startDetSyncBookingCron } from './cron/detSyncBooking';
 import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
@@ -34,8 +35,17 @@ async function startServer(): Promise<void> {
     const shutdown = (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully`);
       server.close(() => {
-        logger.info('Process terminated');
-        process.exit(0);
+        void (async () => {
+          try {
+            await disconnectDatabase();
+            await redisService.shutdown();
+          } catch (e) {
+            logger.warn({ err: e }, 'Shutdown cleanup warning');
+          } finally {
+            logger.info('Process terminated');
+            process.exit(0);
+          }
+        })();
       });
     };
 
