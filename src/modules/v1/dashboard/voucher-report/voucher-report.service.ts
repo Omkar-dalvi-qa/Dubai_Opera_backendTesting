@@ -189,9 +189,9 @@ export class VoucherReportService {
 
           seats,
 
-          transaction_amt: totalAmount,
-          voucher_amt: voucherAmount,
-          amt_paid: amtPaid,
+          transaction_amt: totalAmount.toFixed(2),
+          voucher_amt: voucherAmount.toFixed(2),
+          amt_paid: amtPaid.toFixed(2),
 
           channels: first.source ?? '',
 

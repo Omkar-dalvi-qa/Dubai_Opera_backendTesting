@@ -430,7 +430,7 @@ export class OccupancyReportService {
     const PAD_X     = 5;
     const PAD_Y     = 6;
     const INNER_PAD = 6;
-    const CELL_PAD  = 6; // top+bottom padding inside every data cell
+    const CELL_PAD  = 6;
 
     //              Time  SeatType  Booked  Admits  Unpaid  Comps  Total  Avail  Screen  Occ%
     const INNER   = [80,   95,       50,     50,     75,     60,    50,    55,    90,     46];
@@ -492,7 +492,7 @@ export class OccupancyReportService {
       } catch { return raw; }
     };
 
-    /* ─── measureH: reliable line-count based on PDFKit's actual font metrics ─── */
+    /* ─── measureH ─── */
     const measureH = (
       text: string,
       colWidth: number,
@@ -500,12 +500,11 @@ export class OccupancyReportService {
       bold: boolean,
     ): number => {
       doc.fontSize(fontSize).font(bold ? 'Helvetica-Bold' : 'Helvetica');
-      const innerW   = colWidth - PAD_X * 2;
-      const lineH    = doc.currentLineHeight(true); // with leading — matches PDFKit render
-      // Use PDFKit's widthOfString for accurate char fitting
-      const words    = text.split(' ');
-      let lines      = 1;
-      let lineStr    = '';
+      const innerW = colWidth - PAD_X * 2;
+      const lineH  = doc.currentLineHeight(true);
+      const words  = text.split(' ');
+      let lines    = 1;
+      let lineStr  = '';
       for (const word of words) {
         const test = lineStr ? lineStr + ' ' + word : word;
         if (doc.widthOfString(test) > innerW && lineStr !== '') {
@@ -518,7 +517,7 @@ export class OccupancyReportService {
       return lines * lineH;
     };
 
-    /* ─── putText: draws at exact coords, no doc.y side-effects ─── */
+    /* ─── putText ─── */
     const putText = (
       text: string,
       x: number, y: number,
@@ -535,7 +534,7 @@ export class OccupancyReportService {
         .text(text, x, y, { width, align, lineBreak: wrap, ellipsis: !wrap });
     };
 
-    /* ─── putTextVCenter: single-line text, vertically centered ─── */
+    /* ─── putTextVCenter ─── */
     const putTextVCenter = (
       text: string,
       x: number, cellY: number,
@@ -547,7 +546,7 @@ export class OccupancyReportService {
       putText(text, x + PAD_X, textY, width - PAD_X * 2, fontSize, bold, align, false);
     };
 
-    /* ─── drawCell: fill + border + vertically centered text ─── */
+    /* ─── drawCell ─── */
     const drawCell = (
       text: string,
       x: number, y: number, w: number, h: number,
@@ -559,7 +558,6 @@ export class OccupancyReportService {
       doc.rect(x, y, w, h).fillColor(bg).fill();
       doc.rect(x, y, w, h).lineWidth(0.3).stroke(borderColor);
       if (wrap) {
-        // Compute true text height and vertically center it
         const textH = measureH(text, w, fontSize, bold);
         const textY = y + Math.max(CELL_PAD / 2, (h - textH) / 2);
         putText(text, x + PAD_X, textY, w - PAD_X * 2, fontSize, bold, align, true);
@@ -587,7 +585,7 @@ export class OccupancyReportService {
       return startY + DATE_ROW_H;
     };
 
-    /* ─── drawPageHeader ─── */
+    /* ─── drawPageHeader: FIRST PAGE ONLY ─── */
     const drawPageHeader = (): number => {
       if (logoBuffer) {
         try {
@@ -655,16 +653,21 @@ export class OccupancyReportService {
       dg.get(row.event_name)!.push(row);
     }
 
-    /* ─── START ─── */
-    let curY = drawPageHeader();
-    curY     = drawOuterHeader(curY);
+    /* ─── START: page 1 gets full header ─── */
+    let isFirstPage = true;
+
+    let curY = drawPageHeader();   // ✅ full header on page 1
+    isFirstPage = false;
+    curY = drawOuterHeader(curY);
 
     /* ─── MAIN RENDER LOOP ─── */
     for (const [date, events] of grouped) {
 
       if (curY + 20 + MIN_H > bottomLimit()) {
         doc.addPage();
-        curY = drawPageHeader();
+        curY = isFirstPage            // will always be false here, but kept for safety
+          ? (() => { isFirstPage = false; return drawPageHeader(); })()
+          : margin;                   // ✅ page 2+ — no header, start at top margin
         curY = drawOuterHeader(curY);
       }
 
@@ -678,7 +681,6 @@ export class OccupancyReportService {
         const totalBooked = eventRows.reduce((s, r) => s + (r.booked ?? 0), 0);
         const totalCap    = eventRows.reduce((s, r) => s + (r.booked ?? 0) + (r.available ?? 0), 0);
 
-        /* ── Per-row height: use widthOfString-based measureH + CELL_PAD ── */
         const rowHeights: number[] = eventRows.map(r => {
           const timeH   = measureH(r.time,      INNER[0]!, 8, false);
           const seatH   = measureH(r.seat_type, INNER[1]!, 8, false);
@@ -689,8 +691,7 @@ export class OccupancyReportService {
 
         const totalDataH = rowHeights.reduce((s, h) => s + h, 0);
 
-        /* ── Movie cell line heights ── */
-        const movieInnerW  = MOVIE_COL_W - PAD_X * 2;
+        const movieInnerW = MOVIE_COL_W - PAD_X * 2;
         const line1H = measureH(eventName,                              movieInnerW, 9,   true);
         const line2H = measureH('Language : -',                        movieInnerW, 7.5, false);
         const line3H = measureH(`Genre : ${first.event_type ?? '-'}`,  movieInnerW, 7.5, false);
@@ -699,30 +700,25 @@ export class OccupancyReportService {
 
         const movieTextH    = line1H + LINE_GAP + line2H + LINE_GAP + line3H + LINE_GAP + line4H + LINE_GAP + line5H;
         const movieCellNeed = movieTextH + PAD_Y * 2;
-
-        /* ── Final merged height ── */
-        const mergedH = Math.max(totalDataH + INNER_PAD * 2, movieCellNeed, MIN_H);
+        const mergedH       = Math.max(totalDataH + INNER_PAD * 2, movieCellNeed, MIN_H);
 
         /* ── Page break ── */
         if (curY + mergedH > bottomLimit()) {
           doc.addPage();
-          curY = drawPageHeader();
+          curY = margin;             // ✅ page 2+ — no header, start at top margin
           curY = drawOuterHeader(curY);
         }
 
         const eventStartY = curY;
 
-        /* ── Vertical centering of rows inside right block ── */
         const availableH  = mergedH - INNER_PAD * 2;
         const dataOffsetY = availableH > totalDataH
           ? eventStartY + INNER_PAD + (availableH - totalDataH) / 2
           : eventStartY + INNER_PAD;
 
-        /* ── Right block background ── */
         doc.rect(margin + MOVIE_COL_W, eventStartY, RIGHT_W, mergedH).fillColor('#ffffff').fill();
         doc.rect(margin + MOVIE_COL_W, eventStartY, RIGHT_W, mergedH).lineWidth(0.3).stroke('#bbbbbb');
 
-        /* ── Data rows ── */
         let rowOffsetY = dataOffsetY;
         for (let i = 0; i < eventRows.length; i++) {
           const r    = eventRows[i]!;
@@ -744,8 +740,8 @@ export class OccupancyReportService {
           ];
 
           for (let c = 0; c < vals.length; c++) {
-            const w     = INNER[c]!;
-            const wrap  = c === 0 || c === 1 || c === 8; // time, seat type, screen
+            const w    = INNER[c]!;
+            const wrap = c === 0 || c === 1 || c === 8;
             const align: 'left' | 'center' = c <= 1 ? 'left' : 'center';
             drawCell(vals[c] ?? '', x, rowOffsetY, w, rowH, bg, 8, false, align, '#bbbbbb', wrap);
             x += w;
@@ -756,7 +752,6 @@ export class OccupancyReportService {
 
         curY = eventStartY + mergedH;
 
-        /* ── Movie merged cell ── */
         doc.rect(margin, eventStartY, MOVIE_COL_W, mergedH).fillColor('#ffffff').fill();
         doc.rect(margin, eventStartY, MOVIE_COL_W, mergedH).lineWidth(0.3).stroke('#bbbbbb');
 
@@ -769,7 +764,7 @@ export class OccupancyReportService {
       }
     }
 
-    /* ─── FOOTER ─── */
+    /* ─── FOOTER (all pages) ─── */
     const range = doc.bufferedPageRange();
     for (let i = 0; i < range.count; i++) {
       doc.switchToPage(range.start + i);

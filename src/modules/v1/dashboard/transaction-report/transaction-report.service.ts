@@ -125,11 +125,11 @@ export class TransactionReportService {
           discount_amount: Number(record.discount_amount ?? 0),
           tax_amount: Number(record.tax_amount ?? 0),
           addon_amount: Number(record.addon_amount ?? 0),
-          sold_price: Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0),
-          gross_amount: Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0),
+          sold_price: Number((Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0)).toFixed(2)),
+          gross_amount: Number((Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0)).toFixed(2)),
           net_price: Number(
-            (Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0)).toFixed(2) + Number(record.addon_amount ?? 0)
-          ),
+            (Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0) + Number(record.addon_amount ?? 0)
+          ).toFixed(2)),
           mode_of_payment: record.payment_mode_name ?? '—',
           source: record.source ?? 'DIRECT',
           terminal_name: record.terminal_name ?? '—',

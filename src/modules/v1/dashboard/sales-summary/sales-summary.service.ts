@@ -132,20 +132,20 @@ export class SaleSummaryService {
         product_sku:  g.product_sku,
 
         gross_qty:   grossQty,
-        gross_value: grossValue,
+        gross_value: grossValue.toFixed(2),
 
         void_qty:   voidData.qty,
-        void_value: voidData.value,
+        void_value: voidData.value.toFixed(2),
 
         net_qty:   grossQty - voidData.qty,
-        net_value: grossValue - voidData.value,
+        net_value: (grossValue - voidData.value).toFixed(2),
       };
 
       if (!isConsolidated) {
         baseRow.ticket_class_name = g.ticket_class_name;
-        baseRow.unit_price        = Number(g.unit_price  ?? 0)
+        baseRow.unit_price        = (Number(g.unit_price  ?? 0)
                                   + Number(g.tax_amount  ?? 0)
-                                  - Number(g.discount_amount ?? 0);
+                                  - Number(g.discount_amount ?? 0)).toFixed(2);
       }
 
       return baseRow;

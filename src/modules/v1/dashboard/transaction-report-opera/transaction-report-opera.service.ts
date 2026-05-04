@@ -229,10 +229,10 @@ export class TransactionReportService {
           visitor_category: '—',
 
           // Pricing
-          ticket_price_base:    Number(record.unit_price  ?? 0),
-          final_price:          Number(record.total_price ?? 0),
-          total_amount_booking: Number(record.total_price ?? 0),
-          total_payment_base:   Number(record.unit_price  ?? 0) + Number(record.tax_amount ?? 0) + Number(record.addon_amount ?? 0) - Number(record.discount_amount ?? 0),
+          ticket_price_base:    Number(record.unit_price.toFixed(2) ?? 0),
+          final_price:          Number(record.total_price.toFixed(2) ?? 0),
+          total_amount_booking: Number(record.total_price.toFixed(2) ?? 0),
+          total_payment_base:   Number((Number(record.unit_price.toFixed(2) ?? 0) + Number(record.tax_amount.toFixed(2) ?? 0) + Number(record.addon_amount.toFixed(2) ?? 0) - Number(record.discount_amount.toFixed(2) ?? 0)).toFixed(2)),
 
           // Dates
           fulfillment_datetime: formatDateTime(txnDate),
