@@ -3417,7 +3417,7 @@ model event_config {
   screen                  screen?         @relation(fields: [screen_id], references: [id])
   time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
 
-  @@unique([product_id, date, time_slot_id, is_deleted], name: "unique_event_config")
+
   @@index([product_id])
   @@index([time_slot_id])
   @@index([price_card_id])
