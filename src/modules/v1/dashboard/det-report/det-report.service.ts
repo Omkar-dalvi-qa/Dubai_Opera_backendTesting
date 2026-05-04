@@ -215,10 +215,11 @@ export class DETReportService {
 
     /* ---------------- PAGINATION ---------------- */
     const total = rows.length;
+    const isAll = String(query.is_all).toLowerCase() === 'true';
     const limit = query.limit ? Number(query.limit) : 10;
     const page = query.page ? Number(query.page) : 1;
     const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ---------------- FILTER OPTIONS ---------------- */
     const businessUnits = await prisma.business_unit.findMany({

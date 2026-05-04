@@ -228,9 +228,10 @@ export class VoucherReportService {
     /* ---------------- PAGINATION ---------------- */
     const total = rows.length;
     const limit = Number(query['limit'] ?? 10);
+    const isAll = String(query.is_all).toLowerCase() === 'true';
     const page = Number(query['page'] ?? 1);
     const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ---------------- FILTER OPTIONS ---------------- */
     const businessUnits = await prisma.business_unit.findMany({
@@ -292,6 +293,7 @@ export class VoucherReportService {
           showExportExcel: true,
           showDateRangeFilter: true,
           showActionColumn: false,
+          showBulkDelete: false,
           filterBy: [
             {
               key: 'business_unit_id',

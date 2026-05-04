@@ -25,9 +25,9 @@ export class SaleSummaryService {
       ],
       filterFields: [
         { key: 'business_unit_id', field: 'product_business_unit_id', type: 'number' },
-        { key: 'user_id', field: 'user_id', type: 'number' },
-        { key: 'created_at_min', field: 'booking_created_at', type: 'date' },
-        { key: 'created_at_max', field: 'booking_created_at', type: 'date' },
+        { key: 'user_id',          field: 'user_id',                  type: 'number' },
+        { key: 'created_at_min',   field: 'booking_created_at',       type: 'date'   },
+        { key: 'created_at_max',   field: 'booking_created_at',       type: 'date'   },
       ],
       defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
@@ -37,18 +37,13 @@ export class SaleSummaryService {
     const additionalConditions: any[] = [];
 
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({
-        product_business_unit_id: { in: business_unit },
-      });
+      additionalConditions.push({ product_business_unit_id: { in: business_unit } });
     }
-
     if (isOrganizationUser(user.data_scope)) {
-      additionalConditions.push({
-        organization_id: organization,
-      });
+      additionalConditions.push({ organization_id: organization });
     }
 
-    let where: any = {
+    const where: any = {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
@@ -58,77 +53,99 @@ export class SaleSummaryService {
 
     const groupByFields = isConsolidated
       ? ['product_id', 'product_name', 'product_sku']
-      : ['product_id', 'product_name', 'product_sku', 'ticket_class_name', 'unit_price'];
+      : ['product_id', 'product_name', 'product_sku', 'ticket_class_name', 'unit_price', 'tax_amount'];
 
     /* ============================================================
         1️⃣ GROSS SALES (CONVERTED)
-        ============================================================ */
+    ============================================================ */
     const grossRows = await prisma.booking_record.groupBy({
       by: groupByFields as any,
-      where: {
-        ...where,
-        booking_status: 'CONVERTED',
-      },
+      where: { ...where, booking_status: 'CONVERTED' },
       _sum: {
-        quantity: true,
-        unit_price: true,
+        quantity:        true,
+        unit_price:      true,
+        tax_amount:      true,
+        discount_amount: true,
       },
     });
 
     /* ============================================================
-        2️⃣ VOID SALES (CANCELLED / VOID)
-        ============================================================ */
+        2️⃣ VOID SALES
+        — group by product_id only for consolidated
+        — group by product_id + ticket_class_name for non-consolidated
+    ============================================================ */
+    const voidGroupBy = isConsolidated
+      ? ['product_id']
+      : ['product_id', 'ticket_class_name'];
+
     const voidRows = await prisma.booking_record.groupBy({
-      by: ['product_id'],
-      where: {
-        ...where,
-        booking_status: { in: ['CANCELLED', 'VOID'] },
-      },
+      by: voidGroupBy as any,
+      where: { ...where, payment_status: { in: ['VOID'] } },
       _sum: {
-        quantity: true,
-        unit_price: true,
+        quantity:        true,
+        unit_price:      true,
+        tax_amount:      true,
+        discount_amount: true,
       },
     });
 
     /* ---------------- MAP VOID DATA ---------------- */
-    const voidMap = new Map<number, { qty: number; value: number }>();
+    // Key: product_id (consolidated) OR product_id|ticket_class_name (non-consolidated)
+    const voidMap = new Map<string, { qty: number; value: number }>();
 
-    for (const v of voidRows) {
-      voidMap.set(v.product_id, {
-        qty: v._sum.quantity ?? 0,
-        value: Number(v._sum.unit_price ?? 0) * (v._sum.quantity ?? 0),
+    for (const v of voidRows as any[]) {
+      const key = isConsolidated
+        ? String(v.product_id)
+        : `${v.product_id}|${v.ticket_class_name ?? ''}`;
+
+      voidMap.set(key, {
+        qty:   Number(v._sum.quantity   ?? 0),
+        value: Number(v._sum.unit_price ?? 0)
+            + Number(v._sum.tax_amount ?? 0)
+            - Number(v._sum.discount_amount ?? 0),
       });
     }
 
     /* ============================================================
         3️⃣ FINAL MERGED RESULT
-        ============================================================ */
+    ============================================================ */
     const rows = grossRows.map((g: any) => {
-      const voidData = voidMap.get(g.product_id) ?? { qty: 0, value: 0 };
+      // Look up void by matching key
+      const voidKey = isConsolidated
+        ? String(g.product_id)
+        : `${g.product_id}|${g.ticket_class_name ?? ''}`;
 
-      const grossQty = g._sum.quantity ?? 0;
-      // Use the unit_price from the grouped row, not the sum
-      const unitPrice = Number(g.unit_price ?? 0);
-      const grossValue = unitPrice * grossQty;
+      const voidData = voidMap.get(voidKey) ?? { qty: 0, value: 0 };
+      const grossQty = Number(g._sum.quantity ?? 0);
+
+      const grossValue = isConsolidated
+        ? Number(g._sum.unit_price      ?? 0)
+        + Number(g._sum.tax_amount      ?? 0)
+        - Number(g._sum.discount_amount ?? 0)
+        : (Number(g.unit_price ?? 0)
+        +  Number(g.tax_amount ?? 0)
+        -  Number(g.discount_amount ?? 0)) * grossQty;
 
       const baseRow: any = {
-        product_id: g.product_id,
+        product_id:   g.product_id,
         product_name: g.product_name,
-        product_sku: g.product_sku,
+        product_sku:  g.product_sku,
 
-        gross_qty: grossQty,
+        gross_qty:   grossQty,
         gross_value: grossValue,
 
-        void_qty: voidData.qty,
+        void_qty:   voidData.qty,
         void_value: voidData.value,
 
-        net_qty: grossQty - voidData.qty,
+        net_qty:   grossQty - voidData.qty,
         net_value: grossValue - voidData.value,
       };
 
       if (!isConsolidated) {
         baseRow.ticket_class_name = g.ticket_class_name;
-        baseRow.unit_price = Number(g.unit_price);
+        baseRow.unit_price        = Number(g.unit_price  ?? 0)
+                                  + Number(g.tax_amount  ?? 0)
+                                  - Number(g.discount_amount ?? 0);
       }
 
       return baseRow;
@@ -136,23 +153,19 @@ export class SaleSummaryService {
 
     /* ---------------- SORTING ---------------- */
     if (query.sort) {
-      // Parse format: "field:asc" or "field:desc"
-      const parts = query.sort.split(':');
-      const sortKey = parts[0];
-      const sortOrder = parts[1];
-      const isDesc = sortOrder === 'desc';
+      const parts    = query.sort.split(':');
+      const sortKey  = parts[0];
+      const isDesc   = parts[1] === 'desc';
 
       if (sortKey) {
         rows.sort((a: any, b: any) => {
           const valA = a[sortKey];
           const valB = b[sortKey];
 
-          // Handle null/undefined
           if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
-          if (valB == null) return isDesc ? -1 : 1;
+          if (valA == null) return isDesc ? 1  : -1;
+          if (valB == null) return isDesc ? -1 :  1;
 
-          // Compare based on type
           if (typeof valA === 'string' && typeof valB === 'string') {
             return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
           }
@@ -163,94 +176,79 @@ export class SaleSummaryService {
     }
 
     /* ---------------- PAGINATION ---------------- */
-    const total = rows.length;
-    const limit = query.limit ? Number(query.limit) : 10;
-    const page = query.page ? Number(query.page) : 1;
-    const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const total         = rows.length;
+    const limit         = query.limit ? Number(query.limit) : 10;
+    const isAll         = String(query.is_all) === 'true';
+    const page          = query.page  ? Number(query.page)  : 1;
+    const offset        = (page - 1) * limit;
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ============================================================
-        4️⃣ FILTER OPTIONS (BUSINESS UNIT / POS USER)
-        ============================================================ */
+        4️⃣ FILTER OPTIONS
+    ============================================================ */
     const businessUnits = await prisma.business_unit.findMany({
-      where: {
-        organization_id: organization,
-        is_deleted: false,
-      },
+      where:  { organization_id: organization, is_deleted: false },
       select: { id: true, name: true },
     });
 
     const posUsers = await prisma.users.findMany({
-      where: {
-        organization_id: organization,
-        is_deleted: false,
-        is_pos_user: true,
-      },
+      where:  { organization_id: organization, is_deleted: false, is_pos_user: true },
       select: { id: true, first_name: true, last_name: true },
     });
 
     const tableHeader = [
       { key: 'product_name', title: 'Product Name', sortable: true },
-      { key: 'product_sku', title: 'SKU', sortable: true },
+      { key: 'product_sku',  title: 'SKU',          sortable: true },
 
-      ...(!isConsolidated
-        ? [
-            { key: 'ticket_class_name', title: 'Class', sortable: true },
-            { key: 'unit_price', title: 'Price', sortable: true },
-          ]
-        : []),
+      ...(!isConsolidated ? [
+        { key: 'ticket_class_name', title: 'Class', sortable: true },
+        { key: 'unit_price',        title: 'Price', sortable: true },
+      ] : []),
 
-      { key: 'gross_qty', title: 'Gross Qty' },
+      { key: 'gross_qty',   title: 'Gross Qty'   },
       { key: 'gross_value', title: 'Gross Value' },
-      { key: 'void_qty', title: 'Void Qty' },
-      { key: 'void_value', title: 'Void Value' },
-      { key: 'net_qty', title: 'Net Qty' },
-      { key: 'net_value', title: 'Net Value' },
+      { key: 'void_qty',    title: 'Void Qty'    },
+      { key: 'void_value',  title: 'Void Value'  },
+      { key: 'net_qty',     title: 'Net Qty'     },
+      { key: 'net_value',   title: 'Net Value'   },
     ];
 
     /* ============================================================
         5️⃣ RESPONSE
-        ============================================================ */
+    ============================================================ */
     return {
       rows: {
         pageHeader: {
-          title: 'Sales Summary',
-          key: 'sales_summary',
-          showSearch: true,
-          showAdd: false,
-          showActionColumn: false,
-          showBulkDelete: false,
+          title:               'Sales Summary',
+          key:                 'sales_summary',
+          showSearch:          true,
+          showAdd:             false,
+          showActionColumn:    false,
+          showBulkDelete:      false,
           showDateRangeFilter: true,
-          showExportPdf: true,
-          showExportExcel: true,
+          showExportPdf:       true,
+          showExportExcel:     true,
           filterBy: [
             {
-              key: 'business_unit_id',
-              label: 'Business Unit',
-              type: 'select',
-              options: businessUnits.map(bu => ({
-                label: bu.name,
-                value: bu.id,
-              })),
+              key:     'business_unit_id',
+              label:   'Business Unit',
+              type:    'select',
+              options: businessUnits.map(bu => ({ label: bu.name, value: bu.id })),
             },
             {
-              key: 'user_id',
-              label: 'Cashier',
-              type: 'select',
-              options: posUsers.map(u => ({
-                label: `${u.first_name} ${u.last_name}`,
-                value: u.id,
-              })),
+              key:     'user_id',
+              label:   'Cashier',
+              type:    'select',
+              options: posUsers.map(u => ({ label: `${u.first_name} ${u.last_name}`, value: u.id })),
             },
             {
-              key: 'consolidated',
-              label: 'View',
-              type: 'boolean',
+              key:     'consolidated',
+              label:   'View',
+              type:    'boolean',
               options: [{ label: 'Consolidated View', value: true }],
             },
           ],
         },
-
         tableHeader,
         data: paginatedRows,
       },

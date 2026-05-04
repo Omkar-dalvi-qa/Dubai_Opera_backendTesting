@@ -4,6 +4,7 @@ export type SalesSummaryQuery = {
   consolidated?: string;
   search?: string;
   limit?: number;
+  is_all?: string;
   page?: number;
   sort?: string;
   created_at_min?: string;

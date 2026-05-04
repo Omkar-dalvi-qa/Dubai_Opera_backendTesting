@@ -80,18 +80,42 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         if (!tx.pdf_generated) {
           logger.info(`Generating PDFs for transaction ${tx.id}`);
 
-          try {
-            await generateTicketPdf(tx.id);
-            await generateReceiptPdf(tx.id);
+          let ticketError  = false;
+          let receiptError = false;
 
-            logger.info(`PDFs generated for transaction ${tx.id}`);
-          } catch (pdfError) {
+          // Run in parallel
+          const [ticketResult, receiptResult] = await Promise.allSettled([
+            generateTicketPdf(tx.id).catch(err => {
+              ticketError = true;
+              logger.error({ error: err, transactionId: tx.id }, 'Ticket PDF generation failed');
+              return [] as string[];
+            }),
+            generateReceiptPdf(tx.id).catch(err => {
+              receiptError = true;
+              logger.error({ error: err, transactionId: tx.id }, 'Receipt PDF generation failed');
+              return [] as string[];
+            }),
+          ]);
+
+          const anyPdfError = ticketError || receiptError
+            || ticketResult.status  === 'rejected'
+            || receiptResult.status === 'rejected';
+
+          if (anyPdfError) {
             logger.error(
-              { error: pdfError, transactionId: tx.id },
-              'PDF generation failed, skipping email',
+              { transactionId: tx.id, ticketError, receiptError },
+              'PDF generation failed — skipping email, will retry next cycle',
             );
-            continue; // do NOT send email if PDF fails
+            continue; // ✅ do NOT mark pdf_generated or email_sent — retry next run
           }
+
+          // ✅ Mark PDF as generated only after both succeed
+          await prisma.transaction_master.update({
+            where: { id: tx.id },
+            data:  { pdf_generated: true },
+          });
+
+          logger.info(`PDFs generated for transaction ${tx.id}`);
         }
 
         // -------------------------------
