@@ -283,13 +283,13 @@ export class TransactionReportService {
     }
 
     /* ---------------- PAGINATION ---------------- */
-    const total  = rows.length;
-    const isAll  = String(query.is_all) === 'true';
-    const limit  = query.limit ? Number(query.limit) : 10;
-    const page   = query.page  ? Number(query.page)  : 1;
+    const total = rows.length;
+    const limit = query.limit ? Number(query.limit) : 10;
+    const isAll = String(query.is_all).toLowerCase() === 'true';
+    const page = query.page ? Number(query.page) : 1;
     const offset = (page - 1) * limit;
-
     const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
+
 
     /* ---------------- RESPONSE ---------------- */
     return {

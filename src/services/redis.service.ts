@@ -4,10 +4,22 @@ import { logger } from '@/config/logger';
 
 const DEFAULT_TTL_SECONDS = 15 * 60;
 
+/** TCP connect: fail fast when host/port/firewall is wrong (avoids minute-long stalls). */
+const CONNECT_TIMEOUT_MS = 5_000;
+/** Command execution (GET/SET can carry large JSON payloads). */
+const COMMAND_TIMEOUT_MS = 10_000;
+/** SCAN hint per iteration (not a hard cap on keys returned). */
+const SCAN_COUNT = 200;
+/** Pipeline chunk size for DEL after SCAN. */
+const DEL_PIPELINE_CHUNK = 500;
+
 class RedisService {
   private client: Redis | null = null;
 
   private isConnected = false;
+
+  /** Single in-flight connect so a burst of API calls does not stack TCP handshakes. */
+  private connectPromise: Promise<boolean> | null = null;
 
   constructor() {
     if (!config.REDIS.ENABLED) {
@@ -19,21 +31,39 @@ class RedisService {
       password: config.REDIS.PASSWORD || undefined,
       db: config.REDIS.DB,
       lazyConnect: true,
-      maxRetriesPerRequest: 1,
+      maxRetriesPerRequest: 2,
       enableReadyCheck: true,
+      enableOfflineQueue: false,
+      connectTimeout: CONNECT_TIMEOUT_MS,
+      commandTimeout: COMMAND_TIMEOUT_MS,
+      keepAlive: 10_000,
+      retryStrategy(times: number) {
+        if (times > 4) {
+          return null;
+        }
+        return Math.min(times * 300, 2_000);
+      },
     });
 
     this.client.on('ready', () => {
       this.isConnected = true;
-      logger.info('Redis connected successfully');
+      logger.info('Redis ready');
+    });
+
+    this.client.on('close', () => {
+      this.isConnected = false;
     });
 
     this.client.on('error', (error) => {
       this.isConnected = false;
-      logger.warn({ error }, 'Redis connection error. Cache calls will be bypassed.');
+      logger.warn({ err: error }, 'Redis client error; cache bypassed until reconnect');
     });
   }
 
+  /**
+   * Ensures one connect + ping at a time; returns false quickly when Redis is down
+   * so handlers fall back to the database instead of blocking the event loop.
+   */
   private async ensureConnection(): Promise<boolean> {
     if (!this.client) {
       return false;
@@ -41,6 +71,18 @@ class RedisService {
 
     if (this.client.status === 'ready' && this.isConnected) {
       return true;
+    }
+
+    this.connectPromise ??= this.connectAndPing().finally(() => {
+      this.connectPromise = null;
+    });
+
+    return this.connectPromise;
+  }
+
+  private async connectAndPing(): Promise<boolean> {
+    if (!this.client) {
+      return false;
     }
 
     try {
@@ -52,7 +94,7 @@ class RedisService {
       return true;
     } catch (error) {
       this.isConnected = false;
-      logger.warn({ error }, 'Redis ping failed. Falling back to DB reads.');
+      logger.warn({ err: error }, 'Redis connect/ping failed; using DB only');
       return false;
     }
   }
@@ -64,9 +106,17 @@ class RedisService {
 
     try {
       const cached = await this.client.get(key);
-      return cached ? (JSON.parse(cached) as T) : null;
+      if (cached == null || cached === '') {
+        return null;
+      }
+      try {
+        return JSON.parse(cached) as T;
+      } catch {
+        logger.warn({ key }, 'Redis value was not valid JSON; ignoring cache entry');
+        return null;
+      }
     } catch (error) {
-      logger.warn({ error, key }, 'Redis get failed');
+      logger.warn({ err: error, key }, 'Redis get failed');
       return null;
     }
   }
@@ -98,7 +148,7 @@ class RedisService {
     try {
       await this.client.set(key, JSON.stringify(value), 'EX', ttlSeconds);
     } catch (error) {
-      logger.warn({ error, key }, 'Redis set failed');
+      logger.warn({ err: error, key }, 'Redis set failed');
     }
   }
 
@@ -114,22 +164,63 @@ class RedisService {
     try {
       await this.client.del(key);
     } catch (error) {
-      logger.warn({ error, key }, 'Redis delete failed');
+      logger.warn({ err: error, key }, 'Redis delete failed');
     }
   }
 
+  /**
+   * Deletes keys matching a glob. Uses SCAN + pipelined DEL (non-blocking on large DBs).
+   * Avoids KEYS, which blocks the Redis server and was risky under load.
+   */
   async delByPattern(pattern: string): Promise<void> {
     if (!(await this.ensureConnection()) || !this.client) {
       return;
     }
 
+    const client = this.client;
+
     try {
-      const keys = await this.client.keys(pattern);
-      if (keys.length) {
-        await this.client.del(keys);
-      }
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await client.scan(
+          cursor,
+          'MATCH',
+          pattern,
+          'COUNT',
+          String(SCAN_COUNT),
+        );
+        cursor = nextCursor;
+
+        for (let i = 0; i < keys.length; i += DEL_PIPELINE_CHUNK) {
+          const slice = keys.slice(i, i + DEL_PIPELINE_CHUNK);
+          if (slice.length === 0) {
+            continue;
+          }
+          const pipeline = client.pipeline();
+          for (const k of slice) {
+            pipeline.del(k);
+          }
+          await pipeline.exec();
+        }
+      } while (cursor !== '0');
     } catch (error) {
-      logger.warn({ error, pattern }, 'Redis pattern delete failed');
+      logger.warn({ err: error, pattern }, 'Redis pattern delete failed');
+    }
+  }
+
+  /** Graceful shutdown (e.g. SIGTERM) — optional; safe to call multiple times. */
+  async shutdown(): Promise<void> {
+    this.connectPromise = null;
+    if (!this.client) {
+      return;
+    }
+    try {
+      await this.client.quit();
+    } catch {
+      this.client.disconnect();
+    } finally {
+      this.client = null;
+      this.isConnected = false;
     }
   }
 }
