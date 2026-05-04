@@ -183,9 +183,9 @@ export class BankReportService {
             bank_name: record.bank_name ?? '—',
             amount_collectable_from_bank: Number(record.amount_collectable_from_bank ?? 0),
             transaction_id: record.transaction_id ?? record.id,
-            transaction_date: txnDate.toISOString().split('T')[0] ?? '',
+            transaction_date: txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
             transaction_time: txnDate.toTimeString().slice(0, 8),
-            visit_date: record.schedule_date?.toISOString().split('T')[0],
+            visit_date: record.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
             visit_time: record.schedule_start?.toTimeString().slice(0, 8),
             customer_name: record.customer_name ?? '—',
             customer_email: record.customer_email ?? '—',
@@ -266,9 +266,10 @@ export class BankReportService {
     /* -------- PAGINATION -------- */
     const total = rows.length;
     const limit = query.limit ? Number(query.limit) : 10;
+    const isAll = String(query.is_all).toLocaleLowerCase() === 'true';
     const page = query.page ? Number(query.page) : 1;
     const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ---------------- FILTER OPTIONS ---------------- */
     const businessUnits = await prisma.business_unit.findMany({

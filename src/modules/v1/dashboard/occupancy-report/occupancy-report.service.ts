@@ -22,10 +22,10 @@ export class OccupancyReportService {
         { field: 'product_sku' },
       ],
       filterFields: [
-        { key: 'screen_name',      field: 'screen_name',              type: 'string' },
-        { key: 'business_unit_id', field: 'product_business_unit_id', type: 'number' },
-        { key: 'created_at_min',   field: 'payment_date',             type: 'date'   },
-        { key: 'created_at_max',   field: 'payment_date',             type: 'date'   },
+        { key: 'screen_name', field: 'screen_name', type: 'string' },
+        { key: 'active_bu_id', field: 'product_business_unit_id', type: 'number' },
+        { key: 'created_at_min', field: 'payment_date', type: 'date'   },
+        { key: 'created_at_max', field: 'payment_date', type: 'date'   },
       ],
       defaultSort: { key: 'payment_date', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
@@ -75,6 +75,12 @@ export class OccupancyReportService {
             name: { contains: query.search, mode: 'insensitive' },
           },
         }),
+        ...(query.created_at_min || query.created_at_max ? {
+          date: {
+            ...(query.created_at_min && { gte: new Date(query.created_at_min) }),
+            ...(query.created_at_max && { lte: new Date(query.created_at_max) }),
+          },
+        } : {}),
         ...(isBusinessUnitUser(user.data_scope) && {
           business_unit_id: { in: business_unit },
         }),
@@ -209,7 +215,7 @@ export class OccupancyReportService {
       if (!layout?.id) continue;
 
       const layoutId = layout.id;
-      const date     = sch.date.toISOString().split('T')[0]!;
+      const date     = sch.date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
       const start    = sch.product_time_slot?.time_slot_range?.start_time?.toTimeString().slice(0, 5) ?? '';
       const end      = sch.product_time_slot?.time_slot_range?.end_time?.toTimeString().slice(0, 5)   ?? '';
 
@@ -239,7 +245,7 @@ export class OccupancyReportService {
     for (const record of records) {
       if (!record.schedule_date || !record.schedule_start) continue;
 
-      const date          = record.schedule_date.toISOString().split('T')[0]!;
+      const date          = record.schedule_date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
       const start         = record.schedule_start.toTimeString().slice(0, 5);
       const end           = record.schedule_end?.toTimeString().slice(0, 5) ?? '';
       const layoutId      = layoutMap.get(record.seat_chart_id ?? '') ?? 0;
@@ -260,7 +266,7 @@ export class OccupancyReportService {
       const sch = item.schedule;
       if (!sch?.date) continue;
 
-      const date     = sch.date.toISOString().split('T')[0]!;
+      const date     = sch.date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
       const start    = sch.product_time_slot?.time_slot_range?.start_time?.toTimeString().slice(0, 5) ?? '';
       const end      = sch.product_time_slot?.time_slot_range?.end_time?.toTimeString().slice(0, 5)   ?? '';
       const layoutId = sch.eventConfigs?.[0]?.layout?.id ?? 0;

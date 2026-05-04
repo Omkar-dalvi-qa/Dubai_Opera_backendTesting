@@ -55,7 +55,7 @@ export const getOccupancyReportQuerySchema = Joi.object({
       'any.only': 'Sort must be a valid occupancy sort option',
     }),
 
-  business_unit_id: Joi.number().integer().positive().optional().messages({
+  active_bu_id: Joi.number().integer().positive().optional().messages({
     'number.base': 'Business unit ID must be a number',
     'number.integer': 'Business unit ID must be an integer',
     'number.positive': 'Business unit ID must be a positive number',

@@ -175,7 +175,7 @@ export class VoucherReportService {
 
           event_name: first.product_name ?? '',
           event_location: first.screen_name ?? '',
-          event_date: first.schedule_date?.toISOString().split('T')[0] ?? '',
+          event_date: first.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
           event_time: first.schedule_start?.toTimeString().slice(0, 5) ?? '',
 
           customer_name: first.customer_name ?? '',

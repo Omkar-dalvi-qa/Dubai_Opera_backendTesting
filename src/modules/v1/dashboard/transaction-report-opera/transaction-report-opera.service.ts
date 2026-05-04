@@ -212,7 +212,7 @@ export class TransactionReportService {
           last_name:    splitFullName(record.customer_name ?? '').lastName  || '—',
           full_name:    record.customer_name  || '—',
           nationality:  customerDetails?.nationality  || '—',
-          dob:          customerDetails?.dateOfBirth  || '—',
+          dob:          customerDetails?.dateOfBirth?.split('-').reverse().join('-')  || '—',
           email:        record.customer_email,
 
           // Address

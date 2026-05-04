@@ -6,7 +6,7 @@ export type OccupancyReportQuery = {
   created_at_min?: string;
   created_at_max?: string;
   is_all?: string;
-  business_unit_id?: number;
+  active_bu_id?: number;
 };
 
 export type OccupancyReportRow = {
