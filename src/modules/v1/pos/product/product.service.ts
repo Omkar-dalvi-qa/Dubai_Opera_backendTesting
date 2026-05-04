@@ -54,7 +54,7 @@ export class ProductService {
               p.id AS product_id
             FROM product p
             LEFT JOIN schedule s
-              ON s.product_id = p.id AND s.is_active = true
+              ON s.product_id = p.id AND s.is_active = true and s.is_deleted = false
             WHERE
               p.is_deleted = false
               AND (
