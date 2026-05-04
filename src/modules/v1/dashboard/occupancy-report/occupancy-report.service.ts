@@ -5,7 +5,6 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
 import PDFDocument from 'pdfkit';
-
 export class OccupancyReportService {
   async getOccupancyReport(query: OccupancyReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
@@ -44,6 +43,7 @@ export class OccupancyReportService {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
+        {product_type: 'EVENT'},
         { is_deleted: false },
         { booking_status: 'CONVERTED' },
       ],
@@ -70,6 +70,7 @@ export class OccupancyReportService {
       where: {
         is_deleted: false,
         is_active:  true,
+        product_type: 'EVENT',
         ...(query.search && {
           product: {
             name: { contains: query.search, mode: 'insensitive' },
@@ -131,6 +132,7 @@ export class OccupancyReportService {
     const unpaidReservations = await prisma.reservation_item.findMany({
       where: {
         is_deleted: false,
+        product_type: 'EVENT',
         reservation: { is_deleted: false, status: 'ACTIVE' },
         ...(isBusinessUnitUser(user.data_scope) && {
           product: { business_unit_id: { in: business_unit } },
