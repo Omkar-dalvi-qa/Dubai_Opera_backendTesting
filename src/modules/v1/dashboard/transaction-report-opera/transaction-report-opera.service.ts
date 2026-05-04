@@ -17,6 +17,13 @@ const formatDateTime = (value: Date | null | undefined): string => {
   return `${day}-${month}-${year} ${hour}:${minute}`;
 };
 
+function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const parts = fullName.trim().split(/\s+/);
+  const firstName = parts[0] ?? '';
+  const lastName  = parts.length > 1 ? parts.slice(1).join(' ') : '';
+  return { firstName, lastName };
+}
+
 export class TransactionReportService {
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
@@ -25,7 +32,7 @@ export class TransactionReportService {
       throw new Error('No organization is assigned to the user');
     }
 
-    /* Date range: `created_at_*` maps to `booking_created_at`. End-of-day on max so one-day ranges are inclusive. */
+    /* ---------------- DATE RANGE NORMALIZATION ---------------- */
     const queryForPrisma: TransactionReportQuery = { ...query };
     const minRaw = queryForPrisma.created_at_min;
     if (minRaw !== undefined && minRaw !== null && String(minRaw).trim() !== '') {
@@ -47,7 +54,6 @@ export class TransactionReportService {
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
-      // Must match `booking_record` scalar fields (not API aliases like ticket_no / booking_id).
       searchFields: [
         { field: 'product_name' },
         { field: 'customer_name' },
@@ -60,14 +66,15 @@ export class TransactionReportService {
         { field: 'voucher_code' },
       ],
       filterFields: [
-        { key: 'user_id', field: 'user_id', type: 'number' },
-        { key: 'created_at_min', field: 'booking_created_at', type: 'date' },
-        { key: 'created_at_max', field: 'booking_created_at', type: 'date' },
+        { key: 'user_id',         field: 'user_id',           type: 'number' },
+        { key: 'created_at_min',  field: 'booking_created_at', type: 'date'  },
+        { key: 'created_at_max',  field: 'booking_created_at', type: 'date'  },
       ],
       defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
 
+    // Numeric search — also match id / reservation_id / transaction_id
     const searchTrimmed = String(query.search ?? '').trim();
     if (searchTrimmed.length > 0 && /^\d+$/.test(searchTrimmed)) {
       const n = parseInt(searchTrimmed, 10);
@@ -92,15 +99,10 @@ export class TransactionReportService {
     const additionalConditions: any[] = [];
 
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({
-        product_business_unit_id: { in: business_unit },
-      });
+      additionalConditions.push({ product_business_unit_id: { in: business_unit } });
     }
-
     if (isOrganizationUser(user.data_scope)) {
-      additionalConditions.push({
-        organization_id: organization,
-      });
+      additionalConditions.push({ organization_id: organization });
     }
 
     const where: any = {
@@ -116,124 +118,150 @@ export class TransactionReportService {
     const records = await prisma.booking_record.findMany({
       where,
       select: {
-        id: true,
-        transaction_id: true,
-        reservation_id: true,
-        payment_date: true,
-        payment_status: true,
-        payment_mode_name: true,
-        payment_reference_numbers: true,
-        payment_gateway_names: true,
-        user_name: true,
-        terminal_name: true,
-        terminal_type: true,
-        source: true,
-        customer_name: true,
-        customer_email: true,
-        business_unit_name: true,
-        location_name: true,
-        sub_location_name: true,
-        product_id: true,
-        product_name: true,
-        product_sku: true,
-        voucher_name: true,
-        voucher_type: true,
-        discount_amount: true,
-        ticket_class_name: true,
-        quantity: true,
-        unit_price: true,
-        total_price: true,
-        tax_amount: true,
-        addon_amount: true,
-        schedule_date: true,
-        schedule_start: true,
-        schedule_end: true,
-        seat_name: true,
-        seat_number: true,
-        zone_name: true,
-        gate_name: true,
-        addon_names: true,
-        product_business_unit_name: true,
-        product_location_name: true,
-        product_sub_location_name: true,
-        booking_created_at: true,
+        id:                          true,
+        transaction_id:              true,
+        reservation_id:              true,
+        payment_date:                true,
+        payment_status:              true,
+        payment_mode_name:           true,
+        payment_reference_numbers:   true,
+        payment_gateway_names:       true,
+        user_name:                   true,
+        terminal_name:               true,
+        terminal_type:               true,
+        source:                      true,
+        customer_name:               true,
+        customer_email:              true,
+        business_unit_name:          true,
+        location_name:               true,
+        sub_location_name:           true,
+        product_id:                  true,
+        product_name:                true,
+        product_sku:                 true,
+        voucher_name:                true,
+        voucher_type:                true,
+        discount_amount:             true,
+        ticket_class_name:           true,
+        quantity:                    true,
+        unit_price:                  true,
+        total_price:                 true,
+        tax_amount:                  true,
+        addon_amount:                true,
+        schedule_date:               true,
+        schedule_start:              true,
+        schedule_end:                true,
+        seat_name:                   true,
+        seat_number:                 true,
+        zone_name:                   true,
+        gate_name:                   true,
+        addon_names:                 true,
+        product_business_unit_name:  true,
+        product_location_name:       true,
+        product_sub_location_name:   true,
+        booking_created_at:          true,
       },
-      orderBy: {
-        payment_date: 'desc',
-      },
+      orderBy: { payment_date: 'desc' },
     });
 
-    /* ---------------- TRANSFORM TO ROWS ---------------- */
-    const rows: TransactionReportRow[] = records
+    /* ---------------- BATCH FETCH CUSTOMERS (single query) ---------------- */
+    const customerEmails = [
+      ...new Set(
+        records
+          .map(r => r.customer_email)
+          .filter((e): e is string => typeof e === 'string' && e.length > 0),
+      ),
+    ];
+
+    const customers = customerEmails.length
+      ? await prisma.customer.findMany({
+          where:  { email: { in: customerEmails } },
+          select: { email: true, nationality: true, dateOfBirth: true, country: true },
+        })
+      : [];
+
+    const customerMap = new Map(customers.map(c => [c.email, c]));
+
+    /* ---------------- FETCH POS USERS ---------------- */
+    const posUsers = await prisma.users.findMany({
+      where: {
+        organization_id: organization,
+        is_deleted:      false,
+        is_active:       true,
+        is_pos_user:     true,
+      },
+      select: { id: true, first_name: true, last_name: true },
+    });
+
+    /* ---------------- TRANSFORM TO ROWS (sync — no async needed) ---------------- */
+    let rows: TransactionReportRow[] = records
       .filter(record => record.payment_date)
       .map(record => {
-        const txnDate = record.payment_date!;
-        const seatsLabel =
+        const txnDate         = record.payment_date!;
+        const customerDetails = customerMap.get(record.customer_email ?? '');
+        const seatsLabel      =
           [record.zone_name, `${record.seat_name}${record.seat_number}`, record.gate_name]
             .filter(Boolean)
             .join(' - ') || '—';
 
         return {
-            ticket_no: record.id,
-            booking_id: record.reservation_id,
+          ticket_no:   record.id,
+          booking_id:  record.reservation_id,
 
-            // Ticket Holder Info
-            first_name: "—",
-            last_name: "—",
-            full_name: record.customer_name,
-            nationality: '—',
-            dob: '—',
-            email: record.customer_email,
+          // Ticket Holder Info
+          first_name:   splitFullName(record.customer_name ?? '').firstName || '—',
+          last_name:    splitFullName(record.customer_name ?? '').lastName  || '—',
+          full_name:    record.customer_name  || '—',
+          nationality:  customerDetails?.nationality  || '—',
+          dob:          customerDetails?.dateOfBirth  || '—',
+          email:        record.customer_email,
 
-            // Address
-            address_1: '—',
-            address_2: '—',
-            city: '—',
-            country: '—',
-            county: '—',
-            postal_code: '—',
+          // Address
+          address_1:    '—',
+          address_2:    '—',
+          city:         '—',
+          country:      customerDetails?.country || '—',
+          county:       '—',
+          postal_code:  '—',
 
-            // Product / Ticket Info
-            product_name: record.product_name,
-            product_variant: record.ticket_class_name,
-            visitor_category: '—',
+          // Product / Ticket Info
+          product_name:     record.product_name,
+          product_variant:  record.ticket_class_name,
+          visitor_category: '—',
 
-            // Pricing
-            ticket_price_base: Number(record.unit_price ?? 0),
-            final_price: Number(record.total_price ?? 0),
-            total_amount_booking: Number(record.total_price ?? 0),
-            total_payment_base: Number(record.unit_price ?? 0),
+          // Pricing
+          ticket_price_base:    Number(record.unit_price  ?? 0),
+          final_price:          Number(record.total_price ?? 0),
+          total_amount_booking: Number(record.total_price ?? 0),
+          total_payment_base:   Number(record.unit_price  ?? 0) + Number(record.tax_amount ?? 0) + Number(record.addon_amount ?? 0) - Number(record.discount_amount ?? 0),
 
-            // Dates
-            fulfillment_datetime: formatDateTime(txnDate),
-            event_start_datetime: formatDateTime(record.schedule_start),
-            event_end_datetime: formatDateTime(record.schedule_end),
+          // Dates
+          fulfillment_datetime: formatDateTime(txnDate),
+          event_start_datetime: formatDateTime(record.schedule_start),
+          event_end_datetime:   formatDateTime(record.schedule_end),
 
-            // Status & Tracking
-            status_reason: '—',
-            last_printed_on: '—',
-            last_valid_scan: '—',
+          // Status & Tracking
+          status_reason:   '—',
+          last_printed_on: '—',
+          last_valid_scan: '—',
 
-            // Metadata
-            created_on: formatDateTime(record.booking_created_at),
-            ticket_generation_method: '—',
-            partner: '—',
-            sales_channel: '—',
-            external_ticket_no: '—',
-            payment_mode: record.payment_mode_name ?? '—',
-            wallet_type: '—',
-            card_number: '—',
-            offer_name: record.voucher_name ?? '—',
-            screen_type: '—',
-            seats: seatsLabel,
+          // Metadata
+          created_on:               formatDateTime(record.booking_created_at),
+          ticket_generation_method: '—',
+          partner:                  '—',
+          sales_channel:            '—',
+          external_ticket_no:       '—',
+          payment_mode:             record.payment_mode_name ?? '—',
+          wallet_type:              '—',
+          card_number:              '—',
+          offer_name:               record.voucher_name ?? '—',
+          screen_type:              '—',
+          seats:                    seatsLabel,
         };
       });
 
     /* ---------------- SORTING ---------------- */
     if (query.sort) {
-      const parts = query.sort.split(':');
-      const sortKey = parts[0];
-      const sortOrder = parts[1];
+      const [sortKey, sortOrder] = query.sort.split(':');
       const isDesc = sortOrder === 'desc';
 
       if (sortKey) {
@@ -242,7 +270,7 @@ export class TransactionReportService {
           const valB = b[sortKey];
 
           if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
+          if (valA == null) return isDesc ? 1  : -1;
           if (valB == null) return isDesc ? -1 : 1;
 
           if (typeof valA === 'string' && typeof valB === 'string') {
@@ -255,97 +283,31 @@ export class TransactionReportService {
     }
 
     /* ---------------- PAGINATION ---------------- */
-    const total = rows.length;
-    const limit = query.limit ? Number(query.limit) : 10;
-    const page = query.page ? Number(query.page) : 1;
+    const total  = rows.length;
+    const isAll  = String(query.is_all) === 'true';
+    const limit  = query.limit ? Number(query.limit) : 10;
+    const page   = query.page  ? Number(query.page)  : 1;
     const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
 
-    const posUsers = await prisma.users.findMany({
-      where: {
-        organization_id: organization,
-        is_deleted: false,
-        is_active: true,
-        is_pos_user: true,
-      },
-      select: { id: true, first_name: true, last_name: true },
-    });
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
-    /* ---------------- TABLE HEADERS ---------------- */
-    const tableHeader = [
-      { key: 'ticket_no', title: 'Ticket No', sortable: true },
-      { key: 'booking_id', title: 'Booking ID', sortable: true },
-
-      { key: 'first_name', title: 'First Name (Ticket Holder)', sortable: true },
-      { key: 'last_name', title: 'Last Name (Ticket Holder)', sortable: true },
-      { key: 'nationality', title: 'Nationality (Ticket Holder)', sortable: true },
-      { key: 'dob', title: 'D.O.B (Ticket Holder)', sortable: false },
-
-      { key: 'address_1', title: 'Address 1 (Ticket Holder)', sortable: false },
-      { key: 'address_2', title: 'Address 2 (Ticket Holder)', sortable: false },
-      { key: 'city', title: 'Address 1: City (Ticket Holder)', sortable: true },
-      { key: 'country', title: 'Address 1: Country (Ticket Holder)', sortable: true },
-      { key: 'county', title: 'Address 1: County (Ticket Holder)', sortable: false },
-      { key: 'postal_code', title: 'Address 1: ZIP/Postal Code (Ticket Holder)', sortable: true },
-
-      { key: 'email', title: 'Email (Ticket Holder)', sortable: false },
-
-      { key: 'product_name', title: 'Product', sortable: true },
-      { key: 'product_variant', title: 'Product Variant', sortable: true },
-
-      { key: 'ticket_price_base', title: 'Ticket Price (Base)', sortable: true },
-      { key: 'final_price', title: 'Final Price', sortable: true },
-      { key: 'total_amount_booking', title: 'Total Amount (Booking)', sortable: true },
-      { key: 'total_payment_base', title: 'Total Payment Amount (Base)', sortable: true },
-
-      { key: 'fulfillment_datetime', title: 'Fulfillment Date (Booking)', sortable: true },
-
-      { key: 'full_name', title: 'Ticket Holder', sortable: true },
-
-      { key: 'event_start_datetime', title: 'Start Date', sortable: true },
-      { key: 'event_end_datetime', title: 'End Date', sortable: true },
-
-      { key: 'status_reason', title: 'Status Reason', sortable: true },
-
-      { key: 'last_printed_on', title: 'Last Printed On', sortable: false },
-      { key: 'last_valid_scan', title: 'Last Valid Ticket Scan', sortable: false },
-
-      { key: 'visitor_category', title: 'Visitor Category', sortable: true },
-
-      { key: 'created_on', title: 'Created On', sortable: true },
-
-      { key: 'ticket_generation_method', title: 'Ticket Generation', sortable: true },
-
-      { key: 'partner', title: 'Partner (Booking)', sortable: true },
-
-      { key: 'sales_channel', title: 'Created By Ticket Channel', sortable: true },
-
-      { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
-      
-      { key: 'payment_mode', title: 'Payment mode', sortable: true },
-      { key: 'wallet_type', title: 'Wallet type', sortable: true },
-      { key: 'card_number', title: 'Card Number', sortable: false },
-      { key: 'offer_name', title: 'Offer Name', sortable: true },
-      { key: 'screen_type', title: 'Screen Type', sortable: true },
-      { key: 'seats', title: 'Seats', sortable: false },
-    ];
-
+    /* ---------------- RESPONSE ---------------- */
     return {
       rows: {
         pageHeader: {
-          title: 'Transaction Report Opera',
-          key: 'transaction-report-opera',
-          showSearch: true,
-          showAdd: false,
-          showActionColumn: false,
-          showBulkDelete: false,
+          title:               'Transaction Report Opera',
+          key:                 'transaction-report-opera',
+          showSearch:          true,
+          showAdd:             false,
+          showActionColumn:    false,
+          showBulkDelete:      false,
           showDateRangeFilter: true,
-          showExportExcel: true,
+          showExportExcel:     true,
           filterBy: [
             {
-              key: 'user_id',
-              label: 'Cashier',
-              type: 'select',
+              key:     'user_id',
+              label:   'Cashier',
+              type:    'select',
               options: posUsers.map(u => ({
                 label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
                 value: u.id,
@@ -353,7 +315,46 @@ export class TransactionReportService {
             },
           ],
         },
-        tableHeader,
+        tableHeader: [
+          { key: 'ticket_no',               title: 'Ticket No',                                    sortable: true  },
+          { key: 'booking_id',              title: 'Booking ID',                                   sortable: true  },
+          { key: 'first_name',              title: 'First Name (Ticket Holder)',                   sortable: true  },
+          { key: 'last_name',               title: 'Last Name (Ticket Holder)',                    sortable: true  },
+          { key: 'nationality',             title: 'Nationality (Ticket Holder)',                  sortable: true  },
+          { key: 'dob',                     title: 'D.O.B (Ticket Holder)',                        sortable: false },
+          { key: 'address_1',               title: 'Address 1 (Ticket Holder)',                   sortable: false },
+          { key: 'address_2',               title: 'Address 2 (Ticket Holder)',                   sortable: false },
+          { key: 'city',                    title: 'Address 1: City (Ticket Holder)',              sortable: true  },
+          { key: 'country',                 title: 'Address 1: Country (Ticket Holder)',           sortable: true  },
+          { key: 'county',                  title: 'Address 1: County (Ticket Holder)',            sortable: false },
+          { key: 'postal_code',             title: 'Address 1: ZIP/Postal Code (Ticket Holder)',   sortable: true  },
+          { key: 'email',                   title: 'Email (Ticket Holder)',                        sortable: false },
+          { key: 'product_name',            title: 'Product',                                      sortable: true  },
+          { key: 'product_variant',         title: 'Product Variant',                              sortable: true  },
+          { key: 'ticket_price_base',       title: 'Ticket Price (Base)',                          sortable: true  },
+          { key: 'final_price',             title: 'Final Price',                                  sortable: true  },
+          { key: 'total_amount_booking',    title: 'Total Amount (Booking)',                       sortable: true  },
+          { key: 'total_payment_base',      title: 'Total Payment Amount (Base)',                  sortable: true  },
+          { key: 'fulfillment_datetime',    title: 'Fulfillment Date (Booking)',                   sortable: true  },
+          { key: 'full_name',               title: 'Ticket Holder',                                sortable: true  },
+          { key: 'event_start_datetime',    title: 'Start Date',                                   sortable: true  },
+          { key: 'event_end_datetime',      title: 'End Date',                                     sortable: true  },
+          { key: 'status_reason',           title: 'Status Reason',                                sortable: true  },
+          { key: 'last_printed_on',         title: 'Last Printed On',                              sortable: false },
+          { key: 'last_valid_scan',         title: 'Last Valid Ticket Scan',                       sortable: false },
+          { key: 'visitor_category',        title: 'Visitor Category',                             sortable: true  },
+          { key: 'created_on',              title: 'Created On',                                   sortable: true  },
+          { key: 'ticket_generation_method',title: 'Ticket Generation',                            sortable: true  },
+          { key: 'partner',                 title: 'Partner (Booking)',                            sortable: true  },
+          { key: 'sales_channel',           title: 'Created By Ticket Channel',                    sortable: true  },
+          { key: 'external_ticket_no',      title: 'External Ticket No',                           sortable: false },
+          { key: 'payment_mode',            title: 'Payment mode',                                 sortable: true  },
+          { key: 'wallet_type',             title: 'Wallet type',                                  sortable: true  },
+          { key: 'card_number',             title: 'Card Number',                                  sortable: false },
+          { key: 'offer_name',              title: 'Offer Name',                                   sortable: true  },
+          { key: 'screen_type',             title: 'Screen Type',                                  sortable: true  },
+          { key: 'seats',                   title: 'Seats',                                        sortable: false },
+        ],
         data: paginatedRows,
       },
       total,

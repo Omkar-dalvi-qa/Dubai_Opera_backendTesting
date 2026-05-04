@@ -104,6 +104,7 @@ export class OccupancyReportService {
     });
 
     /* ---------------- FETCH BOOKING RECORDS ---------------- */
+    // ✅ Added is_redeemed to select for admits count
     const records = await prisma.booking_record.findMany({
       where,
       select: {
@@ -116,6 +117,7 @@ export class OccupancyReportService {
         quantity:          true,
         screen_name:       true,
         seat_chart_id:     true,
+        is_redeemed:       true,
       },
     });
 
@@ -154,9 +156,6 @@ export class OccupancyReportService {
     });
 
     /* ---------------- PREPARE LOOKUPS ---------------- */
-
-    // ✅ Collect layout IDs from SCHEDULES (not just booking records)
-    // This ensures capacities are always populated even when search filters bookings out
     const scheduleLayoutIds = [
       ...new Set(
         schedules
@@ -165,7 +164,6 @@ export class OccupancyReportService {
       ),
     ];
 
-    // Also collect from booking records for merging
     const chartIds = [
       ...new Set(
         records
@@ -184,7 +182,6 @@ export class OccupancyReportService {
     const layoutMap = new Map<string, number>();
     recordLayouts.forEach(l => { if (l.chart_id) layoutMap.set(l.chart_id, l.id); });
 
-    // Merge all layout IDs (from schedules + booking records)
     const allLayoutIds = [
       ...new Set([
         ...scheduleLayoutIds,
@@ -192,7 +189,6 @@ export class OccupancyReportService {
       ]),
     ];
 
-    // ✅ Capacities fetched from ALL layout IDs — not just booking record ones
     const capacities = allLayoutIds.length
       ? await prisma.screen_layout_capacity.findMany({
           where:  { screen_layout_id: { in: allLayoutIds }, is_deleted: false },
@@ -228,9 +224,8 @@ export class OccupancyReportService {
           event_type:     sch.product.category?.name ?? 'N/A',
           time:           `${start} - ${end}`,
           seat_type:      reverseTicketClassMap.get(cap.ticket_class_id) ?? 'N/A',
-          admits:         0,
-          entered:        0,
-          auto_entered:   0,
+          booked:         0,   // ✅ renamed from admits
+          admits:         0,   // ✅ new — redeemed bookings count
           unpaid_booking: 0,
           comps:          0,
           layoutId,
@@ -253,9 +248,11 @@ export class OccupancyReportService {
       const key = [date, record.product_name, ticketClassId, start, end, layoutId].join('|');
       if (!groupedMap.has(key)) continue;
 
-      const group   = groupedMap.get(key);
-      group.admits += Number(record.quantity ?? 0);
-      group.screen  = record.screen_name ?? 'N/A';
+      const group    = groupedMap.get(key);
+      const qty      = Number(record.quantity ?? 0);
+
+      group.booked  += qty;                              // ✅ all converted bookings
+      group.admits += record.is_redeemed ? qty : 0;   // ✅ only redeemed ones
     }
 
     /* ---------------- MERGE UNPAID RESERVATIONS ---------------- */
@@ -278,8 +275,9 @@ export class OccupancyReportService {
     /* ---------------- FINAL TRANSFORM ---------------- */
     let rows: OccupancyReportRow[] = Array.from(groupedMap.values()).map(row => {
       const capacity  = capacityMap.get(`${row.layoutId}|${row.ticketClassId}`) ?? 0;
-      const available = Math.max(capacity - row.admits, 0);
-      const occ       = capacity > 0 ? ((row.admits / capacity) * 100).toFixed(2) : '0.00';
+      const available = Math.max(capacity - row.booked, 0);  // ✅ based on booked
+      const total     = capacity;                             // ✅ total = full capacity
+      const occ       = capacity > 0 ? ((row.booked / capacity) * 100).toFixed(2) : '0.00';
 
       return {
         date:           row.date,
@@ -287,12 +285,12 @@ export class OccupancyReportService {
         event_type:     row.event_type,
         time:           row.time,
         seat_type:      row.seat_type,
-        admits:         row.admits,
-        entered:        row.entered,
-        auto_entered:   row.auto_entered,
+        booked:         row.booked,         // ✅ was admits
+        admits:         row.admits,       // ✅ new
         unpaid_booking: row.unpaid_booking,
         comps:          row.comps,
         available,
+        total,                              // ✅ new
         screen:         row.screen,
         occ_percentage: `${occ}%`,
       };
@@ -313,7 +311,7 @@ export class OccupancyReportService {
 
       const allowedKeys: (keyof OccupancyReportRow)[] = [
         'date', 'event_name', 'event_type', 'time',
-        'seat_type', 'admits', 'available', 'occ_percentage',
+        'seat_type', 'booked', 'admits', 'available', 'total', 'occ_percentage',
       ];
 
       if (allowedKeys.includes(rawKey as keyof OccupancyReportRow)) {
@@ -327,7 +325,7 @@ export class OccupancyReportService {
           const valB = parseValue(b[key]);
 
           if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
+          if (valA == null) return isDesc ? 1  : -1;
           if (valB == null) return isDesc ? -1 : 1;
 
           if (typeof valA === 'string' && typeof valB === 'string') {
@@ -341,10 +339,11 @@ export class OccupancyReportService {
 
     /* ---------------- PAGINATION ---------------- */
     const total         = rows.length;
+    const isAll         = String(query.is_all) === 'true';
     const limit         = query.limit ? Number(query.limit) : 10;
     const page          = query.page  ? Number(query.page)  : 1;
     const offset        = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ---------------- RESPONSE ---------------- */
     return {
@@ -361,19 +360,19 @@ export class OccupancyReportService {
           showExportPdf:       true,
         },
         tableHeader: [
-          { key: 'date',           title: 'Date',           sortable: true  },
-          { key: 'event_name',     title: 'Event Name',     sortable: true  },
-          { key: 'event_type',     title: 'Event Type',     sortable: true  },
-          { key: 'time',           title: 'Time',           sortable: false },
-          { key: 'seat_type',      title: 'Seat Type',      sortable: true  },
-          { key: 'admits',         title: 'Admits',         sortable: true  },
-          { key: 'entered',        title: 'Entered',        sortable: false },
-          { key: 'auto_entered',   title: 'Auto Entered',   sortable: false },
-          { key: 'unpaid_booking', title: 'Unpaid Booking', sortable: false },
-          { key: 'comps',          title: 'Comps',          sortable: false },
-          { key: 'available',      title: 'Available',      sortable: true  },
-          { key: 'screen',         title: 'Screen',         sortable: true  },
-          { key: 'occ_percentage', title: 'Occ %',          sortable: true  },
+          { key: 'date',           title: 'Date',            sortable: true  },
+          { key: 'event_name',     title: 'Event Name',      sortable: true  },
+          { key: 'event_type',     title: 'Event Type',      sortable: true  },
+          { key: 'time',           title: 'Time',            sortable: false },
+          { key: 'seat_type',      title: 'Seat Type',       sortable: true  },
+          { key: 'booked',         title: 'Booked',          sortable: true  },
+          { key: 'admits',         title: 'Admits',          sortable: true  },
+          { key: 'unpaid_booking', title: 'Unpaid Booking',  sortable: false },
+          { key: 'comps',          title: 'Comps',           sortable: false },
+          { key: 'available',      title: 'Available',       sortable: true  },
+          { key: 'total',          title: 'Total',           sortable: true  },
+          { key: 'screen',         title: 'Screen',          sortable: true  },
+          { key: 'occ_percentage', title: 'Occ %',           sortable: true  },
         ],
         data: paginatedRows,
       },
@@ -429,19 +428,19 @@ export class OccupancyReportService {
     /* ─── DIMENSIONS ─── */
     const margin    = 20;
     const PAD_X     = 5;
-    const PAD_Y     = 5;
-    const INNER_PAD = 6; // padding inside right block (top/bottom/left)
+    const PAD_Y     = 6;
+    const INNER_PAD = 6;
+    const CELL_PAD  = 6; // top+bottom padding inside every data cell
 
-    //              Time  SeatType  Admits  Entered  AutoEnt  Unpaid  Comps  Avail  Screen  Occ%
-    const INNER   = [80,   95,       50,     50,      60,      75,     50,    55,    90,     46];
+    //              Time  SeatType  Booked  Admits  Unpaid  Comps  Total  Avail  Screen  Occ%
+    const INNER   = [80,   95,       50,     50,     75,     60,    50,    55,    90,     46];
 
     const MOVIE_COL_W = 150;
-    const RIGHT_W     = INNER.reduce((s, w) => s + w, 0); // 651
-    const tableWidth  = MOVIE_COL_W + RIGHT_W;             // 801
+    const RIGHT_W     = INNER.reduce((s, w) => s + w, 0);
+    const tableWidth  = MOVIE_COL_W + RIGHT_W;
 
     const INNER_HEADERS = [
-      'Time', 'Seat Type', 'Admits', 'Entered',
-      'Auto Entered', 'Unpaid Booking', 'Comps', 'Available', 'Screen', 'Occ %',
+      'Time', 'Seat Type', 'Booked', 'Admits', 'Unpaid Booking', 'Comps', 'Total', 'Available', 'Screen', 'Occ %',
     ];
 
     const OUTER_COLS    = [MOVIE_COL_W, ...INNER];
@@ -450,8 +449,9 @@ export class OccupancyReportService {
     const LOGO_W      = 60;
     const LOGO_H      = 60;
     const OUTER_HDR_H = 20;
-    const ROW_H       = 18;
-    const MIN_H       = 75; // minimum Movie cell height — fits all 5 text lines safely
+    const ROW_H_MIN   = 22;
+    const LINE_GAP    = 4;
+    const MIN_H       = 80;
 
     const now          = new Date();
     const createdAtStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
@@ -492,87 +492,106 @@ export class OccupancyReportService {
       } catch { return raw; }
     };
 
-    /* ─── putText: draws at exact absolute coords, never touches doc.y ─── */
+    /* ─── measureH: reliable line-count based on PDFKit's actual font metrics ─── */
+    const measureH = (
+      text: string,
+      colWidth: number,
+      fontSize: number,
+      bold: boolean,
+    ): number => {
+      doc.fontSize(fontSize).font(bold ? 'Helvetica-Bold' : 'Helvetica');
+      const innerW   = colWidth - PAD_X * 2;
+      const lineH    = doc.currentLineHeight(true); // with leading — matches PDFKit render
+      // Use PDFKit's widthOfString for accurate char fitting
+      const words    = text.split(' ');
+      let lines      = 1;
+      let lineStr    = '';
+      for (const word of words) {
+        const test = lineStr ? lineStr + ' ' + word : word;
+        if (doc.widthOfString(test) > innerW && lineStr !== '') {
+          lines++;
+          lineStr = word;
+        } else {
+          lineStr = test;
+        }
+      }
+      return lines * lineH;
+    };
+
+    /* ─── putText: draws at exact coords, no doc.y side-effects ─── */
     const putText = (
       text: string,
-      x: number,
-      y: number,
+      x: number, y: number,
       width: number,
       fontSize: number,
       bold: boolean,
       align: 'left' | 'center' | 'right' = 'left',
+      wrap = false,
     ) => {
       doc
         .fontSize(fontSize)
         .font(bold ? 'Helvetica-Bold' : 'Helvetica')
         .fillColor('#000000')
-        .text(text, x, y, { width, align, lineBreak: false, ellipsis: true });
+        .text(text, x, y, { width, align, lineBreak: wrap, ellipsis: !wrap });
     };
 
-    /* ─── putTextVCenter: vertically centers text inside a cell ─── */
+    /* ─── putTextVCenter: single-line text, vertically centered ─── */
     const putTextVCenter = (
       text: string,
-      x: number,
-      cellY: number,
-      width: number,
-      cellH: number,
-      fontSize: number,
-      bold: boolean,
+      x: number, cellY: number,
+      width: number, cellH: number,
+      fontSize: number, bold: boolean,
       align: 'left' | 'center' | 'right' = 'left',
     ) => {
       const textY = cellY + (cellH - fontSize * 1.15) / 2;
-      putText(text, x + PAD_X, textY, width - PAD_X * 2, fontSize, bold, align);
+      putText(text, x + PAD_X, textY, width - PAD_X * 2, fontSize, bold, align, false);
     };
 
-    /* ─── drawCell: bg fill + border + v-centered text ─── */
+    /* ─── drawCell: fill + border + vertically centered text ─── */
     const drawCell = (
       text: string,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      bg: string,
-      fontSize: number,
-      bold: boolean,
+      x: number, y: number, w: number, h: number,
+      bg: string, fontSize: number, bold: boolean,
       align: 'left' | 'center' | 'right' = 'left',
       borderColor = '#bbbbbb',
+      wrap = false,
     ) => {
       doc.rect(x, y, w, h).fillColor(bg).fill();
       doc.rect(x, y, w, h).lineWidth(0.3).stroke(borderColor);
-      putTextVCenter(text, x, y, w, h, fontSize, bold, align);
+      if (wrap) {
+        // Compute true text height and vertically center it
+        const textH = measureH(text, w, fontSize, bold);
+        const textY = y + Math.max(CELL_PAD / 2, (h - textH) / 2);
+        putText(text, x + PAD_X, textY, w - PAD_X * 2, fontSize, bold, align, true);
+      } else {
+        putTextVCenter(text, x, y, w, h, fontSize, bold, align);
+      }
     };
 
-    /* ─── drawOuterHeader: Movie | Time | Seat Type | ... ─── */
+    /* ─── drawOuterHeader ─── */
     const drawOuterHeader = (startY: number): number => {
       let x = margin;
       for (let i = 0; i < OUTER_COLS.length; i++) {
-        drawCell(
-          OUTER_HEADERS[i] ?? '',
-          x, startY, OUTER_COLS[i]!, OUTER_HDR_H,
-          '#d0d0d0', 8, true, 'center',
-        );
+        drawCell(OUTER_HEADERS[i] ?? '', x, startY, OUTER_COLS[i]!, OUTER_HDR_H, '#d0d0d0', 8, true, 'center');
         x += OUTER_COLS[i]!;
       }
       return startY + OUTER_HDR_H;
     };
 
-    /* ─── drawDateRow: full-width grey date separator ─── */
+    /* ─── drawDateRow ─── */
     const drawDateRow = (label: string, startY: number): number => {
-      doc.rect(margin, startY, tableWidth, ROW_H).fillColor('#e8e8e8').fill();
-      doc.rect(margin, startY, tableWidth, ROW_H).lineWidth(0.3).stroke('#bbbbbb');
-      putTextVCenter(label, margin, startY, tableWidth, ROW_H, 9, true, 'left');
-      return startY + ROW_H;
+      const DATE_ROW_H = 20;
+      doc.rect(margin, startY, tableWidth, DATE_ROW_H).fillColor('#e8e8e8').fill();
+      doc.rect(margin, startY, tableWidth, DATE_ROW_H).lineWidth(0.3).stroke('#bbbbbb');
+      putTextVCenter(label, margin, startY, tableWidth, DATE_ROW_H, 9, true, 'left');
+      return startY + DATE_ROW_H;
     };
 
-
-    /* ─── drawPageHeader: logo + name + address + title + date bar ─── */
+    /* ─── drawPageHeader ─── */
     const drawPageHeader = (): number => {
-      // ── Logo ──
       if (logoBuffer) {
         try {
-          doc.image(logoBuffer, margin, margin, {
-            width: LOGO_W, height: LOGO_H, fit: [LOGO_W, LOGO_H],
-          });
+          doc.image(logoBuffer, margin, margin, { width: LOGO_W, height: LOGO_H, fit: [LOGO_W, LOGO_H] });
         } catch {
           doc.rect(margin, margin, LOGO_W, LOGO_H).lineWidth(0.5).stroke('#000000');
         }
@@ -581,28 +600,19 @@ export class OccupancyReportService {
         putText('Logo', margin, margin + 26, LOGO_W, 6, false, 'center');
       }
 
-      // ── Business info ──
       putText(businessUnit?.name ?? '',             margin, margin + 8,  tableWidth, 13, true,  'center');
       if (businessUnit?.address_line1) {
         putText(businessUnit.address_line1,         margin, margin + 26, tableWidth, 9,  false, 'center');
       }
       putText(options?.title ?? 'Occupancy Report', margin, margin + 40, tableWidth, 11, true,  'center');
 
-      // ── Logo block bottom ──
       const logoBockBottomY = margin + LOGO_H;
+      doc.rect(margin, margin, tableWidth, logoBockBottomY - margin).lineWidth(0.5).stroke('#cccccc');
 
-      // ── Border around logo + name + address + title block ──
-      doc
-        .rect(margin, margin, tableWidth, logoBockBottomY - margin)
-        .lineWidth(0.5)
-        .stroke('#cccccc');
+      let cursorY = logoBockBottomY + 8;
 
-      let cursorY = logoBockBottomY + 8; // 8pt gap below the header border
-
-      // ── Filter bar (From/To + Search) ──
       if (options?.fromDate || options?.toDate || options?.search) {
         const DATE_BAR_H = 18;
-
         doc.rect(margin, cursorY, tableWidth, DATE_BAR_H).fillColor('#f9f9f9').fill();
         doc.rect(margin, cursorY, tableWidth, DATE_BAR_H).lineWidth(0.5).stroke('#cccccc');
 
@@ -612,24 +622,31 @@ export class OccupancyReportService {
         const searchStr = options?.search   ? `Search: ${options.search}` : '';
 
         if (fromToStr && searchStr) {
-          putText(fromToStr, margin + PAD_X, cursorY + 4, tableWidth / 2,           9, false, 'left');
-          putText(searchStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2,   9, false, 'right');
+          putText(fromToStr, margin + PAD_X, cursorY + 4, tableWidth / 2,         9, false, 'left');
+          putText(searchStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2, 9, false, 'right');
         } else if (fromToStr) {
-          putText(fromToStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2,   9, false, 'left');
+          putText(fromToStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2, 9, false, 'left');
         } else if (searchStr) {
-          putText(searchStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2,   9, false, 'left');
+          putText(searchStr, margin + PAD_X, cursorY + 4, tableWidth - PAD_X * 2, 9, false, 'left');
         }
 
-        cursorY += DATE_BAR_H + 8; // 8pt gap below filter bar
+        cursorY += DATE_BAR_H + 8;
       }
 
       return cursorY;
     };
 
-    /* ─── bottomLimit: last safe Y before footer ─── */
+    /* ─── bottomLimit ─── */
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom - 30;
 
-    /* ─── GROUP DATA: date → eventName → rows[] ─── */
+    /* ─── GROUP DATA ─── */
+    rows.sort((a, b) => {
+      const dateA = new Date(a.date).getTime();
+      const dateB = new Date(b.date).getTime();
+      if (dateA !== dateB) return dateA - dateB;
+      return a.event_name.localeCompare(b.event_name);
+    });
+
     const grouped = new Map<string, Map<string, OccupancyReportRow[]>>();
     for (const row of rows) {
       if (!grouped.has(row.date)) grouped.set(row.date, new Map());
@@ -645,7 +662,7 @@ export class OccupancyReportService {
     /* ─── MAIN RENDER LOOP ─── */
     for (const [date, events] of grouped) {
 
-      if (curY + ROW_H + MIN_H > bottomLimit()) {
+      if (curY + 20 + MIN_H > bottomLimit()) {
         doc.addPage();
         curY = drawPageHeader();
         curY = drawOuterHeader(curY);
@@ -658,10 +675,36 @@ export class OccupancyReportService {
 
         const first       = eventRows[0]!;
         const runtime     = calcRuntime(first.time);
-        const totalAdmits = eventRows.reduce((s, r) => s + (r.admits ?? 0), 0);
-        const totalCap    = eventRows.reduce((s, r) => s + (r.admits ?? 0) + (r.available ?? 0), 0);
+        const totalBooked = eventRows.reduce((s, r) => s + (r.booked ?? 0), 0);
+        const totalCap    = eventRows.reduce((s, r) => s + (r.booked ?? 0) + (r.available ?? 0), 0);
 
-        if (curY + MIN_H > bottomLimit()) {
+        /* ── Per-row height: use widthOfString-based measureH + CELL_PAD ── */
+        const rowHeights: number[] = eventRows.map(r => {
+          const timeH   = measureH(r.time,      INNER[0]!, 8, false);
+          const seatH   = measureH(r.seat_type, INNER[1]!, 8, false);
+          const screenH = measureH(r.screen,    INNER[8]!, 8, false);
+          const needed  = Math.max(timeH, seatH, screenH);
+          return Math.max(needed + CELL_PAD, ROW_H_MIN);
+        });
+
+        const totalDataH = rowHeights.reduce((s, h) => s + h, 0);
+
+        /* ── Movie cell line heights ── */
+        const movieInnerW  = MOVIE_COL_W - PAD_X * 2;
+        const line1H = measureH(eventName,                              movieInnerW, 9,   true);
+        const line2H = measureH('Language : -',                        movieInnerW, 7.5, false);
+        const line3H = measureH(`Genre : ${first.event_type ?? '-'}`,  movieInnerW, 7.5, false);
+        const line4H = measureH(`Runtime: ${runtime} minutes`,         movieInnerW, 7.5, false);
+        const line5H = measureH(`Total : ${totalBooked} /${totalCap}`, movieInnerW, 7.5, true);
+
+        const movieTextH    = line1H + LINE_GAP + line2H + LINE_GAP + line3H + LINE_GAP + line4H + LINE_GAP + line5H;
+        const movieCellNeed = movieTextH + PAD_Y * 2;
+
+        /* ── Final merged height ── */
+        const mergedH = Math.max(totalDataH + INNER_PAD * 2, movieCellNeed, MIN_H);
+
+        /* ── Page break ── */
+        if (curY + mergedH > bottomLimit()) {
           doc.addPage();
           curY = drawPageHeader();
           curY = drawOuterHeader(curY);
@@ -669,35 +712,32 @@ export class OccupancyReportService {
 
         const eventStartY = curY;
 
-        /* ── Compute heights ── */
-        const totalDataH  = eventRows.length * ROW_H;
-        const mergedH     = Math.max(totalDataH + INNER_PAD * 2, MIN_H);
-
-        /* ── Vertical centering of data rows inside right block ── */
+        /* ── Vertical centering of rows inside right block ── */
         const availableH  = mergedH - INNER_PAD * 2;
         const dataOffsetY = availableH > totalDataH
           ? eventStartY + INNER_PAD + (availableH - totalDataH) / 2
           : eventStartY + INNER_PAD;
 
-        /* ── Draw right block background (full mergedH) ── */
+        /* ── Right block background ── */
         doc.rect(margin + MOVIE_COL_W, eventStartY, RIGHT_W, mergedH).fillColor('#ffffff').fill();
         doc.rect(margin + MOVIE_COL_W, eventStartY, RIGHT_W, mergedH).lineWidth(0.3).stroke('#bbbbbb');
 
-        /* ── Draw data rows centered inside right block ── */
+        /* ── Data rows ── */
+        let rowOffsetY = dataOffsetY;
         for (let i = 0; i < eventRows.length; i++) {
           const r    = eventRows[i]!;
-          const rowY = dataOffsetY + i * ROW_H;
+          const rowH = rowHeights[i]!;
           const bg   = i % 2 === 0 ? '#ffffff' : '#f5f5f5';
           let x      = margin + MOVIE_COL_W;
 
           const vals = [
             r.time,
             r.seat_type,
+            String(r.booked),
             String(r.admits),
-            String(r.entered),
-            String(r.auto_entered),
             String(r.unpaid_booking),
             String(r.comps),
+            String(r.total),
             String(r.available),
             r.screen,
             r.occ_percentage,
@@ -705,35 +745,37 @@ export class OccupancyReportService {
 
           for (let c = 0; c < vals.length; c++) {
             const w     = INNER[c]!;
+            const wrap  = c === 0 || c === 1 || c === 8; // time, seat type, screen
             const align: 'left' | 'center' = c <= 1 ? 'left' : 'center';
-            drawCell(vals[c] ?? '', x, rowY, w, ROW_H, bg, 8, false, align);
+            drawCell(vals[c] ?? '', x, rowOffsetY, w, rowH, bg, 8, false, align, '#bbbbbb', wrap);
             x += w;
           }
+
+          rowOffsetY += rowH;
         }
 
-        /* ── Advance curY by full merged height ── */
         curY = eventStartY + mergedH;
 
-        /* ── Draw Movie merged cell ── */
+        /* ── Movie merged cell ── */
         doc.rect(margin, eventStartY, MOVIE_COL_W, mergedH).fillColor('#ffffff').fill();
         doc.rect(margin, eventStartY, MOVIE_COL_W, mergedH).lineWidth(0.3).stroke('#bbbbbb');
 
-        putText(eventName,                             margin + PAD_X, eventStartY + PAD_Y,      MOVIE_COL_W - PAD_X * 2, 9,   true,  'left');
-        putText('Language : -',                        margin + PAD_X, eventStartY + PAD_Y + 13, MOVIE_COL_W - PAD_X * 2, 7.5, false, 'left');
-        putText(`Genre : ${first.event_type ?? '-'}`,  margin + PAD_X, eventStartY + PAD_Y + 24, MOVIE_COL_W - PAD_X * 2, 7.5, false, 'left');
-        putText(`Runtime: ${runtime} minutes`,         margin + PAD_X, eventStartY + PAD_Y + 35, MOVIE_COL_W - PAD_X * 2, 7.5, false, 'left');
-        putText(`Total : ${totalAdmits} /${totalCap}`, margin + PAD_X, eventStartY + PAD_Y + 46, MOVIE_COL_W - PAD_X * 2, 7.5, true,  'left');
+        let lineY = eventStartY + PAD_Y;
+        putText(eventName,                             margin + PAD_X, lineY, movieInnerW, 9,   true,  'left', true); lineY += line1H + LINE_GAP;
+        putText('Language : -',                        margin + PAD_X, lineY, movieInnerW, 7.5, false, 'left', true); lineY += line2H + LINE_GAP;
+        putText(`Genre : ${first.event_type ?? '-'}`,  margin + PAD_X, lineY, movieInnerW, 7.5, false, 'left', true); lineY += line3H + LINE_GAP;
+        putText(`Runtime: ${runtime} minutes`,         margin + PAD_X, lineY, movieInnerW, 7.5, false, 'left', true); lineY += line4H + LINE_GAP;
+        putText(`Total : ${totalBooked} /${totalCap}`, margin + PAD_X, lineY, movieInnerW, 7.5, true,  'left', true);
       }
     }
 
-    /* ─── STAMP FOOTER ON ALL PAGES ─── */
+    /* ─── FOOTER ─── */
     const range = doc.bufferedPageRange();
     for (let i = 0; i < range.count; i++) {
       doc.switchToPage(range.start + i);
       const footerY     = doc.page.height - doc.page.margins.bottom - 30;
       const footerWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
-      // Horizontal line above footer
       doc
         .moveTo(doc.page.margins.left, footerY - 6)
         .lineTo(doc.page.margins.left + footerWidth, footerY - 6)
@@ -812,11 +854,11 @@ export class OccupancyReportService {
       'Event Type',
       'Time',
       'Seat Type',
+      'Booked',
       'Admits',
-      'Entered',
-      'Auto Entered',
       'Unpaid Booking',
       'Comps',
+      'Total',
       'Available',
       'Screen',
       'Occ %',
@@ -845,11 +887,11 @@ export class OccupancyReportService {
         row.event_type,
         row.time,
         row.seat_type,
+        row.booked,
         row.admits,
-        row.entered,
-        row.auto_entered,
-        row.unpaid_booking,
         row.comps,
+        row.unpaid_booking,
+        row.total,
         row.available,
         row.screen,
         row.occ_percentage,
@@ -864,11 +906,11 @@ export class OccupancyReportService {
       { width: 22 }, // Event Type
       { width: 18 }, // Time
       { width: 18 }, // Seat Type
+      { width: 12 }, // Booked
       { width: 12 }, // Admits
-      { width: 12 }, // Entered
-      { width: 16 }, // Auto Entered
-      { width: 18 }, // Unpaid Booking
+      { width: 22 }, // Unpaid Booking
       { width: 12 }, // Comps
+      { width: 14 }, // Total
       { width: 14 }, // Available
       { width: 18 }, // Screen
       { width: 12 }, // Occ %

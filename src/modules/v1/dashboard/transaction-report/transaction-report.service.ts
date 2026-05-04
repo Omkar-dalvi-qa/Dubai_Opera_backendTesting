@@ -102,7 +102,7 @@ export class TransactionReportService {
       .filter(record => record.payment_date)
       .map(record => {
         const txnDate = record.payment_date!;
-        const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : 'N/A';
+        const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : '-';
 
         return {
           transaction_id: record.transaction_id ?? record.id,
@@ -110,31 +110,31 @@ export class TransactionReportService {
           transaction_time: txnDate.toTimeString().slice(0, 8),
           visit_date: record.schedule_date?.toISOString().split('T')[0],
           visit_time: record.schedule_start?.toTimeString().slice(0, 8),
-          customer_name: record.customer_name ?? 'N/A',
-          customer_email: record.customer_email ?? 'N/A',
+          customer_name: record.customer_name ?? '—',
+          customer_email: record.customer_email ?? '—',
           product_name: record.product_name,
-          sku: record.product_sku ?? '-',
-          ticket_class: record.ticket_class_name ?? '-',
+          sku: record.product_sku ?? '—',
+          ticket_class: record.ticket_class_name ?? '—',
           addons: addonNames,
-          business_unit: record.product_business_unit_name ?? 'N/A',
-          location: record.product_location_name ?? 'N/A',
-          sub_location: record.product_sub_location_name ?? 'N/A',
-          sold_price: Number(record.unit_price ?? 0),
+          business_unit: record.product_business_unit_name ?? '—',
+          location: record.product_location_name ?? '—',
+          sub_location: record.product_sub_location_name ?? '—',
           quantity: record.quantity,
-          discount_name: record.voucher_name ?? 'N/A',
-          discount_type: record.voucher_type ?? 'N/A',
+          discount_name: record.voucher_name ?? '—',
+          discount_type: record.voucher_type ?? '—',
           discount_amount: Number(record.discount_amount ?? 0),
-          gross_amount: Number(record.total_price ?? 0),
           tax_amount: Number(record.tax_amount ?? 0),
           addon_amount: Number(record.addon_amount ?? 0),
+          sold_price: Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0),
+          gross_amount: Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0),
           net_price: Number(
-            (Number(record.total_price ?? 0) - Number(record.tax_amount ?? 0)).toFixed(2),
+            (Number(record.unit_price ?? 0) + Number(record.tax_amount ?? 0) - Number(record.discount_amount ?? 0)).toFixed(2) + Number(record.addon_amount ?? 0)
           ),
-          mode_of_payment: record.payment_mode_name ?? 'N/A',
+          mode_of_payment: record.payment_mode_name ?? '—',
           source: record.source ?? 'DIRECT',
-          terminal_name: record.terminal_name ?? 'N/A',
-          cashier_name: record.user_name ?? 'N/A',
-          payment_notes: 'N/A',
+          terminal_name: record.terminal_name ?? '—',
+          cashier_name: record.user_name ?? '—',
+          payment_notes: '—',
           transaction_status: record.payment_status ?? 'UNKNOWN',
         };
       });
@@ -167,9 +167,10 @@ export class TransactionReportService {
     /* ---------------- PAGINATION ---------------- */
     const total = rows.length;
     const limit = query.limit ? Number(query.limit) : 10;
+    const isAll = String(query.is_all) === 'true';
     const page = query.page ? Number(query.page) : 1;
     const offset = (page - 1) * limit;
-    const paginatedRows = rows.slice(offset, offset + limit);
+    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
 
     /* ---------------- FILTER OPTIONS ---------------- */
     const businessUnits = await prisma.business_unit.findMany({

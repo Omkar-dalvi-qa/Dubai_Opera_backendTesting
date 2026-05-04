@@ -15,11 +15,11 @@ export type OccupancyReportRow = {
   event_type: string;
   time: string;
   seat_type: string;
+  booked: number;
   admits: number;
-  entered: number;
-  auto_entered: number;
   unpaid_booking: number;
   comps: number;
+  total: number;
   available: number;
   screen: string;
   occ_percentage: string;

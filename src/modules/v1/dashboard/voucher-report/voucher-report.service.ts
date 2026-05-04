@@ -292,6 +292,7 @@ export class VoucherReportService {
           showExportExcel: true,
           showDateRangeFilter: true,
           showActionColumn: false,
+          showBulkDelete: false,
           filterBy: [
             {
               key: 'business_unit_id',
