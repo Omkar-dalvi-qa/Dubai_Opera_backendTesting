@@ -3514,7 +3514,6 @@ export class ExternalService {
       where.OR = [
         { name: { contains: query, mode: 'insensitive' } },
         { short_description: { contains: query, mode: 'insensitive' } },
-        { description: { contains: query, mode: 'insensitive' } },
         { event_seo_title: { contains: query, mode: 'insensitive' } },
         { event_seo_description: { contains: query, mode: 'insensitive' } },
         // Exact keyword match inside the keywords array (most reliable without raw SQL).
