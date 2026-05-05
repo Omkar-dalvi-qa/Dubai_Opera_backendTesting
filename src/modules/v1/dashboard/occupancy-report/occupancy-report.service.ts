@@ -482,9 +482,16 @@ export class OccupancyReportService {
     const formatDateLabel = (raw: string): string => {
       try {
         if (/^\d{2}-[A-Za-z]{3}$/.test(raw)) return raw;
-        const d = new Date(raw);
-        if (isNaN(d.getTime())) return raw;
-        return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en-US', { month: 'short' })}`;
+
+        //Parse dd-mm-yyyy explicitly
+        const parts = raw.split('-');
+        if (parts.length === 3) {
+          const [dd, mm, yyyy] = parts;
+          const d = new Date(`${yyyy}-${mm}-${dd}`);   // convert to yyyy-mm-dd for safe parsing
+          if (isNaN(d.getTime())) return raw;
+          return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en-US', { month: 'short' })}`;
+        }
+        return raw;
       } catch { return raw; }
     };
 
@@ -648,7 +655,7 @@ export class OccupancyReportService {
     rows.sort((a, b) => {
       const dateA = new Date(a.date).getTime();
       const dateB = new Date(b.date).getTime();
-      if (dateA !== dateB) return dateA - dateB;
+      if (dateA !== dateB) return dateB - dateA;
       return a.event_name.localeCompare(b.event_name);
     });
 
@@ -881,6 +888,13 @@ export class OccupancyReportService {
     });
 
     /* ---------------- DATA ROWS ---------------- */
+
+    rows.sort((a, b) => {
+      const dateA = new Date(a.date).getTime();
+      const dateB = new Date(b.date).getTime();
+      if (dateA !== dateB) return dateB - dateA;
+      return a.event_name.localeCompare(b.event_name);
+    });
 
     for (const row of rows) {
       sheet.addRow([

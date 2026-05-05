@@ -20,7 +20,7 @@ const formatDateTime = (value: Date | null | undefined): string => {
 function splitFullName(fullName: string): { firstName: string; lastName: string } {
   const parts = fullName.trim().split(/\s+/);
   const firstName = parts[0] ?? '';
-  const lastName  = parts.length > 1 ? parts.slice(1).join(' ') : '';
+  const lastName  = parts.length > 1 ? parts[parts.length - 1] ?? '' : '';
   return { firstName, lastName };
 }
 
