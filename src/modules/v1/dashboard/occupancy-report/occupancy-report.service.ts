@@ -311,6 +311,16 @@ export class OccupancyReportService {
       );
     }
 
+    /* ---------------- DEFAULT SORT ---------------- */
+    if (!query.sort) {
+      rows.sort((a, b) => {
+        const isoA = a.date.split('-').reverse().join('-'); // dd-mm-yyyy → yyyy-mm-dd
+        const isoB = b.date.split('-').reverse().join('-');
+        if (isoA !== isoB) return isoA.localeCompare(isoB);
+        return a.event_name.localeCompare(b.event_name);
+      });
+    }
+
     /* ---------------- SORTING ---------------- */
     if (query.sort) {
       const [rawKey, sortOrder] = query.sort.split(':');
@@ -336,6 +346,11 @@ export class OccupancyReportService {
           if (valB == null) return isDesc ? -1 : 1;
 
           if (typeof valA === 'string' && typeof valB === 'string') {
+            if (key === 'date') {
+              const isoA = valA.split('-').reverse().join('-');
+              const isoB = valB.split('-').reverse().join('-');
+              return isDesc ? isoB.localeCompare(isoA) : isoA.localeCompare(isoB);
+            }
             return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
           }
 
@@ -653,9 +668,9 @@ export class OccupancyReportService {
 
     /* ─── GROUP DATA ─── */
     rows.sort((a, b) => {
-      const dateA = new Date(a.date).getTime();
-      const dateB = new Date(b.date).getTime();
-      if (dateA !== dateB) return dateB - dateA;
+      const isoA = a.date.split('-').reverse().join('-');
+      const isoB = b.date.split('-').reverse().join('-');
+      if (isoA !== isoB) return isoA.localeCompare(isoB);
       return a.event_name.localeCompare(b.event_name);
     });
 
@@ -890,9 +905,9 @@ export class OccupancyReportService {
     /* ---------------- DATA ROWS ---------------- */
 
     rows.sort((a, b) => {
-      const dateA = new Date(a.date).getTime();
-      const dateB = new Date(b.date).getTime();
-      if (dateA !== dateB) return dateB - dateA;
+      const isoA = a.date.split('-').reverse().join('-');
+      const isoB = b.date.split('-').reverse().join('-');
+      if (isoA !== isoB) return isoA.localeCompare(isoB);
       return a.event_name.localeCompare(b.event_name);
     });
 
