@@ -3467,17 +3467,17 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { q, date, page, limit, locale } = req.query as {
-      q?: string;
+    const { search, date, page, limit, locale } = req.query as {
+      search?: string;
       date?: string;
       page?: string;
       limit?: string;
       locale?: string;
     };
 
-    const query = String(q ?? '').trim();
-    if (!query) {
-      throw new Error('q is required');
+    const queryRaw = String(search ?? '').trim();
+    if (!queryRaw) {
+      throw new Error('search is required');
     }
 
     const translationLanguageId = await this.resolveTranslationLanguageId(locale);
@@ -3506,14 +3506,42 @@ export class ExternalService {
       is_active: true,
     };
 
-    if (date) {
-      const dateYmd = String(date).trim();
+    const applyYmdOccurrenceFilter = (dateYmd: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
         throw new Error('date must be in YYYY-MM-DD format');
       }
       const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
       const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
       eventConfigWhere.date = { gte: dayStart, lte: dayEnd };
+    };
+
+    // Optional explicit date filter: YYYY-MM-DD
+    if (date) {
+      applyYmdOccurrenceFilter(String(date).trim());
+    }
+
+    // If q is a date in DD-MM-YY or DD-MM-YYYY, treat it as an occurrence date filter too.
+    // Examples: 28-05-26 or 28-05-2026
+    let query = queryRaw;
+    const qDateMatch = /^(\d{2})-(\d{2})-(\d{2}|\d{4})$/.exec(queryRaw);
+    if (qDateMatch) {
+      const day = Number(qDateMatch[1]);
+      const month = Number(qDateMatch[2]);
+      const yearRaw = qDateMatch[3]!;
+      const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw);
+      const d = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+      if (
+        Number.isNaN(d.getTime()) ||
+        d.getUTCFullYear() !== year ||
+        d.getUTCMonth() !== month - 1 ||
+        d.getUTCDate() !== day
+      ) {
+        throw new Error('q date is invalid (expected DD-MM-YY or DD-MM-YYYY)');
+      }
+      const ymd = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      applyYmdOccurrenceFilter(ymd);
+      // When q is a date, do not also apply text search terms (otherwise results likely empty).
+      query = '';
     }
 
     const where: any = {
@@ -3523,10 +3551,12 @@ export class ExternalService {
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
       eventConfigs: { some: eventConfigWhere },
-      OR: [
+    };
+
+    if (query) {
+      where.OR = [
         { name: { contains: query, mode: 'insensitive' } },
         { short_description: { contains: query, mode: 'insensitive' } },
-        { description: { contains: query, mode: 'insensitive' } },
         { event_seo_title: { contains: query, mode: 'insensitive' } },
         { event_seo_description: { contains: query, mode: 'insensitive' } },
         // Exact keyword match inside the keywords array (most reliable without raw SQL).
@@ -3542,32 +3572,18 @@ export class ExternalService {
             },
           },
         },
-      ],
-    };
+      ];
+    }
 
     const select: any = {
       id: true,
       name: true,
       slug: true,
       short_description: true,
-      description: true,
       event_thumbnail_url: true,
       event_seo_title: true,
       event_seo_description: true,
       event_seo_keywords: true,
-      eventConfigs: {
-        where: eventConfigWhere,
-        select: {
-          id: true,
-          name: true,
-          date: true,
-          time_slot_id: true,
-          screen: { select: { id: true, name: true } },
-          layout: { select: { id: true, label: true } },
-        },
-        orderBy: [{ date: 'asc' }, { id: 'asc' }],
-        take: 20,
-      },
     };
 
     if (translationLanguageId != null) {
@@ -3576,7 +3592,6 @@ export class ExternalService {
         take: 1,
         select: {
           name: true,
-          description: true,
           short_description: true,
           event_seo_title: true,
           event_seo_description: true,
@@ -3604,12 +3619,10 @@ export class ExternalService {
         name: tr?.name ?? p.name,
         slug: p.slug,
         short_description: tr?.short_description ?? p.short_description ?? null,
-        description: tr?.description ?? p.description ?? null,
         event_thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
         event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
         event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
         event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
-        occurrences: p.eventConfigs ?? [],
       };
     });
 
