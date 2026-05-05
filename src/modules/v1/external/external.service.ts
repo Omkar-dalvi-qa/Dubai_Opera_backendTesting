@@ -3537,6 +3537,13 @@ export class ExternalService {
       name: true,
       slug: true,
       short_description: true,
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
       event_thumbnail_url: true,
       event_seo_title: true,
       event_seo_description: true,
@@ -3576,6 +3583,9 @@ export class ExternalService {
         name: tr?.name ?? p.name,
         slug: p.slug,
         short_description: tr?.short_description ?? p.short_description ?? null,
+        category: p.category
+          ? { id: p.category.id, name: p.category.name, slug: p.category.slug }
+          : null,
         event_thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
         event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
         event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
