@@ -34,6 +34,7 @@ import {
   getPosProductsQuerySchema,
   getTimeSlotsQuerySchema,
   getEventsQuerySchema,
+  searchExternalEventsQuerySchema,
   getEventsByProductIdsQuerySchema,
   getSeriesBySlugQuerySchema,
   eventSlugParamsSchema,
@@ -245,6 +246,14 @@ router.get(
 //----------------------------------
 // Event Routes
 //----------------------------------
+
+router.get(
+  '/events/search',
+  validateRequest({
+    query: searchExternalEventsQuerySchema,
+  }),
+  externalController.searchEvents.bind(externalController),
+);
 
 router.get(
   '/events',

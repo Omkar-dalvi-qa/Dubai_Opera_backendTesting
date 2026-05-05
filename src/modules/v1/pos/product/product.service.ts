@@ -45,23 +45,47 @@ export class ProductService {
               p.is_deleted = false
               AND p.product_type = 'CASH_CARD'
           `
-        : await prisma.$queryRaw<
-            {
-              product_id: number;
-            }[]
-          >`
-            SELECT DISTINCT
-              p.id AS product_id
-            FROM product p
-            LEFT JOIN schedule s
-              ON s.product_id = p.id AND s.is_active = true and s.is_deleted = false
-            WHERE
-              p.is_deleted = false
-              AND (
-                p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
-              )
-          `;
+        : product_type === 'EVENT'
+          ? (await prisma.schedule.findMany({
+              where: {
+                is_deleted: false,
+                is_active: true,
+                date: {
+                  gte: moment(date).startOf('day').toDate(),
+                  lte: moment(date).endOf('day').toDate(),
+                },
+                product: {
+                  is_deleted: false,
+                  product_type: 'EVENT',
+                },
+                // "Occurrence available": at least one active, non-deleted event_config for this schedule.
+                eventConfigs: {
+                  some: {
+                    is_deleted: false,
+                    is_active: true,
+                  },
+                },
+              },
+              select: { product_id: true },
+              distinct: ['product_id'],
+            })) as Array<{ product_id: number }>
+          : await prisma.$queryRaw<
+              {
+                product_id: number;
+              }[]
+            >`
+              SELECT DISTINCT
+                p.id AS product_id
+              FROM product p
+              LEFT JOIN schedule s
+                ON s.product_id = p.id AND s.is_active = true and s.is_deleted = false
+              WHERE
+                p.is_deleted = false
+                AND (
+                  p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                  OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
+                )
+            `;
 
     console.log('schedules====>', schedules);
 

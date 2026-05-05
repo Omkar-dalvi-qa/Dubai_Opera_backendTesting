@@ -3457,6 +3457,165 @@ export class ExternalService {
     };
   }
 
+  /**
+   * GET /external/events/search
+   * Search published events by name, cast & crew, and SEO fields.
+   * Optional date (YYYY-MM-DD) restricts to events with occurrences on that day.
+   */
+  async searchEventsForDistributor(req: ExternalRequest): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { q, date, page, limit, locale } = req.query as {
+      q?: string;
+      date?: string;
+      page?: string;
+      limit?: string;
+      locale?: string;
+    };
+
+    const query = String(q ?? '').trim();
+    if (!query) {
+      throw new Error('q is required');
+    }
+
+    const translationLanguageId = await this.resolveTranslationLanguageId(locale);
+
+    const parsedPage = Number(page);
+    const parsedLimit = Number(limit);
+    const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limitNum =
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20;
+    const skip = (pageNum - 1) * limitNum;
+
+    const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [
+      ...new Set(settings.map(s => Number(s.business_unit_id))),
+    ].filter(n => Number.isFinite(n) && n > 0);
+    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
+      n => Number.isFinite(n) && n > 0,
+    );
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      return { data: [], total: 0, page: pageNum, limit: limitNum };
+    }
+
+    const eventConfigWhere: any = {
+      is_deleted: false,
+      is_active: true,
+    };
+
+    if (date) {
+      const dateYmd = String(date).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
+        throw new Error('date must be in YYYY-MM-DD format');
+      }
+      const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
+      const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
+      eventConfigWhere.date = { gte: dayStart, lte: dayEnd };
+    }
+
+    const where: any = {
+      is_deleted: false,
+      status: 'PUBLISHED',
+      product_type: 'EVENT',
+      id: { in: allowedProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      eventConfigs: { some: eventConfigWhere },
+      OR: [
+        { name: { contains: query, mode: 'insensitive' } },
+        { short_description: { contains: query, mode: 'insensitive' } },
+        { description: { contains: query, mode: 'insensitive' } },
+        { event_seo_title: { contains: query, mode: 'insensitive' } },
+        { event_seo_description: { contains: query, mode: 'insensitive' } },
+        // Exact keyword match inside the keywords array (most reliable without raw SQL).
+        { event_seo_keywords: { has: query } },
+        {
+          eventCastAndCrews: {
+            some: {
+              is_deleted: false,
+              cast_and_crew: {
+                is_deleted: false,
+                name: { contains: query, mode: 'insensitive' },
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const select: any = {
+      id: true,
+      name: true,
+      slug: true,
+      short_description: true,
+      description: true,
+      event_thumbnail_url: true,
+      event_seo_title: true,
+      event_seo_description: true,
+      event_seo_keywords: true,
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          date: true,
+          time_slot_id: true,
+          screen: { select: { id: true, name: true } },
+          layout: { select: { id: true, label: true } },
+        },
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        take: 20,
+      },
+    };
+
+    if (translationLanguageId != null) {
+      select.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_seo_title: true,
+          event_seo_description: true,
+          event_seo_keywords: true,
+          event_thumbnail_url: true,
+        },
+      };
+    }
+
+    const [total, rows] = await Promise.all([
+      prisma.product.count({ where }),
+      prisma.product.findMany({
+        where,
+        select,
+        orderBy: [{ id: 'desc' }],
+        skip,
+        take: limitNum,
+      }),
+    ]);
+
+    const data = rows.map((p: any) => {
+      const tr = Array.isArray(p.productTranslations) ? p.productTranslations[0] : null;
+      return {
+        id: p.id,
+        name: tr?.name ?? p.name,
+        slug: p.slug,
+        short_description: tr?.short_description ?? p.short_description ?? null,
+        description: tr?.description ?? p.description ?? null,
+        event_thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
+        event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
+        event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
+        event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
+        occurrences: p.eventConfigs ?? [],
+      };
+    });
+
+    return { data, total, page: pageNum, limit: limitNum };
+  }
+
   async getEventsByProductIdsForDistributor(req: ExternalRequest): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
