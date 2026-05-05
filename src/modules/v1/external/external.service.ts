@@ -3424,17 +3424,17 @@ export class ExternalService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { q, date, page, limit, locale } = req.query as {
-      q?: string;
+    const { search, date, page, limit, locale } = req.query as {
+      search?: string;
       date?: string;
       page?: string;
       limit?: string;
       locale?: string;
     };
 
-    const queryRaw = String(q ?? '').trim();
+    const queryRaw = String(search ?? '').trim();
     if (!queryRaw) {
-      throw new Error('q is required');
+      throw new Error('search is required');
     }
 
     const translationLanguageId = await this.resolveTranslationLanguageId(locale);
@@ -3538,24 +3538,10 @@ export class ExternalService {
       name: true,
       slug: true,
       short_description: true,
-      description: true,
       event_thumbnail_url: true,
       event_seo_title: true,
       event_seo_description: true,
       event_seo_keywords: true,
-      eventConfigs: {
-        where: eventConfigWhere,
-        select: {
-          id: true,
-          name: true,
-          date: true,
-          time_slot_id: true,
-          screen: { select: { id: true, name: true } },
-          layout: { select: { id: true, label: true } },
-        },
-        orderBy: [{ date: 'asc' }, { id: 'asc' }],
-        take: 20,
-      },
     };
 
     if (translationLanguageId != null) {
@@ -3564,7 +3550,6 @@ export class ExternalService {
         take: 1,
         select: {
           name: true,
-          description: true,
           short_description: true,
           event_seo_title: true,
           event_seo_description: true,
@@ -3592,12 +3577,10 @@ export class ExternalService {
         name: tr?.name ?? p.name,
         slug: p.slug,
         short_description: tr?.short_description ?? p.short_description ?? null,
-        description: tr?.description ?? p.description ?? null,
         event_thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
         event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
         event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
         event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
-        occurrences: p.eventConfigs ?? [],
       };
     });
 

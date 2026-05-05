@@ -499,11 +499,11 @@ export const getEventsQuerySchema = Joi.object({
  * Optional date filter (YYYY-MM-DD) restricts to events with at least one occurrence on that day.
  */
 export const searchExternalEventsQuerySchema = Joi.object({
-  q: Joi.string().trim().min(1).max(200).required().messages({
-    'any.required': 'q is required',
-    'string.base': 'q must be a string',
-    'string.min': 'q must not be empty',
-    'string.max': 'q must be at most 200 characters',
+  search: Joi.string().trim().min(1).max(200).required().messages({
+    'any.required': 'search is required',
+    'string.base': 'search must be a string',
+    'string.min': 'search must not be empty',
+    'string.max': 'search must be at most 200 characters',
   }),
   date: dateStringSchema.optional().messages({
     'string.pattern.base': 'date must be in YYYY-MM-DD format',
