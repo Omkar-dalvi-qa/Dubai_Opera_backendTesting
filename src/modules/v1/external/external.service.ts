@@ -40,6 +40,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '@/config/env';
 import moment from 'moment';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
 
 const bookingService = new BookingService();
 const courseService = new CourseService();
@@ -2721,6 +2722,48 @@ export class ExternalService {
       is_giftcard: Boolean(tx.reservation?.gift_card_applied),
       gift_card_amount: giftCardAmount,
     };
+  }
+
+  async getTicketPdf(req: ExternalRequest, transactionId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          is_deleted: false,
+          is_active: true,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+        },
+      },
+      select: {
+        id: true,
+        pdf_generated: true,
+        reservation: {
+          select: {
+            ticket_pdf_url: true,
+          },
+        },
+      },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction was not found');
+    }
+
+    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
+      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
+    }
+
+    const ticketUrls = await generateTicketPdf(transactionId);
+
+    return ticketUrls;
   }
 
   /**

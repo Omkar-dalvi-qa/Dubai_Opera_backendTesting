@@ -539,6 +539,22 @@ export class ExternalController {
     }
   }
 
+  async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { transaction_id } = req.params as { transaction_id: string };
+      const transactionIdNum = Number(transaction_id);
+      if (Number.isNaN(transactionIdNum)) {
+        res.fail('transaction_id must be a valid number');
+        return;
+      }
+
+      const details = await externalService.getTicketPdf(req, transactionIdNum);
+      res.success(details, 'Ticket PDF fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Get addons for a reservation for external distributors
    * Wraps POS BookingService.getAddons

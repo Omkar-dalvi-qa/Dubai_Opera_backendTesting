@@ -177,6 +177,14 @@ router.get(
 );
 
 router.get(
+  '/ticket-pdf/:transaction_id',
+  validateRequest({
+    params: transactionIdParamsSchema,
+  }),
+  externalController.getTicketPdf.bind(externalController),
+);
+
+router.get(
   '/events/reservation/:reservation_id',
   validateRequest({
     params: reservationIdParamsSchema,
