@@ -9833,6 +9833,7 @@ export class BookingService {
         void_datetime: new Date(),
         refunded_amount: existingTransaction.grand_total,
         refund_approved_by_user_id: supervisorUser.id,
+        is_refunded: true,
       },
     });
 
