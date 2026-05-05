@@ -28,8 +28,6 @@ import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
-import { generateTicketPdf } from '@/utils/generateTicketPdf';
-import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
@@ -8710,39 +8708,6 @@ export class BookingService {
     let receipt_pdf_urls: string[] = Array.isArray(existingTransaction.reservation?.receipt_pdf_url)
       ? (existingTransaction.reservation.receipt_pdf_url as string[])
       : [];
-
-    if (!existingTransaction.pdf_generated) {
-      let ticketError  = false;
-      let receiptError = false;
-
-      const [ticketResult, receiptResult] = await Promise.allSettled([
-        generateTicketPdf(existingTransaction.id).catch(err => {
-          console.warn('Failed to generate ticket PDF', { transactionId: existingTransaction.id, error: err });
-          ticketError = true;
-          return [] as string[];
-        }),
-        generateReceiptPdf(existingTransaction.id).catch(err => {
-          console.warn('Failed to generate receipt PDF', { transactionId: existingTransaction.id, error: err });
-          receiptError = true;
-          return [] as string[];
-        }),
-      ]);
-
-      // ✅ Helpers already saved paths to reservation internally
-      // Just read back what was generated for the response
-      const newTicketPaths: string[] =
-        !ticketError && ticketResult.status === 'fulfilled' && Array.isArray(ticketResult.value)
-          ? ticketResult.value : [];
-
-      const newReceiptPaths: string[] =
-        !receiptError && receiptResult.status === 'fulfilled' && Array.isArray(receiptResult.value)
-          ? receiptResult.value : [];
-
-      // Merge with existing for the response
-      ticket_pdf_urls  = [...ticket_pdf_urls,  ...newTicketPaths];
-      receipt_pdf_urls = [...receipt_pdf_urls, ...newReceiptPaths];
-
-    }
 
     const transformedTransaction = {
       transaction_id: existingTransaction.id,
