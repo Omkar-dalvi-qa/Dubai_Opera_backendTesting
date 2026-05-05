@@ -697,6 +697,16 @@ export class ExternalController {
     }
   }
 
+  async searchEvents(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await externalService.searchEventsForDistributor(req);
+      res.success(data, 'Events fetched successfully');
+    } catch (error) {
+      console.log('searchEvents error:', error);
+      next(error);
+    }
+  }
+
   async getEventsByProductIds(
     req: ExternalRequest,
     res: Response,

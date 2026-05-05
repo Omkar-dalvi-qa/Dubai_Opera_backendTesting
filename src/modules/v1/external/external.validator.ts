@@ -493,6 +493,42 @@ export const getEventsQuerySchema = Joi.object({
     }),
 }).options({ abortEarly: false });
 
+/**
+ * GET /external/events/search
+ * Search published events by name, cast & crew, and SEO fields.
+ * Optional date filter (YYYY-MM-DD) restricts to events with at least one occurrence on that day.
+ */
+export const searchExternalEventsQuerySchema = Joi.object({
+  q: Joi.string().trim().min(1).max(200).required().messages({
+    'any.required': 'q is required',
+    'string.base': 'q must be a string',
+    'string.min': 'q must not be empty',
+    'string.max': 'q must be at most 200 characters',
+  }),
+  date: dateStringSchema.optional().messages({
+    'string.pattern.base': 'date must be in YYYY-MM-DD format',
+  }),
+  page: Joi.number().integer().min(1).optional().messages({
+    'number.base': 'Page must be a number',
+    'number.integer': 'Page must be an integer',
+    'number.min': 'Page must be at least 1',
+  }),
+  limit: Joi.number().integer().min(1).max(100).optional().messages({
+    'number.base': 'Limit must be a number',
+    'number.integer': 'Limit must be an integer',
+    'number.min': 'Limit must be at least 1',
+    'number.max': 'Limit must be less than or equal to 100',
+  }),
+  locale: Joi.string()
+    .trim()
+    .max(32)
+    .optional()
+    .allow('')
+    .messages({
+      'string.max': 'locale must be at most 32 characters',
+    }),
+}).options({ abortEarly: false });
+
 export const getEventsByProductIdsQuerySchema = Joi.object({
   product_ids: Joi.string()
     .pattern(/^\d+(,\d+)*$/)
