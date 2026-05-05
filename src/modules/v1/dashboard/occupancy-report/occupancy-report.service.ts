@@ -70,10 +70,10 @@ export class OccupancyReportService {
       where: {
         is_deleted: false,
         is_active:  true,
-        product_type: 'EVENT',
         ...(query.search && {
           product: {
             name: { contains: query.search, mode: 'insensitive' },
+            product_type: 'EVENT',
           },
         }),
         ...(query.created_at_min || query.created_at_max ? {
@@ -132,10 +132,9 @@ export class OccupancyReportService {
     const unpaidReservations = await prisma.reservation_item.findMany({
       where: {
         is_deleted: false,
-        product_type: 'EVENT',
         reservation: { is_deleted: false, status: 'ACTIVE' },
         ...(isBusinessUnitUser(user.data_scope) && {
-          product: { business_unit_id: { in: business_unit } },
+          product: { business_unit_id: { in: business_unit }, product_type: 'EVENT', },
         }),
       },
       select: {
