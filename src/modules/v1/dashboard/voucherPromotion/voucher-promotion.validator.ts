@@ -50,6 +50,17 @@ export const voucherPromotionIdParamsSchema = Joi.object({
     }),
 });
 
+export const validVouchersForProductQuerySchema = Joi.object({
+  price_card_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Price card ID must be a number',
+    'number.integer': 'Price card ID must be an integer',
+    'number.positive': 'Price card ID must be a positive number',
+  }),
+  sale_channel_ids: Joi.string().allow('').optional().messages({
+    'string.base': 'sale_channel_ids must be a comma-separated string',
+  }),
+}).optional();
+
 export const deleteBulkVoucherPromotionQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
     'string.base': 'Voucher promotion IDs must be a comma-separated string',
