@@ -263,13 +263,6 @@ export class ProductService {
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
 
-    const firstProductPrice = await tx.product_price.findFirst({
-      where: { product_id: productId, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { sale_channel_id: true },
-    });
-    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
-
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
       select: { id: true },
@@ -1106,7 +1099,11 @@ export class ProductService {
         id: true,
         date: true,
         time_slots: true,
-        sale_channel_id: true,
+        scheduleSaleChannels: {
+          select: {
+            sale_channel_id: true,
+          },
+        },
       },
     });
 
@@ -1119,9 +1116,20 @@ export class ProductService {
     const existingKeyToId = new Map<string, number>();
     let deactivatedCount = 0;
     for (const schedule of existingSchedules) {
-      const key = scheduleKey(schedule.date, schedule.time_slots, schedule.sale_channel_id);
-      existingKeyToId.set(key, schedule.id);
-      if (!newScheduleKeys.has(key)) {
+      const channelIds = schedule.scheduleSaleChannels.map((s: { sale_channel_id: number }) =>
+        Number(s.sale_channel_id),
+      );
+      const keysForSchedule =
+        channelIds.length > 0
+          ? channelIds.map((cid: number) => scheduleKey(schedule.date, schedule.time_slots, cid))
+          : [scheduleKey(schedule.date, schedule.time_slots, null)];
+
+      for (const key of keysForSchedule) {
+        existingKeyToId.set(key, schedule.id);
+      }
+
+      const hasAnyActiveKey = keysForSchedule.some((key: string) => newScheduleKeys.has(key));
+      if (!hasAnyActiveKey) {
         await tx.schedule.update({
           where: { id: schedule.id },
           data: { is_active: false },
@@ -1151,13 +1159,22 @@ export class ProductService {
       await tx.schedule.create({
         data: {
           business_unit_id: businessUnitId,
-          sale_channel_id: details.saleChannelId,
           product_id: productId,
           date: details.date,
           days_of_week: details.dayOfWeek,
           time_slots: details.productTimeSlotId,
           price_card_id: details.priceCardId,
           is_active: true,
+          scheduleSaleChannels:
+            details.saleChannelId != null
+              ? {
+                  create: [
+                    {
+                      sale_channel_id: details.saleChannelId,
+                    },
+                  ],
+                }
+              : undefined,
         },
       });
       createdCount++;
