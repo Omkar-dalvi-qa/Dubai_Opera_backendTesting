@@ -3547,6 +3547,7 @@ model det_venue {
 model det_event {
   id                      Int                      @id @default(autoincrement())
   product_id              Int
+  schedule_id             Int
   performance_code        String
   name                    String
   description             String?
@@ -3565,6 +3566,11 @@ model det_event {
   detEventPriceTypes      det_event_price_type[]
   detEventSections        det_event_section[]
   detEventTicketPrices    det_event_ticket_price[]
+  schedule                schedule                 @relation(fields: [schedule_id], references: [id])
+  product                 product                  @relation(fields: [product_id], references: [id])
+
+  @@index([product_id])
+  @@index([schedule_id])
 }
 
 model det_event_category {
