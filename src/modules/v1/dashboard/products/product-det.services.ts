@@ -395,6 +395,9 @@ export class ProductService {
             ticket_class_name: string;
             type: string;
             type_code: string;
+            det_category_id: number;
+            det_category_code: string;
+            det_section_name: string;
             price: Prisma.Decimal;
             tag: string;
             price_card_id: number;
@@ -426,6 +429,11 @@ export class ProductService {
               if (!row) continue;
               if (row.price.greaterThanOrEqualTo(maxRow.price)) {
                 row.tag = 'Regular';
+                continue;
+              }
+
+              if (row.price.equals(new Prisma.Decimal(0))) {
+                row.tag = 'Comp';
                 continue;
               }
 
@@ -488,12 +496,15 @@ export class ProductService {
               });
 
               // console.log("nestedCreates.",nestedCreates)
-
+              console.log("detCatId",sections,detCatId,String(sections.find(section => getNum(section['categoryId']) === detCatId)?.['code'] ?? ''))
               allPriceCardClasses.push({
                 ticket_class_id: ticketClassId,
                 ticket_class_name: String(cat['name'] ?? ''),
                 type: displayTypeName,
                 type_code: typeCode,
+                det_category_id: detCatId,
+                det_category_code: String(cat['code'] ?? ''),
+                det_section_name: String(sections.find(section => getNum(section['categoryId']) === detCatId)?.['code'] ?? ''),
                 price: priceMajor,
                 tag: 'Regular',
                 price_card_id: 0,
@@ -637,13 +648,17 @@ export class ProductService {
                     ticket_class_id: classRow.ticket_class_id,
                   },
                 });
+                console.log("classRow",classRow)
                 if (!priceCardClass) {
                   await detTx.price_card_class.create({
                     data: {
                       price_card_id: priceCard.id,
                       det_type_code: classRow.type_code,
                       // det_type_id:classRow.type_id,
-                      det_category_id: String(classRow.ticket_class_id),
+                      // category_code: classRow.category_code,
+                      det_category_id: classRow.det_category_id,
+                      det_category_code: classRow.det_category_code,
+                      det_section_name: classRow.det_section_name,
                       ticket_class_id: classRow.ticket_class_id,
                       price: classRow.price,
                     },
@@ -652,6 +667,9 @@ export class ProductService {
                   await detTx.price_card_class.update({
                     where: { id: priceCardClass.id },
                     data: {
+                      det_category_code: classRow.det_category_code,
+                      det_category_id: classRow.det_category_id,
+                      det_section_name: classRow.det_section_name,
                       price: classRow.price,
                     },
                   });
@@ -669,6 +687,7 @@ export class ProductService {
                 ? String(item['priceTag'])
                 : null;
             const categoryId = getNum(item['categoryId']);
+            const categoryCode = getNum(item['categoryCode']);
             const typeId = getNum(item['typeId']);
 
             const existingDetEventTicketPrice = await detTx.det_event_ticket_price.findFirst({
@@ -677,6 +696,7 @@ export class ProductService {
                 schedule_id: schedule.id,
                 det_ticket_price_id: detTicketPriceId,
                 category_id: categoryId,
+                category_code: categoryCode,
                 type_id: typeId,
                 price_tag: priceTag,
               },

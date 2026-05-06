@@ -1320,7 +1320,9 @@ model price_card_class {
   updated_at      DateTime @updatedAt
 
   det_type_code   String?
-  det_category_id String?
+  det_category_id Int?
+  det_category_code String?
+  det_section_name String?
   det_type_id     String?
 
   price                Decimal?                  @db.Decimal(10, 2)
