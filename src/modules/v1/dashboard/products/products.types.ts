@@ -300,6 +300,7 @@ export interface EventConfigPayload {
   start_datetime?: Date | string | null;
   end_datetime?: Date | string | null;
   det_performance_code?: string | null;
+  det_datetime_verification_status?: boolean;
   price_card_id?: number;
   screen_id?: number | null;
   layout_id?: number | null;

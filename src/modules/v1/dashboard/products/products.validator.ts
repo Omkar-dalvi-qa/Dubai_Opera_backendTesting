@@ -352,6 +352,9 @@ const eventConfigSchema = Joi.object({
       'date.base': 'End datetime must be a valid datetime',
     }),
   det_performance_code: stringOrNull(255).optional(),
+  det_datetime_verification_status: Joi.boolean().optional().messages({
+    'boolean.base': 'DET datetime verification status must be true or false',
+  }),
   price_card_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Price card ID must be a number',
     'any.required': 'Price card ID is required',

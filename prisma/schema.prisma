@@ -1446,8 +1446,8 @@ model schedule {
   // date                     DateTime
   days_of_week             String
   time_slots               Int?
-  start_datetime               DateTime?
-  end_datetime                 DateTime?
+  start_datetime           DateTime?
+  end_datetime             DateTime?
   price_card_id            Int?
   is_active                Boolean                                            @default(true)
   created_at               DateTime                                           @default(now())
@@ -1460,7 +1460,7 @@ model schedule {
   price_card               price_card?                                        @relation(fields: [price_card_id], references: [id])
   product                  product                                            @relation(fields: [product_id], references: [id])
   // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
-  product_time_slot        product_time_slot?                                  @relation(fields: [time_slots], references: [id])
+  product_time_slot        product_time_slot?                                 @relation(fields: [time_slots], references: [id])
   scheduleCapacityRecords  schedule_capacity_record[]
   price_overrides          schedule_price_override[]
   tickets                  ticket[]
@@ -1473,7 +1473,7 @@ model schedule {
   priceCardScheduleMappers price_card_schedule_product_sale_channel_mapping[]
 
   @@index([business_unit_id, is_deleted])
-  @@index([start_datetime, end_datetime]) 
+  @@index([start_datetime, end_datetime])
   @@index([start_datetime])
   @@index([end_datetime])
   @@index([product_id, is_deleted])
@@ -3448,32 +3448,33 @@ model event_series {
 }
 
 model event_config {
-  id                      Int             @id @default(autoincrement())
-  product_id              Int
+  id                               Int            @id @default(autoincrement())
+  product_id                       Int
   // date                    DateTime
   // time_slot_id            Int
-  start_datetime              DateTime?
-  end_datetime                DateTime?
-  price_card_id           Int
-  layout_id               Int?
-  schedule_id             Int?
+  start_datetime                   DateTime?
+  end_datetime                     DateTime?
+  price_card_id                    Int
+  layout_id                        Int?
+  schedule_id                      Int?
   // capacity                Int?
-  det_performance_code    String?
-  is_active               Boolean         @default(true)
-  is_deleted              Boolean         @default(false)
-  created_at              DateTime        @default(now())
-  updated_at              DateTime        @updatedAt
-  description             String?
-  name                    String?
-  screen_id               Int?
-  is_seat_booking_enabled Boolean         @default(false)
-  registration_end_date   DateTime?
-  registration_start_date DateTime?
-  layout                  screen_layout?  @relation(fields: [layout_id], references: [id])
-  price_card              price_card      @relation(fields: [price_card_id], references: [id])
-  product                 product         @relation(fields: [product_id], references: [id])
-  schedule                schedule?       @relation(fields: [schedule_id], references: [id])
-  screen                  screen?         @relation(fields: [screen_id], references: [id])
+  det_performance_code             String?
+  det_datetime_verification_status Boolean        @default(false)
+  is_active                        Boolean        @default(true)
+  is_deleted                       Boolean        @default(false)
+  created_at                       DateTime       @default(now())
+  updated_at                       DateTime       @updatedAt
+  description                      String?
+  name                             String?
+  screen_id                        Int?
+  is_seat_booking_enabled          Boolean        @default(false)
+  registration_end_date            DateTime?
+  registration_start_date          DateTime?
+  layout                           screen_layout? @relation(fields: [layout_id], references: [id])
+  price_card                       price_card     @relation(fields: [price_card_id], references: [id])
+  product                          product        @relation(fields: [product_id], references: [id])
+  schedule                         schedule?      @relation(fields: [schedule_id], references: [id])
+  screen                           screen?        @relation(fields: [screen_id], references: [id])
   // time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
 
   @@index([product_id])

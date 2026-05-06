@@ -434,6 +434,8 @@ export class ProductService {
             start_datetime: startDateTime,
             end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
+            det_datetime_verification_status:
+              ec.det_datetime_verification_status ?? false,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
@@ -461,6 +463,8 @@ export class ProductService {
             start_datetime: startDateTime,
             end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
+            det_datetime_verification_status:
+              ec.det_datetime_verification_status ?? false,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
@@ -2112,6 +2116,7 @@ export class ProductService {
             start_datetime: true,
             end_datetime: true,
             det_performance_code: true,
+            det_datetime_verification_status: true,
             price_card_id: true,
             screen_id: true,
             layout_id: true,
@@ -2465,6 +2470,8 @@ export class ProductService {
           start_datetime: ec.start_datetime ?? null,
           end_datetime: ec.end_datetime ?? null,
           det_performance_code: ec.det_performance_code ?? null,
+          det_datetime_verification_status:
+            ec.det_datetime_verification_status ?? false,
           price_card_id: ec.price_card_id,
           screen_id: ec.screen_id ?? null,
           layout_id: ec.layout_id ?? null,
