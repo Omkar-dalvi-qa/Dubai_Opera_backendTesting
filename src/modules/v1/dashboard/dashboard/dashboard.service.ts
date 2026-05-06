@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { formatDate, formatRelativeTime, formatTime, maskCustomerId, toTitleCase } from './dashboard.utils';
+import { formatDate, formatRelativeTime, formatTime, maskCustomerId, toTitleCase, getDateRange } from './dashboard.utils';
+import { DashBoardQuery } from './dashboard.types';
 
 export class DashboardService {
   private async getOrganizationCurrency(organizationId: number | null) {
@@ -92,7 +93,7 @@ export class DashboardService {
     });
   }
 
-  async getDashboardFiltersData(query: any, user: AuthenticatedRequest['user']) {
+  async getDashboardFiltersData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 
     if (!organization) {
@@ -187,7 +188,7 @@ export class DashboardService {
     };
   }
 
-  private async getRecentBookings(query: any, user: AuthenticatedRequest['user']) {
+  private async getRecentBookings(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization } = user.data_scope;
 
     if (!organization) {
@@ -237,7 +238,7 @@ export class DashboardService {
     }));
   }
 
-  private async getActiveShifts(query: any, user: AuthenticatedRequest['user']) {
+  private async getActiveShifts(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization } = user.data_scope;
 
     if (!organization) {
@@ -342,7 +343,7 @@ export class DashboardService {
     return shifts;
   }
 
-  private async getTerminalData(query: any, user: AuthenticatedRequest['user']) {
+  private async getTerminalData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 
     if (!organization) {
@@ -407,7 +408,7 @@ export class DashboardService {
     });
   }
 
-  private async getBookingsRevenueOverTime(query: any, user: AuthenticatedRequest['user']) {
+  private async getBookingsRevenueOverTime(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -454,7 +455,7 @@ export class DashboardService {
     return result;
   }
 
-  private async getChannelSplitData(query: any, user: AuthenticatedRequest['user']) {
+  private async getChannelSplitData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -506,7 +507,7 @@ export class DashboardService {
     }));
   }
 
-  private async getCustomerSegmentationData(query: any, user: AuthenticatedRequest['user']) {
+  private async getCustomerSegmentationData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -541,7 +542,7 @@ export class DashboardService {
       .sort((a, b) => b.value - a.value);
   }
 
-  private async getRepeaterVisitsData(query: any, user: AuthenticatedRequest['user']) {
+  private async getRepeaterVisitsData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -583,277 +584,204 @@ export class DashboardService {
     ];
   }
   
-  private async getKeyMetrics(query: any, user: AuthenticatedRequest['user']) {
+  private async getKeyMetrics(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
       throw new Error('User is not assigned to an organization');
     }
-
-    const activeBuId = query.active_bu_id ? Number(query.active_bu_id) : null;
-
+    
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    
-    const thisWeekStart = new Date(today);
-    thisWeekStart.setDate(thisWeekStart.getDate() - today.getDay());
-    
-    const lastWeekStart = new Date(thisWeekStart);
-    lastWeekStart.setDate(lastWeekStart.getDate() - 7);
-    
-    const lastWeekEnd = new Date(thisWeekStart);
-    lastWeekEnd.setDate(lastWeekEnd.getDate() - 1);
 
+    const activeBuId     = query.active_bu_id      ? Number(query.active_bu_id)      : null;
+    const businessUnitId = query.business_unit_id  ? Number(query.business_unit_id)  : activeBuId;
+    const locationId     = query.location_id       ? Number(query.location_id)       : null;
+    const sublocationId  = query.sub_location_id   ? Number(query.sub_location_id)   : null;
+    const saleChannelId  = query.sale_channel_id   ? Number(query.sale_channel_id)   : null;
+
+    /* ── DATE RANGE ── */
+    const {
+      startDate,
+      endDate,
+      comparisonStartDate,
+      comparisonEndDate,
+      comparisonLabel,
+    } = getDateRange(query.date_range ?? 'this_week', query.min_date, query.max_date);
+
+    /* ── BASE WHERE ── */
     const bookingWhere: any = {
       organization_id: organization,
-      is_deleted: false,
-      booking_status: 'CONVERTED',
-      ...(activeBuId ? { product_business_unit_id: activeBuId } : {}),
-      ...(!activeBuId && business_unit?.length ? { product_business_unit_id: { in: business_unit } } : {}),
+      is_deleted:      false,
+      booking_status:  'CONVERTED',
+      ...(businessUnitId ? { business_unit_id: businessUnitId } : {}),
+      ...(locationId     ? { location_id: locationId }         : {}),
+      ...(sublocationId  ? { sub_location_id: sublocationId }  : {}),
+      ...(saleChannelId  ? { sale_channel_id: saleChannelId }  : {}),
+      ...(!activeBuId && business_unit?.length ? { business_unit_id: { in: business_unit } } : {}),
     };
 
-    /* ---------------- TOTAL BOOKINGS THIS WEEK & LAST WEEK ---------------- */
-    const [totalBookingsThisWeek, totalBookingsLastWeek] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-        },
+    const currentPeriodWhere  = { ...bookingWhere, booking_created_at: { gte: startDate,           lte: endDate           } };
+    const previousPeriodWhere = { ...bookingWhere, booking_created_at: { gte: comparisonStartDate, lte: comparisonEndDate } };
+
+    /* ── helper: safe % change ── */
+    const pctChange = (current: number, previous: number): string => {
+      if (previous === 0 && current === 0) return '0.0';
+      if (previous === 0) return '100.0';
+      return (((current - previous) / previous) * 100).toFixed(1);
+    };
+
+    /* ────────────────────────────────────────────
+      1. TOTAL BOOKINGS
+    ──────────────────────────────────────────── */
+    const [totalBookings, totalBookingsPrev] = await Promise.all([
+      prisma.booking_record.count({ where: currentPeriodWhere }),
+      prisma.booking_record.count({ where: previousPeriodWhere }),
+    ]);
+
+    /* ────────────────────────────────────────────
+      2. TOTAL REVENUE
+    ──────────────────────────────────────────── */
+    const [revenueAgg, revenueAggPrev] = await Promise.all([
+      prisma.booking_record.aggregate({ where: currentPeriodWhere,  _sum: { total_price: true } }),
+      prisma.booking_record.aggregate({ where: previousPeriodWhere, _sum: { total_price: true } }),
+    ]);
+
+    const totalRevenue     = Number(revenueAgg._sum.total_price     ?? 0);
+    const totalRevenuePrev = Number(revenueAggPrev._sum.total_price ?? 0);
+
+    /* ────────────────────────────────────────────
+      3. AVERAGE TICKET PRICE
+    ──────────────────────────────────────────── */
+    const avgPrice     = totalBookings     > 0 ? totalRevenue     / totalBookings     : 0;
+    const avgPricePrev = totalBookingsPrev > 0 ? totalRevenuePrev / totalBookingsPrev : 0;
+
+    /* ────────────────────────────────────────────
+      4. OCCUPANCY
+    ──────────────────────────────────────────── */
+    const [occupancyCurrent, occupancyPrev, totalCapacityAgg] = await Promise.all([
+      prisma.booking_record.count({ where: currentPeriodWhere }),
+      prisma.booking_record.count({ where: previousPeriodWhere }),
+      prisma.screen_layout_capacity.aggregate({
+        where: { is_deleted: false },
+        _sum:  { capacity: true },
       }),
     ]);
 
-    const totalBookingsChange = totalBookingsLastWeek > 0 
-      ? (((totalBookingsThisWeek - totalBookingsLastWeek) / totalBookingsLastWeek) * 100).toFixed(1)
-      : 0;
+    const totalCapacity      = Number(totalCapacityAgg._sum.capacity ?? 0);
+    const occupancyPct       = Number(totalCapacity > 0 ? ((occupancyCurrent / totalCapacity) * 100).toFixed(1) : '0.0');
+    const occupancyPctPrev   = Number(totalCapacity > 0 ? ((occupancyPrev    / totalCapacity) * 100).toFixed(1) : '0.0');
+    const occupancyChange    = pctChange(occupancyPct, occupancyPctPrev);
 
-    /* ---------------- TOTAL REVENUE THIS WEEK & LAST WEEK ---------------- */
-    const [revenueThisWeek, revenueLastWeek] = await Promise.all([
-      prisma.booking_record.aggregate({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-        },
-        _sum: { total_price: true },
-      }),
-      prisma.booking_record.aggregate({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-        },
-        _sum: { total_price: true },
-      }),
-    ]);
-
-    const totalRevenueThisWeek = Number(revenueThisWeek._sum.total_price ?? 0);
-    const totalRevenueLastWeek = Number(revenueLastWeek._sum.total_price ?? 0);
-    const revenueChange = totalRevenueLastWeek > 0 
-      ? (((totalRevenueThisWeek - totalRevenueLastWeek) / totalRevenueLastWeek) * 100).toFixed(1)
-      : 0;
-
-    /* ---------------- AVERAGE TICKET PRICE THIS WEEK & LAST WEEK ---------------- */
-    const avgPriceThisWeek = totalBookingsThisWeek > 0 ? totalRevenueThisWeek / totalBookingsThisWeek : 0;
-    const avgPriceLastWeek = totalBookingsLastWeek > 0 ? totalRevenueLastWeek / totalBookingsLastWeek : 0;
-    const avgPriceChange = avgPriceLastWeek > 0 
-      ? (((avgPriceThisWeek - avgPriceLastWeek) / avgPriceLastWeek) * 100).toFixed(1)
-      : 0;
-
-    /* ---------------- OCCUPANCY / UTILIZATION THIS WEEK & LAST WEEK ---------------- */
-    const [occupancyThisWeek, occupancyLastWeek] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-        },
-      }),
-    ]);
-
-    // Occupancy percentage based on booking capacity
-    const totalCapacityThisWeek = await prisma.screen_layout_capacity.aggregate({
-      where: {
-        is_deleted: false,
-      },
-      _sum: { capacity: true },
-    });
-
-    const occupancyPercThisWeek = totalCapacityThisWeek._sum.capacity 
-      ? ((occupancyThisWeek / totalCapacityThisWeek._sum.capacity) * 100).toFixed(1)
-      : '0.0';
-
-    const occupancyPercLastWeek = totalCapacityThisWeek._sum.capacity
-      ? ((occupancyLastWeek / totalCapacityThisWeek._sum.capacity) * 100).toFixed(1)
-      : '0.0';
-
-    const occupancyChange = (parseFloat(occupancyPercThisWeek) - parseFloat(occupancyPercLastWeek)).toFixed(1);
-
-    /* ---------------- ACTIVE SHIFTS (CURRENTLY OPEN) ---------------- */
+    /* ────────────────────────────────────────────
+      5. ACTIVE SHIFTS
+    ──────────────────────────────────────────── */
     const activeShifts = await prisma.pos_session.count({
       where: {
         organization_id: organization,
-        is_deleted: false,
-        is_active: true,
+        is_deleted:      false,
+        is_active:       true,
         ...(activeBuId ? { business_unit_id: activeBuId } : {}),
         ...(!activeBuId && business_unit?.length ? { business_unit_id: { in: business_unit } } : {}),
       },
     });
 
-    /* ---------------- AGGREGATOR SHARE THIS WEEK & LAST WEEK ---------------- */
-    const [aggregatorThisWeek, totalThisWeek] = await Promise.all([
+    /* ────────────────────────────────────────────
+      6. AGGREGATOR SHARE
+    ──────────────────────────────────────────── */
+    const aggregatorWhere        = { source: 'EXTERNAL' };
+
+    const [aggregatorCurrent, aggregatorPrev] = await Promise.all([
+      prisma.booking_record.count({ where: { ...currentPeriodWhere,  ...aggregatorWhere } }),
+      prisma.booking_record.count({ where: { ...previousPeriodWhere, ...aggregatorWhere } }),
+    ]);
+
+    const aggregatorShareCurrent = Number(totalBookings     > 0 ? ((aggregatorCurrent / totalBookings)     * 100).toFixed(1) : '0.0');
+    const aggregatorSharePrev    = Number(totalBookingsPrev > 0 ? ((aggregatorPrev    / totalBookingsPrev) * 100).toFixed(1) : '0.0');
+    const aggregatorChange       = pctChange(aggregatorShareCurrent, aggregatorSharePrev);
+
+    /* ────────────────────────────────────────────
+      7. SALES VELOCITY (last 60 mins vs same hour yesterday)
+    ──────────────────────────────────────────── */
+    const sixtyMinsAgo        = new Date(now.getTime() - 60 * 60 * 1000);
+    const yesterdaySameHrStart = new Date(sixtyMinsAgo);
+    yesterdaySameHrStart.setDate(yesterdaySameHrStart.getDate() - 1);
+    const yesterdaySameHrEnd   = new Date(now);
+    yesterdaySameHrEnd.setDate(yesterdaySameHrEnd.getDate() - 1);
+
+    const [velocityCurrent, velocityPrev] = await Promise.all([
       prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-          sale_channel_name: { contains: 'aggregator', mode: 'insensitive' },
-        },
+        where: { ...bookingWhere, booking_created_at: { gte: sixtyMinsAgo,         lte: now                  } },
       }),
       prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-        },
+        where: { ...bookingWhere, booking_created_at: { gte: yesterdaySameHrStart, lte: yesterdaySameHrEnd   } },
       }),
     ]);
 
-    const [aggregatorLastWeek, totalLastWeek] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-          sale_channel_name: { contains: 'aggregator', mode: 'insensitive' },
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-        },
-      }),
+    /* ────────────────────────────────────────────
+      8. REFUND RATE
+    ──────────────────────────────────────────── */
+    const refundWhere = { payment_status: 'VOID' as const };
+
+    const refundBaseWhere        = { ...bookingWhere, booking_status: 'CANCELLED' };
+    const currentRefundBaseWhere = { ...refundBaseWhere, booking_created_at: { gte: startDate,           lte: endDate           } };
+    const previousRefundBaseWhere= { ...refundBaseWhere, booking_created_at: { gte: comparisonStartDate, lte: comparisonEndDate } };
+
+    const [refundsCurrent, refundsPrev] = await Promise.all([
+      prisma.booking_record.count({ where: { ...currentRefundBaseWhere,  ...refundWhere } }),
+      prisma.booking_record.count({ where: { ...previousRefundBaseWhere, ...refundWhere } })
     ]);
 
-    const aggregatorShareThisWeek = totalThisWeek > 0 ? ((aggregatorThisWeek / totalThisWeek) * 100).toFixed(1) : '0.0';
-    const aggregatorShareLastWeek = totalLastWeek > 0 ? ((aggregatorLastWeek / totalLastWeek) * 100).toFixed(1) : '0.0';
-    const aggregatorChange = (parseFloat(aggregatorShareThisWeek) - parseFloat(aggregatorShareLastWeek)).toFixed(1);
+    const refundRateCurrent = Number(totalBookings > 0 ? ((refundsCurrent / totalBookings) * 100).toFixed(1) : '0.0');
+    const refundRatePrev    = Number(totalBookingsPrev > 0 ? ((refundsPrev    / totalBookingsPrev)    * 100).toFixed(1) : '0.0');
+    const refundChange      = pctChange(refundRateCurrent, refundRatePrev);
 
-    /* ---------------- SALES VELOCITY (LAST 60 MINS) & YESTERDAY COMPARISON ---------------- */
-    const sixtyMinsAgo = new Date(now.getTime() - 60 * 60 * 1000);
-    const yesterdayStart = new Date(yesterday);
-    yesterdayStart.setHours(0, 0, 0, 0);
-    const yesterdayEnd = new Date(yesterday);
-    yesterdayEnd.setHours(23, 59, 59, 999);
-
-    const [velocityLast60Mins, velocityYesterday] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: sixtyMinsAgo },
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: yesterdayStart, lte: yesterdayEnd },
-        },
-      }),
-    ]);
-
-    const velocityChange = velocityYesterday > 0 
-      ? (((velocityLast60Mins - (velocityYesterday / 24)) / (velocityYesterday / 24)) * 100).toFixed(1)
-      : 0;
-
-    /* ---------------- REFUND & CANCELLATION SUMMARY THIS WEEK & LAST WEEK ---------------- */
-    const [refundsThisWeek, totalTransactionsThisWeek] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-          booking_status: 'REFUNDED',
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: thisWeekStart },
-        },
-      }),
-    ]);
-
-    const [refundsLastWeek, totalTransactionsLastWeek] = await Promise.all([
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-          booking_status: 'REFUNDED',
-        },
-      }),
-      prisma.booking_record.count({
-        where: {
-          ...bookingWhere,
-          booking_created_at: { gte: lastWeekStart, lte: lastWeekEnd },
-        },
-      }),
-    ]);
-
-    const refundRateThisWeek = totalTransactionsThisWeek > 0 ? ((refundsThisWeek / totalTransactionsThisWeek) * 100).toFixed(1) : '0.0';
-    const refundRateLastWeek = totalTransactionsLastWeek > 0 ? ((refundsLastWeek / totalTransactionsLastWeek) * 100).toFixed(1) : '0.0';
-    const refundChange = (parseFloat(refundRateThisWeek) - parseFloat(refundRateLastWeek)).toFixed(1);
-
+    /* ────────────────────────────────────────────
+      RESPONSE
+    ──────────────────────────────────────────── */
     return {
       totalBookings: {
-        value: totalBookingsThisWeek,
-        change: totalBookingsChange,
-        period: 'vs last week',
+        value:  totalBookings,
+        change: pctChange(totalBookings, totalBookingsPrev),
+        period: comparisonLabel,
       },
       totalRevenue: {
-        value: totalRevenueThisWeek,
-        change: revenueChange,
-        period: 'vs last week',
+        value:  totalRevenue,
+        change: pctChange(totalRevenue, totalRevenuePrev),
+        period: comparisonLabel,
       },
       avgTicketPrice: {
-        value: avgPriceThisWeek.toFixed(2),
-        change: avgPriceChange,
-        period: 'vs last week',
+        value:  Number(avgPrice.toFixed(2)),
+        change: pctChange(avgPrice, avgPricePrev),
+        period: comparisonLabel,
       },
       occupancy: {
-        value: occupancyPercThisWeek,
+        value:  Number(occupancyPct),
         change: occupancyChange,
-        period: 'vs last week',
+        period: comparisonLabel,
       },
       activeShifts: {
-        value: activeShifts,
+        value: Number(activeShifts),
         label: 'Currently open',
       },
       aggregatorShare: {
-        value: aggregatorShareThisWeek,
+        value:  Number(aggregatorShareCurrent),
         change: aggregatorChange,
-        period: 'vs last week',
+        period: comparisonLabel,
       },
       salesVelocity: {
-        value: velocityLast60Mins,
-        change: velocityChange,
-        period: 'vs yesterday',
+        value:  Number(velocityCurrent),
+        change: pctChange(velocityCurrent, velocityPrev),
+        period: 'vs same hour yesterday',
       },
-      refundCancellationSummary: {
-        value: refundRateThisWeek,
+      refundRate: {
+        value:  refundRateCurrent,
         change: refundChange,
-        period: 'rate',
+        period: comparisonLabel,
       },
     };
   }
 
-  async getDashboardData(query: any, user: AuthenticatedRequest['user']) {
+  async getDashboardData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
     const [currency, recentBookingsData, activeShiftsData, terminalData, keyMetrics, bookingsRevenueData, channelSplitData, customerSegmentationData, repeaterVisits] = await Promise.all([
       this.getOrganizationCurrency(user.data_scope.organization),
       this.getRecentBookings(query, user),
