@@ -60,6 +60,15 @@ router.get(
 );
 
 router.get(
+  '/:id/det/price-mapper',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  productController.getProductDetPriceMapper,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({

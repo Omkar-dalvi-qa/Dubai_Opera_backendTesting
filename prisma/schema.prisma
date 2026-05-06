@@ -2972,7 +2972,7 @@ model sale_channel {
   voucherRedemptions              voucher_redemption[]
   productPricingRules             product_pricing_rule[]
   scheduleSaleChannels            schedule_sale_channel[]
-  priceCardScheduleMappers        product_det_price_mapper[]
+  // priceCardScheduleMappers        product_det_price_mapper[]
 }
 
 model distributor {

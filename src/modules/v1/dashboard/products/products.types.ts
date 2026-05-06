@@ -366,3 +366,19 @@ export interface GetAllTimeSlotRangesParams {
   location_id?: number | null;
   sub_location_id?: number | null;
 }
+
+export interface ProductDetPriceMapperResponse {
+  product_id: number;
+  class_list: {
+    ticket_class_id: number;
+    ticket_class_name: string;
+    data: {
+      name: string;
+      price: number;
+      code: string;
+      date: string;
+      price_card_id: number;
+      price_card_class_id: number;
+    }[];
+  }[];
+}

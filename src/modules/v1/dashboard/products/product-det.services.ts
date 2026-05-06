@@ -3,8 +3,102 @@ import { prisma } from '@/config/prisma';
 import { VoucherPromotionService } from '../voucherPromotion/voucher-promotion.service';
 import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
+import { ProductDetPriceMapperResponse } from './products.types';
 
 export class ProductService {
+  async getProductDetPriceMapperByProductId(
+    productId: number,
+  ): Promise<ProductDetPriceMapperResponse> {
+    const mapperRows = await prisma.product_det_price_mapper.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        tag: true,
+        price_card_id: true,
+        price_card: {
+          select: {
+            id: true,
+            name: true,
+            priceCardClasses: {
+              select: {
+                id: true,
+                ticket_class_id: true,
+                det_type_code: true,
+                price: true,
+                ticket_class: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        schedule: {
+          select: {
+            start_datetime: true,
+          },
+        },
+      },
+    });
+
+    if (mapperRows.length === 0) {
+      return {
+        product_id: productId,
+        class_list: [],
+      };
+    }
+
+    const classIdSets = mapperRows.map((row) =>
+      new Set(row.price_card.priceCardClasses.map((cls) => cls.ticket_class_id)),
+    );
+    const commonClassIds = Array.from(classIdSets[0] ?? []).filter((classId): classId is number =>
+      typeof classId === 'number' &&
+      classIdSets.every((set) => set.has(classId)),
+    );
+
+    const class_list = commonClassIds.map((classId) => {
+      const firstClass = mapperRows
+        .flatMap((row) => row.price_card.priceCardClasses)
+        .find((cls) => cls.ticket_class_id === classId);
+
+      return {
+        ticket_class_id: classId,
+        ticket_class_name: firstClass?.ticket_class?.name ?? `Class #${classId}`,
+        data: mapperRows
+          .map((mapperRow) => {
+            const classRow = mapperRow.price_card.priceCardClasses.find(
+              (cls) => cls.ticket_class_id === classId,
+            );
+            if (!classRow) return null;
+
+            return {
+              name: mapperRow.price_card.name,
+              price:
+                classRow.price != null ? Number(classRow.price.toString()) : 0,
+              code: classRow.det_type_code ?? mapperRow.tag ?? '',
+              date: mapperRow.schedule.start_datetime
+                ? mapperRow.schedule.start_datetime.toISOString()
+                : '',
+              price_card_id: mapperRow.price_card_id,
+              price_card_class_id: classRow.id,
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item != null),
+      };
+    });
+
+    return {
+      product_id: productId,
+      class_list,
+    };
+  }
+
   async syncDetPerformanceData(
     organization_id: number,
     scheduleId: number,
@@ -536,7 +630,7 @@ export class ProductService {
                       price_card_id: priceCard.id,
                       det_type_code:classRow.type_code,
                       // det_type_id:classRow.type_id,
-                      det_category_id:classRow.ticket_class_id,
+                      det_category_id:String(classRow.ticket_class_id),
                       ticket_class_id: classRow.ticket_class_id,
                       price: classRow.price,
                     },

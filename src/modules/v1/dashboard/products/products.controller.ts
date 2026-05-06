@@ -326,4 +326,19 @@ export class ProductController {
       next(error);
     }
   }
+
+  async getProductDetPriceMapper(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['id']);
+      const result =
+        await productDetService.getProductDetPriceMapperByProductId(productId);
+      res.success(result, 'DET price mapper fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }
