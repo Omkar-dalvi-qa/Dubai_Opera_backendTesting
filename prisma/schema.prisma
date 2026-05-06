@@ -1437,6 +1437,10 @@ model schedule {
   price_overrides         schedule_price_override[]
   tickets                 ticket[]
   scheduleSaleChannels    schedule_sale_channel[]
+  detEventCategories      det_event_category[]
+  detEventSections        det_event_section[]
+  detEventPriceTypes      det_event_price_type[]
+  detEventTicketPrices    det_event_ticket_price[]
 
   @@index([business_unit_id, is_deleted])
   @@index([date])
@@ -3566,6 +3570,7 @@ model det_event {
 model det_event_category {
   id                      Int           @id @default(autoincrement())
   event_id                Int
+  schedule_id             Int
   det_category_id         Int
   code                    String
   name                    String
@@ -3576,6 +3581,7 @@ model det_event_category {
   is_deleted              Boolean       @default(false)
   created_at              DateTime      @default(now())
   updated_at              DateTime      @updatedAt
+  schedule                schedule      @relation(fields: [schedule_id], references: [id])
   event                   det_event     @relation(fields: [event_id], references: [id])
   ticket_class            ticket_class? @relation(fields: [ticket_class_id], references: [id])
 }
@@ -3583,6 +3589,7 @@ model det_event_category {
 model det_event_section {
   id                    Int       @id @default(autoincrement())
   event_id              Int
+  schedule_id           Int
   det_section_id        Int
   code                  String
   name                  String
@@ -3597,11 +3604,13 @@ model det_event_section {
   created_at            DateTime  @default(now())
   updated_at            DateTime  @updatedAt
   event                 det_event @relation(fields: [event_id], references: [id])
+  schedule              schedule  @relation(fields: [schedule_id], references: [id])
 }
 
 model det_event_price_type {
   id                Int         @id @default(autoincrement())
   event_id          Int
+  schedule_id       Int
   det_price_type_id Int
   code              String
   name              String
@@ -3619,12 +3628,14 @@ model det_event_price_type {
   updated_at        DateTime    @updatedAt
   price_card_id     Int?
   event             det_event   @relation(fields: [event_id], references: [id])
+  schedule          schedule    @relation(fields: [schedule_id], references: [id])
   price_card        price_card? @relation(fields: [price_card_id], references: [id])
 }
 
 model det_event_ticket_price {
   id                  Int       @id @default(autoincrement())
   event_id            Int
+  schedule_id         Int
   det_ticket_price_id Int
   price_tag           String?
   index_number        Int       @default(0)
@@ -3646,6 +3657,7 @@ model det_event_ticket_price {
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
   event               det_event @relation(fields: [event_id], references: [id])
+  schedule            schedule  @relation(fields: [schedule_id], references: [id])
 }
 
 model cash_card {
