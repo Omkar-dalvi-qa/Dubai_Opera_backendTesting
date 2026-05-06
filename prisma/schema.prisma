@@ -1415,7 +1415,7 @@ model template_configurations_config {
 model schedule {
   id                      Int                        @id @default(autoincrement())
   business_unit_id        Int
-  sale_channel_id         Int?
+  // sale_channel_id         Int?
   product_id              Int
   date                    DateTime
   days_of_week            String
@@ -1425,21 +1425,37 @@ model schedule {
   created_at              DateTime                   @default(now())
   updated_at              DateTime                   @updatedAt
   is_deleted              Boolean                    @default(false)
+  det_performance_code    String?
   eventConfigs            event_config[]
   reservationItems        reservation_item[]
   business_unit           business_unit              @relation(fields: [business_unit_id], references: [id])
   price_card              price_card?                @relation(fields: [price_card_id], references: [id])
   product                 product                    @relation(fields: [product_id], references: [id])
-  sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
+  // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
   product_time_slot       product_time_slot          @relation(fields: [time_slots], references: [id])
   scheduleCapacityRecords schedule_capacity_record[]
   price_overrides         schedule_price_override[]
   tickets                 ticket[]
+  scheduleSaleChannels    schedule_sale_channel[]
 
   @@index([business_unit_id, is_deleted])
   @@index([date])
   @@index([product_id, is_deleted])
   @@index([time_slots])
+}
+
+model schedule_sale_channel {
+  id              Int      @id @default(autoincrement())
+  schedule_id     Int
+  sale_channel_id Int
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  schedule     schedule     @relation(fields: [schedule_id], references: [id])
+  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+  @@index([schedule_id])
+  @@index([sale_channel_id])
 }
 
 model schedule_price_override {
@@ -2912,10 +2928,11 @@ model sale_channel {
   distributorSettings             distributor_setting[]
   pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
   productPrices                   product_price[]
-  schedules                       schedule[]
+  // schedules                       schedule[]
   voucherApplicabilityScopes      voucher_applicability_scope[]
   voucherRedemptions              voucher_redemption[]
   productPricingRules             product_pricing_rule[]
+  scheduleSaleChannels            schedule_sale_channel[]
 }
 
 model distributor {
@@ -3399,7 +3416,8 @@ model event_config {
   price_card_id           Int
   layout_id               Int?
   schedule_id             Int?
-  capacity                Int?
+  // capacity                Int?
+  det_performance_code    String?
   is_active               Boolean         @default(true)
   is_deleted              Boolean         @default(false)
   created_at              DateTime        @default(now())
@@ -3416,7 +3434,6 @@ model event_config {
   schedule                schedule?       @relation(fields: [schedule_id], references: [id])
   screen                  screen?         @relation(fields: [screen_id], references: [id])
   time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
-
 
   @@index([product_id])
   @@index([time_slot_id])
