@@ -28,6 +28,7 @@ export class ProductService {
                 id: true,
                 ticket_class_id: true,
                 det_type_code: true,
+                det_section_name: true,
                 price: true,
                 ticket_class: {
                   select: {
@@ -78,7 +79,7 @@ export class ProductService {
             if (!classRow) return null;
 
             return {
-              name: mapperRow.price_card.name,
+              name: classRow.det_section_name ?? mapperRow.price_card.name,
               price: classRow.price != null ? Number(classRow.price.toString()) : 0,
               code: classRow.det_type_code ?? mapperRow.tag ?? '',
               date: mapperRow.schedule.start_datetime
