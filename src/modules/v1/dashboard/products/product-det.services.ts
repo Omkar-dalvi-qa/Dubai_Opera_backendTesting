@@ -653,22 +653,53 @@ export class ProductService {
 
   async verifyDetPerformanceDateTime(organization_id: number, performanceCode: string, startDateTime: string, endDateTime: string) {
     await detService.getAccessToken(false, organization_id);
-    // console.log("performanceCode",performanceCode);
     const performanceMap: any = await detService.getPerformanceMap(performanceCode, organization_id);
 
-    console.log("performanceMap", performanceMap.startDate, performanceMap.endDate);
-    console.log("startDateTime", startDateTime);
-    console.log("endDateTime", endDateTime);
+    const extractDateAndTime = (
+      value: string | Date | null | undefined,
+    ): { date: string | null; time: string | null } => {
+      if (value == null) return { date: null, time: null };
+      const raw = String(value).trim();
+      const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})/);
+      if (match) {
+        return {
+          date: match[1] ?? null,
+          time: match[2] ?? null,
+        };
+      }
 
-    const startDate = new Date(startDateTime);
-    const endDate = new Date(endDateTime);
+      const parsed = new Date(raw);
+      if (Number.isNaN(parsed.getTime())) {
+        return { date: null, time: null };
+      }
+      const date = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      const time = `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`;
+      return { date, time };
+    };
 
-    const detStartDate = new Date(performanceMap.startDate);
-    const detEndDate = new Date(performanceMap.endDate);
+    const startInput = extractDateAndTime(startDateTime);
+    const endInput = extractDateAndTime(endDateTime);
+    const detStartInput = extractDateAndTime(performanceMap?.startDate);
+    const detEndInput = extractDateAndTime(performanceMap?.endDate);
+
+    const verifyStartDateTime =
+      startInput.date != null &&
+      startInput.time != null &&
+      detStartInput.date != null &&
+      detStartInput.time != null &&
+      startInput.date === detStartInput.date &&
+      startInput.time === detStartInput.time;
+    const verifyEndDateTime =
+      endInput.date != null &&
+      endInput.time != null &&
+      detEndInput.date != null &&
+      detEndInput.time != null &&
+      endInput.date === detEndInput.date &&
+      endInput.time === detEndInput.time;
 
     return {
-      verifyStartDateTime: startDate == detStartDate,
-      verifyEndDateTime: endDate == detEndDate,
+      verifyStartDateTime,
+      verifyEndDateTime,
       performanceMap
     }
   }
