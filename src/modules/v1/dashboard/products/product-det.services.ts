@@ -504,6 +504,15 @@ export class ProductService {
                 console.log('pricecard2', priceCard);
               }
 
+              await detTx.product_det_price_mapper.create({
+                data: {
+                  product_id: schedule.product.id,
+                  price_card_id: priceCard.id,
+                  schedule_id: schedule.id,
+                  tag: tag,
+                },
+              });
+
               console.log('uniqueClassRows', uniqueClassRows);
 
               discountPriceCardClasses.push({
@@ -525,6 +534,9 @@ export class ProductService {
                   await detTx.price_card_class.create({
                     data: {
                       price_card_id: priceCard.id,
+                      det_type_code:classRow.type_code,
+                      // det_type_id:classRow.type_id,
+                      det_category_id:classRow.ticket_class_id,
                       ticket_class_id: classRow.ticket_class_id,
                       price: classRow.price,
                     },

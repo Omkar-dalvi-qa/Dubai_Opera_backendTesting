@@ -1353,8 +1353,7 @@ model product_det_price_mapper {
   price_card      price_card    @relation(fields: [price_card_id], references: [id])
   schedule_id     Int
   schedule        schedule      @relation(fields: [schedule_id], references: [id])
-  sale_channel_id Int?
-  sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
+  tag             String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -1364,7 +1363,6 @@ model product_det_price_mapper {
   @@index([price_card_id])
   @@index([schedule_id])
   @@index([product_id])
-  @@index([sale_channel_id])
 }
 
 model product_time_slot {
