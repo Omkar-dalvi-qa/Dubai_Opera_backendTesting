@@ -35,7 +35,12 @@ export class ExternalController {
       const p = req.params as { layout_chart_id?: string; event_config_id?: string };
       const layoutChartId = String(p.layout_chart_id ?? '').trim();
       const eventConfigId = Number(p.event_config_id);
-      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
+      const q = req.query as { currency_code?: string };
+      const currencyCode =
+        q.currency_code != null && String(q.currency_code).trim() !== ''
+          ? String(q.currency_code).trim()
+          : null;
+      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId, currencyCode);
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);

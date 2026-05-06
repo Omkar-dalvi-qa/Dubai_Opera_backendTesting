@@ -64,12 +64,6 @@ export class ProductService {
       throw new Error('At least one sale channel with the base price card is required to publish product');
     }
 
-    if (
-      input.product_type === 'EVENT' &&
-      (!input.event_thumbnail_url || !String(input.event_thumbnail_url).trim())
-    ) {
-      throw new Error('Event thumbnail is required to publish EVENT product');
-    }
   }
 
   private minutesOfDayUtc(date: Date): number {
@@ -269,13 +263,6 @@ export class ProductService {
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
 
-    const firstProductPrice = await tx.product_price.findFirst({
-      where: { product_id: productId, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { sale_channel_id: true },
-    });
-    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
-
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
       select: { id: true },
@@ -326,7 +313,6 @@ export class ProductService {
       const date = this.normalizeEventConfigDate(ec.date as Date | string);
       const layout_id = ec.layout_id ?? null;
       let screen_id = ec.screen_id ?? null;
-      const capacity = ec.capacity ?? null;
 
       if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
         continue;
@@ -441,12 +427,12 @@ export class ProductService {
 
       const scheduleData = {
         business_unit_id: productBusinessUnitId,
-        sale_channel_id: scheduleSaleChannelId,
         product_id: productId,
         date,
         days_of_week: this.scheduleDayCodeFromUtcDate(date),
         time_slots: productTimeSlotLink.id,
         price_card_id: ec.price_card_id,
+        det_performance_code: ec.det_performance_code ?? null,
         is_active: ec.is_active ?? true,
         is_deleted: false,
       };
@@ -477,11 +463,11 @@ export class ProductService {
             name: ec.name ?? null,
             description: ec.description ?? null,
             date,
+            det_performance_code: ec.det_performance_code ?? null,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
-            capacity,
             is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
             registration_start_date: ec.registration_start_date
               ? new Date(ec.registration_start_date as string | Date)
@@ -504,11 +490,11 @@ export class ProductService {
             name: ec.name ?? null,
             description: ec.description ?? null,
             date,
+            det_performance_code: ec.det_performance_code ?? null,
             time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
-            capacity,
             is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
             registration_start_date: ec.registration_start_date
               ? new Date(ec.registration_start_date as string | Date)
@@ -1113,7 +1099,11 @@ export class ProductService {
         id: true,
         date: true,
         time_slots: true,
-        sale_channel_id: true,
+        scheduleSaleChannels: {
+          select: {
+            sale_channel_id: true,
+          },
+        },
       },
     });
 
@@ -1126,9 +1116,20 @@ export class ProductService {
     const existingKeyToId = new Map<string, number>();
     let deactivatedCount = 0;
     for (const schedule of existingSchedules) {
-      const key = scheduleKey(schedule.date, schedule.time_slots, schedule.sale_channel_id);
-      existingKeyToId.set(key, schedule.id);
-      if (!newScheduleKeys.has(key)) {
+      const channelIds = schedule.scheduleSaleChannels.map((s: { sale_channel_id: number }) =>
+        Number(s.sale_channel_id),
+      );
+      const keysForSchedule =
+        channelIds.length > 0
+          ? channelIds.map((cid: number) => scheduleKey(schedule.date, schedule.time_slots, cid))
+          : [scheduleKey(schedule.date, schedule.time_slots, null)];
+
+      for (const key of keysForSchedule) {
+        existingKeyToId.set(key, schedule.id);
+      }
+
+      const hasAnyActiveKey = keysForSchedule.some((key: string) => newScheduleKeys.has(key));
+      if (!hasAnyActiveKey) {
         await tx.schedule.update({
           where: { id: schedule.id },
           data: { is_active: false },
@@ -1158,13 +1159,22 @@ export class ProductService {
       await tx.schedule.create({
         data: {
           business_unit_id: businessUnitId,
-          sale_channel_id: details.saleChannelId,
           product_id: productId,
           date: details.date,
           days_of_week: details.dayOfWeek,
           time_slots: details.productTimeSlotId,
           price_card_id: details.priceCardId,
           is_active: true,
+          scheduleSaleChannels:
+            details.saleChannelId != null
+              ? {
+                  create: [
+                    {
+                      sale_channel_id: details.saleChannelId,
+                    },
+                  ],
+                }
+              : undefined,
         },
       });
       createdCount++;
@@ -2131,11 +2141,11 @@ export class ProductService {
             name: true,
             description: true,
             date: true,
+            det_performance_code: true,
             time_slot_id: true,
             price_card_id: true,
             screen_id: true,
             layout_id: true,
-            capacity: true,
             is_seat_booking_enabled: true,
             registration_start_date: true,
             registration_end_date: true,
@@ -2484,11 +2494,11 @@ export class ProductService {
           name: ec.name ?? null,
           description: ec.description ?? null,
           date: ec.date,
+          det_performance_code: ec.det_performance_code ?? null,
           time_slot_id: ec.time_slot_id,
           price_card_id: ec.price_card_id,
           screen_id: ec.screen_id ?? null,
           layout_id: ec.layout_id ?? null,
-          capacity: ec.capacity ?? null,
           is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
           registration_start_date: ec.registration_start_date ?? null,
           registration_end_date: ec.registration_end_date ?? null,

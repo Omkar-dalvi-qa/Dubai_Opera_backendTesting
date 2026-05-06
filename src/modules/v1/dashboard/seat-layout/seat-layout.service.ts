@@ -297,12 +297,14 @@ export class SeatLayoutService {
   async getSeatLayoutPublic(
     layoutChartId: string,
     eventConfigId: number,
+    currencyCodeOverride?: string | null,
   ): Promise<{
     screen_layout: any[];
     screenDetails: any[];
     screen_seat_type: any[];
     screen_id: string;
     blocked_seats?: any[];
+    currency_code?: string | null;
   }> {
     const chartId = String(layoutChartId ?? '').trim();
     if (!chartId) {
@@ -351,8 +353,20 @@ export class SeatLayoutService {
     const screenId = Number((layout as any).screen_id);
     const screen = await prisma.screen.findFirst({
       where: { id: screenId, is_deleted: false },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        business_unit: {
+          select: {
+            country: { select: { currency: { select: { code: true } } } },
+          },
+        },
+      },
     });
+    const derivedCurrencyCode =
+      currencyCodeOverride != null && String(currencyCodeOverride).trim() !== ''
+        ? String(currencyCodeOverride).trim()
+        : (screen as any)?.business_unit?.country?.currency?.code ?? null;
 
     const rawSeats = Array.isArray(layout.layout_seats) ? layout.layout_seats : [];
     const manualStatusBySeatId =
@@ -763,6 +777,7 @@ export class SeatLayoutService {
       screen_seat_type,
       screen_id: String(screenId),
       blocked_seats,
+      currency_code: derivedCurrencyCode,
     };
   }
 

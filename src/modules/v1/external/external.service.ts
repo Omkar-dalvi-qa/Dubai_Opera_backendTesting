@@ -3591,6 +3591,33 @@ export class ExternalService {
       event_seo_title: true,
       event_seo_description: true,
       event_seo_keywords: true,
+      base_price_card: {
+        select: {
+          priceCardClasses: {
+            select: {
+              priceCardTicketTypes: {
+                select: { price: true },
+              },
+            },
+          },
+        },
+      },
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          date: true,
+          screen: { select: { id: true, name: true } },
+        },
+      },
+      business_unit: {
+        select: {
+          country: {
+            select: {
+              currency: { select: { id: true, name: true, code: true, symbol: true } },
+            },
+          },
+        },
+      },
     };
 
     if (translationLanguageId != null) {
@@ -3621,6 +3648,39 @@ export class ExternalService {
 
     const data = rows.map((p: any) => {
       const tr = Array.isArray(p.productTranslations) ? p.productTranslations[0] : null;
+
+      const eventDates = (p.eventConfigs || [])
+        .map((ec: any) => ec?.date)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+
+      const screens = Array.from(
+        new Map(
+          (p.eventConfigs || [])
+            .map((ec: any) => ec?.screen)
+            .filter((s: any) => s?.id != null)
+            .map((s: any) => [s.id, s.name ?? null]),
+        ).values(),
+      ).filter((name: any) => name != null);
+
+      const ticketPrices =
+        p.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+        ) ?? [];
+      const numericPrices = ticketPrices
+        .map((v: unknown) => Number(v))
+        .filter((n: number) => !Number.isNaN(n));
+      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
       return {
         id: p.id,
         name: tr?.name ?? p.name,
@@ -3629,7 +3689,12 @@ export class ExternalService {
         category: p.category
           ? { id: p.category.id, name: p.category.name, slug: p.category.slug }
           : null,
-        event_thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
+        screens,
+        currency: p.business_unit?.country?.currency ?? null,
+        start_date: startDate,
+        end_date: endDate,
+        price,
+        thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
         event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
         event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
         event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
