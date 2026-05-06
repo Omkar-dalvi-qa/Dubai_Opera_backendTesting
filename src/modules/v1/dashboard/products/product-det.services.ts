@@ -122,12 +122,12 @@ export class ProductService {
 
         const detEventRecord = existingDetEvent
           ? await detTx.det_event.update({
-              where: { id: existingDetEvent.id },
-              data: detEventData,
-            })
+            where: { id: existingDetEvent.id },
+            data: detEventData,
+          })
           : await detTx.det_event.create({
-              data: detEventData,
-            });
+            data: detEventData,
+          });
 
         const checkVenue = await detTx.det_venue.findFirst({
           where: {
@@ -651,10 +651,20 @@ export class ProductService {
     }
   }
 
-  async syncDetPerformanceDateTime(organization_id: number, performanceCode: string) {
+  async verifyDetPerformanceDateTime(organization_id: number, performanceCode: string, startDateTime: string, endDateTime: string) {
     await detService.getAccessToken(false, organization_id);
-    const performanceMap = await detService.getPerformanceMap(performanceCode, organization_id);
+    const performanceMap: any = await detService.getPerformanceMap(performanceCode, organization_id);
 
-    return performanceMap;
+    const startDate = new Date(startDateTime);
+    const endDate = new Date(endDateTime);
+
+    const detStartDate = new Date(performanceMap.startDate);
+    const detEndDate = new Date(performanceMap.endDate);
+
+    return {
+      verifyStartDateTime: startDate == detStartDate,
+      verifyEndDateTime: endDate == detEndDate,
+      performanceMap
+    }
   }
 }
