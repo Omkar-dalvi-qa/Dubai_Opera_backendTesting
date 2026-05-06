@@ -1313,11 +1313,16 @@ model price_card {
 }
 
 model price_card_class {
-  id                   Int                       @id @default(autoincrement())
-  price_card_id        Int
-  ticket_class_id      Int
-  created_at           DateTime                  @default(now())
-  updated_at           DateTime                  @updatedAt
+  id              Int      @id @default(autoincrement())
+  price_card_id   Int
+  ticket_class_id Int
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  det_type_code   String?
+  det_category_id String?
+  det_type_id     String?
+
   price                Decimal?                  @db.Decimal(10, 2)
   price_card           price_card                @relation(fields: [price_card_id], references: [id])
   ticket_class         ticket_class              @relation(fields: [ticket_class_id], references: [id])
@@ -1330,6 +1335,7 @@ model price_card_ticket_types {
   id                  Int              @id @default(autoincrement())
   price_card_class_id Int
   ticket_type_id      Int
+
   price               Decimal          @db.Decimal(10, 2)
   created_at          DateTime         @default(now())
   updated_at          DateTime         @updatedAt
@@ -1339,7 +1345,7 @@ model price_card_ticket_types {
   @@index([price_card_class_id])
 }
 
-model price_card_schedule_product_sale_channel_mapping {
+model product_det_price_mapper {
   id              Int           @id @default(autoincrement())
   product_id      Int
   product         product       @relation(fields: [product_id], references: [id])
@@ -1349,9 +1355,6 @@ model price_card_schedule_product_sale_channel_mapping {
   schedule        schedule      @relation(fields: [schedule_id], references: [id])
   sale_channel_id Int?
   sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
-
-  name String?
-  code String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt

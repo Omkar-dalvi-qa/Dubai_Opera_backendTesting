@@ -13,7 +13,7 @@ export class ProductService {
     const schedule = await prisma.schedule.findFirst({
       where: {
         id: scheduleId,
-        // organization_id,
+        //organization_id,
         is_deleted: false,
       },
       select: {
@@ -233,6 +233,13 @@ export class ProductService {
             const detSectionId = getNum(item['id']);
             const sectionCode = String(item['code'] ?? '');
 
+
+            console.log("sectionCode", {
+              event_id: detEventRecord.id,
+              det_section_id: detSectionId,
+              code: sectionCode,
+            });
+
             const existingSection = await detTx.det_event_section.findFirst({
               where: {
                 event_id: detEventRecord.id,
@@ -244,6 +251,7 @@ export class ProductService {
             const sectionData = {
               event_id: detEventRecord.id,
               det_section_id: detSectionId,
+              schedule_id: schedule.id,
               code: sectionCode,
               name: String(item['name'] ?? ''),
               description: null as string | null,
@@ -426,24 +434,24 @@ export class ProductService {
               }
             }
 
-            let adultTicketType = await detTx.ticket_type.findFirst({
-              where: {
-                organization_id,
-                name: { equals: 'Adult', mode: 'insensitive' },
-                is_deleted: false,
-              },
-            });
-            if (!adultTicketType) {
-              adultTicketType = await detTx.ticket_type.create({
-                data: {
-                  organization_id,
-                  name: 'Adult',
-                  description: 'Auto-created for DET price card sync',
-                  is_active: true,
-                  is_deleted: false,
-                },
-              });
-            }
+            // let adultTicketType = await detTx.ticket_type.findFirst({
+            //   where: {
+            //     organization_id,
+            //     name: { equals: 'Adult', mode: 'insensitive' },
+            //     is_deleted: false,
+            //   },
+            // });
+            // if (!adultTicketType) {
+            //   adultTicketType = await detTx.ticket_type.create({
+            //     data: {
+            //       organization_id,
+            //       name: 'Adult',
+            //       description: 'Auto-created for DET price card sync',
+            //       is_active: true,
+            //       is_deleted: false,
+            //     },
+            //   });
+            // }
 
             const groupedByTag = new Map<string, typeof allPriceCardClasses>();
             for (const row of allPriceCardClasses) {
@@ -488,7 +496,7 @@ export class ProductService {
                     business_unit_id: schedule.product.business_unit_id,
                     name: cardName,
                     description: cardDescription,
-                    price_on_class: false,
+                    price_on_class: true,
                     is_active: true,
                     is_deleted: false,
                   },
@@ -504,20 +512,31 @@ export class ProductService {
               });
 
               for (const classRow of uniqueClassRows.values()) {
-                const priceCardClass = await detTx.price_card_class.create({
-                  data: {
+
+                console.log('classRow', classRow);
+
+                const priceCardClass = await detTx.price_card_class.findFirst({
+                  where: {
                     price_card_id: priceCard.id,
                     ticket_class_id: classRow.ticket_class_id,
                   },
                 });
-
-                await detTx.price_card_ticket_types.create({
-                  data: {
-                    price_card_class_id: priceCardClass.id,
-                    ticket_type_id: adultTicketType.id,
-                    price: classRow.price,
-                  },
-                });
+                if (!priceCardClass) {
+                  await detTx.price_card_class.create({
+                    data: {
+                      price_card_id: priceCard.id,
+                      ticket_class_id: classRow.ticket_class_id,
+                      price: classRow.price,
+                    },
+                  });
+                } else {
+                  await detTx.price_card_class.update({
+                    where: { id: priceCardClass.id },
+                    data: {
+                      price: classRow.price,
+                    },
+                  });
+                }
               }
             }
           }
@@ -536,6 +555,7 @@ export class ProductService {
             const existingDetEventTicketPrice = await detTx.det_event_ticket_price.findFirst({
               where: {
                 event_id: detEventRecord.id,
+                schedule_id: schedule.id,
                 det_ticket_price_id: detTicketPriceId,
                 category_id: categoryId,
                 type_id: typeId,
@@ -545,6 +565,7 @@ export class ProductService {
 
             const ticketPriceData = {
               event_id: detEventRecord.id,
+              schedule_id: schedule.id,
               det_ticket_price_id: detTicketPriceId,
               price_tag: priceTag,
               index_number: getNum(item['indexNumber']),
