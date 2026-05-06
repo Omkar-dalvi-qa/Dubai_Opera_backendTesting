@@ -322,6 +322,7 @@ const eventConfigSchema = Joi.object({
       'any.required': 'Event date is required',
       'date.base': 'Event date must be a valid date',
     }),
+  det_performance_code: stringOrNull(255).optional(),
   time_slot_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Time slot ID must be a number',
     'any.required': 'Time slot ID is required',
@@ -335,9 +336,6 @@ const eventConfigSchema = Joi.object({
   }),
   layout_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Layout ID must be a number',
-  }),
-  capacity: Joi.number().integer().min(0).allow(null).optional().messages({
-    'number.base': 'Capacity must be a number',
   }),
   is_seat_booking_enabled: Joi.boolean().optional().messages({
     'boolean.base': 'Seat booking enabled must be true or false',
