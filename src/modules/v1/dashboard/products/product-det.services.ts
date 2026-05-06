@@ -54,15 +54,15 @@ export class ProductService {
       };
     }
 
-    const classIdSets = mapperRows.map((row) =>
-      new Set(row.price_card.priceCardClasses.map((cls) => cls.ticket_class_id)),
-    );
-    const commonClassIds = Array.from(classIdSets[0] ?? []).filter((classId): classId is number =>
-      typeof classId === 'number' &&
-      classIdSets.every((set) => set.has(classId)),
-    );
+    const uniqueClassIds = Array.from(
+      new Set(
+        mapperRows.flatMap((row) =>
+          row.price_card.priceCardClasses.map((cls) => cls.ticket_class_id),
+        ),
+      ),
+    ).filter((classId): classId is number => typeof classId === 'number');
 
-    const class_list = commonClassIds.map((classId) => {
+    const class_list = uniqueClassIds.map((classId) => {
       const firstClass = mapperRows
         .flatMap((row) => row.price_card.priceCardClasses)
         .find((cls) => cls.ticket_class_id === classId);
