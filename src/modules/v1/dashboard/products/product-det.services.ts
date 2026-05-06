@@ -653,7 +653,12 @@ export class ProductService {
 
   async verifyDetPerformanceDateTime(organization_id: number, performanceCode: string, startDateTime: string, endDateTime: string) {
     await detService.getAccessToken(false, organization_id);
+    // console.log("performanceCode",performanceCode);
     const performanceMap: any = await detService.getPerformanceMap(performanceCode, organization_id);
+
+    console.log("performanceMap",performanceMap);
+    console.log("startDateTime",startDateTime);
+    console.log("endDateTime",endDateTime);
 
     const startDate = new Date(startDateTime);
     const endDate = new Date(endDateTime);

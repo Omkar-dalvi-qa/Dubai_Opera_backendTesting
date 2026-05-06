@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { ProductController } from './products.controller';
 import {
   createProductBodySchema,
+  detDateTimeVerifyBodySchema,
   detSyncBodySchema,
   getAllProductsQuerySchema,
   getProductsByDistributionChannelQuerySchema,
@@ -83,6 +84,15 @@ router.put(
     body: updateProductBodySchema,
   }),
   productController.updateProduct,
+);
+
+router.post(
+  '/det/verify-datetime',
+  verifyUserToken,
+  validateRequest({
+    body: detDateTimeVerifyBodySchema,
+  }),
+  productController.verifyDetPerformanceDateTime,
 );
 
 router.post(

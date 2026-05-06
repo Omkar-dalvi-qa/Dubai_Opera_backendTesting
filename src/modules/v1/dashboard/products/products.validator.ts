@@ -36,6 +36,28 @@ export const detSyncBodySchema = Joi.object({
   }),
 }).optional();
 
+export const detDateTimeVerifyBodySchema = Joi.object({
+  performance_code: Joi.string().trim().min(1).max(255).required().messages({
+    'string.base': 'Performance code must be a string',
+    'string.empty': 'Performance code is required',
+    'any.required': 'Performance code is required',
+  }),
+  start_datetime: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .required()
+    .messages({
+      'any.required': 'Start datetime is required',
+      'date.base': 'Start datetime must be a valid datetime',
+    }),
+  end_datetime: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .required()
+    .messages({
+      'any.required': 'End datetime is required',
+      'date.base': 'End datetime must be a valid datetime',
+    }),
+}).required();
+
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkProductQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
