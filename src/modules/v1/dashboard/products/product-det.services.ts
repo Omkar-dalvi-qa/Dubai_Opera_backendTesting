@@ -54,33 +54,32 @@ export class ProductService {
       };
     }
 
-    const classIdSets = mapperRows.map((row) =>
-      new Set(row.price_card.priceCardClasses.map((cls) => cls.ticket_class_id)),
+    const classIdSets = mapperRows.map(
+      row => new Set(row.price_card.priceCardClasses.map(cls => cls.ticket_class_id)),
     );
-    const commonClassIds = Array.from(classIdSets[0] ?? []).filter((classId): classId is number =>
-      typeof classId === 'number' &&
-      classIdSets.every((set) => set.has(classId)),
+    const commonClassIds = Array.from(classIdSets[0] ?? []).filter(
+      (classId): classId is number =>
+        typeof classId === 'number' && classIdSets.every(set => set.has(classId)),
     );
 
-    const class_list = commonClassIds.map((classId) => {
+    const class_list = commonClassIds.map(classId => {
       const firstClass = mapperRows
-        .flatMap((row) => row.price_card.priceCardClasses)
-        .find((cls) => cls.ticket_class_id === classId);
+        .flatMap(row => row.price_card.priceCardClasses)
+        .find(cls => cls.ticket_class_id === classId);
 
       return {
         ticket_class_id: classId,
         ticket_class_name: firstClass?.ticket_class?.name ?? `Class #${classId}`,
         data: mapperRows
-          .map((mapperRow) => {
+          .map(mapperRow => {
             const classRow = mapperRow.price_card.priceCardClasses.find(
-              (cls) => cls.ticket_class_id === classId,
+              cls => cls.ticket_class_id === classId,
             );
             if (!classRow) return null;
 
             return {
               name: mapperRow.price_card.name,
-              price:
-                classRow.price != null ? Number(classRow.price.toString()) : 0,
+              price: classRow.price != null ? Number(classRow.price.toString()) : 0,
               code: classRow.det_type_code ?? mapperRow.tag ?? '',
               date: mapperRow.schedule.start_datetime
                 ? mapperRow.schedule.start_datetime.toISOString()
@@ -216,12 +215,12 @@ export class ProductService {
 
         const detEventRecord = existingDetEvent
           ? await detTx.det_event.update({
-            where: { id: existingDetEvent.id },
-            data: detEventData,
-          })
+              where: { id: existingDetEvent.id },
+              data: detEventData,
+            })
           : await detTx.det_event.create({
-            data: detEventData,
-          });
+              data: detEventData,
+            });
 
         const checkVenue = await detTx.det_venue.findFirst({
           where: {
@@ -327,8 +326,7 @@ export class ProductService {
             const detSectionId = getNum(item['id']);
             const sectionCode = String(item['code'] ?? '');
 
-
-            console.log("sectionCode", {
+            console.log('sectionCode', {
               event_id: detEventRecord.id,
               det_section_id: detSectionId,
               code: sectionCode,
@@ -598,14 +596,30 @@ export class ProductService {
                 console.log('pricecard2', priceCard);
               }
 
-              await detTx.product_det_price_mapper.create({
-                data: {
+              const existingPriceCardMapper = await detTx.product_det_price_mapper.findFirst({
+                where: {
                   product_id: schedule.product.id,
                   price_card_id: priceCard.id,
                   schedule_id: schedule.id,
-                  tag: tag,
                 },
               });
+              if (!existingPriceCardMapper) {
+                await detTx.product_det_price_mapper.create({
+                  data: {
+                    product_id: schedule.product.id,
+                    price_card_id: priceCard.id,
+                    schedule_id: schedule.id,
+                    tag: tag,
+                  },
+                });
+              } else {
+                await detTx.product_det_price_mapper.update({
+                  where: { id: existingPriceCardMapper.id },
+                  data: {
+                    tag: tag,
+                  },
+                });
+              }
 
               console.log('uniqueClassRows', uniqueClassRows);
 
@@ -615,7 +629,6 @@ export class ProductService {
               });
 
               for (const classRow of uniqueClassRows.values()) {
-
                 console.log('classRow', classRow);
 
                 const priceCardClass = await detTx.price_card_class.findFirst({
@@ -628,9 +641,9 @@ export class ProductService {
                   await detTx.price_card_class.create({
                     data: {
                       price_card_id: priceCard.id,
-                      det_type_code:classRow.type_code,
+                      det_type_code: classRow.type_code,
                       // det_type_id:classRow.type_id,
-                      det_category_id:String(classRow.ticket_class_id),
+                      det_category_id: String(classRow.ticket_class_id),
                       ticket_class_id: classRow.ticket_class_id,
                       price: classRow.price,
                     },
@@ -775,14 +788,22 @@ export class ProductService {
         synced_at: new Date().toISOString(),
       };
     } catch (err) {
-      console.log("Error syncing DET performance data:", err);
+      console.log('Error syncing DET performance data:', err);
       throw new Error('Failed to sync DET performance data', { cause: err });
     }
   }
 
-  async verifyDetPerformanceDateTime(organization_id: number, performanceCode: string, startDateTime: string, endDateTime: string) {
+  async verifyDetPerformanceDateTime(
+    organization_id: number,
+    performanceCode: string,
+    startDateTime: string,
+    endDateTime: string,
+  ) {
     await detService.getAccessToken(false, organization_id);
-    const performanceMap: any = await detService.getPerformanceMap(performanceCode, organization_id);
+    const performanceMap: any = await detService.getPerformanceMap(
+      performanceCode,
+      organization_id,
+    );
 
     const extractDateAndTime = (
       value: string | Date | null | undefined,
@@ -829,7 +850,7 @@ export class ProductService {
     return {
       verifyStartDateTime,
       verifyEndDateTime,
-      performanceMap
-    }
+      performanceMap,
+    };
   }
 }
