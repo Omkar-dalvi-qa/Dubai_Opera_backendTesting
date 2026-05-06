@@ -4,6 +4,7 @@ import { ProductController } from './products.controller';
 import {
   createProductBodySchema,
   detDateTimeVerifyBodySchema,
+  detScheduleSyncBodySchema,
   detSyncBodySchema,
   getAllProductsQuerySchema,
   getProductsByDistributionChannelQuerySchema,
@@ -93,6 +94,15 @@ router.post(
     body: detDateTimeVerifyBodySchema,
   }),
   productController.verifyDetPerformanceDateTime,
+);
+
+router.post(
+  '/det/sync-schedule',
+  verifyUserToken,
+  validateRequest({
+    body: detScheduleSyncBodySchema,
+  }),
+  productController.syncDetPerformanceBySchedule,
 );
 
 router.post(

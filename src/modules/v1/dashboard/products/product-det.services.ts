@@ -206,6 +206,7 @@ export class ProductService {
                   max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
                   is_active: true,
                   is_deleted: false,
+                  schedule_id: schedule.id,
                 },
               });
             } else {
@@ -220,6 +221,7 @@ export class ProductService {
                   max_qty_per_transaction: getNum(item['maxQtyPerTransaction']),
                   is_active: true,
                   is_deleted: false,
+                  schedule_id: schedule.id,
                 },
               });
             }
@@ -646,8 +648,8 @@ export class ProductService {
         synced_at: new Date().toISOString(),
       };
     } catch (err) {
-      console.log(err);
-      throw new Error('Failed to sync DET performance data');
+      console.log("Error syncing DET performance data:", err);
+      throw new Error('Failed to sync DET performance data', { cause: err });
     }
   }
 

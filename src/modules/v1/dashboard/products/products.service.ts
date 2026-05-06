@@ -2111,6 +2111,7 @@ export class ProductService {
           where: { is_deleted: false },
           select: {
             id: true,
+            schedule_id: true,
             name: true,
             description: true,
             start_datetime: true,
@@ -2465,6 +2466,7 @@ export class ProductService {
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
           id: ec.id,
+          schedule_id: ec.schedule_id ?? null,
           name: ec.name ?? null,
           description: ec.description ?? null,
           start_datetime: ec.start_datetime ?? null,

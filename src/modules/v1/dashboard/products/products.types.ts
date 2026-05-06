@@ -295,6 +295,7 @@ export interface PrivateSessionConfig {
 
 export interface EventConfigPayload {
   id?: number;
+  schedule_id?: number | null;
   name?: string | null;
   description?: string | null;
   start_datetime?: Date | string | null;

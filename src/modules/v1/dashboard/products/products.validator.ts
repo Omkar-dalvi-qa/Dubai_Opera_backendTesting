@@ -36,6 +36,20 @@ export const detSyncBodySchema = Joi.object({
   }),
 }).optional();
 
+export const detScheduleSyncBodySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Schedule ID must be a number',
+    'number.integer': 'Schedule ID must be an integer',
+    'number.positive': 'Schedule ID must be a positive number',
+    'any.required': 'Schedule ID is required',
+  }),
+  performance_code: Joi.string().trim().min(1).max(255).required().messages({
+    'string.base': 'Performance code must be a string',
+    'string.empty': 'Performance code is required',
+    'any.required': 'Performance code is required',
+  }),
+}).required();
+
 export const detDateTimeVerifyBodySchema = Joi.object({
   performance_code: Joi.string().trim().min(1).max(255).required().messages({
     'string.base': 'Performance code must be a string',
