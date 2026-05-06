@@ -315,18 +315,21 @@ const eventConfigSchema = Joi.object({
   }),
   name: stringOrNull(500).optional(),
   description: stringOrNull(5000).optional(),
-  date: Joi.alternatives()
+  start_datetime: Joi.alternatives()
     .try(Joi.date(), Joi.string().isoDate(), Joi.string())
     .required()
     .messages({
-      'any.required': 'Event date is required',
-      'date.base': 'Event date must be a valid date',
+      'any.required': 'Start datetime is required',
+      'date.base': 'Start datetime must be a valid datetime',
+    }),
+  end_datetime: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .required()
+    .messages({
+      'any.required': 'End datetime is required',
+      'date.base': 'End datetime must be a valid datetime',
     }),
   det_performance_code: stringOrNull(255).optional(),
-  time_slot_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'Time slot ID must be a number',
-    'any.required': 'Time slot ID is required',
-  }),
   price_card_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Price card ID must be a number',
     'any.required': 'Price card ID is required',
@@ -349,7 +352,21 @@ const eventConfigSchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),
-}).options({ allowUnknown: false });
+})
+  .custom((value, helpers) => {
+    const start = value.start_datetime ? new Date(value.start_datetime) : null;
+    const end = value.end_datetime ? new Date(value.end_datetime) : null;
+    if (start && end && !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end <= start) {
+      return helpers.error('any.custom', {
+        message: 'End datetime must be after start datetime',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ allowUnknown: false });
 
 const eventCastAndCrewItemSchema = Joi.object({
   id: Joi.number().integer().positive().optional(),

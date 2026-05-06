@@ -66,14 +66,12 @@ export class ProductService {
 
   }
 
-  private minutesOfDayUtc(date: Date): number {
-    return date.getUTCHours() * 60 + date.getUTCMinutes();
-  }
-
-  private formatMinutesAsHHmm(minutes: number): string {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  private parseDateTimeInput(value: Date | string, fieldLabel: string): Date {
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new Error(`${fieldLabel} is invalid`);
+    }
+    return parsed;
   }
 
   private async ensureDetPerformanceCodeUnique(
@@ -106,14 +104,6 @@ export class ProductService {
         `DET performance code already exists for event "${duplicate.name}" (ID: ${duplicate.id}).`,
       );
     }
-  }
-
-  private normalizeEventConfigDate(input: Date | string): Date {
-    const d = new Date(input);
-    if (Number.isNaN(d.getTime())) {
-      throw new Error('Invalid event config date');
-    }
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
   }
 
   private scheduleDayCodeFromUtcDate(date: Date): string {
@@ -310,12 +300,21 @@ export class ProductService {
     }
 
     for (const ec of payloadEventConfigs) {
-      const date = this.normalizeEventConfigDate(ec.date as Date | string);
+      const startDateTime = ec.start_datetime
+        ? new Date(ec.start_datetime as string | Date)
+        : null;
+      const endDateTime = ec.end_datetime
+        ? new Date(ec.end_datetime as string | Date)
+        : null;
       const layout_id = ec.layout_id ?? null;
       let screen_id = ec.screen_id ?? null;
 
-      if (ec.time_slot_id === undefined || ec.price_card_id === undefined) {
+      if (!startDateTime || !endDateTime || ec.price_card_id === undefined) {
         continue;
+      }
+
+      if (endDateTime <= startDateTime) {
+        throw new Error('End datetime must be after start datetime');
       }
 
       if (layout_id != null) {
@@ -349,47 +348,11 @@ export class ProductService {
         );
       }
 
-      const productTimeSlotLink = await tx.product_time_slot.findFirst({
-        where: {
-          product_id: productId,
-          time_slot_range_id: ec.time_slot_id,
-          is_deleted: false,
-        },
-        select: { id: true },
-      });
-      if (!productTimeSlotLink) {
-        throw new Error(
-          `Add time slot range ${ec.time_slot_id} to this product (product time slots) before saving this event occurrence.`,
-        );
-      }
-
-      const incomingTimeSlot = await tx.time_slot_range.findFirst({
-        where: {
-          id: ec.time_slot_id,
-          is_deleted: false,
-          is_active: true,
-        },
-        select: {
-          start_time: true,
-          end_time: true,
-        },
-      });
-      if (!incomingTimeSlot) {
-        throw new Error(`Time slot ${ec.time_slot_id} was not found`);
-      }
-
-      const incomingStart = this.minutesOfDayUtc(incomingTimeSlot.start_time);
-      const incomingEnd = this.minutesOfDayUtc(incomingTimeSlot.end_time);
-      if (incomingEnd <= incomingStart) {
-        throw new Error(`Invalid time slot ${ec.time_slot_id}: end time must be after start time`);
-      }
-
       if (screen_id != null) {
         const sameScreenConfigs = await tx.event_config.findMany({
           where: {
             is_deleted: false,
             screen_id,
-            date,
             product_id: { not: productId },
             ...(ec.id ? { id: { not: ec.id } } : {}),
           },
@@ -397,20 +360,16 @@ export class ProductService {
             id: true,
             product_id: true,
             product: { select: { name: true } },
-            time_slot: {
-              select: {
-                start_time: true,
-                end_time: true,
-              },
-            },
+            start_datetime: true,
+            end_datetime: true,
           },
         });
 
         const clashing = sameScreenConfigs.find((conf: any) => {
-          if (!conf.time_slot?.start_time || !conf.time_slot?.end_time) return false;
-          const existingStart = this.minutesOfDayUtc(conf.time_slot.start_time);
-          const existingEnd = this.minutesOfDayUtc(conf.time_slot.end_time);
-          return incomingStart < existingEnd && incomingEnd > existingStart;
+          if (!conf.start_datetime || !conf.end_datetime) return false;
+          const existingStart = new Date(conf.start_datetime).getTime();
+          const existingEnd = new Date(conf.end_datetime).getTime();
+          return startDateTime.getTime() < existingEnd && endDateTime.getTime() > existingStart;
         });
 
         if (clashing) {
@@ -418,8 +377,8 @@ export class ProductService {
             (clashing.product?.name && String(clashing.product.name).trim()) ||
             `Product #${clashing.product_id}`;
           throw new Error(
-            `Schedule conflict on this screen for ${moment(date).format('YYYY-MM-DD')}: ` +
-            `${this.formatMinutesAsHHmm(incomingStart)}-${this.formatMinutesAsHHmm(incomingEnd)} ` +
+            `Schedule conflict on this screen for ${moment(startDateTime).format('YYYY-MM-DD HH:mm')} - ` +
+            `${moment(endDateTime).format('YYYY-MM-DD HH:mm')} ` +
             `overlaps with ${productLabel}.`,
           );
         }
@@ -428,9 +387,19 @@ export class ProductService {
       const scheduleData = {
         business_unit_id: productBusinessUnitId,
         product_id: productId,
-        date,
-        days_of_week: this.scheduleDayCodeFromUtcDate(date),
-        time_slots: productTimeSlotLink.id,
+        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+        time_slots: null,
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
+        price_card_id: ec.price_card_id,
+        det_performance_code: ec.det_performance_code ?? null,
+        is_active: ec.is_active ?? true,
+        is_deleted: false,
+      };
+      const scheduleUpdateData = {
+        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
         price_card_id: ec.price_card_id,
         det_performance_code: ec.det_performance_code ?? null,
         is_active: ec.is_active ?? true,
@@ -449,7 +418,7 @@ export class ProductService {
         if (scheduleId) {
           await tx.schedule.update({
             where: { id: scheduleId },
-            data: scheduleData,
+            data: scheduleUpdateData,
           });
         } else {
           const createdSchedule = await tx.schedule.create({
@@ -462,9 +431,9 @@ export class ProductService {
           data: {
             name: ec.name ?? null,
             description: ec.description ?? null,
-            date,
+            start_datetime: startDateTime,
+            end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
-            time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
@@ -489,9 +458,9 @@ export class ProductService {
             product_id: productId,
             name: ec.name ?? null,
             description: ec.description ?? null,
-            date,
+            start_datetime: startDateTime,
+            end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
-            time_slot_id: ec.time_slot_id,
             price_card_id: ec.price_card_id,
             screen_id,
             layout_id,
@@ -2140,9 +2109,9 @@ export class ProductService {
             id: true,
             name: true,
             description: true,
-            date: true,
+            start_datetime: true,
+            end_datetime: true,
             det_performance_code: true,
-            time_slot_id: true,
             price_card_id: true,
             screen_id: true,
             layout_id: true,
@@ -2493,9 +2462,9 @@ export class ProductService {
           id: ec.id,
           name: ec.name ?? null,
           description: ec.description ?? null,
-          date: ec.date,
+          start_datetime: ec.start_datetime ?? null,
+          end_datetime: ec.end_datetime ?? null,
           det_performance_code: ec.det_performance_code ?? null,
-          time_slot_id: ec.time_slot_id,
           price_card_id: ec.price_card_id,
           screen_id: ec.screen_id ?? null,
           layout_id: ec.layout_id ?? null,

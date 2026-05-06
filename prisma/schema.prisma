@@ -1194,7 +1194,7 @@ model time_slot_range {
   updated_at                  DateTime                        @updatedAt
   courseSchedules             course_schedule[]
   courseSessions              course_session[]
-  eventConfigs                event_config[]
+  // eventConfigs                event_config[]
   productTimeSlots            product_time_slot[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   productAccessRules          access_rule[]
@@ -1443,9 +1443,11 @@ model schedule {
   business_unit_id         Int
   // sale_channel_id         Int?
   product_id               Int
-  date                     DateTime
+  // date                     DateTime
   days_of_week             String
-  time_slots               Int
+  time_slots               Int?
+  start_datetime               DateTime?
+  end_datetime                 DateTime?
   price_card_id            Int?
   is_active                Boolean                                            @default(true)
   created_at               DateTime                                           @default(now())
@@ -1458,7 +1460,7 @@ model schedule {
   price_card               price_card?                                        @relation(fields: [price_card_id], references: [id])
   product                  product                                            @relation(fields: [product_id], references: [id])
   // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
-  product_time_slot        product_time_slot                                  @relation(fields: [time_slots], references: [id])
+  product_time_slot        product_time_slot?                                  @relation(fields: [time_slots], references: [id])
   scheduleCapacityRecords  schedule_capacity_record[]
   price_overrides          schedule_price_override[]
   tickets                  ticket[]
@@ -1471,7 +1473,9 @@ model schedule {
   priceCardScheduleMappers price_card_schedule_product_sale_channel_mapping[]
 
   @@index([business_unit_id, is_deleted])
-  @@index([date])
+  @@index([start_datetime, end_datetime]) 
+  @@index([start_datetime])
+  @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
 }
@@ -3446,8 +3450,10 @@ model event_series {
 model event_config {
   id                      Int             @id @default(autoincrement())
   product_id              Int
-  date                    DateTime
-  time_slot_id            Int
+  // date                    DateTime
+  // time_slot_id            Int
+  start_datetime              DateTime?
+  end_datetime                DateTime?
   price_card_id           Int
   layout_id               Int?
   schedule_id             Int?
@@ -3468,10 +3474,10 @@ model event_config {
   product                 product         @relation(fields: [product_id], references: [id])
   schedule                schedule?       @relation(fields: [schedule_id], references: [id])
   screen                  screen?         @relation(fields: [screen_id], references: [id])
-  time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
+  // time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
 
   @@index([product_id])
-  @@index([time_slot_id])
+  // @@index([time_slot_id])
   @@index([price_card_id])
 }
 

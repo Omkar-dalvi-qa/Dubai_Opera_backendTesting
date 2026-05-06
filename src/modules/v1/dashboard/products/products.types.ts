@@ -297,9 +297,9 @@ export interface EventConfigPayload {
   id?: number;
   name?: string | null;
   description?: string | null;
-  date?: Date | string | null;
+  start_datetime?: Date | string | null;
+  end_datetime?: Date | string | null;
   det_performance_code?: string | null;
-  time_slot_id?: number;
   price_card_id?: number;
   screen_id?: number | null;
   layout_id?: number | null;
