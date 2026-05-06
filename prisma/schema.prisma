@@ -1307,7 +1307,7 @@ model price_card {
   templateConfigurationsConfigs template_configurations_config[]
   voucherApplicabilityScopes    voucher_applicability_scope[]
   productPricingRules           product_pricing_rule[]
-  priceCardScheduleMappers      price_card_schedule_product_sale_channel_mapping[]
+  priceCardScheduleMappers      product_det_price_mapper[]
 
   @@index([business_unit_id, is_deleted])
 }
@@ -1473,7 +1473,7 @@ model schedule {
   detEventPriceTypes       det_event_price_type[]
   detEventTicketPrices     det_event_ticket_price[]
   detEvents                det_event[]
-  priceCardScheduleMappers price_card_schedule_product_sale_channel_mapping[]
+  priceCardScheduleMappers product_det_price_mapper[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1656,7 +1656,7 @@ model product {
   productRedemptions              product_redemption[]
   attribute_value                 attribute_value[]                                  @relation("attribute_valueToproduct")
   detEvents                       det_event[]
-  priceCardScheduleMappers        price_card_schedule_product_sale_channel_mapping[]
+  priceCardScheduleMappers        product_det_price_mapper[]
 
   @@unique([organization_id, sku])
   @@index([business_unit_id, is_deleted])
@@ -2974,7 +2974,7 @@ model sale_channel {
   voucherRedemptions              voucher_redemption[]
   productPricingRules             product_pricing_rule[]
   scheduleSaleChannels            schedule_sale_channel[]
-  priceCardScheduleMappers        price_card_schedule_product_sale_channel_mapping[]
+  priceCardScheduleMappers        product_det_price_mapper[]
 }
 
 model distributor {
