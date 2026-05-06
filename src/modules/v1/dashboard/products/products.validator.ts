@@ -42,15 +42,15 @@ export const detDateTimeVerifyBodySchema = Joi.object({
     'string.empty': 'Performance code is required',
     'any.required': 'Performance code is required',
   }),
-  start_datetime: Joi.alternatives()
-    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+  start_datetime: Joi
+    .string()
     .required()
     .messages({
       'any.required': 'Start datetime is required',
       'date.base': 'Start datetime must be a valid datetime',
     }),
-  end_datetime: Joi.alternatives()
-    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+  end_datetime: Joi
+    .string()
     .required()
     .messages({
       'any.required': 'End datetime is required',

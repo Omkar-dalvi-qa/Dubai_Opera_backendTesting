@@ -656,9 +656,9 @@ export class ProductService {
     // console.log("performanceCode",performanceCode);
     const performanceMap: any = await detService.getPerformanceMap(performanceCode, organization_id);
 
-    console.log("performanceMap",performanceMap);
-    console.log("startDateTime",startDateTime);
-    console.log("endDateTime",endDateTime);
+    console.log("performanceMap", performanceMap.startDate, performanceMap.endDate);
+    console.log("startDateTime", startDateTime);
+    console.log("endDateTime", endDateTime);
 
     const startDate = new Date(startDateTime);
     const endDate = new Date(endDateTime);
