@@ -28,7 +28,13 @@ export class VoucherPromotionController {
         },
         req.user,
       );
-      res.success(grouped, 'Offers fetched successfully');
+      const total =
+        (Array.isArray((grouped as any)?.bank_offers) ? (grouped as any).bank_offers.length : 0) +
+        (Array.isArray((grouped as any)?.other_offers) ? (grouped as any).other_offers.length : 0);
+      res.success(
+        grouped,
+        total > 0 ? 'Offers fetched successfully' : 'No eligible offers found for this card',
+      );
     } catch (error: any) {
       next(error);
     }
@@ -46,6 +52,32 @@ export class VoucherPromotionController {
       );
 
       res.success(groupedOffers, 'Offers fetched successfully');
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
+  async getOffersByProduct(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { product_id } = req.params as { product_id: string };
+      const { schedule_id } = req.query as unknown as { schedule_id: string };
+      const fallbackScheduleId = 14;
+      const scheduleIdNum = Number(schedule_id);
+      const scheduleIdFinal =
+        Number.isFinite(scheduleIdNum) && scheduleIdNum > 0 ? scheduleIdNum : fallbackScheduleId;
+
+      const grouped = await voucherPromotionService.getOffersByProduct(
+        {
+          product_id: Number(product_id),
+          schedule_id: scheduleIdFinal,
+        },
+        req.user,
+      );
+      res.success(grouped, 'Offers fetched successfully');
     } catch (error: any) {
       next(error);
     }

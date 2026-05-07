@@ -2582,6 +2582,8 @@ model transaction_master {
   discount_amount                  Decimal                           @default(0) @db.Decimal(10, 2)
   grand_total                      Decimal                           @default(0) @db.Decimal(10, 2)
   payment_date                     DateTime
+  /** Manual POS reference / slip transaction number (optional) */
+  transaction_number               String?
   payment_notes                    String?
   meta                             Json?
   is_active                        Boolean                           @default(true)
