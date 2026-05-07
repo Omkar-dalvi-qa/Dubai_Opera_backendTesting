@@ -45,13 +45,13 @@ export class ScheduleService {
           product_type: { in: prismaTypes },
         },
       },
-      select: { date: true },
+      select: { start_datetime: true },
     });
 
     const todayStr = moment().format('YYYY-MM-DD');
     const uniqueAfterToday = new Set<string>();
     for (const row of schedules) {
-      const dayStr = moment(row.date).format('YYYY-MM-DD');
+      const dayStr = moment(row.start_datetime).format('YYYY-MM-DD');
       if (dayStr > todayStr) uniqueAfterToday.add(dayStr);
     }
 
@@ -689,16 +689,20 @@ WHERE s.product_id = ${product_id}
     const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
 
+
+    console.log("incoming===>", dateYmd, dayStart, dayEnd)
+
     const schedules = await prisma.schedule.findMany({
       where: {
         product_id,
         is_deleted: false,
         is_active: true,
-        date: { gte: dayStart, lte: dayEnd },
+        start_datetime: { gte: dayStart, lte: dayEnd },
       },
       select: {
         id: true,
-        date: true,
+        start_datetime: true,
+        end_datetime:true,
         price_card: {
           select: {
             id: true,
@@ -752,19 +756,28 @@ WHERE s.product_id = ${product_id}
           },
         },
       },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
+
+    console.log("schedules===>", schedules)
 
     return schedules
       .map(s => {
-        const ymd = s.date.toISOString().slice(0, 10);
-        const range = s.product_time_slot?.time_slot_range;
-        const start = range?.start_time ? formatTimeToString(range.start_time) : null;
-        const end = range?.end_time ? formatTimeToString(range.end_time) : null;
+        const ymd = s.start_datetime ? s.start_datetime.toISOString().slice(0, 10) : null;
+        // const range = s.product_time_slot?.time_slot_range;
+        const start = moment(s.start_datetime).format('HH:mm');
+        const end = moment(s.end_datetime).format('HH:mm');
         const ec =
           s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
           s.eventConfigs?.[0] ??
           null;
+
+
+        console.log("s===>", s)
+        // console.log("range====>", range)
+        console.log("start====>", start)
+        console.log("end====>", end)
+        console.log("ec====>", ec)
 
         const prices = s.price_card?.priceCardClasses?.map(pc => {
           return {
@@ -785,7 +798,7 @@ WHERE s.product_id = ${product_id}
           event_config_id: ec?.id ?? null,
           occurrence_name: ec?.name ?? null,
           is_seat_booking_enabled: Boolean(ec?.is_seat_booking_enabled),
-          date: ymd,
+          date: ymd ?? '',
           start_time: start ?? '',
           end_time: end ?? '',
           price_card: {

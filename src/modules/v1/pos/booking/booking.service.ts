@@ -908,7 +908,7 @@ async function resolveEventSwapUnitPrice(
       where: { id: scheduleId, is_deleted: false },
       select: {
         product_id: true,
-        date: true,
+        start_datetime: true,
         product_time_slot: { select: { time_slot_range_id: true } },
       },
     });
@@ -917,8 +917,8 @@ async function resolveEventSwapUnitPrice(
       const ecBySlot = await tx.event_config.findFirst({
         where: {
           product_id: sch.product_id,
-          date: sch.date,
-          time_slot_id: rangeId,
+          start_datetime: sch.start_datetime,
+          // time_slot_id: rangeId,
           is_deleted: false,
         },
         select: { price_card_id: true },
@@ -1707,7 +1707,7 @@ export class BookingService {
       const schedule = await tx.schedule.findFirst({
         where: { id: item.schedule_id, is_active: true },
         select: {
-          date: true,
+          start_datetime: true,
           product_time_slot: {
             select: {
               time_slot_range: {
@@ -1719,7 +1719,7 @@ export class BookingService {
       });
 
       if (schedule) {
-        scheduleDate = schedule.date;
+        scheduleDate = schedule.start_datetime;
         scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
         scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
       }
@@ -2367,7 +2367,7 @@ export class BookingService {
       const schedule = await tx.schedule.findFirst({
         where: { id: item.schedule_id, is_active: true },
         select: {
-          date: true,
+          start_datetime: true,
           product_time_slot: {
             select: {
               time_slot_range: {
@@ -2379,7 +2379,7 @@ export class BookingService {
       });
 
       if (schedule) {
-        scheduleDate = schedule.date;
+        scheduleDate = schedule.start_datetime;
         scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
         scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
       }
@@ -2663,7 +2663,7 @@ export class BookingService {
       const schedule = await tx.schedule.findFirst({
         where: { id: item.schedule_id, is_active: true },
         select: {
-          date: true,
+          start_datetime: true,
           product_time_slot: {
             select: {
               time_slot_range: {
@@ -2675,7 +2675,7 @@ export class BookingService {
       });
 
       if (schedule) {
-        scheduleDate = schedule.date;
+        scheduleDate = schedule.start_datetime;
         scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
         scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
       }
@@ -3007,7 +3007,7 @@ export class BookingService {
       const schedule = await tx.schedule.findFirst({
         where: { id: item.schedule_id, is_active: true },
         select: {
-          date: true,
+          start_datetime: true,
           product_time_slot: {
             select: {
               time_slot_range: {
@@ -3019,7 +3019,7 @@ export class BookingService {
       });
 
       if (schedule) {
-        scheduleDate = schedule.date;
+        scheduleDate = schedule.start_datetime;
         scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
         scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
       }
@@ -3270,7 +3270,7 @@ export class BookingService {
     const schedule = await tx.schedule.findFirst({
       where: { id: effectiveScheduleId, is_active: true },
       select: {
-        date: true,
+        start_datetime: true,
         product_time_slot: {
           select: {
             time_slot_range: {
@@ -3281,7 +3281,7 @@ export class BookingService {
       },
     });
 
-    const scheduleDate = schedule?.date ?? null;
+    const scheduleDate = schedule?.start_datetime ?? null;
     const scheduleStartTime = schedule?.product_time_slot?.time_slot_range?.start_time ?? null;
     const scheduleEndTime = schedule?.product_time_slot?.time_slot_range?.end_time ?? null;
 
@@ -9517,7 +9517,7 @@ export class BookingService {
             layout_seat_id: true,
             schedule: {
               select: {
-                date: true,
+                start_datetime: true,
                 product_time_slot: {
                   select: {
                     time_slot_range: {
