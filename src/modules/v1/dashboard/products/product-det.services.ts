@@ -194,6 +194,18 @@ export class ProductService {
     };
   }
 
+  async updateProductDetPriceMapperByProductId(
+    productId: number,
+    payload: ProductDetPriceMapperResponse,
+  ): Promise<Record<string, never>> {
+    // Mock update route: validate that path/product payload alignment is preserved.
+    if (payload.product_id !== productId) {
+      throw new Error('Payload product_id does not match route id');
+    }
+
+    return {};
+  }
+
   async syncDetPerformanceData(
     organization_id: number,
     scheduleId: number,

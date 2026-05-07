@@ -341,4 +341,21 @@ export class ProductController {
       next(error);
     }
   }
+
+  async updateProductDetPriceMapper(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['id']);
+      const result = await productDetService.updateProductDetPriceMapperByProductId(
+        productId,
+        req.body,
+      );
+      res.success(result, 'DET price mapper updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

@@ -4,6 +4,7 @@ import { ProductController } from './products.controller';
 import {
   createProductBodySchema,
   detDateTimeVerifyBodySchema,
+  detPriceMapperUpdateBodySchema,
   detScheduleSyncBodySchema,
   detSyncBodySchema,
   getAllProductsQuerySchema,
@@ -66,6 +67,16 @@ router.get(
     params: productIdParamsSchema,
   }),
   productController.getProductDetPriceMapper,
+);
+
+router.put(
+  '/:id/det/price-mapper',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    body: detPriceMapperUpdateBodySchema,
+  }),
+  productController.updateProductDetPriceMapper,
 );
 
 router.get(
