@@ -1377,6 +1377,58 @@ model event_pricing {
   @@index([ticket_type_id])
 }
 
+  model event_pricing_schedule {
+    id              Int @id @default(autoincrement())
+
+    event_pricing_id Int
+    event_pricing   event_pricing @relation(fields: [event_pricing_id], references: [id])
+    schedule_id     Int
+    schedule        schedule @relation(fields: [schedule_id], references: [id])
+
+    created_at      DateTime @default(now())
+    updated_at      DateTime @updatedAt
+    is_deleted      Boolean  @default(false)
+    is_active       Boolean  @default(true)
+
+    @@index([event_pricing_id])
+    @@index([schedule_id])
+  }
+
+  model event_pricing_sale_channel {
+    id              Int @id @default(autoincrement())
+
+    event_pricing_id Int
+    event_pricing   event_pricing @relation(fields: [event_pricing_id], references: [id])
+    sale_channel_id Int
+    sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+    created_at      DateTime @default(now())
+    updated_at      DateTime @updatedAt
+    is_deleted      Boolean  @default(false)
+    is_active       Boolean  @default(true)
+
+    @@index([event_pricing_id])
+    @@index([sale_channel_id])
+  }
+
+  model event_pricing_vouchers {
+    id              Int @id @default(autoincrement())
+
+    event_pricing_id Int
+    event_pricing   event_pricing @relation(fields: [event_pricing_id], references: [id])
+    voucher_id Int
+    voucher    voucher @relation(fields: [voucher_id], references: [id])
+
+    created_at      DateTime @default(now())
+    updated_at      DateTime @updatedAt
+    is_deleted      Boolean  @default(false)
+    is_active       Boolean  @default(true)
+
+    @@index([event_pricing_id])
+    @@index([voucher_id])
+  }
+
+
 // model product_det_price_mapper {
 //   id            Int        @id @default(autoincrement())
 //   product_id    Int

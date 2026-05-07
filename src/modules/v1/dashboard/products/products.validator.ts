@@ -91,8 +91,8 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
               price: Joi.number().required(),
               code: Joi.string().allow('').required(),
               date: Joi.string().allow('').required(),
-              price_card_id: Joi.number().integer().positive().required(),
-              price_card_class_id: Joi.number().integer().positive().required(),
+              // price_card_id: Joi.number().integer().positive().required(),
+              // price_card_class_id: Joi.number().integer().positive().required(),
               schedules: Joi.array()
                 .items(Joi.number().integer().positive())
                 .required(),

@@ -352,6 +352,7 @@ export class ProductController {
       const result = await productDetService.updateProductDetPriceMapperByProductId(
         productId,
         req.body,
+        req.user,
       );
       res.success(result, 'DET price mapper updated successfully');
     } catch (error) {

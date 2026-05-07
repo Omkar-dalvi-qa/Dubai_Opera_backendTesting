@@ -3,12 +3,12 @@ import { prisma } from '@/config/prisma';
 import { detService } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import { ProductDetPriceMapperResponse } from './products.types';
+import { Prisma } from '@prisma/client';
 
 export class ProductService {
   async getProductDetPriceMapperByProductId(
     productId: number,
   ): Promise<ProductDetPriceMapperResponse> {
-    
     const allDetEventPerformances = await prisma.det_event.findMany({
       where: {
         product_id: productId,
@@ -31,7 +31,11 @@ export class ProductService {
     const combinedPerformanceJson = allDetEventPerformances.reduce<Record<string, unknown>>(
       (acc, eventRow) => {
         const performanceJson = eventRow.detEventPerformances[0]?.performance_json;
-        if (performanceJson && typeof performanceJson === 'object' && !Array.isArray(performanceJson)) {
+        if (
+          performanceJson &&
+          typeof performanceJson === 'object' &&
+          !Array.isArray(performanceJson)
+        ) {
           return {
             ...acc,
             ...(performanceJson as Record<string, unknown>),
@@ -42,7 +46,7 @@ export class ProductService {
       {},
     );
 
-    const allTaggedRows = Object.values(combinedPerformanceJson).flatMap((value) =>
+    const allTaggedRows = Object.values(combinedPerformanceJson).flatMap(value =>
       Array.isArray(value) ? value : [],
     );
 
@@ -129,29 +133,135 @@ export class ProductService {
       }
     }
 
-    const class_list = Array.from(sectionMap.values()).map((sectionItem) => ({
+    const class_list = Array.from(sectionMap.values()).map(sectionItem => ({
       ticket_class_id: sectionItem.ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
       data: sectionItem.data,
     }));
-
 
     return {
       product_id: productId,
       class_list,
       combined_performance_json: combinedPerformanceJson,
     };
-
-
   }
 
   async updateProductDetPriceMapperByProductId(
     productId: number,
     payload: ProductDetPriceMapperResponse,
+    user: any,
   ): Promise<Record<string, never>> {
     // Mock update route: validate that path/product payload alignment is preserved.
     if (payload.product_id !== productId) {
       throw new Error('Payload product_id does not match route id');
+    }
+
+    console.log(payload);
+
+    //get Type
+    let ticketType = await prisma.ticket_type.findFirst({
+      where: {
+        name: 'Adult',
+        is_deleted: false,
+      },
+    });
+    if (!ticketType) {
+      ticketType = await prisma.ticket_type.create({
+        data: {
+          organization_id: user.organization.id,
+          name: 'Adult',
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+    } else {
+      ticketType = await prisma.ticket_type.update({
+        where: { id: ticketType.id },
+        data: {
+          is_active: true,
+          is_deleted: false,
+        },
+      });
+    }
+
+    for (const item of payload.class_list) {
+      //get Class
+      let ticketClass = await prisma.ticket_class.findFirst({
+        where: {
+          name: item.ticket_class_name,
+          is_deleted: false,
+        },
+      });
+      if (!ticketClass) {
+        ticketClass = await prisma.ticket_class.create({
+          data: {
+            organization_id: user.organization.id,
+            name: item.ticket_class_name,
+            is_deleted: false,
+            is_active: true,
+          },
+        });
+      } else {
+        ticketClass = await prisma.ticket_class.update({
+          where: { id: ticketClass.id },
+          data: {
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+      }
+
+      // product_id      Int
+      // ticket_class_id Int
+      // ticket_type_id  Int
+
+      // det_category    String?
+      // det_category_id    String?
+
+      // det_section    String?
+      // det_section_code    String?
+
+      // price Decimal @db.Decimal(10, 2)
+
+      // let data: any = {
+      //   product_id: payload.product_id,
+      //   ticket_class_id: ticketClass.id,
+      //   ticket_type_id: ticketType.id,
+      //   det_category: item.ticket_class_name,
+      //   det_category_id: item.ticket_class_id,
+      // };
+
+      for (const data of item.data) {
+        const finalData = {
+          product_id: payload.product_id,
+          ticket_class_id: ticketClass.id,
+          ticket_type_id: ticketType.id,
+          det_category: item.ticket_class_name,
+          det_category_id: item.ticket_class_id.toString(),
+          det_section: data.name,
+          det_section_code: data.code,
+          price: new Prisma.Decimal(data.price/100),
+        };
+
+        let detPricing = await prisma.event_pricing.findFirst({
+          where: {
+            product_id: payload.product_id,
+            det_section_code: data.code,
+          },
+        });
+
+        if (!detPricing) {
+          detPricing = await prisma.event_pricing.create({
+            data:finalData
+          });
+        } else {
+          detPricing = await prisma.event_pricing.update({
+            where: { id: detPricing.id },
+            data: finalData,
+          }); 
+        }
+        console.log(finalData);
+      }
     }
 
     return {};
@@ -381,7 +491,6 @@ export class ProductService {
               data: detEventData,
             });
 
-
         await detTx.det_event_performance.create({
           data: {
             event_id: detEventRecord.id,
@@ -408,10 +517,9 @@ export class ProductService {
         }
 
         const buildDetKeyedDescription = (name: string, detId: number) => `DET-${name}-${detId}`;
-        
+
         if (priceCategories.length > 0) {
           for (const item of priceCategories) {
-
             const detCategoryId = getNum(item['id']);
             const catNameRaw = String(item['name'] ?? '').trim();
             const code = String(item['code'] ?? '').trim();
@@ -483,7 +591,6 @@ export class ProductService {
                 },
               });
             }
-
           }
         }
 
@@ -634,161 +741,156 @@ export class ProductService {
         //   },
         // });
 
-
         // for (const key of allkeys) {
 
-          // const cardName = `${performanceCode} - ${key}`;
-          // const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
-          // const cardDescription = `${markerPrefix}${key}`;
+        // const cardName = `${performanceCode} - ${key}`;
+        // const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
+        // const cardDescription = `${markerPrefix}${key}`;
 
-          // let priceCard = await detTx.price_card.findFirst({
-          //   where: {
-          //     business_unit_id: Number(schedule.product.business_unit_id),
-          //     description: cardDescription,
-          //     is_deleted: false,
-          //   },
-          // });
-          // if (priceCard) {
-          //   await detTx.price_card.update({
-          //     where: { id: priceCard.id },
-          //     data: {
-          //       name: cardName,
-          //       // description: cardDescription,
-          //       is_active: true,
-          //       is_deleted: false,
-          //     },
-          //   });
-          // } else {
-          //   priceCard = await detTx.price_card.create({
-          //     data: {
-          //       name: cardName,
-          //       description: cardDescription,
-          //       business_unit_id: Number(schedule.product.business_unit_id),
-          //     },
-          //   });
-          // }
-
-          // if (key == 'Regular') {
-          //   await detTx.product.update({
-          //     where: { id: schedule.product.id },
-          //     data: {
-          //       base_price_card_id: priceCard.id,
-          //     },
-          //   })
-
-          //   await detTx.schedule.update({
-          //     where: { id: schedule.id },
-          //     data: {
-          //       price_card_id: priceCard.id,
-          //     },
-          //   })
-          // }
-
-          //create schedule price card
-          // const existingSchedulePriceCard = await detTx.schedule_price_card.findFirst({
-          //   where: {
-          //     schedule_id: schedule.id,
-          //     price_card_id: priceCard.id,
-          //   },
-          // });
-          // if (!existingSchedulePriceCard) {
-          //   await detTx.schedule_price_card.create({
-          //     data: {
-          //       schedule_id: schedule.id,
-          //       price_card_id: priceCard.id,
-                
-          //     },
-          //   })
-          // }else {
-          //   await detTx.schedule_price_card.update({
-          //     where: { id: existingSchedulePriceCard.id },
-          //     data: {
-          //       // is_deleted: false,
-          //       is_active: true,
-          //     },
-          //   })
-          // }
-
-          //create product det price mapper
-          // const existingPriceCardMapper = await detTx.product_det_price_mapper.findFirst({
-          //   where: {
-          //     product_id: schedule.product.id,
-          //     price_card_id: priceCard.id,
-          //     schedule_id: schedule.id,
-          //   },
-          // });
-          // if (!existingPriceCardMapper) {
-          //   await detTx.product_det_price_mapper.create({
-          //     data: {
-          //       product_id: schedule.product.id,
-          //       price_card_id: priceCard.id,
-          //       schedule_id: schedule.id,
-          //       tag: key,
-          //     },
-          //   });
-          // } else {
-          //   await detTx.product_det_price_mapper.update({
-          //     where: { id: existingPriceCardMapper.id },
-          //     data: {
-          //       tag: key,
-          //     },
-          //   });
-          // }
-
-          // const allPriceData = groupedTicketPricesByTag[key] ?? [];
-          // for (const item of allPriceData) {
-          //   const detCategoryId = getNum(item['categoryId']);
-          //   const ticketClass = await detTx.det_event_category.findFirst({
-          //     where: {
-          //       event_id: detEventRecord.id,
-          //       schedule_id: schedule.id,
-          //       det_category_id: detCategoryId,
-          //     },
-          //     select: {
-          //       ticket_class_id: true,
-          //     },
-          //   });
-          //   const ticketClassId = ticketClass?.ticket_class_id;
-          //   if (!ticketClassId) continue;
-
-          //   const existingPriceCardClass = await detTx.price_card_class.findFirst({
-          //     where: {
-          //       price_card_id: priceCard.id,
-          //       ticket_class_id: ticketClassId,
-          //     },
-          //   });
-          //   if (existingPriceCardClass) {
-          //     await detTx.price_card_class.update({
-          //       where: { id: existingPriceCardClass.id },
-          //       data: {
-          //         price: new Prisma.Decimal(Number(item.price) / 100),
-          //         det_category_id: item.category?.id,
-          //         det_category_code: item.category?.code,
-          //         det_section_name: item.section?.code ?? '',
-          //         ticket_class_id: ticketClassId,
-          //         det_type_code: item.priceType?.code ?? '',
-          //       },
-          //     });
-          //   } else {
-          //     await detTx.price_card_class.create({
-          //       data: {
-          //         price_card_id: priceCard.id,
-          //         ticket_class_id: ticketClassId,
-          //         price: new Prisma.Decimal(Number(item.price) / 100),
-          //         det_category_id: item.category?.id,
-          //         det_category_code: item.category?.code,
-          //         det_section_name: item.section?.code ?? '',
-          //         det_type_code: item.priceType?.code ?? '',
-          //       },
-          //     });
-          //   }
-          // }
-
+        // let priceCard = await detTx.price_card.findFirst({
+        //   where: {
+        //     business_unit_id: Number(schedule.product.business_unit_id),
+        //     description: cardDescription,
+        //     is_deleted: false,
+        //   },
+        // });
+        // if (priceCard) {
+        //   await detTx.price_card.update({
+        //     where: { id: priceCard.id },
+        //     data: {
+        //       name: cardName,
+        //       // description: cardDescription,
+        //       is_active: true,
+        //       is_deleted: false,
+        //     },
+        //   });
+        // } else {
+        //   priceCard = await detTx.price_card.create({
+        //     data: {
+        //       name: cardName,
+        //       description: cardDescription,
+        //       business_unit_id: Number(schedule.product.business_unit_id),
+        //     },
+        //   });
         // }
 
+        // if (key == 'Regular') {
+        //   await detTx.product.update({
+        //     where: { id: schedule.product.id },
+        //     data: {
+        //       base_price_card_id: priceCard.id,
+        //     },
+        //   })
 
+        //   await detTx.schedule.update({
+        //     where: { id: schedule.id },
+        //     data: {
+        //       price_card_id: priceCard.id,
+        //     },
+        //   })
+        // }
 
+        //create schedule price card
+        // const existingSchedulePriceCard = await detTx.schedule_price_card.findFirst({
+        //   where: {
+        //     schedule_id: schedule.id,
+        //     price_card_id: priceCard.id,
+        //   },
+        // });
+        // if (!existingSchedulePriceCard) {
+        //   await detTx.schedule_price_card.create({
+        //     data: {
+        //       schedule_id: schedule.id,
+        //       price_card_id: priceCard.id,
 
+        //     },
+        //   })
+        // }else {
+        //   await detTx.schedule_price_card.update({
+        //     where: { id: existingSchedulePriceCard.id },
+        //     data: {
+        //       // is_deleted: false,
+        //       is_active: true,
+        //     },
+        //   })
+        // }
+
+        //create product det price mapper
+        // const existingPriceCardMapper = await detTx.product_det_price_mapper.findFirst({
+        //   where: {
+        //     product_id: schedule.product.id,
+        //     price_card_id: priceCard.id,
+        //     schedule_id: schedule.id,
+        //   },
+        // });
+        // if (!existingPriceCardMapper) {
+        //   await detTx.product_det_price_mapper.create({
+        //     data: {
+        //       product_id: schedule.product.id,
+        //       price_card_id: priceCard.id,
+        //       schedule_id: schedule.id,
+        //       tag: key,
+        //     },
+        //   });
+        // } else {
+        //   await detTx.product_det_price_mapper.update({
+        //     where: { id: existingPriceCardMapper.id },
+        //     data: {
+        //       tag: key,
+        //     },
+        //   });
+        // }
+
+        // const allPriceData = groupedTicketPricesByTag[key] ?? [];
+        // for (const item of allPriceData) {
+        //   const detCategoryId = getNum(item['categoryId']);
+        //   const ticketClass = await detTx.det_event_category.findFirst({
+        //     where: {
+        //       event_id: detEventRecord.id,
+        //       schedule_id: schedule.id,
+        //       det_category_id: detCategoryId,
+        //     },
+        //     select: {
+        //       ticket_class_id: true,
+        //     },
+        //   });
+        //   const ticketClassId = ticketClass?.ticket_class_id;
+        //   if (!ticketClassId) continue;
+
+        //   const existingPriceCardClass = await detTx.price_card_class.findFirst({
+        //     where: {
+        //       price_card_id: priceCard.id,
+        //       ticket_class_id: ticketClassId,
+        //     },
+        //   });
+        //   if (existingPriceCardClass) {
+        //     await detTx.price_card_class.update({
+        //       where: { id: existingPriceCardClass.id },
+        //       data: {
+        //         price: new Prisma.Decimal(Number(item.price) / 100),
+        //         det_category_id: item.category?.id,
+        //         det_category_code: item.category?.code,
+        //         det_section_name: item.section?.code ?? '',
+        //         ticket_class_id: ticketClassId,
+        //         det_type_code: item.priceType?.code ?? '',
+        //       },
+        //     });
+        //   } else {
+        //     await detTx.price_card_class.create({
+        //       data: {
+        //         price_card_id: priceCard.id,
+        //         ticket_class_id: ticketClassId,
+        //         price: new Prisma.Decimal(Number(item.price) / 100),
+        //         det_category_id: item.category?.id,
+        //         det_category_code: item.category?.code,
+        //         det_section_name: item.section?.code ?? '',
+        //         det_type_code: item.priceType?.code ?? '',
+        //       },
+        //     });
+        //   }
+        // }
+
+        // }
       });
 
       return {
