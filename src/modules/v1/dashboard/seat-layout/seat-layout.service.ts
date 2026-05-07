@@ -334,7 +334,11 @@ export class SeatLayoutService {
 
     const eventConfig = await prisma.event_config.findFirst({
       where: { id: eventConfigId, is_deleted: false },
-      select: { id: true, price_card_id: true },
+      select: { id: true, schedule:{
+        select: {
+          price_card_id: true,
+        },
+      }},
     });
 
     if (!layout) {
@@ -345,7 +349,7 @@ export class SeatLayoutService {
       throw new AppError('Event config not found', 404);
     }
 
-    const priceCardId = Number(eventConfig.price_card_id);
+    const priceCardId = Number(eventConfig.schedule?.price_card_id);
     if (!Number.isFinite(priceCardId) || priceCardId <= 0) {
       throw new AppError('Price card not found for event config', 404);
     }
