@@ -4,7 +4,6 @@ import {
   createVoucherPromotionBodySchema,
   getAllVoucherPromotionsQuerySchema,
   updateVoucherPromotionBodySchema,
-  validVouchersForProductQuerySchema,
   voucherPromotionIdParamsSchema,
   deleteBulkVoucherPromotionQuerySchema,
   validatePriceCardApplicabilityBodySchema,
@@ -39,7 +38,6 @@ router.get(
   verifyUserToken,
   validateRequest({
     params: voucherPromotionIdParamsSchema,
-    query: validVouchersForProductQuerySchema,
   }),
   voucherPromotionController.getValidVouchersForProduct,
 );
