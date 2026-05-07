@@ -1348,25 +1348,52 @@ model price_card_ticket_types {
   @@index([price_card_class_id])
 }
 
-model product_det_price_mapper {
-  id            Int        @id @default(autoincrement())
-  product_id    Int
-  product       product    @relation(fields: [product_id], references: [id])
-  price_card_id Int
-  price_card    price_card @relation(fields: [price_card_id], references: [id])
-  schedule_id   Int
-  schedule      schedule   @relation(fields: [schedule_id], references: [id])
-  tag           String?
+model event_pricing {
+  id              Int @id @default(autoincrement())
+  product_id      Int
+  ticket_class_id Int
+  ticket_type_id  Int
 
+  det_category    String?
+  det_category_id    String?
+
+  det_section    String?
+  det_section_code    String?
+
+  price Decimal @db.Decimal(10, 2)
+
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
-  is_deleted Boolean  @default(false)
-  is_active  Boolean  @default(true)
+  product product @relation(fields: [product_id], references: [id])
+  ticket_class ticket_class @relation(fields: [ticket_class_id], references: [id])
+  ticket_type ticket_type @relation(fields: [ticket_type_id], references: [id])
 
-  @@index([price_card_id])
-  @@index([schedule_id])
   @@index([product_id])
+  @@index([ticket_class_id])
+  @@index([ticket_type_id])
 }
+
+// model product_det_price_mapper {
+//   id            Int        @id @default(autoincrement())
+//   product_id    Int
+//   product       product    @relation(fields: [product_id], references: [id])
+//   price_card_id Int
+//   price_card    price_card @relation(fields: [price_card_id], references: [id])
+//   schedule_id   Int
+//   schedule      schedule   @relation(fields: [schedule_id], references: [id])
+//   tag           String?
+
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
+//   is_deleted Boolean  @default(false)
+//   is_active  Boolean  @default(true)
+
+//   @@index([price_card_id])
+//   @@index([schedule_id])
+//   @@index([product_id])
+// }
 
 model product_time_slot {
   id                            Int                              @id @default(autoincrement())
@@ -3632,12 +3659,22 @@ model det_event {
   detEventPriceCategories det_event_category[]
   detEventPriceTypes      det_event_price_type[]
   detEventSections        det_event_section[]
+  detEventPerformances    det_event_performance[]
   detEventTicketPrices    det_event_ticket_price[]
   schedule                schedule                 @relation(fields: [schedule_id], references: [id])
   product                 product                  @relation(fields: [product_id], references: [id])
 
   @@index([product_id])
   @@index([schedule_id])
+}
+
+model det_event_performance {
+  id               Int       @id @default(autoincrement())
+  event_id         Int
+  performance_json Json
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  event            det_event @relation(fields: [event_id], references: [id])
 }
 
 model det_event_category {

@@ -367,6 +367,7 @@ export interface GetAllTimeSlotRangesParams {
 
 export interface ProductDetPriceMapperResponse {
   product_id: number;
+  combined_performance_json: Record<string, unknown>;
   class_list: {
     ticket_class_id: number;
     ticket_class_name: string;
@@ -375,8 +376,8 @@ export interface ProductDetPriceMapperResponse {
       price: number;
       code: string;
       date: string;
-      price_card_id: number;
-      price_card_class_id: number;
+      price_card_id: number | null;
+      price_card_class_id: number | null;
       schedules: number[];
       channels: number[];
       vouchers: number[];
