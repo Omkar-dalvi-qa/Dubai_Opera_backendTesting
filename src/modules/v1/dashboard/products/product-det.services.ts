@@ -55,6 +55,85 @@ export class ProductService {
       };
     }
 
+    const priceCardIds = Array.from(new Set(mapperRows.map(row => row.price_card_id)));
+    const schedulePriceCards = await prisma.schedule_price_card.findMany({
+      where: {
+        price_card_id: {
+          in: priceCardIds,
+        },
+      },
+      select: {
+        schedule_id: true,
+        price_card_id: true,
+      },
+    });
+
+    const scheduleIdsByPriceCard = new Map<number, number[]>();
+    for (const row of schedulePriceCards) {
+      const current = scheduleIdsByPriceCard.get(row.price_card_id) ?? [];
+      if (!current.includes(row.schedule_id)) {
+        current.push(row.schedule_id);
+      }
+      scheduleIdsByPriceCard.set(row.price_card_id, current);
+    }
+
+    const allScheduleIds = Array.from(
+      new Set(schedulePriceCards.map(row => row.schedule_id)),
+    );
+    const scheduleSaleChannels = allScheduleIds.length
+      ? await prisma.schedule_sale_channel.findMany({
+          where: {
+            schedule_id: {
+              in: allScheduleIds,
+            },
+          },
+          select: {
+            schedule_id: true,
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        })
+      : [];
+
+    const channelsByScheduleId = new Map<
+      number,
+      Array<{ id: number; name: string; code: string }>
+    >();
+    for (const row of scheduleSaleChannels) {
+      const current = channelsByScheduleId.get(row.schedule_id) ?? [];
+      if (!current.some(channel => channel.id === row.sale_channel.id)) {
+        current.push(row.sale_channel);
+      }
+      channelsByScheduleId.set(row.schedule_id, current);
+    }
+
+    const voucherScopes = await prisma.voucher_applicability_scope.findMany({
+      where: {
+        price_card_id: {
+          in: priceCardIds,
+        },
+      },
+      select: {
+        price_card_id: true,
+        voucher_id: true,
+      },
+    });
+
+    const voucherIdsByPriceCard = new Map<number, number[]>();
+    for (const row of voucherScopes) {
+      if (row.price_card_id == null) continue;
+      const current = voucherIdsByPriceCard.get(row.price_card_id) ?? [];
+      if (!current.includes(row.voucher_id)) {
+        current.push(row.voucher_id);
+      }
+      voucherIdsByPriceCard.set(row.price_card_id, current);
+    }
+
     const uniqueClassIds = Array.from(
       new Set(
         mapperRows.flatMap((row) =>
@@ -77,6 +156,19 @@ export class ProductService {
               cls => cls.ticket_class_id === classId,
             );
             if (!classRow) return null;
+            const schedules = scheduleIdsByPriceCard.get(mapperRow.price_card_id) ?? [];
+            const channel = schedules.flatMap((scheduleId) =>
+              channelsByScheduleId.get(scheduleId) ?? [],
+            );
+            const uniqueChannels = Array.from(new Map(
+              channel.map((entry) => [entry.id, entry]),
+            ).values()).filter(
+              (entry): entry is { id: number; name: string; code: string } => entry != null,
+            );
+            const channelIds = uniqueChannels.map((entry) => entry.id);
+            const vouchers = voucherIdsByPriceCard.get(mapperRow.price_card_id) ?? [];
+
+            
 
             return {
               name: classRow.det_section_name ?? mapperRow.price_card.name,
@@ -87,6 +179,9 @@ export class ProductService {
                 : '',
               price_card_id: mapperRow.price_card_id,
               price_card_class_id: classRow.id,
+              schedules,
+              channels: channelIds,
+              vouchers,
             };
           })
           .filter((item): item is NonNullable<typeof item> => item != null),
@@ -538,6 +633,37 @@ export class ProductService {
         }
 
         const allkeys = Object.keys(groupedTicketPricesByTag);
+
+        //diable all price cards
+        let allPriceCards = await detTx.schedule_price_card.findMany({
+          where: {
+            schedule_id: schedule.id,
+          },
+        });
+        for (const priceCard of allPriceCards) {
+          await detTx.schedule_price_card.update({
+            where: { id: priceCard.id },
+            data: {
+              is_active: false,
+            },
+          });
+        }
+
+        await detTx.product_det_price_mapper.updateMany({
+          where: {
+            product_id: schedule.product.id,
+            price_card_id: {
+              in: allPriceCards.map(priceCard => priceCard.price_card_id),
+            },
+            schedule_id: schedule.id,
+          },
+          data: {
+            is_active: false,
+            is_deleted: true,
+          },
+        });
+
+
         for (const key of allkeys) {
           const cardName = `${performanceCode} - ${key}`;
           const markerPrefix = `DET-AUTO-PRICECARD:${performanceCode}:`;
@@ -570,6 +696,47 @@ export class ProductService {
             });
           }
 
+          if (key == 'Regular') {
+            await detTx.product.update({
+              where: { id: schedule.product.id },
+              data: {
+                base_price_card_id: priceCard.id,
+              },
+            })
+
+            await detTx.schedule.update({
+              where: { id: schedule.id },
+              data: {
+                price_card_id: priceCard.id,
+              },
+            })
+          }
+
+          //create schedule price card
+          const existingSchedulePriceCard = await detTx.schedule_price_card.findFirst({
+            where: {
+              schedule_id: schedule.id,
+              price_card_id: priceCard.id,
+            },
+          });
+          if (!existingSchedulePriceCard) {
+            await detTx.schedule_price_card.create({
+              data: {
+                schedule_id: schedule.id,
+                price_card_id: priceCard.id,
+              },
+            })
+          }else {
+            await detTx.schedule_price_card.update({
+              where: { id: existingSchedulePriceCard.id },
+              data: {
+                // is_deleted: false,
+                is_active: true,
+              },
+            })
+          }
+
+          //create product det price mapper
           const existingPriceCardMapper = await detTx.product_det_price_mapper.findFirst({
             where: {
               product_id: schedule.product.id,
@@ -626,7 +793,7 @@ export class ProductService {
                   det_category_code: item.category?.code,
                   det_section_name: item.section?.code ?? '',
                   ticket_class_id: ticketClassId,
-                  det_type_code: item.typeCode ?? ''
+                  det_type_code: item.priceType?.code ?? '',
                 },
               });
             } else {
@@ -638,12 +805,7 @@ export class ProductService {
                   det_category_id: item.category?.id,
                   det_category_code: item.category?.code,
                   det_section_name: item.section?.code ?? '',
-                  det_type_code: item.typeCode ?? ''
-
-                  // det_category_id: classRow.det_category_id,
-                  // det_category_code: classRow.det_category_code,
-                  // det_section_name: classRow.det_section_name,
-                  // ticket_class_id: classRow.ticket_class_id,
+                  det_type_code: item.priceType?.code ?? '',
                 },
               });
             }
@@ -659,6 +821,7 @@ export class ProductService {
       return {
         // ticketPrices: taggedFinalTicketPrices,
         // groupedTicketPricesByType,
+        detEvent,
         groupedTicketPricesByTag,
       };
     } catch (err) {

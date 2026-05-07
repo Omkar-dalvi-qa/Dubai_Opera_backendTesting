@@ -1308,6 +1308,7 @@ model price_card {
   voucherApplicabilityScopes    voucher_applicability_scope[]
   productPricingRules           product_pricing_rule[]
   priceCardScheduleMappers      product_det_price_mapper[]
+  schedulePriceCards            schedule_price_card[]
 
   @@index([business_unit_id, is_deleted])
 }
@@ -1443,6 +1444,7 @@ model template_configurations_config {
 
 model schedule {
   id                       Int                                                @id @default(autoincrement())
+  name                     String?
   business_unit_id         Int
   // sale_channel_id         Int?
   product_id               Int
@@ -1474,6 +1476,7 @@ model schedule {
   detEventTicketPrices     det_event_ticket_price[]
   detEvents                det_event[]
   priceCardScheduleMappers product_det_price_mapper[]
+  schedulePriceCards       schedule_price_card[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1483,12 +1486,28 @@ model schedule {
   @@index([time_slots])
 }
 
+model schedule_price_card {
+  id            Int      @id @default(autoincrement())
+  schedule_id   Int
+  price_card_id Int
+
+  is_active     Boolean  @default(true)
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  schedule      schedule @relation(fields: [schedule_id], references: [id])
+  price_card    price_card @relation(fields: [price_card_id], references: [id])
+}
+
 model schedule_sale_channel {
   id              Int      @id @default(autoincrement())
   schedule_id     Int
   sale_channel_id Int
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
+
+  is_active     Boolean  @default(true)
+  is_deleted    Boolean  @default(false)
 
   schedule     schedule     @relation(fields: [schedule_id], references: [id])
   sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])

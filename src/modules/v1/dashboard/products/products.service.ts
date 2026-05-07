@@ -55,15 +55,19 @@ export class ProductService {
 
     const hasSaleChannelWithBasePriceCard = (input.product_prices ?? []).some(price => {
       const hasSaleChannel =
-        price.sale_channel_id != null && Number(price.sale_channel_id) > 0 && price.is_active !== false;
-      const matchesBasePriceCard = Number(price.price_card_id ?? 0) === Number(input.base_price_card_id);
+        price.sale_channel_id != null &&
+        Number(price.sale_channel_id) > 0 &&
+        price.is_active !== false;
+      const matchesBasePriceCard =
+        Number(price.price_card_id ?? 0) === Number(input.base_price_card_id);
       return hasSaleChannel && matchesBasePriceCard;
     });
 
     if (!hasSaleChannelWithBasePriceCard && input.status == 'PUBLISHED') {
-      throw new Error('At least one sale channel with the base price card is required to publish product');
+      throw new Error(
+        'At least one sale channel with the base price card is required to publish product',
+      );
     }
-
   }
 
   private async ensureEventConfigDetPerformanceCodeUnique(
@@ -312,12 +316,8 @@ export class ProductService {
           ec.id ?? undefined,
         );
       }
-      const startDateTime = ec.start_datetime
-        ? new Date(ec.start_datetime as string | Date)
-        : null;
-      const endDateTime = ec.end_datetime
-        ? new Date(ec.end_datetime as string | Date)
-        : null;
+      const startDateTime = ec.start_datetime ? new Date(ec.start_datetime as string | Date) : null;
+      const endDateTime = ec.end_datetime ? new Date(ec.end_datetime as string | Date) : null;
       const layout_id = ec.layout_id ?? null;
       let screen_id = ec.screen_id ?? null;
 
@@ -390,36 +390,36 @@ export class ProductService {
             `Product #${clashing.product_id}`;
           throw new Error(
             `Schedule conflict on this screen for ${moment(startDateTime).format('YYYY-MM-DD HH:mm')} - ` +
-            `${moment(endDateTime).format('YYYY-MM-DD HH:mm')} ` +
-            `overlaps with ${productLabel}.`,
+              `${moment(endDateTime).format('YYYY-MM-DD HH:mm')} ` +
+              `overlaps with ${productLabel}.`,
           );
         }
       }
 
       // const canWriteSchedule =
-        // ec.price_card_id != null && Number(ec.price_card_id) > 0;
-      const scheduleData =  {
-            business_unit_id: productBusinessUnitId,
-            product_id: productId,
-            days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
-            time_slots: null,
-            start_datetime: startDateTime,
-            end_datetime: endDateTime,
-            price_card_id: ec.price_card_id,
-            det_performance_code: ec.det_performance_code ?? null,
-            is_active: ec.is_active ?? true,
-            is_deleted: false,
-          }
-        ;
+      // ec.price_card_id != null && Number(ec.price_card_id) > 0;
+      const scheduleData = {
+        name: ec.name ?? null,
+        business_unit_id: productBusinessUnitId,
+        product_id: productId,
+        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+        time_slots: null,
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
+        price_card_id: ec.price_card_id,
+        det_performance_code: ec.det_performance_code ?? null,
+        is_active: ec.is_active ?? true,
+        is_deleted: false,
+      };
       const scheduleUpdateData = {
-            days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
-            start_datetime: startDateTime,
-            end_datetime: endDateTime,
-            price_card_id: ec.price_card_id,
-            det_performance_code: ec.det_performance_code ?? null,
-            is_active: ec.is_active ?? true,
-            is_deleted: false,
-          };
+        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
+        price_card_id: ec.price_card_id,
+        det_performance_code: ec.det_performance_code ?? null,
+        is_active: ec.is_active ?? true,
+        is_deleted: false,
+      };
 
       if (ec.id) {
         const existingEc = await tx.event_config.findFirst({
@@ -449,8 +449,7 @@ export class ProductService {
             start_datetime: startDateTime,
             end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
-            det_datetime_verification_status:
-              ec.det_datetime_verification_status ?? false,
+            det_datetime_verification_status: ec.det_datetime_verification_status ?? false,
             price_card_id: ec.price_card_id ?? null,
             screen_id,
             layout_id,
@@ -468,8 +467,8 @@ export class ProductService {
         });
       } else {
         const createdSchedule = await tx.schedule.create({
-              data: scheduleData,
-            });
+          data: scheduleData,
+        });
         await tx.event_config.create({
           data: {
             product_id: productId,
@@ -478,8 +477,7 @@ export class ProductService {
             start_datetime: startDateTime,
             end_datetime: endDateTime,
             det_performance_code: ec.det_performance_code ?? null,
-            det_datetime_verification_status:
-              ec.det_datetime_verification_status ?? false,
+            det_datetime_verification_status: ec.det_datetime_verification_status ?? false,
             price_card_id: ec.price_card_id ?? null,
             screen_id,
             layout_id,
@@ -1422,9 +1420,9 @@ export class ProductService {
       const timeSlots =
         timeSlotIds.length > 0
           ? await tx.time_slot_range.findMany({
-            where: { id: { in: timeSlotIds }, is_deleted: false },
-            select: { id: true, start_time: true, end_time: true },
-          })
+              where: { id: { in: timeSlotIds }, is_deleted: false },
+              select: { id: true, start_time: true, end_time: true },
+            })
           : [];
       type TimeSlotRange = { id: number; start_time: Date; end_time: Date };
       const timeSlotMap = new Map<number, TimeSlotRange>(
@@ -1862,31 +1860,31 @@ export class ProductService {
 
     const selectFields = query.is_limited
       ? {
-        id: true,
-        name: true,
-        sku: true,
-        product_type: true,
-        status: true,
-        business_unit_id: true,
-        business_unit: {
-          select: {
-            id: true,
-            name: true,
+          id: true,
+          name: true,
+          sku: true,
+          product_type: true,
+          status: true,
+          business_unit_id: true,
+          business_unit: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
-        },
-      }
+        }
       : {
-        id: true,
-        name: true,
-        sku: true,
-        description: true,
-        short_description: true,
-        is_tax_inclusive: true,
-        product_type: true,
-        status: true,
-        created_at: true,
-        updated_at: true,
-      };
+          id: true,
+          name: true,
+          sku: true,
+          description: true,
+          short_description: true,
+          is_tax_inclusive: true,
+          product_type: true,
+          status: true,
+          created_at: true,
+          updated_at: true,
+        };
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
@@ -2344,72 +2342,72 @@ export class ProductService {
         productDataAny.courseInstructors?.map((ci: any) => ci.instructor_id) || [];
       product.course_modules = courseData.courseModules
         ? courseData.courseModules
-          .filter((m: any) => !m.is_deleted)
-          .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
-          .map((m: any) => ({
-            id: m.id,
-            title: m.title,
-            description: m.description,
-            content: m.content,
-            module_number: m.module_number,
-            learning_objectives: m.learning_objectives || [],
-            resources: m.resources || [],
-            sort_order: m.sort_order,
-            is_active: m.is_active,
-          }))
+            .filter((m: any) => !m.is_deleted)
+            .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
+            .map((m: any) => ({
+              id: m.id,
+              title: m.title,
+              description: m.description,
+              content: m.content,
+              module_number: m.module_number,
+              learning_objectives: m.learning_objectives || [],
+              resources: m.resources || [],
+              sort_order: m.sort_order,
+              is_active: m.is_active,
+            }))
         : [];
 
       product.course_sessions = productDataAny.courseSessions
         ? productDataAny.courseSessions.map((cs: any) => {
-          const session: any = {
-            id: cs.id,
-            time_slots: cs.time_slot_id ?? undefined,
-            attributes: cs.attribute_id ?? undefined,
-            instructors: cs.instructor_id ?? undefined,
-            is_active: cs.is_active !== undefined ? cs.is_active : true,
-          };
+            const session: any = {
+              id: cs.id,
+              time_slots: cs.time_slot_id ?? undefined,
+              attributes: cs.attribute_id ?? undefined,
+              instructors: cs.instructor_id ?? undefined,
+              is_active: cs.is_active !== undefined ? cs.is_active : true,
+            };
 
-          if (cs.session_dates && cs.session_dates.length > 0) {
-            session.use_dates = true;
-            session.dates = cs.session_dates.map((d: Date) => {
-              const date = new Date(d);
-              return date.toISOString().split('T')[0];
-            });
-          } else {
-            session.dates = [];
-          }
+            if (cs.session_dates && cs.session_dates.length > 0) {
+              session.use_dates = true;
+              session.dates = cs.session_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+            } else {
+              session.dates = [];
+            }
 
-          if (cs.days_of_week && cs.days_of_week.length > 0) {
-            session.days_of_week = cs.days_of_week;
-          } else {
-            session.days_of_week = [];
-          }
+            if (cs.days_of_week && cs.days_of_week.length > 0) {
+              session.days_of_week = cs.days_of_week;
+            } else {
+              session.days_of_week = [];
+            }
 
-          if (cs.excluded_dates && cs.excluded_dates.length > 0) {
-            session.excluded_dates = cs.excluded_dates.map((d: Date) => {
-              const date = new Date(d);
-              return date.toISOString().split('T')[0];
-            });
-          } else {
-            session.excluded_dates = [];
-          }
+            if (cs.excluded_dates && cs.excluded_dates.length > 0) {
+              session.excluded_dates = cs.excluded_dates.map((d: Date) => {
+                const date = new Date(d);
+                return date.toISOString().split('T')[0];
+              });
+            } else {
+              session.excluded_dates = [];
+            }
 
-          if (!session.use_dates) {
-            session.use_dates = false;
-          }
+            if (!session.use_dates) {
+              session.use_dates = false;
+            }
 
-          return session;
-        })
+            return session;
+          })
         : [];
       product.course_pricing = productDataAny.coursePricings
         ? productDataAny.coursePricings.map((cp: any) => ({
-          id: cp.id,
-          days_per_week: cp.days_per_week,
-          session_count: cp.session_count,
-          pricing_type: cp.pricing_type,
-          price_card_id: cp.price_card_id,
-          is_active: cp.is_active !== undefined ? cp.is_active : true,
-        }))
+            id: cp.id,
+            days_per_week: cp.days_per_week,
+            session_count: cp.session_count,
+            pricing_type: cp.pricing_type,
+            price_card_id: cp.price_card_id,
+            is_active: cp.is_active !== undefined ? cp.is_active : true,
+          }))
         : [];
     }
 
@@ -2420,18 +2418,18 @@ export class ProductService {
     ) {
       product.private_session_configs = productDataAny.privateSessionConfigs
         ? productDataAny.privateSessionConfigs.map((psc: any) => ({
-          id: psc.id,
-          product_id: psc.linked_product_id,
-          price_card_id: psc.price_card_id,
-          pricing_type: psc.pricing_type,
-          min_duration: psc.min_duration ?? null,
-          max_duration: psc.max_duration ?? null,
-          min_enrollment: psc.min_enrollment,
-          max_enrollment: psc.max_enrollment,
-          is_active: psc.is_active !== undefined ? psc.is_active : true,
-          instructor_id: psc.instructor_id ?? null,
-          attribute_id: psc.attribute_id ?? null,
-        }))
+            id: psc.id,
+            product_id: psc.linked_product_id,
+            price_card_id: psc.price_card_id,
+            pricing_type: psc.pricing_type,
+            min_duration: psc.min_duration ?? null,
+            max_duration: psc.max_duration ?? null,
+            min_enrollment: psc.min_enrollment,
+            max_enrollment: psc.max_enrollment,
+            is_active: psc.is_active !== undefined ? psc.is_active : true,
+            instructor_id: psc.instructor_id ?? null,
+            attribute_id: psc.attribute_id ?? null,
+          }))
         : [];
     }
 
@@ -2439,12 +2437,12 @@ export class ProductService {
       const cfg = productDataAny.cashCardConfig;
       product.cash_card_config = cfg
         ? {
-          id: cfg.id,
-          cash_card_id: cfg.cash_card_id ?? null,
-          validity_days: cfg.validity_days ?? null,
-          terms_and_conditions: cfg.terms_and_conditions ?? null,
-          max_cards_per_transaction: cfg.max_cards_per_transaction ?? null,
-        }
+            id: cfg.id,
+            cash_card_id: cfg.cash_card_id ?? null,
+            validity_days: cfg.validity_days ?? null,
+            terms_and_conditions: cfg.terms_and_conditions ?? null,
+            max_cards_per_transaction: cfg.max_cards_per_transaction ?? null,
+          }
         : null;
     }
 
@@ -2453,14 +2451,14 @@ export class ProductService {
       product.event_series_id = productDataAny.event_series_id ?? null;
       product.event_organisers = productDataAny.eventOrganisers?.length
         ? productDataAny.eventOrganisers.map((eo: any) => ({
-          id: eo.id,
-          organiser_id: eo.organiser_id,
-          name: eo.organiser
-            ? this.formatUserDisplayName(eo.organiser)
-            : `User #${eo.organiser_id}`,
-          username: eo.organiser?.username ?? null,
-          email: eo.organiser?.email ?? null,
-        }))
+            id: eo.id,
+            organiser_id: eo.organiser_id,
+            name: eo.organiser
+              ? this.formatUserDisplayName(eo.organiser)
+              : `User #${eo.organiser_id}`,
+            username: eo.organiser?.username ?? null,
+            email: eo.organiser?.email ?? null,
+          }))
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
@@ -2479,71 +2477,70 @@ export class ProductService {
       product.event_seo_image_alt_text = productDataAny.event_seo_image_alt_text ?? null;
       product.event_configs = productDataAny.eventConfigs
         ? productDataAny.eventConfigs.map((ec: any) => ({
-          id: ec.id,
-          schedule_id: ec.schedule_id ?? null,
-          name: ec.name ?? null,
-          description: ec.description ?? null,
-          start_datetime: ec.start_datetime ?? null,
-          end_datetime: ec.end_datetime ?? null,
-          det_performance_code: ec.det_performance_code ?? null,
-          det_datetime_verification_status:
-            ec.det_datetime_verification_status ?? false,
-          price_card_id: ec.price_card_id,
-          screen_id: ec.screen_id ?? null,
-          layout_id: ec.layout_id ?? null,
-          is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
-          registration_start_date: ec.registration_start_date ?? null,
-          registration_end_date: ec.registration_end_date ?? null,
-          is_active: ec.is_active ?? true,
-        }))
+            id: ec.id,
+            schedule_id: ec.schedule_id ?? null,
+            name: ec.name ?? null,
+            description: ec.description ?? null,
+            start_datetime: ec.start_datetime ?? null,
+            end_datetime: ec.end_datetime ?? null,
+            det_performance_code: ec.det_performance_code ?? null,
+            det_datetime_verification_status: ec.det_datetime_verification_status ?? false,
+            price_card_id: ec.price_card_id,
+            screen_id: ec.screen_id ?? null,
+            layout_id: ec.layout_id ?? null,
+            is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
+            registration_start_date: ec.registration_start_date ?? null,
+            registration_end_date: ec.registration_end_date ?? null,
+            is_active: ec.is_active ?? true,
+          }))
         : [];
       product.event_cast_and_crew = productDataAny.eventCastAndCrews
         ? [...productDataAny.eventCastAndCrews]
-          .sort((a: any, b: any) => {
-            const ao = a.sort_order ?? 0;
-            const bo = b.sort_order ?? 0;
-            if (ao !== bo) return ao - bo;
-            return (a.id ?? 0) - (b.id ?? 0);
-          })
-          .map((r: any) => ({
-            id: r.id,
-            cast_and_crew_id: r.cast_and_crew_id,
-            stage_name: r.stage_name ?? null,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              cast_and_crew_id: r.cast_and_crew_id,
+              stage_name: r.stage_name ?? null,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_timeline = productDataAny.eventTimelines
         ? [...productDataAny.eventTimelines]
-          .sort((a: any, b: any) => {
-            const ao = a.sort_order ?? 0;
-            const bo = b.sort_order ?? 0;
-            if (ao !== bo) return ao - bo;
-            return (a.id ?? 0) - (b.id ?? 0);
-          })
-          .map((r: any) => ({
-            id: r.id,
-            title: r.title,
-            description: r.description ?? null,
-            duration: r.duration,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              title: r.title,
+              description: r.description ?? null,
+              duration: r.duration,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
       product.event_gallery = productDataAny.eventGalleries
         ? [...productDataAny.eventGalleries]
-          .sort((a: any, b: any) => {
-            const ao = a.sort_order ?? 0;
-            const bo = b.sort_order ?? 0;
-            if (ao !== bo) return ao - bo;
-            return (a.id ?? 0) - (b.id ?? 0);
-          })
-          .map((r: any) => ({
-            id: r.id,
-            image_url: r.image_url,
-            sort_order: r.sort_order,
-            is_active: r.is_active ?? true,
-          }))
+            .sort((a: any, b: any) => {
+              const ao = a.sort_order ?? 0;
+              const bo = b.sort_order ?? 0;
+              if (ao !== bo) return ao - bo;
+              return (a.id ?? 0) - (b.id ?? 0);
+            })
+            .map((r: any) => ({
+              id: r.id,
+              image_url: r.image_url,
+              sort_order: r.sort_order,
+              is_active: r.is_active ?? true,
+            }))
         : [];
     }
 
@@ -3339,27 +3336,26 @@ export class ProductService {
       }
     }
 
-    const nextStatus =
-      payload.status !== undefined ? payload.status : existingProduct.status;
+    const nextStatus = payload.status !== undefined ? payload.status : existingProduct.status;
     const publishValidationProductPrices =
       payload.product_prices !== undefined
         ? payload.product_prices.map(price => ({
-          sale_channel_id: price.sale_channel_id,
-          price_card_id:
-            price.price_card_id ??
-            (payload.base_price_card_id !== undefined
-              ? payload.base_price_card_id
-              : existingProduct.base_price_card_id),
-          is_active: price.is_active ?? true,
-        }))
+            sale_channel_id: price.sale_channel_id,
+            price_card_id:
+              price.price_card_id ??
+              (payload.base_price_card_id !== undefined
+                ? payload.base_price_card_id
+                : existingProduct.base_price_card_id),
+            is_active: price.is_active ?? true,
+          }))
         : await prisma.product_price.findMany({
-          where: { product_id: productId },
-          select: {
-            sale_channel_id: true,
-            price_card_id: true,
-            is_active: true,
-          },
-        });
+            where: { product_id: productId },
+            select: {
+              sale_channel_id: true,
+              price_card_id: true,
+              is_active: true,
+            },
+          });
     this.assertPublishRequirements({
       status: nextStatus,
       product_type: targetProductType,
@@ -4209,12 +4205,12 @@ export class ProductService {
 
         const detEventRecord = existingDetEvent
           ? await detTx.det_event.update({
-            where: { id: existingDetEvent.id },
-            data: detEventData,
-          })
+              where: { id: existingDetEvent.id },
+              data: detEventData,
+            })
           : await detTx.det_event.create({
-            data: detEventData,
-          });
+              data: detEventData,
+            });
 
         const checkVenue = await detTx.det_venue.findFirst({
           where: {
@@ -4719,7 +4715,6 @@ export class ProductService {
         return detEventRecord;
       });
 
-
       return {
         event_id: detEvent.id,
         product_id: detEvent.product_id,
@@ -4727,8 +4722,8 @@ export class ProductService {
         synced_at: new Date().toISOString(),
       };
     } catch (err) {
-      console.log(err)
-      throw new Error("Failed to sync DET performance data")
+      console.log(err);
+      throw new Error('Failed to sync DET performance data');
     }
   }
 
@@ -4780,8 +4775,8 @@ export class ProductService {
         is_deleted: false,
         id: product_id
           ? {
-            not: product_id,
-          }
+              not: product_id,
+            }
           : undefined,
       },
       select: {

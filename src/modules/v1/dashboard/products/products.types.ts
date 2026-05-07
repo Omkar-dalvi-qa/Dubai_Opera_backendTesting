@@ -377,6 +377,9 @@ export interface ProductDetPriceMapperResponse {
       date: string;
       price_card_id: number;
       price_card_class_id: number;
+      schedules: number[];
+      channels: number[];
+      vouchers: number[];
     }[];
   }[];
 }
