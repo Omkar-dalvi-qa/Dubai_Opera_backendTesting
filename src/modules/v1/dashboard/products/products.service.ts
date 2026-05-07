@@ -66,42 +66,44 @@ export class ProductService {
 
   }
 
-  private parseDateTimeInput(value: Date | string, fieldLabel: string): Date {
-    const parsed = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
-      throw new Error(`${fieldLabel} is invalid`);
-    }
-    return parsed;
-  }
-
-  private async ensureDetPerformanceCodeUnique(
+  private async ensureEventConfigDetPerformanceCodeUnique(
+    tx: any,
     organizationId: number,
     detPerformanceCode: string | null | undefined,
-    excludeProductId?: number,
+    excludeEventConfigId?: number,
   ): Promise<void> {
     const normalized = String(detPerformanceCode ?? '').trim();
     if (!normalized) return;
 
-    const duplicate = await prisma.product.findFirst({
+    const duplicate = await (tx as any).event_config.findFirst({
       where: {
-        organization_id: organizationId,
-        product_type: 'EVENT',
         is_deleted: false,
         det_performance_code: {
           equals: normalized,
           mode: 'insensitive',
         },
-        ...(excludeProductId ? { id: { not: excludeProductId } } : {}),
+        ...(excludeEventConfigId ? { id: { not: excludeEventConfigId } } : {}),
+        product: {
+          is: {
+            organization_id: organizationId,
+            product_type: 'EVENT',
+            is_deleted: false,
+          },
+        },
       },
       select: {
         id: true,
-        name: true,
+        product_id: true,
+        product: { select: { id: true, name: true } },
       },
     });
 
     if (duplicate) {
+      const productLabel =
+        (duplicate.product?.name && String(duplicate.product.name).trim()) ||
+        `Product #${duplicate.product_id}`;
       throw new Error(
-        `DET performance code already exists for event "${duplicate.name}" (ID: ${duplicate.id}).`,
+        `DET performance code already exists for event "${productLabel}" (occurrence ID: ${duplicate.id}).`,
       );
     }
   }
@@ -249,9 +251,11 @@ export class ProductService {
 
     const productForLayout = await tx.product.findFirst({
       where: { id: productId },
-      select: { business_unit_id: true },
+      select: { business_unit_id: true, status: true, organization_id: true },
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
+    const isPublished = productForLayout?.status === 'PUBLISHED';
+    const organizationId = productForLayout?.organization_id ?? null;
 
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
@@ -283,7 +287,7 @@ export class ProductService {
       const scheduleIdsToRemove = removedConfigs
         .map((c: { schedule_id: number | null }) => c.schedule_id)
         .filter((sid: number | null | undefined): sid is number => sid != null && sid > 0);
-      if (scheduleIdsToRemove.length > 0) {
+      if (isPublished && scheduleIdsToRemove.length > 0) {
         await tx.schedule.updateMany({
           where: { id: { in: scheduleIdsToRemove } },
           data: { is_deleted: true },
@@ -300,6 +304,14 @@ export class ProductService {
     }
 
     for (const ec of payloadEventConfigs) {
+      if (organizationId != null) {
+        await this.ensureEventConfigDetPerformanceCodeUnique(
+          tx,
+          organizationId,
+          ec.det_performance_code,
+          ec.id ?? undefined,
+        );
+      }
       const startDateTime = ec.start_datetime
         ? new Date(ec.start_datetime as string | Date)
         : null;
@@ -309,7 +321,7 @@ export class ProductService {
       const layout_id = ec.layout_id ?? null;
       let screen_id = ec.screen_id ?? null;
 
-      if (!startDateTime || !endDateTime || ec.price_card_id === undefined) {
+      if (!startDateTime || !endDateTime) {
         continue;
       }
 
@@ -342,7 +354,7 @@ export class ProductService {
         screen_id = layout.screen.id;
       }
 
-      if (!productBusinessUnitId) {
+      if (isPublished && !productBusinessUnitId) {
         throw new Error(
           'Business unit is required on the product to create schedules for event occurrences',
         );
@@ -384,27 +396,33 @@ export class ProductService {
         }
       }
 
-      const scheduleData = {
-        business_unit_id: productBusinessUnitId,
-        product_id: productId,
-        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
-        time_slots: null,
-        start_datetime: startDateTime,
-        end_datetime: endDateTime,
-        price_card_id: ec.price_card_id,
-        det_performance_code: ec.det_performance_code ?? null,
-        is_active: ec.is_active ?? true,
-        is_deleted: false,
-      };
-      const scheduleUpdateData = {
-        days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
-        start_datetime: startDateTime,
-        end_datetime: endDateTime,
-        price_card_id: ec.price_card_id,
-        det_performance_code: ec.det_performance_code ?? null,
-        is_active: ec.is_active ?? true,
-        is_deleted: false,
-      };
+      const canWriteSchedule =
+        isPublished && ec.price_card_id != null && Number(ec.price_card_id) > 0;
+      const scheduleData = canWriteSchedule
+        ? {
+            business_unit_id: productBusinessUnitId,
+            product_id: productId,
+            days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+            time_slots: null,
+            start_datetime: startDateTime,
+            end_datetime: endDateTime,
+            price_card_id: ec.price_card_id,
+            det_performance_code: ec.det_performance_code ?? null,
+            is_active: ec.is_active ?? true,
+            is_deleted: false,
+          }
+        : null;
+      const scheduleUpdateData = canWriteSchedule
+        ? {
+            days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
+            start_datetime: startDateTime,
+            end_datetime: endDateTime,
+            price_card_id: ec.price_card_id,
+            det_performance_code: ec.det_performance_code ?? null,
+            is_active: ec.is_active ?? true,
+            is_deleted: false,
+          }
+        : null;
 
       if (ec.id) {
         const existingEc = await tx.event_config.findFirst({
@@ -415,12 +433,12 @@ export class ProductService {
           throw new Error(`Event occurrence ${ec.id} was not found for this product`);
         }
         let scheduleId = existingEc.schedule_id;
-        if (scheduleId) {
+        if (canWriteSchedule && scheduleId) {
           await tx.schedule.update({
             where: { id: scheduleId },
             data: scheduleUpdateData,
           });
-        } else {
+        } else if (canWriteSchedule && scheduleData) {
           const createdSchedule = await tx.schedule.create({
             data: scheduleData,
           });
@@ -436,7 +454,7 @@ export class ProductService {
             det_performance_code: ec.det_performance_code ?? null,
             det_datetime_verification_status:
               ec.det_datetime_verification_status ?? false,
-            price_card_id: ec.price_card_id,
+            price_card_id: ec.price_card_id ?? null,
             screen_id,
             layout_id,
             is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
@@ -446,15 +464,17 @@ export class ProductService {
             registration_end_date: ec.registration_end_date
               ? new Date(ec.registration_end_date as string | Date)
               : null,
-            schedule_id: scheduleId,
+            schedule_id: scheduleId ?? null,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
         });
       } else {
-        const createdSchedule = await tx.schedule.create({
-          data: scheduleData,
-        });
+        const createdSchedule = canWriteSchedule && scheduleData
+          ? await tx.schedule.create({
+              data: scheduleData,
+            })
+          : null;
         await tx.event_config.create({
           data: {
             product_id: productId,
@@ -465,7 +485,7 @@ export class ProductService {
             det_performance_code: ec.det_performance_code ?? null,
             det_datetime_verification_status:
               ec.det_datetime_verification_status ?? false,
-            price_card_id: ec.price_card_id,
+            price_card_id: ec.price_card_id ?? null,
             screen_id,
             layout_id,
             is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
@@ -475,7 +495,7 @@ export class ProductService {
             registration_end_date: ec.registration_end_date
               ? new Date(ec.registration_end_date as string | Date)
               : null,
-            schedule_id: createdSchedule.id,
+            schedule_id: createdSchedule?.id ?? null,
             is_active: ec.is_active ?? true,
             is_deleted: false,
           },
@@ -2436,7 +2456,6 @@ export class ProductService {
     if ((productDataAny.product_type as string) === 'EVENT') {
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
-      product.det_performance_code = productDataAny.det_performance_code ?? null;
       product.event_organisers = productDataAny.eventOrganisers?.length
         ? productDataAny.eventOrganisers.map((eo: any) => ({
           id: eo.id,
@@ -2783,7 +2802,6 @@ export class ProductService {
     }
 
     if (product_type === 'EVENT') {
-      await this.ensureDetPerformanceCodeUnique(organization_id, payload.det_performance_code);
       const seriesId = payload.event_series_id;
       if (seriesId != null) {
         const series = await prisma.event_series.findFirst({
@@ -2799,7 +2817,6 @@ export class ProductService {
       }
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
-      baseProductData.det_performance_code = payload.det_performance_code ?? null;
       baseProductData.event_default_duration = payload.event_default_duration ?? null;
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
@@ -3232,21 +3249,11 @@ export class ProductService {
     }
 
     if (targetProductType === 'EVENT') {
-      if (payload.det_performance_code !== undefined) {
-        await this.ensureDetPerformanceCodeUnique(
-          organization_id,
-          payload.det_performance_code,
-          productId,
-        );
-      }
       if (payload.is_grouping !== undefined) {
         updateData.is_grouping = payload.is_grouping;
       }
       if (payload.event_series_id !== undefined) {
         updateData.event_series_id = payload.event_series_id;
-      }
-      if (payload.det_performance_code !== undefined) {
-        updateData.det_performance_code = payload.det_performance_code;
       }
       if (payload.event_default_duration !== undefined) {
         updateData.event_default_duration = payload.event_default_duration;
@@ -3295,7 +3302,6 @@ export class ProductService {
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
       updateData.is_grouping = false;
       updateData.event_series_id = null;
-      updateData.det_performance_code = null;
       updateData.event_default_duration = null;
       updateData.event_terms_and_conditions = null;
       updateData.event_dress_code_description = null;
@@ -4115,7 +4121,6 @@ export class ProductService {
       select: {
         id: true,
         product_type: true,
-        det_performance_code: true,
         business_unit_id: true,
       },
     });
@@ -4130,7 +4135,7 @@ export class ProductService {
       throw new Error('Product must have a business unit to sync DET pricing');
     }
 
-    const performanceCode = (performanceCodeInput ?? product.det_performance_code ?? '').trim();
+    const performanceCode = String(performanceCodeInput ?? '').trim();
     if (!performanceCode) {
       throw new Error('DET performance code is required to sync');
     }
@@ -4715,13 +4720,6 @@ export class ProductService {
             }
           }
         }
-
-        await tx.product.update({
-          where: { id: product.id },
-          data: {
-            det_performance_code: performanceCode,
-          },
-        });
 
         return detEventRecord;
       });

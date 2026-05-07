@@ -7239,7 +7239,7 @@ export class BookingService {
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         const record = await tx.booking_record.create({
           data: {
-            det_status: item.product?.det_performance_code !== null ? '1' : null,
+            det_status: item.schedule?.det_performance_code ? '1' : null,
             reservation_id: reservationId,
             transaction_id: transactionId,
             reservation_item_id: item.id,

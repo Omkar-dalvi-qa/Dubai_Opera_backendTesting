@@ -1608,7 +1608,6 @@ model product {
   event_seo_title                 String?
   slug                            String
   event_series_id                 Int?
-  det_performance_code            String?
   event_default_duration          Int?
   draft_password                  String?
   voucher_id                      Int?

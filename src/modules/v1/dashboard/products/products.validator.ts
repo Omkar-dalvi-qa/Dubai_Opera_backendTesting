@@ -369,10 +369,16 @@ const eventConfigSchema = Joi.object({
   det_datetime_verification_status: Joi.boolean().optional().messages({
     'boolean.base': 'DET datetime verification status must be true or false',
   }),
-  price_card_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'Price card ID must be a number',
-    'any.required': 'Price card ID is required',
-  }),
+  price_card_id: Joi.number()
+    .integer()
+    .positive()
+    .allow(null)
+    .optional()
+    .messages({
+      'number.base': 'Price card ID must be a number',
+      'number.integer': 'Price card ID must be an integer',
+      'number.positive': 'Price card ID must be a positive number',
+    }),
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Screen ID must be a number',
   }),
@@ -787,7 +793,6 @@ export const createProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
-  det_performance_code: stringOrNull(255).optional(),
   event_organisers: Joi.array()
     .items(
       Joi.object({
@@ -1239,7 +1244,6 @@ export const updateProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
-  det_performance_code: stringOrNull(255).optional(),
   event_organisers: Joi.array()
     .items(
       Joi.object({

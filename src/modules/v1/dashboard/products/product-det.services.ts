@@ -792,12 +792,12 @@ export class ProductService {
           }
         }
 
-        await tx.product.update({
-          where: { id: schedule.product.id },
-          data: {
-            det_performance_code: performanceCode,
-          },
-        });
+        // await tx.product.update({
+        //   where: { id: schedule.product.id },
+        //   data: {
+        //     det_performance_code: performanceCode,
+        //   },
+        // });
 
         return detEventRecord;
       });
