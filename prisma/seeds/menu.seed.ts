@@ -620,19 +620,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
-      // {
-      //   key: '/addons-report',
-      //   label: 'Addons Report',
-      //   icon: 'FileText',
-      //   sort_order: 12,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: false,
-      //     update: false,
-      //     delete: false,
-      //   },
-      // },
+      {
+        key: '/addon-report',
+        label: 'Addon Report',
+        icon: 'FileText',
+        sort_order: 12,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation

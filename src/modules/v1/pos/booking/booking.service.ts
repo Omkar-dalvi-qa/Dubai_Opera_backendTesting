@@ -7066,7 +7066,7 @@ export class BookingService {
                     include: {
                       product_time_slot: { include: { time_slot_range: true } },
                       price_card: true,
-                      sale_channel: true,
+                      // sale_channel: true,
                     },
                   },
                   ticket_class: true,
