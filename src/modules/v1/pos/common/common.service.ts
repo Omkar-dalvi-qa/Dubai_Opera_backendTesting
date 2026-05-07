@@ -87,7 +87,7 @@ export class CommonService {
           products: {
             some: {
               schedules: {
-                some: { date: { gte: start, lte: end } },
+                some: { start_datetime: { gte: start, lte: end } },
               },
             },
           },
