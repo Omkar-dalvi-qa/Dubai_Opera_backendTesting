@@ -1257,6 +1257,7 @@ model ticket_class {
   organization               organization                  @relation(fields: [organization_id], references: [id])
   venueCapacities            venue_capacity[]
   voucherApplicabilityScopes voucher_applicability_scope[]
+  eventPricings              event_pricing[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1280,6 +1281,7 @@ model ticket_type {
   reservationItems           reservation_item[]
   organization               organization                  @relation(fields: [organization_id], references: [id])
   voucherApplicabilityScopes voucher_applicability_scope[]
+  eventPricings              event_pricing[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1307,8 +1309,8 @@ model price_card {
   templateConfigurationsConfigs template_configurations_config[]
   voucherApplicabilityScopes    voucher_applicability_scope[]
   productPricingRules           product_pricing_rule[]
-  priceCardScheduleMappers      product_det_price_mapper[]
-  schedulePriceCards            schedule_price_card[]
+
+  schedulePriceCards schedule_price_card[]
 
   @@index([business_unit_id, is_deleted])
 }
@@ -1355,20 +1357,20 @@ model event_pricing {
   ticket_type_id  Int
 
   det_category    String?
-  det_category_id    String?
+  det_category_id String?
 
-  det_section    String?
-  det_section_code    String?
+  det_section      String?
+  det_section_code String?
 
   price Decimal @db.Decimal(10, 2)
 
-  is_active Boolean @default(true)
-  is_deleted Boolean @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  product product @relation(fields: [product_id], references: [id])
+  is_active    Boolean      @default(true)
+  is_deleted   Boolean      @default(false)
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+  product      product      @relation(fields: [product_id], references: [id])
   ticket_class ticket_class @relation(fields: [ticket_class_id], references: [id])
-  ticket_type ticket_type @relation(fields: [ticket_type_id], references: [id])
+  ticket_type  ticket_type  @relation(fields: [ticket_type_id], references: [id])
 
   @@index([product_id])
   @@index([ticket_class_id])
@@ -1470,40 +1472,40 @@ model template_configurations_config {
 }
 
 model schedule {
-  id                       Int                        @id @default(autoincrement())
-  name                     String?
-  business_unit_id         Int
+  id                      Int                        @id @default(autoincrement())
+  name                    String?
+  business_unit_id        Int
   // sale_channel_id         Int?
-  product_id               Int
+  product_id              Int
   // date                     DateTime
-  days_of_week             String
-  time_slots               Int?
-  start_datetime           DateTime?
-  end_datetime             DateTime?
-  price_card_id            Int?
-  is_active                Boolean                    @default(true)
-  created_at               DateTime                   @default(now())
-  updated_at               DateTime                   @updatedAt
-  is_deleted               Boolean                    @default(false)
-  det_performance_code     String?
-  eventConfigs             event_config[]
-  reservationItems         reservation_item[]
-  business_unit            business_unit              @relation(fields: [business_unit_id], references: [id])
-  price_card               price_card?                @relation(fields: [price_card_id], references: [id])
-  product                  product                    @relation(fields: [product_id], references: [id])
+  days_of_week            String
+  time_slots              Int?
+  start_datetime          DateTime?
+  end_datetime            DateTime?
+  price_card_id           Int?
+  is_active               Boolean                    @default(true)
+  created_at              DateTime                   @default(now())
+  updated_at              DateTime                   @updatedAt
+  is_deleted              Boolean                    @default(false)
+  det_performance_code    String?
+  eventConfigs            event_config[]
+  reservationItems        reservation_item[]
+  business_unit           business_unit              @relation(fields: [business_unit_id], references: [id])
+  price_card              price_card?                @relation(fields: [price_card_id], references: [id])
+  product                 product                    @relation(fields: [product_id], references: [id])
   // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
-  product_time_slot        product_time_slot?         @relation(fields: [time_slots], references: [id])
-  scheduleCapacityRecords  schedule_capacity_record[]
-  price_overrides          schedule_price_override[]
-  tickets                  ticket[]
-  scheduleSaleChannels     schedule_sale_channel[]
-  detEventCategories       det_event_category[]
-  detEventSections         det_event_section[]
-  detEventPriceTypes       det_event_price_type[]
-  detEventTicketPrices     det_event_ticket_price[]
-  detEvents                det_event[]
-  priceCardScheduleMappers product_det_price_mapper[]
-  schedulePriceCards       schedule_price_card[]
+  product_time_slot       product_time_slot?         @relation(fields: [time_slots], references: [id])
+  scheduleCapacityRecords schedule_capacity_record[]
+  price_overrides         schedule_price_override[]
+  tickets                 ticket[]
+  scheduleSaleChannels    schedule_sale_channel[]
+  detEventCategories      det_event_category[]
+  detEventSections        det_event_section[]
+  detEventPriceTypes      det_event_price_type[]
+  detEventTicketPrices    det_event_ticket_price[]
+  detEvents               det_event[]
+
+  schedulePriceCards schedule_price_card[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1706,7 +1708,7 @@ model product {
   productRedemptions              product_redemption[]
   attribute_value                 attribute_value[]              @relation("attribute_valueToproduct")
   detEvents                       det_event[]
-  priceCardScheduleMappers        product_det_price_mapper[]
+  eventPricings                   event_pricing[]
 
   @@unique([organization_id, sku])
   @@index([business_unit_id, is_deleted])
