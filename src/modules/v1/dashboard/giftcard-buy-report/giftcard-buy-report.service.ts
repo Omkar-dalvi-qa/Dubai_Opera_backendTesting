@@ -155,6 +155,7 @@ export class GiftCardBuyReportService {
         giftcard_name:      record.product_name     ?? '—',
         giftcard_number:    '—',
         giftcard_amount:    amount,
+        giftcard_balance:   amount,
         transaction_date:   txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
         transaction_time:   txnDate.toTimeString().slice(0, 8),
         customer_name:      record.customer_name    ?? '—',
@@ -181,7 +182,8 @@ export class GiftCardBuyReportService {
       return cashCards.map(cashCard => ({
         ...baseRow,
         giftcard_number: cashCard.card_number  ?? '—',
-        giftcard_amount: Number(cashCard.balance ?? amount),
+        giftcard_amount: Number(amount),
+        giftcard_balance: Number(cashCard.balance),
       }));
     });
 
@@ -241,6 +243,7 @@ export class GiftCardBuyReportService {
       { key: 'giftcard_name',      title: 'Gift Card Name',   sortable: true  },
       { key: 'giftcard_number',    title: 'Card Number',      sortable: false },
       { key: 'giftcard_amount',    title: 'Card Amount',      sortable: true  },
+      { key: 'giftcard_balance',   title: 'Card Balance',     sortable: true  },
       { key: 'transaction_date',   title: 'Transaction Date', sortable: true  },
       { key: 'transaction_time',   title: 'Transaction Time', sortable: false },
       { key: 'customer_name',      title: 'Customer Name',    sortable: true  },
@@ -352,21 +355,22 @@ export class GiftCardBuyReportService {
       'Gift Card Name',    // B
       'Card Number',       // C
       'Card Amount',       // D
-      'Transaction Date',  // E
-      'Transaction Time',  // F
-      'Customer Name',     // G
-      'Customer Email',    // H
-      'Sold Price',        // I
-      'Discount Name',     // J
-      'Discount Type',     // K
-      'Discount Amount',   // L
-      'Gross Amount',      // M
-      'Tax Amount',        // N
-      'Net Amount',        // O
-      'Payment Mode',      // P
-      'Source',            // Q
-      'Terminal',          // R
-      'Cashier',           // S
+      'Card Balance',      // E
+      'Transaction Date',  // F
+      'Transaction Time',  // G
+      'Customer Name',     // H
+      'Customer Email',    // I
+      'Sold Price',        // J
+      'Discount Name',     // K
+      'Discount Type',     // L
+      'Discount Amount',   // M
+      'Gross Amount',      // N
+      'Tax Amount',        // O
+      'Net Amount',        // P
+      'Payment Mode',      // Q
+      'Source',            // R
+      'Terminal',          // S
+      'Cashier',           // T
       'Status',            // T
     ];
 
@@ -390,6 +394,7 @@ export class GiftCardBuyReportService {
         row.giftcard_name,
         row.giftcard_number,
         row.giftcard_amount,
+        row.giftcard_balance,
         row.transaction_date,
         row.transaction_time,
         row.customer_name,
@@ -415,6 +420,7 @@ export class GiftCardBuyReportService {
       { width: 24 }, // Gift Card Name
       { width: 20 }, // Card Number
       { width: 14 }, // Card Amount
+      { width: 14 }, // Card Balance
       { width: 16 }, // Transaction Date
       { width: 14 }, // Transaction Time
       { width: 24 }, // Customer Name
