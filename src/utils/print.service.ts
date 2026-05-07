@@ -1121,6 +1121,8 @@ export async function getPrintPdf(
     select: {
       id: true,
       elements: true,
+      paper_width: true,
+      paper_height: true,
     },
   });
 
@@ -1131,6 +1133,8 @@ export async function getPrintPdf(
   const elements = Array.isArray(printLayout.elements)
     ? printLayout.elements
     : [];
+  const paperWidth = printLayout.paper_width ?? 80;
+  const paperHeight = printLayout.paper_height ?? 160;
   
   let pdfPayload: {
     elements: any[];
@@ -1214,7 +1218,7 @@ export async function getPrintPdf(
     });
   }
 
-  const pdfBuffer = await convertElementsToPdf(pdfPayload);
+  const pdfBuffer = await convertElementsToPdf(pdfPayload, paperWidth, paperHeight);
 
   return pdfBuffer;
 }
@@ -1234,10 +1238,15 @@ export async function convertElementsToPdf(
     elements: any[];
     data?: Record<string, any>;
   }[],
+  paperWidth?: number,
+  paperHeight?: number
 ): Promise<Buffer> {
 
+  const width = paperWidth ? paperWidth * MM_TO_PT : 200 * MM_TO_PT;
+  const height = paperHeight ? paperHeight * MM_TO_PT : 100 * MM_TO_PT;
+
   const doc = new PDFDocument({
-    size: [200 * MM_TO_PT, 100 * MM_TO_PT],
+    size: [width, height],
     margin: 0,
   });
 
