@@ -955,7 +955,7 @@ export class SeatLayoutService {
         layout_id: layoutId,
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTomorrowUtc },
       },
       select: { id: true },
     });
@@ -971,21 +971,21 @@ export class SeatLayoutService {
         layout_id: layoutId,
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
       },
       select: {
-        date: true,
-        time_slot: {
-          select: {
-            start_time: true,
-          },
-        },
+        start_datetime: true,
+        // time_slot: {
+        //   select: {
+        //     start_time: true,
+        //   },
+        // },
       },
     });
     const hasUpcomingTodayUsage = todayUsageRows.some(row => {
-      const eventDate = row?.date ? new Date(row.date) : null;
+      const eventDate = row?.start_datetime ? new Date(row.start_datetime) : null;
       if (!eventDate || Number.isNaN(eventDate.getTime())) return false;
-      const startTime = row?.time_slot?.start_time ? new Date(row.time_slot.start_time) : null;
+      const startTime = row?.start_datetime ? new Date(row.start_datetime) : null;
       const startDateTime = new Date(eventDate);
       if (startTime && !Number.isNaN(startTime.getTime())) {
         startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
@@ -1057,18 +1057,19 @@ export class SeatLayoutService {
       select: {
         id: true,
         name: true,
-        date: true,
+        start_datetime: true,
+        end_datetime: true,
         schedule_id: true,
         is_seat_booking_enabled: true,
-        time_slot: { select: { start_time: true, end_time: true } },
+        // time_slot: { select: { start_time: true, end_time: true } },
       },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
 
     return rows.map(r => {
-      const ymd = r.date.toISOString().slice(0, 10);
-      const start = hhmm(new Date(r.time_slot.start_time));
-      const end = hhmm(new Date(r.time_slot.end_time));
+      const ymd = r.start_datetime?.toISOString().slice(0, 10);
+      const start = hhmm(new Date(r.start_datetime ?? ''));
+      const end = hhmm(new Date(r.end_datetime ?? ''));
       const title = (r.name && String(r.name).trim()) || 'Occurrence';
       return {
         event_config_id: r.id,
@@ -1581,17 +1582,21 @@ export class SeatLayoutService {
           is_active: true,
         },
         select: {
-          price_card_id: true,
+          schedule:{
+            select: {
+              price_card_id: true,
+            },
+          }
         },
       });
 
-      if (!eventConfig) {
+      if (!eventConfig || !eventConfig.schedule?.price_card_id) {
         return [];
       }
 
       const priceCardClasses = await prisma.price_card_class.findMany({
         where: {
-          price_card_id: eventConfig.price_card_id,
+          price_card_id: eventConfig.schedule?.price_card_id,
         },
         select: {
           ticket_class_id: true,
