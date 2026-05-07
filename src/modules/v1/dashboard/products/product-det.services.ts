@@ -133,10 +133,103 @@ export class ProductService {
       }
     }
 
+    const allCodes = Array.from(
+      new Set(
+        Array.from(sectionMap.values())
+          .flatMap(sectionItem => sectionItem.data.map(dataItem => dataItem.code))
+          .filter(code => code.trim() !== ''),
+      ),
+    );
+
+    const existingEventPricingRows = allCodes.length
+      ? await prisma.event_pricing.findMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+            det_section_code: {
+              in: allCodes,
+            },
+          },
+          select: {
+            det_section_code: true,
+            eventPricingSchedules: {
+              where: {
+                is_active: true,
+                is_deleted: false,
+              },
+              select: {
+                schedule_id: true,
+              },
+            },
+            eventPricingSaleChannels: {
+              where: {
+                is_active: true,
+                is_deleted: false,
+              },
+              select: {
+                sale_channel_id: true,
+              },
+            },
+            eventPricingVouchers: {
+              where: {
+                is_active: true,
+                is_deleted: false,
+              },
+              select: {
+                voucher_id: true,
+              },
+            },
+          },
+        })
+      : [];
+
+    const existingByCode = new Map<
+      string,
+      {
+        schedules: number[];
+        channels: number[];
+        vouchers: number[];
+      }
+    >();
+    for (const row of existingEventPricingRows) {
+      const code = row.det_section_code ?? '';
+      if (!code) continue;
+      const existing = existingByCode.get(code) ?? {
+        schedules: [],
+        channels: [],
+        vouchers: [],
+      };
+
+      for (const scheduleRow of row.eventPricingSchedules) {
+        if (!existing.schedules.includes(scheduleRow.schedule_id)) {
+          existing.schedules.push(scheduleRow.schedule_id);
+        }
+      }
+      for (const channelRow of row.eventPricingSaleChannels) {
+        if (!existing.channels.includes(channelRow.sale_channel_id)) {
+          existing.channels.push(channelRow.sale_channel_id);
+        }
+      }
+      for (const voucherRow of row.eventPricingVouchers) {
+        if (!existing.vouchers.includes(voucherRow.voucher_id)) {
+          existing.vouchers.push(voucherRow.voucher_id);
+        }
+      }
+      existingByCode.set(code, existing);
+    }
+
     const class_list = Array.from(sectionMap.values()).map(sectionItem => ({
       ticket_class_id: sectionItem.ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
-      data: sectionItem.data,
+      data: sectionItem.data.map(dataItem => {
+        const existing = existingByCode.get(dataItem.code);
+        return {
+          ...dataItem,
+          schedules: existing?.schedules ?? [],
+          channels: existing?.channels ?? [],
+          vouchers: existing?.vouchers ?? [],
+        };
+      }),
     }));
 
     return {
