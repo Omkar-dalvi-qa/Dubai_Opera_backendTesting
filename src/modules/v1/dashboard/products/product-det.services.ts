@@ -3,7 +3,7 @@ import { prisma } from '@/config/prisma';
 import { detService } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import { ProductDetPriceMapperResponse } from './products.types';
-import { Prisma } from '@prisma/client';
+import { Prisma, schedule } from '@prisma/client';
 
 export class ProductService {
   async getProductDetPriceMapperByProductId(
@@ -156,7 +156,7 @@ export class ProductService {
       throw new Error('Payload product_id does not match route id');
     }
 
-    console.log(payload);
+    // console.log(payload);
 
     //get Type
     let ticketType = await prisma.ticket_type.findFirst({
@@ -240,7 +240,7 @@ export class ProductService {
           det_category_id: item.ticket_class_id.toString(),
           det_section: data.name,
           det_section_code: data.code,
-          price: new Prisma.Decimal(data.price/100),
+          price: new Prisma.Decimal(data.price / 100),
         };
 
         let detPricing = await prisma.event_pricing.findFirst({
@@ -252,15 +252,123 @@ export class ProductService {
 
         if (!detPricing) {
           detPricing = await prisma.event_pricing.create({
-            data:finalData
+            data: finalData,
           });
         } else {
           detPricing = await prisma.event_pricing.update({
             where: { id: detPricing.id },
             data: finalData,
-          }); 
+          });
         }
-        console.log(finalData);
+
+        await prisma.event_pricing_schedule.updateMany({
+          where: {
+            event_pricing_id: detPricing.id,
+          },
+          data: {
+            is_active: false,
+            is_deleted: true,
+          },
+        });
+
+        for (const schedule of data.schedules) {
+          let eventPricingSchedule = await prisma.event_pricing_schedule.findFirst({
+            where: {
+              event_pricing_id: detPricing.id,
+              schedule_id: schedule,
+            },
+          });
+          if (!eventPricingSchedule) {
+            eventPricingSchedule = await prisma.event_pricing_schedule.create({
+              data: {
+                event_pricing_id: detPricing.id,
+                schedule_id: schedule,
+              },
+            });
+          } else {
+            eventPricingSchedule = await prisma.event_pricing_schedule.update({
+              where: { id: eventPricingSchedule.id },
+              data: {
+                is_active: true,
+                is_deleted: false,
+              },
+            });
+          }
+        }
+
+        console.log('data.channels', data.channels);
+
+        await prisma.event_pricing_sale_channel.updateMany({
+          where: {
+            event_pricing_id: detPricing.id,
+          },
+          data: {
+            is_active: false,
+            is_deleted: true,
+          },
+        });
+
+        for (const channel of data.channels) {
+          let eventPricingSaleChannel = await prisma.event_pricing_sale_channel.findFirst({
+            where: {
+              event_pricing_id: detPricing.id,
+              sale_channel_id: channel,
+            },
+          });
+          if (!eventPricingSaleChannel) {
+            eventPricingSaleChannel = await prisma.event_pricing_sale_channel.create({
+              data: {
+                event_pricing_id: detPricing.id,
+                sale_channel_id: channel,
+              },
+            });
+          } else {
+            eventPricingSaleChannel = await prisma.event_pricing_sale_channel.update({
+              where: { id: eventPricingSaleChannel.id },
+              data: {
+                is_active: true,
+                is_deleted: false,
+              },
+            });
+          }
+        }
+
+        await prisma.event_pricing_vouchers.updateMany({
+          where: {
+            event_pricing_id: detPricing.id,
+          },
+          data: {
+            is_active: false,
+            is_deleted: true,
+          },
+        });
+
+        for (const voucher of data.vouchers) {
+          let eventPricingVoucher = await prisma.event_pricing_vouchers.findFirst({
+            where: {
+              event_pricing_id: detPricing.id,
+              voucher_id: voucher,
+            },
+          });
+          if (!eventPricingVoucher) {
+            eventPricingVoucher = await prisma.event_pricing_vouchers.create({
+              data: {
+                event_pricing_id: detPricing.id,
+                voucher_id: voucher,
+              },
+            });
+          } else {
+            eventPricingVoucher = await prisma.event_pricing_vouchers.update({
+              where: { id: eventPricingVoucher.id },
+              data: {
+                is_active: true,
+                is_deleted: false,
+              },
+            });
+          }
+        }
+
+        // console.log(finalData);
       }
     }
 
