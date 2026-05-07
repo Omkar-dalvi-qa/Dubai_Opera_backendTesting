@@ -1,0 +1,48 @@
+export type RefundReportQuery = {
+  business_unit_id?: number;
+  user_id?: number;
+  search?: string;
+  limit?: number;
+  page?: number;
+  sort?: string;
+  created_at_min?: string;
+  created_at_max?: string;
+  is_all?: string;
+};
+
+export type RefundReportRow = {
+  transaction_id: number;
+  refund_amount: number;
+  refund_reason: string;
+  approved_by: string;
+  refund_date: string;
+  refund_time: string;
+  transaction_date: string;
+  transaction_time: string;
+  visit_date?: string;
+  visit_time?: string;
+  customer_name: string;
+  customer_email: string;
+  product_name: string;
+  sku: string;
+  ticket_class: string;
+  addons: string;
+  business_unit: string;
+  location: string;
+  sub_location: string;
+  sold_price: number;
+  quantity: number;
+  discount_name: string;
+  discount_type: string;
+  discount_amount: number;
+  gross_amount: number;
+  tax_amount: number;
+  addon_amount: number;
+  net_price: number;
+  mode_of_payment: string;
+  source: string;
+  terminal_name: string;
+  cashier_name: string;
+  payment_notes: string;
+  transaction_status: string;
+};

@@ -27,6 +27,7 @@ export const getDashboardDataQuerySchema = Joi.object({
     'number.integer': 'Sale channel ID must be an integer',
     'number.positive': 'Sale channel ID must be a positive number',
   }),
+  date_range: Joi.string().valid('today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'custom'),
   min_date: Joi.date().optional(),
   max_date: Joi.date().optional(),
 });

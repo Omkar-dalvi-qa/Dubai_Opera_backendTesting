@@ -1,4 +1,3 @@
-// import { PrismaClient } from '@prisma/client';
 import { Menu, MenuGroup } from '../../src/types/index';
 import { prisma } from '../../src/config/prisma';
 
@@ -582,6 +581,58 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
+      {
+        key: '/refund-report',
+        label: 'Refund Report',
+        icon: 'FileText',
+        sort_order: 9,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
+      {
+        key: '/giftcard-buy-report',
+        label: 'Giftcard Buy Report',
+        icon: 'FileText',
+        sort_order: 10,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
+      {
+        key: '/giftcard-redeem-report',
+        label: 'Giftcard Redeem Report',
+        icon: 'FileText',
+        sort_order: 11,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
+      // {
+      //   key: '/addons-report',
+      //   label: 'Addons Report',
+      //   icon: 'FileText',
+      //   sort_order: 12,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: false,
+      //     update: false,
+      //     delete: false,
+      //   },
+      // },
     ],
   },
   // Localisation
