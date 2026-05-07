@@ -41,15 +41,15 @@ export class ProductService {
       is_active?: boolean | null;
     }> | null;
   }): void {
-    if (input.status !== 'PUBLISHED') {
-      return;
-    }
+    // if (input.status !== 'PUBLISHED') {
+    //   return;
+    // }
 
-    if (!input.base_price_card_id) {
+    if (!input.base_price_card_id && input.status == 'PUBLISHED') {
       throw new Error('Base price card is required to publish product');
     }
 
-    if (!input.category_id) {
+    if (!input.category_id && input.status == 'PUBLISHED') {
       throw new Error('Category is required to publish product');
     }
 
@@ -60,7 +60,7 @@ export class ProductService {
       return hasSaleChannel && matchesBasePriceCard;
     });
 
-    if (!hasSaleChannelWithBasePriceCard) {
+    if (!hasSaleChannelWithBasePriceCard && input.status == 'PUBLISHED') {
       throw new Error('At least one sale channel with the base price card is required to publish product');
     }
 
@@ -254,7 +254,7 @@ export class ProductService {
       select: { business_unit_id: true, status: true, organization_id: true },
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
-    const isPublished = productForLayout?.status === 'PUBLISHED';
+    // const isPublished = productForLayout?.status === 'PUBLISHED';
     const organizationId = productForLayout?.organization_id ?? null;
 
     const existingRecords = await tx.event_config.findMany({
@@ -287,7 +287,7 @@ export class ProductService {
       const scheduleIdsToRemove = removedConfigs
         .map((c: { schedule_id: number | null }) => c.schedule_id)
         .filter((sid: number | null | undefined): sid is number => sid != null && sid > 0);
-      if (isPublished && scheduleIdsToRemove.length > 0) {
+      if (scheduleIdsToRemove.length > 0) {
         await tx.schedule.updateMany({
           where: { id: { in: scheduleIdsToRemove } },
           data: { is_deleted: true },
@@ -354,7 +354,7 @@ export class ProductService {
         screen_id = layout.screen.id;
       }
 
-      if (isPublished && !productBusinessUnitId) {
+      if (!productBusinessUnitId) {
         throw new Error(
           'Business unit is required on the product to create schedules for event occurrences',
         );
@@ -396,10 +396,9 @@ export class ProductService {
         }
       }
 
-      const canWriteSchedule =
-        isPublished && ec.price_card_id != null && Number(ec.price_card_id) > 0;
-      const scheduleData = canWriteSchedule
-        ? {
+      // const canWriteSchedule =
+        // ec.price_card_id != null && Number(ec.price_card_id) > 0;
+      const scheduleData =  {
             business_unit_id: productBusinessUnitId,
             product_id: productId,
             days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
@@ -411,9 +410,8 @@ export class ProductService {
             is_active: ec.is_active ?? true,
             is_deleted: false,
           }
-        : null;
-      const scheduleUpdateData = canWriteSchedule
-        ? {
+        ;
+      const scheduleUpdateData = {
             days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
             start_datetime: startDateTime,
             end_datetime: endDateTime,
@@ -421,8 +419,7 @@ export class ProductService {
             det_performance_code: ec.det_performance_code ?? null,
             is_active: ec.is_active ?? true,
             is_deleted: false,
-          }
-        : null;
+          };
 
       if (ec.id) {
         const existingEc = await tx.event_config.findFirst({
@@ -433,12 +430,12 @@ export class ProductService {
           throw new Error(`Event occurrence ${ec.id} was not found for this product`);
         }
         let scheduleId = existingEc.schedule_id;
-        if (canWriteSchedule && scheduleId) {
+        if (scheduleId) {
           await tx.schedule.update({
             where: { id: scheduleId },
             data: scheduleUpdateData,
           });
-        } else if (canWriteSchedule && scheduleData) {
+        } else if (scheduleData) {
           const createdSchedule = await tx.schedule.create({
             data: scheduleData,
           });
@@ -470,11 +467,9 @@ export class ProductService {
           },
         });
       } else {
-        const createdSchedule = canWriteSchedule && scheduleData
-          ? await tx.schedule.create({
+        const createdSchedule = await tx.schedule.create({
               data: scheduleData,
-            })
-          : null;
+            });
         await tx.event_config.create({
           data: {
             product_id: productId,
