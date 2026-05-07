@@ -736,6 +736,7 @@ export class ProductService {
               data: {
                 schedule_id: schedule.id,
                 price_card_id: priceCard.id,
+                
               },
             })
           }else {
