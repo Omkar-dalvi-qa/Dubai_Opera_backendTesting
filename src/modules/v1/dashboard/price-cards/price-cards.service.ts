@@ -26,7 +26,7 @@ export class PriceCardService {
         price_card_id: priceCardId,
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTomorrowUtc },
       },
       select: { id: true },
     });
@@ -41,10 +41,10 @@ export class PriceCardService {
         price_card_id: priceCardId,
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
       },
       select: {
-        date: true,
+        start_datetime: true,
         product_time_slot: {
           select: {
             time_slot_range: {
@@ -58,7 +58,7 @@ export class PriceCardService {
     });
 
     const hasUpcomingToday = todaySchedules.some(schedule => {
-      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      const scheduleDate = schedule?.start_datetime ? new Date(schedule.start_datetime) : null;
       if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
       const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
         ? new Date(schedule.product_time_slot.time_slot_range.start_time)

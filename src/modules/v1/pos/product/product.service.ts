@@ -50,7 +50,7 @@ export class ProductService {
               where: {
                 is_deleted: false,
                 is_active: true,
-                date: {
+                start_datetime: {
                   gte: moment(date).startOf('day').toDate(),
                   lte: moment(date).endOf('day').toDate(),
                 },
@@ -83,7 +83,7 @@ export class ProductService {
                 p.is_deleted = false
                 AND (
                   p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                  OR (s.id IS NOT NULL AND s.date = ${formattedDate}::date)
+                  OR (s.id IS NOT NULL AND s.start_datetime = ${formattedDate}::date)
                 )
             `;
 
@@ -579,13 +579,13 @@ export class ProductService {
         name: true,
         schedules: {
           where: {
-            date: { gte: todayStart },
+            start_datetime: { gte: todayStart },
           },
           orderBy: {
-            date: 'asc',
+            start_datetime: 'asc',
           },
           select: {
-            date: true,
+            start_datetime: true,
           },
         },
       },
@@ -595,7 +595,7 @@ export class ProductService {
       .map(p => {
         return {
           ...p,
-          schedules: [...new Set(p.schedules.map(s => s.date.toISOString().split('T')[0]))],
+          schedules: [...new Set(p.schedules.map(s => s.start_datetime?.toISOString().split('T')[0]))],
         };
       })
       .filter(p => p.schedules.length > 0);

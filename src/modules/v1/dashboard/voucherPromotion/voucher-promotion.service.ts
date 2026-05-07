@@ -39,8 +39,7 @@ export class VoucherPromotionService {
   async getValidVouchersForProduct(
     organizationId: number,
     productId: number,
-    priceCardId: number | null,
-    saleChannelIds: number[],
+
   ): Promise<Array<{ id: number; name: string; code: string }>> {
     const vouchers = await prisma.voucher.findMany({
       where: {
@@ -52,20 +51,7 @@ export class VoucherPromotionService {
             organization_id: organizationId,
             AND: [
               { OR: [{ product_id: null }, { product_id: productId }] },
-              {
-                OR: [
-                  { price_card_id: null },
-                  ...(priceCardId != null ? [{ price_card_id: priceCardId }] : []),
-                ],
-              },
-              {
-                OR: [
-                  { sale_channel_id: null },
-                  ...(saleChannelIds.length > 0
-                    ? saleChannelIds.map(id => ({ sale_channel_id: id }))
-                    : []),
-                ],
-              },
+              
             ],
           },
         },

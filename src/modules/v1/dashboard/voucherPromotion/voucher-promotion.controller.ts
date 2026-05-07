@@ -19,23 +19,15 @@ export class VoucherPromotionController {
       const organizationId = req.user.data_scope.organization;
       const productId = Number(req.params['id']);
       const priceCardIdRaw = req.query['price_card_id'];
-      const priceCardId =
-        priceCardIdRaw != null && String(priceCardIdRaw).trim() !== ''
-          ? Number(priceCardIdRaw)
-          : null;
-      const saleChannelIdsRaw = String(req.query['sale_channel_ids'] ?? '').trim();
-      const saleChannelIds = saleChannelIdsRaw
-        ? saleChannelIdsRaw
-            .split(',')
-            .map(v => Number(v.trim()))
-            .filter(v => Number.isFinite(v) && v > 0)
-        : [];
+     
+
+     
 
       const vouchers = await voucherPromotionService.getValidVouchersForProduct(
         organizationId,
         productId,
-        priceCardId,
-        saleChannelIds,
+
+
       );
       res.success(vouchers, 'Valid vouchers fetched successfully');
     } catch (error: any) {
