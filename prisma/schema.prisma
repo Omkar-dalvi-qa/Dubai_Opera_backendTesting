@@ -1363,6 +1363,8 @@ model event_pricing {
   det_section_code String?
 
   price Decimal @db.Decimal(10, 2)
+  
+  det_pricing Boolean @default(true)
 
   is_active                Boolean                      @default(true)
   is_deleted               Boolean                      @default(false)

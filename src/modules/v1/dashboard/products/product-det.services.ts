@@ -119,6 +119,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
+        det_pricing: true,
       };
 
       const existingSection = sectionMap.get(sectionId);
@@ -133,7 +134,7 @@ export class ProductService {
       }
     }
 
-    const allCodes = Array.from(
+    const detCodes = Array.from(
       new Set(
         Array.from(sectionMap.values())
           .flatMap(sectionItem => sectionItem.data.map(dataItem => dataItem.code))
@@ -141,47 +142,51 @@ export class ProductService {
       ),
     );
 
-    const existingEventPricingRows = allCodes.length
-      ? await prisma.event_pricing.findMany({
+    const existingEventPricingRows = await prisma.event_pricing.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+      },
+      select: {
+        ticket_class_id: true,
+        det_section: true,
+        det_section_code: true,
+        price: true,
+        ticket_class: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        eventPricingSchedules: {
           where: {
-            product_id: productId,
+            is_active: true,
             is_deleted: false,
-            det_section_code: {
-              in: allCodes,
-            },
           },
           select: {
-            det_section_code: true,
-            eventPricingSchedules: {
-              where: {
-                is_active: true,
-                is_deleted: false,
-              },
-              select: {
-                schedule_id: true,
-              },
-            },
-            eventPricingSaleChannels: {
-              where: {
-                is_active: true,
-                is_deleted: false,
-              },
-              select: {
-                sale_channel_id: true,
-              },
-            },
-            eventPricingVouchers: {
-              where: {
-                is_active: true,
-                is_deleted: false,
-              },
-              select: {
-                voucher_id: true,
-              },
-            },
+            schedule_id: true,
           },
-        })
-      : [];
+        },
+        eventPricingSaleChannels: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+          },
+          select: {
+            sale_channel_id: true,
+          },
+        },
+        eventPricingVouchers: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+          },
+          select: {
+            voucher_id: true,
+          },
+        },
+      },
+    });
 
     const existingByCode = new Map<
       string,
@@ -216,6 +221,43 @@ export class ProductService {
         }
       }
       existingByCode.set(code, existing);
+    }
+
+    const detCodeSet = new Set(detCodes);
+    const addedManualKeys = new Set<string>();
+    for (const row of existingEventPricingRows) {
+      const code = row.det_section_code ?? '';
+      if (!code || detCodeSet.has(code)) continue;
+      const key = `${row.ticket_class_id}::${code}`;
+      if (addedManualKeys.has(key)) continue;
+      addedManualKeys.add(key);
+
+      const existing = existingByCode.get(code) ?? {
+        schedules: [],
+        channels: [],
+        vouchers: [],
+      };
+      const sectionId = row.ticket_class?.id ?? row.ticket_class_id;
+      const sectionName = row.ticket_class?.name ?? `Class #${sectionId}`;
+      const targetSection = sectionMap.get(sectionId) ?? {
+        ticket_class_id: sectionId,
+        ticket_class_name: sectionName,
+        data: [],
+      };
+
+      targetSection.data.push({
+        name: row.det_section ?? '',
+        price: Number(row.price.toString()) * 100,
+        code,
+        date: '',
+        price_card_id: null,
+        price_card_class_id: null,
+        schedules: existing.schedules,
+        channels: existing.channels,
+        vouchers: existing.vouchers,
+        det_pricing: false,
+      });
+      sectionMap.set(sectionId, targetSection);
     }
 
     const class_list = Array.from(sectionMap.values()).map(sectionItem => ({
@@ -278,18 +320,28 @@ export class ProductService {
     }
 
     for (const item of payload.class_list) {
-      //get Class
-      let ticketClass = await prisma.ticket_class.findFirst({
-        where: {
-          name: item.ticket_class_name,
-          is_deleted: false,
-        },
-      });
+      const isDetPricingClass = item.data.some((row) => row.det_pricing === true);
+      let ticketClass = null as Awaited<ReturnType<typeof prisma.ticket_class.findFirst>>;
+      if (typeof item.ticket_class_id === 'number' && item.ticket_class_id > 0) {
+        ticketClass = await prisma.ticket_class.findFirst({
+          where: {
+            id: item.ticket_class_id,
+          },
+        });
+      }
+      if (!ticketClass) {
+        ticketClass = await prisma.ticket_class.findFirst({
+          where: {
+            name: item.ticket_class_name,
+            is_deleted: false,
+          },
+        });
+      }
       if (!ticketClass) {
         ticketClass = await prisma.ticket_class.create({
           data: {
             organization_id: user.organization.id,
-            name: item.ticket_class_name,
+            name: item.ticket_class_name || (isDetPricingClass ? 'DET Category' : 'Manual Class'),
             is_deleted: false,
             is_active: true,
           },
@@ -323,6 +375,10 @@ export class ProductService {
       //   det_category: item.ticket_class_name,
       //   det_category_id: item.ticket_class_id,
       // };
+      const resolvedTicketClassId =
+        typeof item.ticket_class_id === 'number' && item.ticket_class_id > 0
+          ? item.ticket_class_id
+          : ticketClass.id;
 
       for (const data of item.data) {
         const finalData = {
@@ -330,7 +386,7 @@ export class ProductService {
           ticket_class_id: ticketClass.id,
           ticket_type_id: ticketType.id,
           det_category: item.ticket_class_name,
-          det_category_id: item.ticket_class_id.toString(),
+          det_category_id: resolvedTicketClassId.toString(),
           det_section: data.name,
           det_section_code: data.code,
           price: new Prisma.Decimal(data.price / 100),
