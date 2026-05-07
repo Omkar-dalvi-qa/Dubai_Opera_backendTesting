@@ -572,7 +572,7 @@ export class DashboardService {
     const groups = { child: 0, youth: 0, adult: 0, senior: 0 };
 
     for (const customer of customers) {
-      if (!customer.dateOfBirth) continue; // skip if no dateOfBirth
+      if (!customer.dateOfBirth) continue;
 
       const dateOfBirth = new Date(customer.dateOfBirth);
       let age = today.getFullYear() - dateOfBirth.getFullYear();
