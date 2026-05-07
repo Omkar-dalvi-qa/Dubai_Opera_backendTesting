@@ -2815,6 +2815,7 @@ model terminal {
   device_os_version  String?
   hardware_id        String?
   is_alive_at        DateTime             @default(now())
+  product_types      product_type[]
   posSessions        pos_session[]
   printJobs          print_job[]
   reservations       reservation[]
@@ -3456,7 +3457,7 @@ model event_config {
   // time_slot_id            Int
   start_datetime                   DateTime?
   end_datetime                     DateTime?
-  price_card_id                    Int
+  price_card_id                    Int?
   layout_id                        Int?
   schedule_id                      Int?
   // capacity                Int?
@@ -3473,7 +3474,7 @@ model event_config {
   registration_end_date            DateTime?
   registration_start_date          DateTime?
   layout                           screen_layout? @relation(fields: [layout_id], references: [id])
-  price_card                       price_card     @relation(fields: [price_card_id], references: [id])
+  price_card                       price_card?     @relation(fields: [price_card_id], references: [id])
   product                          product        @relation(fields: [product_id], references: [id])
   schedule                         schedule?      @relation(fields: [schedule_id], references: [id])
   screen                           screen?        @relation(fields: [screen_id], references: [id])
