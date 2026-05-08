@@ -1363,6 +1363,8 @@ model event_pricing {
   det_section_code String?
 
   price Decimal @db.Decimal(10, 2)
+
+  is_comp_ticket Boolean @default(false)
   
   det_pricing Boolean @default(true)
 

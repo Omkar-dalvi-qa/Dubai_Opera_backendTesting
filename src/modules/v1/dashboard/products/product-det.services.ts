@@ -98,6 +98,7 @@ export class ProductService {
           channels: number[];
           vouchers: number[];
           det_pricing?: boolean;
+          is_comp_ticket?: boolean;
         }[];
       }
     >();
@@ -157,6 +158,7 @@ export class ProductService {
         channels: [],
         vouchers: [],
         det_pricing: true,
+        is_comp_ticket: false,
       };
 
       const existingSection = sectionMap.get(sectionId);
@@ -183,6 +185,7 @@ export class ProductService {
         det_section: true,
         det_section_code: true,
         price: true,
+        is_comp_ticket: true,
         ticket_class: {
           select: {
             id: true,
@@ -225,6 +228,7 @@ export class ProductService {
         schedules: number[];
         channels: number[];
         vouchers: number[];
+        is_comp_ticket: boolean;
       }
     >();
     for (const row of existingEventPricingRows) {
@@ -235,6 +239,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
+        is_comp_ticket: false,
       };
 
       for (const scheduleRow of row.eventPricingSchedules) {
@@ -252,6 +257,7 @@ export class ProductService {
           existing.vouchers.push(voucherRow.voucher_id);
         }
       }
+      existing.is_comp_ticket = row.is_comp_ticket;
       existingByPair.set(pairKey, existing);
     }
 
@@ -269,6 +275,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
+        is_comp_ticket: false,
       };
       const sectionId = row.ticket_class?.id ?? row.ticket_class_id;
       const sectionName = row.ticket_class?.name ?? `Class #${sectionId}`;
@@ -280,7 +287,7 @@ export class ProductService {
 
       targetSection.data.push({
         name: row.det_section ?? '',
-        price: Number(row.price.toString()) * 100,
+        price: Number(row.price.toString()),
         code,
         date: '',
         price_card_id: null,
@@ -289,6 +296,7 @@ export class ProductService {
         channels: existing.channels,
         vouchers: existing.vouchers,
         det_pricing: false,
+        is_comp_ticket: row.is_comp_ticket,
       });
       sectionMap.set(sectionId, targetSection);
     }
@@ -308,6 +316,7 @@ export class ProductService {
           schedules: existing?.schedules ?? [],
           channels: existing?.channels ?? [],
           vouchers: existing?.vouchers ?? [],
+          is_comp_ticket: existing?.is_comp_ticket ?? dataItem.is_comp_ticket ?? false,
         };
       }),
     }));
@@ -430,14 +439,15 @@ export class ProductService {
           det_category_id: resolvedTicketClassId.toString(),
           det_section: data.name,
           det_section_code: data.code,
-          price: new Prisma.Decimal(data.price / 100),
+          price: new Prisma.Decimal(data.price),
           is_active: true,
+          is_comp_ticket: data.is_comp_ticket === true,
         };
 
         let detPricing = await prisma.event_pricing.findFirst({
           where: {
             product_id: payload.product_id,
-            ticket_class_id: ticketClass.id,
+            // ticket_class_id: ticketClass.id,
             det_section_code: data.code,
           },
         });
