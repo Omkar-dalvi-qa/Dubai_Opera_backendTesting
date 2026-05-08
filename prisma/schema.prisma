@@ -1305,7 +1305,7 @@ model price_card {
   privateSessionConfigs         private_session_config[]
   products                      product[]
   productPrices                 product_price[]
-  schedules                     schedule[]
+  // schedules                     schedule[]
   templateConfigurationsConfigs template_configurations_config[]
   voucherApplicabilityScopes    voucher_applicability_scope[]
   productPricingRules           product_pricing_rule[]
@@ -1546,7 +1546,7 @@ model schedule {
   time_slots              Int?
   start_datetime          DateTime?
   end_datetime            DateTime?
-  price_card_id           Int?
+  // price_card_id           Int?
   is_active               Boolean                    @default(true)
   created_at              DateTime                   @default(now())
   updated_at              DateTime                   @updatedAt
@@ -1555,7 +1555,7 @@ model schedule {
   eventConfigs            event_config[]
   reservationItems        reservation_item[]
   business_unit           business_unit              @relation(fields: [business_unit_id], references: [id])
-  price_card              price_card?                @relation(fields: [price_card_id], references: [id])
+  // price_card              price_card?                @relation(fields: [price_card_id], references: [id])
   product                 product                    @relation(fields: [product_id], references: [id])
   // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
   product_time_slot       product_time_slot?         @relation(fields: [time_slots], references: [id])

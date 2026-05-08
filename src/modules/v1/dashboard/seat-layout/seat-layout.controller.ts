@@ -10,7 +10,7 @@ export class SeatLayoutController {
       const p = req.params as { layout_chart_id?: string; event_config_id?: string };
       const layoutChartId = String(p.layout_chart_id ?? '').trim();
       const eventConfigId = Number(p.event_config_id);
-      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId);
+      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId, null, null);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');

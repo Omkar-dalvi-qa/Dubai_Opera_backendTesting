@@ -157,8 +157,12 @@ export class ScheduleService {
         const priceCardClass = c.price_card?.priceCardClasses?.[0];
         const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
         const price = c.price_card?.price_on_class
-          ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
-          : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
+          ? priceCardClass?.price != null
+            ? Number(priceCardClass.price)
+            : null
+          : priceCardTicketType?.price != null
+            ? Number(priceCardTicketType.price)
+            : null;
         return {
           id: c.id,
           linked_product_id: c.linked_product_id,
@@ -386,8 +390,12 @@ export class ScheduleService {
             const priceCardClass = cp.price_card?.priceCardClasses?.[0];
             const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
             const price = cp.price_card?.price_on_class
-              ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
-              : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
+              ? priceCardClass?.price != null
+                ? Number(priceCardClass.price)
+                : null
+              : priceCardTicketType?.price != null
+                ? Number(priceCardTicketType.price)
+                : null;
 
             return {
               id: cp.id,
@@ -432,7 +440,7 @@ export class ScheduleService {
     >`
 SELECT DISTINCT
   s.id AS schedule_id,
-  s.price_card_id,
+  spc.price_card_id,
 
   tsr.id AS time_slot_range_id,
   tsr.start_time,
@@ -457,8 +465,12 @@ SELECT DISTINCT
 FROM schedule s
 JOIN product p
   ON p.id = s.product_id
+  JOIN schedule_price_card spc
+  ON spc.schedule_id = s.id
+  AND spc.is_active = true
+  AND spc.is_deleted = false
 JOIN price_card pc
-  ON pc.id = s.price_card_id
+  ON pc.id = spc.price_card_id
 JOIN price_card_class pcc
   ON pcc.price_card_id = pc.id
 JOIN ticket_class tc
@@ -483,7 +495,7 @@ WHERE s.product_id = ${product_id}
       )
   AND (
         p.product_type = 'COURSE'
-        OR DATE(s.date) = ${formatted}
+        OR DATE(s.start_datetime) = ${formatted}
       )
 `;
 
@@ -617,8 +629,12 @@ WHERE s.product_id = ${product_id}
         const priceCardClass = c.price_card?.priceCardClasses?.[0];
         const priceCardTicketType = priceCardClass?.priceCardTicketTypes?.[0];
         const price = c.price_card?.price_on_class
-          ? (priceCardClass?.price != null ? Number(priceCardClass.price) : null)
-          : (priceCardTicketType?.price != null ? Number(priceCardTicketType.price) : null);
+          ? priceCardClass?.price != null
+            ? Number(priceCardClass.price)
+            : null
+          : priceCardTicketType?.price != null
+            ? Number(priceCardTicketType.price)
+            : null;
         return {
           id: c.id,
           linked_product_id: c.linked_product_id,
@@ -656,7 +672,7 @@ WHERE s.product_id = ${product_id}
       date: string; // YYYY-MM-DD
       start_time: string; // HH:mm
       end_time: string; // HH:mm
-      price_card: { id: number | null; name: string | null };
+      // price_card: { id: number | null; name: string | null };
       seat_layout?: {
         layout_id: number | null;
         chart_id: string | null;
@@ -689,8 +705,7 @@ WHERE s.product_id = ${product_id}
     const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
 
-
-    console.log("incoming===>", dateYmd, dayStart, dayEnd)
+    console.log('incoming===>', dateYmd, dayStart, dayEnd);
 
     const schedules = await prisma.schedule.findMany({
       where: {
@@ -702,7 +717,7 @@ WHERE s.product_id = ${product_id}
       select: {
         id: true,
         start_datetime: true,
-        end_datetime:true,
+        end_datetime: true,
         price_card: {
           select: {
             id: true,
@@ -741,7 +756,7 @@ WHERE s.product_id = ${product_id}
           },
         },
         eventConfigs: {
-          where: { is_deleted: false, is_active: true , layout_id: { not: null }},
+          where: { is_deleted: false, is_active: true, layout_id: { not: null } },
           select: {
             id: true,
             name: true,
@@ -759,12 +774,21 @@ WHERE s.product_id = ${product_id}
       orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
 
-    console.log("schedules===>", schedules)
+    const salesChannels = await prisma.sale_channel.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        code: 'POS',
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
 
-    return schedules
-      .map(s => {
+    const data = await Promise.all(
+      schedules.map(async s => {
         const ymd = s.start_datetime ? s.start_datetime.toISOString().slice(0, 10) : null;
-        // const range = s.product_time_slot?.time_slot_range;
         const start = moment(s.start_datetime).format('HH:mm');
         const end = moment(s.end_datetime).format('HH:mm');
         const ec =
@@ -772,26 +796,68 @@ WHERE s.product_id = ${product_id}
           s.eventConfigs?.[0] ??
           null;
 
+        const pricing = await prisma.event_pricing.findMany({
+          where: {
+            product_id: product_id,
+            pricing_tag: 'REGULAR',
+            is_deleted: false,
+            is_active: true,
+            eventPricingSchedules: {
+              some: {
+                schedule_id: s.id,
+              },
+            },
+            eventPricingSaleChannels: {
+              some: {
+                sale_channel_id: salesChannels?.id ?? 0,
+              },
+            },
+          },
+          select: {
+            ticket_class: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            ticket_type: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            price: true,
+          },
+        });
 
-        console.log("s===>", s)
-        // console.log("range====>", range)
-        console.log("start====>", start)
-        console.log("end====>", end)
-        console.log("ec====>", ec)
+        // const prices =
+        //   s.price_card?.priceCardClasses?.map(pc => {
+        //     return {
+        //       class_id: pc.ticket_class.id,
+        //       class_name: pc.ticket_class.name,
+        //       types: pc.priceCardTicketTypes.map(pt => {
+        //         return {
+        //           type_id: pt.ticket_type?.id ?? 0,
+        //           type_name: pt.ticket_type?.name ?? '',
+        //           price: Number(pt.price),
+        //         };
+        //       }),
+        //     };
+        //   }) ?? [];
 
-        const prices = s.price_card?.priceCardClasses?.map(pc => {
+        const prices = pricing.map(p => {
           return {
-            class_id: pc.ticket_class.id,
-            class_name: pc.ticket_class.name,
-            types: pc.priceCardTicketTypes.map(pt => {
-              return {
-                type_id: pt.ticket_type?.id ?? 0,
-                type_name: pt.ticket_type?.name ?? '',
-                price: Number(pt.price),
-              };
-            }),
+            class_id: p.ticket_class.id,
+            class_name: p.ticket_class.name,
+            types: [
+              {
+                type_id: p.ticket_type.id,
+                type_name: p.ticket_type.name,
+                price: Number(p.price),
+              },
+            ],
           };
-        }) ?? [];
+        });
 
         return {
           schedule_id: s.id,
@@ -801,18 +867,66 @@ WHERE s.product_id = ${product_id}
           date: ymd ?? '',
           start_time: start ?? '',
           end_time: end ?? '',
-          price_card: {
-            id: s.price_card?.id ?? null,
-            name: s.price_card?.name ?? null,
-          },
+          // price_card: {
+          //   id: s.price_card?.id ?? null,
+          //   name: s.price_card?.name ?? null,
+          // },
           seat_layout: {
             layout_id: ec?.layout?.id ?? null,
             chart_id: ec?.layout?.chart_id ?? null,
           },
           prices: prices ?? [],
         };
-      })
-      .filter(r => r.start_time && r.end_time);
+      }),
+    );
+
+    return data.filter(r => r.start_time && r.end_time);
+
+    // return schedules
+    //   .map(s => {
+    //     const ymd = s.start_datetime ? s.start_datetime.toISOString().slice(0, 10) : null;
+    //     const start = moment(s.start_datetime).format('HH:mm');
+    //     const end = moment(s.end_datetime).format('HH:mm');
+    //     const ec =
+    //       s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
+    //       s.eventConfigs?.[0] ??
+    //       null;
+
+    //     const prices =
+    //       s.price_card?.priceCardClasses?.map(pc => {
+    //         return {
+    //           class_id: pc.ticket_class.id,
+    //           class_name: pc.ticket_class.name,
+    //           types: pc.priceCardTicketTypes.map(pt => {
+    //             return {
+    //               type_id: pt.ticket_type?.id ?? 0,
+    //               type_name: pt.ticket_type?.name ?? '',
+    //               price: Number(pt.price),
+    //             };
+    //           }),
+    //         };
+    //       }) ?? [];
+
+    //     return {
+    //       schedule_id: s.id,
+    //       event_config_id: ec?.id ?? null,
+    //       occurrence_name: ec?.name ?? null,
+    //       is_seat_booking_enabled: Boolean(ec?.is_seat_booking_enabled),
+    //       date: ymd ?? '',
+    //       start_time: start ?? '',
+    //       end_time: end ?? '',
+    //       price_card: {
+    //         id: s.price_card?.id ?? null,
+    //         name: s.price_card?.name ?? null,
+    //       },
+    //       seat_layout: {
+    //         layout_id: ec?.layout?.id ?? null,
+    //         chart_id: ec?.layout?.chart_id ?? null,
+    //       },
+    //       prices: prices ?? [],
+    //     };
+    //   })
+    //   .filter(r => r.start_time && r.end_time);
   }
 
   async getSeatPricesForPriceCard(
@@ -909,7 +1023,6 @@ WHERE s.product_id = ${product_id}
       seat_type: { id: number; name: string | null };
     }>
   > {
-
     console.log('price_card_id====>', price_card_id);
     console.log('ticket_class_ids====>', ticket_class_ids);
     // Use same auth + selection rules as map method, but return structured rows.
