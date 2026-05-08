@@ -27,8 +27,8 @@ export class PrintEngineService {
       const data = await generatePrintElementsJSON({ format_type, transaction_id });
       return { type: 'json' as const, printData: data };
     } else if (terminal.device_os === 'windows') {
-      const pdfBuffer = await getPrintPdf(format_type, transaction_id);
-      return { type: 'pdf' as const, printData: { base64: pdfBuffer.toString('base64') } };
+      const {pdfBuffer, orientation} = await getPrintPdf(format_type, transaction_id);
+      return { type: 'pdf' as const, printData: { base64: pdfBuffer.toString('base64'), orientation } };
     } else {
       const data = await generatePrintHTML({ format_type, transaction_id });
       return { type: 'html' as const, printData: data };
