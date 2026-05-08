@@ -134,11 +134,11 @@ export class ProductService {
                 p.is_deleted = false
                 AND (
                   p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                  OR (s.id IS NOT NULL AND s.start_datetime = ${formattedDate}::date)
+                  OR ( s.start_datetime >= ${formattedDate}::date AND s.start_datetime < (${formattedDate}::date + interval '1 day'))
                 )
             `;
 
-    console.log('schedules====>', schedules, date);
+    console.log('schedules====>', schedules, date,product_type,formattedDate);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
