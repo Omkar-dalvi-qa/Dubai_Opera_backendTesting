@@ -14,6 +14,7 @@ import {
   schedule_type,
   TaxType,
   VenueType,
+  EventPricingCompTicket,
 } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
@@ -815,6 +816,98 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 
   return {
     unit_price: unitPrice,
+    venue: leafVenue,
+    is_tax_inclusive: schedule?.product?.is_tax_inclusive,
+  };
+};
+
+const getPriceForEvent = async (scheduleId: number, ticketClassId: number, ticketTypeId: number, saleChannelId: number, tag: EventPricingCompTicket = 'REGULAR') => {
+  const schedule = await prisma.schedule.findFirst({
+    where: {
+      id: scheduleId,
+      is_active: true,
+    },
+    select: {
+      product_id: true,
+      product: {
+        select: {
+          is_tax_inclusive: true,
+          business_unit_id: true,
+          location_id: true,
+          sub_location_id: true,
+        },
+      },
+    },
+  });
+
+  const pricing = await prisma.event_pricing.findFirst({
+    where:{
+      product_id: schedule?.product_id,
+      ticket_class_id: ticketClassId,
+      ticket_type_id: ticketTypeId,
+      is_deleted: false,
+      is_active: true,
+      pricing_tag: tag,
+      eventPricingSchedules: {
+        some: {
+          schedule_id: scheduleId,
+        },
+      },
+      eventPricingSaleChannels: {
+        some: {
+          sale_channel_id: saleChannelId,
+        },
+      },
+    },
+    select: {
+      ticket_class_id: true,
+      ticket_class: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      // ticket_type_id: true,
+      // ticket_type: {
+      //   select: {
+      //     id: true,
+      //     name: true,
+      //   },
+      // },
+      price: true,
+    },
+  })
+
+  // const priceOnClass = schedule?.price_card?.price_on_class !== false;
+  // const classRow = schedule?.price_card?.priceCardClasses.find(
+  //   card => card.ticket_class_id === ticketClassId,
+  // );
+  // const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
+
+  const leafVenue = getLeafVenue(
+    schedule?.product?.business_unit_id ?? null,
+    schedule?.product?.location_id ?? null,
+    schedule?.product?.sub_location_id ?? null,
+  );
+
+  if (!leafVenue.id || !leafVenue.type) {
+    return {
+      unit_price: null,
+      venue_type: null,
+      is_tax_inclusive: null,
+    };
+  }
+
+  if(!pricing) {
+    return {
+      unit_price: null,
+      venue_type: null,
+      is_tax_inclusive: null,
+    };
+  }
+
+  return {
+    unit_price: parseFloat(pricing.price.toString()),
     venue: leafVenue,
     is_tax_inclusive: schedule?.product?.is_tax_inclusive,
   };
@@ -1636,10 +1729,12 @@ export class BookingService {
     // ----------------------------------------------
     // get price from schedule
     // ----------------------------------------------
-    const priceResult = await getPrice(
+    const priceResult = await getPriceForEvent(
       item.schedule_id ?? 0,
       item.ticket_class.id,
       item.ticket_type.id,
+      item.sale_channel_id,
+      'REGULAR',
     );
 
     unit_price = priceResult.unit_price ?? null;
@@ -1647,7 +1742,7 @@ export class BookingService {
     is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
 
     if (unit_price === null || unit_price === 0) {
-      throw new Error('Price was not found for this product with the selected price card');
+      throw new Error('Price was not found for this product with the selected price card123');
     }
 
     let baseItemPrice = unit_price * item.quantity;
