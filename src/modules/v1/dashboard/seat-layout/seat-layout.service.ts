@@ -433,6 +433,7 @@ export class SeatLayoutService {
         schedule: {
           select: {
             // price_card_id: true,
+            id:true
           },
         },
       },
@@ -1724,7 +1725,7 @@ export class SeatLayoutService {
           ticket_class_id: true,
         },
       });
-      
+
       const priceCardClasses = pricing.map(p => ({
         ticket_class_id: p.ticket_class_id,
       }));
