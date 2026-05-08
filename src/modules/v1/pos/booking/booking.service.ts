@@ -759,6 +759,75 @@ function resolveUnitPriceFromPriceCardClassRow(
   return Number.isFinite(n) ? n : 0;
 }
 
+// const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
+//   const schedule = await prisma.schedule.findFirst({
+//     where: {
+//       id: scheduleId,
+//       is_active: true,
+//     },
+//     select: {
+//       product: {
+//         select: {
+//           is_tax_inclusive: true,
+//           business_unit_id: true,
+//           location_id: true,
+//           sub_location_id: true,
+//         },
+//       },
+//       schedulePriceCards: {
+//         where: {
+//           is_active: true,
+//           is_deleted: false,
+//         },
+//         orderBy: [{ is_default: 'desc' }, { updated_at: 'desc' }],
+//         select: {
+//       price_card: {
+//         select: {
+//           price_on_class: true,
+//           priceCardClasses: {
+//             select: {
+//               ticket_class_id: true,
+//               price: true,
+//               priceCardTicketTypes: {
+//                 select: {
+//                   ticket_type_id: true,
+//                   price: true,},}
+//                 },
+//               },
+//             },
+//           },
+//         },
+//       },
+//     },
+//   });
+
+//   const priceOnClass = schedule?.price_card?.price_on_class !== false;
+//   const classRow = schedule?.price_card?.priceCardClasses.find(
+//     card => card.ticket_class_id === ticketClassId,
+//   );
+//   const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
+
+//   const leafVenue = getLeafVenue(
+//     schedule?.product?.business_unit_id ?? null,
+//     schedule?.product?.location_id ?? null,
+//     schedule?.product?.sub_location_id ?? null,
+//   );
+
+//   if (!leafVenue.id || !leafVenue.type) {
+//     return {
+//       unit_price: null,
+//       venue_type: null,
+//       is_tax_inclusive: null,
+//     };
+//   }
+
+//   return {
+//     unit_price: unitPrice,
+//     venue: leafVenue,
+//     is_tax_inclusive: schedule?.product?.is_tax_inclusive,
+//   };
+// };
+
 const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId: number) => {
   const schedule = await prisma.schedule.findFirst({
     where: {
@@ -774,17 +843,26 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
           sub_location_id: true,
         },
       },
-      price_card: {
+      schedulePriceCards: {
+        where: {
+          is_active: true,
+          is_deleted: false,
+        },
+        orderBy: [{ is_default: 'desc' }, { updated_at: 'desc' }],
         select: {
-          price_on_class: true,
-          priceCardClasses: {
+          price_card: {
             select: {
-              ticket_class_id: true,
-              price: true,
-              priceCardTicketTypes: {
+              price_on_class: true,
+              priceCardClasses: {
                 select: {
-                  ticket_type_id: true,
+                  ticket_class_id: true,
                   price: true,
+                  priceCardTicketTypes: {
+                    select: {
+                      ticket_type_id: true,
+                      price: true,
+                    },
+                  },
                 },
               },
             },
@@ -794,8 +872,9 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
     },
   });
 
-  const priceOnClass = schedule?.price_card?.price_on_class !== false;
-  const classRow = schedule?.price_card?.priceCardClasses.find(
+  const priceCard = schedule?.schedulePriceCards?.[0]?.price_card;
+  const priceOnClass = priceCard?.price_on_class !== false;
+  const classRow = priceCard?.priceCardClasses.find(
     card => card.ticket_class_id === ticketClassId,
   );
   const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
@@ -4185,6 +4264,109 @@ export class BookingService {
   /**
    * Loads active reservation items and validates capacity + event seats before checkout.
    */
+  // private async loadReservationItemsWithCheckoutValidation(
+  //   tx: Prisma.TransactionClient,
+  //   reservationId: number,
+  // ): Promise<
+  //   Array<{
+  //     id: number;
+  //     schedule_id: number | null;
+  //     product_id: number;
+  //     product: { product_type: product_type } | null;
+  //     ticket_class_id: number | null;
+  //     quantity: number;
+  //   }>
+  // > {
+  //   const reservationItems = await tx.reservation_item.findMany({
+  //     where: {
+  //       reservation_id: reservationId,
+  //       is_deleted: false,
+  //       is_active: true,
+  //     },
+  //     select: {
+  //       id: true,
+  //       schedule_id: true,
+  //       product_id: true,
+  //       product: {
+  //         select: {
+  //           product_type: true,
+  //         },
+  //       },
+  //       ticket_class_id: true,
+  //       quantity: true,
+  //     },
+  //   });
+
+  //   if (reservationItems.length === 0) {
+  //     throw new Error('This reservation has no items');
+  //   }
+
+  //   const scheduleIds = reservationItems.map(item => item.schedule_id);
+  //   const productIds = [...new Set(reservationItems.map(item => item.product_id))];
+  //   const ticketClassIds = [...new Set(reservationItems.map(item => item.ticket_class_id))];
+
+  //   const capacityRecords = await tx.schedule_capacity_record.findMany({
+  //     where: {
+  //       schedule_id: { in: scheduleIds },
+  //       product_id: { in: productIds },
+  //       ticket_class_id: { in: ticketClassIds },
+  //       is_deleted: false,
+  //       is_active: true,
+  //     },
+  //     select: {
+  //       schedule_id: true,
+  //       product_id: true,
+  //       ticket_class_id: true,
+  //       remaining_capacity: true,
+  //       is_flexible: true,
+  //     },
+  //   });
+
+  //   const capacityMap = new Map<string, any>();
+  //   for (const record of capacityRecords) {
+  //     const key = `${record.schedule_id}_${record.product_id}_${record.ticket_class_id}`;
+  //     capacityMap.set(key, record);
+  //   }
+
+  //   for (const item of reservationItems) {
+  //     if (!shouldValidateCapacityForItem(item)) {
+  //       continue;
+  //     }
+  //     const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
+  //     const capacityRecord = capacityMap.get(key);
+
+  //     if (!capacityRecord) {
+  //       throw new Error('Capacity record was not found for this schedule and product');
+  //     }
+
+  //     if (capacityRecord.is_flexible) {
+  //       const flexibleCapacityRecords = capacityRecords.filter(
+  //         r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
+  //       );
+
+  //       const totalRemainingCapacity = flexibleCapacityRecords.reduce(
+  //         (sum, record) => sum + (record.remaining_capacity ?? 0),
+  //         0,
+  //       );
+
+  //       if (totalRemainingCapacity < item.quantity) {
+  //         throw new Error(
+  //           `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
+  //         );
+  //       }
+  //     } else {
+  //       if (capacityRecord.remaining_capacity < item.quantity) {
+  //         throw new Error(
+  //           `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+  //         );
+  //       }
+  //     }
+  //   }
+
+  //   await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
+  //   return reservationItems;
+  // }
+
   private async loadReservationItemsWithCheckoutValidation(
     tx: Prisma.TransactionClient,
     reservationId: number,
@@ -4253,17 +4435,28 @@ export class BookingService {
       if (!shouldValidateCapacityForItem(item)) {
         continue;
       }
+      if (!item.schedule_id || !item.ticket_class_id) {
+        continue;
+      }
       const key = `${item.schedule_id}_${item.product_id}_${item.ticket_class_id}`;
-      const capacityRecord = capacityMap.get(key);
+      let capacityRecord = capacityMap.get(key);
+      const scheduleProductCapacityRecords = capacityRecords.filter(
+        r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
+      );
 
       if (!capacityRecord) {
-        throw new Error('Capacity record was not found for this schedule and product');
+        const flexibleFallback = scheduleProductCapacityRecords.find(r => r.is_flexible);
+        if (flexibleFallback) {
+          capacityRecord = flexibleFallback;
+        } else if (scheduleProductCapacityRecords.length === 1) {
+          capacityRecord = scheduleProductCapacityRecords[0];
+        } else {
+          throw new Error('Capacity record was not found for this schedule and product');
+        }
       }
 
       if (capacityRecord.is_flexible) {
-        const flexibleCapacityRecords = capacityRecords.filter(
-          r => r.schedule_id === item.schedule_id && r.product_id === item.product_id,
-        );
+        const flexibleCapacityRecords = scheduleProductCapacityRecords;
 
         const totalRemainingCapacity = flexibleCapacityRecords.reduce(
           (sum, record) => sum + (record.remaining_capacity ?? 0),

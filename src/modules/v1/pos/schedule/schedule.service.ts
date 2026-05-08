@@ -440,7 +440,7 @@ export class ScheduleService {
     >`
 SELECT DISTINCT
   s.id AS schedule_id,
-  s.price_card_id,
+  spc.price_card_id,
 
   tsr.id AS time_slot_range_id,
   tsr.start_time,
@@ -465,8 +465,12 @@ SELECT DISTINCT
 FROM schedule s
 JOIN product p
   ON p.id = s.product_id
+  JOIN schedule_price_card spc
+  ON spc.schedule_id = s.id
+  AND spc.is_active = true
+  AND spc.is_deleted = false
 JOIN price_card pc
-  ON pc.id = s.price_card_id
+  ON pc.id = spc.price_card_id
 JOIN price_card_class pcc
   ON pcc.price_card_id = pc.id
 JOIN ticket_class tc
@@ -491,7 +495,7 @@ WHERE s.product_id = ${product_id}
       )
   AND (
         p.product_type = 'COURSE'
-        OR DATE(s.date) = ${formatted}
+        OR DATE(s.start_datetime) = ${formatted}
       )
 `;
 
