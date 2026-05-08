@@ -53,14 +53,16 @@ export class ProductService {
       throw new Error('Category is required to publish product');
     }
 
+    console.log("Product Prices:", input.product_prices);
+
     const hasSaleChannelWithBasePriceCard = (input.product_prices ?? []).some(price => {
       const hasSaleChannel =
         price.sale_channel_id != null &&
         Number(price.sale_channel_id) > 0 &&
-        price.is_active !== false;
-      const matchesBasePriceCard =
-        Number(price.price_card_id ?? 0) === Number(input.base_price_card_id);
-      return hasSaleChannel && matchesBasePriceCard;
+        price.is_active !== false && price.price_card_id != null && Number(price.price_card_id) > 0;
+      // const matchesBasePriceCard =
+      //   Number(price.price_card_id ?? 0) === Number(input.base_price_card_id);
+      return hasSaleChannel ;
     });
 
     if (!hasSaleChannelWithBasePriceCard && input.status == 'PUBLISHED') {
