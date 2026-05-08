@@ -15,7 +15,6 @@ export type GiftCardBuyReportRow = {
   giftcard_name: string;
   giftcard_number: string;
   giftcard_amount: number;
-  giftcard_balance: number;
   transaction_date: string;
   transaction_time: string;
   customer_name: string;

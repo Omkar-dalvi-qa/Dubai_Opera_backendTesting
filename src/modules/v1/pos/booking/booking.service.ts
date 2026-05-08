@@ -7416,7 +7416,7 @@ export class BookingService {
               : {}),
             source: reservation.source ?? null,
 
-            ...(item.gift_card_applied
+            ...(giftCardApplied
               ? {
                   gift_card_applied:         giftCardApplied,
                   gift_card_ids:             redeemedGiftCardIds,

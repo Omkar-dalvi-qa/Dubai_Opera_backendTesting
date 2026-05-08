@@ -12,7 +12,6 @@ export type GiftCardRedeemReportQuery = {
 
 export type GiftCardRedeemReportRow = {
   transaction_id: number;
-  giftcard_name: string;
   giftcard_number: string;
   giftcard_balance: number;
   giftcard_balance_before: number;

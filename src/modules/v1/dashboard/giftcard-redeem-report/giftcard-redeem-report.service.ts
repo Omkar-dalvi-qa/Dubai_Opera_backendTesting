@@ -33,15 +33,10 @@ export class GiftCardRedeemReportService {
     const additionalConditions: any[] = [];
 
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({
-        product_business_unit_id: { in: business_unit },
-      });
+      additionalConditions.push({ product_business_unit_id: { in: business_unit } });
     }
-
     if (isOrganizationUser(user.data_scope)) {
-      additionalConditions.push({
-        organization_id: organization,
-      });
+      additionalConditions.push({ organization_id: organization });
     }
 
     /* ---------------- SEARCH CONDITIONS ---------------- */
@@ -61,23 +56,10 @@ export class GiftCardRedeemReportService {
     /* ---------------- BUSINESS UNIT FILTER ---------------- */
     const buConditions: any[] = [];
     if (query.business_unit_id) {
-      buConditions.push({
-        product_business_unit_id: Number(query.business_unit_id),
-      });
+      buConditions.push({ product_business_unit_id: Number(query.business_unit_id) });
     }
 
-    /* ---------------- STEP 0: RESERVATIONS WITH GIFT CARD APPLIED ---------------- */
-    const giftCardReservations = await prisma.reservation.findMany({
-      where: {
-        gift_card_applied: true,
-        is_deleted:        false,
-      },
-      select: { id: true },
-    });
-
-    const giftCardReservationIds = giftCardReservations.map(r => r.id);
-
-    /* ---------------- FILTER OPTIONS (always needed for UI) ---------------- */
+    /* ---------------- FILTER OPTIONS ---------------- */
     const [filterBusinessUnits, filterPosUsers] = await Promise.all([
       prisma.business_unit.findMany({
         where:  { organization_id: organization, is_deleted: false, is_active: true },
@@ -155,16 +137,9 @@ export class GiftCardRedeemReportService {
     });
 
     const emptyResponse = {
-      rows: {
-        pageHeader: buildPageHeader(),
-        tableHeader,
-        data: [],
-      },
+      rows: { pageHeader: buildPageHeader(), tableHeader, data: [] },
       total: 0,
     };
-
-    // early return if no reservations with gift card found
-    if (giftCardReservationIds.length === 0) return emptyResponse;
 
     /* ---------------- BUILD WHERE ---------------- */
     const bookingWhere: any = {
@@ -173,9 +148,9 @@ export class GiftCardRedeemReportService {
         ...additionalConditions,
         ...searchConditions,
         ...buConditions,
-        { is_deleted:     false                          },
-        { booking_status: 'CONVERTED'                    },
-        { reservation_id: { in: giftCardReservationIds } },
+        { is_deleted:        false },
+        { booking_status:    'CONVERTED' },
+        { gift_card_applied: true },
       ],
     };
 
@@ -212,74 +187,29 @@ export class GiftCardRedeemReportService {
         product_business_unit_name: true,
         product_location_name:      true,
         product_sub_location_name:  true,
+        gift_card_applied:          true,
+        gift_card_ids:              true,
+        gift_card_numbers:          true,
+        gift_card_applied_amounts:  true,  // amount debited per card
+        gift_card_amounts:          true,  // balance_before per card
+        gift_card_balances:         true,  // balance_after per card
       },
       orderBy: { payment_date: 'desc' },
     });
 
     if (bookingRecords.length === 0) return emptyResponse;
 
-    /* ---------------- STEP 2: FETCH CASH CARD TRANSACTIONS (DEBIT) ---------------- */
-    const reservationIds = [
-      ...new Set(
-        bookingRecords
-          .map(r => r.reservation_id)
-          .filter((id): id is number => id !== null),
-      ),
-    ];
+    /* ---------------- TRANSFORM TO ROWS (one row per redeemed card) ---------------- */
+    const seenReservationIds = new Set<number>();
+    const deduplicatedRecords = bookingRecords.filter(record => {
+      const resId = record.reservation_id;
+      if (resId == null) return true; // keep records without reservation_id
+      if (seenReservationIds.has(resId)) return false; // ← skip duplicates
+      seenReservationIds.add(resId);
+      return true;
+    });
 
-    const cashCardTxns = reservationIds.length
-      ? await prisma.cash_card_transaction.findMany({
-          where: {
-            reservation_id:   { in: reservationIds },
-            transaction_type: 'DEBIT',
-            is_deleted:       false,
-          },
-          select: {
-            reservation_id: true,
-            amount:         true,
-            balance_before: true,
-            balance_after:  true,
-            cash_card: {
-              select: {
-                card_number: true,
-                card_type:   true,
-                balance:     true,
-              },
-            },
-          },
-        })
-      : [];
-
-    // group by reservation_id → deduplicated (one entry per unique card_number per reservation)
-    const cashCardMap = new Map<
-      number,
-      Array<{
-        amount:         any;
-        balance_before: any;
-        balance_after:  any;
-        cash_card: { card_number: string | null; card_type: string; balance: any };
-      }>
-    >();
-
-    for (const t of cashCardTxns) {
-      if (t.reservation_id === null) continue;
-
-      if (!cashCardMap.has(t.reservation_id)) cashCardMap.set(t.reservation_id, []);
-
-      const existing = cashCardMap.get(t.reservation_id)!;
-
-      // ✅ deduplicate: skip if same card_number already added for this reservation
-      const alreadyAdded = existing.some(
-        e => e.cash_card.card_number === t.cash_card.card_number,
-      );
-      if (!alreadyAdded) existing.push(t);
-    }
-
-    /* ---------------- TRANSFORM TO ROWS ---------------- */
-    // track reservations whose gift card rows have already been emitted
-    const emittedReservations = new Set<number>();
-
-    const rows: GiftCardRedeemReportRow[] = bookingRecords
+    const rows: GiftCardRedeemReportRow[] = deduplicatedRecords
       .filter(record => record.payment_date)
       .flatMap(record => {
         const txnDate    = record.payment_date!;
@@ -294,10 +224,11 @@ export class GiftCardRedeemReportService {
 
         const baseRow = {
           reservation_id:     record.reservation_id,
+          transaction_id:     record.transaction_id ?? record.id,
           transaction_date:   txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
           transaction_time:   txnDate.toTimeString().slice(0, 8),
           visit_date:         record.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
-          visit_time:         record.schedule_start?.toTimeString().slice(0, 8),
+          visit_time:         record.schedule_start?.toTimeString().slice(0, 8) ?? '',
           customer_name:      record.customer_name              ?? '—',
           customer_email:     record.customer_email             ?? '—',
           product_name:       record.product_name               ?? '—',
@@ -323,38 +254,28 @@ export class GiftCardRedeemReportService {
           payment_notes:      record.payment_notes              ?? '—',
           transaction_status: record.payment_status             ?? 'UNKNOWN',
         };
+        const cardNumbers      = record.gift_card_numbers        ?? [];
+        const appliedAmounts   = record.gift_card_applied_amounts ?? []; // amount debited
+        const balancesBefore   = record.gift_card_amounts         ?? []; // balance_before
+        const balancesAfter    = record.gift_card_balances        ?? []; // balance_after
 
-        const resId = record.reservation_id;
-
-        // skip entirely if this reservation was already processed
-        const isFirstForReservation = resId != null && !emittedReservations.has(resId);
-        if (resId != null) emittedReservations.add(resId);
-
-        // completely skip subsequent booking records of the same reservation
-        if (!isFirstForReservation) return [];
-
-        const cashCardTxnsForRes = cashCardMap.get(resId!) ?? [];
-
-        if (cashCardTxnsForRes.length === 0) {
+        // No cards stored — return fallback row
+        if (cardNumbers.length === 0) {
           return [{
-            transaction_id:          record.transaction_id ?? record.id,
-            giftcard_name:           '—',
+            ...baseRow,
             giftcard_number:         '—',
-            giftcard_balance:        0,
             giftcard_balance_before: 0,
             amount_applied:          0,
-            ...baseRow,
+            giftcard_balance:        0,
           }];
         }
 
-        return cashCardTxnsForRes.map(ct => ({
-          transaction_id:          record.transaction_id ?? record.id,
-          giftcard_name:           record.product_name      ?? '—',
-          giftcard_number:         ct.cash_card.card_number ?? '—',
-          giftcard_balance:        Number(ct.balance_after  ?? ct.cash_card.balance ?? 0),
-          giftcard_balance_before: Number(ct.balance_before ?? 0),
-          amount_applied:          Number(ct.amount         ?? 0),
+        return cardNumbers.map((cardNumber, i) => ({
           ...baseRow,
+          giftcard_number:         cardNumber                    ?? '—',
+          giftcard_balance_before: Number(balancesBefore[i]     ?? 0),
+          amount_applied:          Number(appliedAmounts[i]      ?? 0),
+          giftcard_balance:        Number(balancesAfter[i]       ?? 0),
         }));
       });
 
@@ -459,12 +380,11 @@ export class GiftCardRedeemReportService {
     const headers = [
       'Transaction ID',      // A
       'Reservation ID',      // B
-      'Gift Card Name',      // C
-      'Card Number',         // D
-      'Balance Before',      // E
-      'Amount Applied',      // F
-      'Balance After',       // G
-      'Transaction Date',    // H
+      'Card Number',         // C
+      'Balance Before',      // D
+      'Amount Applied',      // E
+      'Balance After',       // F
+      'Transaction Date',    // G
       'Transaction Time',    // I
       'Visit Date',          // J
       'Visit Time',          // K
@@ -511,7 +431,6 @@ export class GiftCardRedeemReportService {
       sheet.addRow([
         row.transaction_id,
         row.reservation_id,
-        row.giftcard_name,
         row.giftcard_number,
         row.giftcard_balance_before,
         row.amount_applied,
@@ -550,7 +469,6 @@ export class GiftCardRedeemReportService {
     sheet.columns = [
       { width: 16 }, // Transaction ID
       { width: 16 }, // Reservation ID
-      { width: 24 }, // Gift Card Name
       { width: 20 }, // Card Number
       { width: 16 }, // Balance Before
       { width: 16 }, // Amount Applied

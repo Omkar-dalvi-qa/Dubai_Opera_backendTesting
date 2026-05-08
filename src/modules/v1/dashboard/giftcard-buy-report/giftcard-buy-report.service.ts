@@ -30,15 +30,10 @@ export class GiftCardBuyReportService {
     const additionalConditions: any[] = [];
 
     if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({
-        product_business_unit_id: { in: business_unit },
-      });
+      additionalConditions.push({ product_business_unit_id: { in: business_unit } });
     }
-
     if (isOrganizationUser(user.data_scope)) {
-      additionalConditions.push({
-        organization_id: organization,
-      });
+      additionalConditions.push({ organization_id: organization });
     }
 
     /* ---------------- SEARCH CONDITIONS ---------------- */
@@ -57,9 +52,7 @@ export class GiftCardBuyReportService {
     /* ---------------- BUSINESS UNIT FILTER ---------------- */
     const buConditions: any[] = [];
     if (query.business_unit_id) {
-      buConditions.push({
-        product_business_unit_id: Number(query.business_unit_id),
-      });
+      buConditions.push({ product_business_unit_id: Number(query.business_unit_id) });
     }
 
     const bookingWhere: any = {
@@ -68,101 +61,66 @@ export class GiftCardBuyReportService {
         ...additionalConditions,
         ...searchConditions,
         ...buConditions,
-        { is_deleted:     false        },
-        { booking_status: 'CONVERTED'  },
-        { product_type:   'CASH_CARD'  },
+        { is_deleted:     false       },
+        { booking_status: 'CONVERTED' },
+        { product_type:   'CASH_CARD' },
       ],
     };
 
-    /* ---------------- STEP 1: FETCH BOOKING RECORDS ---------------- */
+    /* ---------------- STEP 1: FETCH BOOKING RECORDS (all data embedded) ---------------- */
     const bookingRecords = await prisma.booking_record.findMany({
       where: bookingWhere,
       select: {
-        id:                        true,
-        transaction_id:            true,
-        product_name:              true,
-        product_sku:               true,
-        customer_name:             true,
-        customer_email:            true,
-        user_id:                   true,
-        user_name:                 true,
-        terminal_name:             true,
-        payment_mode_name:         true,
-        payment_date:              true,
-        payment_status:            true,
-        payment_notes:             true,
-        source:                    true,
-        tax_amount:                true,
-        discount_amount:           true,
-        voucher_name:              true,
-        voucher_type:              true,
-        quantity:                  true,
-        unit_price:                true,
-        total_price:               true,
+        id:                   true,
+        transaction_id:       true,
+        product_name:         true,
+        product_sku:          true,
+        customer_name:        true,
+        customer_email:       true,
+        user_id:              true,
+        user_name:            true,
+        terminal_name:        true,
+        payment_mode_name:    true,
+        payment_date:         true,
+        payment_status:       true,
+        payment_notes:        true,
+        source:               true,
+        tax_amount:           true,
+        discount_amount:      true,
+        voucher_name:         true,
+        voucher_type:         true,
+        quantity:             true,
+        unit_price:           true,
+        total_price:          true,
+        gift_card_ids:        true,
+        gift_card_numbers:    true,
+        gift_card_amounts:    true,
+        gift_card_balances:   true,
       },
       orderBy: { payment_date: 'desc' },
     });
 
-    /* ---------------- STEP 2: FETCH CASH CARD TRANSACTIONS ---------------- */
-    const txnIds = [
-      ...new Set(
-        bookingRecords
-          .map(r => r.transaction_id)
-          .filter((id): id is number => id !== null),
-      ),
-    ];
-
-    const cashCardTxns = txnIds.length
-      ? await prisma.cash_card_transaction.findMany({
-          where: {
-            transaction_id:   { in: txnIds },
-            transaction_type: 'ISSUE',
-            is_deleted:       false,
-          },
-          select: {
-            transaction_id: true,
-            cash_card: {
-              select: {
-                card_number: true,
-                balance:     true,
-              },
-            },
-          },
-        })
-      : [];
-
-    /* ---- Group all cards per transaction_id ---- */
-    const cashCardMap = new Map<number, Array<{ card_number: string | null; balance: any }>>();
-    for (const t of cashCardTxns) {
-      if (t.transaction_id === null) continue;
-      if (!cashCardMap.has(t.transaction_id)) cashCardMap.set(t.transaction_id, []);
-      cashCardMap.get(t.transaction_id)!.push(t.cash_card);
-    }
-
     /* ---------------- TRANSFORM TO ROWS (one row per cash card) ---------------- */
     let rows: GiftCardBuyReportRow[] = bookingRecords.flatMap(record => {
-      const txnDate   = record.payment_date!;
-      const cashCards = record.transaction_id ? (cashCardMap.get(record.transaction_id) ?? []) : [];
-
+      const txnDate        = record.payment_date!;
       const amount         = Number(record.unit_price      ?? 0);
-      const taxAmount      = Number(record.tax_amount      ?? 0);
+      const taxAmount      = Number(record.tax_amount      ?? 0)/ Number(record.quantity ?? 1);
       const discountAmount = Number(record.discount_amount ?? 0);
       const grossAmount    = Number((amount - discountAmount).toFixed(2));
       const netPrice       = Number((grossAmount + taxAmount).toFixed(2));
 
       const baseRow = {
         transaction_id:     record.id,
-        giftcard_name:      record.product_name     ?? '—',
+        giftcard_name:      record.product_name      ?? '—',
         giftcard_number:    '—',
         giftcard_amount:    amount,
-        giftcard_balance:   amount,
         transaction_date:   txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
         transaction_time:   txnDate.toTimeString().slice(0, 8),
-        customer_name:      record.customer_name    ?? '—',
-        customer_email:     record.customer_email   ?? '—',
+        customer_name:      record.customer_name     ?? '—',
+        customer_email:     record.customer_email    ?? '—',
         sold_price:         amount,
-        discount_name:      record.voucher_name     ?? '—',
-        discount_type:      record.voucher_type     ?? '—',
+        discount_name:      record.voucher_name      ?? '—',
+        discount_type:      record.voucher_type      ?? '—',
         discount_amount:    discountAmount,
         gross_amount:       grossAmount,
         tax_amount:         taxAmount,
@@ -175,15 +133,19 @@ export class GiftCardBuyReportService {
         transaction_status: record.payment_status    ?? 'UNKNOWN',
       };
 
-      // no cash card linked — return single fallback row
-      if (cashCards.length === 0) return [baseRow];
+      const cardNumbers  = record.gift_card_numbers  ?? [];
+      const cardAmounts  = record.gift_card_amounts  ?? [];
+      const cardBalances = record.gift_card_balances ?? [];
 
-      // one row per cash card
-      return cashCards.map(cashCard => ({
+      // No cards stored — return single fallback row
+      if (cardNumbers.length === 0) return [baseRow];
+
+      // ✅ One row per card — zip the three arrays by index
+      return cardNumbers.map((cardNumber, i) => ({
         ...baseRow,
-        giftcard_number: cashCard.card_number  ?? '—',
-        giftcard_amount: Number(amount),
-        giftcard_balance: Number(cashCard.balance),
+        giftcard_number:  cardNumber              ?? '—',
+        giftcard_amount:  Number(cardAmounts[i]   ?? amount),
+        giftcard_balance: Number(cardBalances[i]  ?? 0),
       }));
     });
 
@@ -198,11 +160,9 @@ export class GiftCardBuyReportService {
         rows.sort((a: any, b: any) => {
           const valA = a[sortKey];
           const valB = b[sortKey];
-
           if (valA == null && valB == null) return 0;
           if (valA == null) return isDesc ? 1  : -1;
           if (valB == null) return isDesc ? -1 : 1;
-
           if (typeof valA === 'string' && typeof valB === 'string') {
             if (sortKey === 'transaction_date') {
               const isoA = valA.split('-').reverse().join('-');
@@ -211,7 +171,6 @@ export class GiftCardBuyReportService {
             }
             return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
           }
-
           return isDesc ? valB - valA : valA - valB;
         });
       }
@@ -243,7 +202,6 @@ export class GiftCardBuyReportService {
       { key: 'giftcard_name',      title: 'Gift Card Name',   sortable: true  },
       { key: 'giftcard_number',    title: 'Card Number',      sortable: false },
       { key: 'giftcard_amount',    title: 'Card Amount',      sortable: true  },
-      { key: 'giftcard_balance',   title: 'Card Balance',     sortable: true  },
       { key: 'transaction_date',   title: 'Transaction Date', sortable: true  },
       { key: 'transaction_time',   title: 'Transaction Time', sortable: false },
       { key: 'customer_name',      title: 'Customer Name',    sortable: true  },
@@ -394,7 +352,6 @@ export class GiftCardBuyReportService {
         row.giftcard_name,
         row.giftcard_number,
         row.giftcard_amount,
-        row.giftcard_balance,
         row.transaction_date,
         row.transaction_time,
         row.customer_name,
@@ -420,7 +377,6 @@ export class GiftCardBuyReportService {
       { width: 24 }, // Gift Card Name
       { width: 20 }, // Card Number
       { width: 14 }, // Card Amount
-      { width: 14 }, // Card Balance
       { width: 16 }, // Transaction Date
       { width: 14 }, // Transaction Time
       { width: 24 }, // Customer Name
