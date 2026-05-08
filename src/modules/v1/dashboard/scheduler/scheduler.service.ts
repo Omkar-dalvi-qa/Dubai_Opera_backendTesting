@@ -858,7 +858,16 @@ export class SchedulerService {
     }
 
     // Collect all schedule entries and duplicates across all configurations
-    const allScheduleEntries: any[] = [];
+    const allScheduleEntries: Array<{
+      business_unit_id: number;
+      product_id: number;
+      days_of_week: string;
+      time_slots: number;
+      start_datetime: Date;
+      end_datetime: Date;
+      price_card_id: number;
+      sale_channel_id: number | null;
+    }> = [];
     const allDuplicateSchedules: string[] = [];
     const overallMinDate = new Date();
     overallMinDate.setFullYear(2100); // Set to far future initially
@@ -926,11 +935,16 @@ export class SchedulerService {
               product_id: product_id,
               business_unit_id: business_unit_id,
               time_slots: cfg.time_slot_id,
-              date: {
+              start_datetime: {
                 gte: scheduleDate,
                 lte: scheduleDateEnd,
               },
-              sale_channel_id: sale_channel_id || null,
+              schedulePriceCards: {
+                some: {
+                  sale_channel_id: sale_channel_id || null,
+                  is_deleted: false,
+                },
+              },
             },
           });
 
@@ -946,19 +960,16 @@ export class SchedulerService {
           // Create schedule entry with explicit price card
           const normalizedDate = new Date(scheduleDate);
 
-          const scheduleData: any = {
+          const scheduleData = {
             business_unit_id,
             product_id: product_id,
-            date: normalizedDate,
             days_of_week: dayOfWeek,
             time_slots: cfg.time_slot_id,
+            start_datetime: normalizedDate,
+            end_datetime: scheduleDateEnd,
             price_card_id: cfg.price_card_id,
+            sale_channel_id: sale_channel_id || null,
           };
-
-          // Add sale channel if provided
-          if (sale_channel_id) {
-            scheduleData.sale_channel_id = sale_channel_id;
-          }
 
           allScheduleEntries.push(scheduleData);
         }
@@ -988,13 +999,40 @@ export class SchedulerService {
       throw new Error(errorMessage);
     }
 
-    // Create all schedule entries
-    const schedules = await prisma.schedule.createMany({
-      data: allScheduleEntries,
+    // Create schedules + schedule_price_card mappings
+    const createdSchedules = await prisma.$transaction(async (tx) => {
+      const created: Array<{ id: number }> = [];
+      for (const entry of allScheduleEntries) {
+        const schedule = await tx.schedule.create({
+          data: {
+            business_unit_id: entry.business_unit_id,
+            product_id: entry.product_id,
+            days_of_week: entry.days_of_week,
+            time_slots: entry.time_slots,
+            start_datetime: entry.start_datetime,
+            end_datetime: entry.end_datetime,
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        await tx.schedule_price_card.create({
+          data: {
+            schedule_id: schedule.id,
+            price_card_id: entry.price_card_id,
+            sale_channel_id: entry.sale_channel_id,
+            is_default: false,
+          },
+        });
+
+        created.push(schedule);
+      }
+      return created;
     });
 
     // After creating schedules, create schedule capacity records
-    if (schedules.count > 0) {
+    if (createdSchedules.length > 0) {
       try {
         overallMinDate.setHours(0, 0, 0, 0);
         overallMaxDate.setHours(23, 59, 59, 999);
@@ -1015,7 +1053,7 @@ export class SchedulerService {
 
     // Prepare response message
     const uniqueDuplicateDates = [...new Set(allDuplicateSchedules)].sort();
-    let message = `Successfully created ${schedules.count} schedule entries`;
+    let message = `Successfully created ${createdSchedules.length} schedule entries`;
 
     if (uniqueDuplicateDates.length > 0) {
       if (uniqueDuplicateDates.length === 1) {
@@ -1029,7 +1067,7 @@ export class SchedulerService {
 
     return {
       message,
-      count: schedules.count,
+      count: createdSchedules.length,
       skippedCount: uniqueDuplicateDates.length,
       skippedDates: uniqueDuplicateDates,
       configurationsCount: configurations.length,
@@ -1224,8 +1262,8 @@ export class SchedulerService {
       throw new Error('Product was not found');
     }
 
-    // If date is provided, check the actual schedule's price_card_id for that date
-    // and (optionally) specific time slot
+    // If date is provided, check schedule_price_card for that date/channel
+    // and (optionally) specific time slot.
     if (date) {
       const targetDate = new Date(date);
       const startOfDay = new Date(targetDate);
@@ -1233,11 +1271,10 @@ export class SchedulerService {
       const endOfDay = new Date(targetDate);
       endOfDay.setHours(23, 59, 59, 999);
 
-      // Build where clause for schedule lookup
       const scheduleWhere: any = {
         product_id: productId,
-        sale_channel_id: saleChannelId,
-        date: {
+        is_deleted: false,
+        start_datetime: {
           gte: startOfDay,
           lte: endOfDay,
         },
@@ -1247,28 +1284,36 @@ export class SchedulerService {
         scheduleWhere.time_slots = timeSlotId;
       }
 
-      // Find a schedule for this product, sale channel, date and optional time slot
       const schedule = await prisma.schedule.findFirst({
         where: scheduleWhere,
         include: {
-          price_card: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
+          schedulePriceCards: {
+            where: {
+              sale_channel_id: saleChannelId,
+              is_deleted: false,
+              is_active: true,
+            },
+            include: {
+              price_card: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                },
+              },
             },
           },
         },
         orderBy: {
-          date: 'desc',
+          start_datetime: 'desc',
         },
       });
 
-      // If schedule has a price card, return it
-      if (schedule?.price_card_id && schedule.price_card) {
+      const schedulePriceCard = schedule?.schedulePriceCards?.[0];
+      if (schedulePriceCard?.price_card_id && schedulePriceCard.price_card) {
         return {
-          price_card_id: schedule.price_card_id,
-          price_card: schedule.price_card,
+          price_card_id: schedulePriceCard.price_card_id,
+          price_card: schedulePriceCard.price_card,
           is_base_price: false,
         };
       }
@@ -1324,20 +1369,18 @@ export class SchedulerService {
   async getSchedulesGrid(query: GetSchedulesGridQuery): Promise<GetSchedulesGridResponse> {
     const { business_unit_id, date, sale_channel_id } = query;
 
-    // Parse the date
     const targetDate = new Date(date);
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(targetDate);
     endOfDay.setHours(23, 59, 59, 999);
 
-    // Get day of week
     const dayOfWeek = targetDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
 
-    // Build where clause
     const where: any = {
       business_unit_id,
-      date: {
+      is_deleted: false,
+      start_datetime: {
         gte: startOfDay,
         lte: endOfDay,
       },
@@ -1349,30 +1392,44 @@ export class SchedulerService {
     };
 
     if (sale_channel_id) {
-      where.sale_channel_id = sale_channel_id;
+      where.schedulePriceCards = {
+        some: {
+          sale_channel_id,
+          is_deleted: false,
+          is_active: true,
+        },
+      };
     }
 
-    // Fetch schedules with related data
     const schedules = await prisma.schedule.findMany({
       where,
       include: {
-        business_unit: {
+        product: {
           select: {
             id: true,
             name: true,
           },
         },
-        sale_channel: {
-          select: {
-            id: true,
-            name: true,
+        schedulePriceCards: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+            ...(sale_channel_id ? { sale_channel_id } : {}),
           },
-        },
-        price_card: {
-          select: {
-            id: true,
-            name: true,
-            color: true,
+          include: {
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            price_card: {
+              select: {
+                id: true,
+                name: true,
+                color: true,
+              },
+            },
           },
         },
         product_time_slot: {
@@ -1387,144 +1444,111 @@ export class SchedulerService {
           },
         },
       },
-      orderBy: [{ sale_channel_id: 'asc' }, { product_id: 'asc' }],
+      orderBy: [{ product_id: 'asc' }, { time_slots: 'asc' }],
     });
 
-    // Group schedules by sale channel and product
-    const saleChannelMap = new Map<number, Map<number, typeof schedules>>();
+    const saleChannelMap = new Map<number, {
+      id: number;
+      name: string;
+      products: Map<number, {
+        id: number;
+        name: string;
+        timeRanges: ScheduleTimeRange[];
+      }>;
+    }>();
 
     for (const schedule of schedules) {
-      const channelId = schedule.sale_channel_id || 0; // Use 0 as sentinel for "no channel"
-
-      if (!saleChannelMap.has(channelId)) {
-        saleChannelMap.set(channelId, new Map());
+      const productTimeSlot = schedule.product_time_slot;
+      if (
+        !productTimeSlot?.time_slot_range?.start_time ||
+        !productTimeSlot?.time_slot_range?.end_time
+      ) {
+        continue;
       }
 
-      const productMap = saleChannelMap.get(channelId)!;
-      const productIdKey = schedule.product_id;
-      if (!productMap.has(productIdKey)) {
-        productMap.set(productIdKey, []);
-      }
+      for (const mapper of schedule.schedulePriceCards) {
+        const channelId = mapper.sale_channel_id ?? 0;
+        const channelName = mapper.sale_channel?.name || 'No Channel';
 
-      productMap.get(productIdKey)!.push(schedule);
-    }
-
-    // Extract unique product IDs and time slot IDs for batch fetching
-    const productIds = new Set<number>();
-    const timeSlotRangeIds = new Set<number>();
-
-    schedules.forEach(schedule => {
-      productIds.add(schedule.product_id);
-      timeSlotRangeIds.add(schedule.time_slots);
-    });
-
-    // Batch fetch all products and product time slots in parallel
-    const [products, productTimeSlots] = await Promise.all([
-      prisma.product.findMany({
-        where: {
-          id: { in: Array.from(productIds) },
-          is_deleted: false,
-          product_type: product_type.SINGLE,
-        },
-        select: {
-          id: true,
-          name: true,
-        },
-      }),
-      prisma.product_time_slot.findMany({
-        where: {
-          id: { in: Array.from(timeSlotRangeIds) },
-          is_deleted: false,
-          is_active: true,
-        },
-        include: {
-          time_slot_range: true,
-        },
-      }),
-    ]);
-
-    // Create lookup maps for O(1) access
-    const productLookupMap = new Map(products.map(p => [p.id, p]));
-    const productTimeSlotMap = new Map(productTimeSlots.map(pts => [pts.id, pts]));
-
-    // Helper function to format time
-    const formatTime = (time: string | Date): string => {
-      if (time instanceof Date) {
-        const hours = time.getHours().toString().padStart(2, '0');
-        const minutes = time.getMinutes().toString().padStart(2, '0');
-        return `${hours}:${minutes}`;
-      }
-      return time;
-    };
-
-    // Fetch product details and time slot ranges
-    const saleChannels: ScheduleGridSaleChannel[] = [];
-
-    for (const [channelId, productMap] of saleChannelMap.entries()) {
-      const firstSchedule = Array.from(productMap.values())[0]?.[0];
-      const channelName = firstSchedule?.sale_channel?.name || 'No Channel';
-
-      const products: ScheduleGridProduct[] = [];
-
-      for (const [productId, productSchedules] of productMap.entries()) {
-        // Get product from lookup map
-        const product = productLookupMap.get(productId);
-        const productName = product?.name || 'Unknown Product';
-
-        // Collect time ranges for this product
-        const timeRanges: ScheduleTimeRange[] = [];
-
-        // Get time ranges from schedules using the lookup map
-        for (const schedule of productSchedules) {
-          const productTimeSlot = productTimeSlotMap.get(schedule.time_slots);
-
-          if (
-            productTimeSlot?.time_slot_range?.start_time &&
-            productTimeSlot?.time_slot_range?.end_time
-          ) {
-            const startTime = formatTime(productTimeSlot.time_slot_range.start_time);
-            const endTime = formatTime(productTimeSlot.time_slot_range.end_time);
-            // Use the actual price card color from the schedule (hex color)
-            const color = schedule.price_card?.color || '#3b82f6'; // Default blue if no color
-
-            timeRanges.push({
-              start_time: startTime,
-              end_time: endTime,
-              color,
-              schedule_id: schedule.id, // Include schedule ID for direct updates
-              is_active: schedule.is_active, // Include schedule active status
-            });
-          }
+        if (!saleChannelMap.has(channelId)) {
+          saleChannelMap.set(channelId, {
+            id: channelId,
+            name: channelName,
+            products: new Map(),
+          });
         }
 
-        // Sort time ranges by start_time in ascending order
-        timeRanges.sort((a, b) => {
+        const channelGroup = saleChannelMap.get(channelId)!;
+        if (!channelGroup.products.has(schedule.product_id)) {
+          channelGroup.products.set(schedule.product_id, {
+            id: schedule.product_id,
+            name: schedule.product?.name || 'Unknown Product',
+            timeRanges: [],
+          });
+        }
+
+        const startTime = formatTimeToString(productTimeSlot.time_slot_range.start_time) || '';
+        const endTime = formatTimeToString(productTimeSlot.time_slot_range.end_time) || '';
+        const color = mapper.price_card?.color || '#3b82f6';
+
+        channelGroup.products.get(schedule.product_id)!.timeRanges.push({
+          start_time: startTime,
+          end_time: endTime,
+          color,
+          schedule_id: schedule.id,
+          is_active: schedule.is_active,
+        });
+      }
+    }
+
+    const saleChannels: ScheduleGridSaleChannel[] = [];
+
+    for (const [, channelGroup] of saleChannelMap.entries()) {
+      const products: ScheduleGridProduct[] = Array.from(channelGroup.products.values()).map(
+        (productGroup) => {
+          const timeRanges = productGroup.timeRanges.sort((a, b) => {
+            const [aHour, aMin] = a.start_time.split(':').map(Number);
+            const [bHour, bMin] = b.start_time.split(':').map(Number);
+            const aMinutes = (aHour || 0) * 60 + (aMin || 0);
+            const bMinutes = (bHour || 0) * 60 + (bMin || 0);
+            return aMinutes - bMinutes;
+          });
+          const productColor: string = timeRanges[0]?.color || '#3b82f6';
+          return {
+            id: productGroup.id,
+            name: productGroup.name,
+            color: productColor,
+            timeRanges,
+            isActive: false,
+          };
+        },
+      );
+
+      saleChannels.push({
+        id: channelGroup.id,
+        name: channelGroup.name,
+        isCollapsed: false,
+        isActive: false,
+        products,
+      });
+    }
+
+    saleChannels.sort((a, b) => {
+      if (a.id === 0) return 1;
+      if (b.id === 0) return -1;
+      return a.id - b.id;
+    });
+
+    for (const channel of saleChannels) {
+      for (const product of channel.products) {
+        product.timeRanges.sort((a, b) => {
           const [aHour, aMin] = a.start_time.split(':').map(Number);
           const [bHour, bMin] = b.start_time.split(':').map(Number);
           const aMinutes = (aHour || 0) * 60 + (aMin || 0);
           const bMinutes = (bHour || 0) * 60 + (bMin || 0);
           return aMinutes - bMinutes;
         });
-
-        // Determine product color (use first time range's color or default)
-        const productColor: string = timeRanges[0]?.color || '#3b82f6';
-
-        products.push({
-          id: productId,
-          name: productName,
-          color: productColor,
-          timeRanges,
-          isActive: false,
-        });
       }
-
-      saleChannels.push({
-        id: channelId,
-        name: channelName,
-        isCollapsed: false,
-        isActive: false,
-        products,
-      });
     }
 
     return {
@@ -1542,25 +1566,32 @@ export class SchedulerService {
     const schedules = await prisma.schedule.findMany({
       where: {
         business_unit_id: businessUnitId,
+        is_deleted: false,
+        is_active: true,
         product: {
           is_deleted: false,
           product_type: product_type.SINGLE,
         },
-        date: {
+        start_datetime: {
           gte: today,
           lte: endDate,
         },
       },
       select: {
-        date: true,
+        start_datetime: true,
       },
       orderBy: {
-        date: 'asc',
+        start_datetime: 'asc',
       },
     });
 
     const uniqueDates = Array.from(
-      new Set(schedules.map(s => s.date.toISOString().split('T')[0] as string)),
+      new Set(
+        schedules
+          .map(s => s.start_datetime)
+          .filter((value): value is Date => value != null)
+          .map(s => s.toISOString().split('T')[0] as string),
+      ),
     );
 
     return uniqueDates;
@@ -1678,18 +1709,28 @@ export class SchedulerService {
     const schedule = await prisma.schedule.findFirst({
       where: {
         id: scheduleId,
+        is_deleted: false,
         product: {
           is_deleted: false,
           product_type: product_type.SINGLE,
         },
       },
       include: {
-        price_card: {
-          select: {
-            id: true,
-            name: true,
-            color: true,
+        schedulePriceCards: {
+          where: {
+            is_deleted: false,
+            is_active: true,
           },
+          include: {
+            price_card: {
+              select: {
+                id: true,
+                name: true,
+                color: true,
+              },
+            },
+          },
+          orderBy: [{ is_default: 'desc' }, { updated_at: 'desc' }],
         },
         product: {
           select: {
@@ -1705,11 +1746,11 @@ export class SchedulerService {
       throw new Error('Schedule was not found');
     }
 
-    // If schedule has a price card, return it
-    if (schedule.price_card_id && schedule.price_card) {
+    const schedulePriceCard = schedule.schedulePriceCards[0];
+    if (schedulePriceCard?.price_card_id && schedulePriceCard.price_card) {
       return {
-        price_card_id: schedule.price_card_id,
-        price_card: schedule.price_card,
+        price_card_id: schedulePriceCard.price_card_id,
+        price_card: schedulePriceCard.price_card,
         is_base_price: false,
       };
     }
