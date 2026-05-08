@@ -1562,7 +1562,7 @@ model schedule {
   scheduleCapacityRecords schedule_capacity_record[]
   price_overrides         schedule_price_override[]
   tickets                 ticket[]
-  scheduleSaleChannels    schedule_sale_channel[]
+  // scheduleSaleChannels    schedule_sale_channel[]
   detEventCategories      det_event_category[]
   detEventSections        det_event_section[]
   detEventPriceTypes      det_event_price_type[]
@@ -1598,22 +1598,22 @@ model schedule_price_card {
   updated_at DateTime @updatedAt
 }
 
-model schedule_sale_channel {
-  id              Int      @id @default(autoincrement())
-  schedule_id     Int
-  sale_channel_id Int
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+// model schedule_sale_channel {
+//   id              Int      @id @default(autoincrement())
+//   schedule_id     Int
+//   sale_channel_id Int
+//   created_at      DateTime @default(now())
+//   updated_at      DateTime @updatedAt
 
-  is_active  Boolean @default(true)
-  is_deleted Boolean @default(false)
+//   is_active  Boolean @default(true)
+//   is_deleted Boolean @default(false)
 
-  schedule     schedule     @relation(fields: [schedule_id], references: [id])
-  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
+//   schedule     schedule     @relation(fields: [schedule_id], references: [id])
+//   sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
 
-  @@index([schedule_id])
-  @@index([sale_channel_id])
-}
+//   @@index([schedule_id])
+//   @@index([sale_channel_id])
+// }
 
 model schedule_price_override {
   id            Int      @id @default(autoincrement())
@@ -3091,7 +3091,7 @@ model sale_channel {
   voucherApplicabilityScopes      voucher_applicability_scope[]
   voucherRedemptions              voucher_redemption[]
   productPricingRules             product_pricing_rule[]
-  scheduleSaleChannels            schedule_sale_channel[]
+  // scheduleSaleChannels            schedule_sale_channel[]
   // priceCardScheduleMappers        product_det_price_mapper[]
   schedulePriceCards              schedule_price_card[]
   eventPricingSaleChannels        event_pricing_sale_channel[]

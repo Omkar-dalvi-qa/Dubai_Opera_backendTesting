@@ -432,7 +432,7 @@ export class SeatLayoutService {
         id: true,
         schedule: {
           select: {
-            price_card_id: true,
+            // price_card_id: true,
           },
         },
       },
@@ -1699,26 +1699,48 @@ export class SeatLayoutService {
           is_active: true,
         },
         select: {
-          schedule: {
-            select: {
-              price_card_id: true,
-            },
-          },
+          // schedule: {
+          //   select: {
+          //     price_card_id: true,
+          //   },
+          // },
+          schedule_id:true,
+          product_id:true,
         },
       });
 
-      if (!eventConfig || !eventConfig.schedule?.price_card_id) {
-        return [];
-      }
-
-      const priceCardClasses = await prisma.price_card_class.findMany({
+      const pricing = await prisma.event_pricing.findMany({
         where: {
-          price_card_id: eventConfig.schedule?.price_card_id,
+          product_id: eventConfig?.product_id,
+          is_deleted: false,
+          is_active: true,
+          eventPricingSchedules: {
+            some: {
+              schedule_id: eventConfig?.schedule_id ?? 0,
+            },
+          },
         },
         select: {
           ticket_class_id: true,
         },
       });
+      
+      const priceCardClasses = pricing.map(p => ({
+        ticket_class_id: p.ticket_class_id,
+      }));
+
+      // if (!eventConfig || !eventConfig.schedule?.price_card_id) {
+      //   return [];
+      // }
+
+      // const priceCardClasses = await prisma.price_card_class.findMany({
+      //   where: {
+      //     price_card_id: eventConfig.schedule?.price_card_id,
+      //   },
+      //   select: {
+      //     ticket_class_id: true,
+      //   },
+      // });
 
       const seatTypeIdsFromLayout = Array.isArray(layout.layout_seats)
         ? Array.from(

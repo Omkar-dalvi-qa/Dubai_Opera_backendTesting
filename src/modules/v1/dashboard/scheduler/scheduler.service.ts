@@ -249,19 +249,36 @@ export class SchedulerService {
             name: true,
           },
         },
-        sale_channel: {
+        // sale_channel: {
+        //   select: {
+        //     id: true,
+        //     name: true,
+        //   },
+        // },
+        schedulePriceCards: {
           select: {
-            id: true,
-            name: true,
+            price_card: {
+              select: {
+                id: true,
+                name: true,
+                color: true,
+              },
+            },
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
-        price_card: {
-          select: {
-            id: true,
-            name: true,
-            color: true,
-          },
-        },
+        // price_card: {
+        //   select: {
+        //     id: true,
+        //     name: true,
+        //     color: true,
+        //   },
+        // },
         product_time_slot: {
           include: {
             time_slot_range: {
@@ -274,7 +291,7 @@ export class SchedulerService {
           },
         },
       },
-      orderBy: [{ date: 'asc' }, { days_of_week: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
 
     if (schedules.length === 0) {
@@ -288,9 +305,9 @@ export class SchedulerService {
 
     schedules.forEach(schedule => {
       productIds.add(schedule.product_id);
-      timeSlotRangeIds.add(schedule.time_slots);
-      if (schedule.price_card_id) {
-        priceCardIds.add(schedule.price_card_id);
+      timeSlotRangeIds.add(schedule.time_slots ?? 0);
+      if (schedule.schedulePriceCards && schedule.schedulePriceCards.length > 0) {
+        priceCardIds.add(schedule.schedulePriceCards[0]?.price_card?.id ?? 0);
       }
     });
 
@@ -345,7 +362,7 @@ export class SchedulerService {
       }
 
       // Get product_time_slot from map
-      const productTimeSlot = productTimeSlotMap.get(schedule.time_slots);
+      const productTimeSlot = productTimeSlotMap.get(schedule.time_slots ?? 0);
       if (!productTimeSlot?.time_slot_range) {
         console.warn(`No product time slot found for schedule ${schedule.id}`);
         continue;
@@ -353,13 +370,14 @@ export class SchedulerService {
 
       // Get price card (already included in schedule query)
       let priceCard = null;
-      if (schedule.price_card && schedule.price_card.color) {
+      if (schedule.schedulePriceCards && schedule.schedulePriceCards.length > 0) {
         priceCard = {
-          id: schedule.price_card.id,
-          name: schedule.price_card.name,
-          color: schedule.price_card.color,
+          id: schedule.schedulePriceCards[0]?.price_card?.id ?? 0,
+          name: schedule.schedulePriceCards[0]?.price_card?.name ?? '',
+          color: schedule.schedulePriceCards[0]?.price_card?.color ?? '',
         };
       }
+      
 
       const scheduleDetail: ScheduleWithDetails = {
         id: schedule.id,

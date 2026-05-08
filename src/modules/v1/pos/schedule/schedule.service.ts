@@ -718,33 +718,33 @@ WHERE s.product_id = ${product_id}
         id: true,
         start_datetime: true,
         end_datetime: true,
-        price_card: {
-          select: {
-            id: true,
-            name: true,
-            priceCardClasses: {
-              select: {
-                ticket_class: {
-                  select: {
-                    id: true,
-                    name: true,
-                  },
-                },
-                priceCardTicketTypes: {
-                  select: {
-                    price: true,
-                    ticket_type: {
-                      select: {
-                        id: true,
-                        name: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
+        // price_card: {
+        //   select: {
+        //     id: true,
+        //     name: true,
+        //     priceCardClasses: {
+        //       select: {
+        //         ticket_class: {
+        //           select: {
+        //             id: true,
+        //             name: true,
+        //           },
+        //         },
+        //         priceCardTicketTypes: {
+        //           select: {
+        //             price: true,
+        //             ticket_type: {
+        //               select: {
+        //                 id: true,
+        //                 name: true,
+        //               },
+        //             },
+        //           },
+        //         },
+        //       },
+        //     },
+        //   },
+        // },
         product_time_slot: {
           select: {
             time_slot_range: {
