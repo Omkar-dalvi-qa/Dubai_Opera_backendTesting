@@ -910,6 +910,12 @@ export const createProductBodySchema = Joi.object({
   isCopyMode: Joi.boolean().optional(),
 })
   .custom((value, helpers) => {
+    if (value.product_type === 'EVENT') {
+      value.base_price_card_id = null;
+      if (!Array.isArray(value.product_prices)) {
+        value.product_prices = [];
+      }
+    }
     if (value.product_type === 'COURSE') {
       const errors: string[] = [];
       if (!value.skill_level) {
@@ -1363,6 +1369,16 @@ export const updateProductBodySchema = Joi.object({
   .min(1)
   .messages({
     'object.min': 'At least one field must be provided to update the product',
+  })
+  .custom((value) => {
+    if (value.product_type === 'EVENT') {
+      return {
+        ...value,
+        base_price_card_id: null,
+        product_prices: Array.isArray(value.product_prices) ? value.product_prices : [],
+      };
+    }
+    return value;
   })
   .options({ abortEarly: false });
 
