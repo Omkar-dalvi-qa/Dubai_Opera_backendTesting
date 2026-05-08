@@ -417,7 +417,7 @@ export class ProductService {
         days_of_week: this.scheduleDayCodeFromUtcDate(startDateTime),
         start_datetime: startDateTime,
         end_datetime: endDateTime,
-        price_card_id: ec.price_card_id,
+        // price_card_id: ec.price_card_id,
         det_performance_code: ec.det_performance_code ?? null,
         is_active: ec.is_active ?? true,
         is_deleted: false,

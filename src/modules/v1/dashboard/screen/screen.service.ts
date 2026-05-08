@@ -82,7 +82,7 @@ export class ScreenService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTomorrowUtc },
         layout: {
           is: {
             screen_id: screenId,
@@ -103,7 +103,7 @@ export class ScreenService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
         layout: {
           is: {
             screen_id: screenId,
@@ -113,19 +113,19 @@ export class ScreenService {
         },
       },
       select: {
-        date: true,
-        time_slot: {
-          select: {
-            start_time: true,
-          },
-        },
+        start_datetime: true,
+        // time_slot: {
+        //   select: {
+        //     start_time: true,
+        //   },
+        // },
       },
     });
 
     const hasUpcomingTodayUsage = todayUsageRows.some(row => {
-      const eventDate = row?.date ? new Date(row.date) : null;
+      const eventDate = row?.start_datetime ? new Date(row.start_datetime) : null;
       if (!eventDate || Number.isNaN(eventDate.getTime())) return false;
-      const startTime = row?.time_slot?.start_time ? new Date(row.time_slot.start_time) : null;
+      const startTime = row?.start_datetime ? new Date(row.start_datetime) : null;
       const startDateTime = new Date(eventDate);
       if (startTime && !Number.isNaN(startTime.getTime())) {
         startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);

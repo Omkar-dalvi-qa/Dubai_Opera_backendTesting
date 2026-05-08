@@ -3,7 +3,7 @@ import { prisma } from '@/config/prisma';
 import { detService } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import { ProductDetPriceMapperResponse } from './products.types';
-import { Prisma, schedule } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 export class ProductService {
   async getProductDetPriceMapperByProductId(

@@ -347,7 +347,7 @@ export class EventSchedulerService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: rangeStart, lte: rangeEnd },
+        start_datetime: { gte: rangeStart, lte: rangeEnd },
         product: {
           business_unit_id,
           is_deleted: false,
@@ -370,13 +370,14 @@ export class EventSchedulerService {
           },
         ],
       },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         product_id: true,
         name: true,
         description: true,
         price_card_id: true,
+        start_datetime: true,
         price_card: {
           select: { name: true },
         },
@@ -384,15 +385,14 @@ export class EventSchedulerService {
         layout: {
           select: { label: true },
         },
-        date: true,
-        capacity: true,
+        // capacity: true,
         is_seat_booking_enabled: true,
         registration_start_date: true,
         registration_end_date: true,
         is_active: true,
-        time_slot: {
-          select: { start_time: true, end_time: true },
-        },
+          // time_slot: {
+          //   select: { start_time: true, end_time: true },
+          // },
         product: {
           select: { id: true, business_unit_id: true },
         },
@@ -402,12 +402,12 @@ export class EventSchedulerService {
     const out: EventSchedulerConfigRow[] = [];
 
     for (const ec of rows) {
-      const ts = ec.time_slot;
-      if (!ts) continue;
+      // const ts = ec.time_slot;
+      // if (!ts) continue;
 
-      const y = ec.date.getUTCFullYear();
-      const mo = ec.date.getUTCMonth() + 1;
-      const da = ec.date.getUTCDate();
+      const y = ec.start_datetime?.getUTCFullYear() ?? 0;
+      const mo = ec.start_datetime?.getUTCMonth() ?? 0 + 1;
+      const da = ec.start_datetime?.getUTCDate() ?? 0;
       const dateStr = `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
 
       out.push({
@@ -416,14 +416,14 @@ export class EventSchedulerService {
         business_unit_id: ec.product.business_unit_id ?? business_unit_id,
         name: ec.name ?? null,
         description: ec.description ?? null,
-        price_card_id: ec.price_card_id,
+        // price_card_id: ec.price_card_id,
         price_card_name: ec.price_card?.name ?? null,
-        start_time: timeDateToHHmmUTC(ts.start_time),
-        end_time: timeDateToHHmmUTC(ts.end_time),
+        start_time: timeDateToHHmmUTC(ec.start_datetime ?? new Date()),
+        end_time: timeDateToHHmmUTC(ec.start_datetime ?? new Date()),
         layout_id: ec.layout_id ?? null,
         layout_name: ec.layout?.label ?? null,
         date: dateStr,
-        capacity: ec.capacity ?? null,
+        // capacity: ec.capacity ?? null,
         is_seat_booking_enabled: ec.is_seat_booking_enabled,
         registration_start_date: ec.registration_start_date
           ? utcDateToYmd(ec.registration_start_date)
@@ -487,7 +487,7 @@ export class EventSchedulerService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: sourceStart, lte: sourceEnd },
+        start_datetime: { gte: sourceStart, lte: sourceEnd },
         product: {
           business_unit_id: body.business_unit_id,
           is_deleted: false,
