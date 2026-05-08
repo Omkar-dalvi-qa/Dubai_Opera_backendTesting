@@ -46,10 +46,42 @@ export class ProductService {
       {},
     );
 
+    const pricingPairKey = (
+      categoryKey: string | number | null | undefined,
+      ticketClassId: number,
+      code: string,
+    ): string => {
+      const cat =
+        categoryKey != null && String(categoryKey).trim() !== ''
+          ? String(categoryKey).trim()
+          : String(ticketClassId);
+      return `${cat}::${code}`;
+    };
+
+    const inactiveEventPricingRows = await prisma.event_pricing.findMany({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+        is_active: false,
+      },
+      select: {
+        det_category_id: true,
+        ticket_class_id: true,
+        det_section_code: true,
+      },
+    });
+    const inactivePairKeys = new Set<string>();
+    for (const row of inactiveEventPricingRows) {
+      const code = row.det_section_code ?? '';
+      if (!code) continue;
+      inactivePairKeys.add(pricingPairKey(row.det_category_id, row.ticket_class_id, code));
+    }
+
     const allTaggedRows = Object.values(combinedPerformanceJson).flatMap(value =>
       Array.isArray(value) ? value : [],
     );
 
+    const detPairKeys = new Set<string>();
     const sectionMap = new Map<
       number,
       {
@@ -65,6 +97,7 @@ export class ProductService {
           schedules: number[];
           channels: number[];
           vouchers: number[];
+          det_pricing?: boolean;
         }[];
       }
     >();
@@ -109,10 +142,14 @@ export class ProductService {
           : typeof priceRaw === 'string' && priceRaw.trim() !== ''
             ? Number(priceRaw)
             : 0;
+      const typeCode = typeof typeCodeRaw === 'string' ? typeCodeRaw : '';
+      const detRowPairKey = pricingPairKey(ticketClassId, ticketClassId, typeCode);
+      if (inactivePairKeys.has(detRowPairKey)) continue;
+      detPairKeys.add(detRowPairKey);
       const dataItem = {
         name: typeof sectionCodeRaw === 'string' ? sectionCodeRaw : '',
         price: Number.isFinite(price) ? price : 0,
-        code: typeof typeCodeRaw === 'string' ? typeCodeRaw : '',
+        code: typeCode,
         date: '',
         price_card_id: null,
         price_card_class_id: null,
@@ -134,21 +171,15 @@ export class ProductService {
       }
     }
 
-    const detCodes = Array.from(
-      new Set(
-        Array.from(sectionMap.values())
-          .flatMap(sectionItem => sectionItem.data.map(dataItem => dataItem.code))
-          .filter(code => code.trim() !== ''),
-      ),
-    );
-
     const existingEventPricingRows = await prisma.event_pricing.findMany({
       where: {
         product_id: productId,
         is_deleted: false,
+        is_active: true,
       },
       select: {
         ticket_class_id: true,
+        det_category_id: true,
         det_section: true,
         det_section_code: true,
         price: true,
@@ -188,7 +219,7 @@ export class ProductService {
       },
     });
 
-    const existingByCode = new Map<
+    const existingByPair = new Map<
       string,
       {
         schedules: number[];
@@ -199,7 +230,8 @@ export class ProductService {
     for (const row of existingEventPricingRows) {
       const code = row.det_section_code ?? '';
       if (!code) continue;
-      const existing = existingByCode.get(code) ?? {
+      const pairKey = pricingPairKey(row.det_category_id, row.ticket_class_id, code);
+      const existing = existingByPair.get(pairKey) ?? {
         schedules: [],
         channels: [],
         vouchers: [],
@@ -220,19 +252,20 @@ export class ProductService {
           existing.vouchers.push(voucherRow.voucher_id);
         }
       }
-      existingByCode.set(code, existing);
+      existingByPair.set(pairKey, existing);
     }
 
-    const detCodeSet = new Set(detCodes);
     const addedManualKeys = new Set<string>();
     for (const row of existingEventPricingRows) {
       const code = row.det_section_code ?? '';
-      if (!code || detCodeSet.has(code)) continue;
+      if (!code) continue;
+      const pairKey = pricingPairKey(row.det_category_id, row.ticket_class_id, code);
+      if (detPairKeys.has(pairKey)) continue;
       const key = `${row.ticket_class_id}::${code}`;
       if (addedManualKeys.has(key)) continue;
       addedManualKeys.add(key);
 
-      const existing = existingByCode.get(code) ?? {
+      const existing = existingByPair.get(pairKey) ?? {
         schedules: [],
         channels: [],
         vouchers: [],
@@ -264,7 +297,12 @@ export class ProductService {
       ticket_class_id: sectionItem.ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
       data: sectionItem.data.map(dataItem => {
-        const existing = existingByCode.get(dataItem.code);
+        const pairKey = pricingPairKey(
+          sectionItem.ticket_class_id,
+          sectionItem.ticket_class_id,
+          dataItem.code,
+        );
+        const existing = existingByPair.get(pairKey);
         return {
           ...dataItem,
           schedules: existing?.schedules ?? [],
@@ -290,6 +328,8 @@ export class ProductService {
     if (payload.product_id !== productId) {
       throw new Error('Payload product_id does not match route id');
     }
+
+    const activePricingKeys = new Set<string>();
 
     // console.log(payload);
 
@@ -381,6 +421,7 @@ export class ProductService {
           : ticketClass.id;
 
       for (const data of item.data) {
+        activePricingKeys.add(`${ticketClass.id}::${data.code}`);
         const finalData = {
           product_id: payload.product_id,
           ticket_class_id: ticketClass.id,
@@ -390,11 +431,13 @@ export class ProductService {
           det_section: data.name,
           det_section_code: data.code,
           price: new Prisma.Decimal(data.price / 100),
+          is_active: true,
         };
 
         let detPricing = await prisma.event_pricing.findFirst({
           where: {
             product_id: payload.product_id,
+            ticket_class_id: ticketClass.id,
             det_section_code: data.code,
           },
         });
@@ -518,6 +561,28 @@ export class ProductService {
         }
 
         // console.log(finalData);
+      }
+    }
+
+    const allProductPricing = await prisma.event_pricing.findMany({
+      where: {
+        product_id: payload.product_id,
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+        ticket_class_id: true,
+        det_section_code: true,
+      },
+    });
+    for (const row of allProductPricing) {
+      const code = row.det_section_code ?? '';
+      const key = `${row.ticket_class_id}::${code}`;
+      if (!activePricingKeys.has(key)) {
+        await prisma.event_pricing.update({
+          where: { id: row.id },
+          data: { is_active: false },
+        });
       }
     }
 

@@ -79,21 +79,25 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
     'number.positive': 'Product ID must be a positive number',
     'any.required': 'Product ID is required',
   }),
+  combined_performance_json: Joi.object().unknown(true).optional(),
   class_list: Joi.array()
     .items(
       Joi.object({
         ticket_class_id: Joi.number().integer().allow(null).optional(),
-        ticket_class_name: Joi.string().required(),
+        ticket_class_name: Joi.string().trim().required(),
         data: Joi.array()
           .items(
             Joi.object({
-              name: Joi.string().required(),
+              name: Joi.string().trim().required(),
               price: Joi.number().required(),
-              code: Joi.string().allow('').required(),
+              code: Joi.string().trim().allow('').required(),
               date: Joi.string().allow('').required(),
-              det_pricing: Joi.boolean().optional(),
-              // price_card_id: Joi.number().integer().positive().required(),
-              // price_card_class_id: Joi.number().integer().positive().required(),
+              det_pricing: Joi.boolean()
+                .optional()
+                .truthy('true')
+                .falsy('false'),
+              price_card_id: Joi.number().integer().allow(null).optional(),
+              price_card_class_id: Joi.number().integer().allow(null).optional(),
               schedules: Joi.array()
                 .items(Joi.number().integer().positive())
                 .required(),
@@ -103,13 +107,16 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
               vouchers: Joi.array()
                 .items(Joi.number().integer().positive())
                 .required(),
-            }).options({ allowUnknown: false }),
+            }).unknown(false),
           )
           .required(),
-      }).options({ allowUnknown: false }),
+      }).unknown(false),
     )
     .required(),
-}).required();
+})
+  .prefs({ stripUnknown: false })
+  .unknown(false)
+  .required();
 
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkProductQuerySchema = Joi.object({
