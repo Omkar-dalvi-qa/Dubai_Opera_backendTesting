@@ -377,16 +377,15 @@ export class SchedulerService {
           color: schedule.schedulePriceCards[0]?.price_card?.color ?? '',
         };
       }
-      
 
       const scheduleDetail: ScheduleWithDetails = {
         id: schedule.id,
         business_unit_id: schedule.business_unit_id,
-        sale_channel_id: schedule.sale_channel_id || undefined,
+        sale_channel_id: schedule.schedulePriceCards[0]?.sale_channel?.id ?? undefined,
         product_id: schedule.product_id,
-        date: schedule.date,
+        date: schedule.start_datetime ?? new Date(),
         days_of_week: schedule.days_of_week,
-        time_slots: schedule.time_slots,
+        time_slots: schedule.time_slots ?? 0,
         // pricing_rule_id: schedule.pricing_rule_id || undefined,
         is_active: schedule.is_active,
         created_at: schedule.created_at,
@@ -409,7 +408,7 @@ export class SchedulerService {
           },
         },
         business_unit: schedule.business_unit,
-        sale_channel: schedule.sale_channel || undefined,
+        sale_channel: schedule.schedulePriceCards[0]?.sale_channel ?? undefined,
         price_card: priceCard,
       };
 
@@ -417,10 +416,10 @@ export class SchedulerService {
       const combinationKey = [
         schedule.product_id,
         schedule.business_unit_id,
-        schedule.sale_channel_id || 'null',
+        schedule.schedulePriceCards[0]?.sale_channel?.id ?? 'null',
         schedule.time_slots,
         schedule.days_of_week,
-        schedule.price_card_id || 'null',
+        schedule.schedulePriceCards[0]?.price_card?.id ?? 'null',
       ].join('|');
 
       // If we haven't seen this combination, or if this schedule has an earlier date (more representative), use it
@@ -429,7 +428,7 @@ export class SchedulerService {
       } else {
         // Prefer schedule with earlier date (or keep existing if dates are same)
         const existing = scheduleDetailMap.get(combinationKey)!;
-        if (schedule.date < existing.date) {
+        if (schedule.start_datetime && existing.date < schedule.start_datetime) {
           scheduleDetailMap.set(combinationKey, scheduleDetail);
         }
       }
@@ -632,11 +631,12 @@ export class SchedulerService {
               product_id: product_id,
               business_unit_id: business_unit_id,
               time_slots: timeSlotId,
-              date: {
+              start_datetime: {
                 gte: scheduleDate,
                 lte: scheduleDateEnd,
               },
-              sale_channel_id: sale_channel_id || null,
+
+              // sale_channel_id: sale_channel_id || null,
             },
           });
 
@@ -844,7 +844,9 @@ export class SchedulerService {
     const foundPriceCardIds = new Set(priceCards.map(pc => pc.id));
     const missingPriceCardIds = Array.from(priceCardIds).filter(id => !foundPriceCardIds.has(id));
     if (missingPriceCardIds.length > 0) {
-      throw new Error(`The following price cards were not found: ${missingPriceCardIds.join(', ')}`);
+      throw new Error(
+        `The following price cards were not found: ${missingPriceCardIds.join(', ')}`,
+      );
     }
 
     // Validate all time slots exist
@@ -1018,7 +1020,7 @@ export class SchedulerService {
     }
 
     // Create schedules + schedule_price_card mappings
-    const createdSchedules = await prisma.$transaction(async (tx) => {
+    const createdSchedules = await prisma.$transaction(async tx => {
       const created: Array<{ id: number }> = [];
       for (const entry of allScheduleEntries) {
         const schedule = await tx.schedule.create({
@@ -1183,16 +1185,29 @@ export class SchedulerService {
         };
 
         // Update schedules for this product, sale channel, day-of-week, time slot, and specific date
-        const updateResult = await tx.schedule.updateMany({
+        const schedules = await tx.schedule.findMany({
           where: scheduleWhere,
-          data: {
-            price_card_id: newPriceCardId,
-          },
+          select: { id: true },
         });
+
+        for (const schedule of schedules) {
+          await tx.schedule.update({
+            where: { id: schedule.id },
+            data: {
+              schedulePriceCards: {
+                create: {
+                  price_card_id: newPriceCardId,
+                  sale_channel_id: saleChannelId,
+                  is_default: false,
+                },
+              },
+            },
+          });
+        }
 
         return {
           product_price: null,
-          updated_schedules_count: updateResult.count,
+          updated_schedules_count: schedules.length,
         };
       }
 
@@ -1224,20 +1239,36 @@ export class SchedulerService {
       // Update existing schedules with old price card to use new price card
       if (oldPriceCardId) {
         // Update all schedules for this product and sale channel with the old price card
-        const updateResult = await tx.schedule.updateMany({
+        const schedules = await tx.schedule.findMany({
           where: {
-            product_id: productId, // Int type in schedule
-            sale_channel_id: saleChannelId,
-            price_card_id: oldPriceCardId,
-          },
-          data: {
-            price_card_id: newPriceCardId,
+            product_id: productId,
+            schedulePriceCards: {
+              some: {
+                sale_channel_id: saleChannelId,
+                price_card_id: oldPriceCardId,
+              },
+            },
           },
         });
 
+        for (const schedule of schedules) {
+          await tx.schedule.update({
+            where: { id: schedule.id },
+            data: {
+              schedulePriceCards: {
+                create: {
+                  price_card_id: newPriceCardId,
+                  sale_channel_id: saleChannelId,
+                  is_default: false,
+                },
+              },
+            },
+          });
+        }
+
         return {
           product_price: newProductPrice,
-          updated_schedules_count: updateResult.count,
+          updated_schedules_count: schedules.length,
         };
       }
 
@@ -1465,15 +1496,21 @@ export class SchedulerService {
       orderBy: [{ product_id: 'asc' }, { time_slots: 'asc' }],
     });
 
-    const saleChannelMap = new Map<number, {
-      id: number;
-      name: string;
-      products: Map<number, {
+    const saleChannelMap = new Map<
+      number,
+      {
         id: number;
         name: string;
-        timeRanges: ScheduleTimeRange[];
-      }>;
-    }>();
+        products: Map<
+          number,
+          {
+            id: number;
+            name: string;
+            timeRanges: ScheduleTimeRange[];
+          }
+        >;
+      }
+    >();
 
     for (const schedule of schedules) {
       const productTimeSlot = schedule.product_time_slot;
@@ -1523,7 +1560,7 @@ export class SchedulerService {
 
     for (const [, channelGroup] of saleChannelMap.entries()) {
       const products: ScheduleGridProduct[] = Array.from(channelGroup.products.values()).map(
-        (productGroup) => {
+        productGroup => {
           const timeRanges = productGroup.timeRanges.sort((a, b) => {
             const [aHour, aMin] = a.start_time.split(':').map(Number);
             const [bHour, bMin] = b.start_time.split(':').map(Number);
@@ -1846,11 +1883,15 @@ export class SchedulerService {
           id: true,
           business_unit_id: true,
           product_id: true,
-          sale_channel_id: true,
+          schedulePriceCards: {
+            select: {
+              sale_channel_id: true,
+            },
+          },
           days_of_week: true,
           time_slots: true,
-          price_card_id: true,
-          date: true,
+          // price_card_id: true,
+          start_datetime: true,
           product: {
             select: {
               product_type: true,
@@ -1875,27 +1916,34 @@ export class SchedulerService {
         product_id: clickedSchedule.product_id,
         days_of_week: clickedSchedule.days_of_week,
         time_slots: clickedSchedule.time_slots,
-        sale_channel_id: clickedSchedule.sale_channel_id ?? null,
-        price_card_id: clickedSchedule.price_card_id ?? null,
+        // sale_channel_id: clickedSchedule.sale_channel_id ?? null,
+        // price_card_id: clickedSchedule.price_card_id ?? null,
+        schedulePriceCards: {
+          some: {
+            sale_channel_id: clickedSchedule.schedulePriceCards[0]?.sale_channel_id ?? null,
+            price_card_id: priceCardId,
+          },
+
+        },
       };
 
       // Fetch all schedule dates for this exact combination (including price card)
       const matchingSchedules = await prisma.schedule.findMany({
         where: combinationWhere,
-        select: { date: true },
-        orderBy: { date: 'asc' },
+        select: { start_datetime: true },
+        orderBy: { start_datetime: 'asc' },
       });
 
       if (matchingSchedules.length === 0) {
         return { count: 0 };
       }
 
-      const clickedDate = new Date(clickedSchedule.date);
+      const clickedDate = new Date(clickedSchedule.start_datetime ?? new Date());
       clickedDate.setHours(0, 0, 0, 0);
 
       const allDates = matchingSchedules
         .map(s => {
-          const d = new Date(s.date);
+          const d = new Date(s.start_datetime ?? new Date());
           d.setHours(0, 0, 0, 0);
           return d;
         })
@@ -1956,7 +2004,7 @@ export class SchedulerService {
       // Build where clause excluding specified schedule IDs
       const whereClause: any = {
         ...combinationWhere,
-        date: {
+        start_datetime: {
           gte: effectiveStart,
           lte: end,
         },
@@ -2013,11 +2061,11 @@ export class SchedulerService {
             }
           }
 
-          console.log('[updateSchedulePriceCard] Excluding schedule IDs:', validExcludedIds);
-          console.log(
-            '[updateSchedulePriceCard] WHERE clause:',
-            JSON.stringify(whereClause, null, 2),
-          );
+          // console.log('[updateSchedulePriceCard] Excluding schedule IDs:', validExcludedIds);
+          // console.log(
+          //   '[updateSchedulePriceCard] WHERE clause:',
+          //   JSON.stringify(whereClause, null, 2),
+          // );
         } else {
           console.warn('[updateSchedulePriceCard] No valid excluded schedule IDs after filtering');
         }
@@ -2025,14 +2073,26 @@ export class SchedulerService {
         console.log('[updateSchedulePriceCard] No excluded schedule IDs provided');
       }
 
-      const result = await prisma.schedule.updateMany({
+      const schedules = await prisma.schedule.findMany({
         where: whereClause,
-        data: { price_card_id: priceCardId },
+        select: { id: true },
       });
 
-      console.log('[updateSchedulePriceCard] Updated count:', result.count);
+      for (const schedule of schedules) {
+        await prisma.schedule.update({
+          where: { id: schedule.id },
+          data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
+        });
+      }
 
-      return { count: result.count };
+      // const result = await prisma.schedule.updateMany({
+      //   where: whereClause,
+      //   data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
+      // });
+
+      console.log('[updateSchedulePriceCard] Updated count:', schedules.length);
+
+      return { count: schedules.length };
     }
 
     // Otherwise, update only the specific schedule
@@ -2063,16 +2123,26 @@ export class SchedulerService {
 
     const updatedSchedule = await prisma.schedule.update({
       where: { id: scheduleForSingleProduct.id },
-      data: { price_card_id: priceCardId },
+      data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
       select: {
         id: true,
-        price_card_id: true,
+        // price_card_id: true,
+        schedulePriceCards: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+            price_card_id: priceCardId,
+          },
+          select: {
+            price_card_id: true,
+          },
+        }
       },
     });
 
     return {
       id: updatedSchedule.id,
-      price_card_id: updatedSchedule.price_card_id ?? undefined,
+      price_card_id: updatedSchedule.schedulePriceCards[0]?.price_card_id ?? undefined,
     };
   }
 
@@ -2180,10 +2250,14 @@ export class SchedulerService {
       select: {
         id: true,
         product_id: true,
-        date: true,
+        start_datetime: true,
         days_of_week: true,
         time_slots: true,
-        sale_channel_id: true,
+        schedulePriceCards: {
+          select: {
+            sale_channel_id: true,
+          },
+        },
         business_unit_id: true,
       },
     });
@@ -2198,7 +2272,7 @@ export class SchedulerService {
 
     for (const schedule of matchingSchedules) {
       const dayOfWeek = schedule.days_of_week;
-      const scheduleDate = new Date(schedule.date);
+      const scheduleDate = new Date(schedule.start_datetime ?? new Date());
       const timeSlotId = schedule.time_slots;
 
       // Check if this rule applies to this specific schedule
@@ -2206,8 +2280,8 @@ export class SchedulerService {
         schedule.product_id,
         scheduleDate,
         dayOfWeek,
-        timeSlotId,
-        schedule.sale_channel_id || undefined,
+        timeSlotId ?? 0,
+        schedule.schedulePriceCards[0]?.sale_channel_id ?? undefined,
         schedule.business_unit_id,
       );
 
@@ -2247,10 +2321,14 @@ export class SchedulerService {
       select: {
         id: true,
         product_id: true,
-        date: true,
+        start_datetime: true,
         days_of_week: true,
         time_slots: true,
-        sale_channel_id: true,
+        schedulePriceCards: {
+          select: {
+            sale_channel_id: true,
+          },
+        },
       },
     });
 
@@ -2258,7 +2336,7 @@ export class SchedulerService {
 
     for (const schedule of schedules) {
       const dayOfWeek = schedule.days_of_week;
-      const scheduleDate = new Date(schedule.date);
+      const scheduleDate = new Date(schedule.start_datetime ?? new Date());
       const timeSlotId = schedule.time_slots;
 
       // Find the best applicable pricing rule
@@ -2266,8 +2344,8 @@ export class SchedulerService {
         schedule.product_id,
         scheduleDate,
         dayOfWeek,
-        timeSlotId,
-        schedule.sale_channel_id || undefined,
+        timeSlotId ?? 0,
+        schedule.schedulePriceCards[0]?.sale_channel_id ?? undefined,
       );
 
       if (applicableRule) {
@@ -2333,7 +2411,7 @@ export class SchedulerService {
         where: {
           business_unit_id: businessUnitId,
           product_id: productId,
-          date: {
+          start_datetime: {
             gte: startDate,
             lte: endDate,
           },
@@ -2573,6 +2651,20 @@ export class SchedulerService {
           product_type: product_type.SINGLE,
         },
       },
+      select: {
+        id: true,
+        business_unit_id: true,
+        product_id: true,
+        days_of_week: true,
+        time_slots: true,
+        start_datetime: true,
+        schedulePriceCards: {
+          select: {
+            price_card_id: true,
+            sale_channel_id: true,
+          },
+        },
+      },
     });
 
     if (!clickedSchedule) {
@@ -2590,32 +2682,37 @@ export class SchedulerService {
       where: {
         business_unit_id: clickedSchedule.business_unit_id,
         product_id: clickedSchedule.product_id,
-        price_card_id: clickedSchedule.price_card_id || null, // Use current price_card_id (after update)
-        sale_channel_id: clickedSchedule.sale_channel_id || null,
-        days_of_week: clickedSchedule.days_of_week,
-        time_slots: clickedSchedule.time_slots,
+        schedulePriceCards: {
+          some: {
+            price_card_id: clickedSchedule.schedulePriceCards[0]?.price_card_id ?? 0,
+            sale_channel_id: clickedSchedule.schedulePriceCards[0]?.sale_channel_id ?? null,
+          },
+        },
+        // sale_channel_id: clickedSchedule.sale_channel_id || null,
+        days_of_week: clickedSchedule.days_of_week ?? '',
+        time_slots: clickedSchedule.time_slots ?? 0,
         product: {
           is_deleted: false,
           product_type: product_type.SINGLE,
         },
-        date: {
+        start_datetime: {
           gte: today, // Only include current or future dates
         },
       },
       select: {
         id: true,
-        date: true,
+        start_datetime: true,
       },
       orderBy: {
-        date: 'asc',
+        start_datetime: 'asc',
       },
     });
 
     console.log('[getScheduleDateRange] Found matching schedules:', {
       count: matchingSchedules.length,
-      clickedSchedulePriceCardId: clickedSchedule.price_card_id,
+      clickedSchedulePriceCardId: clickedSchedule.schedulePriceCards[0]?.price_card_id ?? 0,
       scheduleIds: matchingSchedules.map(s => s.id),
-      dates: matchingSchedules.map(s => s.date.toISOString().split('T')[0]),
+      dates: matchingSchedules.map(s => s.start_datetime?.toISOString().split('T')[0] ?? ''),
     });
 
     if (matchingSchedules.length === 0) {
@@ -2628,7 +2725,7 @@ export class SchedulerService {
 
     // Optimized: Pre-compute date strings for performance
     // For large datasets (year-long schedules), we need efficient operations
-    const clickedDate = new Date(clickedSchedule.date);
+    const clickedDate = new Date(clickedSchedule.start_datetime ?? new Date());
     clickedDate.setHours(0, 0, 0, 0);
     const clickedDateStr = clickedDate.toISOString().split('T')[0] || '';
 
@@ -2638,7 +2735,7 @@ export class SchedulerService {
     const scheduleIdsByDateStr = new Map<string, number[]>();
 
     for (const schedule of matchingSchedules) {
-      const date = new Date(schedule.date);
+      const date = new Date(schedule.start_datetime ?? new Date());
       date.setHours(0, 0, 0, 0);
       const dateStr = date.toISOString().split('T')[0] || '';
 
