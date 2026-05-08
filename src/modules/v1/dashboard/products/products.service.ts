@@ -45,7 +45,7 @@ export class ProductService {
     //   return;
     // }
 
-    if (!input.base_price_card_id && input.status == 'PUBLISHED') {
+    if (!input.base_price_card_id && input.status == 'PUBLISHED' && input.product_type !== 'EVENT') {
       throw new Error('Base price card is required to publish product');
     }
 
@@ -53,7 +53,7 @@ export class ProductService {
       throw new Error('Category is required to publish product');
     }
 
-    console.log("Product Prices:", input.product_prices);
+
 
     const hasSaleChannelWithBasePriceCard = (input.product_prices ?? []).some(price => {
       const hasSaleChannel =
@@ -65,7 +65,7 @@ export class ProductService {
       return hasSaleChannel ;
     });
 
-    if (!hasSaleChannelWithBasePriceCard && input.status == 'PUBLISHED') {
+    if (!hasSaleChannelWithBasePriceCard && input.status == 'PUBLISHED' && input.product_type !== 'EVENT') {
       throw new Error(
         'At least one sale channel with the base price card is required to publish product',
       );

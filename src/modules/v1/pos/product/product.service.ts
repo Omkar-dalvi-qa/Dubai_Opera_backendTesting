@@ -3,6 +3,54 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment';
 import { product_status, product_type } from '@prisma/client';
 
+async function getBasePriceCardObjForEvent(eventId: number) {
+  const pricing = await prisma.event_pricing.findMany({
+    where: {
+      product_id: eventId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      ticket_class_id: true,
+      ticket_class: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      ticket_type_id: true,
+      ticket_type: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      price: true,
+    },
+  });
+
+  const basePriceCard = {
+    price_on_class: true,
+    priceCardClasses: pricing.map(p => ({
+      ticket_class: {
+        id: p.ticket_class.id,
+        name: p.ticket_class.name,
+      },
+      price: p.price,
+      priceCardTicketTypes: p.ticket_type_id ? [{
+        ticket_type: {
+          id: p.ticket_type.id,
+          name: p.ticket_type.name,
+        },
+        price: p.price,
+      }] : [],
+      for_event: true,
+    })),
+  };
+
+  return basePriceCard;
+}
+
 export class ProductService {
   async getAllProducts(
     business_unit_id: number | null,
@@ -46,14 +94,17 @@ export class ProductService {
               AND p.product_type = 'CASH_CARD'
           `
         : product_type === 'EVENT'
-          ? (await prisma.schedule.findMany({
+          ? ((await prisma.schedule.findMany({
               where: {
                 is_deleted: false,
                 is_active: true,
                 start_datetime: {
                   gte: moment(date).startOf('day').toDate(),
+                },
+                end_datetime: {
                   lte: moment(date).endOf('day').toDate(),
                 },
+
                 product: {
                   is_deleted: false,
                   product_type: 'EVENT',
@@ -68,7 +119,7 @@ export class ProductService {
               },
               select: { product_id: true },
               distinct: ['product_id'],
-            })) as Array<{ product_id: number }>
+            })) as Array<{ product_id: number }>)
           : await prisma.$queryRaw<
               {
                 product_id: number;
@@ -87,7 +138,7 @@ export class ProductService {
                 )
             `;
 
-    console.log('schedules====>', schedules);
+    console.log('schedules====>', schedules, date);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
@@ -208,6 +259,8 @@ export class ProductService {
         private_sessions: true,
       },
     });
+
+    console.log('products===>', products, date);
 
     if (!products.length) {
       return [];
@@ -429,10 +482,19 @@ export class ProductService {
           image_url: a.addon.image_url,
         })) ?? [];
 
-      const hasTimeSlots = Boolean(product.productTimeSlots?.length);
-      const usesClassPricing = Boolean(product.base_price_card?.price_on_class);
+      let basePriceCard = product.base_price_card;
+      if (product.product_type === 'EVENT') {
+        basePriceCard = await getBasePriceCardObjForEvent(id);
+      }
 
-      const priceCardClasses = product.base_price_card?.priceCardClasses;
+      if (!basePriceCard) continue;
+
+      console.log("basePriceCard===>", JSON.stringify(basePriceCard,null,2));
+
+      const hasTimeSlots = product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
+      const usesClassPricing = Boolean(basePriceCard.price_on_class);
+
+      const priceCardClasses = basePriceCard?.priceCardClasses;
       if (!priceCardClasses?.length) continue;
 
       const tickets: any[] = [];
@@ -463,6 +525,10 @@ export class ProductService {
               id: ticketClass.id,
               name: ticketClass.name,
               sort_order: sortOrder,
+            },
+            ticket_type: {
+              id: ticketTypes[0]?.ticket_type?.id ?? 0,
+              name: ticketTypes[0]?.ticket_type?.name ?? '',
             },
             price: pc.price,
             addons,
@@ -595,7 +661,9 @@ export class ProductService {
       .map(p => {
         return {
           ...p,
-          schedules: [...new Set(p.schedules.map(s => s.start_datetime?.toISOString().split('T')[0]))],
+          schedules: [
+            ...new Set(p.schedules.map(s => s.start_datetime?.toISOString().split('T')[0])),
+          ],
         };
       })
       .filter(p => p.schedules.length > 0);
