@@ -98,7 +98,7 @@ export class ProductService {
           channels: number[];
           vouchers: number[];
           det_pricing?: boolean;
-          is_comp_ticket?: boolean;
+          pricing_tag?: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
         }[];
       }
     >();
@@ -158,7 +158,7 @@ export class ProductService {
         channels: [],
         vouchers: [],
         det_pricing: true,
-        is_comp_ticket: false,
+        pricing_tag: 'REGULAR' as const,
       };
 
       const existingSection = sectionMap.get(sectionId);
@@ -185,7 +185,7 @@ export class ProductService {
         det_section: true,
         det_section_code: true,
         price: true,
-        is_comp_ticket: true,
+        pricing_tag: true,
         ticket_class: {
           select: {
             id: true,
@@ -228,7 +228,7 @@ export class ProductService {
         schedules: number[];
         channels: number[];
         vouchers: number[];
-        is_comp_ticket: boolean;
+        pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       }
     >();
     for (const row of existingEventPricingRows) {
@@ -239,7 +239,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
-        is_comp_ticket: false,
+        pricing_tag: 'REGULAR',
       };
 
       for (const scheduleRow of row.eventPricingSchedules) {
@@ -257,7 +257,7 @@ export class ProductService {
           existing.vouchers.push(voucherRow.voucher_id);
         }
       }
-      existing.is_comp_ticket = row.is_comp_ticket;
+      existing.pricing_tag = row.pricing_tag;
       existingByPair.set(pairKey, existing);
     }
 
@@ -275,7 +275,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
-        is_comp_ticket: false,
+        pricing_tag: 'REGULAR',
       };
       const sectionId = row.ticket_class?.id ?? row.ticket_class_id;
       const sectionName = row.ticket_class?.name ?? `Class #${sectionId}`;
@@ -287,7 +287,7 @@ export class ProductService {
 
       targetSection.data.push({
         name: row.det_section ?? '',
-        price: Number(row.price.toString()),
+        price: Number(row.price.toString()) * 100,
         code,
         date: '',
         price_card_id: null,
@@ -296,7 +296,7 @@ export class ProductService {
         channels: existing.channels,
         vouchers: existing.vouchers,
         det_pricing: false,
-        is_comp_ticket: row.is_comp_ticket,
+        pricing_tag: row.pricing_tag,
       });
       sectionMap.set(sectionId, targetSection);
     }
@@ -316,7 +316,7 @@ export class ProductService {
           schedules: existing?.schedules ?? [],
           channels: existing?.channels ?? [],
           vouchers: existing?.vouchers ?? [],
-          is_comp_ticket: existing?.is_comp_ticket ?? dataItem.is_comp_ticket ?? false,
+          pricing_tag: existing?.pricing_tag ?? dataItem.pricing_tag ?? 'REGULAR',
         };
       }),
     }));
@@ -429,8 +429,21 @@ export class ProductService {
           ? item.ticket_class_id
           : ticketClass.id;
 
+      const classPrices = item.data
+        .map((row) => Number(row.price))
+        .filter((price) => Number.isFinite(price));
+      const maxClassPrice = classPrices.length > 0 ? Math.max(...classPrices) : 0;
+
       for (const data of item.data) {
         activePricingKeys.add(`${ticketClass.id}::${data.code}`);
+        const numericPrice = Number(data.price);
+        const normalizedPrice = Number.isFinite(numericPrice) ? numericPrice : 0;
+        const pricingTag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY' =
+          normalizedPrice === 0
+            ? 'COMPLIMENTRY'
+            : normalizedPrice >= maxClassPrice
+              ? 'REGULAR'
+              : 'DISCOUNTED';
         const finalData = {
           product_id: payload.product_id,
           ticket_class_id: ticketClass.id,
@@ -439,9 +452,9 @@ export class ProductService {
           det_category_id: resolvedTicketClassId.toString(),
           det_section: data.name,
           det_section_code: data.code,
-          price: new Prisma.Decimal(data.price),
+          price: new Prisma.Decimal(normalizedPrice),
           is_active: true,
-          is_comp_ticket: data.is_comp_ticket === true,
+          pricing_tag: pricingTag,
         };
 
         let detPricing = await prisma.event_pricing.findFirst({
