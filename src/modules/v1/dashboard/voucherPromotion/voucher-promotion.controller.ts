@@ -18,7 +18,7 @@ export class VoucherPromotionController {
     try {
       const organizationId = req.user.data_scope.organization;
       const productId = Number(req.params['id']);
-      const priceCardIdRaw = req.query['price_card_id'];
+      // const priceCardIdRaw = req.query['price_card_id'];
      
 
      

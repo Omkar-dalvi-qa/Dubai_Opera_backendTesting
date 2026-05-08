@@ -190,10 +190,16 @@ export class VoucherPromotionService {
           include: {
             schedule: {
               select: {
-                date: true,
+                start_datetime: true,
                 days_of_week: true,
-                sale_channel_id: true,
-                price_card_id: true,
+                // sale_channel_id: true,
+                schedulePriceCards: {
+                  select: {
+                    price_card_id: true,
+                    sale_channel_id: true,
+                  },
+                },
+                // price_card_id: true,
               },
             },
             product: { select: { id: true, business_unit_id: true } },
@@ -339,10 +345,16 @@ export class VoucherPromotionService {
               private_session_config_id: true,
               schedule: {
                 select: {
-                  date: true,
+                  start_datetime: true,
                   days_of_week: true,
-                  sale_channel_id: true,
-                  price_card_id: true,
+                  // sale_channel_id: true,
+                  // price_card_id: true,
+                  schedulePriceCards: {
+                    select: {
+                      price_card_id: true,
+                      sale_channel_id: true,
+                    },
+                  },
                 },
               },
               product: { select: { id: true, business_unit_id: true } },
@@ -535,10 +547,16 @@ export class VoucherPromotionService {
             private_session_config_id: true,
             schedule: {
               select: {
-                date: true,
+                start_datetime: true,
                 days_of_week: true,
-                sale_channel_id: true,
-                price_card_id: true,
+                // sale_channel_id: true,
+                // price_card_id: true,
+                schedulePriceCards: {
+                  select: {
+                    price_card_id: true,
+                    sale_channel_id: true,
+                  },
+                },
               },
             },
             product: { select: { id: true, business_unit_id: true } },
@@ -1637,7 +1655,16 @@ export class VoucherPromotionService {
         course_session_count: true,
         private_session_slots: true,
         private_session_config_id: true,
-        schedule: { select: { sale_channel_id: true, price_card_id: true } },
+        schedule: {
+          select: {
+            schedulePriceCards: {
+              select: {
+                price_card_id: true,
+                sale_channel_id: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -1737,16 +1764,20 @@ export class VoucherPromotionService {
       const sch = await tx.schedule.findFirst({
         where: { id: item.schedule_id, is_deleted: false },
         select: {
-          price_card_id: true,
+          schedulePriceCards: {
+            select: {
+              price_card_id: true,
+            },
+          },
           product_id: true,
-          date: true,
+          start_datetime: true,
           product_time_slot: { select: { time_slot_range_id: true } },
         },
       });
 
       let naturalCardId: number | null = null;
-      if (sch?.price_card_id) {
-        naturalCardId = Number(sch.price_card_id);
+      if (sch?.schedulePriceCards?.[0]?.price_card_id) {
+        naturalCardId = Number(sch.schedulePriceCards?.[0]?.price_card_id);
       } else {
         const ecBySchedule = await tx.event_config.findFirst({
           where: { schedule_id: item.schedule_id, is_deleted: false },
@@ -1760,8 +1791,8 @@ export class VoucherPromotionService {
             const ecBySlot = await tx.event_config.findFirst({
               where: {
                 product_id: sch.product_id,
-                date: sch.date,
-                time_slot_id: rangeId,
+                start_datetime: sch.start_datetime,
+                // time_slot_id: rangeId,
                 is_deleted: false,
               },
               select: { price_card_id: true },
