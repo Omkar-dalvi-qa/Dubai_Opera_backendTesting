@@ -4442,6 +4442,7 @@ export class BookingService {
       transactionResult.cashCardItems,
       transactionResult.customerData,
       transactionResult.transaction.id,
+      transactionResult.transaction.reservation_id,
       user,
       payload.cash_card_recharges,
     );
@@ -4853,6 +4854,7 @@ export class BookingService {
       transactionResult.cashCardItems,
       transactionResult.customerData,
       transactionResult.transaction.id,
+      transactionResult.transaction.reservation_id,
       user,
       payload.cash_card_recharges,
     );
@@ -5281,6 +5283,7 @@ export class BookingService {
     }>,
     customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
     transactionId: number,
+    reservationId: number | null,
     user: AuthenticatedRequest['user'],
     rechargeIntents?: Array<{
       product_id: number;
@@ -5349,6 +5352,7 @@ export class BookingService {
         holder_phone: customerData?.phone ?? undefined,
         product_ids: [Number(item.product_id)],
         transaction_id: transactionId,
+        reservation_id: reservationId,
       };
 
       for (let i = 0; i < qty; i += 1) {
@@ -7038,6 +7042,15 @@ export class BookingService {
           reservation: {
             include: {
               partner: { select: { id: true, name: true } },
+              cash_card_transactions: {
+                where: {
+                  is_deleted: false,
+                  transaction_type: 'DEBIT',
+                },
+                include: {
+                  cash_card: true,
+                },
+              },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -7136,6 +7149,26 @@ export class BookingService {
       });
       if (existingOfferRecord) {
         offerAlreadyApplied = true;
+      }
+
+      /* ---------------- GIFT CARD REDEEMED (APPLIED ON RESERVATION) ---------------- */
+      // These are cash cards the customer USED to pay for this reservation
+      const giftCardApplied = reservation.gift_card_applied === true;
+      const redeemedGiftCardIds: number[]         = [];
+      const redeemedGiftCardNumbers: string[]     = [];
+      const redeemedGiftCardAppliedAmounts: any[] = [];
+      const redeemedGiftCardAmounts: any[]        = [];   // balance_before
+      const redeemedGiftCardBalances: any[]       = [];   // balance_after
+
+      if (giftCardApplied && reservation.cash_card_transactions?.length) {
+        for (const cct of reservation.cash_card_transactions) {
+          if (!cct.cash_card) continue;
+          redeemedGiftCardIds.push(cct.cash_card.id);
+          redeemedGiftCardNumbers.push(cct.cash_card.card_number ?? '');
+          redeemedGiftCardAppliedAmounts.push(cct.amount ?? 0);       // how much was deducted
+          redeemedGiftCardAmounts.push(cct.balance_before ?? 0);      // balance BEFORE redemption
+          redeemedGiftCardBalances.push(cct.balance_after ?? 0);      // balance AFTER redemption
+        }
       }
 
       for (const item of items) {
@@ -7309,6 +7342,7 @@ export class BookingService {
             screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
+            seat_id: item.layout_seat_id ?? null,
             seat_name: item.seat_row_name ?? null,
             seat_number: item.seat_number ?? null,
             zone_type: item.zone_type ?? null,
@@ -7382,12 +7416,22 @@ export class BookingService {
               : {}),
             source: reservation.source ?? null,
 
+            ...(item.gift_card_applied
+              ? {
+                  gift_card_applied:         giftCardApplied,
+                  gift_card_ids:             redeemedGiftCardIds,
+                  gift_card_numbers:         redeemedGiftCardNumbers,
+                  gift_card_applied_amounts: redeemedGiftCardAppliedAmounts,
+                  gift_card_amounts:         redeemedGiftCardAmounts,   // balance_before
+                  gift_card_balances:        redeemedGiftCardBalances,  // balance_after
+                }
+            : {}),
+
             partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
             partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
-            booking_status: 'CONVERTED',
-            reservation_status: transaction.reservation?.status ?? null,
+            booking_status: transaction.reservation?.status ?? null,
             reservation_hold_count: transaction.reservation?.hold_count ?? null,
             reservation_expires_at: transaction.reservation?.expires_at ?? null,
             booking_date: new Date(),
