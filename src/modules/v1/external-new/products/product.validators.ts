@@ -60,3 +60,4 @@ export const getProductBySlugQuerySchema = Joi.object({
 }).options({ abortEarly: false });
 
 
+export const getEventListForBlogCMSQuerySchema = Joi.object({}).options({ abortEarly: false });

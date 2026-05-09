@@ -3,7 +3,7 @@ import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
-import { Prisma, product_status } from '@prisma/client';
+import { Prisma, product_status, product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 export class ProductService {
@@ -657,168 +657,6 @@ export class ProductService {
       },
     });
 
-    // const finalSchedules = [];
-    // let minPrice: number | null = null;
-    // let maxPrice: number | null = null;
-    // let minDuration: number | null = null;
-    // let maxDuration: number | null = null;
-
-    // switch (product.product_type) {
-    //   case 'EVENT': {
-    //     const eventSchedules = (schedules || [])
-    //       .filter(schedule => {
-    //         const scheduleDate = schedule?.start_datetime
-    //           ? new Date(schedule.start_datetime)
-    //           : null;
-    //         if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
-
-    //         const startDateTime = new Date(scheduleDate);
-    //         if (scheduleDate && !Number.isNaN(scheduleDate.getTime())) {
-    //           startDateTime.setUTCHours(
-    //             scheduleDate.getUTCHours(),
-    //             scheduleDate.getUTCMinutes(),
-    //             0,
-    //             0,
-    //           );
-    //         } else {
-    //           startDateTime.setUTCHours(23, 59, 59, 999);
-    //         }
-
-    //         return startDateTime >= new Date();
-    //       })
-    //       .map(schedule => {
-    //         const startTime = schedule.start_datetime;
-    //         const endTime = schedule.end_datetime;
-    //         const ec0 = schedule.eventConfigs?.[0];
-
-    //         let duration: number | null = null;
-
-    //         if (startTime && endTime) {
-    //           duration = moment(endTime).diff(moment(startTime), 'minutes');
-
-    //           if (minDuration === null || duration < minDuration) {
-    //             minDuration = duration;
-    //           }
-
-    //           if (maxDuration === null || duration > maxDuration) {
-    //             maxDuration = duration;
-    //           }
-    //         }
-
-    //         return {
-    //           event_config_id: ec0?.id || null,
-    //           schedule_id: schedule.id,
-    //           date: schedule.start_datetime
-    //             ? moment(schedule.start_datetime).format('YYYY-MM-DD')
-    //             : '',
-    //           time_slot: {
-    //             // product_time_slot_id: schedule.product_time_slot?.id || null,
-    //             time_slot_id: schedule.product_time_slot?.time_slot_range?.id || null,
-    //             start_time: startTime ? moment(startTime).format('HH:mm') : null,
-    //             end_time: endTime ? moment(endTime).format('HH:mm') : null,
-    //           },
-    //           screen: ec0?.screen || null,
-    //           is_seat_booking_enabled: ec0?.is_seat_booking_enabled ?? false,
-    //           registration_start_date: ec0?.registration_start_date ?? null,
-    //           registration_end_date: ec0?.registration_end_date ?? null,
-    //           chart_id: ec0?.layout?.chart_id ?? null,
-    //           tickets:
-    //             product.eventPricings.map(pricing => {
-    //               const price = Number(pricing.price ?? 0);
-    //               // min/max price
-    //               if (minPrice === null || price < minPrice) {
-    //                 minPrice = price;
-    //               }
-
-    //               if (maxPrice === null || price > maxPrice) {
-    //                 maxPrice = price;
-    //               }
-    //               return {
-    //                 class_id: pricing.ticket_class?.id,
-    //                 class_name: pricing.ticket_class?.name,
-    //                 types: pricing.ticket_type
-    //                   ? [
-    //                       {
-    //                         type_id: pricing.ticket_type.id,
-    //                         type_name: pricing.ticket_type.name,
-    //                         price: pricing.price,
-    //                       },
-    //                     ]
-    //                   : [],
-    //               };
-    //             }) ?? [],
-    //         };
-    //       })
-    //       .sort((a: any, b: any) => a.date.localeCompare(b.date));
-
-    //     finalSchedules.push(...eventSchedules);
-
-    //     break;
-    //   }
-    //   default: {
-    //     const productSchedules =
-    //       schedules?.map(schedule => {
-    //         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
-    //         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
-
-    //         let duration: number | null = null;
-
-    //         if (startTime && endTime) {
-    //           duration = moment(endTime).diff(moment(startTime), 'minutes');
-
-    //           if (minDuration === null || duration < minDuration) {
-    //             minDuration = duration;
-    //           }
-
-    //           if (maxDuration === null || duration > maxDuration) {
-    //             maxDuration = duration;
-    //           }
-    //         }
-
-    //         return {
-    //           schedule_id: schedule.id,
-    //           date: moment(schedule.start_datetime).format('YYYY-MM-DD'),
-    //           time_slot: {
-    //             time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
-    //             start_time: startTime ? moment(startTime).format('HH:mm') : null,
-    //             end_time: endTime ? moment(endTime).format('HH:mm') : null,
-    //           },
-    //           tickets: schedule.schedulePriceCards?.map(pc => {
-    //             const ticketClasses = pc.price_card.priceCardClasses;
-    //             const ticketClassesData = ticketClasses.map(tc => {
-    //               return {
-    //                 class_id: tc.ticket_class.id,
-    //                 class_name: tc.ticket_class.name,
-    //                 types: tc.priceCardTicketTypes.map(ptt => {
-    //                   const price = Number(ptt.price ?? 0);
-
-    //                   // min/max price
-    //                   if (minPrice === null || price < minPrice) {
-    //                     minPrice = price;
-    //                   }
-
-    //                   if (maxPrice === null || price > maxPrice) {
-    //                     maxPrice = price;
-    //                   }
-
-    //                   return {
-    //                     type_id: ptt.ticket_type.id,
-    //                     type_name: ptt.ticket_type.name,
-    //                     price: Number(ptt.price ?? 0),
-    //                   };
-    //                 }),
-    //               };
-    //             });
-    //             return ticketClassesData;
-    //           }),
-    //         };
-    //       }) ?? [];
-    //     finalSchedules.push(...productSchedules);
-
-    //     break;
-    //   }
-    // }
-
     const finalSchedules = [];
 
     let minPrice: number | null = null;
@@ -1068,5 +906,62 @@ export class ProductService {
     };
 
     return transformedProduct;
+  }
+
+  async getAllEvents(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const settings = req.distributor.settings;
+    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const event = await prisma.product.findMany({
+      where: {
+        id: { in: allowedProductIds },
+        is_deleted: false,
+        product_type: product_type.EVENT,
+        status: product_status.PUBLISHED,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+        name: true,
+        short_description: true,
+        description: true,
+        slug: true,
+        event_thumbnail_url: true,
+        event_media_url: true,
+        event_seo_title: true,
+        event_seo_description: true,
+        event_seo_keywords: true,
+        event_seo_image_url: true,
+        event_seo_image_alt_text: true,
+        productTranslations: {
+          select: {
+            language_id: true,
+            language: {
+              select: {
+                code: true,
+                name: true,
+              },
+            },
+            name: true,
+            description: true,
+            short_description: true,
+            event_thumbnail_url: true,
+            event_media_url: true,
+            event_seo_title: true,
+            event_seo_description: true,
+            event_seo_keywords: true,
+            event_seo_image_url: true,
+            event_seo_image_alt_text: true,
+          },
+        },
+      },
+    });
+
+    return event;
   }
 }

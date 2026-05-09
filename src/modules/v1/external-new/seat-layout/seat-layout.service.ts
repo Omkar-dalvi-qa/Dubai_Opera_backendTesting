@@ -5,10 +5,6 @@ import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
 const scheduleService = new ScheduleService();
 
 export class SeatLayoutService {
-  async getSeatLayoutPublic() {}
-
-  async getSeatLayoutSocketPolicy(businessUnitId: number, saleChannelId: number | null) {}
-
   async getSeatPrice(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');

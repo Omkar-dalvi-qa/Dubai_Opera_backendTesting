@@ -8,6 +8,7 @@ import type {
   UpsertReservationPayload,
 } from '@/modules/v1/pos/booking/booking.types';
 import { BookingService as PosBookingService } from '@/modules/v1/pos/booking/booking.service';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
 
 const bookingService = new PosBookingService();
 
@@ -19,12 +20,12 @@ export class BookingService {
     };
   }
 
-  async reserve(req: ExternalRequest) {
+  async reserve(req: ExternalRequest, data: ReservePayload) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    let data = req.body as ReservePayload;
+    // let data = req.body as ReservePayload;
 
     const { settings } = req.distributor;
     const distributorId = Number(req.distributor.id);
@@ -236,7 +237,9 @@ export class BookingService {
     });
 
     if (!reservation) {
-      throw new Error('Reservation was not found, has expired, or does not belong to this distributor');
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
     }
 
     const terminal = await prisma.terminal.findFirst({
@@ -344,5 +347,74 @@ export class BookingService {
       message: 'Bookings redeemed successfully',
       data: booking_record,
     };
+  }
+
+  async getTicketPdf(req: ExternalRequest, transactionId: number) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          is_deleted: false,
+          is_active: true,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+        },
+      },
+      select: {
+        id: true,
+        pdf_generated: true,
+        reservation: {
+          select: {
+            ticket_pdf_url: true,
+          },
+        },
+      },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction was not found');
+    }
+
+    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
+      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
+    }
+
+    const ticketUrls = await generateTicketPdf(transactionId);
+
+    return ticketUrls;
+  }
+
+  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+      },
+      select: { id: true },
+    });
+
+    if (!reservation) {
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
+    }
+
+    return await bookingService.getReservationById(reservationId);
   }
 }

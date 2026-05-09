@@ -368,4 +368,23 @@ export class MasterService {
 
     return screens;
   }
+
+  async getAllPaymentModes(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    return await prisma.payment_mode.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
 }

@@ -176,3 +176,21 @@ export const checkoutBodySchema = Joi.object({
       'number.positive': 'Booking ID must be a positive number',
     }),
   }).options({ abortEarly: false });
+
+  export const ticketPdfParamsSchema = Joi.object({
+    transaction_id: Joi.number().integer().positive().required().messages({
+      'any.required': 'Transaction ID is required',
+      'number.base': 'Transaction ID must be a number',
+      'number.integer': 'Transaction ID must be an integer',
+      'number.positive': 'Transaction ID must be a positive number',
+    }),
+  });
+
+  export const reservationIdParamsSchema = Joi.object({
+    reservation_id: Joi.number().integer().positive().required().messages({
+      'any.required': 'Reservation ID is required',
+      'number.base': 'Reservation ID must be a number',
+      'number.integer': 'Reservation ID must be an integer',
+      'number.positive': 'Reservation ID must be a positive number',
+    }),
+  });

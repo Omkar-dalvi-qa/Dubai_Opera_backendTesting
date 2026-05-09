@@ -66,14 +66,14 @@ import {
 const externalController = new ExternalController();
 
 const router = Router();
-
+//✅
 // Seat Layout Routes
 router.get(
   '/seat-layout/get-seat-layout/:layout_chart_id/:event_config_id',
   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
   (externalController as any).getSeatLayoutPublic.bind(externalController),
 );
-
+//✅
 router.get(
   '/business-units/:business_unit_id/seat-layout-socket-policy',
   validateRequest({
@@ -175,7 +175,7 @@ router.get(
   }),
   externalController.getBookingDetails.bind(externalController),
 );
-
+//✅
 router.get(
   '/ticket-pdf/:transaction_id',
   validateRequest({
@@ -183,7 +183,7 @@ router.get(
   }),
   externalController.getTicketPdf.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/reservation/:reservation_id',
   validateRequest({
@@ -191,7 +191,7 @@ router.get(
   }),
   externalController.getReservationDetails.bind(externalController),
 );
-
+//✅
 // Get addons for a reservation via external API (wraps POS getAddons)
 router.get(
   '/addons/:reservation_id',
@@ -200,7 +200,7 @@ router.get(
   }),
   externalController.getAddons.bind(externalController),
 );
-
+//✅
 // Get addons for a product via external API
 router.get(
   '/addons/product/:product_id',
@@ -406,7 +406,7 @@ router.post(
   }),
   externalController.redeemBooking.bind(externalController),
 );
-
+//✅
 // Organiser Routes
 router.post(
   '/organisers/login',
@@ -444,7 +444,7 @@ router.get(
   }),
   externalController.getOrganiserEventDetailById.bind(externalController),
 );
-
+//✅
 // Blog CMS Routes
 router.get(
   '/blog-cms/events',
@@ -453,7 +453,7 @@ router.get(
   }),
   externalController.getEventListForBlogCMS.bind(externalController),
 );
-
+//✅
 // Payment Routes
 router.post(
   '/events/upg-payment/:reservation_id',
@@ -461,6 +461,7 @@ router.post(
 );
 
 // Gift Card Routes
+//✅
 router.get(
   '/cashcard/products',
   validateRequest({
@@ -468,6 +469,7 @@ router.get(
   }),
   externalController.getCashCardProducts.bind(externalController),
 );
+//✅
 router.get(
   '/cashcard/cards/by-user',
   validateRequest({
@@ -475,6 +477,7 @@ router.get(
   }),
   externalController.getCashCards.bind(externalController),
 );
+//✅
 router.post(
   '/cashcard/verify-pin',
   validateRequest({
@@ -482,6 +485,7 @@ router.post(
   }),
   externalController.verifyCashCardPin.bind(externalController),
 );
+//✅
 router.post(
   '/cashcard/remove-gift-card',
   validateRequest({
@@ -489,7 +493,7 @@ router.post(
   }),
   externalController.removeGiftCard.bind(externalController),
 );
-
+//✅
 router.post(
   '/cashcard/reserve',
   validateRequest({
@@ -497,7 +501,7 @@ router.post(
   }),
   externalController.createCashCardReservation.bind(externalController),
 );
-
+//✅
 router.post(
   '/emaar-customer',
   validateRequest({
@@ -506,6 +510,7 @@ router.post(
   externalController.upsertEmaarCustomer.bind(externalController),
 );
 
+//✅
 router.get(
   '/cart-reservation',
   validateRequest({
@@ -513,7 +518,7 @@ router.get(
   }),
   externalController.getEmaarCartReservation.bind(externalController),
 );
-
+//✅
 router.get(
   '/booked-items',
   validateRequest({

@@ -7,11 +7,10 @@ import {
   seatLayoutSocketPolicyQuerySchema,
   getSeatPriceBodySchema,
 } from './seat-layout.validators';
+import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 
 const seatLayoutController = new SeatLayoutController();
 const router = Router();
-
-
 
 router.get(
   '/get-seat-layout/:layout_chart_id/:event_config_id',
@@ -27,6 +26,8 @@ router.get(
   }),
   seatLayoutController.getSeatLayoutSocketPolicy.bind(seatLayoutController),
 );
+
+router.use(verifyExternalAccessKey);
 
 router.get(
   '/seat-price',

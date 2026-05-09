@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { prisma } from '@/config/prisma';
 import type { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import type { ExternalRequest } from '@/middleware/externalAuth';

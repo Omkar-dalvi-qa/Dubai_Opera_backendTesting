@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validateRequest } from '@/middleware/validateRequest';
 import { ProductController } from './product.controller';
 import {
+  getEventListForBlogCMSQuerySchema,
   getProductBySlugQuerySchema,
   getProductsQuerySchema,
   productSlugParamsSchema,
@@ -17,6 +18,15 @@ router.get(
     query: getProductsQuerySchema,
   }),
   productController.getAllProducts.bind(productController),
+);
+
+// get event list for blog cms
+router.get(
+  '/get-events-list',
+  validateRequest({
+    query: getEventListForBlogCMSQuerySchema,
+  }),
+  productController.getAllEvents.bind(productController),
 );
 
 // get product by slug

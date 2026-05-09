@@ -59,4 +59,13 @@ export class MasterController {
       next(error);
     }
   }
+
+  async getAllPaymentModes(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await masterService.getAllPaymentModes(req);
+      res.success(data, 'Payment modes fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

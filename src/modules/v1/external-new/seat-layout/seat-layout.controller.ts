@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { SeatLayoutService } from './seat-layout.service';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { prisma } from '@/config/prisma';

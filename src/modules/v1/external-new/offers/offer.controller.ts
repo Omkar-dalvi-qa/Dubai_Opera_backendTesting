@@ -4,7 +4,7 @@ import { OfferService } from './offer.service';
 const offerService = new OfferService();
 
 export class OfferController {
-  async getHealth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getHealth(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await offerService.getHealth();
       res.success(data, 'Offer external module is healthy');
