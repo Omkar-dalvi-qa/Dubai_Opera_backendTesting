@@ -246,7 +246,7 @@ router.get(
 //----------------------------------
 // Event Routes
 //----------------------------------
-
+//✅
 router.get(
   '/events/search',
   validateRequest({
@@ -255,6 +255,7 @@ router.get(
   externalController.searchEvents.bind(externalController),
 );
 
+//✅
 router.get(
   '/events',
   validateRequest({
@@ -263,6 +264,7 @@ router.get(
   externalController.getEvents.bind(externalController),
 );
 
+//✅
 router.get(
   '/events/by-event-ids',
   validateRequest({
@@ -271,6 +273,7 @@ router.get(
   externalController.getEventsByProductIds.bind(externalController),
 );
 
+//✅
 router.get(
   '/events/series/:slug',
   validateRequest({
@@ -279,7 +282,7 @@ router.get(
   }),
   externalController.getSeriesBySlug.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/seasons',
   validateRequest({
@@ -287,7 +290,7 @@ router.get(
   }),
   externalController.getEventSeasonList.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/event-series',
   validateRequest({
@@ -295,7 +298,7 @@ router.get(
   }),
   externalController.getEventSeriesList.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/categories',
   validateRequest({
@@ -303,7 +306,7 @@ router.get(
   }),
   externalController.getEventCategories.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/screens',
   validateRequest({
@@ -311,7 +314,7 @@ router.get(
   }),
   externalController.getEventScreens.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/seat-price',
   validateRequest({
@@ -319,7 +322,7 @@ router.post(
   }),
   externalController.getEventSeatPrice.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/validate-apply-offer',
   validateRequest({
@@ -327,7 +330,7 @@ router.post(
   }),
   externalController.validateApplyOffer.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/apply-offer',
   validateRequest({
@@ -335,7 +338,7 @@ router.post(
   }),
   externalController.applyOffer.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/remove-voucher',
   validateRequest({
@@ -343,7 +346,7 @@ router.post(
   }),
   externalController.removeVoucher.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/reservation',
   validateRequest({
@@ -351,7 +354,7 @@ router.post(
   }),
   externalController.createEventReservation.bind(externalController),
 );
-
+//✅
 // Complete checkout for an event cart reservation (wraps POS createTransaction; same body as POST /external/book)
 router.post(
   '/events/reservation/transaction',
@@ -360,7 +363,7 @@ router.post(
   }),
   externalController.createEventTransaction.bind(externalController),
 );
-
+//✅
 // Add-ons for an event cart reservation (same payload as POS getAddons; must be before /events/:slug)
 router.get(
   '/events/reservation/:reservation_id/addons',
@@ -369,7 +372,7 @@ router.get(
   }),
   externalController.getEventReservationAddons.bind(externalController),
 );
-
+//✅
 router.get(
   '/events/booking/:transaction_id',
   validateRequest({
@@ -377,7 +380,7 @@ router.get(
   }),
   externalController.getEventBookingDetails.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/:slug',
   validateRequest({
@@ -395,7 +398,7 @@ router.get(
   }),
   externalController.getBookingDetailsByTransactionId.bind(externalController),
 );
-
+//✅
 router.post(
   '/events/booking/redeem',
   validateRequest({
@@ -412,7 +415,7 @@ router.post(
   }),
   externalController.loginOrganiser.bind(externalController),
 );
-
+//✅
 router.get(
   '/organisers/events',
   verifyExternalOrganiserToken,
@@ -421,7 +424,7 @@ router.get(
   }),
   externalController.getOrganiserEvents.bind(externalController),
 );
-
+//✅
 router.get(
   '/organisers/analytics/:event_id',
   verifyExternalOrganiserToken,

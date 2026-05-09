@@ -6,4 +6,6 @@ const router = Router();
 
 router.get('/health', seatLayoutController.getHealth.bind(seatLayoutController));
 
+router.get('/seat-price', seatLayoutController.getSeatPrice.bind(seatLayoutController));
+
 export default router;
