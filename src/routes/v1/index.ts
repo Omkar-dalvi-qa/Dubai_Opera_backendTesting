@@ -11,6 +11,7 @@ import courseRoutes from '@/modules/v1/course/course.route';
 import paymentRoutes from '@/modules/v1/payment/payment.route';
 import cashCardRoutes from '@/modules/v1/cashcard/cashcard.route';
 import { createPerMinuteRateLimiter } from '@/middleware/security';
+import externalV1Routes from '@/modules/v1/external-new/index';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.use('/auth', authRateLimit, authRoutes);
 router.use('/emaar-paas-auth', authRateLimit, emaarPaasAuthRoutes);
 router.use('/dashboard', dashboardRateLimit, dashboardRoutes);
 router.use('/pos', posRoutes);
+router.use('/external-v1', externalRateLimit, externalV1Routes);
 router.use('/external', externalRateLimit, externalRoutes);
 router.use('/courses', courseRoutes);
 router.use('/payment', paymentRateLimit, paymentRoutes);
