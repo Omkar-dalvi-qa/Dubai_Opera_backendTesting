@@ -1678,6 +1678,14 @@ export class BookingService {
           grand_total,
         },
       };
+    }).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('check_remaining_capacity_non_negative')) {
+        throw new Error(
+          'Insufficient capacity. The requested quantity exceeds the available seats for this schedule.'
+        );
+      }
+      throw error;
     });
   }
 
@@ -4421,6 +4429,7 @@ export class BookingService {
         product_id: true,
         ticket_class_id: true,
         remaining_capacity: true,
+        reserved_capacity: true,
         is_flexible: true,
       },
     });
@@ -4458,20 +4467,25 @@ export class BookingService {
       if (capacityRecord.is_flexible) {
         const flexibleCapacityRecords = scheduleProductCapacityRecords;
 
-        const totalRemainingCapacity = flexibleCapacityRecords.reduce(
-          (sum, record) => sum + (record.remaining_capacity ?? 0),
+        const totalAvailableCapacity = flexibleCapacityRecords.reduce(
+          (sum, record) =>
+            sum + (record.remaining_capacity ?? 0) + (record.reserved_capacity ?? 0),
           0,
         );
 
-        if (totalRemainingCapacity < item.quantity) {
+        if (totalAvailableCapacity < item.quantity) {
           throw new Error(
-            `Insufficient capacity. Required: ${item.quantity}, Available: ${totalRemainingCapacity}`,
+            `Insufficient capacity. Required: ${item.quantity}, Available: ${totalAvailableCapacity}`,
           );
         }
       } else {
-        if (capacityRecord.remaining_capacity < item.quantity) {
+        const totalAvailableCapacity =
+          (capacityRecord.remaining_capacity ?? 0) +
+          (capacityRecord.reserved_capacity ?? 0);
+
+        if (totalAvailableCapacity < item.quantity) {
           throw new Error(
-            `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${capacityRecord.remaining_capacity}`,
+            `Insufficient capacity for this ticket class. Required: ${item.quantity}, Available: ${totalAvailableCapacity}`,
           );
         }
       }
