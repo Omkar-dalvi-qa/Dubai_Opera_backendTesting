@@ -1,5 +1,12 @@
 import { Router } from 'express';
 import { BookingController } from './booking.controller';
+import { validateRequest } from '@/middleware/validateRequest';
+import {
+  bookingDetailsByTransactionIdParamsSchema,
+  checkoutBodySchema,
+  redeemBookingsBodySchema,
+  reserveBodySchema,
+} from './booking.validators';
 
 const bookingController = new BookingController();
 const router = Router();
@@ -7,17 +14,31 @@ const router = Router();
 router.get('/health', bookingController.getHealth.bind(bookingController));
 
 // Reserve
-router.post('/reserve', bookingController.reserve.bind(bookingController));
+router.post(
+  '/reserve',
+  validateRequest({ body: reserveBodySchema }),
+  bookingController.reserve.bind(bookingController),
+);
 
 // Checkout
-router.post('/checkout', bookingController.checkout.bind(bookingController));
+router.post(
+  '/checkout',
+  validateRequest({ body: checkoutBodySchema }),
+  bookingController.checkout.bind(bookingController),
+);
 
 // Booking details by transaction id
-router.get('/transaction/:transaction_id', bookingController.getBookingDetailsByTransactionId.bind(bookingController));
+router.get(
+  '/transaction/:transaction_id',
+  validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
+  bookingController.getBookingDetailsByTransactionId.bind(bookingController),
+);
 
 // Redeem bookings
-router.post('/redeem', bookingController.redeemBookings.bind(bookingController));
-
-
+router.post(
+  '/redeem',
+  validateRequest({ body: redeemBookingsBodySchema }),
+  bookingController.redeemBookings.bind(bookingController),
+);
 
 export default router;
