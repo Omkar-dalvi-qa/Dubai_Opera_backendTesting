@@ -9357,7 +9357,6 @@ export class BookingService {
             },
           },
         },
-
         product_id: true,
         ticket_class_id: true,
         ticket_type_id: true,
