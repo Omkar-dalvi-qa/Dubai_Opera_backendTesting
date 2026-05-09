@@ -1,5 +1,3 @@
-import { product_type } from "@prisma/client";
-
 export interface GetProductsQuery {
   page: string;
   limit: string;
@@ -8,7 +6,7 @@ export interface GetProductsQuery {
   screen_ids?: string;
   start_date?: string;
   end_date?: string;
-  product_type: product_type;
+  product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
 
   locale?: string;
 }

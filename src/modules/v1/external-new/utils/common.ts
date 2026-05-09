@@ -1,4 +1,5 @@
 import { prisma } from "@/config/prisma";
+import { product_type } from "@prisma/client";
 
 export async function resolveTranslationLanguageId(
     locale: string | undefined | null,
@@ -17,3 +18,10 @@ export async function resolveTranslationLanguageId(
     });
     return langRow?.id ?? null;
   }
+
+export const productTypeMap = {
+  EVENT: [product_type.EVENT],
+  COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
+  PRODUCT: [product_type.SINGLE],
+  CASH_CARD: [product_type.CASH_CARD],
+};

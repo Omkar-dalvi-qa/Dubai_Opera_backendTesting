@@ -1,6 +1,6 @@
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type { GetProductsQuery } from './product.types';
-import { resolveTranslationLanguageId } from '../utils/common';
+import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status } from '@prisma/client';
@@ -67,7 +67,7 @@ export class ProductService {
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
-      product_type: product_type,
+      product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       ...(categoryIds.length > 0 && { category_id: { in: categoryIds } }),
       ...(allowedBusinessUnitIds.length > 0 && {

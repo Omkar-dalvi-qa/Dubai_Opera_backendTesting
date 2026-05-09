@@ -1,24 +1,30 @@
 import { Router } from 'express';
+import { validateRequest } from '@/middleware/validateRequest';
 import { MasterController } from './master.controller';
+import { getEventCategoriesQuerySchema } from './master.validators';
 
 const masterController = new MasterController();
 const router = Router();
 
-router.get('/health', masterController.getHealth.bind(masterController));
-
 // Get all event series accessible to the distributor
-router.get('/series', productController.getAllEventSeries.bind(productController));
+router.get('/series', masterController.getAllEventSeries.bind(masterController));
 
 // Get series by slug
-router.get('/series/:slug', productController.getSeriesBySlug.bind(productController));
+router.get('/series/:slug', masterController.getSeriesBySlug.bind(masterController));
 
 // Get all event seasons accessible to the distributor
-router.get('/seasons', productController.getAllEventSeasons.bind(productController));
+router.get('/seasons', masterController.getAllEventSeasons.bind(masterController));
 
 // Get all event categories accessible to the distributor
-router.get('/categories', productController.getAllEventCategories.bind(productController));
+router.get(
+  '/categories',
+  validateRequest({
+    query: getEventCategoriesQuerySchema,
+  }),
+  masterController.getAllEventCategories.bind(masterController),
+);
 
 // Get all event screens accessible to the distributor
-router.get('/screens', productController.getAllEventScreens.bind(productController));
+router.get('/screens', masterController.getAllEventScreens.bind(masterController));
 
 export default router;
