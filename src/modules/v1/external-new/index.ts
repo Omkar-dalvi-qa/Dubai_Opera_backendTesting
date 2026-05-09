@@ -14,7 +14,7 @@ const router = Router();
 
 router.use('/products', productRoutes);
 router.use('/schedules', scheduleRoutes);
-router.use('/seat-layout', seatLayoutRoutes);
+router.use('/layout', seatLayoutRoutes);
 router.use('/booking', bookingRoutes);
 router.use('/offers', offerRoutes);
 router.use('/search', searchRoutes);

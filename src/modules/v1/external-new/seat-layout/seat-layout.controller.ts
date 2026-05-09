@@ -1,13 +1,80 @@
 import { NextFunction, Request, Response } from 'express';
 import { SeatLayoutService } from './seat-layout.service';
+import { ExternalRequest } from '@/middleware/externalAuth';
+import { prisma } from '@/config/prisma';
+import { SeatLayoutService as DashboardSeatLayoutService } from '@/modules/v1/dashboard/seat-layout/seat-layout.service';
+import { BusinessUnitSettingService } from '@/modules/v1/dashboard/business-unit/business-unit-setting.service';
 
 const seatLayoutService = new SeatLayoutService();
+const dashboardSeatLayoutService = new DashboardSeatLayoutService();
+const businessUnitSettingService = new BusinessUnitSettingService();
 
 export class SeatLayoutController {
-  async getHealth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getSeatLayoutPublic(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
-      const data = await seatLayoutService.getHealth();
-      res.success(data, 'Seat layout external module is healthy');
+      const p = req.params as { layout_chart_id?: string; event_config_id?: string };
+      const layoutChartId = String(p.layout_chart_id ?? '').trim();
+      const eventConfigId = Number(p.event_config_id);
+      const q = req.query as { currency_code?: string };
+      const currencyCode =
+        q.currency_code != null && String(q.currency_code).trim() !== ''
+          ? String(q.currency_code).trim()
+          : null;
+
+      const saleChannel = await prisma.sale_channel.findFirst({
+        where: {
+          is_deleted: false,
+          is_active: true,
+          code: 'THIRD_PARTY',
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      const data = await dashboardSeatLayoutService.getSeatLayoutPublic(
+        layoutChartId,
+        eventConfigId,
+        saleChannel?.id ?? null,
+        currencyCode,
+      );
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatLayoutSocketPolicy(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const businessUnitId = Number((req.params as { business_unit_id?: string }).business_unit_id);
+      const q = req.query as { sale_channel_id?: string };
+      const saleChannelId =
+        q.sale_channel_id != null && String(q.sale_channel_id).trim() !== ''
+          ? Number(q.sale_channel_id)
+          : null;
+      const seat_layout_socket_enabled =
+        await businessUnitSettingService.isSeatLayoutSocketEnabledForSaleChannel(
+          businessUnitId,
+          saleChannelId,
+        );
+      res.success({ seat_layout_socket_enabled }, 'Seat layout socket policy loaded');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatPrice(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await seatLayoutService.getSeatPrice(req);
+      res.success(data, 'Seat price fetched successfully');
     } catch (error) {
       next(error);
     }
