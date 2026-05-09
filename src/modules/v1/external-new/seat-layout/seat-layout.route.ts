@@ -13,7 +13,7 @@ const seatLayoutController = new SeatLayoutController();
 const router = Router();
 
 router.get(
-  '/get-seat-layout/:layout_chart_id/:event_config_id',
+  '/:layout_chart_id/:event_config_id',
   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
   seatLayoutController.getSeatLayoutPublic.bind(seatLayoutController),
 );
