@@ -1,13 +1,16 @@
-import { NextFunction, Request, Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { SearchService } from './search.service';
+import { ExternalRequest } from '@/middleware/externalAuth';
 
 const searchService = new SearchService();
 
 export class SearchController {
-  async getHealth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  
+
+  async search(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const data = await searchService.getHealth();
-      res.success(data, 'Search external module is healthy');
+      const data = await searchService.search(req);
+      res.success(data, 'Search fetched successfully');
     } catch (error) {
       next(error);
     }
