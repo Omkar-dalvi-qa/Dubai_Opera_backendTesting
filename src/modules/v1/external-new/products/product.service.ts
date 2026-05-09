@@ -374,11 +374,11 @@ export class ProductService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    const passwordFromBody =
-      typeof (req.body as { password?: string })?.password === 'string'
-        ? String((req.body as { password?: string }).password).trim()
+    const passwordFromQuery =
+      typeof (req.query as { password?: string })?.password === 'string'
+        ? String((req.query as { password?: string }).password).trim()
         : '';
-    const hasDraftPassword = passwordFromBody.length > 0;
+    const hasDraftPassword = passwordFromQuery.length > 0;
 
     const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
 
@@ -557,7 +557,7 @@ export class ProductService {
         throw new AppError('DRAFT_PASSWORD_REQUIRED', 400);
       }
       const hash = product.draft_password as string | null;
-      if (!hash || !(await bcrypt.compare(passwordFromBody, hash))) {
+      if (!hash || !(await bcrypt.compare(passwordFromQuery, hash))) {
         throw new AppError('Invalid draft password', 401);
       }
     }

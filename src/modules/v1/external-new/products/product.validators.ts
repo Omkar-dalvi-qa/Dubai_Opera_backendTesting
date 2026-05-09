@@ -54,12 +54,9 @@ export const getProductBySlugQuerySchema = Joi.object({
   locale: Joi.string().allow('').optional().messages({
     'string.base': 'Locale must be a string',
   }),
-}).options({ abortEarly: false });
-
-export const getProductBySlugBodySchema = Joi.object({
   password: Joi.string().trim().max(128).allow('', null).optional().messages({
     'string.max': 'password must be at most 128 characters',
   }),
-})
-  .options({ abortEarly: false })
-  .default({});
+}).options({ abortEarly: false });
+
+

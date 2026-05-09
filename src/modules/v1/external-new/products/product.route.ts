@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { validateRequest } from '@/middleware/validateRequest';
 import { ProductController } from './product.controller';
 import {
-  getProductBySlugBodySchema,
   getProductBySlugQuerySchema,
   getProductsQuerySchema,
   productSlugParamsSchema,
@@ -21,12 +20,11 @@ router.get(
 );
 
 // get product by slug
-router.post(
+router.get(
   '/:slug',
   validateRequest({
     params: productSlugParamsSchema,
     query: getProductBySlugQuerySchema,
-    body: getProductBySlugBodySchema,
   }),
   productController.getProductBySlug.bind(productController),
 );
