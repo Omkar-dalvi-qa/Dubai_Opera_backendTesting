@@ -20,12 +20,9 @@ export type GiftCardBuyReportRow = {
   customer_name: string;
   customer_email: string;
   sold_price: number;
-  discount_name: string;
-  discount_type: string;
-  discount_amount: number;
-  gross_amount: number;
   tax_amount: number;
   net_price: number;
+  gross_amount: number;
   mode_of_payment: string;
   source: string;
   terminal_name: string;
