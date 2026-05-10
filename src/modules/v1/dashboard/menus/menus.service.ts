@@ -305,8 +305,6 @@ export class MenusService {
       return this.getSuperAdminMenus(user.organization.id, user.role.id, locale);
     }
 
-    console.log('user.data_scope ====>', JSON.stringify(user,null,2));
-
     if (!user.data_scope.business_unit || user.data_scope.business_unit.length === 0) {
       throw new Error('Business unit is required1');
     }
@@ -344,6 +342,17 @@ export class MenusService {
     if (!existingBusinessUnitRole) {
       throw new Error('Business unit role was not found');
     }
+
+    // ── Fetch org feature flags for menu filtering ─────────────────────────
+    const orgRecord = await db.organization.findFirst({
+      where: { id: organization_id, is_deleted: false, is_active: true },
+      select: {
+        has_location: true,
+        has_sublocation: true,
+        has_event: true,
+      },
+    });
+    // ──────────────────────────────────────────────────────────────────────
 
     const menus = await db.menus.findMany({
       where: {
@@ -433,10 +442,25 @@ export class MenusService {
       },
     });
 
+    // ── Filter out location/sublocation menus based on org flags ───────────
+    const filteredMenus = menus.filter(menu => {
+      if (menu.path?.includes('/location') && !menu.path?.includes('/sub-location')) {
+        return orgRecord?.has_location ?? false;
+      }
+      if (menu.path?.includes('/sub-location')) {
+        return orgRecord?.has_sublocation ?? false;
+      }
+      if (menu.path?.includes('/screens')) {
+          return orgRecord?.has_event ?? false;
+        }
+      return true;
+    });
+    // ──────────────────────────────────────────────────────────────────────
+
     let allKeys: string[] = [];
     const menuGroupNames = new Set<string>();
 
-    menus.forEach(menu => {
+    filteredMenus.forEach(menu => {
       if (menu.menu_group?.name) {
         menuGroupNames.add(menu.menu_group.name.toLowerCase().split(' ').join('-'));
       }
@@ -451,7 +475,6 @@ export class MenusService {
     // Add menu group names to translation keys
     allKeys.push(...Array.from(menuGroupNames));
 
-    // console.log('allKeys ====>', allKeys);
 
     const lang = await db.languages.findUnique({
       where: {
@@ -476,12 +499,10 @@ export class MenusService {
       },
     });
 
-    // console.log('translations ====>', translations);
-
     // Group menus by menu_group
     const menuGroupsMap = new Map<number, any>();
 
-    menus.forEach(menu => {
+    filteredMenus.forEach(menu => {
       const groupId = menu.menu_group?.id || 0;
       const groupName = menu.menu_group?.name || '';
       const groupDescription = menu.menu_group?.description || '';
@@ -496,8 +517,6 @@ export class MenusService {
         });
       }
 
-
-      // console.log('menu.roleMenuAccesses?.[0] ====>', menu.roleMenuAccesses?.[0]);
       const menuGroup = menuGroupsMap.get(groupId);
       const roleAccess = menu.roleMenuAccesses?.[0];
 
@@ -516,6 +535,20 @@ export class MenusService {
         ...(menu.children &&
           menu.children.length > 0 && {
             children: menu.children
+              // ── Also filter children paths ────────────────────────────
+              .filter(child => {
+                if (child.path?.includes('/location') && !child.path?.includes('/sub-location')) {
+                  return orgRecord?.has_location ?? false;
+                }
+                if (child.path?.includes('/sub-location')) {
+                  return orgRecord?.has_sublocation ?? false;
+                }
+                if (child.path?.includes('/screens')) {
+                  return orgRecord?.has_event ?? false;
+                }
+                return true;
+              })
+              // ─────────────────────────────────────────────────────────
               .map(child => {
                 const roleChildAccess = child.roleMenuAccesses?.[0];
                 return {
@@ -584,6 +617,17 @@ export class MenusService {
     if (!existingBusinessUnitRole) {
       throw new Error('Business unit role was not found');
     }
+
+    // ── Fetch org feature flags for menu filtering ─────────────────────────
+    const orgRecord = await db.organization.findFirst({
+      where: { id: organization_id, is_deleted: false, is_active: true },
+      select: {
+        has_location: true,
+        has_sublocation: true,
+        has_event: true,
+      },
+    });
+    // ──────────────────────────────────────────────────────────────────────
 
     const menus = await db.menus.findMany({
       where: {
@@ -656,10 +700,25 @@ export class MenusService {
       },
     });
 
+    // ── Filter out location/sublocation/screen menus based on org flags ───────────
+    const filteredMenus = menus.filter(menu => {
+      if (menu.path?.includes('/location') && !menu.path?.includes('/sub-location')) {
+        return orgRecord?.has_location ?? false;
+      }
+        if (menu.path?.includes('/sub-location')) {
+          return orgRecord?.has_sublocation ?? false;
+        }
+        if (menu.path?.includes('/screens')) {
+          return orgRecord?.has_event ?? false;
+        }
+      return true;
+    });
+    // ──────────────────────────────────────────────────────────────────────
+
     let allKeys: string[] = [];
     const menuGroupNames = new Set<string>();
 
-    menus.forEach(menu => {
+    filteredMenus.forEach(menu => {
       if (menu.menu_group?.name) {
         menuGroupNames.add(menu.menu_group.name.toLowerCase().split(' ').join('-'));
       }
@@ -700,7 +759,7 @@ export class MenusService {
     // Group menus by menu_group
     const menuGroupsMap = new Map<number, any>();
 
-    menus.forEach(menu => {
+    filteredMenus.forEach(menu => {
       const groupId = menu.menu_group?.id || 0;
       const groupName = menu.menu_group?.name || '';
       const groupDescription = menu.menu_group?.description || '';
@@ -733,6 +792,20 @@ export class MenusService {
         ...(menu.children &&
           menu.children.length > 0 && {
             children: menu.children
+              // ── Also filter children paths ────────────────────────────
+              .filter(child => {
+                if (child.path?.includes('/location') && !child.path?.includes('/sub-location')) {
+                  return orgRecord?.has_location ?? false;
+                }
+                if (child.path?.includes('/sub-location')) {
+                  return orgRecord?.has_sublocation ?? false;
+                }
+                if (child.path?.includes('/screens')) {
+                  return orgRecord?.has_event ?? false;
+                }
+                return true;
+              })
+              // ─────────────────────────────────────────────────────────
               .map(child => {
                 const roleChildAccess = child.roleMenuAccesses?.find(
                   access => access.bussiness_unit_role_id === existingBusinessUnitRole.id,
