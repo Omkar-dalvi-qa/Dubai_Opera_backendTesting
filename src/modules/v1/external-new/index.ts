@@ -12,6 +12,7 @@ import addonRoutes from './addons/addon.route';
 import customerRoutes from './customer/customer.route';
 import cashCardRoutes from './cash-card/cash-card.route';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
+import eventRoutes from './event/event.route';
 
 const router = Router();
 
@@ -29,5 +30,6 @@ router.use('/master', masterRoutes);
 router.use('/addons', addonRoutes);
 router.use('/cash-card', cashCardRoutes);
 router.use('/customer', customerRoutes);
+router.use('/event', eventRoutes);
 
 export default router;
