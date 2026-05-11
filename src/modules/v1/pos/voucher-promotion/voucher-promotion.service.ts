@@ -1163,6 +1163,7 @@ export class VoucherPromotionService {
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
       const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
+      console.log("bxgyType", bxgyType);
       const buyQ = Number(voucher.buy_quantity) || 0;
       const getQ = Number(voucher.get_quantity) || 0;
 
@@ -1232,7 +1233,8 @@ export class VoucherPromotionService {
           (s, i) => s + (Number(i.quantity) || 0),
           0,
         );
-        const minRequired = buyQ > 0 ? buyQ : 1;
+        const minRequired =
+          buyQ + getQ > 0 ? buyQ + getQ : getQ + 1;
 
         if (totalQty < minRequired) {
           throw new Error(
@@ -1300,7 +1302,7 @@ export class VoucherPromotionService {
           );
         }
       }
-      console.log('hit====>1',voucher.max_redemptions_per_user ,customerEmail, customerPhone);
+
       if (voucher.max_redemptions_per_user != null && (customerEmail || customerPhone)) {
         const count = await prismaClient.booking_record.count({
           where: {

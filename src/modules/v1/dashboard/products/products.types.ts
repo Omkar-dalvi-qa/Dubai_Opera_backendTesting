@@ -376,6 +376,7 @@ export interface ProductDetPriceMapperResponse {
       price: number;
       code: string;
       date: string;
+      is_active?: boolean;
       det_pricing?: boolean;
       pricing_tag?: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       price_card_id: number | null;

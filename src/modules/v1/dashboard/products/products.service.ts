@@ -1844,6 +1844,42 @@ export class ProductService {
       queryWhere.AND.push({ status: 'PUBLISHED' });
     }
 
+    const eventTiming =
+      typeof query.event_timing === 'string' ? query.event_timing.trim().toUpperCase() : '';
+    const now = new Date();
+    const isUpcomingAsc = eventTiming === 'UPCOMING_EVENT_ASC';
+    const isUpcomingDesc = eventTiming === 'UPCOMING_EVENT_DESC';
+    const isPastCompleted = eventTiming === 'PAST_EVENT_COMPLETED';
+
+    if (isUpcomingAsc || isUpcomingDesc) {
+      queryWhere.AND.push({ product_type: 'EVENT' });
+      queryWhere.AND.push({
+        eventConfigs: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            start_datetime: { gte: now },
+          },
+        },
+      });
+    } else if (isPastCompleted) {
+      queryWhere.AND.push({ product_type: 'EVENT' });
+      queryWhere.AND.push({
+        eventConfigs: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            start_datetime: { lt: now },
+          },
+          none: {
+            is_deleted: false,
+            is_active: true,
+            start_datetime: { gte: now },
+          },
+        },
+      });
+    }
+
     // Handle business_unit_id from query parameter vs data scope
     const hasBusinessUnitIdInQuery = queryWhere.business_unit_id !== undefined;
 
@@ -1860,7 +1896,10 @@ export class ProductService {
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
 
-    const selectFields = query.is_limited
+    const shouldUseScheduleAwareSort = isUpcomingAsc || isUpcomingDesc;
+    const selectEventConfigsForTiming = shouldUseScheduleAwareSort || isPastCompleted;
+
+    const selectFields: any = query.is_limited
       ? {
           id: true,
           name: true,
@@ -1874,6 +1913,18 @@ export class ProductService {
               name: true,
             },
           },
+          ...(selectEventConfigsForTiming
+            ? {
+                eventConfigs: {
+                  where: {
+                    is_deleted: false,
+                    is_active: true,
+                    start_datetime: { not: null },
+                  },
+                  select: { start_datetime: true },
+                },
+              }
+            : {}),
         }
       : {
           id: true,
@@ -1886,12 +1937,23 @@ export class ProductService {
           status: true,
           created_at: true,
           updated_at: true,
+          ...(selectEventConfigsForTiming
+            ? {
+                eventConfigs: {
+                  where: {
+                    is_deleted: false,
+                    is_active: true,
+                    start_datetime: { not: null },
+                  },
+                  select: { start_datetime: true },
+                },
+              }
+            : {}),
         };
 
-    const [products, total] = await Promise.all([
+    const [rawProducts, total] = await Promise.all([
       prisma.product.findMany({
-        skip,
-        take,
+        ...(shouldUseScheduleAwareSort ? {} : { skip, take }),
         where,
         orderBy,
         select: selectFields,
@@ -1899,9 +1961,34 @@ export class ProductService {
       prisma.product.count({ where }),
     ]);
 
+    let products = rawProducts as any[];
+    if (shouldUseScheduleAwareSort) {
+      const safeSkip = skip ?? 0;
+      const safeTake = take ?? 10;
+      const minUpcomingStart = (row: any): number => {
+        const rows = Array.isArray(row?.eventConfigs) ? row.eventConfigs : [];
+        const upcomingTimes = rows
+          .map((c: any) => c?.start_datetime)
+          .filter(Boolean)
+          .map((d: Date | string) => new Date(d).getTime())
+          .filter((t: number) => Number.isFinite(t) && t >= now.getTime());
+        return upcomingTimes.length ? Math.min(...upcomingTimes) : Number.POSITIVE_INFINITY;
+      };
+      products = [...products].sort((a, b) => {
+        const left = minUpcomingStart(a);
+        const right = minUpcomingStart(b);
+        return isUpcomingAsc ? left - right : right - left;
+      });
+      products = products.slice(safeSkip, safeSkip + safeTake);
+    }
+
+    if (selectEventConfigsForTiming) {
+      products = products.map(({ eventConfigs, ...rest }) => rest);
+    }
+
     const dataToSend = {
       pageHeader: {
-        title: 'Products',
+        title: 'Events',
         key: 'products',
         showSearch: true,
         showAdd: true,
@@ -1914,11 +2001,11 @@ export class ProductService {
             type: 'string',
             options: [
               { label: 'Single', value: 'SINGLE' },
-              { label: 'Bundle', value: 'BUNDLE' },
-              { label: 'Course', value: 'COURSE' },
-              { label: 'Private Session', value: 'PRIVATE_SESSION' },
+              // { label: 'Bundle', value: 'BUNDLE' },
+              // { label: 'Course', value: 'COURSE' },
+              // { label: 'Private Session', value: 'PRIVATE_SESSION' },
               { label: 'Event', value: 'EVENT' },
-              { label: 'Cash Card', value: 'CASH_CARD' },
+              // { label: 'Cash Card', value: 'CASH_CARD' },
             ],
           },
           {
@@ -1928,8 +2015,20 @@ export class ProductService {
             options: [
               { label: 'Draft', value: 'DRAFT' },
               { label: 'Published', value: 'PUBLISHED' },
+              { label: 'Open To Sale', value: 'OPEN_TO_SALE' },
+              { label: 'Sale Opening Soon', value: 'SALE_OPENING_SOON' },
               { label: 'Archived', value: 'ARCHIVED' },
               { label: 'Private', value: 'PRIVATE' },
+            ],
+          },
+          {
+            key: 'event_timing',
+            label: 'Event Timing',
+            type: 'string',
+            options: [
+              { label: 'Upcoming Event ASC', value: 'UPCOMING_EVENT_ASC' },
+              { label: 'Upcoming Event DESC', value: 'UPCOMING_EVENT_DESC' },
+              { label: 'Completed / Past Event', value: 'PAST_EVENT_COMPLETED' },
             ],
           },
         ],

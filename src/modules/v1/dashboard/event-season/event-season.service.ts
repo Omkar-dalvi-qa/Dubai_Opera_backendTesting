@@ -123,7 +123,7 @@ export class EventSeasonService {
   }
 
   async updateEventSeason(id: number, payload: UpdateEventSeasonPayload) {
-    // const existing = await this.getEventSeasonById(id);
+    await this.getEventSeasonById(id);
 
     return prisma.event_season.update({
       where: { id },
