@@ -1,4 +1,4 @@
-import { screen } from './../../../../../node_modules/.prisma/client/index.d';
+// import { screen } from './../../../../../node_modules/.prisma/client/index.d';
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/config/prisma';
