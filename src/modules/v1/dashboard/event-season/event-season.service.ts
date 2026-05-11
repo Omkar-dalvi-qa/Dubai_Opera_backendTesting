@@ -6,6 +6,7 @@ import {
 } from './event-season.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { slugify } from '@/utils/commonFunctions';
 
 export class EventSeasonService {
   async getAllEventSeasons(params: GetAllEventSeasonParams) {
@@ -14,13 +15,8 @@ export class EventSeasonService {
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort, is_active },
-      searchFields: [
-        { field: 'name' },
-        { field: 'description' },
-      ],
-      filterFields: [
-        { key: 'is_active', field: 'is_active', type: 'boolean' },
-      ],
+      searchFields: [{ field: 'name' }, { field: 'description' }],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'id', field: 'id' },
         { key: 'name', field: 'name' },
@@ -113,8 +109,17 @@ export class EventSeasonService {
   }
 
   async createEventSeason(payload: CreateEventSeasonPayload) {
+    const slug = slugify(payload.name.trim());
+    const existing = await prisma.event_season.findFirst({
+      where: { slug },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new Error('Slug is already in use');
+    }
     return prisma.event_season.create({
       data: {
+        slug,
         name: payload.name.trim(),
         description: payload.description ?? '',
         is_active: payload.is_active ?? true,

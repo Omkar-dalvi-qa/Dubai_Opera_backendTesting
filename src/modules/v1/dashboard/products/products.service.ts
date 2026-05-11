@@ -2586,6 +2586,7 @@ export class ProductService {
           }))
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
+      product.screen_id = productDataAny.screen_id ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
@@ -2935,6 +2936,24 @@ export class ProductService {
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
       baseProductData.event_default_duration = payload.event_default_duration ?? null;
+      if (payload.screen_id != null) {
+        if (!business_unit_id) {
+          throw new Error('Business unit is required when assigning a default screen');
+        }
+        const scr = await prisma.screen.findFirst({
+          where: {
+            id: payload.screen_id,
+            is_deleted: false,
+            business_unit_id: business_unit_id,
+          },
+        });
+        if (!scr) {
+          throw new Error('Default screen was not found for this business unit');
+        }
+        baseProductData.screen_id = payload.screen_id;
+      } else {
+        baseProductData.screen_id = null;
+      }
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
@@ -3433,6 +3452,7 @@ export class ProductService {
       updateData.event_seo_keywords = [];
       updateData.event_seo_image_url = null;
       updateData.event_seo_image_alt_text = null;
+      updateData.screen_id = null;
     }
 
     if (targetProductType === 'EVENT') {
@@ -3457,6 +3477,26 @@ export class ProductService {
         });
         if (!series) {
           throw new Error('Event series was not found for this business unit');
+        }
+      }
+
+      if (payload.screen_id !== undefined) {
+        if (payload.screen_id == null) {
+          updateData.screen_id = null;
+        } else if (finalBusinessUnitId == null) {
+          throw new Error('A business unit is required when assigning a default screen');
+        } else {
+          const scr = await prisma.screen.findFirst({
+            where: {
+              id: payload.screen_id,
+              is_deleted: false,
+              business_unit_id: finalBusinessUnitId,
+            },
+          });
+          if (!scr) {
+            throw new Error('Default screen was not found for this business unit');
+          }
+          updateData.screen_id = payload.screen_id;
         }
       }
     }
