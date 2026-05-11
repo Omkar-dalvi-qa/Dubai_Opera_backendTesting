@@ -19,13 +19,21 @@ export async function requireActivePosSession(
 
     const session = await sessionService.checkSession(req.user);
     if (!session) {
-      res.fail('No active POS session for this terminal today. Open a session to continue.', 403, {
+      res.fail('No active POS session for this terminal today.', 403, {
         code: 'NO_ACTIVE_POS_SESSION',
         redirect_path: '/pos/open-session',
       });
       return;
     }
+    const saleChannelId = session.sale_channel_id;
+    if (!saleChannelId) {
+      res.fail('POS sale channel not found. Contact administrator.', 403, {
+        code: 'POS_SALE_CHANNEL_NOT_FOUND',
+      });
+      return;
+    }
 
+    req.posSession = session;
     next();
   } catch (error) {
     next(error);
