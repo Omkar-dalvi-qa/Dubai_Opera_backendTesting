@@ -1016,6 +1016,7 @@ model screen {
   location                location?       @relation(fields: [location_id], references: [id])
   sub_location            sub_location?   @relation(fields: [sub_location_id], references: [id])
   screen_layouts          screen_layout[] @relation("ScreenLayouts")
+  products                product[]
 
   @@index([location_id])
   @@index([sub_location_id])
@@ -1358,8 +1359,9 @@ enum EventPricingCompTicket {
 }
 
 model event_pricing {
-  id              Int @id @default(autoincrement())
+  id              Int     @id @default(autoincrement())
   product_id      Int
+  class_label     String?
   ticket_class_id Int
   ticket_type_id  Int
 
@@ -1731,6 +1733,8 @@ model product {
   event_default_duration          Int?
   draft_password                  String?
   voucher_id                      Int?
+  screen_id                       Int?
+  screen                          screen?                        @relation(fields: [screen_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
   pbundles                        bundle[]                       @relation("ParentProduct")
@@ -3999,6 +4003,7 @@ model content_template {
 model event_season {
   id          Int       @id @default(autoincrement())
   name        String    @db.VarChar(128)
+  slug        String    @db.VarChar(128)
   description String?   @db.Text
   is_active   Boolean   @default(true)
   is_deleted  Boolean   @default(false)

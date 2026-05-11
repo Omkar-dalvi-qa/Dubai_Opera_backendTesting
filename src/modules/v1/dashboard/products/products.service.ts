@@ -1,3 +1,4 @@
+// import { screen } from './../../../../../node_modules/.prisma/client/index.d';
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/config/prisma';
@@ -321,7 +322,14 @@ export class ProductService {
       const startDateTime = ec.start_datetime ? new Date(ec.start_datetime as string | Date) : null;
       const endDateTime = ec.end_datetime ? new Date(ec.end_datetime as string | Date) : null;
       const layout_id = ec.layout_id ?? null;
+      const occuranceName = ec.name ?? null;
       let screen_id = ec.screen_id ?? null;
+      
+      const isSeatBookingEnabled = ec.is_seat_booking_enabled ?? false;
+
+      if (isSeatBookingEnabled && !layout_id) {
+        throw new Error(`${occuranceName}: Screen layout must be selected when seat booking is enabled for an event occurrence`);
+      }
 
       if (!startDateTime || !endDateTime) {
         continue;
@@ -1851,6 +1859,18 @@ export class ProductService {
     const isUpcomingDesc = eventTiming === 'UPCOMING_EVENT_DESC';
     const isPastCompleted = eventTiming === 'PAST_EVENT_COMPLETED';
 
+    // Detect virtual sort by min(schedule.start_datetime) per product (computed in JS).
+    const rawSort = typeof query.sort === 'string' ? query.sort.trim() : '';
+    const parsedSortItems: { key: string; order: 'asc' | 'desc' }[] = rawSort
+      ? rawSort.split(',').map((entry: string) => {
+          const [k, o] = entry.split(':').map((s: string) => (s ?? '').trim());
+          return { key: k, order: o === 'desc' ? 'desc' : 'asc' };
+        })
+      : [];
+    const scheduleSortItem = parsedSortItems.find((s) => s.key === 'schedule');
+    const isScheduleSort = Boolean(scheduleSortItem);
+    const scheduleSortAsc = scheduleSortItem?.order !== 'desc';
+
     if (isUpcomingAsc || isUpcomingDesc) {
       queryWhere.AND.push({ product_type: 'EVENT' });
       queryWhere.AND.push({
@@ -1904,8 +1924,8 @@ export class ProductService {
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
     };
 
-    const shouldUseScheduleAwareSort = isUpcomingAsc || isUpcomingDesc;
-    const selectEventConfigsForTiming = shouldUseScheduleAwareSort || isPastCompleted;
+    const shouldUseScheduleAwareSort = isUpcomingAsc || isUpcomingDesc || isScheduleSort;
+    const selectEventConfigsForTiming = isUpcomingAsc || isUpcomingDesc || isPastCompleted;
 
     const selectFields: any = query.is_limited
       ? {
@@ -1970,23 +1990,67 @@ export class ProductService {
     ]);
 
     let products = rawProducts as any[];
+
+    // Will be populated either here (for schedule sort) or later (for display only).
+    let scheduleRangeMap = new Map<
+      number,
+      { min_start: Date | null; max_end: Date | null }
+    >();
+
     if (shouldUseScheduleAwareSort) {
       const safeSkip = skip ?? 0;
       const safeTake = take ?? 10;
-      const minUpcomingStart = (row: any): number => {
-        const rows = Array.isArray(row?.eventConfigs) ? row.eventConfigs : [];
-        const upcomingTimes = rows
-          .map((c: any) => c?.start_datetime)
-          .filter(Boolean)
-          .map((d: Date | string) => new Date(d).getTime())
-          .filter((t: number) => Number.isFinite(t) && t >= now.getTime());
-        return upcomingTimes.length ? Math.min(...upcomingTimes) : Number.POSITIVE_INFINITY;
-      };
-      products = [...products].sort((a, b) => {
-        const left = minUpcomingStart(a);
-        const right = minUpcomingStart(b);
-        return isUpcomingAsc ? left - right : right - left;
-      });
+
+      if (isScheduleSort) {
+        // Sort by least schedule.start_datetime per product (across all matching rows).
+        const allIds = products
+          .map((p: any) => p?.id)
+          .filter((id: unknown): id is number => typeof id === 'number');
+        if (allIds.length > 0) {
+          const rows = await prisma.schedule.groupBy({
+            by: ['product_id'],
+            where: {
+              product_id: { in: allIds },
+              is_deleted: false,
+              is_active: true,
+            },
+            _min: { start_datetime: true },
+            _max: { end_datetime: true, start_datetime: true },
+          });
+          for (const row of rows) {
+            scheduleRangeMap.set(row.product_id, {
+              min_start: row._min.start_datetime ?? null,
+              max_end: row._max.end_datetime ?? row._max.start_datetime ?? null,
+            });
+          }
+        }
+        const scheduleSortKey = (row: any): number => {
+          const range = scheduleRangeMap.get(row?.id);
+          const start = range?.min_start ? new Date(range.min_start).getTime() : NaN;
+          return Number.isFinite(start) ? start : Number.POSITIVE_INFINITY;
+        };
+        products = [...products].sort((a, b) => {
+          const left = scheduleSortKey(a);
+          const right = scheduleSortKey(b);
+          return scheduleSortAsc ? left - right : right - left;
+        });
+      } else {
+        const minUpcomingStart = (row: any): number => {
+          const rows = Array.isArray(row?.eventConfigs) ? row.eventConfigs : [];
+          const upcomingTimes = rows
+            .map((c: any) => c?.start_datetime)
+            .filter(Boolean)
+            .map((d: Date | string) => new Date(d).getTime())
+            .filter((t: number) => Number.isFinite(t) && t >= now.getTime());
+          return upcomingTimes.length ? Math.min(...upcomingTimes) : Number.POSITIVE_INFINITY;
+        };
+        products = [...products].sort((a, b) => {
+          const left = minUpcomingStart(a);
+          const right = minUpcomingStart(b);
+          return isUpcomingAsc ? left - right : right - left;
+        });
+      }
+
       products = products.slice(safeSkip, safeSkip + safeTake);
     }
 
@@ -2001,6 +2065,58 @@ export class ProductService {
       }
       return product;
     });
+
+    // Attach schedule range (earliest start_datetime → latest end_datetime) per product.
+    // When sorting by `schedule`, the map is already populated for all matching rows above.
+    const productIds = products
+      .map((p: any) => p?.id)
+      .filter((id: unknown): id is number => typeof id === 'number');
+
+    const idsMissingRange = productIds.filter((id) => !scheduleRangeMap.has(id));
+
+    if (idsMissingRange.length > 0) {
+      const scheduleRanges = await prisma.schedule.groupBy({
+        by: ['product_id'],
+        where: {
+          product_id: { in: idsMissingRange },
+          is_deleted: false,
+          is_active: true,
+        },
+        _min: { start_datetime: true },
+        _max: { end_datetime: true, start_datetime: true },
+      });
+      for (const row of scheduleRanges) {
+        scheduleRangeMap.set(row.product_id, {
+          min_start: row._min.start_datetime ?? null,
+          max_end: row._max.end_datetime ?? row._max.start_datetime ?? null,
+        });
+      }
+    }
+
+    const formatScheduleDate = (d: Date): string =>
+      new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(d);
+
+    const formatScheduleRange = (
+      range: { min_start: Date | null; max_end: Date | null } | undefined,
+    ): string => {
+      if (!range || (!range.min_start && !range.max_end)) return '';
+      const startStr = range.min_start ? formatScheduleDate(range.min_start) : '';
+      const endStr = range.max_end ? formatScheduleDate(range.max_end) : '';
+      if (startStr && endStr) {
+        if (startStr === endStr) return startStr;
+        return `${startStr} - ${endStr}`;
+      }
+      return startStr || endStr;
+    };
+
+    products = products.map((product: any) => ({
+      ...product,
+      schedule: formatScheduleRange(scheduleRangeMap.get(product.id)),
+    }));
 
     const dataToSend = {
       pageHeader: {
@@ -2077,6 +2193,13 @@ export class ProductService {
           type: 'text',
           width: 100,
           sortable: false,
+        },
+        {
+          key: 'schedule',
+          title: 'Schedule',
+          type: 'text',
+          width: 200,
+          sortable: true,
         },
         {
           key: 'created_at',
@@ -2578,6 +2701,7 @@ export class ProductService {
           }))
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
+      product.screen_id = productDataAny.screen_id ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
@@ -2927,6 +3051,24 @@ export class ProductService {
       baseProductData.is_grouping = payload.is_grouping ?? false;
       baseProductData.event_series_id = payload.event_series_id ?? null;
       baseProductData.event_default_duration = payload.event_default_duration ?? null;
+      if (payload.screen_id != null) {
+        if (!business_unit_id) {
+          throw new Error('Business unit is required when assigning a default screen');
+        }
+        const scr = await prisma.screen.findFirst({
+          where: {
+            id: payload.screen_id,
+            is_deleted: false,
+            business_unit_id: business_unit_id,
+          },
+        });
+        if (!scr) {
+          throw new Error('Default screen was not found for this business unit');
+        }
+        baseProductData.screen_id = payload.screen_id;
+      } else {
+        baseProductData.screen_id = null;
+      }
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
@@ -3425,6 +3567,7 @@ export class ProductService {
       updateData.event_seo_keywords = [];
       updateData.event_seo_image_url = null;
       updateData.event_seo_image_alt_text = null;
+      updateData.screen_id = null;
     }
 
     if (targetProductType === 'EVENT') {
@@ -3449,6 +3592,26 @@ export class ProductService {
         });
         if (!series) {
           throw new Error('Event series was not found for this business unit');
+        }
+      }
+
+      if (payload.screen_id !== undefined) {
+        if (payload.screen_id == null) {
+          updateData.screen_id = null;
+        } else if (finalBusinessUnitId == null) {
+          throw new Error('A business unit is required when assigning a default screen');
+        } else {
+          const scr = await prisma.screen.findFirst({
+            where: {
+              id: payload.screen_id,
+              is_deleted: false,
+              business_unit_id: finalBusinessUnitId,
+            },
+          });
+          if (!scr) {
+            throw new Error('Default screen was not found for this business unit');
+          }
+          updateData.screen_id = payload.screen_id;
         }
       }
     }

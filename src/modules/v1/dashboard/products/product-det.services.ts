@@ -163,6 +163,7 @@ export class ProductService {
       select: {
         is_active: true,
         ticket_class_id: true,
+        class_label: true,
         det_category_id: true,
         det_section: true,
         det_section_code: true,
@@ -214,7 +215,15 @@ export class ProductService {
         pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       }
     >();
+    const classLabelByTicketClassId = new Map<number, string>();
     for (const row of existingEventPricingRows) {
+      if (
+        typeof row.class_label === 'string' &&
+        row.class_label.trim() !== '' &&
+        !classLabelByTicketClassId.has(row.ticket_class_id)
+      ) {
+        classLabelByTicketClassId.set(row.ticket_class_id, row.class_label);
+      }
       const code = row.det_section_code ?? '';
       if (!code) continue;
       const pairKey = pricingPairKey(row.det_category_id, row.ticket_class_id, code);
@@ -291,6 +300,8 @@ export class ProductService {
     const class_list = Array.from(sectionMap.values()).map(sectionItem => ({
       ticket_class_id: sectionItem.ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
+      class_label:
+        classLabelByTicketClassId.get(sectionItem.ticket_class_id) ?? null,
       data: sectionItem.data.map(dataItem => {
         const pairKey = pricingPairKey(
           sectionItem.ticket_class_id,
@@ -422,6 +433,12 @@ export class ProductService {
         .filter((price) => Number.isFinite(price));
       const maxClassPrice = classPrices.length > 0 ? Math.max(...classPrices) : 0;
 
+      const rawClassLabel =
+        typeof (item as { class_label?: string | null }).class_label === 'string'
+          ? (item as { class_label?: string | null }).class_label!.trim()
+          : '';
+      const normalizedClassLabel = rawClassLabel === '' ? null : rawClassLabel;
+
       for (const data of item.data) {
         activePricingKeys.add(`${ticketClass.id}::${data.code}`);
         const numericPrice = Number(data.price);
@@ -436,6 +453,7 @@ export class ProductService {
           product_id: payload.product_id,
           ticket_class_id: ticketClass.id,
           ticket_type_id: ticketType.id,
+          class_label: normalizedClassLabel,
           det_category: item.ticket_class_name,
           det_category_id: resolvedTicketClassId.toString(),
           det_section: data.name,

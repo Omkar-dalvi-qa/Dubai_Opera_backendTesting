@@ -29,7 +29,19 @@ export class SessionService {
         },
       },
     });
-    return session;
+    const saleChannel = await prisma.sale_channel.findFirst({
+      where: {
+        code: "POS",
+        is_deleted: false,
+      },
+      select: {
+        id: true,
+      },
+    });
+    
+    const modifiedSession = {...session, sale_channel_id: saleChannel?.id ?? null}
+
+    return modifiedSession;
   }
 
   /**

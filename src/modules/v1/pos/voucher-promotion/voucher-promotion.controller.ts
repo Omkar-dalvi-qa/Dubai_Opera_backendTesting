@@ -43,6 +43,7 @@ export class VoucherPromotionController {
           reservation_id: Number(reservation_id),
         },
         req.user,
+        req.posSession
       );
 
       res.success(groupedOffers, 'Offers fetched successfully');
@@ -68,6 +69,7 @@ export class VoucherPromotionController {
             req.body.card_last4 != null ? String(req.body.card_last4).trim() : undefined,
         },
         req.user,
+        req.posSession
       );
 
       res.success(result, result.message);
