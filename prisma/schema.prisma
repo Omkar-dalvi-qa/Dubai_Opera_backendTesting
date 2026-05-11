@@ -3998,6 +3998,7 @@ model content_template {
 model event_season {
   id          Int       @id @default(autoincrement())
   name        String    @db.VarChar(128)
+  slug        String    @db.VarChar(128)
   description String?   @db.Text
   is_active   Boolean   @default(true)
   is_deleted  Boolean   @default(false)

@@ -42,6 +42,16 @@ export class MasterController {
     }
   }
 
+  async getSeasonBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { slug } = req.params as { slug: string };
+      const data = await masterService.getSeasonBySlug(req, slug);
+      res.success(data, 'Event season fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getAllEventCategories(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await masterService.getAllEventCategories(req);

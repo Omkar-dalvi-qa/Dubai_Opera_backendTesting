@@ -15,6 +15,8 @@ router.get('/series/:slug', masterController.getSeriesBySlug.bind(masterControll
 // Get all event seasons accessible to the distributor
 router.get('/seasons', masterController.getAllEventSeasons.bind(masterController));
 
+router.get('/seasons/:slug', masterController.getSeasonBySlug.bind(masterController));
+
 // Get all event categories accessible to the distributor
 router.get(
   '/categories',
