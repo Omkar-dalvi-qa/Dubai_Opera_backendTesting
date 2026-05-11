@@ -1,24 +1,5 @@
 import Joi from 'joi';
 
-const stringOrNull = (max?: number) => {
-  let schema = Joi.string()
-    .allow(null, '')
-    .custom(value => {
-      if (value === '') {
-        return null;
-      }
-      return value;
-    });
-
-  if (max) {
-    schema = schema.max(max).messages({
-      'string.max': `Must not exceed ${max} characters`,
-    });
-  }
-
-  return schema;
-};
-
 export const getAllContentTemplatesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
     'number.base': 'Page must be a number',
@@ -37,16 +18,12 @@ export const getAllContentTemplatesQuerySchema = Joi.object({
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'Is all must be a boolean',
   }),
-  sortBy: Joi.string()
-    .valid('id', 'name', 'content_type', 'created_at', 'updated_at')
-    .default('created_at')
-    .messages({
-      'string.base': 'Sort by must be a string',
-      'any.only': 'Sort by must be one of: id, name, content_type, created_at, updated_at',
-    }),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc').messages({
-    'string.base': 'Sort order must be a string',
-    'any.only': 'Sort order must be either "asc" or "desc"',
+  /** Same `field:order` format as other dashboard list endpoints (see event-season). */
+  sort: Joi.string().default('created_at:desc').messages({
+    'string.base': 'Sort must be a string',
+  }),
+  is_limited: Joi.boolean().default(false).messages({
+    'boolean.base': 'Is limited must be a boolean',
   }),
   is_active: Joi.boolean().allow(null, '').optional().messages({
     'boolean.base': 'Is active must be a boolean',

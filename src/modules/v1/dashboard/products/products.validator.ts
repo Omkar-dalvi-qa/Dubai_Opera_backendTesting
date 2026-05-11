@@ -172,12 +172,22 @@ export const getAllProductsQuerySchema = Joi.object({
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
     .allow(null, '')
     .optional()
     .messages({
       'string.base': 'Status must be a string',
-      'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
+      'any.only':
+        'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE, OPEN_TO_SALE, SALE_OPENING_SOON',
+    }),
+  event_timing: Joi.string()
+    .valid('UPCOMING_EVENT_ASC', 'UPCOMING_EVENT_DESC', 'PAST_EVENT_COMPLETED')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Event timing must be a string',
+      'any.only':
+        'Event timing must be one of: UPCOMING_EVENT_ASC, UPCOMING_EVENT_DESC, PAST_EVENT_COMPLETED',
     }),
 }).options({ abortEarly: false });
 
@@ -568,7 +578,9 @@ export const createProductBodySchema = Joi.object({
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional(),
 
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').default('DRAFT'),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .default('DRAFT'),
   draft_password: Joi.string().trim().max(128).allow(null, '').optional().messages({
     'string.max': 'Draft password must not exceed 128 characters',
   }),
@@ -1023,7 +1035,9 @@ export const updateProductBodySchema = Joi.object({
       'any.only':
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional(),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',
   }),
