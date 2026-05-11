@@ -4,6 +4,9 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { getPaginationOptions } from '@/utils/pagination';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import moment from 'moment-timezone';
+import type { SalesChannelSettings } from '../sale-channel/sale-channel.types';
+import { JsonObject } from '@prisma/client/runtime/client';
 
 export class DistributerService {
   private ensureIntegrationGroupId(settings: any | null | undefined): {
@@ -147,9 +150,8 @@ export class DistributerService {
     const distributor = await prisma.distributor.findFirst({
       where: { id: id, is_deleted: false },
       include: {
-        settings: {
-          where: { is_deleted: false },
-        },
+        distributorBusinessUnits: true,
+        distributorProducts: true,
       },
     });
 
@@ -159,70 +161,70 @@ export class DistributerService {
 
     // Group settings rows back into integrations keyed by a per-integration group id.
     // This allows multiple integration rows to share the same token (api_secret) and still remain separate rows in UI.
-    const map = new Map<
-      string,
-      {
-        business_unit_id: number;
-        api_key: string;
-        api_secret: string;
-        is_active: boolean;
-        start_date: string | null;
-        end_date: string | null;
-        product_ids: Set<number>;
-        sales_channel_ids: Set<number>;
-        settings?: any;
-      }
-    >();
+    // const map = new Map<
+    //   string,
+    //   {
+    //     business_unit_id: number;
+    //     api_key: string;
+    //     api_secret: string;
+    //     is_active: boolean;
+    //     start_date: string | null;
+    //     end_date: string | null;
+    //     product_ids: Set<number>;
+    //     sales_channel_ids: Set<number>;
+    //     settings?: any;
+    //   }
+    // >();
 
-    for (const row of distributor.settings) {
-      const groupId =
-        row.settings &&
-        typeof row.settings === 'object' &&
-        typeof (row.settings as any)._integration_group_id === 'string'
-          ? String((row.settings as any)._integration_group_id)
-          : null;
+    // for (const row of distributor.settings) {
+    //   const groupId =
+    //     row.settings &&
+    //     typeof row.settings === 'object' &&
+    //     typeof (row.settings as any)._integration_group_id === 'string'
+    //       ? String((row.settings as any)._integration_group_id)
+    //       : null;
 
-      // Fallback for legacy rows without group id
-      const key =
-        groupId ??
-        [
-          row.business_unit_id,
-          row.api_key,
-          row.api_secret,
-          row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
-          row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
-        ].join('|');
+    //   // Fallback for legacy rows without group id
+    //   const key =
+    //     groupId ??
+    //     [
+    //       row.business_unit_id,
+    //       row.api_key,
+    //       row.api_secret,
+    //       row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
+    //       row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
+    //     ].join('|');
 
-      if (!map.has(key)) {
-        map.set(key, {
-          business_unit_id: row.business_unit_id,
-          api_key: row.api_key,
-          api_secret: row.api_secret,
-          is_active: row.is_active,
-          start_date: row.start_date ? row.start_date.toISOString().slice(0, 10) : null,
-          end_date: row.end_date ? row.end_date.toISOString().slice(0, 10) : null,
-          product_ids: new Set<number>(),
-          sales_channel_ids: new Set<number>(),
-          settings: row.settings ?? undefined,
-        });
-      }
+    //   if (!map.has(key)) {
+    //     map.set(key, {
+    //       business_unit_id: row.business_unit_id,
+    //       api_key: row.api_key,
+    //       api_secret: row.api_secret,
+    //       is_active: row.is_active,
+    //       start_date: row.start_date ? row.start_date.toISOString().slice(0, 10) : null,
+    //       end_date: row.end_date ? row.end_date.toISOString().slice(0, 10) : null,
+    //       product_ids: new Set<number>(),
+    //       sales_channel_ids: new Set<number>(),
+    //       settings: row.settings ?? undefined,
+    //     });
+    //   }
 
-      const entry = map.get(key)!;
-      entry.product_ids.add(row.product_id);
-      entry.sales_channel_ids.add(row.sale_channel_id);
-    }
+    //   const entry = map.get(key)!;
+    //   entry.product_ids.add(row.product_id);
+    //   entry.sales_channel_ids.add(row.sale_channel_id);
+    // }
 
-    const integrations = Array.from(map.values()).map(i => ({
-      business_unit_id: i.business_unit_id,
-      product_ids: Array.from(i.product_ids),
-      sales_channel_ids: Array.from(i.sales_channel_ids),
-      api_key: i.api_key,
-      api_secret: i.api_secret,
-      is_active: i.is_active,
-      start_date: i.start_date,
-      end_date: i.end_date,
-      settings: i.settings,
-    }));
+    // const integrations = Array.from(map.values()).map(i => ({
+    //   business_unit_id: i.business_unit_id,
+    //   product_ids: Array.from(i.product_ids),
+    //   sales_channel_ids: Array.from(i.sales_channel_ids),
+    //   api_key: i.api_key,
+    //   api_secret: i.api_secret,
+    //   is_active: i.is_active,
+    //   start_date: i.start_date,
+    //   end_date: i.end_date,
+    //   settings: i.settings,
+    // }));
 
     const payload: DistributorPayload & { id: number } = {
       id: distributor.id,
@@ -234,78 +236,169 @@ export class DistributerService {
       contact_phone_country_code: distributor.contact_phone_country_code ?? undefined,
       is_active: distributor.is_active,
       notes: distributor.notes ?? undefined,
-      integrations,
+
+      business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
+      product_ids: distributor.distributorProducts.map(p => p.product_id),
+      api_key: distributor.api_key,
+      api_secret: distributor.api_secret ?? '',
+      start_date: distributor.start_date
+        ? moment(distributor.start_date).format('YYYY-MM-DD')
+        : null,
+      end_date: distributor.end_date ? moment(distributor.end_date).format('YYYY-MM-DD') : null,
+      settings: distributor.settings_json
+        ? (distributor.settings_json as SalesChannelSettings)
+        : undefined,
+
+      // integrations,
     };
 
     return payload;
   }
 
   async create(payload: DistributorPayload, organization_id: number) {
-    const created = await prisma.$transaction(async tx => {
+    const {
+      name,
+      location,
+      contact_name,
+      contact_email,
+      contact_phone,
+      contact_phone_country_code,
+      notes,
+      is_active,
+      business_unit_ids,
+      product_ids,
+      api_key,
+      api_secret,
+      start_date,
+      end_date,
+      settings,
+    } = payload;
+
+    const existing = await prisma.distributor.findFirst({
+      where: {
+        name: payload.name,
+        organization_id: organization_id,
+      },
+    });
+
+    if (existing) {
+      throw new Error('Distributor already exists');
+    }
+
+    const create = await prisma.$transaction(async tx => {
       const distributor = await tx.distributor.create({
         data: {
-          name: payload.name,
-          location: payload.location ?? null,
-          contact_name: payload.contact_name ?? null,
-          contact_email: payload.contact_email ?? null,
-          contact_phone: payload.contact_phone ?? null,
-          contact_phone_country_code: payload.contact_phone_country_code ?? null,
-          notes: payload.notes ?? null,
-          is_active: payload.is_active ?? true,
+          name: name,
+          location: location ?? null,
+          contact_name: contact_name ?? null,
+          contact_email: contact_email ?? null,
+          contact_phone: contact_phone ?? null,
+          contact_phone_country_code: contact_phone_country_code ?? null,
+          notes: notes ?? null,
+          is_active: is_active ?? true,
           is_deleted: false,
           organization_id: organization_id,
+          api_key: api_key,
+          start_date: start_date ? new Date(start_date) : null,
+          end_date: end_date ? new Date(end_date) : null,
+          settings_json: settings ? (settings as unknown as JsonObject) : undefined,
         },
       });
 
-      const settingsRows: any[] = [];
+      await tx.distributor_business_unit.createMany({
+        data: business_unit_ids.map(bu => ({
+          distributor_id: distributor.id,
+          business_unit_id: bu,
+        })),
+      });
 
-      for (const integration of payload.integrations || []) {
-        const {
-          business_unit_id,
-          product_ids = [],
-          sales_channel_ids = [],
-          api_key,
-          api_secret,
-          is_active = true,
-          start_date,
-          end_date,
-          settings,
-        } = integration;
+      await tx.distributor_products.createMany({
+        data: product_ids.map(p => ({
+          distributor_id: distributor.id,
+          product_id: p,
+        })),
+      });
 
-        const { settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
-        const finalSecret =
-          api_secret && String(api_secret).trim().length > 0
-            ? String(api_secret).trim()
-            : this.generateExternalJwt(distributor.id, api_key);
+      const finalSecret =
+        api_secret && String(api_secret).trim().length > 0
+          ? String(api_secret).trim()
+          : this.generateExternalJwt(distributor.id, api_key);
 
-        for (const productId of product_ids) {
-          for (const saleChannelId of sales_channel_ids) {
-            settingsRows.push({
-              distributor_id: distributor.id,
-              business_unit_id,
-              product_id: productId,
-              sale_channel_id: saleChannelId,
-              api_key,
-              api_secret: finalSecret,
-              is_active,
-              start_date: start_date ? new Date(start_date) : null,
-              end_date: end_date ? new Date(end_date) : null,
-              settings: normalizedSettings ?? null,
-              is_deleted: false,
-            });
-          }
-        }
-      }
-
-      if (settingsRows.length > 0) {
-        await tx.distributor_setting.createMany({ data: settingsRows, skipDuplicates: true });
-      }
+      await tx.distributor.update({
+        where: { id: distributor.id },
+        data: {
+          api_secret: finalSecret,
+        },
+      });
 
       return distributor;
     });
 
+    // const created = await prisma.$transaction(async tx => {
+    //   const distributor = await tx.distributor.create({
+    //     data: {
+    //       name: payload.name,
+    //       location: payload.location ?? null,
+    //       contact_name: payload.contact_name ?? null,
+    //       contact_email: payload.contact_email ?? null,
+    //       contact_phone: payload.contact_phone ?? null,
+    //       contact_phone_country_code: payload.contact_phone_country_code ?? null,
+    //       notes: payload.notes ?? null,
+    //       is_active: payload.is_active ?? true,
+    //       is_deleted: false,
+    //       organization_id: organization_id,
+    //     },
+    //   });
+
+    //   const settingsRows: any[] = [];
+
+    //   for (const integration of payload.integrations || []) {
+    //     const {
+    //       business_unit_id,
+    //       product_ids = [],
+    //       sales_channel_ids = [],
+    //       api_key,
+    //       api_secret,
+    //       is_active = true,
+    //       start_date,
+    //       end_date,
+    //       settings,
+    //     } = integration;
+
+    //     const { settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
+    //     const finalSecret =
+    //       api_secret && String(api_secret).trim().length > 0
+    //         ? String(api_secret).trim()
+    //         : this.generateExternalJwt(distributor.id, api_key);
+
+    //     for (const productId of product_ids) {
+    //       for (const saleChannelId of sales_channel_ids) {
+    //         settingsRows.push({
+    //           distributor_id: distributor.id,
+    //           business_unit_id,
+    //           product_id: productId,
+    //           sale_channel_id: saleChannelId,
+    //           api_key,
+    //           api_secret: finalSecret,
+    //           is_active,
+    //           start_date: start_date ? new Date(start_date) : null,
+    //           end_date: end_date ? new Date(end_date) : null,
+    //           settings: normalizedSettings ?? null,
+    //           is_deleted: false,
+    //         });
+    //       }
+    //     }
+    //   }
+
+    //   if (settingsRows.length > 0) {
+    //     await tx.distributor_setting.createMany({ data: settingsRows, skipDuplicates: true });
+    //   }
+
+    //   return distributor;
+    // });
+
     // Return full payload (includes generated api_secret JWT in integrations)
-    return this.getById(created.id);
+    return this.getById(create.id);
   }
 
   async update(id: number, payload: DistributorPayload) {
@@ -315,126 +408,184 @@ export class DistributerService {
       });
       if (!existing) throw new Error('Distributor was not found');
 
-      const shouldRefreshAllTokens = payload.refresh_token === true;
+      const shouldRefreshToken = payload.refresh_token === true;
+
+      const update = await prisma.$transaction(async tx => {
+        const distributor = await tx.distributor.update({
+          where: { id: id },
+          data: {
+            name: payload.name,
+            location: payload.location ?? null,
+            contact_name: payload.contact_name ?? null,
+            contact_email: payload.contact_email ?? null,
+            contact_phone: payload.contact_phone ?? null,
+            contact_phone_country_code: payload.contact_phone_country_code ?? null,
+            notes: payload.notes ?? null,
+            is_active: payload.is_active ?? true,
+            start_date: payload.start_date ? new Date(payload.start_date) : null,
+            end_date: payload.end_date ? new Date(payload.end_date) : null,
+            settings_json: payload.settings
+              ? (payload.settings as unknown as JsonObject)
+              : undefined,
+            api_key: payload.api_key,
+            api_secret: payload.api_secret,
+          },
+        });
+
+        await tx.distributor_business_unit.deleteMany({
+          where: { distributor_id: id },
+        });
+
+        await tx.distributor_products.deleteMany({
+          where: { distributor_id: id },
+        });
+
+        await tx.distributor_business_unit.createMany({
+          data: payload.business_unit_ids.map(bu => ({
+            distributor_id: id,
+            business_unit_id: bu,
+          })),
+        });
+
+        await tx.distributor_products.createMany({
+          data: payload.product_ids.map(p => ({
+            distributor_id: id,
+            product_id: p,
+          })),
+        });
+
+        const finalSecret = shouldRefreshToken
+          ? this.generateExternalJwt(id, payload.api_key)
+          : existing.api_secret;
+
+        await tx.distributor.update({
+          where: { id: id },
+          data: {
+            api_secret: finalSecret,
+          },
+        });
+
+        return distributor;
+      });
 
       // Capture existing tokens for legacy matching (BU + api_key + dates) AND for stable matching by group id.
-      const existingSettings = await tx.distributor_setting.findMany({
-        where: { distributor_id: id },
-        select: {
-          business_unit_id: true,
-          api_key: true,
-          api_secret: true,
-          start_date: true,
-          end_date: true,
-          settings: true,
-        },
-      });
-      const existingSecretByIntegrationKey = new Map<string, string>();
-      const existingSecretByGroupId = new Map<string, string>();
-      for (const row of existingSettings) {
-        const key = [
-          row.business_unit_id,
-          row.api_key,
-          row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
-          row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
-        ].join('|');
-        if (!existingSecretByIntegrationKey.has(key) && row.api_secret) {
-          existingSecretByIntegrationKey.set(key, row.api_secret);
-        }
+      // const existingSettings = await tx.distributor_setting.findMany({
+      //   where: { distributor_id: id },
+      //   select: {
+      //     business_unit_id: true,
+      //     api_key: true,
+      //     api_secret: true,
+      //     start_date: true,
+      //     end_date: true,
+      //     settings: true,
+      //   },
+      // });
+      // const existingSecretByIntegrationKey = new Map<string, string>();
+      // const existingSecretByGroupId = new Map<string, string>();
+      // for (const row of existingSettings) {
+      //   const key = [
+      //     row.business_unit_id,
+      //     row.api_key,
+      //     row.start_date ? row.start_date.toISOString().slice(0, 10) : '',
+      //     row.end_date ? row.end_date.toISOString().slice(0, 10) : '',
+      //   ].join('|');
+      //   if (!existingSecretByIntegrationKey.has(key) && row.api_secret) {
+      //     existingSecretByIntegrationKey.set(key, row.api_secret);
+      //   }
 
-        const groupId =
-          row.settings &&
-          typeof row.settings === 'object' &&
-          typeof (row.settings as any)._integration_group_id === 'string'
-            ? String((row.settings as any)._integration_group_id)
-            : null;
-        if (groupId && row.api_secret && !existingSecretByGroupId.has(groupId)) {
-          existingSecretByGroupId.set(groupId, row.api_secret);
-        }
-      }
+      //   const groupId =
+      //     row.settings &&
+      //     typeof row.settings === 'object' &&
+      //     typeof (row.settings as any)._integration_group_id === 'string'
+      //       ? String((row.settings as any)._integration_group_id)
+      //       : null;
+      //   if (groupId && row.api_secret && !existingSecretByGroupId.has(groupId)) {
+      //     existingSecretByGroupId.set(groupId, row.api_secret);
+      //   }
+      // }
 
-      const distributor = await tx.distributor.update({
-        where: { id: id },
-        data: {
-          name: payload.name,
-          location: payload.location ?? null,
-          contact_name: payload.contact_name ?? null,
-          contact_email: payload.contact_email ?? null,
-          contact_phone: payload.contact_phone ?? null,
-          contact_phone_country_code: payload.contact_phone_country_code ?? null,
-          notes: payload.notes ?? null,
-          is_active: payload.is_active ?? true,
-        },
-      });
+      // const distributor = await tx.distributor.update({
+      //   where: { id: id },
+      //   data: {
+      //     name: payload.name,
+      //     location: payload.location ?? null,
+      //     contact_name: payload.contact_name ?? null,
+      //     contact_email: payload.contact_email ?? null,
+      //     contact_phone: payload.contact_phone ?? null,
+      //     contact_phone_country_code: payload.contact_phone_country_code ?? null,
+      //     notes: payload.notes ?? null,
+      //     is_active: payload.is_active ?? true,
+      //   },
+      // });
 
-      // Remove all existing settings for this distributor before inserting new ones
-      await tx.distributor_setting.deleteMany({
-        where: { distributor_id: id },
-      });
+      // // Remove all existing settings for this distributor before inserting new ones
+      // await tx.distributor_setting.deleteMany({
+      //   where: { distributor_id: id },
+      // });
 
-      const settingsRows: any[] = [];
+      // const settingsRows: any[] = [];
 
-      for (const integration of payload.integrations || []) {
-        const {
-          business_unit_id,
-          product_ids = [],
-          sales_channel_ids = [],
-          api_key,
-          api_secret,
-          refresh_token,
-          is_active = true,
-          start_date,
-          end_date,
-          settings,
-        } = integration;
+      // for (const integration of payload.integrations || []) {
+      //   const {
+      //     business_unit_id,
+      //     product_ids = [],
+      //     sales_channel_ids = [],
+      //     api_key,
+      //     api_secret,
+      //     refresh_token,
+      //     is_active = true,
+      //     start_date,
+      //     end_date,
+      //     settings,
+      //   } = integration;
 
-        const integrationKey = [
-          business_unit_id,
-          api_key,
-          start_date ? String(start_date).slice(0, 10) : '',
-          end_date ? String(end_date).slice(0, 10) : '',
-        ].join('|');
+      //   const integrationKey = [
+      //     business_unit_id,
+      //     api_key,
+      //     start_date ? String(start_date).slice(0, 10) : '',
+      //     end_date ? String(end_date).slice(0, 10) : '',
+      //   ].join('|');
 
-        const { groupId, settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
-        const existingSecret =
-          existingSecretByGroupId.get(groupId) ??
-          existingSecretByIntegrationKey.get(integrationKey);
+      //   const { groupId, settings: normalizedSettings } = this.ensureIntegrationGroupId(settings);
+      //   const existingSecret =
+      //     existingSecretByGroupId.get(groupId) ??
+      //     existingSecretByIntegrationKey.get(integrationKey);
 
-        const shouldRefreshThisIntegration = shouldRefreshAllTokens || refresh_token === true;
+      //   const shouldRefreshThisIntegration = shouldRefreshAllTokens || refresh_token === true;
 
-        const providedSecret =
-          api_secret && String(api_secret).trim().length > 0 ? String(api_secret).trim() : null;
+      //   const providedSecret =
+      //     api_secret && String(api_secret).trim().length > 0 ? String(api_secret).trim() : null;
 
-        const finalSecret = shouldRefreshThisIntegration
-          ? this.generateExternalJwt(id, api_key)
-          : providedSecret
-            ? providedSecret
-            : (existingSecret ?? this.generateExternalJwt(id, api_key));
+      //   const finalSecret = shouldRefreshThisIntegration
+      //     ? this.generateExternalJwt(id, api_key)
+      //     : providedSecret
+      //       ? providedSecret
+      //       : (existingSecret ?? this.generateExternalJwt(id, api_key));
 
-        for (const productId of product_ids) {
-          for (const saleChannelId of sales_channel_ids) {
-            settingsRows.push({
-              distributor_id: id,
-              business_unit_id,
-              product_id: productId,
-              sale_channel_id: saleChannelId,
-              api_key,
-              api_secret: finalSecret,
-              is_active,
-              start_date: start_date ? new Date(start_date) : null,
-              end_date: end_date ? new Date(end_date) : null,
-              settings: normalizedSettings ?? null,
-              is_deleted: false,
-            });
-          }
-        }
-      }
+      //   for (const productId of product_ids) {
+      //     for (const saleChannelId of sales_channel_ids) {
+      //       settingsRows.push({
+      //         distributor_id: id,
+      //         business_unit_id,
+      //         product_id: productId,
+      //         sale_channel_id: saleChannelId,
+      //         api_key,
+      //         api_secret: finalSecret,
+      //         is_active,
+      //         start_date: start_date ? new Date(start_date) : null,
+      //         end_date: end_date ? new Date(end_date) : null,
+      //         settings: normalizedSettings ?? null,
+      //         is_deleted: false,
+      //       });
+      //     }
+      //   }
+      // }
 
-      if (settingsRows.length > 0) {
-        await tx.distributor_setting.createMany({ data: settingsRows, skipDuplicates: true });
-      }
+      // if (settingsRows.length > 0) {
+      //   await tx.distributor_setting.createMany({ data: settingsRows, skipDuplicates: true });
+      // }
 
-      return distributor;
+      return update;
     });
 
     // Return full payload (includes generated api_secret JWT in integrations)
@@ -449,9 +600,9 @@ export class DistributerService {
       });
 
       // Hard delete all settings for this distributor
-      await tx.distributor_setting.deleteMany({
-        where: { distributor_id: id },
-      });
+      // await tx.distributor_setting.deleteMany({
+      //   where: { distributor_id: id },
+      // });
 
       return distributor;
     });
@@ -475,9 +626,9 @@ export class DistributerService {
           data: { is_deleted: true, is_active: false },
         });
 
-        await tx.distributor_setting.deleteMany({
-          where: { distributor_id: id },
-        });
+        // await tx.distributor_setting.deleteMany({
+        //   where: { distributor_id: id },
+        // });
         count += 1;
       }
     });

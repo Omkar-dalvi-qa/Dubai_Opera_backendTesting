@@ -764,7 +764,7 @@ model business_unit {
   business_unit_settings       business_unit_setting[]
   business_unit_tax_types      business_unit_tax_type[]
   courseSchedules              course_schedule[]
-  distributorSettings          distributor_setting[]
+  // distributorSettings          distributor_setting[]
   eventSeries                  event_series[]
   locations                    location[]
   posSessions                  pos_session[]
@@ -786,6 +786,7 @@ model business_unit {
   voucher_applicability_scopes voucher_applicability_scope[]
   productPricingRules          product_pricing_rule[]
   voucher                      voucher[]                        @relation("business_unitTovoucher")
+  distributorBusinessUnits     distributor_business_unit[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1739,7 +1740,7 @@ model product {
   coursePricings                  course_pricing[]               @relation("CoursePricing")
   courseSchedules                 course_schedule[]
   courseSessions                  course_session[]
-  distributorSettings             distributor_setting[]
+  // distributorSettings             distributor_setting[]
   eventCastAndCrews               event_cast_and_crew[]
   eventConfigs                    event_config[]
   eventGalleries                  event_gallery[]
@@ -1776,6 +1777,7 @@ model product {
   attribute_value                 attribute_value[]              @relation("attribute_valueToproduct")
   detEvents                       det_event[]
   eventPricings                   event_pricing[]
+  distributorProducts             distributor_products[]
 
   @@unique([organization_id, sku])
   @@index([business_unit_id, is_deleted])
@@ -3086,7 +3088,7 @@ model sale_channel {
   is_deleted                      Boolean                              @default(false)
   created_at                      DateTime                             @default(now())
   updated_at                      DateTime                             @updatedAt
-  distributorSettings             distributor_setting[]
+  // distributorSettings             distributor_setting[]
   pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
   productPrices                   product_price[]
   // schedules                       schedule[]
@@ -3100,48 +3102,85 @@ model sale_channel {
 }
 
 model distributor {
-  id                         Int                   @id @default(autoincrement())
+  id                         Int           @id @default(autoincrement())
   name                       String
   location                   String?
   contact_name               String?
   contact_email              String?
   contact_phone              String?
   notes                      String?
-  is_active                  Boolean               @default(true)
-  is_deleted                 Boolean               @default(false)
-  created_at                 DateTime              @default(now())
-  updated_at                 DateTime              @updatedAt
+  is_active                  Boolean       @default(true)
+  is_deleted                 Boolean       @default(false)
+  created_at                 DateTime      @default(now())
+  updated_at                 DateTime      @updatedAt
   organization_id            Int?
   contact_phone_country_code String?
-  organization               organization?         @relation(fields: [organization_id], references: [id])
-  settings                   distributor_setting[]
-  reservations               reservation[]
+  organization               organization? @relation(fields: [organization_id], references: [id])
+
+  api_key       String
+  api_secret    String?
+  start_date    DateTime?
+  end_date      DateTime?
+  settings_json Json?
+
+  // settings                   distributor_setting[]
+  reservations             reservation[]
+  distributorBusinessUnits distributor_business_unit[]
+  distributorProducts      distributor_products[]
 }
 
-model distributor_setting {
+model distributor_business_unit {
   id               Int           @id @default(autoincrement())
   distributor_id   Int
   business_unit_id Int
-  product_id       Int
-  sale_channel_id  Int
-  api_key          String
-  api_secret       String
-  start_date       DateTime?
-  end_date         DateTime?
-  settings         Json?
-  is_active        Boolean       @default(true)
-  is_deleted       Boolean       @default(false)
   created_at       DateTime      @default(now())
   updated_at       DateTime      @updatedAt
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
   distributor      distributor   @relation(fields: [distributor_id], references: [id])
-  product          product       @relation(fields: [product_id], references: [id])
-  sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
+  @@index([distributor_id])
   @@index([business_unit_id])
-  @@index([product_id])
-  @@index([sale_channel_id])
+  @@index([distributor_id, business_unit_id])
 }
+
+model distributor_products {
+  id             Int         @id @default(autoincrement())
+  distributor_id Int
+  product_id     Int
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
+  distributor    distributor @relation(fields: [distributor_id], references: [id])
+  product        product     @relation(fields: [product_id], references: [id])
+
+  @@index([distributor_id])
+  @@index([product_id])
+  @@index([distributor_id, product_id])
+}
+
+// model distributor_setting {
+//   id               Int           @id @default(autoincrement())
+//   distributor_id   Int
+//   business_unit_id Int
+//   product_id       Int
+//   sale_channel_id  Int
+//   api_key          String
+//   api_secret       String
+//   start_date       DateTime?
+//   end_date         DateTime?
+//   settings         Json?
+//   is_active        Boolean       @default(true)
+//   is_deleted       Boolean       @default(false)
+//   created_at       DateTime      @default(now())
+//   updated_at       DateTime      @updatedAt
+//   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+//   distributor      distributor   @relation(fields: [distributor_id], references: [id])
+//   product          product       @relation(fields: [product_id], references: [id])
+//   sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+
+//   @@index([business_unit_id])
+//   @@index([product_id])
+//   @@index([sale_channel_id])
+// }
 
 model bank {
   id                  Int                  @id @default(autoincrement())

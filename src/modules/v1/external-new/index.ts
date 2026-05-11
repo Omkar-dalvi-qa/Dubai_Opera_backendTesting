@@ -10,6 +10,7 @@ import organiserRoutes from './organisers/organiser.route';
 import masterRoutes from './master/master.route';
 import addonRoutes from './addons/addon.route';
 import customerRoutes from './customer/customer.route';
+import cashCardRoutes from './cash-card/cash-card.route';
 import { verifyExternalAccessKey } from '@/middleware/externalAuth';
 
 const router = Router();
@@ -26,6 +27,7 @@ router.use('/search', searchRoutes);
 router.use('/organisers', organiserRoutes);
 router.use('/master', masterRoutes);
 router.use('/addons', addonRoutes);
+router.use('/cash-card', cashCardRoutes);
 router.use('/customer', customerRoutes);
 
 export default router;
