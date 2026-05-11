@@ -114,6 +114,17 @@ export class ProductService {
               },
             },
           }),
+      schedules:{
+       some:{
+        schedulePriceCards:{
+          some:{
+            sale_channel_id: req.distributor.sale_channel.id,
+            is_deleted: false,
+            is_active: true,
+          }
+        }
+       }
+      }
     };
 
     const [rows, total] = await Promise.all([
@@ -375,7 +386,6 @@ export class ProductService {
     const { locale } = req.query as { locale?: string };
     const translationLanguageId = await resolveTranslationLanguageId(locale);
 
-    // const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
     const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
@@ -535,6 +545,10 @@ export class ProductService {
           },
         }),
         eventPricings: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+          },
           select: {
             ticket_class: {
               select: {
@@ -569,21 +583,6 @@ export class ProductService {
       if (!hash || !(await bcrypt.compare(passwordFromQuery, hash))) {
         throw new AppError('Invalid draft password', 401);
       }
-    }
-
-    const thirdPartysalesChannel = await prisma.sale_channel.findFirst({
-      where: {
-        code: 'THIRD_PARTY',
-        is_active: true,
-        is_deleted: false,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (!thirdPartysalesChannel) {
-      throw new AppError('Sales channel not found', 404);
     }
 
     const schedules = await prisma.schedule.findMany({
@@ -629,7 +628,7 @@ export class ProductService {
         },
         schedulePriceCards: {
           where: {
-            sale_channel_id: thirdPartysalesChannel.id,
+            sale_channel_id: req.distributor.sale_channel.id,
             is_deleted: false,
             is_active: true,
           },
