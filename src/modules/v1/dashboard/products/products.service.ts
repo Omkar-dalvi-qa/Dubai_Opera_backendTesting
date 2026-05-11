@@ -1863,18 +1863,26 @@ export class ProductService {
         },
       });
     } else if (isPastCompleted) {
+      // Event has at least one real occurrence (dated) in the past, and every active
+      // non-deleted occurrence has a start_datetime strictly before now (no null / future rows).
       queryWhere.AND.push({ product_type: 'EVENT' });
       queryWhere.AND.push({
         eventConfigs: {
           some: {
             is_deleted: false,
             is_active: true,
-            start_datetime: { lt: now },
+            start_datetime: { lt: now, not: null },
           },
-          none: {
-            is_deleted: false,
-            is_active: true,
-            start_datetime: { gte: now },
+        },
+      });
+      queryWhere.AND.push({
+        NOT: {
+          eventConfigs: {
+            some: {
+              is_deleted: false,
+              is_active: true,
+              OR: [{ start_datetime: null }, { start_datetime: { gte: now } }],
+            },
           },
         },
       });
@@ -1986,6 +1994,14 @@ export class ProductService {
       products = products.map(({ eventConfigs, ...rest }) => rest);
     }
 
+    // Change products with status "PUBLISHED" to display "OPEN_TO_SALE" as their status text
+    products = products.map(product => {
+      if (product.status === "PUBLISHED") {
+        return { ...product, status: "OPEN TO SALE" };
+      }
+      return product;
+    });
+
     const dataToSend = {
       pageHeader: {
         title: 'Events',
@@ -2014,8 +2030,8 @@ export class ProductService {
             type: 'string',
             options: [
               { label: 'Draft', value: 'DRAFT' },
-              { label: 'Published', value: 'PUBLISHED' },
-              { label: 'Open To Sale', value: 'OPEN_TO_SALE' },
+              // { label: 'Published', value: 'PUBLISHED' },
+              { label: 'Open To Sale', value: 'PUBLISHED' },
               { label: 'Sale Opening Soon', value: 'SALE_OPENING_SOON' },
               { label: 'Archived', value: 'ARCHIVED' },
               { label: 'Private', value: 'PRIVATE' },

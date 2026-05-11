@@ -15,18 +15,19 @@ export type EventSchedulerConfigRow = {
   business_unit_id: number;
   name: string | null;
   description: string | null;
-  // price_card_id: number;
+  price_card_id: number | null;
   price_card_name: string | null;
   start_time: string;
   end_time: string;
   layout_id: number | null;
   layout_name: string | null;
   date: string;
-  // capacity: number | null;
   is_seat_booking_enabled: boolean;
   registration_start_date: string | null;
   registration_end_date: string | null;
   is_active: boolean;
+  /** DET performance identifier for this occurrence (optional). */
+  det_performance_code: string | null;
 };
 
 /** Body for `POST /dashboard/event-scheduler/occurrences` (event scheduler v1 dialog). */
@@ -41,14 +42,16 @@ export type CreateSchedulerOccurrenceBody = {
   end_time: string;
   name?: string | null;
   description?: string | null;
-  price_card_id: number;
+  /** @deprecated Occurrence pricing uses `event_pricing` + `event_pricing_schedule`; ignored when saving. */
+  price_card_id?: number | null;
   layout_id: number;
-  capacity?: number | null;
   is_seat_booking_enabled?: boolean;
   /** `YYYY-MM-DD` or null */
   registration_start_date?: string | null;
   registration_end_date?: string | null;
   is_active?: boolean;
+  /** Optional; trimmed empty becomes null. */
+  det_performance_code?: string | null;
 };
 
 export type CreateSchedulerOccurrenceResult = {

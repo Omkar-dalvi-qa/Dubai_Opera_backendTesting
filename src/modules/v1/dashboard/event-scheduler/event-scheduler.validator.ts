@@ -52,6 +52,16 @@ const hhmm = Joi.string()
     'string.pattern.base': 'Time must be HH:mm (24h)',
   });
 
+const optionalDetPerformanceCode = Joi.string()
+  .trim()
+  .max(255)
+  .allow('', null)
+  .optional()
+  .custom((val) => {
+    if (val == null || val === '') return undefined;
+    return String(val).trim();
+  });
+
 const timeRangeAndRegistrationCustom = (
   value: Record<string, unknown>,
   helpers: Joi.CustomHelpers,
@@ -92,13 +102,13 @@ export const createSchedulerOccurrenceBodySchema = Joi.object({
   end_time: hhmm,
   name: Joi.string().allow('', null).optional(),
   description: Joi.string().allow('', null).optional(),
-  price_card_id: Joi.number().integer().positive().required(),
+  price_card_id: Joi.number().integer().positive().allow(null).optional(),
   layout_id: Joi.number().integer().positive().required(),
-  capacity: Joi.number().integer().min(0).allow(null).optional(),
   is_seat_booking_enabled: Joi.boolean().optional(),
   registration_start_date: optionalYmd,
   registration_end_date: optionalYmd,
   is_active: Joi.boolean().optional(),
+  det_performance_code: optionalDetPerformanceCode,
 })
   .custom(timeRangeAndRegistrationCustom)
   .options({ abortEarly: false });
@@ -115,11 +125,11 @@ export const updateSchedulerOccurrenceBodySchema = Joi.object({
   description: Joi.string().allow('', null).optional(),
   price_card_id: Joi.number().integer().positive().optional(),
   layout_id: Joi.number().integer().positive().allow(null).optional(),
-  capacity: Joi.number().integer().min(0).allow(null).optional(),
   is_seat_booking_enabled: Joi.boolean().optional(),
   registration_start_date: optionalYmd,
   registration_end_date: optionalYmd,
   is_active: Joi.boolean().optional(),
+  det_performance_code: optionalDetPerformanceCode,
 })
   .custom(timeRangeAndRegistrationCustom)
   .options({ abortEarly: false });
