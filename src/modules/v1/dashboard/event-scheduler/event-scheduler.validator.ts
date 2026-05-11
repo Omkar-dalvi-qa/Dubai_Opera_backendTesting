@@ -58,7 +58,8 @@ const optionalDetPerformanceCode = Joi.string()
   .allow('', null)
   .optional()
   .custom((val) => {
-    if (val == null || val === '') return undefined;
+    if (val === undefined) return undefined;
+    if (val === null || val === '') return null;
     return String(val).trim();
   });
 
