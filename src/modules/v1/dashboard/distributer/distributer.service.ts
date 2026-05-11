@@ -9,21 +9,21 @@ import type { SalesChannelSettings } from '../sale-channel/sale-channel.types';
 import { JsonObject } from '@prisma/client/runtime/client';
 
 export class DistributerService {
-  private ensureIntegrationGroupId(settings: any | null | undefined): {
-    groupId: string;
-    settings: any;
-  } {
-    const s: any = settings && typeof settings === 'object' ? { ...(settings as any) } : {};
-    const existing =
-      typeof s._integration_group_id === 'string' ? s._integration_group_id.trim() : '';
-    const groupId =
-      existing ||
-      (typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : crypto.randomBytes(16).toString('hex'));
-    s._integration_group_id = groupId;
-    return { groupId, settings: s };
-  }
+  // private ensureIntegrationGroupId(settings: any | null | undefined): {
+  //   groupId: string;
+  //   settings: any;
+  // } {
+  //   const s: any = settings && typeof settings === 'object' ? { ...(settings as any) } : {};
+  //   const existing =
+  //     typeof s._integration_group_id === 'string' ? s._integration_group_id.trim() : '';
+  //   const groupId =
+  //     existing ||
+  //     (typeof crypto.randomUUID === 'function'
+  //       ? crypto.randomUUID()
+  //       : crypto.randomBytes(16).toString('hex'));
+  //   s._integration_group_id = groupId;
+  //   return { groupId, settings: s };
+  // }
 
   private getExternalJwtSecret(): string {
     const secret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];

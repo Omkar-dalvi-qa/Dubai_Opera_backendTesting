@@ -1316,14 +1316,14 @@ export class BookingService {
           const distributor = await tx.distributor.findFirst({
             where: { id: data.external_distributor_id, is_deleted: false },
             include: {
-              settings: {
+              distributorBusinessUnits: {
                 take: 1,
-                where: { is_deleted: false },
+
               },
             },
           });
 
-          const buId = distributor?.settings?.[0]?.business_unit_id;
+          const buId = distributor?.distributorBusinessUnits?.[0]?.business_unit_id;
           if (buId) {
             const bu = await tx.business_unit.findFirst({
               where: { id: buId, is_deleted: false },

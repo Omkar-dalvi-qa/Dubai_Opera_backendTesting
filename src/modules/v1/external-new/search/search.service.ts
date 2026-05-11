@@ -33,11 +33,11 @@ export class SearchService {
       Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20;
     const skip = (pageNum - 1) * limitNum;
 
-    const { settings } = req.distributor;
+    // const { settings } = req.distributor;
     const allowedBusinessUnitIds = [
-      ...new Set(settings.map(s => Number(s.business_unit_id))),
+      ...new Set(req.distributor.business_unit_ids.map(Number)),
     ].filter(n => Number.isFinite(n) && n > 0);
-    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))].filter(
       n => Number.isFinite(n) && n > 0,
     );
 

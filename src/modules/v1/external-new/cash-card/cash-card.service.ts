@@ -8,15 +8,12 @@ export class CashCardService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { settings } = req.distributor;
+    // const { settings } = req.distributor;
 
     const allowedBusinessUnitIds = [
-      ...new Set(settings.map(s => Number(s.business_unit_id))),
+      ...new Set(req.distributor.business_unit_ids.map(Number)),
     ].filter(id => Number.isFinite(id) && id > 0);
-    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))].filter(
-      id => Number.isFinite(id) && id > 0,
-    );
-    const allowedSaleChannelIds = [...new Set(settings.map(s => Number(s.sale_channel_id)))].filter(
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))].filter(
       id => Number.isFinite(id) && id > 0,
     );
 
@@ -26,8 +23,7 @@ export class CashCardService {
 
     if (
       !allowedBusinessUnitIds.length ||
-      !allowedProductIds.length ||
-      !allowedSaleChannelIds.length
+      !allowedProductIds.length
     ) {
       return [];
     }
@@ -74,7 +70,7 @@ export class CashCardService {
             business_unit_id: { in: allowedBusinessUnitIds },
             schedulePriceCards: {
               some: {
-                sale_channel_id: { in: allowedSaleChannelIds },
+                sale_channel_id: req.distributor.sale_channel?.id ?? null,
                 is_deleted: false,
                 is_active: true,
               },

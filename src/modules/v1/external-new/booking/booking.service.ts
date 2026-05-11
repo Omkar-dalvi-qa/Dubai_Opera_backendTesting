@@ -27,11 +27,11 @@ export class BookingService {
 
     // let data = req.body as ReservePayload;
 
-    const { settings } = req.distributor;
+    // const { settings } = req.distributor;
     const distributorId = Number(req.distributor.id);
 
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => Number(s.business_unit_id)))];
-    const allowedProductIds = [...new Set(settings.map(s => Number(s.product_id)))];
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
@@ -202,7 +202,7 @@ export class BookingService {
 
     const distributorId = Number(req.distributor.id);
     const allowedBusinessUnitIds = [
-      ...new Set(req.distributor.settings.map(s => Number(s.business_unit_id))),
+      ...new Set(req.distributor.business_unit_ids.map(Number)),
     ];
 
     const businessUnit = await prisma.business_unit.findFirst({

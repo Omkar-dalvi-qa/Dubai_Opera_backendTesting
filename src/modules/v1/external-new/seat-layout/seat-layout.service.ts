@@ -17,8 +17,8 @@ export class SeatLayoutService {
       ticket_class_id: data.ticket_class_id,
     };
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
 
     const priceCard = await prisma.price_card.findFirst({
       where: {

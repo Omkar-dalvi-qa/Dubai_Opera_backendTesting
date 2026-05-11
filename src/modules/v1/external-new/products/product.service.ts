@@ -24,9 +24,9 @@ export class ProductService {
       locale,
     } = req.query as unknown as GetProductsQuery;
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
@@ -366,9 +366,9 @@ export class ProductService {
     const { locale } = req.query as { locale?: string };
     const translationLanguageId = await resolveTranslationLanguageId(locale);
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
@@ -913,9 +913,9 @@ export class ProductService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const settings = req.distributor.settings;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const settings = req.distributor.settings;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     const event = await prisma.product.findMany({
       where: {

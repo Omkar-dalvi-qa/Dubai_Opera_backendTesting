@@ -17,9 +17,9 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     const rows = await prisma.event_series.findMany({
       where: {
@@ -62,9 +62,9 @@ export class MasterService {
     const { locale } = req.query as { locale?: string };
     const translationLanguageId = await resolveTranslationLanguageId(locale);
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
@@ -264,9 +264,9 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     const schedule = await prisma.schedule.findMany({
       where: {
@@ -309,9 +309,9 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
     const { product_type } = req.query as {
       product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
@@ -346,8 +346,8 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
 
     const screens = await prisma.screen.findMany({
       where: {

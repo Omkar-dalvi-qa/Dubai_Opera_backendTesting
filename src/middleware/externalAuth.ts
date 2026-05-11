@@ -1,20 +1,29 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '@/config/prisma';
 import jwt from 'jsonwebtoken';
+import { SalesChannelSettings } from '@/modules/v1/dashboard/sale-channel/sale-channel.types';
+import moment from 'moment';
 
 export interface ExternalRequest extends Request {
   distributor?: {
     id: number;
     name: string;
-    settings: {
-      business_unit_id: number;
-      product_id: number;
-      sale_channel_id: number;
-      start_date: Date | null;
-      end_date: Date | null;
-      settings: any | null;
-      api_key: string;
-    }[];
+    business_unit_ids: number[];
+    product_ids: number[];
+    api_key: string;
+    start_date: string | null;
+    end_date: string | null;
+    settings: SalesChannelSettings | undefined;
+    sale_channel: { id: number; code: string; name: string } | null;
+    // settings: {
+    //   business_unit_id: number;
+    //   product_id: number;
+    //   sale_channel_id: number;
+    //   start_date: Date | null;
+    //   end_date: Date | null;
+    //   settings: any | null;
+    //   api_key: string;
+    // }[];
   };
   /** Set by `verifyExternalOrganiserToken` on organiser-only external routes. */
   organiser?: {
@@ -48,7 +57,7 @@ export const verifyExternalAccessKey = async (
   try {
     const accessKeySecret =
       (req.headers['x-access-key-secret'] as string) || (req.query['access_key_secret'] as string);
-      // 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJiZjRjMWU0Ny0xNzJmLTQ5YmMtOWMwMi1jOTE0YWM2MzE3YzIiLCJpYXQiOjE3NzA3MDMzMDZ9.KRlv39yq8R-oLdda5ykfAi3EV0Twt9iNplOYqbceX90';
+    // 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJiZjRjMWU0Ny0xNzJmLTQ5YmMtOWMwMi1jOTE0YWM2MzE3YzIiLCJpYXQiOjE3NzA3MDMzMDZ9.KRlv39yq8R-oLdda5ykfAi3EV0Twt9iNplOYqbceX90';
 
     if (!accessKeySecret) {
       res.unauthorized('Access key secret is required');
@@ -79,74 +88,131 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    console.log('jwtPayload', jwtPayload);
-
-    const distributorSetting = await prisma.distributor_setting.findFirst({
+    const distributor = await prisma.distributor.findFirst({
       where: {
-        distributor_id: jwtPayload.distributor_id,
-        ...(jwtPayload.api_key ? { api_key: jwtPayload.api_key } : {}),
+        id: jwtPayload.distributor_id,
+        api_key: jwtPayload.api_key,
         is_active: true,
         is_deleted: false,
-        distributor: {
-          is_active: true,
-          is_deleted: false,
-        },
-        OR: [
-          {
-            start_date: null,
-            end_date: null,
-          },
-          {
-            AND: [
-              {
-                OR: [{ start_date: null }, { start_date: { lte: new Date() } }],
-              },
-              {
-                OR: [{ end_date: null }, { end_date: { gte: new Date() } }],
-              },
-            ],
-          },
-        ],
       },
       include: {
-        distributor: true,
+        distributorBusinessUnits: true,
+        distributorProducts: true,
       },
     });
 
-    if (!distributorSetting || !distributorSetting.distributor) {
+    if (!distributor) {
       res.unauthorized('Invalid access key credentials');
       return;
     }
 
-    const allSettings = await prisma.distributor_setting.findMany({
+    if (distributor.start_date && distributor.end_date) {
+      if (
+        moment(distributor.start_date).isAfter(moment()) ||
+        moment(distributor.end_date).isBefore(moment())
+      ) {
+        res.unauthorized('Distributor is not active');
+        return;
+      }
+    }
+
+    // console.log('jwtPayload', jwtPayload);
+
+    // const distributorSetting = await prisma.distributor_setting.findFirst({
+    //   where: {
+    //     distributor_id: jwtPayload.distributor_id,
+    //     ...(jwtPayload.api_key ? { api_key: jwtPayload.api_key } : {}),
+    //     is_active: true,
+    //     is_deleted: false,
+    //     distributor: {
+    //       is_active: true,
+    //       is_deleted: false,
+    //     },
+    //     OR: [
+    //       {
+    //         start_date: null,
+    //         end_date: null,
+    //       },
+    //       {
+    //         AND: [
+    //           {
+    //             OR: [{ start_date: null }, { start_date: { lte: new Date() } }],
+    //           },
+    //           {
+    //             OR: [{ end_date: null }, { end_date: { gte: new Date() } }],
+    //           },
+    //         ],
+    //       },
+    //     ],
+    //   },
+    //   include: {
+    //     distributor: true,
+    //   },
+    // });
+
+    // if (!distributorSetting || !distributorSetting.distributor) {
+    //   res.unauthorized('Invalid access key credentials');
+    //   return;
+    // }
+
+    // const allSettings = await prisma.distributor_setting.findMany({
+    //   where: {
+    //     distributor_id: distributorSetting.distributor.id,
+    //     is_active: true,
+    //     is_deleted: false,
+    //   },
+    //   select: {
+    //     business_unit_id: true,
+    //     product_id: true,
+    //     sale_channel_id: true,
+    //     start_date: true,
+    //     end_date: true,
+    //     settings: true,
+    //     api_key: true,
+    //   },
+    // });
+
+    const saleChannel = await prisma.sale_channel.findFirst({
       where: {
-        distributor_id: distributorSetting.distributor.id,
-        is_active: true,
         is_deleted: false,
+        is_active: true,
+        code: 'THIRD_PARTY',
       },
       select: {
-        business_unit_id: true,
-        product_id: true,
-        sale_channel_id: true,
-        start_date: true,
-        end_date: true,
-        settings: true,
-        api_key: true,
+        id: true,
+        code: true,
+        name: true,
       },
     });
 
+    if (!saleChannel) {
+      res.unauthorized('Sale channel not found');
+      return;
+    }
+
     req.distributor = {
-      id: distributorSetting.distributor.id,
-      name: distributorSetting.distributor.name,
-      settings: allSettings.map(s => ({
-        business_unit_id: s.business_unit_id,
-        product_id: s.product_id,
-        sale_channel_id: s.sale_channel_id,
-        start_date: s.start_date,
-        end_date: s.end_date,
-        settings: (s as any).settings ?? null,
-        api_key: s.api_key,
-      })),
+      id: distributor.id,
+      name: distributor.name,
+      business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
+      product_ids: distributor.distributorProducts.map(p => p.product_id),
+      api_key: distributor.api_key,
+      start_date: distributor.start_date
+        ? moment(distributor.start_date).format('YYYY-MM-DD')
+        : null,
+      end_date: distributor.end_date ? moment(distributor.end_date).format('YYYY-MM-DD') : null,
+      settings: distributor.settings_json
+        ? (distributor.settings_json as SalesChannelSettings)
+        : undefined,
+      sale_channel: saleChannel ?? null,
+      // settings: allSettings.map(s => ({
+      //   business_unit_id: s.business_unit_id,
+      //   product_id: s.product_id,
+      //   sale_channel_id: s.sale_channel_id,
+      //   start_date: s.start_date,
+      //   end_date: s.end_date,
+      //   settings: (s as any).settings ?? null,
+      //   api_key: s.api_key,
+      // })),
     };
 
     next();
