@@ -53,6 +53,7 @@ export interface VoucherValidationParams {
   customerEmail?: string | null;
   customerPhone?: number | null;
   prismaClient?: any;
+  saleChannelId?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,11 +177,13 @@ export class VoucherPromotionService {
   async getOffers(
     params: GetOffersParams,
     user: AuthenticatedRequest['user'],
+    posSession: AuthenticatedRequest['posSession']
   ): Promise<{ bank_offers: Offer[]; other_offers: Offer[] }> {
     await this.cleanupExpiredLocks(prisma);
 
     const { reservation_id } = params;
     const { organization } = user.data_scope;
+    const saleChannelId = posSession ? posSession?.sale_channel_id ?? null : undefined;
 
     const reservation = await prisma.reservation.findFirst({
       where: { id: reservation_id, is_deleted: false },
@@ -282,6 +285,7 @@ export class VoucherPromotionService {
               prismaClient: prisma,
               customerEmail: reservation.email,
               customerPhone: reservation.phone ? Number(reservation.phone) : null,
+              saleChannelId
             });
             return voucher;
           } catch {
@@ -298,6 +302,7 @@ export class VoucherPromotionService {
   async applyVoucher(
     params: ApplyVoucherPayload,
     user: AuthenticatedRequest['user'],
+    posSession: AuthenticatedRequest['posSession']
   ): Promise<ApplyVoucherResponse> {
     const {
       reservation_id,
@@ -309,6 +314,7 @@ export class VoucherPromotionService {
       card_last4,
     } = params;
     const { organization } = user.data_scope;
+    const saleChannelId = posSession ? posSession?.sale_channel_id ?? null : undefined;
 
     if (!voucher_id && !voucher_code) {
       throw new Error('Either voucher_id or voucher_code is required');
@@ -503,6 +509,7 @@ export class VoucherPromotionService {
         customerEmail: reservation.email,
         customerPhone: reservation.phone ? Number(reservation.phone) : null,
         prismaClient: tx,
+        saleChannelId
       });
 
       let taxAmount = Number(reservation.tax_amount);
@@ -570,11 +577,12 @@ export class VoucherPromotionService {
         voucher,
         itemsForDiscount,
         organization,
+        saleChannelId
       );
       const eligibleBasisAmount = this.sumEligibleLineTotals(eligibleForOffer);
 
       // --- Compute discount amount (eligible lines only; full cart sub_total unchanged in reservation_info) ---
-      const discountAmount = this.computeDiscountAmount(voucher, itemsForDiscount, organization);
+      const discountAmount = this.computeDiscountAmount(voucher, itemsForDiscount, organization, saleChannelId);
       const discountBasis = this.resolveDiscountBasis(voucher);
 
       const preGiftGrand = this.roundMoney(subTotal + taxAmount - discountAmount);
@@ -672,8 +680,8 @@ export class VoucherPromotionService {
   }
 
   /** External preview: discount amount on in-memory lines (same rules as apply; price-card-based → 0). */
-  computeDiscountOnSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): number {
-    return this.computeDiscountAmount(voucher, reservationItems, organizationId);
+  computeDiscountOnSyntheticLines(voucher: any, reservationItems: any[], organizationId: number, saleChannelId?: number | null): number {
+    return this.computeDiscountAmount(voucher, reservationItems, organizationId, saleChannelId);
   }
 
   /**
@@ -752,8 +760,8 @@ export class VoucherPromotionService {
   }
 
   /** External preview: reservation lines that receive the voucher discount. */
-  getEligibleSyntheticLines(voucher: any, reservationItems: any[], organizationId: number): any[] {
-    return this.getEligibleReservationItemsForVoucher(voucher, reservationItems, organizationId);
+  getEligibleSyntheticLines(voucher: any, reservationItems: any[], organizationId: number, saleChannelId: number | null): any[] {
+    return this.getEligibleReservationItemsForVoucher(voucher, reservationItems, organizationId, saleChannelId);
   }
 
   async removeVoucher(
@@ -1060,6 +1068,7 @@ export class VoucherPromotionService {
       customerEmail,
       customerPhone,
       prismaClient,
+      saleChannelId
     } = params;
 
 
@@ -1134,9 +1143,7 @@ export class VoucherPromotionService {
           return false;
         if (app.ticket_type_id != null && !ticketTypeIds.includes(app.ticket_type_id)) return false;
         if (app.sale_channel_id != null) {
-          const matches =
-            reservationItems?.some(i => i.schedule?.sale_channel_id === app.sale_channel_id) ??
-            false;
+          const matches = saleChannelId  === app.sale_channel_id;
           if (!matches) return false;
         }
         if (app.price_card_id != null && !skipPriceCardMatch) {
@@ -1204,7 +1211,9 @@ export class VoucherPromotionService {
             const matchesApplicability = orgApps.some((app: any) =>
               this.reservationItemMatchesApplicability(item, app, {
                 skipSchedulePriceCardMatch: skipPriceCardMatch,
-              }),
+              },
+              saleChannelId,
+            ),
             );
             if (!matchesApplicability) continue;
 
@@ -1413,13 +1422,14 @@ export class VoucherPromotionService {
     item: any,
     app: any,
     options?: { skipSchedulePriceCardMatch?: boolean },
+    saleChannelId?: number | null,
   ): boolean {
     if (app.product_id != null && item.product_id !== app.product_id) return false;
     if (app.ticket_class_id != null && item.ticket_class_id !== app.ticket_class_id) return false;
     if (app.ticket_type_id != null && item.ticket_type_id !== app.ticket_type_id) return false;
     if (
       app.sale_channel_id != null &&
-      (item.schedule?.sale_channel_id ?? null) !== app.sale_channel_id
+      saleChannelId !== app.sale_channel_id
     )
       return false;
     if (app.price_card_id != null && !options?.skipSchedulePriceCardMatch) {
@@ -1449,6 +1459,7 @@ export class VoucherPromotionService {
     voucher: any,
     reservationItems: any[] | undefined,
     organizationId: number,
+    saleChannelId?: number | null,
   ): any[] {
     const apps = voucher.voucherApplicabilities ?? [];
     const orgApps = apps.filter((a: any) => a.organization_id === organizationId);
@@ -1467,7 +1478,9 @@ export class VoucherPromotionService {
       orgApps.some((app: any) =>
         this.reservationItemMatchesApplicability(item, app, {
           skipSchedulePriceCardMatch: skipPc,
-        }),
+        },
+        saleChannelId, 
+      ),
       ),
     );
   }
@@ -1584,6 +1597,7 @@ export class VoucherPromotionService {
     voucher: any,
     reservationItems: any[],
     organizationId: number,
+    saleChannelId?: number | null,
   ): number {
     if (voucher.is_price_card_based) return 0;
 
@@ -1591,6 +1605,7 @@ export class VoucherPromotionService {
       voucher,
       reservationItems,
       organizationId,
+      saleChannelId
     );
     const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
 
