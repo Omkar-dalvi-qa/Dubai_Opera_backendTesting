@@ -1,3 +1,4 @@
+import { screen } from './../../../../../node_modules/.prisma/client/index.d';
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/config/prisma';
@@ -322,6 +323,11 @@ export class ProductService {
       const endDateTime = ec.end_datetime ? new Date(ec.end_datetime as string | Date) : null;
       const layout_id = ec.layout_id ?? null;
       let screen_id = ec.screen_id ?? null;
+      const isSeatBookingEnabled = ec.is_seat_booking_enabled ?? false;
+
+      if (isSeatBookingEnabled && !layout_id) {
+        throw new Error('Screen layout must be selected when seat booking is enabled for an event occurrence');
+      }
 
       if (!startDateTime || !endDateTime) {
         continue;
