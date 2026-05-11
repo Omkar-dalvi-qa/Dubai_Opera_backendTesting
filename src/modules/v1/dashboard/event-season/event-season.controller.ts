@@ -2,7 +2,7 @@ import { NextFunction, Response } from 'express';
 import { EventSeasonService } from './event-season.service';
 import {
   CreateEventSeasonPayload,
-  GetAllEventSeasonParams,
+  // GetAllEventSeasonParams,
   UpdateEventSeasonPayload,
 } from './event-season.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';

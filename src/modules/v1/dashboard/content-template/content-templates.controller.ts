@@ -2,7 +2,7 @@ import { NextFunction, Response } from 'express';
 import { ContentTemplateService } from './content-templates.service';
 import {
   CreateContentTemplatePayload,
-  GetAllContentTemplatesParams,
+  // GetAllContentTemplatesParams,
   UpdateContentTemplatePayload,
 } from './content-templates.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';

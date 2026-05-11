@@ -1,23 +1,23 @@
 import Joi from 'joi';
 
-const stringOrNull = (max?: number) => {
-  let schema = Joi.string()
-    .allow(null, '')
-    .custom(value => {
-      if (value === '') {
-        return null;
-      }
-      return value;
-    });
+// const stringOrNull = (max?: number) => {
+//   let schema = Joi.string()
+//     .allow(null, '')
+//     .custom(value => {
+//       if (value === '') {
+//         return null;
+//       }
+//       return value;
+//     });
 
-  if (max) {
-    schema = schema.max(max).messages({
-      'string.max': `Must not exceed ${max} characters`,
-    });
-  }
+//   if (max) {
+//     schema = schema.max(max).messages({
+//       'string.max': `Must not exceed ${max} characters`,
+//     });
+//   }
 
-  return schema;
-};
+//   return schema;
+// };
 
 export const getAllContentTemplatesQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1).messages({
