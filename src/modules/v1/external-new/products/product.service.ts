@@ -64,6 +64,8 @@ export class ProductService {
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
 
+    console.log('screenIds===>', screenIds);
+
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
@@ -73,19 +75,15 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(screenIds.length > 0 && {
-        eventConfigs: {
-          some: {
-            screen_id: { in: screenIds },
-          },
-        },
-      }),
       ...(startDate
         ? {
             eventConfigs: {
               some: {
                 is_deleted: false,
                 is_active: true,
+                ...(screenIds.length > 0 && {
+                  screen_id: { in: screenIds }
+                }),
                 start_datetime: {
                   gte: startDate,
                 },
@@ -102,9 +100,17 @@ export class ProductService {
               some: {
                 is_deleted: false,
                 is_active: true,
+                ...(screenIds.length > 0 && {
+                  screen_id: { in: screenIds }
+                }),
                 start_datetime: {
                   gte: now,
                 },
+                ...(endDate && {
+                  end_datetime: {
+                    lte: endDate,
+                  },
+                }),
               },
             },
           }),
@@ -123,6 +129,7 @@ export class ProductService {
           short_description: true,
           status: true,
           event_thumbnail_url: true,
+          product_type: true,
           images: {
             select: {
               imageUrl: true,
@@ -283,8 +290,10 @@ export class ProductService {
       );
 
       let minPrice = null;
+      console.log('row.product_type===>', row.product_type);
       switch (row.product_type) {
         case 'EVENT': {
+          console.log('row.eventPricings===>', row.eventPricings);
           minPrice = row.eventPricings?.[0]?.price ?? null;
           break;
         }
