@@ -1016,6 +1016,7 @@ model screen {
   location                location?       @relation(fields: [location_id], references: [id])
   sub_location            sub_location?   @relation(fields: [sub_location_id], references: [id])
   screen_layouts          screen_layout[] @relation("ScreenLayouts")
+  products                product[]
 
   @@index([location_id])
   @@index([sub_location_id])
@@ -1731,6 +1732,8 @@ model product {
   event_default_duration          Int?
   draft_password                  String?
   voucher_id                      Int?
+  screen_id                       Int?
+  screen                          screen?                        @relation(fields: [screen_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
   pbundles                        bundle[]                       @relation("ParentProduct")

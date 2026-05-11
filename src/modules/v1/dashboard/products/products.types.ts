@@ -140,6 +140,8 @@ export interface CreateProductPayload {
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  /** Default venue screen for this event product (optional). */
+  screen_id?: number | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
@@ -224,6 +226,8 @@ export interface UpdateProductPayload {
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  /** Default venue screen for this event product (optional). */
+  screen_id?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
