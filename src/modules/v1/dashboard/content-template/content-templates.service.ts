@@ -53,6 +53,7 @@ export class ContentTemplateService {
           id: true,
           name: true,
           content_body: true,
+          image_url: true,
           content_type: true,
           is_active: true,
           created_at: true,
@@ -158,7 +159,12 @@ export class ContentTemplateService {
   }
 
   async createContentTemplate(payload: CreateContentTemplatePayload) {
-    const { name, content_body, content_type, is_active = true } = payload;
+    const { name, content_body, content_type, is_active = true, image_url } = payload;
+
+    const normalizedImage =
+      content_type === 'EVENT_DRESS_CODE' && image_url != null && String(image_url).trim() !== ''
+        ? String(image_url).trim().slice(0, 255)
+        : null;
 
     const contentTemplate = await prisma.content_template.create({
       data: {
@@ -166,6 +172,7 @@ export class ContentTemplateService {
         content_body,
         content_type,
         is_active,
+        image_url: normalizedImage,
         is_deleted: false,
       },
     });
@@ -185,9 +192,31 @@ export class ContentTemplateService {
       throw new Error('Content template was not found');
     }
 
+    const nextType = payload.content_type ?? existingTemplate.content_type;
+    let nextImage: string | null = existingTemplate.image_url ?? null;
+
+    if (payload.image_url !== undefined) {
+      const t = payload.image_url;
+      nextImage = t != null && String(t).trim() !== '' ? String(t).trim().slice(0, 255) : null;
+    }
+
+    if (nextType === 'EVENT_TERMS_CONDITIONS') {
+      nextImage = null;
+    }
+
+    if (nextType === 'EVENT_DRESS_CODE' && (!nextImage || nextImage.trim() === '')) {
+      throw new Error('Image is required for dress code content templates');
+    }
+
     const updatedTemplate = await prisma.content_template.update({
       where: { id },
-      data: payload,
+      data: {
+        ...(payload.name !== undefined && { name: payload.name }),
+        ...(payload.content_body !== undefined && { content_body: payload.content_body }),
+        ...(payload.content_type !== undefined && { content_type: payload.content_type }),
+        ...(payload.is_active !== undefined && { is_active: payload.is_active }),
+        image_url: nextImage,
+      },
     });
 
     return updatedTemplate;
