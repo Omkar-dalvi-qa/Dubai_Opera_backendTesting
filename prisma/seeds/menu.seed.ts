@@ -151,6 +151,32 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/event-seasons',
+        label: 'Event Seasons',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/content-templates',
+        label: 'Content Templates',
+        icon: 'Building2',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/categories',
         label: 'Categories',
         icon: 'Folder',
@@ -888,27 +914,27 @@ async function upsertMenus(
 
     const persisted = existingMenu
       ? await prisma.menus.update({
-          where: { id: existingMenu.id },
-          data: {
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-            is_active: true,
-            is_deleted: false,
-          },
-        })
+        where: { id: existingMenu.id },
+        data: {
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+          is_active: true,
+          is_deleted: false,
+        },
+      })
       : await prisma.menus.create({
-          data: {
-            path: menu.key ?? '',
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-          },
-        });
+        data: {
+          path: menu.key ?? '',
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+        },
+      });
 
     // Attach permissions → business unit role
     const existingRoleAccess = await prisma.role_menu_access.findFirst({

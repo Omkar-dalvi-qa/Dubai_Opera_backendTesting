@@ -1727,6 +1727,7 @@ model product {
   event_seo_title                 String?
   slug                            String
   event_series_id                 Int?
+  event_season_id                 Int?
   event_default_duration          Int?
   draft_password                  String?
   voucher_id                      Int?
@@ -1753,6 +1754,7 @@ model product {
   business_unit                   business_unit?                 @relation(fields: [business_unit_id], references: [id])
   category                        category?                      @relation(fields: [category_id], references: [id])
   event_series                    event_series?                  @relation(fields: [event_series_id], references: [id])
+  event_season                    event_season?                  @relation(fields: [event_season_id], references: [id])
   location                        location?                      @relation(fields: [location_id], references: [id])
   organization                    organization                   @relation(fields: [organization_id], references: [id])
   sub_location                    sub_location?                  @relation(fields: [sub_location_id], references: [id])
@@ -3977,6 +3979,33 @@ model cash_card_transaction {
   @@index([processed_by])
 }
 
+enum CONTENT_TYPE {
+  EVENT_TERMS_CONDITIONS
+  EVENT_DRESS_CODE
+}
+
+model content_template {
+  id           Int          @id @default(autoincrement())
+  name         String       @db.VarChar(128)
+  content_body String       @db.Text
+  content_type CONTENT_TYPE
+  is_active    Boolean      @default(true)
+  is_deleted   Boolean      @default(false)
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+}
+
+model event_season {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(128)
+  description String    @db.Text
+  is_active   Boolean   @default(true)
+  is_deleted  Boolean   @default(false)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  products    product[]
+}
+
 enum SourceEnum {
   DIRECT
   EXTERNAL
@@ -4096,6 +4125,8 @@ enum product_status {
   PUBLISHED
   ARCHIVED
   PRIVATE
+  OPEN_TO_SALE
+  SALE_OPENING_SOON
 }
 
 enum discount_type {
