@@ -322,11 +322,13 @@ export class ProductService {
       const startDateTime = ec.start_datetime ? new Date(ec.start_datetime as string | Date) : null;
       const endDateTime = ec.end_datetime ? new Date(ec.end_datetime as string | Date) : null;
       const layout_id = ec.layout_id ?? null;
+      const occuranceName = ec.name ?? null;
       let screen_id = ec.screen_id ?? null;
+      
       const isSeatBookingEnabled = ec.is_seat_booking_enabled ?? false;
 
       if (isSeatBookingEnabled && !layout_id) {
-        throw new Error('Screen layout must be selected when seat booking is enabled for an event occurrence');
+        throw new Error(`${occuranceName}: Screen layout must be selected when seat booking is enabled for an event occurrence`);
       }
 
       if (!startDateTime || !endDateTime) {
