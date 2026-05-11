@@ -3389,9 +3389,9 @@ export class ProductService {
       updateData.short_description = payload.shortDescription ?? null;
     }
     // SKU is auto-generated and immutable - it cannot be updated
-    if (payload.base_price_card_id !== undefined) {
-      updateData.base_price_card_id = payload.base_price_card_id;
-    }
+    // base_price_card is applied in the transaction via a dedicated update (nested
+    // connect/disconnect) so Prisma 7 does not reject base_price_card_id on the
+    // combined update payload.
     if (payload.is_tax_inclusive !== undefined) {
       updateData.is_tax_inclusive = payload.is_tax_inclusive;
     }
@@ -3691,6 +3691,18 @@ export class ProductService {
         await tx.product.update({
           where: { id: productId },
           data: updateData,
+        });
+      }
+
+      if (payload.base_price_card_id !== undefined) {
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            base_price_card:
+              payload.base_price_card_id === null
+                ? { disconnect: true }
+                : { connect: { id: payload.base_price_card_id } },
+          },
         });
       }
 
