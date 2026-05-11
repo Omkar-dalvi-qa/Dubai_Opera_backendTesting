@@ -151,7 +151,7 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
-        key: '/event-seasons',
+        key: '/event-season',
         label: 'Event Seasons',
         icon: 'Building2',
         sort_order: 2,
