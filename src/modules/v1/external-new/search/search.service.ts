@@ -44,7 +44,7 @@ export class SearchService {
     );
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      return { data: [], total: 0, page: pageNum, limit: limitNum };
+      return { data: [], total: 0, page: pageNum, limit: limitNum, total_pages: 0 };
     }
 
     const eventConfigWhere: Prisma.event_configWhereInput = {
@@ -93,10 +93,21 @@ export class SearchService {
     const where: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
-      product_type: { in: productTypeFilter },
+      ...(productTypeFilter && { product_type: { in: productTypeFilter } }),
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
       eventConfigs: { some: eventConfigWhere },
+      // schedules: {
+      //   some: {
+      //     schedulePriceCards: {
+      //       some: {
+      //         sale_channel_id: req.distributor.sale_channel.id,
+      //         is_deleted: false,
+      //         is_active: true,
+      //       },
+      //     },
+      //   },
+      // },
     };
 
     if (query) {
@@ -121,12 +132,29 @@ export class SearchService {
       ];
     }
 
+    const includeEventPricings = !product_type || product_type === 'EVENT';
+
     const select: Prisma.productSelect = {
       id: true,
       name: true,
       slug: true,
+      description: true,
       short_description: true,
-      product_type:true,
+      status: true,
+      event_thumbnail_url: true,
+      product_type: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
       category: {
         select: {
           id: true,
@@ -134,10 +162,6 @@ export class SearchService {
           slug: true,
         },
       },
-      event_thumbnail_url: true,
-      event_seo_title: true,
-      event_seo_description: true,
-      event_seo_keywords: true,
       base_price_card: {
         select: {
           priceCardClasses: {
@@ -152,9 +176,13 @@ export class SearchService {
       eventConfigs: {
         where: eventConfigWhere,
         select: {
+          id: true,
+          name: true,
+          description: true,
           start_datetime: true,
           end_datetime: true,
           screen: { select: { id: true, name: true } },
+          layout: { select: { id: true, label: true } },
         },
       },
       business_unit: {
@@ -166,30 +194,13 @@ export class SearchService {
           },
         },
       },
-      eventPricings: {
-        where: {
-          is_deleted: false,
-          is_active: true,
+      ...(includeEventPricings && {
+        eventPricings: {
+          select: { price: true },
+          orderBy: { price: 'asc' },
+          take: 1,
         },
-        select: {
-          ticket_class: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          ticket_type: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          price: true,
-        },
-        orderBy: {
-          price: 'asc',
-        },
-      },
+      }),
     };
 
     if (translationLanguageId != null) {
@@ -198,10 +209,8 @@ export class SearchService {
         take: 1,
         select: {
           name: true,
+          description: true,
           short_description: true,
-          event_seo_title: true,
-          event_seo_description: true,
-          event_seo_keywords: true,
           event_thumbnail_url: true,
         },
       };
@@ -218,14 +227,16 @@ export class SearchService {
       }),
     ]);
 
-    const data = rows.map((p: any) => {
-      const tr = Array.isArray(p.productTranslations) ? p.productTranslations[0] : null;
+    const now = new Date();
 
+    const data = rows.map((p: any) => {
       const eventDates = (p.eventConfigs || [])
         .map((ec: any) => ec?.start_datetime)
         .filter((d: any) => d != null)
         .map((d: any) => new Date(d))
         .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+
       const startDate =
         eventDates.length > 0
           ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
@@ -233,6 +244,19 @@ export class SearchService {
       const endDate =
         eventDates.length > 0
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
           : null;
 
       const screens = Array.from(
@@ -242,13 +266,12 @@ export class SearchService {
             .filter((s: any) => s?.id != null)
             .map((s: any) => [s.id, s.name ?? null]),
         ).values(),
-      ).filter((name: any) => name != null);
+      );
 
-      let minPrice = null;
+      let minPrice: number | null = null;
       switch (p.product_type) {
         case 'EVENT': {
-        
-          minPrice = p.eventPricings?.[0]?.price
+          minPrice = p.eventPricings?.[0]?.price ?? null;
           break;
         }
         default: {
@@ -260,29 +283,63 @@ export class SearchService {
             .map((v: unknown) => Number(v))
             .filter((n: number) => !Number.isNaN(n));
           minPrice = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+          break;
         }
       }
 
+      const tr = translationLanguageId != null ? p.productTranslations?.[0] : null;
+      const nameEn = p.name;
+      const descEn = p.description;
+      const shortEn = p.short_description;
+      const thumbEn = p.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
       return {
         id: p.id,
-        name: tr?.name ?? p.name,
+        name,
         slug: p.slug,
-        short_description: tr?.short_description ?? p.short_description ?? null,
-        category: p.category
-          ? { id: p.category.id, name: p.category.name, slug: p.category.slug }
-          : null,
-        screens,
+        product_type: p.product_type,
+        description,
+        short_description,
+        status: p.status,
+        category: p.category,
+        min_price: minPrice,
         currency: p.business_unit?.country?.currency ?? null,
         start_date: startDate,
         end_date: endDate,
-        min_price: minPrice ?? null,
-        thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
-        event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
-        event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
-        event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
+        has_upcoming_schedule: isScheduleUpcoming,
+        images:
+          (p.images || []).map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set?.name ?? null,
+            height: image.image_set?.height ?? null,
+            width: image.image_set?.width ?? null,
+          })) ?? [],
+
+        thumbnail_url,
+        screens,
+        season_label: seasonLabel,
       };
     });
 
-    return { data, total, page: pageNum, limit: limitNum };
+    return {
+      data,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+    };
   }
 }
