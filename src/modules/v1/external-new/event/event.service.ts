@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { Prisma, product_status, product_type } from '@prisma/client';
-import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
+import {  resolveTranslationLanguageId } from '../utils/common';
 import { AppError } from '@/middleware/errorHandler';
 
 export class MasterService {
