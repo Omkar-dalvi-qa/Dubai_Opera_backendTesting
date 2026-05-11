@@ -85,6 +85,7 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
       Joi.object({
         ticket_class_id: Joi.number().integer().allow(null).optional(),
         ticket_class_name: Joi.string().trim().required(),
+        class_label: Joi.string().trim().allow('', null).optional(),
         data: Joi.array()
           .items(
             Joi.object({
@@ -157,11 +158,13 @@ export const getAllProductsQuerySchema = Joi.object({
       'created_at:desc',
       'updated_at:asc',
       'updated_at:desc',
+      'schedule:asc',
+      'schedule:desc',
     )
     .default('created_at')
     .messages({
       'string.base': 'Sort must be a string',
-      'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at',
+      'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at, schedule',
     }),
   product_type: Joi.string()
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')

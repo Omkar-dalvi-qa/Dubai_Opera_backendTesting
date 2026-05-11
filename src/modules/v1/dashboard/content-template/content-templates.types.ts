@@ -4,6 +4,8 @@ export interface ContentTemplate {
   id: number;
   name: string;
   content_body: string;
+  /** Set for `EVENT_DRESS_CODE` (illustration / reference image). */
+  image_url: string | null;
   content_type: ContentType;
   is_active: boolean;
   is_deleted: boolean;
@@ -26,6 +28,8 @@ export interface CreateContentTemplatePayload {
   name: string;
   content_body: string;
   content_type: ContentType;
+  /** Required when `content_type` is `EVENT_DRESS_CODE`. */
+  image_url?: string | null;
   is_active?: boolean;
 }
 
@@ -33,5 +37,6 @@ export interface UpdateContentTemplatePayload {
   name?: string;
   content_body?: string;
   content_type?: ContentType;
+  image_url?: string | null;
   is_active?: boolean;
 }
