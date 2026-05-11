@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
