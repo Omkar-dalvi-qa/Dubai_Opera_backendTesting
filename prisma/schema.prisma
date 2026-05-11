@@ -1371,7 +1371,7 @@ model event_pricing {
   price Decimal @db.Decimal(10, 2)
 
   pricing_tag EventPricingCompTicket @default(REGULAR)
-  
+
   det_pricing Boolean @default(true)
 
   is_active                Boolean                      @default(true)
@@ -3936,6 +3936,23 @@ model cash_card_transaction {
   @@index([vending_machine_id])
   @@index([play_session_id])
   @@index([processed_by])
+}
+
+enum contentType {
+  EVENT_TERMS_CONDITIONS
+  EVENT_DRESS_CODE
+}
+
+model ContentTemplate {
+  id               Int         @id @default(autoincrement())
+  business_unit_id Int
+  name             String      @db.String(255)
+  template_content String      @db.Text
+  content_type     contentType
+  is_active        Boolean     @default(true)
+  is_deleted       Boolean     @default(false)
+  created_at       DateTime    @default(now())
+  updated_at       DateTime    @updatedAt
 }
 
 enum SourceEnum {
