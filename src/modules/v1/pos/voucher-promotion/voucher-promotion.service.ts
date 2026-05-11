@@ -1163,7 +1163,6 @@ export class VoucherPromotionService {
     // --- BXGY minimum ticket quantity ---
     if (voucher.voucher_type === 'BXGY') {
       const bxgyType = this.normalizeBxgyType(voucher.bxgy_type);
-      console.log("bxgyType", bxgyType);
       const buyQ = Number(voucher.buy_quantity) || 0;
       const getQ = Number(voucher.get_quantity) || 0;
 
