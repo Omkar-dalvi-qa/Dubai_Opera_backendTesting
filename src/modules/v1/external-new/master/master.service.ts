@@ -43,10 +43,6 @@ export class MasterService {
         description: true,
         slug: true,
         thumbnail_url: true,
-        business_unit_id: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true,
       },
     });
 
