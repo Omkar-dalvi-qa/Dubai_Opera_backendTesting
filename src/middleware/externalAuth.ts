@@ -14,7 +14,7 @@ export interface ExternalRequest extends Request {
     start_date: string | null;
     end_date: string | null;
     settings: SalesChannelSettings | undefined;
-    sale_channel: { id: number; code: string; name: string } | null;
+    sale_channel: { id: number; code: string; name: string };
     // settings: {
     //   business_unit_id: number;
     //   product_id: number;
@@ -203,7 +203,7 @@ export const verifyExternalAccessKey = async (
       settings: distributor.settings_json
         ? (distributor.settings_json as SalesChannelSettings)
         : undefined,
-      sale_channel: saleChannel ?? null,
+      sale_channel: saleChannel,
       // settings: allSettings.map(s => ({
       //   business_unit_id: s.business_unit_id,
       //   product_id: s.product_id,

@@ -1,6 +1,7 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import { prisma } from '@/config/prisma';
+import { Prisma } from '@prisma/client';
 
 export class SearchService {
   async search(req: ExternalRequest) {
@@ -16,6 +17,8 @@ export class SearchService {
       locale?: string;
       product_type?: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
     };
+
+    console.log('req.query===>', req.query);
 
     const productTypeFilter = product_type ? productTypeMap[product_type] : undefined;
 
@@ -33,7 +36,6 @@ export class SearchService {
       Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20;
     const skip = (pageNum - 1) * limitNum;
 
-    // const { settings } = req.distributor;
     const allowedBusinessUnitIds = [
       ...new Set(req.distributor.business_unit_ids.map(Number)),
     ].filter(n => Number.isFinite(n) && n > 0);
@@ -42,10 +44,10 @@ export class SearchService {
     );
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      return { data: [], total: 0, page: pageNum, limit: limitNum };
+      return { data: [], total: 0, page: pageNum, limit: limitNum, total_pages: 0 };
     }
 
-    const eventConfigWhere: any = {
+    const eventConfigWhere: Prisma.event_configWhereInput = {
       is_deleted: false,
       is_active: true,
     };
@@ -56,7 +58,7 @@ export class SearchService {
       }
       const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
       const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
-      eventConfigWhere.date = { gte: dayStart, lte: dayEnd };
+      eventConfigWhere.start_datetime = { gte: dayStart, lte: dayEnd };
     };
 
     // Optional explicit date filter: YYYY-MM-DD
@@ -88,13 +90,24 @@ export class SearchService {
       query = '';
     }
 
-    const where: any = {
+    const where: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
-      product_type: { in: productTypeFilter },
+      ...(productTypeFilter && { product_type: { in: productTypeFilter } }),
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
       eventConfigs: { some: eventConfigWhere },
+      // schedules: {
+      //   some: {
+      //     schedulePriceCards: {
+      //       some: {
+      //         sale_channel_id: req.distributor.sale_channel.id,
+      //         is_deleted: false,
+      //         is_active: true,
+      //       },
+      //     },
+      //   },
+      // },
     };
 
     if (query) {
@@ -119,11 +132,29 @@ export class SearchService {
       ];
     }
 
-    const select: any = {
+    const includeEventPricings = !product_type || product_type === 'EVENT';
+
+    const select: Prisma.productSelect = {
       id: true,
       name: true,
       slug: true,
+      description: true,
       short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      product_type: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
       category: {
         select: {
           id: true,
@@ -131,10 +162,6 @@ export class SearchService {
           slug: true,
         },
       },
-      event_thumbnail_url: true,
-      event_seo_title: true,
-      event_seo_description: true,
-      event_seo_keywords: true,
       base_price_card: {
         select: {
           priceCardClasses: {
@@ -149,8 +176,13 @@ export class SearchService {
       eventConfigs: {
         where: eventConfigWhere,
         select: {
-          date: true,
+          id: true,
+          name: true,
+          description: true,
+          start_datetime: true,
+          end_datetime: true,
           screen: { select: { id: true, name: true } },
+          layout: { select: { id: true, label: true } },
         },
       },
       business_unit: {
@@ -162,6 +194,13 @@ export class SearchService {
           },
         },
       },
+      ...(includeEventPricings && {
+        eventPricings: {
+          select: { price: true },
+          orderBy: { price: 'asc' },
+          take: 1,
+        },
+      }),
     };
 
     if (translationLanguageId != null) {
@@ -170,10 +209,8 @@ export class SearchService {
         take: 1,
         select: {
           name: true,
+          description: true,
           short_description: true,
-          event_seo_title: true,
-          event_seo_description: true,
-          event_seo_keywords: true,
           event_thumbnail_url: true,
         },
       };
@@ -190,14 +227,16 @@ export class SearchService {
       }),
     ]);
 
-    const data = rows.map((p: any) => {
-      const tr = Array.isArray(p.productTranslations) ? p.productTranslations[0] : null;
+    const now = new Date();
 
+    const data = rows.map((p: any) => {
       const eventDates = (p.eventConfigs || [])
-        .map((ec: any) => ec?.date)
+        .map((ec: any) => ec?.start_datetime)
         .filter((d: any) => d != null)
         .map((d: any) => new Date(d))
         .filter((d: Date) => !Number.isNaN(d.getTime()));
+      const isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+
       const startDate =
         eventDates.length > 0
           ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
@@ -205,6 +244,19 @@ export class SearchService {
       const endDate =
         eventDates.length > 0
           ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(
+                Math.min(...eventDates.map((d: Date) => d.getTime())),
+              );
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
           : null;
 
       const screens = Array.from(
@@ -214,37 +266,80 @@ export class SearchService {
             .filter((s: any) => s?.id != null)
             .map((s: any) => [s.id, s.name ?? null]),
         ).values(),
-      ).filter((name: any) => name != null);
+      );
 
-      const ticketPrices =
-        p.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
-          (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
-        ) ?? [];
-      const numericPrices = ticketPrices
-        .map((v: unknown) => Number(v))
-        .filter((n: number) => !Number.isNaN(n));
-      const price = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+      let minPrice: number | null = null;
+      switch (p.product_type) {
+        case 'EVENT': {
+          minPrice = p.eventPricings?.[0]?.price ?? null;
+          break;
+        }
+        default: {
+          const ticketPrices =
+            p.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
+              (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
+            ) ?? [];
+          const numericPrices = ticketPrices
+            .map((v: unknown) => Number(v))
+            .filter((n: number) => !Number.isNaN(n));
+          minPrice = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+          break;
+        }
+      }
+
+      const tr = translationLanguageId != null ? p.productTranslations?.[0] : null;
+      const nameEn = p.name;
+      const descEn = p.description;
+      const shortEn = p.short_description;
+      const thumbEn = p.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
 
       return {
         id: p.id,
-        name: tr?.name ?? p.name,
+        name,
         slug: p.slug,
-        short_description: tr?.short_description ?? p.short_description ?? null,
-        category: p.category
-          ? { id: p.category.id, name: p.category.name, slug: p.category.slug }
-          : null,
-        screens,
+        product_type: p.product_type,
+        description,
+        short_description,
+        status: p.status,
+        category: p.category,
+        min_price: minPrice,
         currency: p.business_unit?.country?.currency ?? null,
         start_date: startDate,
         end_date: endDate,
-        price,
-        thumbnail_url: tr?.event_thumbnail_url ?? p.event_thumbnail_url ?? null,
-        event_seo_title: tr?.event_seo_title ?? p.event_seo_title ?? null,
-        event_seo_description: tr?.event_seo_description ?? p.event_seo_description ?? null,
-        event_seo_keywords: tr?.event_seo_keywords ?? p.event_seo_keywords ?? [],
+        has_upcoming_schedule: isScheduleUpcoming,
+        images:
+          (p.images || []).map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set?.name ?? null,
+            height: image.image_set?.height ?? null,
+            width: image.image_set?.width ?? null,
+          })) ?? [],
+
+        thumbnail_url,
+        screens,
+        season_label: seasonLabel,
       };
     });
 
-    return { data, total, page: pageNum, limit: limitNum };
+    return {
+      data,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+    };
   }
 }
