@@ -375,6 +375,7 @@ export interface ProductDetPriceMapperResponse {
   class_list: {
     ticket_class_id: number | null;
     ticket_class_name: string;
+    class_label?: string | null;
     data: {
       name: string;
       price: number;

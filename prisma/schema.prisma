@@ -1359,8 +1359,9 @@ enum EventPricingCompTicket {
 }
 
 model event_pricing {
-  id              Int @id @default(autoincrement())
+  id              Int     @id @default(autoincrement())
   product_id      Int
+  class_label     String?
   ticket_class_id Int
   ticket_type_id  Int
 
