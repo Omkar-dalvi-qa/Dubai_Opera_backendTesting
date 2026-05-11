@@ -9344,6 +9344,7 @@ export class BookingService {
         schedule_id: true,
         schedule: {
           select: {
+            start_datetime: true,
             product_time_slot: {
               select: {
                 time_slot_range: {
@@ -9370,6 +9371,11 @@ export class BookingService {
                     name: true,
                     image_url: true,
                     price: true,
+                    description: true,
+                    is_required: true, 
+                    days_of_week: true,
+                    valid_from: true,  
+                    valid_to: true,   
                   },
                 },
               },
@@ -9379,22 +9385,63 @@ export class BookingService {
       },
     });
 
-    const transformedAddons = existingReservationItems.map(item => ({
-      schedule_id: item.schedule_id,
-      time_slot_label:
-        item.schedule?.product_time_slot?.time_slot_range?.start_time +
-        ' - ' +
-        item.schedule?.product_time_slot?.time_slot_range?.end_time,
-      product_id: item.product_id,
-      ticket_class_id: item.ticket_class_id,
-      ticket_type_id: item.ticket_type_id,
-      addons: item.product.product_addon.map(addon => ({
-        id: addon.addon.id,
-        name: addon.addon.name,
-        image_url: addon.addon.image_url,
-        price: addon.addon.price,
-      })),
-    }));
+    const transformedAddons = existingReservationItems.map(item => {
+      const scheduleDate = item.schedule?.start_datetime
+        ? new Date(item.schedule.start_datetime)
+        : null;
+
+        // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
+        const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
+
+        // ── Filter addons by days_of_week and valid_from/valid_to ────────────
+        const validAddons = item.product.product_addon
+          .map(pa => pa.addon)
+          .filter(addon => {
+            // Check days_of_week — if array is empty, no restriction applies
+            if (addon.days_of_week && addon.days_of_week.length > 0 && scheduleDayName) {
+              const normalizedDays = addon.days_of_week.map(d => d.toUpperCase());
+              if (!normalizedDays.includes(scheduleDayName)) {
+                return false;
+              }
+            }
+
+            // Check valid_from — only runs if valid_from is not null
+            if (addon.valid_from && scheduleDate) {
+              if (scheduleDate < new Date(addon.valid_from)) {
+                return false;
+              }
+            }
+
+            // Check valid_to — only runs if valid_to is not null
+            if (addon.valid_to && scheduleDate) {
+              if (scheduleDate > new Date(addon.valid_to)) {
+                return false;
+              }
+            }
+
+            return true;
+          });
+      // ─────────────────────────────────────────────────────────────────────
+
+      return {
+        schedule_id: item.schedule_id,
+        time_slot_label:
+          item.schedule?.product_time_slot?.time_slot_range?.start_time +
+          ' - ' +
+          item.schedule?.product_time_slot?.time_slot_range?.end_time,
+        product_id: item.product_id,
+        ticket_class_id: item.ticket_class_id,
+        ticket_type_id: item.ticket_type_id,
+        addons: validAddons.map(addon => ({
+          id: addon.id,
+          name: addon.name,
+          image_url: addon.image_url,
+          price: addon.price,
+          is_required: addon.is_required
+        })),
+      };
+    });
 
     return transformedAddons;
   }
