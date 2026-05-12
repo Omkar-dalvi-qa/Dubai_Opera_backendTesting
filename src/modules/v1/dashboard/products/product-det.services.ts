@@ -357,6 +357,7 @@ export class ProductService {
     }
 
     const activePricingKeys = new Set<string>();
+    const allDistributorIds = new Set<number>();
 
     // console.log(payload);
 
@@ -564,6 +565,7 @@ export class ProductService {
           };
           for (const channel of data.channels) {
             const distributorIds = distributorsForChannel(channel);
+            for (const d of distributorIds) allDistributorIds.add(d);
             let eventPricingSaleChannel = await prisma.event_pricing_sale_channel.findFirst({
               where: {
                 event_pricing_id: detPricing.id,
@@ -651,6 +653,42 @@ export class ProductService {
           where: { id: row.id },
           data: { is_active: false },
         });
+      }
+    }
+
+    // Ensure every distributor referenced via channel_distributors is linked to
+    // the product (distributor_products) and the product's business unit
+    // (distributor_business_unit). Both tables are pure join tables with no
+    // unique constraint or is_deleted flag, so we additively upsert by hand.
+    if (allDistributorIds.size > 0) {
+      const productRow = await prisma.product.findFirst({
+        where: { id: productId },
+        select: { business_unit_id: true },
+      });
+      const businessUnitId = productRow?.business_unit_id ?? null;
+
+      for (const distributorId of allDistributorIds) {
+        const existingProductLink = await prisma.distributor_products.findFirst({
+          where: { distributor_id: distributorId, product_id: productId },
+          select: { id: true },
+        });
+        if (!existingProductLink) {
+          await prisma.distributor_products.create({
+            data: { distributor_id: distributorId, product_id: productId },
+          });
+        }
+
+        if (businessUnitId != null) {
+          const existingBuLink = await prisma.distributor_business_unit.findFirst({
+            where: { distributor_id: distributorId, business_unit_id: businessUnitId },
+            select: { id: true },
+          });
+          if (!existingBuLink) {
+            await prisma.distributor_business_unit.create({
+              data: { distributor_id: distributorId, business_unit_id: businessUnitId },
+            });
+          }
+        }
       }
     }
 
