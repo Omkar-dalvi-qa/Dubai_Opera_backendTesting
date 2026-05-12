@@ -31,6 +31,7 @@ export class SeatLayoutController {
         layoutChartId,
         eventConfigId,
         saleChannel?.id ?? null,
+        null,
         currencyCode,
       );
       res.success(data, 'Seat layout fetched successfully');

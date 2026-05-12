@@ -45,6 +45,7 @@ export class SeatLayoutController {
         eventConfigId,
         // saleChannel?.id ?? null,
         req.distributor.sale_channel.id ?? null,
+        req.distributor.id ?? null,
         currencyCode,
       );
       res.success(data, 'Seat layout fetched successfully');
@@ -132,8 +133,8 @@ export class SeatLayoutController {
       const data = await dashboardSeatLayoutService.getSeatLayoutPublic(
         layoutChartId,
         eventConfigId,
-        // saleChannel?.id ?? null,
         req.distributor.sale_channel.id ?? null,
+        req.distributor.id ?? null,
         currencyCode,
       );
       res.success(data, 'Seat layout fetched successfully');

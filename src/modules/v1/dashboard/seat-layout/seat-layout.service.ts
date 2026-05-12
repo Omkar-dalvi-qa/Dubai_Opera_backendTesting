@@ -1,9 +1,6 @@
 import {
-  EventPricingCompTicket,
   Prisma,
   type Prisma as PrismaTypes,
-  product_status,
-  product_type,
   reservation_item_seat_status,
 } from '@prisma/client';
 import { prisma } from '@/config/prisma';
@@ -16,97 +13,6 @@ import crypto from 'crypto';
 function strSeat(val: unknown): string {
   if (val == null) return '';
   return String(val).trim();
-}
-
-async function getPriceCardObjForEventConfig(
-  schedule_id: number | null,
-  sale_channel_id: number | null,
-  tag: EventPricingCompTicket = 'REGULAR',
-) {
-  if (!schedule_id || !sale_channel_id) {
-    throw new AppError('Schedule or sale channel not found', 404);
-  }
-
-  const schedule = await prisma.schedule.findFirst({
-    where: {
-      id: schedule_id,
-      is_deleted: false,
-      is_active: true,
-      product: {
-        is_deleted: false,
-        product_type: product_type.EVENT,
-        status: product_status.PUBLISHED,
-      },
-    },
-    select: {
-      product_id: true,
-    },
-  });
-
-  if (!schedule) {
-    throw new AppError('Schedule not found', 404);
-  }
-
-  const pricing = await prisma.event_pricing.findMany({
-    where: {
-      product_id: schedule.product_id,
-      is_deleted: false,
-      is_active: true,
-      pricing_tag: tag,
-      eventPricingSchedules: {
-        some: {
-          schedule_id: schedule_id,
-        },
-      },
-      eventPricingSaleChannels: {
-        some: {
-          sale_channel_id: sale_channel_id,
-        },
-      },
-    },
-    select: {
-      ticket_class_id: true,
-      ticket_class: {
-        select: {
-          id: true,
-          name: true,
-        },
-      },
-      ticket_type_id: true,
-      ticket_type: {
-        select: {
-          id: true,
-          name: true,
-        },
-      },
-      price: true,
-    },
-  });
-
-  const basePriceCard = {
-    price_on_class: true,
-    priceCardClasses: pricing.map(p => ({
-      ticket_class: {
-        id: p.ticket_class.id,
-        name: p.ticket_class.name,
-      },
-      price: p.price,
-      priceCardTicketTypes: p.ticket_type_id
-        ? [
-            {
-              ticket_type: {
-                id: p.ticket_type.id,
-                name: p.ticket_type.name,
-              },
-              price: p.price,
-            },
-          ]
-        : [],
-      for_event: true,
-    })),
-  };
-
-  return basePriceCard;
 }
 
 function buildLayoutSeatSlotKeyForOverlay(seat: any, chartFallback: string): string {
@@ -383,14 +289,20 @@ export class SeatLayoutService {
    *
    * - `layout_chart_id` resolves to a `screen_layout` row via `chart_id`
    * - `event_config_id` is used to pick the `price_card_id` for seat pricing
-   * - `seat_price`: if `price_card.price_on_class`, uses `price_card_class.price`; otherwise
-   *   the minimum ticket-type price for that class (`price_card_ticket_types`).
+   * - Pricing source: `event_pricing` rows joined to the schedule via
+   *   `event_pricing_schedule` and (when `saleChannelId` is set) to the channel via
+   *   `event_pricing_sale_channel`. When `distributorId` is set, rows are filtered to
+   *   those whose `event_pricing_sale_channel.distributor_ids` contains the id.
+   * - `screen_layout[].seat_price`: single max price (number) across that class's tiers.
+   * - `screen_seat_type[].seat_price`: array of `{ name, price }` tiers
+   *   (`name` = `event_pricing.det_section`, falling back to `det_section_code`).
    */
 
   async getSeatLayoutPublic(
     layoutChartId: string,
     eventConfigId: number,
     saleChannelId: number | null,
+    distributorId: number | null,
     currencyCodeOverride?: string | null,
   ): Promise<{
     screen_layout: any[];
@@ -407,6 +319,12 @@ export class SeatLayoutService {
     if (!Number.isFinite(eventConfigId) || eventConfigId <= 0) {
       throw new AppError('event_config_id is required', 400);
     }
+
+    console.log('distributorId', distributorId);
+    console.log('saleChannelId', saleChannelId);
+    console.log('currencyCodeOverride', currencyCodeOverride);
+    console.log('eventConfigId', eventConfigId);
+    console.log('layoutChartId', layoutChartId);
 
     // Resolve chart -> layout_id (raw SQL to avoid Prisma client drift)
     const rows = await prisma.$queryRaw<{ id: number; screen_id: number }[]>(Prisma.sql`
@@ -433,7 +351,7 @@ export class SeatLayoutService {
         schedule: {
           select: {
             // price_card_id: true,
-            id:true
+            id: true,
           },
         },
       },
@@ -653,30 +571,108 @@ export class SeatLayoutService {
       if (tc?.id != null && tc?.name) ticketClassNameById.set(tc.id, tc.name);
     }
 
-    const priceCard = await getPriceCardObjForEventConfig(
-      scheduleIdForEventConfig,
-      saleChannelId,
-      'REGULAR',
-    );
-    console.log('manav>', JSON.stringify(priceCard,null,2));
-    const minPriceByClassId = new Map<number, number>();
-    const priceOnClass =
-      (priceCard as { price_on_class?: boolean } | null)?.price_on_class !== false;
-    const pcc = (priceCard as { priceCardClasses?: unknown[] } | null)?.priceCardClasses ?? [];
-    console.log('manav>1', JSON.stringify(pcc,null,2));
-    for (const cls of pcc as {
-      ticket_class: { id?: number };
-      price?: unknown;
-      priceCardTicketTypes?: { price?: unknown }[];
-    }[]) {
-      const classId = Number(cls?.ticket_class.id);
-      const price = priceOnClass
-        ? Number(cls?.price ?? 0)
-        : Number(cls?.priceCardTicketTypes?.[0]?.price ?? 0);
-      if (Number.isFinite(classId) && classId > 0 && Number.isFinite(price)) {
-        minPriceByClassId.set(classId, price);
+    // Resolve per-class pricing tiers from `event_pricing` (name = `det_section`),
+    // scoped to the current schedule and sale channel. When `distributorId` is set,
+    // only rows whose linked `event_pricing_sale_channel` includes that distributor
+    // in `distributor_ids` are kept.
+    const pricingTiersByClassId = new Map<number, { name: string; price: number }[]>();
+    const emptySeatPricing: { name: string; price: number }[] = [];
+
+    if (seatTypeIds.length > 0 && scheduleIdForEventConfig != null) {
+      const productRow = await prisma.schedule.findFirst({
+        where: { id: Number(scheduleIdForEventConfig), is_deleted: false },
+        select: { product_id: true },
+      });
+      const productIdForPricing = productRow?.product_id ?? null;
+
+      if (productIdForPricing != null) {
+        const eventPricings = await prisma.event_pricing.findMany({
+          where: {
+            product_id: productIdForPricing,
+            ticket_class_id: { in: seatTypeIds },
+            is_deleted: false,
+            is_active: true,
+            eventPricingSchedules: {
+              some: {
+                schedule_id: Number(scheduleIdForEventConfig),
+                is_deleted: false,
+                is_active: true,
+              },
+            },
+            ...(saleChannelId != null
+              ? {
+                  eventPricingSaleChannels: {
+                    some: {
+                      sale_channel_id: saleChannelId,
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                }
+              : {}),
+          },
+          select: {
+            ticket_class_id: true,
+            price: true,
+            det_section: true,
+            det_section_code: true,
+            eventPricingSaleChannels: {
+              select: {
+                sale_channel_id: true,
+                distributor_ids: true,
+              },
+            },
+          },
+          orderBy: [{ price: 'asc' }],
+        });
+
+        for (const ep of eventPricings) {
+          const channels = ep.eventPricingSaleChannels ?? [];
+          const relevant =
+            saleChannelId != null
+              ? channels.filter(c => c.sale_channel_id === saleChannelId)
+              : channels;
+          const flatDistributorIds = relevant.flatMap(c => c.distributor_ids ?? []).map(Number);
+
+          if (
+            distributorId != null &&
+            Number.isFinite(Number(distributorId)) &&
+            Number(distributorId) > 0
+          ) {
+            if (!flatDistributorIds.includes(Number(distributorId))) continue;
+          }
+
+          const classId = Number(ep.ticket_class_id);
+          const price = Number(ep.price ?? 0);
+          if (!Number.isFinite(classId) || classId <= 0 || !Number.isFinite(price)) continue;
+
+          const nameRaw =
+            ep.det_section != null && String(ep.det_section).trim() !== ''
+              ? String(ep.det_section).trim()
+              : ep.det_section_code != null && String(ep.det_section_code).trim() !== ''
+                ? String(ep.det_section_code).trim()
+                : '';
+
+          const tier = { name: nameRaw, price };
+          const list = pricingTiersByClassId.get(classId) ?? [];
+          const dedupeKey = `${nameRaw}\0${price}`;
+          const dup = list.some(t => `${t.name}\0${t.price}` === dedupeKey);
+          if (!dup) list.push(tier);
+          pricingTiersByClassId.set(classId, list);
+        }
+
+        for (const list of pricingTiersByClassId.values()) {
+          list.sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
+        }
       }
     }
+
+    const seatPricingForClassId = (classId: number | null | undefined) => {
+      if (classId == null || !Number.isFinite(Number(classId)) || Number(classId) <= 0) {
+        return emptySeatPricing;
+      }
+      return pricingTiersByClassId.get(Number(classId)) ?? emptySeatPricing;
+    };
 
     const normalizeMeta = (meta: any) => {
       if (meta == null) return {};
@@ -698,10 +694,7 @@ export class SeatLayoutService {
     const screen_layout = rawSeats.map((seat: any) => {
       const screenSeatTypeId = Number(seat?.screen_seat_type_id);
       const sstSeatType = ticketClassNameById.get(screenSeatTypeId) ?? seat?.sst_seat_type ?? null;
-      const seatPrice =
-        Number.isFinite(screenSeatTypeId) && screenSeatTypeId > 0
-          ? (minPriceByClassId.get(screenSeatTypeId) ?? 0)
-          : 0;
+      const seatPriceTiers = seatPricingForClassId(screenSeatTypeId);
 
       const metaObj = normalizeMeta(seat?.sl_meta_data);
       let zoneName: string | null = null;
@@ -797,10 +790,7 @@ export class SeatLayoutService {
         seat?.sst_seat_type ??
         null;
 
-      const effectiveSeatPrice =
-        effectiveScreenSeatTypeId != null
-          ? (minPriceByClassId.get(effectiveScreenSeatTypeId) ?? 0)
-          : 0;
+      const effectiveSeatPriceTiers = seatPricingForClassId(effectiveScreenSeatTypeId);
 
       const seat_status: reservation_item_seat_status | null =
         fromReservation ??
@@ -816,11 +806,18 @@ export class SeatLayoutService {
         seat_status === reservation_item_seat_status.HOLD ||
         seat_status === reservation_item_seat_status.RESERVED;
 
+      const seatPriceTiersForSeat =
+        effectiveSeatPriceTiers.length > 0 ? effectiveSeatPriceTiers : seatPriceTiers;
+      const maxSeatPrice =
+        seatPriceTiersForSeat.length > 0
+          ? seatPriceTiersForSeat.reduce((acc, t) => (t.price > acc ? t.price : acc), 0)
+          : 0;
+
       return {
         ...seat,
         screen_seat_type_id: effectiveScreenSeatTypeId ?? seat?.screen_seat_type_id ?? null,
         sst_seat_type: effectiveSeatTypeName ?? sstSeatType,
-        seat_price: effectiveSeatPrice ?? seatPrice,
+        seat_price: maxSeatPrice,
         sl_meta_data: metaObj,
         sl_seat_status: isSold || isHeldOrReserved ? '1' : (seat?.sl_seat_status ?? '0'),
         zone_name: zoneName ?? null,
@@ -844,7 +841,7 @@ export class SeatLayoutService {
         sst_seat_color_code: this.fallbackSeatTypeColor(id),
         sst_order: idx + 1,
         sst_is_active: 'Y',
-        seat_price: minPriceByClassId.get(id) ?? 0,
+        seat_price: seatPricingForClassId(id),
       }));
 
     const screenMetaForResponse = JSON.parse(JSON.stringify(screenMetaParsed)) as Record<
@@ -1237,7 +1234,12 @@ export class SeatLayoutService {
         });
         const chartId = chartRows?.[0]?.chart_id;
         if (chartId) {
-          const pub = await this.getSeatLayoutPublic(String(chartId), ec, saleChannel?.id ?? null);
+          const pub = await this.getSeatLayoutPublic(
+            String(chartId),
+            ec,
+            saleChannel?.id ?? null,
+            null,
+          );
           const normalizeMeta = (m: unknown): Record<string, unknown> => {
             if (m == null) return {};
             if (typeof m === 'string') {
@@ -1705,8 +1707,8 @@ export class SeatLayoutService {
           //     price_card_id: true,
           //   },
           // },
-          schedule_id:true,
-          product_id:true,
+          schedule_id: true,
+          product_id: true,
         },
       });
 
