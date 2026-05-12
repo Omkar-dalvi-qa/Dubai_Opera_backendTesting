@@ -638,45 +638,108 @@ export class ProductService {
             },
           },
         }),
-        // eventPricings: {
-        //   where: {
-        //     is_deleted: false,
-        //     is_active: true,
-        //     eventPricingSaleChannels: {
-        //       some: {
-        //         sale_channel_id: req.distributor.sale_channel.id,
-        //         is_deleted: false,
-        //         is_active: true,
-        //         distributor_ids: {
-        //           has: req.distributor.id,
-        //         },
-        //       },
-        //     },
-        //   },
-        //   select: {
-        //     ticket_class: {
-        //       select: {
-        //         id: true,
-        //         name: true,
-        //       },
-        //     },
-        //     ticket_type: {
-        //       select: {
-        //         id: true,
-        //         name: true,
-        //       },
-        //     },
-        //     price: true,
-        //   },
-        //   orderBy: {
-        //     price: 'asc',
-        //   },
-        // },
+        eventPricings: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+            eventPricingSaleChannels: {
+              some: {
+                sale_channel_id: req.distributor.sale_channel.id,
+                is_deleted: false,
+                is_active: true,
+                distributor_ids: {
+                  has: req.distributor.id,
+                },
+              },
+            },
+          },
+          select: {
+            ticket_class: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            ticket_type: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            price: true,
+          },
+          orderBy: {
+            price: 'asc',
+          },
+        },
+        schedules: {
+          where: {
+            schedulePriceCards: {
+              some: {
+                sale_channel_id: req.distributor.sale_channel.id,
+                is_deleted: false,
+                is_active: true,
+              },
+            },
+          },
+          select: {
+            id: true,
+            schedulePriceCards: {
+              where: {
+                sale_channel_id: req.distributor.sale_channel.id,
+                is_deleted: false,
+                is_active: true,
+              },
+              select: {
+                price_card: {
+                  select: {
+                    priceCardClasses: {
+                      select: {
+                        ticket_class_id: true,
+                        ticket_class: {
+                          select: {
+                            id: true,
+                            name: true,
+                          },
+                        },
+                        priceCardTicketTypes: {
+                          select: {
+                            price: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
 
     if (!product) {
       throw new AppError('Product not found', 404);
+    }
+
+    let saleChannelValidate = true;
+    switch (product.product_type) {
+      case 'EVENT': {
+        if (!product.eventPricings || product.eventPricings.length === 0) {
+          saleChannelValidate = false;
+        }
+        break;
+      }
+      default: {
+        if (!product.schedules || product.schedules.length === 0) {
+          saleChannelValidate = false;
+        }
+        break;
+      }
+    }
+
+    if (!saleChannelValidate) {
+      throw new AppError('Product not available for this distributor', 404);
     }
 
     if (product.status === product_status.DRAFT) {
@@ -909,6 +972,40 @@ export class ProductService {
     //     break;
     //   }
     // }
+
+    const minFromEventPricings = (): number | null => {
+      const prices = (product.eventPricings ?? [])
+        .map((ep: { price?: unknown }) => Number(ep.price))
+        .filter((n: number) => Number.isFinite(n));
+      return prices.length > 0 ? Math.min(...prices) : null;
+    };
+
+    const minFromSchedulePriceCards = (): number | null => {
+      const prices: number[] = [];
+      for (const sched of product.schedules ?? []) {
+        for (const spc of sched.schedulePriceCards ?? []) {
+          const classes = spc.price_card?.priceCardClasses ?? [];
+          for (const pc of classes) {
+            for (const ptt of pc.priceCardTicketTypes ?? []) {
+              const n = Number(ptt.price);
+              if (Number.isFinite(n)) prices.push(n);
+            }
+          }
+        }
+      }
+      return prices.length > 0 ? Math.min(...prices) : null;
+    };
+
+    switch (product.product_type) {
+      case 'EVENT': {
+        minPrice = minFromEventPricings();
+        break;
+      }
+      default: {
+        minPrice = minFromSchedulePriceCards();
+        break;
+      }
+    }
 
     const tr = translationLanguageId != null ? product.productTranslations?.[0] : null;
     const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
