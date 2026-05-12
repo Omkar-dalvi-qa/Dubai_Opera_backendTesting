@@ -5,9 +5,9 @@ export interface GetProductsQuery {
   category_slug?: string;
   series_slug?: string;
   season_slug?: string;
+  screen_slug?: string;
   start_date?: string;
   end_date?: string;
   product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
-
   locale?: string;
 }

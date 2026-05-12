@@ -19,6 +19,7 @@ export class ProductService {
       category_slug,
       series_slug,
       season_slug,
+      screen_slug,
       start_date,
       end_date,
       product_type,
@@ -42,16 +43,15 @@ export class ProductService {
       Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 8;
     const skip = (pageNum - 1) * limitNum;
 
-    const parseCsvSlugs = (value?: string) =>
-      value
-        ? value
-            .split(',')
-            .map(v => v.trim())
-            .filter(v => v.length > 0)
-        : [];
-    const categorySlugs = parseCsvSlugs(category_slug);
-    const seriesSlugs = parseCsvSlugs(series_slug);
-    const seasonSlugs = parseCsvSlugs(season_slug);
+    const normalizeSlug = (value?: string) => {
+      if (typeof value !== 'string') return undefined;
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
+    };
+    const categorySlug = normalizeSlug(category_slug);
+    const seriesSlug = normalizeSlug(series_slug);
+    const seasonSlug = normalizeSlug(season_slug);
+    const screenSlug = normalizeSlug(screen_slug);
     const productIds = product_ids
       ? product_ids
           .split(',')
@@ -68,19 +68,24 @@ export class ProductService {
       status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
-      ...(categorySlugs.length > 0 && {
+      ...(categorySlug && {
         category: {
-          slug: { in: categorySlugs },
+          slug: categorySlug,
         },
       }),
-      ...(seriesSlugs.length > 0 && {
+      ...(seriesSlug && {
         event_series: {
-          slug: { in: seriesSlugs },
+          slug: seriesSlug,
         },
       }),
-      ...(seasonSlugs.length > 0 && {
+      ...(seasonSlug && {
         event_season: {
-          slug: { in: seasonSlugs },
+          slug: seasonSlug,
+        },
+      }),
+      ...(screenSlug && {
+        screen: {
+          slug: screenSlug,
         },
       }),
       ...(allowedBusinessUnitIds.length > 0 && {

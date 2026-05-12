@@ -6,11 +6,11 @@ const dateStringSchema = Joi.string()
     'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   });
 
-const csvSlugSchema = Joi.string()
-  .pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:,[a-z0-9]+(?:-[a-z0-9]+)*)*$/i)
+const singleSlugSchema = Joi.string()
+  .trim()
+  .pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i)
   .messages({
-    'string.pattern.base':
-      'Value must be a slug or comma-separated slugs (e.g. music,summer-series)',
+    'string.pattern.base': 'Value must be a single slug (e.g. summer-series)',
   });
 
 export const getProductsQuerySchema = Joi.object({
@@ -30,9 +30,10 @@ export const getProductsQuerySchema = Joi.object({
     .messages({
       'string.pattern.base': 'Value must be comma-separated numeric ids (e.g. 1,2,3)',
     }),
-  category_slug: csvSlugSchema.optional(),
-  series_slug: csvSlugSchema.optional(),
-  season_slug: csvSlugSchema.optional(),
+  category_slug: singleSlugSchema.optional(),
+  series_slug: singleSlugSchema.optional(),
+  season_slug: singleSlugSchema.optional(),
+  screen_slug: singleSlugSchema.optional(),
   start_date: dateStringSchema.optional().messages({
     'string.pattern.base': 'Start date must be in YYYY-MM-DD format',
   }),
