@@ -34,7 +34,7 @@ export class MasterService {
         is_active: true,
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         slug: true,
       },
@@ -58,7 +58,7 @@ export class MasterService {
         is_active: true,
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         code: true,
         description: true,
@@ -71,18 +71,71 @@ export class MasterService {
     return screens;
   }
 
+
+  async getAllEventSeries(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+
+    const screens = await prisma.event_series.findMany({
+      where: {
+        business_unit_id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      }, 
+      select: {
+        // id: true,
+        name: true,
+        slug: true,
+      },
+    });
+
+    return screens;
+  }
+
+
+  async getAllEventSeasons(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    // const { settings } = req.distributor;
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+
+    const screens = await prisma.event_season.findMany({
+      where: {
+        business_unit_id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        // id: true,
+        name: true,
+        slug: true,
+      },
+    });
+
+    return screens;
+  }
+
   async getAllPaymentModes(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
+    const allowedPaymentModeIds = [2,3];
+
     return await prisma.payment_mode.findMany({
       where: {
         is_deleted: false,
         is_active: true,
+        id: { in: allowedPaymentModeIds },
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         code: true,
       },
