@@ -41,11 +41,12 @@ export const createDistributerBodySchema = Joi.object({
       'array.min': 'At least one business unit must be selected',
       'any.required': 'Business unit IDs are required',
     }),
-  product_ids: Joi.array().items(Joi.number().integer().positive()).min(1).required().messages({
-    'array.base': 'Product IDs must be an array of numbers',
-    'array.min': 'At least one product must be selected',
-    'any.required': 'Product IDs are required',
-  }),
+  product_ids: Joi.array()
+    .items(Joi.number().integer().positive())
+    .optional()
+    .messages({
+      'array.base': 'Product IDs must be an array of numbers',
+    }),
   api_key: Joi.string().min(1).required().messages({
     'string.base': 'API key must be a string',
     'string.min': 'API key must be at least 1 character long',
@@ -79,10 +80,12 @@ export const updateDistributerBodySchema = Joi.object({
     'array.base': 'Business unit IDs must be an array',
     'array.min': 'At least one business unit must be selected',
   }),
-  product_ids: Joi.array().items(Joi.number().integer().positive()).min(1).optional().messages({
-    'array.base': 'Product IDs must be an array of numbers',
-    'array.min': 'At least one product must be selected',
-  }),
+  product_ids: Joi.array()
+    .items(Joi.number().integer().positive())
+    .optional()
+    .messages({
+      'array.base': 'Product IDs must be an array of numbers',
+    }),
   api_key: Joi.string().min(1).optional().messages({
     'string.base': 'API key must be a string',
     'string.min': 'API key must be at least 1 character long',

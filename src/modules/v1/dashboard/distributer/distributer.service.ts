@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import moment from 'moment-timezone';
 import type { SalesChannelSettings } from '../sale-channel/sale-channel.types';
 import { JsonObject } from '@prisma/client/runtime/client';
+import type { Prisma } from '@prisma/client';
 
 export class DistributerService {
   // private ensureIntegrationGroupId(settings: any | null | undefined): {
@@ -31,6 +32,45 @@ export class DistributerService {
       throw new Error('External JWT secret is not configured');
     }
     return secret;
+  }
+
+  /**
+   * Drop this distributor from `event_pricing_sale_channel.distributor_ids` for any
+   * `event_pricing` whose `product_id` is not in `allowedProductIds`.
+   * When `allowedProductIds` is empty, strips the id from every matching sale-channel row.
+   */
+  private async stripDistributorFromEventPricingOutsideProducts(
+    tx: Prisma.TransactionClient,
+    distributorId: number,
+    allowedProductIds: number[],
+  ): Promise<void> {
+    const allowed = new Set(
+      (allowedProductIds ?? [])
+        .map(n => Number(n))
+        .filter((n): n is number => Number.isFinite(n) && n > 0),
+    );
+    const allowedList = [...allowed];
+
+    const rows = await tx.event_pricing_sale_channel.findMany({
+      where: {
+        is_deleted: false,
+        distributor_ids: { has: distributorId },
+        event_pricing: {
+          is_deleted: false,
+          ...(allowedList.length > 0 ? { product_id: { notIn: allowedList } } : {}),
+        },
+      },
+      select: { id: true, distributor_ids: true },
+    });
+
+    for (const row of rows) {
+      const next = (row.distributor_ids ?? []).filter(d => d !== distributorId);
+      if (next.length === row.distributor_ids.length) continue;
+      await tx.event_pricing_sale_channel.update({
+        where: { id: row.id },
+        data: { distributor_ids: { set: next } },
+      });
+    }
   }
 
   private generateExternalJwt(distributorId: number, apiKey: string): string {
@@ -266,7 +306,7 @@ export class DistributerService {
       notes,
       is_active,
       business_unit_ids,
-      product_ids,
+      product_ids: productIdsRaw,
       api_key,
       api_secret,
       start_date,
@@ -284,6 +324,8 @@ export class DistributerService {
     if (existing) {
       throw new Error('Distributor already exists');
     }
+
+    const product_ids = productIdsRaw ?? [];
 
     const create = await prisma.$transaction(async tx => {
       const distributor = await tx.distributor.create({
@@ -312,12 +354,20 @@ export class DistributerService {
         })),
       });
 
-      await tx.distributor_products.createMany({
-        data: product_ids.map(p => ({
-          distributor_id: distributor.id,
-          product_id: p,
-        })),
-      });
+      if (product_ids.length > 0) {
+        await tx.distributor_products.createMany({
+          data: product_ids.map(p => ({
+            distributor_id: distributor.id,
+            product_id: p,
+          })),
+        });
+      }
+
+      await this.stripDistributorFromEventPricingOutsideProducts(
+        tx,
+        distributor.id,
+        product_ids,
+      );
 
       const finalSecret =
         api_secret && String(api_secret).trim().length > 0
@@ -436,6 +486,14 @@ export class DistributerService {
           where: { distributor_id: id },
         });
 
+        const existingProductRows = await tx.distributor_products.findMany({
+          where: { distributor_id: id },
+          select: { product_id: true },
+        });
+        const preservedProductIds = existingProductRows.map(r => r.product_id);
+        const resolvedProductIds =
+          payload.product_ids !== undefined ? payload.product_ids : preservedProductIds;
+
         await tx.distributor_products.deleteMany({
           where: { distributor_id: id },
         });
@@ -447,12 +505,16 @@ export class DistributerService {
           })),
         });
 
-        await tx.distributor_products.createMany({
-          data: payload.product_ids.map(p => ({
-            distributor_id: id,
-            product_id: p,
-          })),
-        });
+        if (resolvedProductIds.length > 0) {
+          await tx.distributor_products.createMany({
+            data: resolvedProductIds.map(p => ({
+              distributor_id: id,
+              product_id: p,
+            })),
+          });
+        }
+
+        await this.stripDistributorFromEventPricingOutsideProducts(tx, id, resolvedProductIds);
 
         const finalSecret = shouldRefreshToken
           ? this.generateExternalJwt(id, payload.api_key)
