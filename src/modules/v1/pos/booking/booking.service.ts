@@ -1890,20 +1890,14 @@ export class BookingService {
         where: { id: item.schedule_id, is_active: true },
         select: {
           start_datetime: true,
-          product_time_slot: {
-            select: {
-              time_slot_range: {
-                select: { start_time: true, end_time: true },
-              },
-            },
-          },
+          end_datetime: true,
         },
       });
 
       if (schedule) {
         scheduleDate = schedule.start_datetime;
-        scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
-        scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+        scheduleStartTime = schedule.start_datetime;
+        scheduleEndTime = schedule.end_datetime;
       }
     }
 
