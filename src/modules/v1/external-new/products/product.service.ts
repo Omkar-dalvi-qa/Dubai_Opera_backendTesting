@@ -16,8 +16,9 @@ export class ProductService {
       page = 1,
       limit = 10,
       product_ids,
-      category_ids,
-      screen_ids,
+      category_slug,
+      series_slug,
+      season_slug,
       start_date,
       end_date,
       product_type,
@@ -41,18 +42,16 @@ export class ProductService {
       Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 8;
     const skip = (pageNum - 1) * limitNum;
 
-    const categoryIds = category_ids
-      ? category_ids
-          .split(',')
-          .map(id => Number(id))
-          .filter(id => Number.isFinite(id) && id > 0)
-      : [];
-    const screenIds = screen_ids
-      ? screen_ids
-          .split(',')
-          .map(id => Number(id))
-          .filter(id => Number.isFinite(id) && id > 0)
-      : [];
+    const parseCsvSlugs = (value?: string) =>
+      value
+        ? value
+            .split(',')
+            .map(v => v.trim())
+            .filter(v => v.length > 0)
+        : [];
+    const categorySlugs = parseCsvSlugs(category_slug);
+    const seriesSlugs = parseCsvSlugs(series_slug);
+    const seasonSlugs = parseCsvSlugs(season_slug);
     const productIds = product_ids
       ? product_ids
           .split(',')
@@ -64,14 +63,26 @@ export class ProductService {
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
 
-    console.log('screenIds===>', screenIds);
-
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
-      ...(categoryIds.length > 0 && { category_id: { in: categoryIds } }),
+      ...(categorySlugs.length > 0 && {
+        category: {
+          slug: { in: categorySlugs },
+        },
+      }),
+      ...(seriesSlugs.length > 0 && {
+        event_series: {
+          slug: { in: seriesSlugs },
+        },
+      }),
+      ...(seasonSlugs.length > 0 && {
+        event_season: {
+          slug: { in: seasonSlugs },
+        },
+      }),
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
@@ -81,9 +92,6 @@ export class ProductService {
               some: {
                 is_deleted: false,
                 is_active: true,
-                ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds },
-                }),
                 start_datetime: {
                   gte: startDate,
                 },
@@ -100,9 +108,6 @@ export class ProductService {
               some: {
                 is_deleted: false,
                 is_active: true,
-                ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds },
-                }),
                 start_datetime: {
                   gte: now,
                 },
@@ -176,9 +181,6 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(screenIds.length > 0 && {
-                screen_id: { in: screenIds },
-              }),
               ...(startDate
                 ? {
                     start_datetime: {
