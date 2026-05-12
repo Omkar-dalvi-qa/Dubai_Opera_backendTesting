@@ -61,6 +61,7 @@ export class MasterService {
         // id: true,
         name: true,
         code: true,
+        slug: true,
         description: true,
       },
       orderBy: {

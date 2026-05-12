@@ -30,10 +30,10 @@ export const getProductsQuerySchema = Joi.object({
     .messages({
       'string.pattern.base': 'Value must be comma-separated numeric ids (e.g. 1,2,3)',
     }),
-  category_slug: singleSlugSchema.optional(),
-  series_slug: singleSlugSchema.optional(),
-  season_slug: singleSlugSchema.optional(),
-  screen_slug: singleSlugSchema.optional(),
+  category: singleSlugSchema.optional(),
+  series: singleSlugSchema.optional(),
+  season: singleSlugSchema.optional(),
+  screen: singleSlugSchema.optional(),
   start_date: dateStringSchema.optional().messages({
     'string.pattern.base': 'Start date must be in YYYY-MM-DD format',
   }),

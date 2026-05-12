@@ -16,10 +16,10 @@ export class ProductService {
       page = 1,
       limit = 10,
       product_ids,
-      category_slug,
-      series_slug,
-      season_slug,
-      screen_slug,
+      category,
+      series,
+      season,
+      screen,
       start_date,
       end_date,
       product_type,
@@ -48,10 +48,10 @@ export class ProductService {
       const trimmed = value.trim();
       return trimmed.length > 0 ? trimmed : undefined;
     };
-    const categorySlug = normalizeSlug(category_slug);
-    const seriesSlug = normalizeSlug(series_slug);
-    const seasonSlug = normalizeSlug(season_slug);
-    const screenSlug = normalizeSlug(screen_slug);
+    const categorySlug = normalizeSlug(category);
+    const seriesSlug = normalizeSlug(series);
+    const seasonSlug = normalizeSlug(season);
+    const screenSlug = normalizeSlug(screen);
     const productIds = product_ids
       ? product_ids
           .split(',')
@@ -379,7 +379,7 @@ export class ProductService {
           : thumbEn;
 
       return {
-        id: row.id,
+        // id: row.id,
         name,
         slug: row.slug,
         product_type: row.product_type,
@@ -500,7 +500,7 @@ export class ProductService {
             cast_and_crew_id: true,
             cast_and_crew: {
               select: {
-                id: true,
+                // id: true,
                 name: true,
                 description: true,
                 image_url: true,
@@ -513,7 +513,7 @@ export class ProductService {
         },
         eventTimelines: {
           select: {
-            id: true,
+            // id: true,
             title: true,
             description: true,
             duration: true,
@@ -522,7 +522,7 @@ export class ProductService {
         },
         eventGalleries: {
           select: {
-            id: true,
+            // id: true,
             image_url: true,
             sort_order: true,
           },
@@ -531,14 +531,14 @@ export class ProductService {
         is_grouping: true,
         category: {
           select: {
-            id: true,
+            // id: true,
             name: true,
             slug: true,
           },
         },
         business_unit: {
           select: {
-            id: true,
+            // id: true,
             name: true,
             country: {
               select: {
@@ -768,7 +768,7 @@ export class ProductService {
             const ec0 = schedule.eventConfigs?.[0];
 
             return {
-              event_config_id: ec0?.id || null,
+              // event_config_id: ec0?.id || null,
               schedule_id: schedule.id,
               date: startTime ? moment(startTime).format('YYYY-MM-DD') : '',
               time_slot: {
@@ -907,7 +907,7 @@ export class ProductService {
         late_comer_policy: timelineSubheading,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
-            id: timeline.id,
+            // id: timeline.id,
             title: timeline.title,
             description: timeline.description,
             duration: timeline.duration,
@@ -919,7 +919,7 @@ export class ProductService {
         description: castSectionDescription,
         cast_and_crew_data: product.eventCastAndCrews
           .map((cc: any) => ({
-            id: cc.id,
+            // id: cc.id,
             name: cc.cast_and_crew.name,
             description: cc.cast_and_crew.description,
             image_url: cc.cast_and_crew.image_url,
@@ -935,7 +935,7 @@ export class ProductService {
       gallery: {
         gallery_data: product.eventGalleries
           .map((gallery: any) => ({
-            id: gallery.id,
+            // id: gallery.id,
             image_url: gallery.image_url,
             sort_order: gallery.sort_order,
           }))
