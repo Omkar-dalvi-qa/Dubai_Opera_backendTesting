@@ -44,3 +44,11 @@ export const getSeatLayoutPublicParamsSchema = Joi.object({
       'number.positive': 'Ticket class ID must be a positive number',
     }),
   }).options({ abortEarly: false });
+
+  export const getSeatLayoutByScheduleParamsSchema = Joi.object({
+    schedule_id: Joi.number().integer().positive().required().messages({
+      'number.base': 'Schedule ID must be a number',
+      'number.integer': 'Schedule ID must be an integer',
+      'number.positive': 'Schedule ID must be a positive number',
+    }),
+  }).options({ abortEarly: false });
