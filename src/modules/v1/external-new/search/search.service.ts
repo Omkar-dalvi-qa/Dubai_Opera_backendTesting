@@ -1,5 +1,5 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
-import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
+import {  resolveTranslationLanguageId } from '../utils/common';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_type } from '@prisma/client';
 
