@@ -14,6 +14,7 @@ export interface ExternalRequest extends Request {
     start_date: string | null;
     end_date: string | null;
     settings: SalesChannelSettings | undefined;
+    allowed_days_of_week: NonNullable<SalesChannelSettings['allowed_days_of_week']>;
     sale_channel: { id: number; code: string; name: string };
     // settings: {
     //   business_unit_id: number;
@@ -116,6 +117,28 @@ export const verifyExternalAccessKey = async (
       }
     }
 
+    // Day-of-week gate from distributor.settings_json.allowed_days_of_week
+    // (see SalesChannelSettings). Skip when missing/empty (no restriction).
+    const distributorSettings =
+      distributor.settings_json && typeof distributor.settings_json === 'object'
+        ? (distributor.settings_json as SalesChannelSettings)
+        : null;
+    const allowedDaysOfWeek = Array.isArray(distributorSettings?.allowed_days_of_week)
+      ? (distributorSettings!.allowed_days_of_week as string[]).filter(
+          (d): d is string => typeof d === 'string' && d.trim() !== '',
+        )
+      : [];
+    // if (allowedDaysOfWeek.length > 0) {
+    //   const today = moment().format('ddd').toUpperCase();
+    //   const normalized = allowedDaysOfWeek.map(d => d.trim().toUpperCase());
+    //   if (!normalized.includes(today)) {
+    //     res.unauthorized('Distributor is not allowed to operate today');
+    //     return;
+    //   }
+    // }
+
+    
+
     // console.log('jwtPayload', jwtPayload);
 
     // const distributorSetting = await prisma.distributor_setting.findFirst({
@@ -203,6 +226,9 @@ export const verifyExternalAccessKey = async (
       settings: distributor.settings_json
         ? (distributor.settings_json as SalesChannelSettings)
         : undefined,
+      allowed_days_of_week: (allowedDaysOfWeek.map(d => d.toUpperCase()) ?? []) as NonNullable<
+        SalesChannelSettings['allowed_days_of_week']
+      >,
       sale_channel: saleChannel,
       // settings: allSettings.map(s => ({
       //   business_unit_id: s.business_unit_id,

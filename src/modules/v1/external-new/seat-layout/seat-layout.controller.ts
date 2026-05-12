@@ -1,4 +1,5 @@
 import { NextFunction, Response } from 'express';
+import moment from 'moment';
 import { SeatLayoutService } from './seat-layout.service';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { prisma } from '@/config/prisma';
@@ -72,15 +73,42 @@ export class SeatLayoutController {
           ? String(q.currency_code).trim()
           : null;
 
+      const schedule = await prisma.schedule.findFirst({
+        where: {
+          id: scheduleId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true, start_datetime: true },
+      });
+      if (!schedule) {
+        throw new Error('Schedule not found');
+      }
+
+      // Apply distributor's allowed_days_of_week (set on req in verifyExternalAccessKey).
+      // Empty list = no day-of-week restriction.
+      const allowedDaysSet = new Set(
+        (req.distributor.allowed_days_of_week ?? []).map(d => String(d).trim().toUpperCase()),
+      );
+      if (allowedDaysSet.size > 0) {
+        if (!schedule.start_datetime) {
+          throw new Error('Schedule is not available for this distributor today');
+        }
+        const day = moment(schedule.start_datetime).format('ddd').toUpperCase();
+        if (!allowedDaysSet.has(day)) {
+          throw new Error('Schedule is not available for this distributor today');
+        }
+      }
+
       const eventConfig = await prisma.event_config.findFirst({
         where:{
           schedule_id: scheduleId,
           is_deleted: false,
           is_active: true,
-          is_seat_booking_enabled: true,
         },
         select:{
           id:true,
+          is_seat_booking_enabled: true,
           layout: {
             select: {
               chart_id: true,
@@ -90,7 +118,11 @@ export class SeatLayoutController {
       })
 
       if (!eventConfig) {
-        throw new Error('Event config not found');
+        throw new Error('Schedule no found');
+      }
+
+      if (!eventConfig.is_seat_booking_enabled) {
+        throw new Error('This schedule is not available for seat booking');
       }
 
       const layoutChartId = String(eventConfig.layout?.chart_id ?? '').trim();

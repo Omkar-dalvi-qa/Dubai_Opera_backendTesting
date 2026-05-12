@@ -1238,7 +1238,7 @@ export class ProductService {
       throw new AppError('Product not available for this distributor', 404);
     }
 
-    const schedules = await prisma.schedule.findMany({
+    const schedulesRaw = await prisma.schedule.findMany({
       where: {
         product_id: product.id,
         is_deleted: false,
@@ -1317,6 +1317,21 @@ export class ProductService {
         },
       },
     });
+
+    // Apply distributor's allowed_days_of_week (from settings_json, set on req in
+    // verifyExternalAccessKey). Empty list = no day-of-week restriction.
+    const allowedDaysSet = new Set(
+      (req.distributor.allowed_days_of_week ?? []).map(d => String(d).trim().toUpperCase()),
+    );
+    const schedules =
+      allowedDaysSet.size > 0
+        ? schedulesRaw.filter(s => {
+            const ref = s?.start_datetime ?? s?.product_time_slot?.time_slot_range?.start_time;
+            if (!ref) return false;
+            const day = moment(ref).format('ddd').toUpperCase();
+            return allowedDaysSet.has(day);
+          })
+        : schedulesRaw;
 
     const finalSchedules = [];
 
