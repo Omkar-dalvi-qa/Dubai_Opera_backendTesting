@@ -116,7 +116,17 @@ export class ProductService {
           }),
       ...(product_type === 'EVENT'
         ? {
-          
+          eventPricings:{
+            some:{
+              eventPricingSaleChannels:{
+                some:{
+                  sale_channel_id: req.distributor.sale_channel.id,
+                  is_deleted: false,
+                  is_active: true,
+                }
+              }
+            }
+          }
         }
         : {
             schedules: {
