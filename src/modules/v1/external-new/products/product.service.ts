@@ -244,7 +244,7 @@ export class ProductService {
           }),
           category: {
             select: {
-              id: true,
+              // id: true,
               name: true,
               slug: true,
             },
@@ -255,7 +255,7 @@ export class ProductService {
                 select: {
                   currency: {
                     select: {
-                      id: true,
+                      // id: true,
                       name: true,
                       code: true,
                       symbol: true,
@@ -362,7 +362,7 @@ export class ProductService {
           : thumbEn;
 
       return {
-        id: row.id,
+        // id: row.id,
         name,
         slug: row.slug,
         product_type: row.product_type,
