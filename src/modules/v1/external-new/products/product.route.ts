@@ -39,4 +39,13 @@ router.get(
   productController.getProductBySlug.bind(productController),
 );
 
+// get schedules by slug
+router.get(
+  '/:slug/schedules',
+  validateRequest({
+    params: productSlugParamsSchema,
+  }),
+  productController.getschedulesBySlug.bind(productController),
+);
+
 export default router;

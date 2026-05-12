@@ -166,7 +166,7 @@ export class SearchService {
       },
       category: {
         select: {
-          id: true,
+          // id: true,
           name: true,
           slug: true,
         },
@@ -198,7 +198,7 @@ export class SearchService {
         select: {
           country: {
             select: {
-              currency: { select: { id: true, name: true, code: true, symbol: true } },
+              currency: { select: { name: true, code: true, symbol: true } },
             },
           },
         },

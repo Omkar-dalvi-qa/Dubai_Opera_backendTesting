@@ -31,4 +31,14 @@ export class ProductController {
       next(error);
     }
   }
+
+  async getschedulesBySlug(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { slug } = req.params as { slug: string };
+      const data = await productService.getschedulesBySlug(req, slug);
+      res.success(data, 'Schedules fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }
