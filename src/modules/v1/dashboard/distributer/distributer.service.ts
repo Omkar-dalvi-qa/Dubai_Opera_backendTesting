@@ -69,15 +69,15 @@ export class DistributerService {
 
     const [rows, total] = await Promise.all([
       prisma.distributor.findMany({
-        skip,
-        take,
+        skip: query.is_all ? undefined : skip,
+        take: query.is_all ? undefined : take,
         where,
         orderBy,
       }),
       prisma.distributor.count({ where }),
     ]);
 
-    const dataToSend = {
+    const dataToSend = query.is_all ? rows : {
       pageHeader: {
         title: 'Distributers',
         key: 'distributers',

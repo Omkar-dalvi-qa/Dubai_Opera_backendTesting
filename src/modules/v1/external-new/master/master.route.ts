@@ -18,6 +18,8 @@ router.get(
 // Get all event screens accessible to the distributor
 router.get('/screens', masterController.getAllEventScreens.bind(masterController));
 
+
+
 // payment modes
 router.get('/payment-modes', masterController.getAllPaymentModes.bind(masterController));
 

@@ -14,14 +14,14 @@ export class MasterController {
     }
   }
 
-  async getAllEventScreens(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const data = await masterService.getAllEventScreens(req);
-      res.success(data, 'Event screens fetched successfully');
-    } catch (error) {
-      next(error);
+    async getAllEventScreens(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+      try {
+        const data = await masterService.getAllEventScreens(req);
+        res.success(data, 'Event screens fetched successfully');
+      } catch (error) {
+        next(error);
+      }
     }
-  }
 
   async getAllPaymentModes(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {

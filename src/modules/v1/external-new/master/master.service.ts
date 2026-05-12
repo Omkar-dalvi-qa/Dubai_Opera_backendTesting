@@ -34,7 +34,7 @@ export class MasterService {
         is_active: true,
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         slug: true,
       },
@@ -58,9 +58,10 @@ export class MasterService {
         is_active: true,
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         code: true,
+        slug: true,
         description: true,
       },
       orderBy: {
@@ -76,13 +77,16 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
+    const allowedPaymentModeIds = [2,3];
+
     return await prisma.payment_mode.findMany({
       where: {
         is_deleted: false,
         is_active: true,
+        id: { in: allowedPaymentModeIds },
       },
       select: {
-        id: true,
+        // id: true,
         name: true,
         code: true,
       },

@@ -32,7 +32,7 @@ export class MasterService {
       },
       orderBy: { name: 'asc' },
       select: {
-        id: true,
+        // id: true,
         name: true,
         short_description: true,
         description: true,
@@ -149,7 +149,7 @@ export class MasterService {
       },
       category: {
         select: {
-          id: true,
+          // id: true,
           name: true,
           slug: true,
         },
@@ -355,7 +355,7 @@ export class MasterService {
       },
       category: {
         select: {
-          id: true,
+          // id: true,
           name: true,
           slug: true,
         },
@@ -483,9 +483,9 @@ export class MasterService {
       },
       orderBy: { name: 'asc' },
       select: {
-        id: true,
+        // id: true,
         name: true,
-       
+        slug: true,
       },
     });
 

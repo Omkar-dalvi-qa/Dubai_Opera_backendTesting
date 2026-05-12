@@ -16,7 +16,7 @@ import eventRoutes from './event/event.route';
 
 const router = Router();
 
-router.use('/layout', seatLayoutRoutes);
+router.use('/seat-layout', seatLayoutRoutes);
 
 router.use(verifyExternalAccessKey);
 

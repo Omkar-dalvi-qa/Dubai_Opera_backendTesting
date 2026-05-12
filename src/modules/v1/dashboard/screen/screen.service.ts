@@ -8,7 +8,7 @@ import {
   UpdateScreenPayload,
 } from './screen.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { isBusinessUnitUser } from '@/utils/commonFunctions';
+import { isBusinessUnitUser, slugify } from '@/utils/commonFunctions';
 
 const screenListInclude = {
   business_unit: { select: { id: true, name: true } },
@@ -375,9 +375,12 @@ export class ScreenService {
       throw new Error('Business unit was not found');
     }
 
+    const slug = slugify(name);
+
     return prisma.screen.create({
       data: {
         name,
+        slug,
         code: code ?? null,
         description: description ?? null,
         business_unit_id,

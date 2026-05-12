@@ -6,10 +6,11 @@ const dateStringSchema = Joi.string()
     'string.pattern.base': 'Date must be in YYYY-MM-DD format',
   });
 
-const csvNumberIdsSchema = Joi.string()
-  .pattern(/^\d+(,\d+)*$/)
+const singleSlugSchema = Joi.string()
+  .trim()
+  .pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i)
   .messages({
-    'string.pattern.base': 'Value must be comma-separated numeric ids (e.g. 1,2,3)',
+    'string.pattern.base': 'Value must be a single slug (e.g. summer-series)',
   });
 
 export const getProductsQuerySchema = Joi.object({
@@ -23,9 +24,16 @@ export const getProductsQuerySchema = Joi.object({
     'number.integer': 'Limit must be an integer',
     'number.min': 'Limit must be greater than or equal to 1',
   }),
-  product_ids: csvNumberIdsSchema.optional(),
-  category_ids: csvNumberIdsSchema.optional(),
-  screen_ids: csvNumberIdsSchema.optional(),
+  product_ids: Joi.string()
+    .pattern(/^\d+(,\d+)*$/)
+    .optional()
+    .messages({
+      'string.pattern.base': 'Value must be comma-separated numeric ids (e.g. 1,2,3)',
+    }),
+  category: singleSlugSchema.optional(),
+  series: singleSlugSchema.optional(),
+  season: singleSlugSchema.optional(),
+  screen: singleSlugSchema.optional(),
   start_date: dateStringSchema.optional().messages({
     'string.pattern.base': 'Start date must be in YYYY-MM-DD format',
   }),
