@@ -82,7 +82,7 @@ export class ProductService {
                 is_deleted: false,
                 is_active: true,
                 ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds }
+                  screen_id: { in: screenIds },
                 }),
                 start_datetime: {
                   gte: startDate,
@@ -101,7 +101,7 @@ export class ProductService {
                 is_deleted: false,
                 is_active: true,
                 ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds }
+                  screen_id: { in: screenIds },
                 }),
                 start_datetime: {
                   gte: now,
@@ -114,17 +114,21 @@ export class ProductService {
               },
             },
           }),
-      schedules:{
-       some:{
-        schedulePriceCards:{
-          some:{
-            sale_channel_id: req.distributor.sale_channel.id,
-            is_deleted: false,
-            is_active: true,
-          }
-        }
-       }
-      }
+      ...(product_type === 'EVENT'
+        ? {}
+        : {
+            schedules: {
+              some: {
+                schedulePriceCards: {
+                  some: {
+                    sale_channel_id: req.distributor.sale_channel.id,
+                    is_deleted: false,
+                    is_active: true,
+                  },
+                },
+              },
+            },
+          }),
     };
 
     const [rows, total] = await Promise.all([

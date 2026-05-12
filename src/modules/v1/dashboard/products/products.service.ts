@@ -2846,6 +2846,7 @@ export class ProductService {
       total_days,
       days_of_week,
       // Course modules
+      screen_id,
       course_modules,
     } = payload;
 
@@ -3032,6 +3033,7 @@ export class ProductService {
       if (course_type !== undefined) baseProductData.course_type = course_type;
       if (total_days !== undefined) baseProductData.total_days = total_days ?? 1;
       if (days_of_week !== undefined) baseProductData.days_of_week = days_of_week ?? [];
+      if (screen_id !== undefined) baseProductData.screen_id = screen_id ?? null;
     }
 
     if (product_type === 'EVENT') {
@@ -3595,12 +3597,16 @@ export class ProductService {
         }
       }
 
+      console.log('payload.screen_id is', payload.screen_id);
       if (payload.screen_id !== undefined) {
         if (payload.screen_id == null) {
+          console.log('payload.screen_id is null');
           updateData.screen_id = null;
         } else if (finalBusinessUnitId == null) {
+          console.log('finalBusinessUnitId is null');
           throw new Error('A business unit is required when assigning a default screen');
         } else {
+          console.log('payload.screen_id is not null');
           const scr = await prisma.screen.findFirst({
             where: {
               id: payload.screen_id,
@@ -3611,7 +3617,9 @@ export class ProductService {
           if (!scr) {
             throw new Error('Default screen was not found for this business unit');
           }
+          console.log('scr is not null');
           updateData.screen_id = payload.screen_id;
+          console.log('updateData.screen_id is not null');
         }
       }
     }
