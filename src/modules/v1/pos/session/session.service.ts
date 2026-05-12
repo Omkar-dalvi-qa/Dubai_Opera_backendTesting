@@ -29,6 +29,11 @@ export class SessionService {
         },
       },
     });
+
+    if (!session) {
+      return null;
+    }
+
     const saleChannel = await prisma.sale_channel.findFirst({
       where: {
         code: "POS",
