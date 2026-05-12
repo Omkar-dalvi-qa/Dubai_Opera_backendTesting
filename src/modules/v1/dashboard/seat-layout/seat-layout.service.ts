@@ -841,7 +841,8 @@ export class SeatLayoutService {
         sst_seat_color_code: this.fallbackSeatTypeColor(id),
         sst_order: idx + 1,
         sst_is_active: 'Y',
-        seat_price: seatPricingForClassId(id),
+        seat_price: seatPricingForClassId(id).length > 0 ? seatPricingForClassId(id).reduce((acc, t) => (t.price > acc ? t.price : acc), 0) : 0,
+        all_seat_prices: seatPricingForClassId(id),
       }));
 
     const screenMetaForResponse = JSON.parse(JSON.stringify(screenMetaParsed)) as Record<
