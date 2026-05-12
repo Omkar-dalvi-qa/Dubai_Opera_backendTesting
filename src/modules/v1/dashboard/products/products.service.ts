@@ -2850,7 +2850,7 @@ export class ProductService {
       // Course modules
       screen_id,
       course_modules,
-      event_season_id
+
     } = payload;
 
     // Validate business_unit_id is required for SKU generation
