@@ -71,56 +71,6 @@ export class MasterService {
     return screens;
   }
 
-
-  async getAllEventSeries(req: ExternalRequest) {
-    if (!req.distributor) {
-      throw new Error('The distributor is not authenticated');
-    }
-
-    // const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
-
-    const screens = await prisma.event_series.findMany({
-      where: {
-        business_unit_id: { in: allowedBusinessUnitIds },
-        is_deleted: false,
-        is_active: true,
-      }, 
-      select: {
-        // id: true,
-        name: true,
-        slug: true,
-      },
-    });
-
-    return screens;
-  }
-
-
-  async getAllEventSeasons(req: ExternalRequest) {
-    if (!req.distributor) {
-      throw new Error('The distributor is not authenticated');
-    }
-
-    // const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
-
-    const screens = await prisma.event_season.findMany({
-      where: {
-        business_unit_id: { in: allowedBusinessUnitIds },
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        // id: true,
-        name: true,
-        slug: true,
-      },
-    });
-
-    return screens;
-  }
-
   async getAllPaymentModes(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
