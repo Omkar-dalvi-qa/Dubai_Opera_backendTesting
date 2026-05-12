@@ -1048,6 +1048,47 @@ export class VoucherPromotionService {
     return false;
   }
 
+  private cartItemsAreWithinApplicabilityScope(
+    reservationItems: any[],
+    orgApps: any[],
+    saleChannelId?: number | null,
+    options?: { skipSchedulePriceCardMatch?: boolean },
+  ): boolean {
+    // If any row is a wildcard, voucher applies to everything — skip whitelist
+    const hasWildcard = orgApps.some(
+      (a: any) =>
+        a.product_id == null &&
+        a.ticket_class_id == null &&
+        a.ticket_type_id == null &&
+        a.sale_channel_id == null &&
+        a.price_card_id == null,
+    );
+    if (hasWildcard) return true; // ✅ wildcard = no restriction
+
+    const allowedProductIds = orgApps.map((a: any) => a.product_id).filter((id: any) => id != null).map(Number);
+    const allowedTicketClassIds = orgApps.map((a: any) => a.ticket_class_id).filter((id: any) => id != null).map(Number);
+    const allowedTicketTypeIds = orgApps.map((a: any) => a.ticket_type_id).filter((id: any) => id != null).map(Number);
+    const allowedSaleChannelIds = orgApps.map((a: any) => a.sale_channel_id).filter((id: any) => id != null).map(Number);
+    const allowedPriceCardIds = orgApps.map((a: any) => a.price_card_id).filter((id: any) => id != null).map(Number);
+
+    // sale_channel_id is session-level — check once, not per item
+    if (allowedSaleChannelIds.length > 0 && saleChannelId != null) {
+      if (!allowedSaleChannelIds.includes(Number(saleChannelId))) return false;
+    }
+
+    for (const item of reservationItems) {
+      if (allowedProductIds.length > 0 && !allowedProductIds.includes(Number(item.product_id))) return false;
+      if (allowedTicketClassIds.length > 0 && !allowedTicketClassIds.includes(Number(item.ticket_class_id ?? item.ticket_class?.id))) return false;
+      if (allowedTicketTypeIds.length > 0 && !allowedTicketTypeIds.includes(Number(item.ticket_type_id ?? item.ticket_type?.id))) return false;
+      if (allowedPriceCardIds.length > 0 && !options?.skipSchedulePriceCardMatch) {
+        const itemPriceCardId = item.schedule?.price_card_id;
+        if (itemPriceCardId == null || !allowedPriceCardIds.includes(Number(itemPriceCardId))) return false;
+      }
+    }
+
+    return true;
+  }
+  
   /**
    * Checks every eligibility rule for a voucher against a reservation.
    * Throws a descriptive Error on the first failed condition.
@@ -1114,6 +1155,21 @@ export class VoucherPromotionService {
       const orgApps = applicabilities.filter((a: any) => a.organization_id === organizationId);
       if (orgApps.length === 0)
         throw new Error('This voucher is not applicable for this organization');
+
+      // Strict whitelist check — reject if any cart item is outside applicability scope
+      if (reservationItems?.length) {
+        const withinScope = this.cartItemsAreWithinApplicabilityScope(
+          reservationItems,
+          orgApps,
+          params.saleChannelId,           // from req.posSession
+          { skipSchedulePriceCardMatch: Boolean(voucher.is_price_card_based) },
+        );
+        if (!withinScope) {
+          throw new Error(
+            'One or more items in your cart are outside the applicability scope of this voucher',
+          );
+        }
+      }
 
       const skipPriceCardMatch = Boolean(voucher.is_price_card_based);
       const hasMatch = orgApps.some((app: any) => {

@@ -3992,6 +3992,7 @@ model content_template {
   id           Int          @id @default(autoincrement())
   name         String       @db.VarChar(128)
   content_body String       @db.Text
+  image_url    String?      @db.VarChar(255)
   content_type CONTENT_TYPE
   is_active    Boolean      @default(true)
   is_deleted   Boolean      @default(false)

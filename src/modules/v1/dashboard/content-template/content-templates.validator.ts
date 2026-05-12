@@ -77,6 +77,16 @@ export const createContentTemplateBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'Is active must be a boolean',
   }),
+  image_url: Joi.when('content_type', {
+    is: 'EVENT_DRESS_CODE',
+    then: Joi.string().trim().min(1).max(255).required().messages({
+      'string.base': 'Image URL must be a string',
+      'string.empty': 'An image is required for dress code templates',
+      'any.required': 'An image is required for dress code templates',
+      'string.max': 'Image URL must not exceed 255 characters',
+    }),
+    otherwise: Joi.string().trim().max(255).allow('', null).optional(),
+  }),
 }).options({ abortEarly: false });
 
 export const updateContentTemplateBodySchema = Joi.object({
@@ -97,6 +107,10 @@ export const updateContentTemplateBodySchema = Joi.object({
     }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Is active must be a boolean',
+  }),
+  image_url: Joi.string().trim().max(255).allow('', null).optional().messages({
+    'string.base': 'Image URL must be a string',
+    'string.max': 'Image URL must not exceed 255 characters',
   }),
 })
   .min(1)
