@@ -100,17 +100,6 @@ export class SearchService {
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
       eventConfigs: { some: eventConfigWhere },
-      // schedules: {
-      //   some: {
-      //     schedulePriceCards: {
-      //       some: {
-      //         sale_channel_id: req.distributor.sale_channel.id,
-      //         is_deleted: false,
-      //         is_active: true,
-      //       },
-      //     },
-      //   },
-      // },
     };
 
     if (query) {
@@ -130,6 +119,24 @@ export class SearchService {
                 name: { contains: query, mode: 'insensitive' },
               },
             },
+          },
+        },
+        {
+          category: {
+            is_deleted: false,
+            name: { contains: query, mode: 'insensitive' },
+          },
+        },
+        {
+          event_series: {
+            is_deleted: false,
+            name: { contains: query, mode: 'insensitive' },
+          },
+        },
+        {
+          event_season: {
+            is_deleted: false,
+            name: { contains: query, mode: 'insensitive' },
           },
         },
       ];
@@ -169,17 +176,6 @@ export class SearchService {
           // id: true,
           name: true,
           slug: true,
-        },
-      },
-      base_price_card: {
-        select: {
-          priceCardClasses: {
-            select: {
-              priceCardTicketTypes: {
-                select: { price: true },
-              },
-            },
-          },
         },
       },
       eventConfigs: {
@@ -227,7 +223,31 @@ export class SearchService {
             },
           },
         },
-        select: { id: true },
+        select: {
+          id: true,
+          start_datetime: true,
+          end_datetime: true,
+          schedulePriceCards: {
+            where: {
+              sale_channel_id: req.distributor.sale_channel.id,
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              price_card: {
+                select: {
+                  priceCardClasses: {
+                    select: {
+                      priceCardTicketTypes: {
+                        select: { price: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         orderBy: { id: 'asc' },
       },
     };
@@ -287,7 +307,10 @@ export class SearchService {
 
         switch (p.product_type) {
           case 'EVENT': {
-            minPrice = p.eventPricings?.[0]?.price ?? null;
+            const eventPrices = (p.eventPricings ?? [])
+              .map((ep: { price?: unknown }) => Number(ep.price))
+              .filter((n: number) => Number.isFinite(n));
+            minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
 
             const eventDates = (p.eventConfigs || [])
               .map((ec: any) => ec?.start_datetime)
@@ -322,15 +345,19 @@ export class SearchService {
             break;
           }
           default: {
-            const ticketPrices =
-              p.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
-                (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
-              ) ?? [];
-            const numericPrices = ticketPrices
-              .map((v: unknown) => Number(v))
-              .filter((n: number) => !Number.isNaN(n));
-
-            minPrice = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+            const schedulePrices: number[] = [];
+            for (const sched of p.schedules ?? []) {
+              for (const spc of sched.schedulePriceCards ?? []) {
+                const classes = spc.price_card?.priceCardClasses ?? [];
+                for (const pc of classes) {
+                  for (const ptt of pc.priceCardTicketTypes ?? []) {
+                    const n = Number(ptt.price);
+                    if (Number.isFinite(n)) schedulePrices.push(n);
+                  }
+                }
+              }
+            }
+            minPrice = schedulePrices.length > 0 ? Math.min(...schedulePrices) : null;
 
             const schedules = p.schedules || [];
             startDate =

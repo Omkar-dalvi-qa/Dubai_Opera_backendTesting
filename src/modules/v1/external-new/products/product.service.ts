@@ -229,19 +229,6 @@ export class ProductService {
               },
             },
           },
-          base_price_card: {
-            select: {
-              priceCardClasses: {
-                select: {
-                  priceCardTicketTypes: {
-                    select: {
-                      price: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
           ...(product_type === 'EVENT'
             ? {
                 eventPricings: {
@@ -263,7 +250,6 @@ export class ProductService {
                   orderBy: {
                     price: 'asc',
                   },
-                  take: 1,
                 },
               }
             : {
@@ -277,7 +263,33 @@ export class ProductService {
                       },
                     },
                   },
-                  select: { id: true },
+                  select: {
+                    id: true,
+                    start_datetime: true,
+                    end_datetime: true,
+                    schedulePriceCards: {
+                      where: {
+                        sale_channel_id: req.distributor.sale_channel.id,
+                        is_deleted: false,
+                        is_active: true,
+                      },
+                      select: {
+                        price_card: {
+                          select: {
+                            priceCardClasses: {
+                              select: {
+                                priceCardTicketTypes: {
+                                  select: {
+                                    price: true,
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
                   orderBy: { id: 'asc' },
                 },
               }),
@@ -350,8 +362,10 @@ export class ProductService {
 
         switch (row.product_type) {
           case 'EVENT': {
-            // console.log('row.eventPricings===>', row.eventPricings);
-            minPrice = row.eventPricings?.[0]?.price ?? null;
+            const eventPrices = (row.eventPricings ?? [])
+              .map((ep: { price?: unknown }) => Number(ep.price))
+              .filter((n: number) => Number.isFinite(n));
+            minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
 
             const eventDates = (row.eventConfigs || [])
               .map((ec: any) => ec?.start_datetime)
@@ -386,14 +400,19 @@ export class ProductService {
             break;
           }
           default: {
-            const ticketPrices =
-              row.base_price_card?.priceCardClasses?.flatMap((pc: any) =>
-                (pc?.priceCardTicketTypes ?? []).map((ptt: any) => ptt?.price),
-              ) ?? [];
-            const numericPrices = ticketPrices
-              .map((p: unknown) => Number(p))
-              .filter((n: number) => !Number.isNaN(n));
-            minPrice = numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+            const schedulePrices: number[] = [];
+            for (const sched of row.schedules ?? []) {
+              for (const spc of sched.schedulePriceCards ?? []) {
+                const classes = spc.price_card?.priceCardClasses ?? [];
+                for (const pc of classes) {
+                  for (const ptt of pc.priceCardTicketTypes ?? []) {
+                    const n = Number(ptt.price);
+                    if (Number.isFinite(n)) schedulePrices.push(n);
+                  }
+                }
+              }
+            }
+            minPrice = schedulePrices.length > 0 ? Math.min(...schedulePrices) : null;
 
             const schedules = row.schedules || [];
             startDate =
