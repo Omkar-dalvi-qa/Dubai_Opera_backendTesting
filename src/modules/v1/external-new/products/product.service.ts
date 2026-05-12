@@ -238,6 +238,18 @@ export class ProductService {
           },
           ...(product_type === 'EVENT' && {
             eventPricings: {
+              where: {
+                eventPricingSaleChannels: {
+                  some: {
+                    sale_channel_id: req.distributor.sale_channel.id,
+                    is_deleted: false,
+                    is_active: true,
+                    distributor_ids: {
+                      has: req.distributor.id,
+                    },
+                  },
+                },
+              },
               select: {
                 price: true,
               },
@@ -367,7 +379,7 @@ export class ProductService {
           : thumbEn;
 
       return {
-        // id: row.id,
+        id: row.id,
         name,
         slug: row.slug,
         product_type: row.product_type,
@@ -532,7 +544,7 @@ export class ProductService {
               select: {
                 currency: {
                   select: {
-                    id: true,
+                    // id: true,
                     name: true,
                     code: true,
                     symbol: true,
@@ -880,7 +892,7 @@ export class ProductService {
     const seoImageAlt = pickStr(tr?.event_seo_image_alt_text, product.event_seo_image_alt_text);
 
     const transformedProduct = {
-      id: product.id,
+      // id: product.id,
       name,
       slug: product.slug,
       description,
@@ -888,7 +900,7 @@ export class ProductService {
       status: product.status,
       category: product.category,
       thumbnail_url,
-      business_unit: product.business_unit,
+      // business_unit: product.business_unit,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
         heading: timelineHeading,
