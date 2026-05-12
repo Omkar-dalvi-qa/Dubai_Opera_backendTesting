@@ -79,6 +79,7 @@ export class ProductService {
           schedules: number[];
           channels: number[];
           vouchers: number[];
+          channel_distributors?: Record<string, number[]>;
           det_pricing?: boolean;
           pricing_tag?: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
         }[];
@@ -191,6 +192,7 @@ export class ProductService {
           },
           select: {
             sale_channel_id: true,
+            distributor_ids: true,
           },
         },
         eventPricingVouchers: {
@@ -211,6 +213,7 @@ export class ProductService {
         schedules: number[];
         channels: number[];
         vouchers: number[];
+        channel_distributors: Record<string, number[]>;
         is_active: boolean;
         pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       }
@@ -231,6 +234,7 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
+        channel_distributors: {} as Record<string, number[]>,
         is_active: true,
         pricing_tag: 'REGULAR',
       };
@@ -243,6 +247,17 @@ export class ProductService {
       for (const channelRow of row.eventPricingSaleChannels) {
         if (!existing.channels.includes(channelRow.sale_channel_id)) {
           existing.channels.push(channelRow.sale_channel_id);
+        }
+        const distributorIds = Array.isArray(channelRow.distributor_ids)
+          ? channelRow.distributor_ids.filter(
+              (id): id is number => typeof id === 'number' && Number.isFinite(id),
+            )
+          : [];
+        if (distributorIds.length > 0) {
+          const channelKey = String(channelRow.sale_channel_id);
+          const prev = existing.channel_distributors[channelKey] ?? [];
+          const merged = Array.from(new Set([...prev, ...distributorIds]));
+          existing.channel_distributors[channelKey] = merged;
         }
       }
       for (const voucherRow of row.eventPricingVouchers) {
@@ -269,8 +284,9 @@ export class ProductService {
         schedules: [],
         channels: [],
         vouchers: [],
+        channel_distributors: {} as Record<string, number[]>,
         is_active: true,
-        pricing_tag: 'REGULAR',
+        pricing_tag: 'REGULAR' as const,
       };
       const sectionId = row.ticket_class?.id ?? row.ticket_class_id;
       const sectionName = row.ticket_class?.name ?? `Class #${sectionId}`;
@@ -291,6 +307,7 @@ export class ProductService {
         schedules: existing.schedules,
         channels: existing.channels,
         vouchers: existing.vouchers,
+        channel_distributors: existing.channel_distributors,
         det_pricing: false,
         pricing_tag: row.pricing_tag,
       });
@@ -314,6 +331,8 @@ export class ProductService {
           schedules: existing?.schedules ?? [],
           channels: existing?.channels ?? [],
           vouchers: existing?.vouchers ?? [],
+          channel_distributors:
+            existing?.channel_distributors ?? dataItem.channel_distributors ?? {},
           is_active: existing?.is_active ?? dataItem.is_active ?? true,
           pricing_tag: existing?.pricing_tag ?? dataItem.pricing_tag ?? 'REGULAR',
         };
@@ -532,7 +551,19 @@ export class ProductService {
         });
 
         if (finalData.is_active) {
+          const rawChannelDistributors =
+            (data as { channel_distributors?: Record<string, number[] | undefined | null> })
+              .channel_distributors ?? {};
+          const distributorsForChannel = (channelId: number): number[] => {
+            const raw = rawChannelDistributors[String(channelId)];
+            if (!Array.isArray(raw)) return [];
+            const cleaned = raw
+              .map((v) => Number(v))
+              .filter((v) => Number.isFinite(v) && v > 0);
+            return Array.from(new Set(cleaned));
+          };
           for (const channel of data.channels) {
+            const distributorIds = distributorsForChannel(channel);
             let eventPricingSaleChannel = await prisma.event_pricing_sale_channel.findFirst({
               where: {
                 event_pricing_id: detPricing.id,
@@ -544,6 +575,7 @@ export class ProductService {
                 data: {
                   event_pricing_id: detPricing.id,
                   sale_channel_id: channel,
+                  distributor_ids: distributorIds,
                 },
               });
             } else {
@@ -552,6 +584,7 @@ export class ProductService {
                 data: {
                   is_active: true,
                   is_deleted: false,
+                  distributor_ids: { set: distributorIds },
                 },
               });
             }

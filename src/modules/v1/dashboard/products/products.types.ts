@@ -391,6 +391,12 @@ export interface ProductDetPriceMapperResponse {
       schedules: number[];
       channels: number[];
       vouchers: number[];
+      /**
+       * Distributors selected per sale_channel_id for this row.
+       * Only THIRD_PARTY channels are expected to carry non-empty arrays.
+       * Persisted to `event_pricing_sale_channel.distributor_ids`.
+       */
+      channel_distributors?: Record<string, number[]>;
     }[];
   }[];
 }

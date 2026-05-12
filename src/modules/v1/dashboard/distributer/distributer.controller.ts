@@ -13,6 +13,7 @@ export class DistributerController {
       const { data, total } = await distributerService.getAll(req.query);
 
       const isAll = String(req.query['is_all']) === 'true';
+      console.log('data====>', isAll);
       if (isAll) {
         res.success(data, 'Distributers fetched successfully');
       } else {

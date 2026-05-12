@@ -109,6 +109,12 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
               vouchers: Joi.array()
                 .items(Joi.number().integer().positive())
                 .required(),
+              channel_distributors: Joi.object()
+                .pattern(
+                  /^\d+$/,
+                  Joi.array().items(Joi.number().integer().positive()).default([]),
+                )
+                .optional(),
             }).unknown(false),
           )
           .required(),

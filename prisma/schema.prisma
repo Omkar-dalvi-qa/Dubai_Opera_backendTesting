@@ -1417,11 +1417,11 @@ model event_pricing_sale_channel {
   event_pricing    event_pricing @relation(fields: [event_pricing_id], references: [id])
   sale_channel_id  Int
   sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  is_deleted Boolean  @default(false)
-  is_active  Boolean  @default(true)
+  distributor_ids  Int[]
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+  is_deleted       Boolean       @default(false)
+  is_active        Boolean       @default(true)
 
   @@index([event_pricing_id])
   @@index([sale_channel_id])
